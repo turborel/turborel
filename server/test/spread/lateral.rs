@@ -19,12 +19,13 @@ fn vector(k: u32) -> String {
     format!("TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32')", k % 7, k % 11, k % 13, k % 17)
 }
 
-/// The statements filling O (K, G, Q), G null of every fiftieth row; I
+/// The statements filling O (K, G, Q), G null of every 300th row, whose
+/// morsel a member declines and the asking node reads (RULES.md D1519); I
 /// (G, R), 40 rows of each G; and V (K, W) with its IVF index.
 fn filled() -> Vec<String> {
     let outer: Vec<String> = (0..OUTER)
         .map(|k| {
-            let g = if k % 50 == 7 { "NULL".to_owned() } else { (k % 30).to_string() };
+            let g = if k % 300 == 7 { "NULL".to_owned() } else { (k % 30).to_string() };
             format!("({k}, {g}, {})", vector(k))
         })
         .collect();
@@ -43,7 +44,8 @@ fn filled() -> Vec<String> {
 /// Verifies: [EXTENSION] RULES.md D1605, D1508, D1519. A lateral query
 /// probing a B-link index for each outer row, one reading an IVF index's
 /// nearest rows for each outer row's vector, one of a batch of query
-/// vectors written as a VALUES list, and a LEFT lateral whose rows of a
+/// vectors written as a VALUES list, one counting rows for each outer
+/// row, and a LEFT lateral whose rows of a
 /// null outer value its members decline and the asking node reads, each
 /// give the same rows read on one node and spread over two members, on the
 /// primary and on a backup, and EXPLAIN shows each part cut by outer rows.
@@ -59,7 +61,8 @@ fn lateral_queries_spread_by_their_outer_rows() {
          ORDER BY L2_DISTANCE(V.W, B.Q), V.K FETCH FIRST 3 ROWS ONLY) AS T",
         batch.join(", ")
     );
-    let left = "SELECT O.K, T.R FROM O LEFT JOIN LATERAL (SELECT R FROM I WHERE I.G = O.G AND MOD(R, 5) = O.K % 5) AS T ON TRUE";
+    let left = "SELECT O.K, T.R FROM O LEFT JOIN LATERAL (SELECT R FROM I WHERE I.G = O.G AND MOD(R, 5) = MOD(O.K, 5)) AS T ON TRUE";
+    let counted = "SELECT O.K, T.N FROM O, LATERAL (SELECT COUNT(*) FROM I WHERE I.G = O.G AND MOD(R, 4) = MOD(O.K, 4)) AS T (N)";
     compared(&Case {
         name: "spread-lateral",
         tables: "CREATE SCHEMA AUTHORIZATION Y \
@@ -68,7 +71,7 @@ fn lateral_queries_spread_by_their_outer_rows() {
                  CREATE TABLE V (K INTEGER NOT NULL PRIMARY KEY, W VECTOR(4, FLOAT32))",
         filled: filled(),
         counted: "SELECT (SELECT COUNT(*) FROM O), (SELECT COUNT(*) FROM I), (SELECT COUNT(*) FROM V)",
-        queries: &[probe, nearest, &batched, left],
+        queries: &[probe, nearest, &batched, left, counted],
         cut: "cut by outer rows",
     });
 }

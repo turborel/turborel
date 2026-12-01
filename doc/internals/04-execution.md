@@ -219,6 +219,17 @@ their rows taken here as a morsel's own, so whoever reads the pipeline
 reads them unchanged (D1511, D1514). A morsel a member does not give
 back whole is read here (D1519).
 
+A lateral derived table's query of no subquery and no routine is
+planned once with a slot for each outer reference, and becomes a step
+of its input's pipeline (D1605). Each worker runs it for each row of
+its morsels with that row's values, under the statement's work areas
+and stop, and the rows merge in morsel order as any step's do. Its part
+is cut by its input's rows, a list of constants by their places, so a
+member runs the same plan for the rows of the morsels it is given. A
+row whose probed value is null runs the subquery as the serial plan
+does, here, as a null placed in a probe says nothing of what the
+query's own comparison finds, and a member declines its morsel.
+
 An index's build reads its table by morsels on the same pool, its
 workers making the entries and, for most methods, writing them too
 (D1520, D1565 to D1569, 6.12). A load that takes every entry before it

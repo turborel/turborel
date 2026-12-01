@@ -433,6 +433,7 @@ impl<'a> Reading<'a> {
             lateral::LATERAL => self.lateral(r, deeper)?,
             lateral::SORT => self.sort(r, deeper)?,
             lateral::LIMIT => self.limit(r, deeper)?,
+            lateral::GROUP => self.grouping(r, deeper)?,
             tag => return Err(r.corrupt(&format!("no node of a plan has tag {tag}"))),
         })
     }

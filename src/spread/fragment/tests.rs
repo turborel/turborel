@@ -21,6 +21,7 @@ use crate::value::{ArithOp, Binary, CompOp, DataType, Decimal, Value};
 
 mod alone;
 mod kinds;
+mod lateral;
 mod nearest;
 mod ranked;
 

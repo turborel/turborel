@@ -15,7 +15,7 @@
 //! unnesting judges a plan it moves (`optimizer::unnesting::plan_pure`),
 //! holds no subquery and no `?` of its statement, and is of the nodes a
 //! fragment writes, scans, index scans, nearest reads, filters,
-//! projections, sorts and limits.
+//! projections, sorts, limits and groupings of plain set functions.
 
 use std::sync::Arc;
 
@@ -25,6 +25,9 @@ use crate::logical::{AggCall, Cond, Expr, Lateral, LogicalPlan, Slot, Unnest, ma
 use crate::optimizer::RuleContext;
 use crate::storage::cost_of;
 use crate::value::DataType;
+
+#[cfg(test)]
+mod tests;
 
 /// \[DESIGN\] How deep the inner plan is walked (RULES.md R-CF-6). It is
 /// deeper than any plan the binder makes nests.
@@ -67,7 +70,8 @@ impl PhysicalPlanner<'_> {
         }
         let (cost, given) = (run_cost(&inner, 0).max(1.0_f64), inner.est().unwrap_or(1.0_f64).max(0.0_f64));
         let slots = subquery.outer.clone();
-        Some(Arc::new(Lateral { inner, slots, width, gathered: Some(gathered.clone()), cost, rows: given }))
+        let keyed = keyed(&inner, 0);
+        Some(Arc::new(Lateral { inner, slots, width, gathered: Some(gathered.clone()), cost, rows: given, keyed }))
     }
 }
 
@@ -131,6 +135,10 @@ fn alone(plan: &Plan, slots: usize, depth: usize) -> bool {
         Plan::Project { exprs, input, .. } => exprs.iter().all(pure) && alone(input, slots, deeper),
         Plan::Sort { input, .. } => alone(input, slots, deeper),
         Plan::Limit { limit, input, .. } => limit.exprs().all(pure) && alone(input, slots, deeper),
+        Plan::Aggregate { aggs, seeds, first, input, .. } => {
+            let plain = |a: &AggCall| !a.distinct && a.filter.is_none() && a.distribution.is_none() && a.arg.as_ref().is_none_or(pure);
+            seeds.is_empty() && first.is_none() && aggs.iter().all(plain) && alone(input, slots, deeper)
+        }
         Plan::Product { .. }
         | Plan::HashJoin { .. }
         | Plan::OuterJoin { .. }
@@ -139,7 +147,6 @@ fn alone(plan: &Plan, slots: usize, depth: usize) -> bool {
         | Plan::RangeJoin(_)
         | Plan::SemiJoin(_)
         | Plan::MarkJoin(_)
-        | Plan::Aggregate { .. }
         | Plan::Distinct { .. }
         | Plan::SetOp { .. }
         | Plan::System { .. }
@@ -183,6 +190,27 @@ fn calm_cond(c: &Cond, slots: usize) -> bool {
     all
 }
 
+/// Whether `plan`, an inner plan `alone` takes, places a slot in an
+/// index's probe or reads nearest rows, `depth` below its top.
+fn keyed(plan: &Plan, depth: usize) -> bool {
+    if depth >= MAX_DEPTH {
+        return true;
+    }
+    if let Plan::IndexScan { slots, .. } = plan {
+        return !slots.is_empty();
+    }
+    if let Plan::Filter { input, .. }
+    | Plan::Project { input, .. }
+    | Plan::Sort { input, .. }
+    | Plan::Limit { input, .. }
+    | Plan::Aggregate { input, .. } = plan
+    {
+        return keyed(input, depth.saturating_add(1));
+    }
+    // A nearest read, and any node `alone` refuses.
+    !matches!(plan, Plan::SeqScan { .. })
+}
+
 /// What a run of the inner plan `plan` costs, in rows read, as its reads
 /// were priced, `depth` below its top. A nearest read, an index scan and a
 /// table's scan cost what the planner priced them.
@@ -196,7 +224,12 @@ fn run_cost(plan: &Plan, depth: usize) -> f64 {
     if let Plan::Nearest(read) = plan {
         return read.cost;
     }
-    if let Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::Sort { input, .. } | Plan::Limit { input, .. } = plan {
+    if let Plan::Filter { input, .. }
+    | Plan::Project { input, .. }
+    | Plan::Sort { input, .. }
+    | Plan::Limit { input, .. }
+    | Plan::Aggregate { input, .. } = plan
+    {
         return run_cost(input, depth.saturating_add(1));
     }
     // No other node is in a plan `alone` takes.

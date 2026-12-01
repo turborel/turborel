@@ -18,7 +18,7 @@ pub(super) fn cut_words(input: &Plan) -> String {
             // [DESIGN] (RULES.md D1605) A lateral step's part is cut by
             // the rows of its input, its query run whole for each.
             if index.is_empty() {
-                return Some(OUTER_ROWS.to_owned());
+                return Some(format!("{OUTER_ROWS}{}", order.unwrap_or_default()));
             }
             order.map(|order| format!(", cut by {} of {index}", plural(order)))
         })
@@ -27,6 +27,11 @@ pub(super) fn cut_words(input: &Plan) -> String {
 
 /// What a part's line says of a part with a lateral step.
 const OUTER_ROWS: &str = ", cut by outer rows";
+
+/// What it adds of a lateral step whose query places a slot in an index's
+/// probe or a nearest read's measure. A row whose value there is null runs
+/// the query as the plan alone runs it, on the statement's own node.
+const NULL_KEYS: &str = ", rows of null keys run here";
 
 /// The plural of `order`, a noun of one word, "hashes" of "hash".
 fn plural(order: &str) -> String {
@@ -48,8 +53,8 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
         | Plan::Sort { input, .. } => reads(input, out),
         Plan::Counted(c) => reads(&c.input, out),
         Plan::Unnest(u) => {
-            if u.lateral.is_some() {
-                out.push(("", None));
+            if let Some(lateral) = &u.lateral {
+                out.push(("", Some(if lateral.keyed { NULL_KEYS } else { "" })));
             }
             reads(&u.input, out);
         }

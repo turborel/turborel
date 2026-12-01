@@ -64,6 +64,12 @@ pub struct Lateral {
     pub cost: f64,
     /// The rows a run gives, as estimated.
     pub rows: f64,
+    /// Whether a slot is placed in an index's probe or a nearest read's
+    /// measure. A row whose slot values hold a null then runs the query as
+    /// the serial plan runs it, as a null placed there says nothing of the
+    /// rows the query finds. Of any other, a null slot is evaluated as the
+    /// null the outer reference is.
+    pub keyed: bool,
 }
 
 impl<P> Unnest<P> {

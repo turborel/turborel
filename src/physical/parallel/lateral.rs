@@ -37,11 +37,19 @@ pub(super) fn stream(u: &Unnest<Plan>, db: Option<&State>) -> Option<usize> {
     Some(rows.saturating_mul(per_row(lateral)))
 }
 
-/// The rows of `plan` if it is a list of rows of constants, each cut by
-/// its place.
+/// The rows of `plan` if it is a list of rows of constant expressions,
+/// each cut by its place. An expression is constant if it reads no
+/// column and is calm, as a query vector's constructor of its text is.
 pub(crate) fn constant_rows(plan: &Plan) -> Option<usize> {
     let Plan::Values { rows, .. } = plan else { return None };
-    rows.iter().flatten().all(|e| matches!(e, Expr::Const(_))).then_some(rows.len())
+    rows.iter().flatten().all(constant).then_some(rows.len())
+}
+
+/// Whether `e` reads no column and a worker evaluates it alone.
+fn constant(e: &Expr) -> bool {
+    let mut all = !matches!(e, Expr::Column(_)) && calm(e);
+    e.for_each_child(&mut |child| all = all && constant(child));
+    all
 }
 
 /// The rows of work a row of a lateral step's input costs, what a run of

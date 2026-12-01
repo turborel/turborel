@@ -10,9 +10,10 @@
 //! raises what the subquery raises. Then they make the rows the
 //! collection derived table makes of its collection (`exec/unnest.rs`).
 //!
-//! A slot placed in a probe holds a null as no comparison holds it, so a
-//! row with a null among its outer values runs the subquery as the serial
-//! plan runs it, planned with its values. A member has no subquery, and
+//! A slot placed in a probe or a nearest read's measure holds a null as
+//! no comparison holds it, so of such a query a row with a null among its
+//! outer values runs the subquery as the serial plan runs it, planned with
+//! its values. Of any other query a null slot is the null it stands for. A member has no subquery, and
 //! declines the row's morsel, which is then read here (RULES.md D1519).
 //! So does a member whose run gathers more rows than a multiset holds.
 
@@ -37,7 +38,7 @@ const DECLINED: &str = "[DESIGN] a member cannot run a lateral derived table's q
 /// row it cannot run alone (`DECLINED`).
 pub(in crate::exec) fn lateral_rows(u: &Unnest<()>, lateral: &Lateral, row: Row, runner: &Runner) -> Result<Vec<Row>> {
     let values = lateral.slots.iter().map(|e| eval(e, &row, runner)).collect::<Result<Vec<Value>>>()?;
-    if values.iter().any(Value::is_null) {
+    if lateral.keyed && values.iter().any(Value::is_null) {
         // A member's plan has no collections to run as the serial plan does.
         return if u.collections.is_empty() { Err(declined()) } else { of_row(u, row, runner) };
     }

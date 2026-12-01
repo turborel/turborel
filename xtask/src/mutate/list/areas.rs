@@ -73,6 +73,7 @@ mod joins;
 mod kernels;
 mod lane_parse;
 mod late;
+mod lateral_steps;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
@@ -432,6 +433,7 @@ fn grouping() -> [&'static [Mutation]; 27] {
         &ivf_logged::IVF_LOGGED,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
+        &lateral_steps::LATERAL_STEPS,
     ]
 }
 

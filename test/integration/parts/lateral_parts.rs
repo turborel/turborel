@@ -80,6 +80,42 @@ fn a_lateral_probe_per_row_gives_the_rows_it_gives_alone() {
     let (alone, parted) = both(sql, true);
     assert_eq!(alone.len(), 3 * 588, "three rows of each outer row with a G");
     assert_eq!(parted, alone);
+    let shown = tables(4).physical_plan(sql, &Params::new()).unwrap();
+    assert!(shown.contains("cut by outer rows, rows of null keys run here"), "{shown}");
+}
+
+/// Verifies: [DESIGN] RULES.md D1605. A lateral query of set functions,
+/// grouped and not, gives on four threads the rows it gives alone, its
+/// groups of a null outer value as the plan alone gives them. The groups
+/// of a row are in no order the query defines, so those are compared
+/// sorted.
+#[test]
+fn a_lateral_grouping_per_row_gives_the_rows_it_gives_alone() {
+    for sql in [
+        "SELECT O.K, T.N, T.M FROM O, LATERAL (SELECT COUNT(*), MAX(R) FROM I WHERE I.G = O.G AND R < MOD(O.K, 40)) AS T (N, M)",
+        "SELECT O.K, T.B, T.S FROM O, LATERAL (SELECT MOD(R, 3), SUM(R) FROM I WHERE I.G = O.G GROUP BY MOD(R, 3)) AS T (B, S)",
+    ] {
+        let (mut alone, mut parted) = both(sql, true);
+        assert!(alone.contains(&"7,0,NULL".to_owned()) || alone.len() == 3 * 588, "{sql}: {alone:?}");
+        if sql.contains("GROUP BY") {
+            alone.sort();
+            parted.sort();
+        }
+        assert_eq!(parted, alone, "{sql}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1605. A lateral query whose outer value is
+/// placed in no index's probe evaluates a null outer value on the part's
+/// threads as the null it is, and EXPLAIN says no row runs elsewhere.
+#[test]
+fn a_lateral_of_no_probe_runs_null_outer_values_in_its_part() {
+    let sql = "SELECT O.K, T.R FROM O, LATERAL (SELECT R FROM I WHERE I.R = O.G OR (O.G IS NULL AND I.R = 3)) AS T";
+    let (alone, parted) = both(sql, true);
+    assert_eq!(alone.iter().filter(|r| *r == "7,3").count(), 30, "a null outer value's rows");
+    assert_eq!(parted, alone);
+    let shown = tables(4).physical_plan(sql, &Params::new()).unwrap();
+    assert!(!shown.contains("null keys"), "{shown}");
 }
 
 /// Verifies: [DESIGN] RULES.md D1605, D1579. A nearest read through an
@@ -117,7 +153,7 @@ fn a_batch_of_query_vectors_is_cut_by_its_rows() {
 /// plan alone gives.
 #[test]
 fn a_left_lateral_and_a_limit_over_one_give_the_rows_alone() {
-    let left = "SELECT O.K, T.R FROM O LEFT JOIN LATERAL (SELECT R FROM I WHERE I.G = O.G AND R > 37 + O.K % 3) AS T ON TRUE";
+    let left = "SELECT O.K, T.R FROM O LEFT JOIN LATERAL (SELECT R FROM I WHERE I.G = O.G AND R > 37 + MOD(O.K, 3)) AS T ON TRUE";
     let (alone, parted) = both(left, true);
     assert!(alone.iter().any(|r| r.ends_with(",NULL")), "rows padded");
     assert_eq!(parted, alone);
@@ -133,7 +169,7 @@ fn a_left_lateral_and_a_limit_over_one_give_the_rows_alone() {
 /// one first.
 #[test]
 fn a_failing_lateral_raises_the_first_error_alone() {
-    let sql = "SELECT O.K, T.X FROM O, LATERAL (SELECT CASE WHEN O.K % 97 = 13 AND R = 5 \
+    let sql = "SELECT O.K, T.X FROM O, LATERAL (SELECT CASE WHEN MOD(O.K, 97) = 13 AND R = 5 \
                THEN CAST('bad' || CAST(O.K AS VARCHAR(9)) AS INTEGER) ELSE R END AS X FROM I WHERE I.G = O.G) AS T";
     let (alone, parted) = (tables(1), tables(4));
     let (once, many) = (failed(&alone, sql), failed(&parted, sql));

@@ -256,7 +256,8 @@ fn branched(
     // [DESIGN] (RULES.md D1605) Rows of constants a lateral step reads,
     // cut by their places.
     if let Plan::Values { rows: values, .. } = plan {
-        let Some(split) = rows.values(values, out.len()) else { return Ok(false) };
+        let Some(values) = constants(values, (db, tx)) else { return Ok(false) };
+        let Some(split) = rows.values(&values, out.len()) else { return Ok(false) };
         out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
         return Ok(true);
     }
@@ -390,6 +391,14 @@ pub(crate) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
         }
         Ok(e)
     })
+}
+
+/// \[DESIGN\] (RULES.md D1605) `rows`, each expression evaluated once, as
+/// a query vector's constructor of its text is. None if one raises an
+/// error, which the serial plan then raises in its turn.
+fn constants(rows: &[Vec<Expr>], (db, tx): (&Db, TxId)) -> Option<Vec<Vec<Expr>>> {
+    let (runner, none) = (Runner::new(db, tx), Row::new());
+    rows.iter().map(|row| row.iter().map(|e| eval(e, &none, &runner).ok().map(Expr::Const)).collect()).collect()
 }
 
 /// Of a branch just added to `out` of the filtered scan `input`, a

@@ -96,6 +96,12 @@ as the index alone would widen past its lists then. An HNSW or DiskANN
 index is not cut, as each member's graph follows the order its rows
 came in. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
+A lateral derived table is cut by the rows before it, and each member
+runs its query whole, an index's probe or a nearest read, for the rows
+of its morsels, so a batch of query vectors spreads by query
+([Lateral derived tables](../sql/06-queries.md#lateral-derived-tables)).
+A morsel with a row whose probed value is null is read on the query's
+own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part
 reads the 200 rows of sensor 3 through an index of a table READINGS of

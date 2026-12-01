@@ -11,19 +11,26 @@
 //! 12 lateral:  input, spread (count u32, each 0, or 1 and u32), outer
 //!              (0, or 1 and a cond), names (count u32, each str), slots
 //!              (count u32, each an expr), width u32, cost f64, rows f64,
-//!              its query's plan
+//!              keyed u8, its query's plan
 //! 13 sort:     keys (count u32, each column u32, descending u8, nulls
 //!              first u8, octets u8), detail (str), most (0, or 1, rows
 //!              u64, ties u8), input
 //! 14 limit:    offset (0, or 1 and an expr), fetch (0, or 1, count expr,
 //!              percent u8, ties (0, or 1 and keys)), est f64, input
+//! 15 group:    groups (count u32, each column u32), set functions (count
+//!              u32, each name str, argument (0, or 1 and an expr), result
+//!              data type, label str), detail (str), est f64, streamed u8,
+//!              input
 //! slots:       count u32, each place (u8 0 column u32, 1 key u32, 2 low,
 //!              3 high, 4 a predicate's value, 5 a predicate's field u32),
 //!              index u32, data type, at u32, expr (0, or 1 and an expr)
 //! ```
 //!
 //! A limit's search and hints are not sent, as they choose a plan and the
-//! member is given its plan chosen.
+//! member is given its plan chosen. A grouping goes only of the standard
+//! set functions, COUNT, MAX, MIN, SUM and AVG, none of them DISTINCT or
+//! filtered, of no collation but the default and no group made before
+//! its rows, which the member finds by name among its own.
 
 use std::sync::Arc;
 
@@ -31,7 +38,7 @@ use super::{Reading, Writer, deeper, flag, float, position, row_count};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
-use crate::logical::{Fetch, Lateral, Limit, Most, Slot, SortKey, Unnest};
+use crate::logical::{AggCall, Fetch, Lateral, Limit, Most, Slot, SortKey, Unnest};
 use crate::physical::{Place, Plan, ProbeSlot};
 use crate::value::types::tags::data_type;
 
@@ -41,6 +48,8 @@ pub(super) const LATERAL: u8 = 12;
 pub(super) const SORT: u8 = 13;
 /// The tag of a limit.
 pub(super) const LIMIT: u8 = 14;
+/// The tag of a grouping.
+pub(super) const GROUP: u8 = 15;
 
 /// Adds the tables a lateral step's query `plan` reads to `names`,
 /// `depth` below its part's top. None if it holds a node no member runs
@@ -55,7 +64,12 @@ pub(super) fn inner_scanned<'p>(plan: &'p Plan, names: &mut Vec<&'p QualifiedNam
         names.push(&read.table);
         return Some(());
     }
-    let (Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::Sort { input, .. } | Plan::Limit { input, .. }) = plan else {
+    let (Plan::Filter { input, .. }
+    | Plan::Project { input, .. }
+    | Plan::Sort { input, .. }
+    | Plan::Limit { input, .. }
+    | Plan::Aggregate { input, .. }) = plan
+    else {
         return None;
     };
     inner_scanned(input, names, deeper)
@@ -90,6 +104,7 @@ impl Writer<'_> {
         self.position(lateral.width)?;
         self.float(lateral.cost);
         self.float(lateral.rows);
+        self.flag(lateral.keyed);
         self.rows = true;
         let inner = self.plan(&lateral.inner, deeper);
         self.rows = false;
@@ -109,6 +124,9 @@ impl Writer<'_> {
             }
             return self.plan(input, deeper);
         }
+        if let Plan::Aggregate { .. } = plan {
+            return self.grouping(plan, deeper);
+        }
         let Plan::Limit { limit, input, est } = plan else { return None };
         self.out.put_u8(LIMIT);
         self.flag(limit.offset.is_some());
@@ -125,6 +143,37 @@ impl Writer<'_> {
             }
         }
         self.float(*est);
+        self.plan(input, deeper)
+    }
+
+    /// Writes `plan`, a grouping of a lateral step's query. None if it is
+    /// no grouping a member runs alone (as the module's documentation
+    /// says).
+    fn grouping(&mut self, plan: &Plan, deeper: usize) -> Option<()> {
+        let Plan::Aggregate { groups, collations, aggs, seeds, detail, input, est, streamed, first } = plan else { return None };
+        if !seeds.is_empty() || first.is_some() || collations.iter().any(Option::is_some) {
+            return None;
+        }
+        self.out.put_u8(GROUP);
+        self.count(groups.len())?;
+        groups.iter().try_for_each(|g| self.position(*g))?;
+        self.count(aggs.len())?;
+        for agg in aggs {
+            let plain = !agg.distinct && agg.filter.is_none() && agg.distribution.is_none();
+            if !plain || self.db.functions.standard(&agg.func).is_none() {
+                return None;
+            }
+            self.out.put_str(agg.func.0.name());
+            self.flag(agg.arg.is_some());
+            if let Some(arg) = &agg.arg {
+                self.expr(arg, deeper)?;
+            }
+            self.data_type(&agg.result)?;
+            self.out.put_str(&agg.label);
+        }
+        self.out.put_str(detail);
+        self.float(*est);
+        self.flag(*streamed);
         self.plan(input, deeper)
     }
 
@@ -186,11 +235,11 @@ impl Reading<'_> {
             names.push(r.str()?);
         }
         let slots = self.exprs(r, deeper)?;
-        let (width, cost, rows) = (position(r)?, float(r)?, float(r)?);
+        let (width, cost, rows, keyed) = (position(r)?, float(r)?, float(r)?, flag(r)?);
         self.rows = true;
         let inner = self.plan(r, deeper);
         self.rows = false;
-        let lateral = Lateral { inner: inner?, slots, width, gathered: None, cost, rows };
+        let lateral = Lateral { inner: inner?, slots, width, gathered: None, cost, rows, keyed };
         let u = Unnest {
             collections: Vec::new(),
             spread,
@@ -230,6 +279,35 @@ impl Reading<'_> {
         };
         let est = float(r)?;
         Ok(Plan::Limit { limit: Limit { offset, fetch }, input: Box::new(self.plan(r, deeper)?), est })
+    }
+
+    /// A grouping, as `Writer::grouping` wrote it.
+    pub(super) fn grouping(&mut self, r: &mut Reader<'_>, deeper: usize) -> Result<Plan> {
+        if !self.rows {
+            return Err(r.corrupt("a grouping outside a lateral step's query"));
+        }
+        let mut groups = Vec::new();
+        for _ in 0..r.u32()? {
+            groups.push(position(r)?);
+        }
+        let mut aggs = Vec::new();
+        for _ in 0..r.u32()? {
+            aggs.push(self.set_function(r, deeper)?);
+        }
+        let (detail, est, streamed) = (r.str()?, float(r)?, flag(r)?);
+        let input = Box::new(self.plan(r, deeper)?);
+        let collations = vec![None; groups.len()];
+        Ok(Plan::Aggregate { groups, collations, aggs, seeds: Vec::new(), detail, input, est, streamed, first: None })
+    }
+
+    /// A standard set function of a grouping, found by its name.
+    fn set_function(&mut self, r: &mut Reader<'_>, deeper: usize) -> Result<AggCall> {
+        let name = r.str()?;
+        let func = self.db.functions.aggregate(&name).filter(|f| self.db.functions.standard(f).is_some());
+        let Some(func) = func else { return Err(r.corrupt(&format!("{name} is no standard set function"))) };
+        let arg = if flag(r)? { Some(self.expr(r, deeper)?) } else { None };
+        let (result, label) = (data_type(r)?, r.str()?);
+        Ok(AggCall { func, arg, distinct: false, filter: None, distribution: None, result, label })
     }
 
     /// The slots of an index scan's probe of a lateral step's query.

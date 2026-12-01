@@ -1055,6 +1055,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1605 | A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members |
 
 ### The project
 
@@ -33936,6 +33937,67 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1605. A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members
+
+A lateral derived table ran its query on the statement's thread, planned
+again for each outer value (D675, D778). A query asking the nearest rows
+of many query vectors, one row before the lateral for each, then ran
+each search in turn, and spreading cut each search instead of the
+batch. Each search is better run whole on one thread or member, many at
+once, as each is a walk of its own.
+
+- The physical planner plans the lateral's query once, each outer
+  reference a slot of its row's value typed as the expression it stands
+  for, where the query is ungrouped COLLECT of its rows (D778), its
+  outer references read no slot of the statement's, it is pure by the
+  optimizer's own flags (`plan_pure`), and its plan is made of scans,
+  index scans, nearest reads, filters, projections, sorts, limits and
+  groupings of the standard set functions with no DISTINCT, filter or
+  inverse distribution. Every expression is calm, reading no subquery,
+  routine, sequence or domain and calling only deterministic functions.
+  Any other lateral runs as before. The step is `Unnest::lateral`.
+- The step is a step of its input's pipeline (`Step::Lateral`). Each
+  worker runs the plan with its row's values (`Db::slotted`), in the
+  statement's snapshot, under its work areas and stop (D38, D44), and
+  gathers the rows by the subquery's own set function, so an overflow
+  raises what it raises. Morsels merge in their order, so the rows come
+  in the serial order, a limit over them stops the workers early, and
+  the error is that of the first failing row (D290).
+- A slot placed in an index's probe or a nearest read's measure cannot
+  hold a null as the replanned query's comparison does, so of such a
+  query (`Lateral::keyed`) a row with a null outer value runs the
+  serial path on its worker. A member declines its morsel, which is read
+  here (D1519). Of any other query a null slot is the null it stands
+  for. EXPLAIN says "rows of null keys run here" of a keyed step.
+- A part with the step is cut by its input's rows, and EXPLAIN says
+  "cut by outer rows". A VALUES list of constants is cut by its places
+  (`Listed`), so a batch of query vectors is a part. A morsel's size is
+  divided by what the steps cost a row, so a morsel of searches is not
+  a morsel of rows.
+- A run costs the inner plan's cost, so the parallel gate and the spread
+  gate (D1518) count the outer rows times that, and the rows given are
+  the outer rows times the rows of a run.
+- A fragment (D1509) carries the step, its slots' expressions, and the
+  inner plan with its own slots as row slots (tag 11), an index scan's
+  probe slots after it, and sorts, limits and groupings (tags 12 to
+  15), all within the format's version 1. A member reads it only as the
+  query of a lateral step, and declines a morsel it cannot run alone. A
+  member's step has no subquery, gathers the rows itself, and declines
+  a run past the most a multiset holds.
+
+A worker could instead fill the plan with each row's values and plan it
+anew, which costs the planner per row. Keeping the query's prepared
+plan (D675) per worker would share nothing with members. The slots keep
+one plan for every worker and member.
+
+Tests in `test/integration/parts/lateral_parts.rs` hold each shape, an
+index's probe, a nearest read, a batch of vectors, a LEFT lateral, a
+limit, a grouping, a failing query and a routine kept home, to its
+serial rows and error, and `server/test/spread/lateral.rs` holds them to
+the rows read on one node, spread over two members, on the primary and
+a backup. Unit tests hold the planning decision and the fragment to
+their cases (R-TEST-2).
 
 ## 2. Project layout
 
