@@ -14,6 +14,7 @@ use crate::common::{Scratch, number, rows};
 
 mod indexes;
 mod kept;
+mod spread;
 mod tables;
 
 /// The elements of vector `seed` of `dims` dimensions, whole numbers from
