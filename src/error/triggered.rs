@@ -74,7 +74,7 @@ mod tests {
     use crate::error::Code;
 
     fn root() -> SqlError {
-        SqlError::new(Code::Data, "[X3.135-1986 §5.9 GR5] a divisor shall not be 0")
+        SqlError::new(Code::Data, "[X3.135-1986 §5.9 GR5] a divisor shall not be 0").with_state(SqlState::DIVISION_BY_ZERO)
     }
 
     /// Verifies: [ISO/IEC 9075-2:2023 §15.21 GR6m] RULES.md D1585. One
