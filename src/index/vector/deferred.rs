@@ -25,7 +25,9 @@ use super::ask::Ask;
 use super::index::Engine;
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
+use crate::index::LoadKind;
 use crate::sync::{lock, poisoned};
 
 /// What opens a deferred engine. It may be called again after it failed.
@@ -148,14 +150,30 @@ impl<E: Engine> Engine for Deferred<E> {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.engine()?.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
-        self.engine()?.load(entries)
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.engine()?.load(entries, spread)
+    }
+    /// Of the engine, opened to ask. One that cannot be opened spreads no
+    /// load, which then fails as it opens it.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        self.engine().is_ok_and(|engine| engine.spreads(kind))
+    }
+    /// Of the engine, opened to ask, as `spreads`.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        self.engine().is_ok_and(|engine| engine.concurrent(kind))
+    }
+    fn loaded(&self, kind: LoadKind) -> Result<()> {
+        self.engine()?.loaded(kind)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         match self.engine() {
             Ok(engine) => engine.entries(),
             Err(e) => Box::new(std::iter::once(Err(e))),
         }
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        self.engine()?.contents()
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         self.engine()?.search(query, ask, filter)

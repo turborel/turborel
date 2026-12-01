@@ -35,11 +35,14 @@ impl Engine for Counting {
     fn rows(&self, _vector: &[f32]) -> Result<Vec<u64>> {
         Ok(vec![1])
     }
-    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, _spread: &dyn Spread) -> Result<()> {
         Ok(())
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         Box::new(std::iter::once(Ok(1)))
+    }
+    fn contents(&self) -> Result<crate::index::Contents> {
+        Ok(crate::index::Contents::default())
     }
     fn search(&self, _query: &[f32], _ask: &Ask, _filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         Ok(vec![(0.0, 1)])
