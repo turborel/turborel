@@ -94,9 +94,9 @@ pub const FOLLOWED_HISTORY: [Mutation; 10] = [
         name: "replay-keeps-no-history",
         package: Package::Core,
         breaks: "a following database's replay writes each row outright, keeping no version it replaced",
-        file: "src/engine/rows.rs",
+        file: "src/engine/rows/history.rs",
         original: "self.apply_kept(id, row.as_ref(), at)",
-        replacement: "TableStorage::apply(self, id, row)",
+        replacement: "crate::storage::TableStorage::apply(self, id, row)",
         integration: &[
             "followed_history::a_snapshot_held_on_a_following_database_reads_its_rows_while_later_commits_replay",
             "followed_history::a_following_database_reads_a_commit_whole_once_every_one_before_is_applied",
