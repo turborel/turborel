@@ -8129,7 +8129,9 @@ index estimated them, the vertices, the clustering, its cost and the
 scan's. The filter's own estimate takes the same rows for its windowed
 spatial conjuncts, read by the probe or by a scan, and each other
 conjunct's own selectivity (`physical/access/filter.rs`), so the plan
-states one figure. Without a spatial probe priced, the conjunct keeps
+states one figure. A probe that decides its call of each entry (D85)
+takes the call from the filter, so the other conjuncts keep their share
+of the rows it finds (`physical/access/guarded.rs`). Without a spatial probe priced, the conjunct keeps
 the default guess. A spatial conjunct of a join is checked above it, not
 by the table's access, so a join's order does not see this estimate.
 
