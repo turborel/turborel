@@ -32011,6 +32011,21 @@ record or row and vector by row and vector, each structure sound, that
 they answer as the index answered before the crash, and that an approximate
 index's recall on four threads is no lower but by 0.02.
 
+A diagnostic checks an index against its table
+(`Database::index_consistency`, `db/indexes/consistency.rs`). It reads
+every entry the index holds and every row of the table, and matches
+each entry with a row under the row's key now. It gives the entries, the
+rows, the entries stale and the rows missing, and an index is whole when
+it has neither. An integration test crashes a database 200 times at
+points a seeded generator picks, after changes committed and one rolled
+back, with a transaction open across its checkpoints that updated and
+deleted rows, the last checkpoint failed at one of its steps, taken
+whole, or not taken. After each recovery the rows are those committed
+and each index, a B-tree and a hash, is whole. Skipping the image after
+of every change, or of a change a capture made durable without its image
+holds, leaves stale entries it finds. The open-time benchmark's `check`
+step runs the diagnostic on each index of its database.
+
 An integration test makes two databases of a row table keyed, indexed,
 indexed by text and by each vector method, and of a column store table
 of frozen groups of wide summaries, one of four times the rows of the
