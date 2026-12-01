@@ -31,8 +31,8 @@ fn delta(kept: u64, (before, after): (&[u32], &[u32]), bits: u8, taken: &[(u64, 
     let mut d = vec![PRUNED, 0, 0];
     put_varint(&mut d, kept);
     put_varint(&mut d, u64::try_from(before.len()).unwrap());
-    d.extend_from_slice(&check(before));
-    d.extend_from_slice(&check(after));
+    d.extend_from_slice(&check(before, None));
+    d.extend_from_slice(&check(after, Some(usize::try_from(kept).unwrap().checked_sub(1))));
     d.push(bits);
     put_varint(&mut d, u64::try_from(taken.len()).unwrap());
     let mut last = 0_u32;
@@ -45,16 +45,19 @@ fn delta(kept: u64, (before, after): (&[u32], &[u32]), bits: u8, taken: &[(u64, 
 }
 
 /// Verifies: [DESIGN] RULES.md D1584. A held list is the list after if its
-/// check is the check after, the list before if its length and its check
-/// are those before, and otherwise neither, each condition deciding alone.
+/// check with its count kept is the check after, the list before if its
+/// length and its check are those before, and otherwise neither, each
+/// condition deciding alone. The ids after with another count kept are
+/// not the list after.
 #[test]
 fn a_held_list_is_after_before_or_neither() {
     let held = [1, 2, 3];
-    let (now, other) = (check(&held), check(&[7]));
-    assert_eq!(found(&held, (3, other, now)), Found::After, "its check is the check after");
-    assert_eq!(found(&held, (3, now, other)), Found::Before, "its length and check are those before");
-    assert_eq!(found(&held, (4, now, other)), Found::Neither, "its length is not");
-    assert_eq!(found(&held, (3, other, other)), Found::Neither, "its check is not");
+    let (now, was, other) = (check(&held, Some(None)), check(&held, None), check(&[7], None));
+    assert_eq!(found((&held, None), (3, other, now)), Found::After, "its check is the check after");
+    assert_eq!(found((&held, None), (3, was, other)), Found::Before, "its length and check are those before");
+    assert_eq!(found((&held, None), (4, was, other)), Found::Neither, "its length is not");
+    assert_eq!(found((&held, None), (3, other, other)), Found::Neither, "its check is not");
+    assert_eq!(found((&held, Some(2)), (3, other, now)), Found::Neither, "its count kept is not");
 }
 
 /// Verifies: [DESIGN] RULES.md D1584. A list pruned in its order is logged

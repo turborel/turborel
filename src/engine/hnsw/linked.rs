@@ -304,8 +304,12 @@ impl Hnsw {
             pending.push(&codec(book));
         }
         let mut buf = vec![0.0_f32; graph.dims];
-        for id in 0..u32::try_from(graph.len()).unwrap_or(NONE) {
+        let ids = 0..u32::try_from(graph.len()).unwrap_or(NONE);
+        // Every node before any list, as a list names nodes after its own.
+        for id in ids.clone() {
             pending.push(&node(graph, id, &mut buf));
+        }
+        for id in ids {
             for level in 0..=graph.level(id).unwrap_or(0) {
                 pending.push(&list(graph, id, level));
             }

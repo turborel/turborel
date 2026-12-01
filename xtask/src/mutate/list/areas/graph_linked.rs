@@ -43,7 +43,7 @@ const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 18] = [
+pub const GRAPH_LINKED: [Mutation; 20] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -159,7 +159,7 @@ pub const GRAPH_LINKED: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a pruned list is applied over a list of its length that is not the list before",
         file: "src/engine/hnsw/pruned.rs",
-        original: "    } else if held.len() == len && now == was {",
+        original: "    } else if held.len() == len && check(held, None) == was {",
         replacement: "    } else if held.len() == len {",
         integration: &[],
         unit: &[PRUNED_FOUND, PRUNED_ONCE],
@@ -169,8 +169,8 @@ pub const GRAPH_LINKED: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a pruned list is applied again over the list after",
         file: "src/engine/hnsw/pruned.rs",
-        original: "    if now == after {",
-        replacement: "    if now == after && held.is_empty() {",
+        original: "    if check(held, Some(kept)) == after {",
+        replacement: "    if check(held, Some(kept)) == after && held.is_empty() {",
         integration: &[],
         unit: &[PRUNED_FOUND, PRUNED_ONCE],
     },
@@ -179,7 +179,7 @@ pub const GRAPH_LINKED: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a pruned list whose list after is not its check is taken",
         file: "src/engine/hnsw/pruned.rs",
-        original: "        if check(&ids) != after || kept.is_some_and(|k| k > ids.len()) || ids.len() > most {",
+        original: "        if check(&ids, Some(kept)) != after || kept.is_some_and(|k| k > ids.len()) || ids.len() > most {",
         replacement: "        if kept.is_some_and(|k| k > ids.len()) || ids.len() > most {",
         integration: &[],
         unit: &[PRUNED_REFUSED],
@@ -223,5 +223,25 @@ pub const GRAPH_LINKED: [Mutation; 18] = [
         replacement: "        if self.asked.is_none() {",
         integration: &[],
         unit: &[ASKS_AGAIN],
+    },
+    Mutation {
+        name: "pruned-kept-unchecked",
+        package: Package::Core,
+        breaks: "a pruned list's check after leaves its count kept out, so a list of the ids after kept otherwise is passed over",
+        file: "src/engine/hnsw/pruned.rs",
+        original: "    if let Some(kept) = kept {",
+        replacement: "    if let Some(kept) = kept.filter(|_| false) {",
+        integration: &[],
+        unit: &[PRUNED_FOUND, HNSW_FOUR],
+    },
+    Mutation {
+        name: "hnsw-whole-lists-first",
+        package: Package::Core,
+        breaks: "a run of the whole graph names nodes in lists before it appends them",
+        file: "src/engine/hnsw/linked.rs",
+        original: "        for id in ids.clone() {\n            pending.push(&node(graph, id, &mut buf));\n        }\n",
+        replacement: "",
+        integration: &[],
+        unit: &[HNSW_LOAD, LOST],
     },
 ];
