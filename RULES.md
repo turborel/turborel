@@ -32262,6 +32262,7 @@ made again from its seed. The random queries run the generator's
 queries, and queries of the shapes the costing spreads, alone, in parts
 and spread over members that are their database itself, failing as the
 simulator's do, and compare the outcomes.
+
 #### D1530. A database's files may be kept in an object store, by a file system in its own process over a backup target
 
 `StoreFileSystem` (`disk/store.rs`) is a `FileSystem` whose files are

@@ -1517,44 +1517,6 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
-## Spreading parts *(extension)*
-
-A database kept by a replica group may read parts of its queries on the
-other members ([Spreading Queries](../operator/13-spreading.md)). The
-library knows no network, so the program gives it the members. A
-`turborel::parts::Spreader`, registered by `set_spreader`, names the
-members linked now (`members`) and opens a link to one (`open`), a
-`PartLink`, which sends a message whole and receives the next, waiting
-at most as long as it is told. A server registers one of its own as its
-replica starts, and gives it up as it stops. A link a member is asked
-over is given to `serve_part`, which serves the part the link carries
-until its morsels are done or the link is lost. The link is the
-program's to secure, as the server's is by mutual TLS.
-
-The messages are those of `turborel::parts::wire`, version 1, each a
-kind and its body, integers little-endian, strings and bytes a length
-`u32` and them, and rows in the self-describing form of the log's
-records, each value a tag and its bytes.
-
-```text
-to the member      1 open       snapshot u64 | position u64 | authorization str |
-                                role (0 | 1 str) | workers u32 | morsels (count u32 | u32...) |
-                                fragment bytes
-                   2 release    morsel u32
-from the member    3 opened     workers u32
-                   4 declined   why str
-                   5 started    morsel u32
-                   6 rows       morsel u32 | count u32 | row...
-                   7 done       morsel u32 | counts (count u32 | u64...) |
-                                failed (0 | 1 SQLCODE i32 | SQLSTATE str | rule str | message str)
-```
-
-A member answers open with opened, or with declined if it cannot read
-the part as asked. Each morsel it reads is told started, then its rows in
-one or more rows messages, then done. A link that ends, and a message
-that cannot be read, end the part, and the asking member reads the
-morsels it was not given whole.
-
 ## Files in a store
 
 A program keeps a database's files in a store by opening it with a
@@ -1622,6 +1584,44 @@ fn main() -> Result<(), turborel::error::SqlError> {
     Ok(())
 }
 ```
+
+## Spreading parts *(extension)*
+
+A database kept by a replica group may read parts of its queries on the
+other members ([Spreading Queries](../operator/13-spreading.md)). The
+library knows no network, so the program gives it the members. A
+`turborel::parts::Spreader`, registered by `set_spreader`, names the
+members linked now (`members`) and opens a link to one (`open`), a
+`PartLink`, which sends a message whole and receives the next, waiting
+at most as long as it is told. A server registers one of its own as its
+replica starts, and gives it up as it stops. A link a member is asked
+over is given to `serve_part`, which serves the part the link carries
+until its morsels are done or the link is lost. The link is the
+program's to secure, as the server's is by mutual TLS.
+
+The messages are those of `turborel::parts::wire`, version 1, each a
+kind and its body, integers little-endian, strings and bytes a length
+`u32` and them, and rows in the self-describing form of the log's
+records, each value a tag and its bytes.
+
+```text
+to the member      1 open       snapshot u64 | position u64 | authorization str |
+                                role (0 | 1 str) | workers u32 | morsels (count u32 | u32...) |
+                                fragment bytes
+                   2 release    morsel u32
+from the member    3 opened     workers u32
+                   4 declined   why str
+                   5 started    morsel u32
+                   6 rows       morsel u32 | count u32 | row...
+                   7 done       morsel u32 | counts (count u32 | u64...) |
+                                failed (0 | 1 SQLCODE i32 | SQLSTATE str | rule str | message str)
+```
+
+A member answers open with opened, or with declined if it cannot read
+the part as asked. Each morsel it reads is told started, then its rows in
+one or more rows messages, then done. A link that ends, and a message
+that cannot be read, end the part, and the asking member reads the
+morsels it was not given whole.
 
 ## Debugging routines
 
