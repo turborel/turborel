@@ -1,139 +1,101 @@
-//! The mutations of graph, json and XML indexes cut into parts (RULES.md
-//! R-TEST-9, D1574 to D1576). A range is cut with each key in one part and
-//! cuts not ascending refused. A label and a reachability index's parts
-//! read their ranges alone, and an adjacency read cuts a vertex's forward
-//! list. A json call's part reads only its documents of each posting
-//! list, those it cannot read too. An XML part is a span of rows, each
-//! row in one, keeping its rows alone, and its probe goes in a part,
-//! refused of a pattern of no step.
+//! The mutations of indexes cut into morsels (RULES.md R-TEST-9) cover, of
+//! D1579, the parts of a nearest read put in order by distance, a read
+//! whose parts find too few rows run alone, a read marked a part only of
+//! an index that cuts it, and a nearest read written in a part's bytes; of
+//! D1581, a part's first row past the cut before it, its search ended at
+//! its last row and begun at its first; and of D1582, a hybrid index's
+//! nearest read cut as its part cuts it.
 
 use super::super::{Mutation, Package};
 
-/// The test of a json index's parts.
-const JSON: &str = "index::json::tests::cut::a_json_search_is_cut_into_the_same_parts_on_either_copy";
-/// The test of an XML index's parts.
-const XML: &str = "index::xml::tests::cuts::an_xml_search_is_cut_by_row_into_the_same_parts_on_either_copy";
+/// The file of a nearest read run in parts.
+const PARTS: &str = "src/exec/parallel/nearest.rs";
+/// The file of an inverted index's search.
+const WAND: &str = "src/engine/sparse/wand.rs";
+/// The test of an inverted index's parts.
+const SPARSE: &str = "index::sparse::tests::cut::a_search_cut_by_row_holds_the_whole_and_matches_a_copy";
+/// The test of nearest reads in parts through SQL.
+const ALIKE: &str = "nearest_parts::a_nearest_read_cut_by_row_gives_the_rows_it_gives_alone";
 
-/// Each mechanism of a cut taken away, which its test must then fail.
-pub const INDEX_CUTS: [Mutation; 12] = [
+pub const INDEX_CUTS: [Mutation; 8] = [
     Mutation {
-        name: "cut-part-excludes-cut",
+        name: "nearest-parts-unordered",
         package: Package::Core,
-        breaks: "a part ends before its cut, so a key equal to a cut is in no part",
-        file: "src/index/tree_cut.rs",
-        original: "let upper = lower_of(Bound::Included(cut.clone()), &last);",
-        replacement: "let upper = lower_of(Bound::Excluded(cut.clone()), &last);",
-        integration: &[],
-        unit: &["index::tree_cut::tests::a_range_is_cut_into_parts_each_key_in_one"],
-    },
-    Mutation {
-        name: "cut-unordered-taken",
-        package: Package::Core,
-        breaks: "cuts that do not ascend are taken, parts overlapping",
-        file: "src/index/tree_cut.rs",
-        original: "    if cuts.windows(2).any(|pair| pair.first() >= pair.last()) {",
-        replacement: "    if cuts.windows(2).any(|pair| pair.first() > pair.last()) {",
-        integration: &[],
-        unit: &["index::tree_cut::tests::cuts_not_ascending_are_refused_and_outside_ones_give_empty_parts"],
-    },
-    Mutation {
-        name: "labels-part-whole",
-        package: Package::Core,
-        breaks: "each part of a label index reads every entry",
-        file: "src/index/labels.rs",
-        original: "Some(parts.into_iter().map(|part| entries_within(Arc::clone(&self), part)).collect())",
-        replacement: "Some(parts.into_iter().map(|_| entries_within(Arc::clone(&self), (Bound::Unbounded, Bound::Unbounded))).collect())",
-        integration: &[],
-        unit: &["index::labels::tests::a_read_of_every_entry_is_cut_into_the_same_parts_on_either_copy"],
-    },
-    Mutation {
-        name: "reachability-part-whole",
-        package: Package::Core,
-        breaks: "each part of a reachability index reads every edge",
-        file: "src/index/reachability.rs",
-        original: "Some(parts.into_iter().map(|part| entries_within(Arc::clone(&self), part)).collect())",
-        replacement: "Some(parts.into_iter().map(|_| entries_within(Arc::clone(&self), (Bound::Unbounded, Bound::Unbounded))).collect())",
-        integration: &[],
-        unit: &["index::reachability::tests::a_read_of_every_edge_is_cut_into_the_same_parts_on_either_copy"],
-    },
-    Mutation {
-        name: "adjacency-vertex-reversed",
-        package: Package::Core,
-        breaks: "a vertex's list read in parts is read of the reverse entries",
-        file: "src/index/adjacency/read.rs",
-        original: "Plan::Vertex(vertex) => (tagged(FORWARD, &vertex), None),",
-        replacement: "Plan::Vertex(vertex) => (tagged(REVERSE, &vertex), None),",
-        integration: &["cut_graph_json_xml::an_adjacency_read_in_parts_gives_its_rows"],
-        unit: &["index::adjacency::tests::cut::an_adjacency_search_is_cut_into_the_same_parts_on_either_copy"],
-    },
-    Mutation {
-        name: "json-postings-whole",
-        package: Package::Core,
-        breaks: "each part of a json call reads every posting of its terms",
-        file: "src/index/json/search.rs",
-        original: "let tagged = tagged_range(&posting_prefix(term), range, (low, high));",
-        replacement: "let tagged = tagged_range(&posting_prefix(term), &(Bound::Unbounded, Bound::Unbounded), (low, high));",
-        integration: &["cut_graph_json_xml::a_json_read_in_parts_gives_its_rows"],
-        unit: &[JSON],
-    },
-    Mutation {
-        name: "json-unread-whole",
-        package: Package::Core,
-        breaks: "each part of a json call reads every document it cannot read",
-        file: "src/index/json/search.rs",
-        original: "Box::new(Union::of(vec![drive(index, &need, range), postings(index, &UNREAD, range)]))",
-        replacement: "Box::new(Union::of(vec![drive(index, &need, range), postings(index, &UNREAD, &every_doc)]))",
-        integration: &[],
-        unit: &[JSON],
-    },
-    Mutation {
-        name: "xml-span-overlap",
-        package: Package::Core,
-        breaks: "each span of rows begins at the cut before it, so a row at a cut is in two parts",
-        file: "src/index/xml/cut.rs",
-        original: "low = row.checked_add(1).unwrap_or(RowId::MAX);",
-        replacement: "low = row;",
-        integration: &[],
-        unit: &["index::xml::cut::tests::rows_are_cut_into_spans_each_row_in_one", XML],
-    },
-    Mutation {
-        name: "xml-part-unfiltered",
-        package: Package::Core,
-        breaks: "each part of an XML probe gives every row its lookups give",
-        file: "src/index/xml/search.rs",
-        original: "        if span.whole() {",
-        replacement: "        if true {",
-        integration: &["cut_graph_json_xml::an_xml_read_in_parts_gives_its_rows"],
-        unit: &[XML],
-    },
-    Mutation {
-        name: "xml-every-unfiltered",
-        package: Package::Core,
-        breaks: "each part of an XML index's every entry gives every row",
-        file: "src/index/xml/search.rs",
-        original: "let kept = rows.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row)));",
-        replacement: "let kept = rows.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row) || true));",
-        integration: &[],
-        unit: &[XML],
-    },
-    Mutation {
-        name: "xml-probe-no-step",
-        package: Package::Core,
-        breaks: "a part's XML pattern of no step is read as one",
-        file: "src/spread/fragment/plan/xml.rs",
-        original: "    if count == 0 {",
-        replacement: "    if count == usize::MAX {",
-        integration: &[],
-        unit: &["spread::fragment::plan::xml::tests::malformed_xml_probe_bytes_are_refused"],
-    },
-    Mutation {
-        name: "xml-probe-home",
-        package: Package::Server,
-        breaks: "a part reading through an XML index stays home",
-        file: "src/spread/fragment/plan/probe.rs",
-        original: "                super::xml::put_xml(self.out, asked)?;",
-        replacement: "                super::xml::put_xml(self.out, asked)?;\n                return None;",
-        integration: &["spread::indexes::xml::xml_indexes_spread_cut_at_rows"],
+        breaks: "a nearest read's parts' rows are given as the morsels gave them, not by distance and row, so the first are not the nearest (D1579)",
+        file: PARTS,
+        original: "    kept.sort_by(|a, b| by_key(&a.0, &b.0));",
+        replacement: "    kept.sort_by(|_, _| Ordering::Equal);",
+        integration: &[ALIKE],
         unit: &[],
+    },
+    Mutation {
+        name: "nearest-parts-never-alone",
+        package: Package::Core,
+        breaks: "a read whose parts find fewer rows than asked is not run alone, so it never searches wider (D1579)",
+        file: PARTS,
+        original: "    if read.approximate.is_some() && kept.len() < read.first {",
+        replacement: "    if read.approximate.is_some() && kept.len() < read.first && false {",
+        integration: &["nearest_parts::a_read_its_parts_find_too_few_rows_for_is_run_alone"],
+        unit: &[],
+    },
+    Mutation {
+        name: "nearest-part-unmarked",
+        package: Package::Core,
+        breaks: "a nearest read is never a part, though its index cuts it (D1579)",
+        file: "src/physical/parallel.rs",
+        original: "read.cut.is_some()).then(|| rows_of(read.rows));",
+        replacement: "read.cut.is_none()).then(|| rows_of(read.rows));",
+        integration: &[ALIKE],
+        unit: &[],
+    },
+    Mutation {
+        name: "nearest-fragment-home",
+        package: Package::Core,
+        breaks: "a nearest read is never written in a part's bytes, so its part stays home (D1579)",
+        file: "src/spread/fragment/plan.rs",
+        original: "            return self.nearest(read);",
+        replacement: "            return None.and(self.nearest(read));",
+        integration: &[],
+        unit: &["spread::fragment::tests::nearest::a_nearest_read_is_read_back"],
+    },
+    Mutation {
+        name: "sparse-part-first-on-cut",
+        package: Package::Core,
+        breaks: "a part of an inverted index's search starts at the cut before it, so its row is in two parts (D1581)",
+        file: "src/index/sparse/cut.rs",
+        original: "Some(before) => rows.get(before)?.checked_add(1)?,",
+        replacement: "Some(before) => *rows.get(before)?,",
+        integration: &[],
+        unit: &["index::sparse::tests::cut::a_parts_rows_and_its_boundaries", SPARSE],
+    },
+    Mutation {
+        name: "sparse-part-past-its-last",
+        package: Package::Core,
+        breaks: "a part of an inverted index's search reads past its last row (D1581)",
+        file: WAND,
+        original: ".filter(|&(_, doc)| doc <= last)",
+        replacement: ".filter(|&(_, doc)| doc <= last || true)",
+        integration: &[],
+        unit: &[SPARSE],
+    },
+    Mutation {
+        name: "sparse-part-from-zero",
+        package: Package::Core,
+        breaks: "a part of an inverted index's search starts at its index's first row, not its own (D1581)",
+        file: "src/engine/sparse/cursor.rs",
+        original: "        cursor.advance(from)?;",
+        replacement: "        cursor.advance(0)?;",
+        integration: &[],
+        unit: &[SPARSE],
+    },
+    Mutation {
+        name: "hybrid-nearest-uncut",
+        package: Package::Core,
+        breaks: "a hybrid index never cuts a nearest read, though its part does (D1582)",
+        file: "src/index/vector/hybrid/index.rs",
+        original: "        part.nearest_cuts(&Self::of_part(query), most)",
+        replacement: "        part.nearest_cuts(&Self::of_part(query), most).filter(|_| false)",
+        integration: &[],
+        unit: &["index::vector::hybrid::tests::cut::a_hybrid_index_cuts_as_its_part_does"],
     },
 ];

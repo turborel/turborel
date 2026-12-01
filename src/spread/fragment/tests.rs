@@ -20,6 +20,7 @@ use crate::value::xml::XmlValue;
 use crate::value::{ArithOp, Binary, CompOp, DataType, Decimal, Value};
 
 mod alone;
+mod nearest;
 
 /// Schema A, its tables T and U, an index of U, a domain and a sequence.
 fn database() -> (Database, Session) {

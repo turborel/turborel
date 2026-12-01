@@ -80,7 +80,7 @@ fn a_nearest_read_cut_by_row_gives_the_rows_it_gives_alone() {
 #[test]
 fn a_read_its_parts_find_too_few_rows_for_is_run_alone() {
     let (alone, parted) = (table(1), table(4));
-    let sql = nearest("WHERE K < 40 AND C = 0", "", 50);
+    let sql = nearest("WHERE K < 40 AND C = 0", "/*+ VECTOR_INFILTER */", 50);
     let expected = rows(&alone, &sql).unwrap();
     assert_eq!(expected.len(), 14, "every row the condition keeps");
     assert_eq!(rows(&parted, &sql).unwrap(), expected);
