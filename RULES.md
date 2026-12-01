@@ -33306,6 +33306,33 @@ random queries read a table with an index of each method, each query a
 random probe and a filter beyond it, alone, in parts and spread over
 members faulted at random, and compare the outcomes
 (`test/integration/random_queries/indexed.rs`, R-TEST-11).
+#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own
+
+A member cutting its copy of an index where another member cut finds
+the same rows only if what decides each part's rows, beyond the rows
+the log gives, is the same on both. `Index::fingerprint` is the XXH3 of
+it. An IVF index's is that of its trained state as the log holds it
+(D1580). An HNSW or DiskANN index's is that of its graph in an order of
+its nodes named by their rows and vector hashes, never by the ids its
+copy gave them. Each node's count, layer, vector or code, and its
+neighbours' names in order of names are written, then the entry or
+medoid and the codebook. A method of nothing beyond its rows has none.
+An IVF index's cuts carry it, each cut its list and the fingerprint of
+the copy that cut, so a member whose copy's differs, as one the log has
+not yet brought what its primary trained, declines the part, and the
+read runs alone (D1579). A cut of another method would carry it alike.
+
+Graphs replayed from the log are not the same on every member. The
+levels are seeded by row and vector, but a node's links follow the
+nodes there when it was inserted. The primary inserts as statements run,
+beside one another and a build's workers (D1565), and inserts and then
+removes the rows of a transaction rolled back. A copy following inserts
+a transaction's rows as it commits, and never those rolled back. Repair
+and consolidation run as each copy's own tombstones say, and renumber
+or reuse its nodes, and a quantizer trains on what each copy holds
+then. So HNSW and DiskANN reads are not cut, and the fingerprint is
+what a cut of theirs would be checked by.
+
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 
 A triggered action that fails raises the triggered action exception,
@@ -33455,33 +33482,6 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
-
-#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own
-
-A member cutting its copy of an index where another member cut finds
-the same rows only if what decides each part's rows, beyond the rows
-the log gives, is the same on both. `Index::fingerprint` is the XXH3 of
-it. An IVF index's is that of its trained state as the log holds it
-(D1580). An HNSW or DiskANN index's is that of its graph in an order of
-its nodes named by their rows and vector hashes, never by the ids its
-copy gave them. Each node's count, layer, vector or code, and its
-neighbours' names in order of names are written, then the entry or
-medoid and the codebook. A method of nothing beyond its rows has none.
-An IVF index's cuts carry it, each cut its list and the fingerprint of
-the copy that cut, so a member whose copy's differs, as one the log has
-not yet brought what its primary trained, declines the part, and the
-read runs alone (D1579). A cut of another method would carry it alike.
-
-Graphs replayed from the log are not the same on every member. The
-levels are seeded by row and vector, but a node's links follow the
-nodes there when it was inserted. The primary inserts as statements run,
-beside one another and a build's workers (D1565), and inserts and then
-removes the rows of a transaction rolled back. A copy following inserts
-a transaction's rows as it commits, and never those rolled back. Repair
-and consolidation run as each copy's own tombstones say, and renumber
-or reuse its nodes, and a quantizer trains on what each copy holds
-then. So HNSW and DiskANN reads are not cut, and the fingerprint is
-what a cut of theirs would be checked by.
 
 ## 2. Project layout
 
