@@ -1028,6 +1028,11 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
+| D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
+| D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
+| D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
+| D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 
 ### The project
 
@@ -1234,7 +1239,8 @@ non-root user, for Linux x86-64 and arm64. CI (`image.yml`) builds it once
 a push to main has passed `verify`, each platform on a runner of its own
 architecture. It publishes the image to ghcr.io as `nightly` and by
 commit, as the archives are. A pushed tag `vX.Y.Z` publishes it as
-`X.Y.Z` and `latest`, and `nightly.yml` publishes that release's archives.
+`X.Y.Z` and `latest`, signed and attested (D1613), and `release.yml`
+makes that release's files (D1610).
 A pull request that touches the Dockerfile builds the image and publishes
 nothing.
 
@@ -33010,10 +33016,11 @@ built with.
 
 #### D1604. Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own
 
-A release's installers show each program by its icon, the macOS
+A release's installers show Turborel by the server's icon, the macOS
 package by an icon of Apple's format and the Windows installer by an
-icon file. Their workflow is built apart from this decision, so the
-icons are kept where it can name them, a path that does not move.
+icon file (D1611, D1612). Their workflow is built apart from this
+decision, so the icons are kept where it can name them, a path that does
+not move.
 
 - `artwork/turboreld.icns` is the kit's `icon.icns` of the server
   unchanged, 16 to 1024 pixels as Apple's tool lays them out. It was
@@ -33028,6 +33035,148 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
+
+`release.yml` makes a release's files. A pushed tag `vX.Y.Z` starts it,
+and it fails unless every published crate gives the number `X.Y.Z`. It
+builds `turboreld` and `turborel` as `nightly.yml` does, for Linux on
+x86-64 and arm64, macOS on Apple silicon and Intel, and Windows on
+x86-64. Each target builds on a runner of its own architecture, so
+nothing is cross-compiled and jemalloc's configure runs on the system it
+is built for (D765). A build checks that the runner's compiler targets
+it, that each program prints the release's number, and that the server
+holds jemalloc where D765 says it does.
+
+Each target's archive, `turborel-X.Y.Z-TARGET`, a `.tar.gz` or on
+Windows a `.zip`, holds the two programs, `LICENSE` and `README.md`,
+which is all the README's quick start needs. macOS has a package and
+Windows an installer besides (D1611, D1612). The files are checked as a
+user would check them, their sums, their attestations and each archive's
+contents, before anything is published.
+
+A tag's run ends by making the release as a draft, with notes from
+`.github/release/notes.md` for the maintainer to fill in. Nothing is
+public until the maintainer publishes the draft by hand, so a release's
+words are a person's and a fault the checks missed can still be mended.
+A run started by hand is a dry run. It does all of that but the draft
+and keeps the files as the run's artifacts, so each step, signing
+included, is proved on a branch before a tag exists. A run by hand that
+asks to publish fails, and one may be asked to sign nothing, so the
+unsigned path is proved while the credentials are set. No pull request starts the workflow.
+
+`nightly.yml` no longer builds a tag. It publishes from main alone, and
+a run by hand on another branch builds its archives and publishes
+nothing.
+
+#### D1611. The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set
+
+Gatekeeper runs a downloaded program without a warning only when it is
+signed by a Developer ID and notarized by Apple. The macOS job imports
+the Developer ID Application and Developer ID Installer identities into
+a keychain of the run's own, which it deletes at the end. It signs both
+programs of each target with the hardened runtime and a secure
+timestamp, which notarization requires, and checks each signature
+strictly.
+
+The package of each architecture is built by `pkgbuild` and
+`productbuild` from `.github/release/distribution.xml`. It installs both
+programs in `/usr/local/bin`, which every shell's path holds, accepts
+only its own architecture, and shows the license and the server's icon
+from `artwork/turboreld.icns` in its window (D1604). It is signed by
+`productsign`. One package per architecture keeps each program the very
+file of its archive, which a universal program would not be.
+
+The programs, then each package, are sent to Apple's notary service by
+`notarytool` with an App Store Connect API key. A key can be revoked
+alone and asks for no person's password or second factor. Each package
+is stapled, so it installs with no network. A bare program cannot hold a
+ticket, so Gatekeeper looks its notarization up online. `spctl` and
+`pkgutil --check-signature` then check every file as Gatekeeper would.
+
+Signing runs when all seven Apple secrets are set, and the run logs that
+the files are unsigned when none is. Some but not all fail the run, so a
+mistyped name never ships unsigned files unnoticed. An unsigned run
+still builds and checks the packages, installing one on the runner,
+and a dry run then imports a throwaway pair of identities, made in the
+same form as the real ones, and deletes it unused, so the import is
+proved before the credentials exist. Each `.p12` holds the leaf, its key
+and Apple's Developer ID G2 intermediate, in the legacy encryption the
+system's import reads, and an identity is found by its certificate's
+common name and named by its SHA-1, never by a friendly name.
+
+#### D1612. The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set
+
+The Windows job signs through Azure's Trusted Signing, whose
+certificates are short-lived and kept by Azure, so no key is ever in the
+repository. `azure/login` trades the run's OIDC token for Azure's
+through an app registration's federated credential, which names the
+repository and the refs allowed to sign. There is no client secret to
+leak or renew. The signing action takes that login alone, every other
+credential of Azure's library turned off. It signs both programs, then
+the installer, with SHA-256 and an RFC 3161 timestamp, so a signature
+outlives its certificate, and each signature is checked to be valid and
+timestamped.
+
+The installer is an MSI built from `.github/release/turborel.wxs` by
+WiX 5, which the runner installs as a .NET tool, so the build needs
+nothing of Rust's or of the repository's dependencies. WiX 5 is under an
+open license that asks nothing of its users. The MSI installs both
+programs in `Program Files\Turborel\bin`, adds that folder to the
+system's `PATH`, and shows the server's icon, `artwork/turboreld.ico`,
+among installed apps (D1604). Its upgrade code never changes, so a later
+release replaces the one installed and an earlier one refuses to. The
+run reads the MSI's tables back, then installs it, runs both programs
+from the new path, and removes it.
+
+The six Azure names are repository variables, not secrets, as none of
+them grants anything alone. Signing runs when all are set, logs that the
+files are unsigned when none is, and fails when some are.
+
+#### D1613. Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless
+
+`SHA256SUMS` lists the SHA-256 of every file of a release, or of the
+nightly, and `actions/attest-build-provenance` attests each file and the
+list. An attestation is signed through Sigstore with the run's own
+identity and names the workflow, the commit and the ref that built the
+file, so `gh attestation verify` tells a release's file from any other
+without a key of Turborel's to keep. A sum alone checks only that a
+download is whole.
+
+A release's `SHA256SUMS` is also signed by Turborel Inc.'s release key,
+an OpenPGP key, into `SHA256SUMS.asc`, as a check that needs neither
+GitHub nor Sigstore and that the tools of every system already make. The
+job imports only the key's signing subkey, into a key ring of the run's
+own that it deletes, and fails unless the key's primary fingerprint is
+the one the repository names. It signs with GnuPG in batch, then checks
+the signature in a second ring that holds only the public key, which the
+release publishes as `turborel-release-key.asc`, and the signature and
+the key are attested with the rest. The primary key never leaves the
+maintainer's own keeping, so a lost subkey is revoked and replaced
+without a new key to trust. As with the other signing, the list is
+signed when the two secrets and the fingerprint's variable are all set,
+the run logs that the checksums are unsigned when none is, and some but
+not all fail the run. The manual prints the fingerprint a user checks
+the key by.
+
+A tag's image is signed by `cosign` keyless once both platforms are
+published, its certificate naming `image.yml` at the tag, and its
+build's attestation is pushed beside it. The nightly image is neither,
+as it is replaced at each build. A nightly is signed by no certificate,
+as only a release is meant to be installed for good.
+
+#### D1614. The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone
+
+A tag of an action can be moved to other code, and a commit cannot, so
+`release.yml`, `nightly.yml` and `image.yml` name every action by its
+full commit, with its version in a comment. Each workflow's token has no
+rights by default. A job is given what it uses, as `id-token: write` to
+the jobs that sign or attest and `contents: write` to the one that makes
+the draft. The builds hold no credential. The secrets and variables are
+read only by the steps that sign, a step's script sees only whether a
+credential is set, never its value, and a password made for a run is
+masked in its log. A run in a fork, or of a repository other than
+Turborel's, signs nothing.
 
 ## 2. Project layout
 
@@ -33054,7 +33203,8 @@ SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
 artwork/                the logos, and the programs' icons (D1600)
-.github/                CI (workflows/), issue forms, labels, the pull
+.github/                CI (workflows/), the release's packaging
+                        (release/, D1610), issue forms, labels, the pull
                         request template
 src/                    the library (lib.rs), one concept per module
 protocol/src/           the native wire protocol, its messages and
