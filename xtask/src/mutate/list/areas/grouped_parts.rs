@@ -37,7 +37,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped.rs",
         original: "Ok(truth) => truth == Truth::True,",
         replacement: "Ok(truth) => truth != Truth::False,",
-        integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &[],
     },
     Mutation {
@@ -47,7 +47,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/physical/parallel.rs",
         original: "return (calm_cond(cond) && !cond.can_raise()).then(|| rooted(input, db)).flatten();",
         replacement: "return calm_cond(cond).then(|| rooted(input, db)).flatten();",
-        integration: &["grouped_parts::a_having_condition_that_can_raise_stays_above_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_that_can_raise_stays_above_its_part"],
         unit: &[],
     },
     Mutation {
@@ -57,7 +57,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/physical/parallel.rs",
         original: "&& matches!(**input, Plan::Aggregate { streamed: false, .. })\n    {",
         replacement: "&& matches!(**input, Plan::Distinct { streamed: false, .. })\n    {",
-        integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &[],
     },
     Mutation {
@@ -67,7 +67,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/table.rs",
         original: "if kept(&row)? {",
         replacement: "if !kept(&row)? {",
-        integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &["exec::table::made::tests::groups_kept_are_finished_alone"],
     },
     Mutation {
@@ -77,7 +77,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/table/made.rs",
         original: "let by: Vec<u64> = if lanes.is_empty() {",
         replacement: "let by: Vec<u64> = if lanes.len() < usize::MAX {",
-        integration: &["regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
+        integration: &["parts::regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
         unit: &["exec::table::made::tests::groups_split_by_a_lane_put_each_of_its_values_in_one_partition"],
     },
     Mutation {
@@ -87,7 +87,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped.rs",
         original: "        if lanes.is_empty() {\n            return Ok(part_of(key, &self.seed));",
         replacement: "        if lanes.len() < usize::MAX {\n            return Ok(part_of(key, &self.seed));",
-        integration: &["regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
+        integration: &["parts::regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
         unit: &[],
     },
     Mutation {
@@ -107,7 +107,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/regrouped.rs",
         original: "made.push((first, values, fresh(&self.spec.aggs)));",
         replacement: "made.push((u64::MAX - first, values, fresh(&self.spec.aggs)));",
-        integration: &["regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
+        integration: &["parts::regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
         unit: &[],
     },
     Mutation {
@@ -117,7 +117,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/physical/parallel.rs",
         original: "let counts = aggs.iter().all(|a| a.func.0.columnar().is_some_and(|c| c.0 == crate::functions::ColumnarKind::Count));",
         replacement: "let counts = aggs.iter().all(|a| a.func.0.columnar().is_some());",
-        integration: &["crossed_parts::other_set_functions_stay_above_and_a_raising_projection_gives_way"],
+        integration: &["parts::crossed_parts::other_set_functions_stay_above_and_a_raising_projection_gives_way"],
         unit: &[],
     },
     Mutation {
@@ -127,7 +127,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/regrouped/crossing.rs",
         original: "        merging.0 = merging.0.min(number);\n",
         replacement: "",
-        integration: &["crossed_parts::a_count_of_counts_is_merged_across_partitions"],
+        integration: &["parts::crossed_parts::a_count_of_counts_is_merged_across_partitions"],
         unit: &[],
     },
     Mutation {
@@ -137,7 +137,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/regrouped.rs",
         original: "                crossing.failed.store(true, Ordering::Relaxed);\n",
         replacement: "",
-        integration: &["crossed_parts::other_set_functions_stay_above_and_a_raising_projection_gives_way"],
+        integration: &["parts::crossed_parts::other_set_functions_stay_above_and_a_raising_projection_gives_way"],
         unit: &[],
     },
     Mutation {
@@ -147,7 +147,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/physical/parallel.rs",
         original: "let Plan::Project { exprs, input, .. } = uncounted(plan) else { return (Vec::new(), plan) };",
         replacement: "let Plan::Project { exprs, input, .. } = plan else { return (Vec::new(), plan) };",
-        integration: &["crossed_parts::an_analyzed_crossing_counts_its_projections"],
+        integration: &["parts::crossed_parts::an_analyzed_crossing_counts_its_projections"],
         unit: &[],
     },
     Mutation {
@@ -157,7 +157,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/regrouped.rs",
         original: "for count in self.count.iter().chain(&self.projected) {",
         replacement: "for count in self.count.iter() {",
-        integration: &["crossed_parts::an_analyzed_crossing_counts_its_projections"],
+        integration: &["parts::crossed_parts::an_analyzed_crossing_counts_its_projections"],
         unit: &[],
     },
     Mutation {
@@ -167,7 +167,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped.rs",
         original: "return Some((f, op.flip(), v));",
         replacement: "return Some((f, *op, v));",
-        integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &[],
     },
     Mutation {
@@ -197,7 +197,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/table/keys/columns.rs",
         original: "Column::Ints(Ints::new(units, scale, nulls)),",
         replacement: "Column::Ints(Ints::new(units, scale, None)),",
-        integration: &["regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
+        integration: &["parts::regrouped_parts::distinct_set_functions_are_regrouped_by_their_part"],
         unit: &["exec::table::given::tests::groups_given_as_a_batch_hold_what_their_rows_hold"],
     },
     Mutation {
@@ -207,7 +207,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/second.rs",
         original: "Key::Row(batch, &read.groups, n), number);",
         replacement: "Key::Row(batch, &read.groups, n), number.min(0));",
-        integration: &["regrouped_parts::a_second_grouping_made_in_a_table_gives_the_plans_groups"],
+        integration: &["parts::regrouped_parts::a_second_grouping_made_in_a_table_gives_the_plans_groups"],
         unit: &[],
     },
     Mutation {
@@ -227,7 +227,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "keys.push(SortKey::ascending(columns.len()));",
         replacement: "keys.push(SortKey { descending: true, ..SortKey::ascending(columns.len()) });",
-        integration: &["grouped_parts::the_first_rows_of_a_sort_over_a_grouping_are_the_plans"],
+        integration: &["parts::grouped_parts::the_first_rows_of_a_sort_over_a_grouping_are_the_plans"],
         unit: &[],
     },
     Mutation {
@@ -237,7 +237,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "(!most.ties).then_some(",
         replacement: "(most.rows < usize::MAX).then_some(",
-        integration: &["grouped_parts::a_sort_of_first_rows_the_tables_do_not_give_reads_the_groups"],
+        integration: &["parts::grouped_parts::a_sort_of_first_rows_the_tables_do_not_give_reads_the_groups"],
         unit: &[],
     },
     Mutation {
@@ -247,7 +247,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "let Some(outer) = &grouping.outer else { return self.of_table(table) };",
         replacement: "let Some(outer) = grouping.outer.as_ref().filter(|_| false) else { return self.of_table(table) };",
-        integration: &["regrouped_parts::the_first_rows_of_a_sort_over_a_pair_are_the_second_groupings"],
+        integration: &["parts::regrouped_parts::the_first_rows_of_a_sort_over_a_pair_are_the_second_groupings"],
         unit: &[],
     },
     Mutation {
@@ -257,7 +257,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/batch/groups/morsel.rs",
         original: "    if table.len() > 0 {",
         replacement: "    if table.len() > 1 {",
-        integration: &["ungrouped_parts::set_functions_of_no_grouping_are_fed_by_vectors_in_parallel"],
+        integration: &["parts::ungrouped_parts::set_functions_of_no_grouping_are_fed_by_vectors_in_parallel"],
         unit: &[],
     },
     Mutation {
@@ -297,7 +297,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/runs.rs",
         original: "left.next().map(|(g, first)| (first, row_of(groups, g)))",
         replacement: "left.next().map(|(_, first)| (first, row_of(groups, 0)))",
-        integration: &["grouped_parts::a_grouping_run_in_parallel_gives_its_tables_groups"],
+        integration: &["parts::grouped_parts::a_grouping_run_in_parallel_gives_its_tables_groups"],
         unit: &["exec::parallel::grouped::runs::tests::runs_of_rows_and_of_batches_are_given_in_one_order"],
     },
     Mutation {
@@ -307,7 +307,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "columns.push(Column::Values(vec![v.clone(); rows]));",
         replacement: "columns.push(Column::Values(vec![Value::Null; rows]));",
-        integration: &["grouped_parts::the_first_rows_of_a_sort_over_a_grouping_are_the_plans"],
+        integration: &["parts::grouped_parts::the_first_rows_of_a_sort_over_a_grouping_are_the_plans"],
         unit: &[],
     },
     Mutation {
@@ -317,7 +317,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/runs.rs",
         original: "self.order.extend(firsts.get(*next).map(|&first| Reverse((first, at))));",
         replacement: "self.order.extend(firsts.get(*next).map(|_| Reverse((0, at))));",
-        integration: &["grouped_parts::a_join_keyed_by_a_groupings_columns_gives_the_plans_rows"],
+        integration: &["parts::grouped_parts::a_join_keyed_by_a_groupings_columns_gives_the_plans_rows"],
         unit: &["exec::parallel::grouped::runs::tests::runs_of_batches_are_given_as_batches_in_one_order"],
     },
     Mutation {
@@ -327,7 +327,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/batch/parted.rs",
         original: "(0..groups.len()).all(|column| keyed.contains(&column))",
         replacement: "(0..groups.len()).any(|column| keyed.contains(&column))",
-        integration: &["grouped_parts::a_join_keyed_by_a_groupings_columns_gives_the_plans_rows"],
+        integration: &["parts::grouped_parts::a_join_keyed_by_a_groupings_columns_gives_the_plans_rows"],
         unit: &["exec::batch::parted::tests::keys_holding_every_grouping_column_find_one_group"],
     },
     Mutation {
@@ -337,7 +337,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "let (grouping, grouped) = uncounted(&p.input);",
         replacement: "let (grouping, grouped) = (&p.input, None::<Arc<NodeCount>>);",
-        integration: &["grouped_parts::an_analyzed_sort_takes_its_first_rows_from_the_tables"],
+        integration: &["parts::grouped_parts::an_analyzed_sort_takes_its_first_rows_from_the_tables"],
         unit: &[],
     },
     Mutation {
@@ -347,7 +347,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "        table.checked_but(sorted_by)?;\n",
         replacement: "",
-        integration: &["grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
+        integration: &["parts::grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
         unit: &[],
     },
     Mutation {
@@ -357,7 +357,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/top.rs",
         original: "keys.push(SortKey::ascending(sorted_by.len()));",
         replacement: "keys.push(SortKey { descending: true, ..SortKey::ascending(sorted_by.len()) });",
-        integration: &["grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
+        integration: &["parts::grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
         unit: &[],
     },
     Mutation {
@@ -397,7 +397,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/waves.rs",
         original: "return spilled.write_parts(self.regrouped(made)?.as_ref());",
         replacement: "return spilled.write_parts(made.as_ref());",
-        integration: &["spilled_groups::a_grouping_spilled_holds_its_partitions_in_one_area"],
+        integration: &["parts::spilled_groups::a_grouping_spilled_holds_its_partitions_in_one_area"],
         unit: &[],
     },
     Mutation {
@@ -407,7 +407,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/parallel/grouped/waves.rs",
         original: "if !self.waved && self.wave.is_empty() && self.spilled.is_none() {",
         replacement: "if !self.waved && self.wave.is_empty() {",
-        integration: &["spilled_groups::a_table_of_few_groups_past_the_grant_gives_every_group"],
+        integration: &["parts::spilled_groups::a_table_of_few_groups_past_the_grant_gives_every_group"],
         unit: &["exec::parallel::grouped::waves::tests::a_table_of_the_statements_thread_past_the_grant_loses_no_group"],
     },
     Mutation {
@@ -417,7 +417,7 @@ pub const GROUPED_PARTS: [Mutation; 51] = [
         file: "src/exec/table/states/typed/quiet.rs",
         original: "digits.and_then(|d| TEN.checked_pow(d)).unwrap_or(0)",
         replacement: "digits.map_or(u128::MAX, |_| u128::MAX)",
-        integration: &["grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
+        integration: &["parts::grouped_parts::the_first_rows_by_set_functions_are_picked_before_they_are_made"],
         unit: &[],
     },
     Mutation {

@@ -93,8 +93,9 @@ fn record(payload: &[u8], object: &str) -> Result<(Lsn, Vec<u8>)> {
     Ok((Lsn(at), r.rest().to_vec()))
 }
 
-/// What a record does to the reading of a seed.
-enum Step {
+/// What a record does to the reading of a seed, or to the records a copy
+/// of a database takes of its parent's (`db/backup/copies.rs`).
+pub(crate) enum Step {
     /// Served.
     Serve,
     /// Served, and the target met after it.
@@ -104,7 +105,7 @@ enum Step {
 }
 
 /// What record `bytes` at `at` is to target `stop`.
-fn step(stop: &RecoveryTarget, at: Lsn, bytes: &[u8]) -> Step {
+pub(crate) fn step(stop: &RecoveryTarget, at: Lsn, bytes: &[u8]) -> Step {
     match stop {
         RecoveryTarget::End => Step::Serve,
         RecoveryTarget::Position(p) => match at.cmp(p) {

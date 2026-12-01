@@ -159,10 +159,11 @@ fn actual(s: &turborel::db::Session, sql: &str) -> Vec<String> {
 /// two other members, on the primary and on a backup. Its EXPLAIN shows
 /// over how many members it spreads, and EXPLAIN ANALYZE that members
 /// gave morsels, and the rows each step gave as read alone. A query whose
-/// rows divide by zero fails spread as it fails alone. A part reading too
-/// few rows to be worth it is not spread. A window part computed by batch
-/// read its stream whole here and spread nothing though EXPLAIN said it
-/// spread, which the window query fails without its fix.
+/// rows divide by zero fails spread with the whole error it fails with
+/// alone. A part reading too few rows to be worth it is not spread. A
+/// window part computed by batch read its stream whole here and spread
+/// nothing though EXPLAIN said it spread, which the window query fails
+/// without its fix.
 #[test]
 fn a_spread_part_gives_the_rows_read_on_one_node() {
     let group = Group::new("spread-rows", 3);
@@ -181,6 +182,9 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         assert_eq!(actual(&spread_out, QUERIES[1]), actual(&alone, QUERIES[1]), "node {at} counts each step's rows alike");
         let failing = "SELECT K / (V - 17) FROM R WHERE V < 900 ORDER BY K";
         assert_eq!(rows(&spread_out, failing).err(), rows(&alone, failing).err(), "node {at} fails as alone");
+        let (spread_error, alone_error) = (failed(&spread_out, failing), failed(&alone, failing));
+        assert!(spread_error.contains("division by zero"), "node {at}: {spread_error}");
+        assert_eq!(spread_error, alone_error, "node {at} fails with the error read alone, whole");
         drop((alone.rollback(), spread_out.rollback()));
         let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[1])).unwrap();
         assert!(plan.contains("spread over up to 2 members"), "{plan}");
@@ -189,6 +193,16 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         drop(spread_out.rollback());
     }
     group.stop_all();
+}
+
+/// The whole error `sql` fails with in `s`, its code, message, rule,
+/// SQLSTATE and triggered actions, as it is written out, or none.
+fn failed(s: &turborel::db::Session, sql: &str) -> String {
+    let fetched = s.open_cursor(sql).and_then(|mut c| {
+        while c.fetch()?.is_some() {}
+        Ok(())
+    });
+    fetched.err().map(|e| format!("{e:?}")).unwrap_or_default()
 }
 
 /// Verifies: [EXTENSION] RULES.md D1516. A user granted SELECT on a view

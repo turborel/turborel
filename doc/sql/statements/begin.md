@@ -279,4 +279,5 @@ their GR2. SQL-86 and SQL-92 have no such statement.
 [LEAVE](leave.md), [ITERATE](iterate.md), [SIGNAL](signal.md),
 [CREATE PROCEDURE](create-procedure.md),
 [CREATE FUNCTION](create-function.md),
-[CREATE TRIGGER](create-trigger.md), [DECLARE CURSOR](declare-cursor.md)
+[CREATE TRIGGER](create-trigger.md), [DECLARE CURSOR](declare-cursor.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

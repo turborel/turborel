@@ -13,11 +13,11 @@ use super::super::{Mutation, Package};
 
 /// The groupings by batch of every type, in the order a row at a time
 /// gives them, serial and in parallel.
-const SAME_ROWS: &str = "parallel::groups_of_every_type_come_as_a_row_at_a_time_gives";
+const SAME_ROWS: &str = "parts::parallel::groups_of_every_type_come_as_a_row_at_a_time_gives";
 
 /// The groupings in parallel of few groups then many, and many then few,
 /// and of the column store.
-const FEW_MANY: &str = "parallel::groupings_of_few_then_many_groups_come_as_alone";
+const FEW_MANY: &str = "parts::parallel::groupings_of_few_then_many_groups_come_as_alone";
 
 /// EXCEPT and INTERSECT against a model of their counts.
 const SET_COUNTS: &str = "set_tables::set_operations_keep_what_their_counts_say";
@@ -29,14 +29,14 @@ const NORMALIZED: &str = "exec::table::tests::an_exact_number_hashes_as_its_norm
 const STATES: &str = "exec::table::states::tests::columns_of_states_are_their_accumulators";
 
 /// A grouping in parallel whose partitions go to the spill past its grant.
-const SPILLED: &str = "spilled_groups::partitions_past_the_grant_are_spilled_by_their_threads";
+const SPILLED: &str = "parts::spilled_groups::partitions_past_the_grant_are_spilled_by_their_threads";
 
 /// The unit test of a crossing second grouping's groups spilled.
 const CROSSING: &str = "exec::parallel::grouped::regrouped::crossing::tests::groups_past_the_grant_merge_as_those_held";
 
 /// A grouping in parallel spilled past its grant in its one area, given
 /// way to in two.
-const SPILLED_AREA: &str = "spilled_groups::a_grouping_spilled_holds_its_partitions_in_one_area";
+const SPILLED_AREA: &str = "parts::spilled_groups::a_grouping_spilled_holds_its_partitions_in_one_area";
 
 /// Groups of every kind of state read back from the spill against those
 /// written.
@@ -182,7 +182,7 @@ pub const GROUP_TABLE: [Mutation; 53] = [
         file: "src/physical/parallel.rs",
         original: "    if let Plan::Aggregate { .. } | Plan::Distinct { .. } = plan {\n        return false;",
         replacement: "    if let Plan::Aggregate { .. } | Plan::Distinct { .. } = plan {\n        return true;",
-        integration: &["parallel::the_planner_marks_only_large_parts"],
+        integration: &["parts::parallel::the_planner_marks_only_large_parts"],
         unit: &[],
     },
     Mutation {
@@ -302,7 +302,7 @@ pub const GROUP_TABLE: [Mutation; 53] = [
         file: "src/exec/table/states/typed.rs",
         original: "            && ints.nulls.is_none()\n",
         replacement: "",
-        integration: &["grouped_parts::a_having_condition_is_judged_by_its_part"],
+        integration: &["parts::grouped_parts::a_having_condition_is_judged_by_its_part"],
         unit: &[],
     },
     Mutation {

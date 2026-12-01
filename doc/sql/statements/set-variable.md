@@ -148,4 +148,5 @@ SQL-92 have no such statement.
 ## SEE ALSO
 
 [BEGIN](begin.md), [CREATE PROCEDURE](create-procedure.md),
-[CREATE TRIGGER](create-trigger.md), [SELECT](select.md)
+[CREATE TRIGGER](create-trigger.md), [SELECT](select.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

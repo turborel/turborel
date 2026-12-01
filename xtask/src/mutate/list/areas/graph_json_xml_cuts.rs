@@ -64,7 +64,7 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
         file: "src/index/adjacency/read.rs",
         original: "Plan::Vertex(vertex) => (tagged(FORWARD, &vertex), None),",
         replacement: "Plan::Vertex(vertex) => (tagged(REVERSE, &vertex), None),",
-        integration: &["cut_graph_json_xml::an_adjacency_read_in_parts_gives_its_rows"],
+        integration: &["parts::cut_graph_json_xml::an_adjacency_read_in_parts_gives_its_rows"],
         unit: &["index::adjacency::tests::cut::an_adjacency_search_is_cut_into_the_same_parts_on_either_copy"],
     },
     Mutation {
@@ -74,7 +74,7 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
         file: "src/index/json/search.rs",
         original: "let tagged = tagged_range(&posting_prefix(term), range, (low, high));",
         replacement: "let tagged = tagged_range(&posting_prefix(term), &(Bound::Unbounded, Bound::Unbounded), (low, high));",
-        integration: &["cut_graph_json_xml::a_json_read_in_parts_gives_its_rows"],
+        integration: &["parts::cut_graph_json_xml::a_json_read_in_parts_gives_its_rows"],
         unit: &[JSON],
     },
     Mutation {
@@ -104,7 +104,7 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
         file: "src/index/xml/search.rs",
         original: "        if span.whole() {",
         replacement: "        if true {",
-        integration: &["cut_graph_json_xml::an_xml_read_in_parts_gives_its_rows"],
+        integration: &["parts::cut_graph_json_xml::an_xml_read_in_parts_gives_its_rows"],
         unit: &[XML],
     },
     Mutation {

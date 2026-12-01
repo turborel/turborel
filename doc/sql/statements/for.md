@@ -167,4 +167,5 @@ no such statement.
 
 [DECLARE CURSOR](declare-cursor.md), [LOOP](loop.md),
 [WHILE](while.md), [LEAVE](leave.md), [ITERATE](iterate.md),
-[BEGIN](begin.md)
+[BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

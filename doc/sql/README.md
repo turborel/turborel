@@ -41,4 +41,5 @@ Terms are defined in the [Glossary](../appendix/glossary.md).
 - [Graph Compatibility Syntax](23-graph-compatibility.md) *(extension)*
 - [Partitioned Tables](24-partitioning.md) *(extension)*
 - [Data Change Delta Tables](25-delta-tables.md)
+- [SQL-Invoked Routines and Persistent Stored Modules](26-routines.md)
 - [Statements](statements/README.md)

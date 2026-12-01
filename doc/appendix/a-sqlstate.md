@@ -69,7 +69,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08004 | Connection exception: the server refused the connection, as past SERVER.MAX_CONNECTIONS or its user's CONNECTION LIMIT |
 | 08006 | Connection exception: connection failure |
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced; decided when the database is opened again |
-| 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger and the SQLSTATE and message of its failure |
+| 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
 | 0A000 | Feature not supported: valid SQL Turborel does not process |
 | 0A001 | Feature not supported: multiple server transactions |
 | 0D000 | Invalid target type specification: TREAT of a value whose most specific type is not the target's or below it |
@@ -321,7 +321,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB918 | The memory budget is spent, a buffer pool has no frame free, a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS, or a user runs as many statements as its STATEMENT LIMIT allows *(extension)* |
 | TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named |
-| TBB02 | A restore's recovery target is not among the records the backup and the archive hold |
+| TBB02 | A restore's recovery target is not among the records the backup and the archive hold, or a copy's point not among those the checkpoints kept and the log reach |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, not paused in the pause a resume names, or no such breakpoint |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |
 | TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |

@@ -8,10 +8,10 @@
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 
-use crate::common::{Scratch, after_crash, code_of, opened, trimmed};
+use crate::common::{Scratch, after_crash, code_of, files, opened, trimmed};
 
 /// A database with schema A.
 fn schema_a() -> Database {
@@ -254,7 +254,7 @@ fn bound_in_its_schema() {
 fn recovered() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("generated-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before
             .schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (A INTEGER, G INTEGER GENERATED ALWAYS AS (A + 1), B INTEGER)")

@@ -9,11 +9,11 @@
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, code, dynamic_host, failure, opened, run_with as run, set_text as text, sorted};
+use crate::common::{Scratch, after_crash, code, dynamic_host, failure, files, opened, run_with as run, set_text as text, sorted};
 use crate::multisets::{multisets, one, refused};
 
 /// INTEGER.
@@ -30,7 +30,7 @@ fn kept_after_reopening() {
     let expected = ["1,MULTISET[MULTISET['x', NULL], MULTISET[]]", "2,NULL", "3,MULTISET[]"];
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("multiset-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema(table).unwrap();
         let a = before.session("A");

@@ -120,4 +120,5 @@ S024, S027. See
 
 [CREATE TYPE](create-type.md), [ALTER TYPE](alter-type.md),
 [DROP ROUTINE](drop-routine.md),
-[Data Types](../02-data-types.md#structured-types)
+[Data Types](../02-data-types.md#structured-types),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

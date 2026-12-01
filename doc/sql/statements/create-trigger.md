@@ -142,8 +142,11 @@ the privileges its statements need, held by the schema's owner.
 
 Once made, a statement whose trigger's action fails fails with SQLSTATE
 09000, the SQLCODE of the action's failure, and a message naming the
-trigger and that failure. Nothing the statement did is kept.
-GET DIAGNOSTICS shows the trigger as TRIGGER_SCHEMA and TRIGGER_NAME,
+trigger and that failure. An action that fails within the action of
+another trigger is told once, its trigger named first, then the
+triggers it was nested in, one nested in itself with a count. Nothing
+the statement did is kept. GET DIAGNOSTICS shows the outermost trigger
+as TRIGGER_SCHEMA and TRIGGER_NAME,
 and its table as SCHEMA_NAME and TABLE_NAME. A trigger that runs itself
 again stops at 16 levels of triggers and procedures within each other
 ([Appendix D](../../appendix/d-limits.md#nesting)). The statement then fails with SQLSTATE 09000, SQLCODE -900.
@@ -322,4 +325,5 @@ Feature P002. SQL-86 and SQL-92 have no triggers.
 [DROP TRIGGER](drop-trigger.md), [CALL](call.md), [GRANT](grant.md), [BEGIN](begin.md),
 [GET DIAGNOSTICS](get-diagnostics.md), [CREATE VIEW](create-view.md),
 [Constraints](../../user/07-constraints.md), [Information
-Schema](../07-information-schema.md)
+Schema](../07-information-schema.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

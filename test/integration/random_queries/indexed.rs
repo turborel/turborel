@@ -33,35 +33,38 @@ fn sparse(entries: &[(u32, u32)]) -> String {
     format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, R, XD), its
-/// edge from S to R and its order XD, a gift in every seventh.
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, SRC, DST,
+/// XD), its shape a point at (X, Y) or, of every third row, a short line
+/// from it, its edge from SRC to DST and its order XD, a gift in every
+/// seventh.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
+    let (x, y) = (k % 41, (k * 13) % 37);
+    let shape = if k.is_multiple_of(3) { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
     let gift = if k.is_multiple_of(7) { "<gift/>" } else { "" };
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {}, {}, '{}', {document}, {vector}, {edge}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {edge}, {order})",
         k % 9,
         (k * 31) % 101,
-        k % 41,
-        (k * 13) % 37,
         text.join(" ")
     )
 }
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J, an inverted index of SV, an adjacency index of (S, R) and an
-/// `xml_path` index of XD, in `db`, whose log a member reads.
+/// of J, an inverted index of SV, an R-tree of the geometries S, an
+/// adjacency index of (SRC, DST) and an `xml_path` index of XD, in `db`,
+/// whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
-         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), \
-         S INTEGER NOT NULL, R INTEGER NOT NULL, XD XML(DOCUMENT))",
+         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
+         SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT))",
     )
     .unwrap();
     let s = db.session("I");
@@ -78,7 +81,8 @@ fn made(db: &Database) {
         "CREATE INDEX D_T ON D (T) USING fulltext",
         "CREATE INDEX D_J ON D (J) USING json",
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
-        "CREATE INDEX D_SR ON D (S, R) USING adjacency",
+        "CREATE INDEX D_S ON D (S) USING rtree",
+        "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
     ] {
         exec(&s, index).unwrap();
@@ -98,7 +102,7 @@ fn beyond(rng: &mut Rng) -> String {
 /// A condition read through one of D's indexes, as its probe, of the
 /// method drawn.
 fn probe(rng: &mut Rng) -> String {
-    match rng.below(7_usize) {
+    match rng.below(8_usize) {
         0 => match rng.below(3_usize) {
             0 => format!("G = {}", rng.below(9_usize)),
             1 => format!("G = {} AND N < {}", rng.below(9_usize), rng.below(101_usize)),
@@ -110,14 +114,24 @@ fn probe(rng: &mut Rng) -> String {
             format!("X BETWEEN {x} AND {} AND Y BETWEEN {y} AND {}", x + 1 + rng.below(10_usize), y + 1 + rng.below(10_usize))
         }
         3 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
-        4 => match rng.below(2_usize) {
+        4 => {
+            let (x, y) = (rng.below(30_usize), rng.below(30_usize));
+            if rng.chance(50) {
+                let (w, h) = (x + 2 + rng.below(10_usize), y + 2 + rng.below(10_usize));
+                let window = format!("POLYGON (({x} {y}, {w} {y}, {w} {h}, {x} {h}, {x} {y}))");
+                format!("ST_INTERSECTS(S, ST_GEOMFROMTEXT('{window}', 0)) = 1")
+            } else {
+                format!("ST_DISTANCE(S, ST_GEOMFROMTEXT('POINT ({x} {y})', 0)) <= {}", 1 + rng.below(8_usize))
+            }
+        }
+        5 => match rng.below(2_usize) {
             0 => format!("JSON_VALUE(J, 'lax $.kind') = '{}'", rng.pick(&KINDS)),
             _ => format!("JSON_EXISTS(J, 'lax $ ? (@.n == {})')", rng.below(17_usize)),
         },
-        5 => match rng.below(3_usize) {
-            0 => format!("S = {}", rng.below(13_usize)),
-            1 => format!("S = {} AND R = {}", rng.below(13_usize), rng.below(29_usize)),
-            _ => format!("R = {}", rng.below(29_usize)),
+        6 => match rng.below(3_usize) {
+            0 => format!("SRC = {}", rng.below(13_usize)),
+            1 => format!("SRC = {} AND DST = {}", rng.below(13_usize), rng.below(29_usize)),
+            _ => format!("DST = {}", rng.below(29_usize)),
         },
         _ => match rng.below(2_usize) {
             0 => format!("XMLEXISTS('//item[@price = \"{}\"]' PASSING BY REF XD)", rng.below(50_usize)),
@@ -126,13 +140,13 @@ fn probe(rng: &mut Rng) -> String {
     }
 }
 
-/// A query of D read through one of its indexes: rows in order, a count
-/// by group, or the nearest rows of the inverted index by DOT, with a
-/// condition or none.
+/// A query of D read through one of its indexes: rows in order with
+/// their shapes, a count by group, or the nearest rows of the inverted
+/// index by DOT, with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
     match rng.below(4_usize) {
-        0 => format!("SELECT K, G, N FROM D WHERE {cond} AND {other} ORDER BY K"),
+        0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
         _ => {
@@ -162,8 +176,8 @@ fn sessions(db: &Database) -> [Session; 3] {
 
 /// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
 /// queries through a B-link, a hash, an R-tree, a full-text, a json, an
-/// inverted, an adjacency and an `xml_path` index, each with a filter
-/// beyond its probe, give the same
+/// inverted, an adjacency and an `xml_path` index, and an R-tree of
+/// geometries deciding a window's or a distance's call, each with a filter beyond its probe, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given
 /// by members. Each query is made from a seed of its own, and a failure
