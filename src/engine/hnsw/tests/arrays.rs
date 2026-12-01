@@ -30,11 +30,11 @@ fn fields(row: u64, level: u8, x: &[f32]) -> Fields<'_> {
 fn arrays_take_nodes_while_they_have_room() {
     let nodes = Nodes::new(2, (4, 2), 0, (2, 1));
     assert!(nodes.room(0) && nodes.room(1) && !nodes.room(2), "one block, two nodes");
-    let blocks = nodes.take_blocks(0);
-    assert_eq!(nodes.append(&fields(7, 0, &[1.0, 2.0]), blocks), Some(0));
+    let first = nodes.take_blocks(0);
+    assert_eq!(nodes.append(&fields(7, 0, &[1.0, 2.0]), first), Some(0));
     assert!(nodes.room(1) && !nodes.room(2), "a block left, and one node");
-    let blocks = nodes.take_blocks(1);
-    assert_eq!(nodes.append(&fields(8, 1, &[3.0, 4.0]), blocks), Some(1));
+    let second = nodes.take_blocks(1);
+    assert_eq!(nodes.append(&fields(8, 1, &[3.0, 4.0]), second), Some(1));
     assert!(!nodes.room(0), "no node left");
     assert_eq!(nodes.append(&fields(9, 0, &[5.0, 6.0]), None), None);
     let mut out = [0.0_f32; 2];
@@ -77,7 +77,7 @@ fn a_graph_widened_copies_its_nodes_and_readers_move_on() {
     let (pool, file) = pages(&budget);
     let hnsw = Hnsw::create(pool, file, &config(2), (euclidean(), None), &budget).unwrap();
     let flat = clustered(64, 2, 4, 3);
-    for (i, v) in flat.chunks_exact(2).enumerate() {
+    for (i, v) in flat.as_chunks::<2>().0.iter().enumerate() {
         hnsw.insert(v, row(i)).unwrap();
     }
     let mut shared = Shared::new(&hnsw.inner.graph, Hop::default()).unwrap();
@@ -154,14 +154,8 @@ fn inserts_on_many_threads_link_every_node_beside_each_other() {
     let hnsw = Hnsw::create(pool, file, &config(dims), (euclidean(), None), &budget).unwrap();
     let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        for _ in 0..4 {
-            scope.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(v) = flat.get(i * dims..(i + 1) * dims) else { break };
-                    hnsw.insert(v, row(i)).unwrap();
-                }
-            });
+        for _ in 0..4_u8 {
+            scope.spawn(|| insert_each(&hnsw, &flat, dims, &next));
         }
     });
     let (held, broken) = hnsw.held().unwrap();
@@ -177,5 +171,15 @@ fn inserts_on_many_threads_link_every_node_beside_each_other() {
     let r = mean_recall(&|q| hnsw.nearest(q, 10, Search::default()).unwrap(), &flat, dims, &|_| true);
     let (one, _budget) = built(&flat, dims, None);
     let alone = mean_recall(&|q| one.nearest(q, 10, Search::default()).unwrap(), &flat, dims, &|_| true);
-    assert!(r >= alone - 0.02 && r >= 0.9, "recall {r} against {alone} on one thread");
+    assert!(r >= alone - 0.02_f64 && r >= 0.9_f64, "recall {r} against {alone} on one thread");
+}
+
+/// Inserts the rows of `flat` that `next` hands out, one at a time, until
+/// none is left.
+fn insert_each(hnsw: &Hnsw, flat: &[f32], dims: usize, next: &AtomicUsize) {
+    loop {
+        let i = next.fetch_add(1, Ordering::Relaxed);
+        let Some(v) = flat.get(i * dims..(i + 1) * dims) else { break };
+        hnsw.insert(v, row(i)).unwrap();
+    }
 }
