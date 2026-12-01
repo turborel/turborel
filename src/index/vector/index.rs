@@ -26,9 +26,11 @@ use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::index::{
     ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe, RowFilter,
+    SpreadLoad,
 };
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
@@ -61,8 +63,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
     /// The rows with an entry under `vector`, each once.
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
-    /// Builds it, empty, of `entries` (`Index::load`).
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()>;
+    /// Builds it, empty, of `entries` (`Index::load`), the pieces of its
+    /// passes run by `spread` (RULES.md D1569). An engine that cuts its
+    /// load into no pieces runs it on the calling thread.
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()>;
+    /// \[DESIGN\] (RULES.md D1569) Whether its load of `kind` runs pieces on
+    /// a fill's workers. By default not.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        let _ = kind;
+        false
+    }
     /// \[DESIGN\] (RULES.md D1565) Whether its load of `kind` may be its
     /// inserts run at once, each beside others (`insert`). By default not.
     fn concurrent(&self, kind: LoadKind) -> bool {
@@ -309,24 +319,8 @@ impl<E: Engine> Index for VectorIndex<E> {
         Ok(false)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
-        let mut sample: Vec<Value> = Vec::new();
-        {
-            let mut vectors = entries.filter_map(|entry| {
-                let read = entry.and_then(|(key, row)| {
-                    kept(&key, &mut sample);
-                    Ok((self.floats(&key)?, row))
-                });
-                match read {
-                    Ok((Some(v), row)) => Some(Ok((v, row))),
-                    Ok((None, _)) => None,
-                    Err(error) => Some(Err(error)),
-                }
-            });
-            self.engine().load(&mut vectors)?;
-        }
-        self.spot_checked(&sample)
-    }
-    // A CREATE INDEX build's: inserted one by one, as by default, and its
+        self.whole(entries, &Alone)
+    } // A CREATE INDEX build's: inserted one by one, as by default, and its
     // metric spot-checked as at a load (R8.3).
     fn load_beside_writers(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, _work: (&WorkAreas, Area)) -> Result<()> {
         let mut sample: Vec<Value> = Vec::new();
@@ -340,6 +334,10 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn concurrent_load(&self, kind: LoadKind) -> Option<&dyn ConcurrentLoad> {
         let load: &dyn ConcurrentLoad = self;
         self.engine().concurrent(kind).then_some(load)
+    }
+    fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
+        let load: &dyn SpreadLoad = self;
+        self.engine().spreads(kind).then_some(load)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         match self.floats(key)? {
@@ -435,6 +433,50 @@ impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
     fn finish(&self, kind: LoadKind) -> Result<()> {
         self.engine().loaded(kind)?;
         let sample = std::mem::take(&mut *lock(&self.sample)?);
+        self.spot_checked(&sample)
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1569) A whole load whose engine's passes run on a
+/// fill's workers, the entries taken as `Index::load` takes them.
+impl<E: Engine> SpreadLoad for VectorIndex<E> {
+    fn load_spread(
+        &self,
+        kind: LoadKind,
+        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
+        work: (&WorkAreas, Area),
+        spread: &dyn Spread,
+    ) -> Result<()> {
+        match kind {
+            LoadKind::Whole => self.whole(entries, spread),
+            LoadKind::BesideWriters => self.load_beside_writers(entries, work),
+        }
+    }
+}
+
+impl<E: Engine> VectorIndex<E> {
+    /// Builds it, empty, of `entries`, the vector of each kept to spot-check
+    /// its metric on (R8.3), its engine's pieces run by `spread`.
+    ///
+    /// # Errors
+    ///
+    /// The entries', the engine's load's and the spot check's.
+    fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
+        let mut sample: Vec<Value> = Vec::new();
+        {
+            let mut vectors = entries.filter_map(|entry| {
+                let read = entry.and_then(|(key, row)| {
+                    kept(&key, &mut sample);
+                    Ok((self.floats(&key)?, row))
+                });
+                match read {
+                    Ok((Some(v), row)) => Some(Ok((v, row))),
+                    Ok((None, _)) => None,
+                    Err(error) => Some(Err(error)),
+                }
+            });
+            self.engine().load(&mut vectors, spread)?;
+        }
         self.spot_checked(&sample)
     }
 }

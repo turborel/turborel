@@ -24,6 +24,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::{Hnsw, Search};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -159,7 +160,9 @@ impl Engine for HnswEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.hnsw.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        // Its load is cut into no pieces yet (RULES.md D1569).
+        let _ = spread;
         self.hnsw.load(entries)
     }
     // [DESIGN] (RULES.md D1565) Its inserts search and choose with no lock

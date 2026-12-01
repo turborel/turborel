@@ -265,6 +265,14 @@ pub trait Index: Send + Sync {
         let _ = kind;
         None
     }
+    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers
+    /// to run its passes on, if it takes every entry before it writes any,
+    /// which a parallel fill hands the entries in order (`db/fill.rs`). By
+    /// default, none.
+    fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
+        let _ = kind;
+        None
+    }
     /// Takes back one entry of `row` under `key`, if there is one.
     ///
     /// # Errors
