@@ -145,15 +145,15 @@ fn filters_change_no_answer() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D369, D15 (MC/DC). A filter judged below
-/// a condition that can raise would hide its error, so it is judged
-/// above. `1 / (G - 5)` of a row of G = 5, a key the build has none of,
-/// raises by batch as it does row by row. Below a condition that cannot
-/// raise, the filter goes down and the rows are the same.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] RULES.md D369, D15. A
+/// runtime filter may go below a condition that can raise, as a row it
+/// drops joins none. `1 / (G - 5)` of a row of G = 5 that joins a row of
+/// the build raises by batch as it does row by row. Once the build has no
+/// G = 5, the rows are those of the query that leaves G = 5 out, or the
+/// error of the row left out, by batches and row by row.
 #[test]
-fn a_filter_hides_no_error() {
+fn a_filter_goes_below_a_condition_that_can_raise() {
     let (_db, a) = tables(5);
-    exec(&a, "DELETE FROM B WHERE G = 5").unwrap();
     for table in ["F", "R"] {
         let raising =
             format!("SELECT {table}.K FROM (SELECT * FROM {table} WHERE 1 / ({table}.G - 5) > -9) AS {table} JOIN B ON {table}.G = B.G");
@@ -161,9 +161,25 @@ fn a_filter_hides_no_error() {
         exec(&a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
         assert_eq!(failed(&a, &raising).code, Code::Data, "{raising}, row by row");
         exec(&a, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
+    }
+    exec(&a, "DELETE FROM B WHERE G = 5").unwrap();
+    for table in ["F", "R"] {
+        let raising =
+            format!("SELECT {table}.K FROM (SELECT * FROM {table} WHERE 1 / ({table}.G - 5) > -9) AS {table} JOIN B ON {table}.G = B.G");
         let safe = format!("SELECT {table}.K FROM (SELECT * FROM {table} WHERE {table}.G <> 5) AS {table} JOIN B ON {table}.G = B.G");
         let (batched, rows) = both_ways(&a, &safe);
         assert_eq!(batched, rows, "{safe}");
+        for batches in ["ON", "OFF"] {
+            exec(&a, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
+            match crate::common::rows(&a, &raising) {
+                Ok(mut found) => {
+                    found.sort();
+                    assert_eq!(found, batched, "{raising}");
+                }
+                Err(code) => assert_eq!(code, Code::Data, "{raising}"),
+            }
+        }
+        exec(&a, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
     }
 }
 

@@ -164,17 +164,17 @@ fn enumeration_costs_range_joins() {
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §7.5]; [DESIGN]
 /// RULES.md D580, D15, D38. A condition that can raise reading both
-/// tables keeps the nested loop, which raises its error; a right operand
+/// tables raises its error of a pair the join gives, whatever its plan
+/// [ISO/IEC 9075:1992 §3.3.4.4]; a right operand
 /// past the work area is searched a part at a time, the left read again
 /// for each, giving the nested loop's rows, of a LEFT join its unmatched
 /// rows once; and the rows of an ORDER BY over a range join come in its
 /// order.
 #[test]
-fn raising_conditions_keep_the_nested_loop_and_large_operands_are_parted() {
+fn raising_conditions_raise_of_their_pairs_and_large_operands_are_parted() {
     let db = tables();
     let s = db.session("Q");
     let raising = "SELECT * FROM A, B WHERE A.X < B.Y AND A.V / (B.W - B.W) > 0";
-    assert!(!physical(&s, raising).contains("RangeJoin"));
     assert_eq!(refused(&s, raising).1, "22012");
     let more: Vec<String> = (0..500).map(|i| format!("({}, {}, {})", i % 400, i % 5, i % 7)).collect();
     s.run(&format!("INSERT INTO B VALUES {}", more.join(", "))).unwrap();

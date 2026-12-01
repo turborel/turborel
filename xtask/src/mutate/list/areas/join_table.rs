@@ -1,12 +1,12 @@
 //! The mutations of a hash join's table and its runtime filters (RULES.md
 //! R-TEST-9, D368, D369) cover the rows of a hash found in the order they
 //! were built, the tag bits of a slot's word, integers of two scales
-//! rescaled as they are compared, a filter kept above a condition that
-//! can raise, and a filter that keeps most rows stopped; of D389, a
+//! rescaled as they are compared, and a filter that keeps most rows
+//! stopped; of D389, a
 //! pipeline run in parallel in its plan's order, a pipeline's scan told
 //! its filters, a scan's range judged once, a spilled join's probes
-//! numbered, and a filter stopped at a projection that can raise, as a
-//! part hoisted under its guard is; of D600, a filter told a build by the
+//! numbered, and a filter stopped at a projection that can raise; of
+//! D600, a filter told a build by the
 //! key that equates it, a key set judged exactly, spans passing over
 //! their gaps, a filter passed through an analyzed plan's count, the
 //! filters of one stream judged the one that kept the least first, a
@@ -33,7 +33,7 @@ const APART: &str = "exec::table::join::tests::whole_numbers_apart_hash_apart";
 const NEAREST: &str = "exec::table::join::tests::numbers_no_whole_number_of_64_bits_hash_by_their_nearest_f64";
 
 /// Mechanisms whose removal must fail the join table's requirements.
-pub const JOIN_TABLE: [Mutation; 32] = [
+pub const JOIN_TABLE: [Mutation; 31] = [
     Mutation {
         name: "join-table-build-order",
         package: Package::Core,
@@ -63,16 +63,6 @@ pub const JOIN_TABLE: [Mutation; 32] = [
         replacement: "    Some(by > 0 && low == high)",
         integration: &[],
         unit: &["exec::table::join::tests::keys_compared_in_place_match_as_values_do"],
-    },
-    Mutation {
-        name: "join-filter-below-raising",
-        package: Package::Core,
-        breaks: "a runtime filter goes below no condition that can raise (D15)",
-        file: "src/exec/batch/runtime.rs",
-        original: "        Plan::Filter { cond, .. } => (!cond.can_raise() && !cond.has_subquery()).then_some((column, false)),",
-        replacement: "        Plan::Filter { cond, .. } => (!cond.has_subquery()).then_some((column, false)),",
-        integration: &["join_tables::a_filter_hides_no_error"],
-        unit: &[],
     },
     Mutation {
         name: "join-filter-never-stops",

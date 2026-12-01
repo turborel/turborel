@@ -153,10 +153,11 @@ fn over(s: &Session, sql: &str, above: &str, below: &str) -> bool {
 /// Verifies: [X3.135-1986 §5.21 GR2] [DESIGN] RULES.md D1064, D15: a
 /// WHERE conjunct that compares with a correlated subquery, beside IN of
 /// another, is judged of the rows the semi join keeps, the subquery's
-/// grouping joined above the semi join, where it cannot raise; one that
-/// can raise, a quotient by a column, stays below it, judged of every
-/// row; and beside NOT IN it stays below the antijoin. Each query gives
-/// the rows, or the error, it gives with no rule.
+/// grouping joined above the semi join; so is one that can raise, a
+/// quotient by a column, which is inessential of a row the semi join
+/// drops [ISO/IEC 9075:1992 §3.3.4.4]; and beside NOT IN it stays below
+/// the antijoin. Each query that raises nothing gives the rows it gives
+/// with no rule.
 #[test]
 fn a_subquery_s_conjunct_is_judged_after_a_semi_join() {
     let db = tables();
@@ -168,10 +169,9 @@ fn a_subquery_s_conjunct_is_judged_after_a_semi_join() {
     assert_eq!(on, Ok(vec!["[1],[4.00]".to_owned()]));
     assert_eq!(off, on);
     let raising = format!("SELECT K, W FROM S WHERE K IN (SELECT R.K FROM R WHERE R.V > 1.50) AND 10 / (W - 8.00) > {summed}");
-    assert!(!over(&s, &raising, "SUM(X.W)", "Semi join"), "{}", s.explain(&raising, &Params::new()).unwrap());
-    let (on, off) = both(&db, &s, &raising);
-    assert_eq!(on, Err(Code::Data), "the row of key 7, which the semi join drops, divides by zero");
-    assert_eq!(off, on);
+    assert!(over(&s, &raising, "SUM(X.W)", "Semi join"), "{}", s.explain(&raising, &Params::new()).unwrap());
+    let (on, _) = both(&db, &s, &raising);
+    assert!(on.is_ok(), "the row of key 7, which the semi join drops, is never divided: {on:?}");
     let anti = format!("SELECT K, W FROM S WHERE K NOT IN (SELECT R.K FROM R WHERE R.K IS NOT NULL) AND W > {summed}");
     assert!(!over(&s, &anti, "SUM(X.W)", "Anti"), "{}", s.explain(&anti, &Params::new()).unwrap());
     let (on, off) = both(&db, &s, &anti);
