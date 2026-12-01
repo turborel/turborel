@@ -15,10 +15,12 @@ pub(super) fn cut_words(input: &Plan) -> String {
     read.into_iter().filter_map(|(index, order)| order.map(|order| format!(", cut by {} of {index}", plural(order)))).collect()
 }
 
-/// The plural of `order`, a noun of one word, "hashes" of "hash".
+/// The plural of `order`, a noun and the words after it, "hashes" of
+/// "hash", "rows after the whole walk" of "row after the whole walk".
 fn plural(order: &str) -> String {
-    let ending = if order.ends_with('h') || order.ends_with('s') { "es" } else { "s" };
-    format!("{order}{ending}")
+    let (noun, after) = order.split_once(' ').map_or((order, None), |(noun, after)| (noun, Some(after)));
+    let ending = if noun.ends_with('h') || noun.ends_with('s') { "es" } else { "s" };
+    after.map_or_else(|| format!("{noun}{ending}"), |after| format!("{noun}{ending} {after}"))
 }
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,

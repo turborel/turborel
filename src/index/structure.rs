@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
-    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, xml,
+    Approximation, ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
+    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, Walk, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -403,6 +403,20 @@ pub trait Index: Send + Sync {
         _part: (&[Vec<u8>], usize),
     ) -> Result<Option<NeighbourEntries>> {
         Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1584) Of an index whose nearest reads are cut
+    /// into shares of one whole search (`index/shares.rs`), what that
+    /// search walks and gives of `approximation` of its key's column
+    /// `column`. By default none, its parts searched apart.
+    fn nearest_walk(&self, _column: usize, _approximation: &Approximation) -> Option<Walk> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) Whether this copy may search the parts
+    /// of a nearest read of its key's column `column` another copy cut at
+    /// `cuts`, asked once for all of a part's morsels. By default it may,
+    /// each part checked as it is searched.
+    fn nearest_holds(&self, _column: usize, _cuts: &[Vec<u8>]) -> bool {
+        true
     }
     /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each
     /// part of its searches finds, beyond the rows the log gives it. A copy

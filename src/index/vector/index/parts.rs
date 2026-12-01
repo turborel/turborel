@@ -12,7 +12,7 @@ use crate::error::{Code, Result};
 use crate::index::vector::ask::Ask;
 use crate::index::vector::column::entry_key;
 use crate::index::vector::options::serves;
-use crate::index::{NearestQuery, NeighbourEntries, RowFilter};
+use crate::index::{Approximation, Index, NearestQuery, NeighbourEntries, RowFilter, Shares, Walk, share_cuts, walks_alike};
 use crate::memory::MemoryBudget;
 
 /// An engine's search of a query's vector and request, its filter given.
@@ -24,10 +24,54 @@ impl<E: Engine> VectorIndex<E> {
     fn asked(&self, query: &NearestQuery) -> Option<(Vec<f32>, Ask)> {
         let (Some(approximation), Some(call)) = (query.approximate.as_ref(), query.metric.as_deref()) else { return None };
         let q = self.column.query(&query.value).filter(|_| serves(&self.metric, self.normalized, call))?;
-        let accuracy = Some(self.accuracy.load(Ordering::Relaxed)).filter(|a| *a > 0);
-        let mut ask = Ask::of(approximation).of_index(accuracy);
+        let mut ask = self.ask_of(approximation);
         ask.radius = ask.radius.map(|r| self.radius(call, r, &q));
         Some((q, ask))
+    }
+
+    /// The request of `approximation` of this index, its radius as asked.
+    fn ask_of(&self, approximation: &Approximation) -> Ask {
+        let accuracy = Some(self.accuracy.load(Ordering::Relaxed)).filter(|a| *a > 0);
+        Ask::of(approximation).of_index(accuracy)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) What its engine's whole walk for
+    /// `approximation` expands and gives, if it walks.
+    pub(super) fn walk_of(&self, approximation: &Approximation) -> Option<Walk> {
+        self.engine().walk(&self.ask_of(approximation))
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) The cuts of `query`'s whole walk into
+    /// up to `most` shares, no more than the candidates it gives, stamped
+    /// with its graph's sequence and fingerprint. None if it is not cut.
+    pub(super) fn share_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        let (_, ask) = self.asked(query)?;
+        let walk = self.engine().walk(&ask)?;
+        let seq = self.engine().structure_seq()?;
+        share_cuts(most.min(walk.given), (seq, self.fingerprint()?))
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) The candidates of share `n` of
+    /// `query`'s whole walk cut at `cuts`, those of the whole walk whose
+    /// rows the share holds. None if the cuts are not shares or the walk
+    /// declines. The cuts' stamp is checked once by whoever was told them
+    /// (`Index::nearest_holds`).
+    pub(super) fn share(
+        &self,
+        query: &NearestQuery,
+        filter: Option<&mut dyn RowFilter>,
+        (cuts, n): (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        let Some(shares) = Shares::of(cuts) else { return Ok(None) };
+        let Some(found) = self.candidates(query, filter)? else { return Ok(None) };
+        Ok(Some(found.into_iter().filter(|(_, row)| shares.holds(n, *row)).collect()))
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Whether its graph is the one that cut
+    /// `cuts`, of its sequence and then its fingerprint.
+    pub(super) fn holds(&self, cuts: &[Vec<u8>]) -> bool {
+        let Some(shares) = Shares::of(cuts) else { return false };
+        walks_alike(self.engine().structure_seq(), &mut || self.fingerprint(), shares.stamp())
     }
 
     /// The candidates of an approximate search, or none to decline.

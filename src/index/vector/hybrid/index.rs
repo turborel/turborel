@@ -23,7 +23,9 @@ use std::sync::Arc;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::Statistics;
 use crate::index::vector::column::entry_key;
-use crate::index::{Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter, RowIds};
+use crate::index::{
+    Approximation, Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter, RowIds, Walk,
+};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
@@ -159,6 +161,14 @@ impl Index for HybridIndex {
         let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
         let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
         Ok(Arc::clone(part).nearest_part(&Self::of_part(query), budget, asked, cut)?.map(rekeyed))
+    }
+    // Its vector part's whole walk, of its embedding (RULES.md D1584).
+    fn nearest_walk(&self, column: usize, approximation: &Approximation) -> Option<Walk> {
+        (column == VECTOR).then(|| self.vector.nearest_walk(0, approximation)).flatten()
+    }
+    fn nearest_holds(&self, column: usize, cuts: &[Vec<u8>]) -> bool {
+        let part = if column == VECTOR { &self.vector } else { &self.text };
+        part.nearest_holds(0, cuts)
     }
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()

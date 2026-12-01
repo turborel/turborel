@@ -26,7 +26,7 @@ use super::vector::{
     Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
     located, plain, serves,
 };
-use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Walk};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -315,6 +315,19 @@ impl Engine for DiskEngine {
     // The sequence of its graph's last change logged or applied (D1584).
     fn structure_seq(&self) -> Option<u64> {
         Some(self.ann.structure_seq())
+    }
+    // [DESIGN] (RULES.md D1584) A beam walk has no part a member walks
+    // alone, so each part walks it whole and keeps its share.
+    const WALKS: bool = true;
+    // Its list expanded, and the list whole if it re-ranks, else the rows
+    // wanted, as `search` gives them; of a radius, the list.
+    fn walk(&self, ask: &Ask) -> Option<Walk> {
+        let list = ask.list(usize::try_from(self.ann.tuning().ok()?.search_list).unwrap_or(1));
+        let given = match (ask.radius, self.rerank.load(Ordering::Relaxed)) {
+            (Some(_), _) | (None, true) => list.max(ask.wanted),
+            (None, false) => ask.wanted,
+        };
+        Some(Walk { expanded: list, given })
     }
 }
 

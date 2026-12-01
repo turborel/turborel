@@ -21,19 +21,21 @@ use std::sync::Arc;
 
 use super::Held;
 use crate::error::Result;
-use crate::exec::nearest::{cut_query, is_declined, part, slotted_measure};
+use crate::exec::nearest::{Asked, Walked, cut_query, is_declined, part, slotted_measure};
 use crate::exec::{Db, RowIter, broken, execute};
 use crate::physical::{NearestRead, Plan};
 use crate::storage::{Cuts, Row, Rows, Split, row_id_of};
 use crate::txn::TxId;
 use crate::value::Value;
 
-/// A nearest read's parts, each a morsel.
+/// A nearest read's parts, each a morsel, and the whole walk they share,
+/// of an index cut into shares of one (RULES.md D1584).
 struct NearestSplit {
     read: NearestRead,
     db: Db,
     tx: TxId,
     cuts: Vec<Vec<u8>>,
+    walked: Option<Walked>,
 }
 
 /// The split of `read`, a nearest read of `tx`, into about `most` parts.
@@ -50,14 +52,30 @@ pub(super) fn split(db: &Db, tx: TxId, read: &NearestRead, most: usize) -> Resul
     Ok(split_at(db, tx, read, cuts))
 }
 
-/// \[DESIGN\] (RULES.md D1508) As `split`, cut at `cuts`, keys its index
-/// or its copy on another member gave, which mean the same candidates on
-/// every member. None if they do not ascend.
+/// \[DESIGN\] (RULES.md D1508, D1584) As `split`, cut at `cuts`, keys its
+/// index or its copy on another member gave, which mean the same
+/// candidates on every member. None if they do not ascend, or if its index
+/// walks the read whole and they are not shares of the walk.
 pub(super) fn split_at(db: &Db, tx: TxId, read: &NearestRead, cuts: Vec<Vec<u8>>) -> Option<Arc<dyn Split>> {
     if cuts.windows(2).any(|pair| pair.first() >= pair.last()) {
         return None;
     }
-    Some(Arc::new(NearestSplit { read: read.clone(), db: db.clone(), tx, cuts }))
+    let index = db.index_of(&read.index).ok()?;
+    let walked = match Walked::of(&**index, read, &cuts) {
+        Some(shares) => Some(shares?),
+        None => None,
+    };
+    Some(Arc::new(NearestSplit { read: read.clone(), db: db.clone(), tx, cuts, walked }))
+}
+
+/// \[DESIGN\] (RULES.md D1584) As `split_at`, of cuts another member made
+/// of its copy of the index. None if this copy's graph is not the one cut,
+/// which it checks once for all the morsels.
+pub(super) fn split_told(db: &Db, tx: TxId, read: &NearestRead, cuts: Vec<Vec<u8>>) -> Result<Option<Arc<dyn Split>>> {
+    if !db.index_of(&read.index)?.nearest_holds(read.position, &cuts) {
+        return Ok(None);
+    }
+    Ok(split_at(db, tx, read, cuts))
 }
 
 impl Split for NearestSplit {
@@ -67,7 +85,8 @@ impl Split for NearestSplit {
 
     /// Its part `n`'s rows, each with its id, which also ends the row.
     fn morsel(&self, n: usize) -> Rows {
-        let rows = match part(self.read.clone(), &self.db, self.tx, (&self.cuts, n)) {
+        let asked = self.walked.as_ref().map_or(Asked::Cut(&self.cuts, n), |walked| Asked::Share(walked, n));
+        let rows = match part(self.read.clone(), &self.db, self.tx, asked) {
             Ok(rows) => rows,
             Err(e) => return Box::new(std::iter::once(Err(e))),
         };
