@@ -28,7 +28,7 @@ pub(crate) const IO: &str = "IO";
 pub(crate) const WORKER: &str = "WORKER";
 
 /// A column of a time, which may be null.
-fn time_column(name: &str) -> ColumnDesc {
+pub(crate) fn time_column(name: &str) -> ColumnDesc {
     ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..text(name, 1, false) }
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn columns() -> Vec<ColumnDesc> {
 }
 
 /// The value of a time, a timestamp's instant `utc`.
-fn time(utc: i64) -> Value {
+pub(crate) fn time(utc: i64) -> Value {
     Value::Datetime(Datetime { moment: Moment::Timestamp, utc, zone: 0, zoned: true, precision: PRECISION })
 }
 

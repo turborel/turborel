@@ -61,6 +61,11 @@ pub enum Package {
 /// mechanism it has.
 const CLIENT_FEATURES: &str = "tls,scram";
 
+/// \[TOOL\] The feature the core's integration tests are built with, as
+/// the gate builds them, for the hooks some of them call
+/// (`turborel-test-support`'s replication).
+const CORE_TEST_FEATURES: &str = "turborel-test-support/replication";
+
 impl Package {
     /// Its name, as cargo knows it.
     fn name(self) -> &'static str {
@@ -134,7 +139,17 @@ impl Target {
     /// The arguments of `cargo test` that choose the binary, of `package`.
     fn args(self, package: Package) -> Vec<&'static str> {
         match self {
-            Target::Integration => vec!["--test", package.integration()],
+            Target::Integration => match package {
+                Package::Core => vec!["--test", package.integration(), "--features", CORE_TEST_FEATURES],
+                Package::Replication
+                | Package::Server
+                | Package::Client
+                | Package::Cli
+                | Package::Plugin
+                | Package::Simd
+                | Package::Jemalloc
+                | Package::Turboreld => vec!["--test", package.integration()],
+            },
             Target::Unit => match package {
                 Package::Client => vec!["--lib", "--features", CLIENT_FEATURES],
                 Package::Core

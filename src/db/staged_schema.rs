@@ -26,6 +26,8 @@ impl Session {
     /// statement of it, undone whole if it fails.
     pub(super) fn schema_in_transaction(&self, sql: &str, name: &str) -> Result<Completion> {
         let call = self.enter()?;
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
+        let _running = self.admit(&call)?;
         let st = call.state();
         let tx = self.ensure_transaction(st);
         call.runs(&tx);

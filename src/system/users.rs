@@ -3,16 +3,19 @@
 //! INFORMATION_SCHEMA" this implementation adds. The database's owner sees
 //! every user, and any other user sees only itself. No verifier is shown.
 //! CREATE_ROLE tells whether the user may create a role
-//! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141].
+//! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141]. CONNECTION_LIMIT,
+//! STATEMENT_LIMIT and WORKER_LIMIT are its limits, each null where it has
+//! none (RULES.md D1485).
 
-use super::{Seen, SystemTable, identifier, text, text_column, yes};
+use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
+use crate::value::Value;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
-/// identifier may see, whether it owns the database, and whether it may
-/// create a role.
+/// identifier may see, whether it owns the database, whether it may
+/// create a role, and its limits.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -21,7 +24,14 @@ impl SystemTable for Users {
     }
 
     fn columns(&self) -> Vec<ColumnDesc> {
-        vec![identifier("USER_NAME", true), text_column(("IS_OWNER", 3), true), text_column(("CREATE_ROLE", 3), true)]
+        vec![
+            identifier("USER_NAME", true),
+            text_column(("IS_OWNER", 3), true),
+            text_column(("CREATE_ROLE", 3), true),
+            counted("CONNECTION_LIMIT", false),
+            counted("STATEMENT_LIMIT", false),
+            counted("WORKER_LIMIT", false),
+        ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
@@ -29,6 +39,19 @@ impl SystemTable for Users {
         let sees_all = owner == Some(seen.auth);
         let seen_users = seen.state.users.entries().filter(|(name, _)| sees_all || name.as_str() == seen.auth);
         let users = &seen.state.users;
-        Ok(seen_users.map(|(name, _)| vec![text(name), yes(owner == Some(name.as_str())), yes(users.creates_roles(name))]).collect())
+        let limit = |most: Option<u32>| most.map_or(Value::Null, count);
+        Ok(seen_users
+            .map(|(name, _)| {
+                let limits = users.limits_of(name);
+                vec![
+                    text(name),
+                    yes(owner == Some(name.as_str())),
+                    yes(users.creates_roles(name)),
+                    limit(limits.connections),
+                    limit(limits.statements),
+                    limit(limits.workers),
+                ]
+            })
+            .collect())
     }
 }
