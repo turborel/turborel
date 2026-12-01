@@ -388,7 +388,10 @@ so a bucket is one run of that order however far its table has grown
 (D1572). An R-tree is cut in stripes by the x of each entry's centre,
 each part reading only the subtrees that may hold its stripe (D1573).
 An inverted index of sparse vectors is cut by row (D1581), and a hybrid
-index as its parts cut theirs (D1582).
+index as its parts cut theirs (D1582). Whether a method cuts a read is
+decided before the read by the kind of its probe, by the same test the
+method's cuts make, so a read of a probe its method never cuts is planned
+whole and EXPLAIN names no cut of it (D1570).
 
 ## 6.12 Indexes over row and column storage
 
