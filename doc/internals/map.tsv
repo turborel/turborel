@@ -270,7 +270,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	6535fea731184981	the settings and system views add those of the store, its copies and the limits, which the chapter does not list, so it stays true
 05-catalog	tree	src/system	1b6c021923d43d66	A new view of the archive in src/system and a setting description in src/settings; 5.6 and 5.7 still hold, as the view is one more of Turborel's own system tables built the same way
-06-tables	chapter	-	2ee677c4497446b7	
+06-tables	chapter	-	73dc1403e6723b8d	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -302,7 +302,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1569	aa99080617f3ff63	
-06-tables	decision	D1608		
+06-tables	decision	D1608	7de15c7a7f153c0f	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
