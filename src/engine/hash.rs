@@ -48,6 +48,7 @@
 //! splitting, and its chains grow longer instead.
 
 mod bucket;
+mod cut;
 mod directory;
 mod rewrite;
 mod scan;
@@ -60,6 +61,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use bucket::{Entry, fragment};
+pub use cut::{Reversed, reversed_of};
 use rewrite::Rewriter;
 use shape::Shape;
 

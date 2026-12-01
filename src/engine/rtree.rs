@@ -32,6 +32,7 @@ mod pack;
 mod reclaim;
 mod scan;
 mod shape;
+mod stripe;
 mod write;
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,6 +54,7 @@ pub use nearest::Nearest;
 use node::{ENTRY_BYTES, HEADER, Node};
 pub use scan::Scan;
 pub use shape::Level;
+pub use stripe::{Stripe, centre_x};
 
 /// The meta page's tag, 'R'. The page holds the tag, the format version,
 /// the root page, the root's stamp and the next split stamp to give.
@@ -72,6 +74,9 @@ const FIRST_STAMP: u64 = 1;
 #[derive(Clone)]
 pub struct RTree {
     inner: Arc<Inner>,
+    /// \[DESIGN\] (RULES.md D1573) The stripe its scans read, none for
+    /// every entry (`stripe.rs`).
+    stripe: Option<Stripe>,
 }
 
 struct Inner {
@@ -214,6 +219,7 @@ impl RTree {
                 reclaimed: AtomicU64::new(0),
                 narrowed: AtomicU64::new(0),
             }),
+            stripe: None,
         }
     }
 

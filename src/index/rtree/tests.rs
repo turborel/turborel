@@ -10,6 +10,9 @@ mod geometry;
 mod nearest;
 mod within;
 
+// Unit tests of entries cut into stripes by their centres (RULES.md D1573).
+mod cut;
+
 fn approximate() -> DataType {
     DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision }
 }

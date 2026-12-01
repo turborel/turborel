@@ -18,4 +18,4 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
 }
 
 /// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 1] = [(BTREE_METHOD, "key")];
+const CUT_ORDERS: [(&str, &str); 3] = [(BTREE_METHOD, "key"), (HASH_METHOD, "hash"), (RTREE_METHOD, "centre")];
