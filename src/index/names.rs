@@ -26,9 +26,12 @@ pub fn scan_cut_order(method: &str, probe: &Probe) -> Option<&'static str> {
     CUT_ORDERS.iter().find(|(name, ..)| *name == method).and_then(|&(_, order, cuts)| cuts(probe).then_some(order))
 }
 
+/// A method's test of whether it cuts a probe.
+type CutsProbe = fn(&Probe) -> bool;
+
 /// Each built-in method that cuts its index, the order it cuts in, and
 /// the test of whether it cuts a probe, its own (RULES.md D1570).
-const CUT_ORDERS: [(&str, &str, fn(&Probe) -> bool); 13] = [
+const CUT_ORDERS: [(&str, &str, CutsProbe); 13] = [
     (BTREE_METHOD, "key", super::blink::cut_probe),
     (HASH_METHOD, "hash", super::hash::cut_probe),
     // The planner asks an R-tree a function's call only of a geometry key
