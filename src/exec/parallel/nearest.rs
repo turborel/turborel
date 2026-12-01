@@ -149,3 +149,6 @@ fn by_key(&(da, ia): &(Option<f64>, u64), &(db, ib): &(Option<f64>, u64)) -> Ord
     };
     distance.then(ia.cmp(&ib))
 }
+
+#[cfg(test)]
+mod tests;

@@ -4,8 +4,9 @@
 //! hold one. A value of a kind no member is sure to hold keeps the part
 //! home.
 
-use super::{Plan, cuts, decode, encode, found, planned, projected, round_trip, state_of};
+use super::{Plan, cuts, decode, encode, filtered, found, planned, projected, round_trip, state_of};
 use crate::db::{Database, Session};
+use crate::index::Probe;
 use crate::logical::Expr;
 use crate::value::Value;
 
@@ -61,6 +62,12 @@ fn a_spatial_probe_deciding_its_call_goes() {
     let sql = "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((0 0, 9 0, 9 9, 0 9, 0 0))', 0)) = 1 AND K < 2000";
     let (st, plan) = planned(&a, sql);
     let scan = found(&plan, &|p| matches!(p, Plan::IndexScan { decided: Some(_), .. })).unwrap_or_else(|| panic!("{plan:?}"));
+    let Plan::IndexScan { probe: Probe::Predicate { predicate, value }, decided: Some(decided), .. } = &scan else { panic!("{scan:?}") };
+    let goes = |plan: Plan| encode(&plan, &st, &[]).is_some();
+    assert!(goes(projected(vec![Expr::Const(value.clone())])), "its window {value:?}");
+    let call = Expr::Call(predicate.function.clone(), vec![Expr::Column(0), Expr::Const(value.clone())]);
+    assert!(goes(projected(vec![call])), "its call of {:?}", predicate.function);
+    assert!(goes(filtered(decided.cond.clone())), "its decided conjunct {:?}", decided.cond);
     let bytes = encode(&scan, &st, &cuts()).unwrap_or_else(|| panic!("a member reads it alone: {scan:?}"));
     assert_eq!(format!("{:?}", decode(&bytes, &st).unwrap().plan), format!("{scan:?}"));
 }
@@ -76,5 +83,10 @@ fn a_nearest_read_of_a_sparse_vector_goes() {
     let (st, plan) = planned(&a, sql);
     let read = found(&plan, &|p| matches!(p, Plan::Nearest(_))).unwrap_or_else(|| panic!("{plan:?}"));
     let bytes = encode(&read, &st, &cuts()).unwrap_or_else(|| panic!("a member reads it alone: {read:?}"));
-    assert_eq!(format!("{:?}", decode(&bytes, &st).unwrap().plan), format!("{read:?}"));
+    // What order its index cuts it in is not sent, as the member cuts
+    // where it is told.
+    let Plan::Nearest(mut sent) = read else { panic!("{read:?}") };
+    assert_eq!(sent.cut, Some("row"), "an inverted index cuts by row");
+    sent.cut = None;
+    assert_eq!(format!("{:?}", decode(&bytes, &st).unwrap().plan), format!("{:?}", Plan::Nearest(sent)));
 }
