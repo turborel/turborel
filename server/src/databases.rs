@@ -63,7 +63,7 @@ pub struct Opened {
 /// opened, recovered from its files, with every plug-in and sink of its own
 /// set, or why it could not be. It shares no state with any other database
 /// the server serves, and it begins no work on the database that changes
-/// its definitions, as the server changes them next (D1615). `served` is
+/// its definitions, as the server changes them next (D1619). `served` is
 /// called once the server serves it, and begins that work. `close` is
 /// called once its connections have all ended, and closes it. Each runs on
 /// a thread that may wait, and none calls back into the server.
@@ -75,7 +75,7 @@ pub trait Opener: Send + Sync {
     /// Why it could not be opened, a failure of its recovery among them.
     fn open(&self, name: &str, directory: &str) -> Result<Opened>;
     /// \[DESIGN\] Told that the server serves `_db`, the database `_name`
-    /// it opened, its own share of it made (RULES.md D1615). The work the
+    /// it opened, its own share of it made (RULES.md D1619). The work the
     /// program does on a database once it is open begins here, so it takes
     /// no turn to change the definitions before the server has made its
     /// share. A replica's such work waits for its group to commit, which

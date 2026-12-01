@@ -39,7 +39,7 @@ fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
     told.recv_timeout(PATIENCE).ok()
 }
 
-/// Verifies: [DESIGN] RULES.md D1615, D1551, D57. A replica's database
+/// Verifies: [DESIGN] RULES.md D1619, D1551, D57. A replica's database
 /// opened beside the default, of a new group given `--owner`, serves as
 /// primary of view 0 at once, though no other member runs. The opener
 /// begins no work on it then, so the definitions stay free for the server

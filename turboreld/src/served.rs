@@ -14,7 +14,7 @@
 //! A replica's database in a directory of none yet is of a new group if
 //! the program was given `--owner`, which makes that owner once it serves,
 //! as it does for the default. That and the settings of its file it logs
-//! wait until the server serves it (`Opener::served`, RULES.md D1615), as
+//! wait until the server serves it (`Opener::served`, RULES.md D1619), as
 //! the default's wait until the server is made.
 
 use std::collections::BTreeMap;
@@ -53,7 +53,7 @@ pub(crate) struct Opening {
     /// The node of each database opened as a replica.
     nodes: Mutex<BTreeMap<String, Replication>>,
     /// The settings of its file each replica opened sets once it serves,
-    /// kept until the server serves it (RULES.md D1615).
+    /// kept until the server serves it (RULES.md D1619).
     settling: Mutex<BTreeMap<String, Vec<Given>>>,
     /// Its sinks' reopeners, shared with SIGHUP.
     reopeners: Reopeners,
@@ -163,7 +163,7 @@ impl Opener for Opening {
     /// names is made unless it has one, once it serves as primary. Both
     /// are logged, and wait for the group to commit them, so they begin
     /// only now that the server has made its share of the database
-    /// (RULES.md D1615). One closed meanwhile has nothing to begin.
+    /// (RULES.md D1619). One closed meanwhile has nothing to begin.
     fn served(&self, name: &str, db: &Database) {
         let Some(late) = self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name) else { return };
         let nodes = self.nodes.lock().unwrap_or_else(PoisonError::into_inner);

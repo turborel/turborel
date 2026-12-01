@@ -1,11 +1,11 @@
 //! The mutations of several databases served by one server (RULES.md
-//! R-TEST-9, D1550 to D1552, D1615). They take away the database a Hello names,
+//! R-TEST-9, D1550 to D1552, D1619). They take away the database a Hello names,
 //! each database's own budget, credentials, log lines and connections
 //! shown, the following of SERVER.DATABASES, the ending of a closed
 //! database's connections and the wait for them, the failing of one whose
 //! node stopped, and the owner's check of OPEN and CLOSE DATABASE. One
 //! begins a replica's work as it opens, before the server serves it
-//! (D1615).
+//! (D1619).
 
 use super::super::{Mutation, Package};
 

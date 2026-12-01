@@ -999,7 +999,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
-| D1615 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1619 | The work a program does on a database it opened for a server begins once the server serves it |
 
 ### The project
 
@@ -32193,7 +32193,7 @@ directory, if there is one, read as `--config` is for the default
 where they are given, each database a member of its own group. A
 replica's database in a directory of none yet is of a new group if the
 program was given `--owner`, which makes that owner once it serves, as
-for the default, begun once the server serves it (D1615). Its sink writes to the `--log` the
+for the default, begun once the server serves it (D1619). Its sink writes to the `--log` the
 default's does, each line naming it in the field `database`, and SIGHUP
 opens that file again for each. Its users are made by `turboreld --dir
 DIRECTORY user add` before it is listed, or by its owner's SQL once it
@@ -32403,7 +32403,7 @@ icons are kept where it can name them, a path that does not move.
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
 
-#### D1615. The work a program does on a database it opened for a server begins once the server serves it
+#### D1619. The work a program does on a database it opened for a server begins once the server serves it
 
 A replica's database that `turboreld` serves beside the default sets
 the settings of its configuration file, and makes the owner `--owner`
