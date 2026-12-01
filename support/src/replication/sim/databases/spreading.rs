@@ -221,10 +221,12 @@ impl Replicas {
         let Some(spreading) = self.runner.host.kept().spreading.clone() else { return Ok(()) };
         let (seed, sql) = (self.rng.bits(), query(self.rng.bits()));
         spreading.seed.store(seed, Ordering::Release);
-        let spread = s.run("SET EXECUTOR.SPREAD_MEMBERS = 2").map_err(|e| e.code).and_then(|()| sorted(&s, &sql));
+        let spread = s.run("SET EXECUTOR.SPREAD_MEMBERS = 2").map_err(|e| e.code).and_then(|_| sorted(&s, &sql));
         spreading.joined();
-        let alone =
-            ["SET EXECUTOR.SPREAD_MEMBERS = 0", "SET EXECUTOR.DEGREE = 1"].iter().try_for_each(|set| s.run(set)).map_err(|e| e.code);
+        let alone = ["SET EXECUTOR.SPREAD_MEMBERS = 0", "SET EXECUTOR.DEGREE = 1"]
+            .iter()
+            .try_for_each(|set| s.run(set).map(drop))
+            .map_err(|e| e.code);
         let alone = alone.and_then(|()| sorted(&s, &sql));
         drop(s.rollback());
         match (&spread, &alone) {
