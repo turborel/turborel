@@ -298,3 +298,6 @@ fn a_load_and_the_rows_of_a_key_reach_both_parts() {
     index.reside(true).unwrap();
     index.discard();
 }
+
+// Unit tests of its cuts (RULES.md R-TEST-1).
+mod cut;

@@ -432,7 +432,7 @@ fn rooted(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // of the rows its table held.
     if let Plan::Nearest(read) = plan {
         let calm_read = calm(&read.measure) && read.condition.as_ref().is_none_or(calm_cond);
-        return (calm_read && !read.located && crate::index::nearest_cut_order(&read.method).is_some()).then(|| rows_of(read.rows));
+        return (calm_read && !read.located && read.cut.is_some()).then(|| rows_of(read.rows));
     }
     // A HAVING condition over a grouping that is a part is judged of each
     // group by the part's threads (RULES.md D1073).

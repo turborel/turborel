@@ -4,6 +4,9 @@
 //! keeps its part home, as the member's statistics of its index's terms
 //! need not be those its statement saw here.
 //!
+//! What order its index cuts it in is not sent, as the member cuts where
+//! it is told.
+//!
 //! ```text
 //! 11 nearest: table name, index (str), position u32, method (str),
 //!             columns (count u32, each u32), located u8, width u32,
@@ -51,7 +54,7 @@ impl Writer<'_> {
         self.float(read.rows);
         self.flag(read.approximate.is_some());
         if let Some(approximate) = &read.approximate {
-            self.approximate(approximate)?;
+            self.approximate(approximate);
         }
         self.flag(read.scale.is_some());
         if let Some((from, to)) = read.scale {
@@ -62,7 +65,7 @@ impl Writer<'_> {
     }
 
     /// Writes what an approximate read asks.
-    fn approximate(&mut self, approximate: &ApproximateRead) -> Option<()> {
+    fn approximate(&mut self, approximate: &ApproximateRead) {
         self.out.put_str(&approximate.metric);
         let target = &approximate.target;
         self.flag(target.accuracy.is_some());
@@ -82,7 +85,6 @@ impl Writer<'_> {
         });
         self.float(approximate.selectivity);
         self.flag(approximate.fallback);
-        Some(())
     }
 }
 
@@ -114,6 +116,7 @@ impl Reading<'_> {
             detail,
             cost,
             rows,
+            cut: None,
             approximate,
             scale,
         };

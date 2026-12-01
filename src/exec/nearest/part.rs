@@ -58,7 +58,7 @@ pub(in crate::exec) fn part(read: NearestRead, db: &Db, tx: TxId, (cuts, n): (&[
     let read = slotted_measure(read, db)?;
     let Some(mut query) = read.query() else { return Err(broken("a nearest read has no constant distance operand")) };
     if read.approximate.is_some() {
-        return approximate_part(read, storage, db, (tx, query), (cuts, n));
+        return approximate_part(&read, &*storage, db, (tx, query), (cuts, n));
     }
     let runner = Runner::new(db, tx);
     if read.descending && query.function.0.ranks() {

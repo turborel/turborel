@@ -166,8 +166,8 @@ type Part<'c> = Option<(&'c [Vec<u8>], usize)>;
 ///
 /// As `approximate`, and `part::declined`.
 pub(super) fn approximate_part(
-    read: NearestRead,
-    storage: Arc<dyn TableStorage>,
+    read: &NearestRead,
+    storage: &dyn TableStorage,
     db: &Db,
     (tx, query): (TxId, NearestQuery),
     (cuts, n): (&[Vec<u8>], usize),
@@ -176,8 +176,8 @@ pub(super) fn approximate_part(
     let index = Arc::clone(db.index_of(&read.index)?);
     let key = db.catalog.index(&read.index).map(IndexDesc::key_shape).ok_or_else(|| broken("a nearest index has no definition"))?;
     storage.read_by_condition(tx, &Condition { columns: Vec::new(), probe: Probe::All })?;
-    let search = Searching { read: &read, storage: &*storage, key, db, tx, runner: Runner::new(db, tx) };
-    let asked = NearestQuery { approximate: Some(plan.approximation(read.first, 1, radius(&read))), ..query };
+    let search = Searching { read, storage, key, db, tx, runner: Runner::new(db, tx) };
+    let asked = NearestQuery { approximate: Some(plan.approximation(read.first, 1, radius(read))), ..query };
     let Some(kept) = search.search(&index, (&asked, Some((cuts, n))), &plan)? else { return Err(super::part::declined()) };
     Ok(Box::new(checked(kept.best_ided(read.first).into_iter().map(Ok), db.tx.stop_of(tx))))
 }
