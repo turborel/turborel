@@ -86,16 +86,23 @@ reads each morsel's best 10. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part
-reads the index of the regions in morsels of 4 rows on two threads.
+reads the 200 rows of sensor 3 through an index of a table READINGS of
+20,000 rows, cut by their keys and rows, in morsels of 4 rows on two
+threads.
 
 ```sql
-CREATE INDEX ORDERS_REGION ON ORDERS (REGION);
+CREATE TABLE READINGS (ID INTEGER PRIMARY KEY, SENSOR INTEGER NOT NULL, READING INTEGER NOT NULL);
+INSERT INTO READINGS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 19999)
+    SELECT I, MOD(I, 100), MOD(I * 7, 101) FROM N;
+COMMIT;
+CREATE INDEX READINGS_SENSOR ON READINGS (SENSOR);
 SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 4;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
 SET EXECUTOR.SPREAD_MORSEL_COST = 0;
-EXPLAIN SELECT COUNT(*), SUM(AMOUNT) FROM ORDERS WHERE REGION = 'region 3' AND AMOUNT < 50;
+EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING < 50;
 ```
 
 ```

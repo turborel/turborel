@@ -93,12 +93,12 @@ impl Split for NearestSplit {
 ///
 /// As starting its morsels. Those of `ordered` come as its first row.
 pub(super) fn run(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
-    let Held::Kept(rows) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
+    let Held::Kept(streamed) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
     let (plan, db) = (plan.clone(), db.clone());
-    let (mut morsels, mut given): (Option<RowIter>, Option<RowIter>) = (Some(rows), None);
+    let (mut morsels, mut given): (Option<RowIter>, Option<RowIter>) = (Some(streamed), None);
     Ok(Held::Kept(Box::new(std::iter::from_fn(move || {
-        if let Some(rows) = morsels.take() {
-            given = Some(ordered(&plan, rows, (&db, tx)).unwrap_or_else(|e| Box::new(std::iter::once(Err(e)))));
+        if let Some(read) = morsels.take() {
+            given = Some(ordered(&plan, read, (&db, tx)).unwrap_or_else(|e| Box::new(std::iter::once(Err(e)))));
         }
         given.as_mut()?.next()
     }))))

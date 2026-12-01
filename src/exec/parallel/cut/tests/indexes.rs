@@ -39,14 +39,13 @@ fn database() -> Database {
     db
 }
 
-/// The input of the first part of `plan`.
-fn part_of(plan: &Plan) -> Option<Plan> {
+/// `plan` below its projections, sorts, limits and parallel parts, the
+/// read a part's pipeline is of.
+fn read_of(plan: Plan) -> Plan {
     match plan {
-        Plan::Parallel(p) => Some(p.input.clone()),
-        Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } | Plan::Aggregate { input, .. } => {
-            part_of(input)
-        }
-        _ => None,
+        Plan::Project { input, .. } | Plan::Limit { input, .. } | Plan::Sort { input, .. } => read_of(*input),
+        Plan::Parallel(p) => read_of(p.input),
+        other => other,
     }
 }
 
@@ -66,7 +65,6 @@ fn a_spatial_or_nearest_part_gives_each_morsel_alike_where_it_is_sent() {
     ] {
         let (st, optimized) = a.optimized(sql).unwrap();
         let plan = PhysicalPlanner::new(&st).plan(&optimized);
-        let part = part_of(&plan).unwrap_or_else(|| panic!("{sql}: a part\n{plan:?}"));
-        spread_alike(std::slice::from_ref(&db), &part, 0);
+        spread_alike(std::slice::from_ref(&db), &read_of(plan), 0);
     }
 }
