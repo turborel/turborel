@@ -161,7 +161,10 @@ fn query(rng: &mut Rng) -> String {
             let first = 1 + rng.below(12_usize);
             format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
-        5 | 6 => walked(rng, if rng.chance(50) { "HV" } else { "AV" }, &other),
+        5 | 6 => {
+            let column = if rng.chance(50) { "HV" } else { "AV" };
+            walked(rng, column, &other)
+        }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
