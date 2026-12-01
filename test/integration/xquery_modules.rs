@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Session, Standby};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::SqlError;
 use turborel::log::{Log, Lsn, MemoryLog};
 
-use crate::common::{Scratch, after_crash, rows};
+use crate::common::{Scratch, after_crash, files, rows};
 use crate::xml_validate::{one, refused};
 
 /// The library module of target namespace `urn:notes` that NOTES_LIB
@@ -192,7 +192,7 @@ fn modules_depend_on_the_schemas_they_import_4_11() {
 fn registered_modules_survive_reopening() {
     for checkpointed in [false, true] {
         let scratch = Scratch::new(if checkpointed { "xquery-module-checkpointed" } else { "xquery-module-failed" });
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let crashed = Database::new();
         crashed.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
         crashed.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
@@ -371,7 +371,7 @@ fn what_imports_a_module_is_abandoned_with_it_12_7() {
 #[test]
 fn a_view_keeps_its_modules_through_a_checkpoint() {
     let scratch = Scratch::new("xquery-module-view");
-    let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+    let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
     let first = Database::new();
     first.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
     first.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();

@@ -39,16 +39,23 @@
 //! the log is read only for a batch the bound let go. The last `CACHED` batches read
 //! back from the log are kept as well, as readers going back to one read
 //! it many times.
+//!
+//! A store lives as long as its database's opening, and each life gives
+//! its positions from the first again. A version committed before its
+//! life began names a position of an earlier life, so it names nothing of
+//! this one (`older`, RULES.md D1546).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::version::{Maker, Version};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::log::{Log, Lsn};
 use crate::memory::MemoryBudget;
 use crate::sync::lock_builtin;
+use crate::txn::Timestamp;
 use gathered::{Gathering, Pinned, Stripes};
 pub(super) use held::{Held, Seen};
 use kept::Kept;
@@ -99,6 +106,10 @@ pub struct UndoStore {
     read: Mutex<Vec<Stored>>,
     /// The position the last truncation kept the log from.
     kept_from: AtomicU64,
+    /// The first commit timestamp of its life, past every timestamp its
+    /// database's files were stamped with when it was opened (RULES.md
+    /// D1546). 0 for a database made in this life.
+    life: AtomicU64,
 }
 
 /// Where the batches of a batched store are.
@@ -152,6 +163,7 @@ impl UndoStore {
             resident: Resident::new(),
             read,
             kept_from: AtomicU64::new(0),
+            life: AtomicU64::new(0),
         }
     }
 
@@ -300,6 +312,45 @@ impl UndoStore {
         let version = read.held(at_index).ok_or_else(gone)?;
         keep_read(&mut lock_builtin(&self.read), read);
         Ok(version)
+    }
+
+    /// \[DESIGN\] Begins its life at commit timestamp `first`, once its
+    /// database is opened and its clock moved past every timestamp its
+    /// files hold (RULES.md D1546).
+    pub fn begin_life(&self, first: Timestamp) {
+        self.life.store(first, Ordering::Release);
+    }
+
+    /// \[DESIGN\] The version before `version`, if it names one (RULES.md
+    /// D1546). One committed before this store's life began names a
+    /// position of an earlier life's store, which did not survive and whose
+    /// positions this one gives again, so none of this one is read for it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if the store does not hold it, or it is of an earlier
+    /// life, and the log's errors, as `read`.
+    pub(super) fn older(&self, version: &Version<'_>) -> Result<Option<Held>> {
+        let Some(at) = version.older else { return Ok(None) };
+        if let Maker::Committed(made) = version.maker
+            && made < self.life.load(Ordering::Acquire)
+        {
+            let earlier = format!("[DESIGN] RULES.md D1546: an older row version, at {}, is of an earlier life of the undo store", at.0);
+            return Err(SqlError::new(Code::Corrupt, earlier));
+        }
+        self.read(at).map(Some)
+    }
+
+    /// \[DESIGN\] The most positions it has given, so the most versions a
+    /// walk of one row's can read before it reads one twice (RULES.md
+    /// D1546). A store of no batches gives positions of its log, each past
+    /// the one before, and one of batches gives each batch begun its
+    /// number's positions.
+    pub(super) fn given(&self) -> u64 {
+        if self.batch == 0 {
+            return self.log.end().0;
+        }
+        lock_builtin(&self.batches).number.saturating_mul(INDEX_MASK.saturating_add(1))
     }
 
     /// Releases position `at`, as no reader will go back to it.

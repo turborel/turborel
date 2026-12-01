@@ -143,17 +143,18 @@ impl RowTable {
             if maker == Maker::Open(tx) || maker == Maker::Committed(at) {
                 let made = self.row_of(id, &version)?;
                 let lost = |e| self.lost(e, &bytes, super::gone::Walker::Validating(tx));
-                let before = version.older.map(|older| self.undo.read(older).map_err(lost)).transpose()?;
+                let before = self.undo.older(&version).map_err(lost)?;
                 let before = before.map(|b| Version::parse(&b).and_then(|v| self.row_of(id, &v))).transpose()?.flatten();
                 return Ok([made, before]);
             }
-            let Some(older) = version.older else {
+            let older = self.undo.older(&version).map_err(|e| self.lost(e, &bytes, super::gone::Walker::Validating(tx)))?;
+            let Some(older) = older else {
                 return Err(SqlError::new(
                     Code::Conflict,
                     format!("[DESIGN] the version row {id} had at {at} is gone; run the transaction again"),
                 ));
             };
-            bytes = self.undo.read(older).map_err(|e| self.lost(e, &bytes, super::gone::Walker::Validating(tx)))?;
+            bytes = older;
         }
     }
 

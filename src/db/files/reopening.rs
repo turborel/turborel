@@ -1,22 +1,25 @@
 //! \[DESIGN\] What a database's state keeps of its directory as it is
 //! opened (RULES.md D25, D56). It keeps its spill files' and plug-ins'
 //! places, begins the log of older row versions anew, and reopens its
-//! tables and indexes by their locators.
+//! tables and indexes by their locators, replaying what they lack.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use super::Place;
+use super::{Mode, Place, Reopening};
 use crate::catalog::{IndexDesc, TableDesc};
-use crate::db::State;
+use crate::db::image::Image;
+use crate::db::recovery::{Definitions, Touched};
+use crate::db::{Database, RecoveryReport, State};
 use crate::disk::io::FileSystem;
-use crate::engine::rows::SegmentPlace;
+use crate::engine::rows::{SegmentPlace, UndoStore};
 use crate::error::Result;
 use crate::files::plugins::PLUGINS;
 use crate::index::{Index, IndexMethod};
 use crate::log::{FileLog, FileLogOptions, Log};
 use crate::spill::TempFiles;
 use crate::storage::{StorageEngine, TableStorage};
+use crate::txn::Persistence;
 use crate::value::DataType;
 
 use super::{TEMP, UNDO};
@@ -87,6 +90,54 @@ impl State {
         // Its keys are in the clear, unless the files are encrypted.
         self.check_index_hidden(table)?;
         Ok((Arc::from(method.create_on(types, (table, index))?), false))
+    }
+}
+
+impl Database {
+    /// Makes the definitions of `image` again, reopening its tables and
+    /// indexes; replays from `log` what the tables lack, if any lacks
+    /// something, with a report of it, and mends the indexes reopened where
+    /// it touched rows; builds the indexes not reopened. The life of its
+    /// store of older row versions `undo` begins past every timestamp its
+    /// files hold.
+    pub(super) fn reopen(&self, image: &Image, log: &dyn Log, (mode, undo): (Mode, &UndoStore)) -> Result<Option<RecoveryReport>> {
+        let reopening = Reopening {
+            tables: image.tables.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
+            indexes: image.indexes.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
+            ..Reopening::default()
+        };
+        self.change(|st| {
+            st.reopening = Some(reopening);
+            st.install(&image.snapshot)
+        })?;
+        let snapshot = self.snapshot()?;
+        let logged = |s: &&Arc<dyn TableStorage>| s.capabilities().persistence == Persistence::Logged;
+        let oldest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).min().unwrap_or(image.through);
+        let (report, mut touched) = if image.clean && oldest >= log.end() {
+            self.settle_closed_loads(mode)?;
+            (None, Touched::default())
+        } else {
+            let from = oldest.min(image.start);
+            let (report, touched) = match mode {
+                Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
+                Mode::Follow => self.replay_to_image(log, from, image.through)?,
+            };
+            (Some(report), touched)
+        };
+        self.change(|st| {
+            let reopened = st.reopening.take().unwrap_or_default();
+            let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
+            // The clock goes first. Rebuilding reads versions, which are
+            // seen through the timestamps they were stamped with.
+            st.tx.advance_past(image.highest, image.wall);
+            // A version stamped before now names no older one of this
+            // life of the store (RULES.md D1546).
+            undo.begin_life(st.tx.latest_commit().saturating_add(1));
+            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;
+            st.rebuild_indexes_where(rebuilt)?;
+            Ok(())
+        })?;
+        Ok(report)
     }
 }
 

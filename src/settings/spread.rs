@@ -4,13 +4,13 @@
 use super::builtin::{at_least, count, defined};
 use super::{Definition, Effect, Key};
 
-/// EXECUTOR.SPREAD_MEMBERS, at its key's place after the read-only
-/// switch.
-pub const EXECUTOR_SPREAD_MEMBERS: Key = Key(100);
+/// EXECUTOR.SPREAD_MEMBERS, at its key's place after the store's
+/// settings.
+pub const EXECUTOR_SPREAD_MEMBERS: Key = Key(103);
 /// EXECUTOR.SPREAD_WORKERS.
-pub const EXECUTOR_SPREAD_WORKERS: Key = Key(101);
+pub const EXECUTOR_SPREAD_WORKERS: Key = Key(104);
 /// EXECUTOR.SPREAD_MORSEL_COST.
-pub const EXECUTOR_SPREAD_MORSEL_COST: Key = Key(102);
+pub const EXECUTOR_SPREAD_MORSEL_COST: Key = Key(105);
 
 /// A setting a session may set for itself, from its next statement.
 const SESSION: (bool, Effect) = (true, Effect::Statement);

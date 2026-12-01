@@ -17,7 +17,7 @@ use turborel::txn::{Persistence, Policy, TxCapabilities, TxId};
 use turborel::value::Value;
 
 use crate::common::Watched;
-use crate::common::{MemoryTable, count, os, setup};
+use crate::common::{MemoryTable, count, files, setup};
 use crate::logs::{self, BuiltIn, kinds, records};
 
 /// The database of `setup`, logging to a fresh watched memory log.
@@ -141,13 +141,6 @@ fn a_failed_sync_stops_the_database_taking_changes() {
     assert_eq!(kinds(&*log).last().map(String::as_str), Some("Commit"), "nothing logged since, no abort among it");
 }
 
-/// The newest segment of the log of the database in `dir`.
-fn last_segment(dir: &std::path::Path) -> std::path::PathBuf {
-    let mut segments: Vec<std::path::PathBuf> = std::fs::read_dir(dir.join("log")).unwrap().map(|e| e.unwrap().path()).collect();
-    segments.sort();
-    segments.pop().unwrap()
-}
-
 /// Verifies: [DESIGN] RULES.md D25, a commit in doubt, over the operating
 /// system's files. A commit whose log sync fails is reported in doubt
 /// (SQLCODE -922, SQLSTATE 08007), and told as a `Failed` event of level
@@ -165,8 +158,14 @@ fn a_commit_whose_sync_fails_is_in_doubt_until_recovered() {
     use turborel::db::{OpenOptions, Opened};
 
     use crate::faults::{FaultyFs, Op, Rule};
+    use crate::log_sync::last_segment;
 
     for reached in [true, false] {
+        // A write reaches a store only by its sync, so there no commit
+        // record reaches it whose sync failed (RULES.md D1544).
+        if reached && crate::database::test_store().is_some() {
+            continue;
+        }
         let scratch = crate::common::Scratch::new(&format!("durability-in-doubt-{reached}"));
         let dir = scratch.path("db");
         let (fs, faults) = FaultyFs::with_faults();
@@ -199,7 +198,7 @@ fn a_commit_whose_sync_fails_is_in_doubt_until_recovered() {
             faults.cut_to_synced(&segment);
         }
         let again = Database::new();
-        let opened = again.open_files(&os(), &dir, &OpenOptions::default()).unwrap();
+        let opened = again.open_files(&files(), &dir, &OpenOptions::default()).unwrap();
         assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
         let expected = if reached { 3 } else { 1 };
         assert_eq!(count(&again.session("A"), "SELECT K FROM T"), expected, "reached the disk: {reached}");
