@@ -4,8 +4,9 @@
 //! statement's cancel, a global index's partitions, the degree, the event
 //! telling a build, an ordered part's spill, a document read ahead of its
 //! add, the invariants a test reads of each approximate index's structure,
-//! a fill by concurrent inserts, a b-tree's runs loaded apart, and the
-//! pieces of a load spread over a fill's workers.
+//! a fill by concurrent inserts, a b-tree's runs loaded apart, the pieces
+//! of a load spread over a fill's workers, and a full-text index's fill in
+//! pieces beside writers.
 
 use super::super::{Mutation, Package};
 
@@ -17,7 +18,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 19] = [
+pub const PARALLEL_BUILDS: [Mutation; 24] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -124,10 +125,10 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
     Mutation {
         name: "parallel-builds-ready",
         package: Package::Core,
-        breaks: "a full-text document read ahead of its add is never added (D1528)",
-        file: "src/index/fulltext/write.rs",
-        original: "Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })",
-        replacement: "Ok(Ready { doc: None, read: Some(read), key })",
+        breaks: "a json document read ahead of its add is never added (D1528)",
+        file: "src/index/json/load.rs",
+        original: "self.add_read(document, row)",
+        replacement: "self.add_read(None, row)",
         integration: &[EACH, BESIDE],
         unit: &[],
     },
@@ -213,5 +214,55 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
         replacement: "self.degree",
         integration: &[],
         unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-remove-waits",
+        package: Package::Core,
+        breaks: "a remove meets a full-text document counted before its terms are written, and the fill then writes terms of a document gone (D1568)",
+        file: "src/index/fulltext/write.rs",
+        original: "let _building = crate::sync::read(&self.building)?;",
+        replacement: "let _building = ();",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::a_writers_remove_waits_for_a_fill_beside_writers"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-term-piece",
+        package: Package::Core,
+        breaks: "a full-text fill sends a term's postings of a batch to many pieces, so two threads put them out of order (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "xxh3_64_with_seed(group_of(record).unwrap_or(record), PIECE_SEED)",
+        replacement: "xxh3_64_with_seed(record, PIECE_SEED)",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_runs_records_go_to_one_piece"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-writers-count",
+        package: Package::Core,
+        breaks: "a full-text fill puts its versions' count over a writer's document's, so collection takes it back while a version holds it (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "DocumentValue { count: found.count.saturating_add(count), ..found }",
+        replacement: "DocumentValue { count, ..found }",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_add_to_a_document_there"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-numbers",
+        package: Package::Core,
+        breaks: "a full-text fill gives every new document of a batch one number, so documents share a number (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "next = next.saturating_add(1);",
+        replacement: "next = next.saturating_add(0);",
+        integration: &[EACH],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-statistics",
+        package: Package::Core,
+        breaks: "a run of a term's statistics in a full-text fill counts one document, however many hold the term (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "documents: found.documents.saturating_add(documents)",
+        replacement: "documents: found.documents.saturating_add(1)",
+        integration: &[],
+        unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
     },
 ];

@@ -26,7 +26,8 @@
 //! (`BLinkTree::update`), so threads inserting documents of other rows at
 //! once never lose one. A document's writes failing part way are taken
 //! back, as far as storage lets them be, before the error is given,
-//! because a failed change has not been made (`Index`).
+//! because a failed change has not been made (`Index`). A remove waits for
+//! a fill beside writers to end (`beside.rs`, RULES.md D1568).
 
 use std::cell::Cell;
 
@@ -114,10 +115,10 @@ fn counted_of(record: &[u8]) -> Result<Counted> {
 
 /// \[DESIGN\] A document read ahead of its add (`FullTextIndex::ready`).
 pub(super) struct Ready {
-    key: Key,
+    pub(super) key: Key,
     /// Its row and hash, if it has any words.
-    doc: Option<Doc>,
-    read: Option<Read>,
+    pub(super) doc: Option<Doc>,
+    pub(super) read: Option<Read>,
 }
 
 impl FullTextIndex {
@@ -428,12 +429,16 @@ impl FullTextIndex {
     }
 
     /// `remove`. It takes one count of `key`'s document in `row`, and its
-    /// entries with the last.
+    /// entries with the last. It waits for a fill beside writers to end,
+    /// which counts a document before it writes its terms (`beside.rs`).
     ///
     /// # Errors
     ///
-    /// As reading the document; the tree's.
+    /// As reading the document; the tree's; SQLCODE -910 if the fill's lock
+    /// is poisoned.
     pub(super) fn take_back(&self, key: &Key, row: RowId) -> Result<()> {
+        // A fill beside writers ends first (RULES.md D1568).
+        let _building = crate::sync::read(&self.building)?;
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };
