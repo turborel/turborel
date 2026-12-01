@@ -159,8 +159,8 @@ impl Writer<'_> {
         groups.iter().try_for_each(|g| self.position(*g))?;
         self.count(aggs.len())?;
         for agg in aggs {
-            let plain = !agg.distinct && agg.filter.is_none() && agg.distribution.is_none();
-            if !plain || self.db.functions.standard(&agg.func).is_none() {
+            let simple = !agg.distinct && agg.filter.is_none() && agg.distribution.is_none();
+            if !simple || self.db.functions.standard(&agg.func).is_none() {
                 return None;
             }
             self.out.put_str(agg.func.0.name());

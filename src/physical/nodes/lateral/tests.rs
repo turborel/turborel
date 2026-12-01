@@ -44,7 +44,7 @@ fn stepped(a: &Session, sql: &str) -> bool {
 /// Verifies: [DESIGN] RULES.md D1605. MC/DC of the decision to plan a
 /// lateral query once. A pure query probing a key, sorting, limiting and
 /// grouping by plain set functions is planned once; one that invokes a
-/// routine, one that reads a subquery and one of a DISTINCT set function,
+/// routine, one that reads a subquery and one of a union,
 /// each alone, are not; and a derived table
 /// that references nothing before it is no lateral step.
 #[test]
@@ -61,7 +61,7 @@ fn a_lateral_query_is_planned_once_only_if_pure_and_of_plain_nodes() {
     for query in [
         "SELECT PLUS(V) FROM U WHERE U.K = T.K",
         "SELECT V FROM U WHERE U.K = T.K AND V > (SELECT MIN(K) FROM T)",
-        "SELECT COUNT(DISTINCT V) FROM U WHERE U.K = T.K",
+        "SELECT V FROM U WHERE U.K = T.K UNION ALL SELECT V FROM U WHERE U.V = T.N",
     ] {
         assert!(!stepped(&a, &of(query)), "not planned once: {query}");
     }

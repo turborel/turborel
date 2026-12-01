@@ -33963,7 +33963,12 @@ once, as each is a walk of its own.
   groupings of the standard set functions with no DISTINCT, filter or
   inverse distribution. Every expression is calm, reading no subquery,
   routine, sequence or domain and calling only deterministic functions.
-  Any other lateral runs as before. The step is `Unnest::lateral`.
+  Any other lateral runs as before. The step is `Unnest::lateral`. It
+  is planned as a prepared statement's plan is of its values (D45,
+  D610), each slot's stand-in a value of its type, so a comparison with
+  a slot probes an index and the slot is placed as each row runs. A
+  type with no such value, as a vector, stands in by a null, and a
+  nearest read fills its slot as it opens.
 - The step is a step of its input's pipeline (`Step::Lateral`). Each
   worker runs the plan with its row's values (`Db::slotted`), in the
   statement's snapshot, under its work areas and stop (D38, D44), and

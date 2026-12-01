@@ -24,7 +24,7 @@ use crate::functions::COLLECT;
 use crate::logical::{AggCall, Cond, Expr, Lateral, LogicalPlan, Slot, Unnest, map_plan_exprs};
 use crate::optimizer::RuleContext;
 use crate::storage::cost_of;
-use crate::value::DataType;
+use crate::value::{DataType, Value};
 
 #[cfg(test)]
 mod tests;
@@ -64,7 +64,14 @@ impl PhysicalPlanner<'_> {
         }
         let seen = super::super::Seen::default();
         let (optimized, _) = self.db.optimizer.optimize(slotted, &RuleContext { db: self.db, seen: &seen });
-        let inner = PhysicalPlanner::new(self.db).plan_seeing(&optimized, Some(&seen));
+        // The plan is made as a prepared statement's is of its values, each
+        // slot's stand-in a value of its type, so a comparison with a slot
+        // probes an index, the slot noted to be placed as each row runs
+        // (RULES.md D45, D610). A type with no such value stands in by a
+        // null, as a vector does, whose nearest read fills its slot as it
+        // opens.
+        let stand_ins: Vec<Value> = types.iter().map(|t| super::super::indexed::sample(t).unwrap_or(Value::Null)).collect();
+        let inner = PhysicalPlanner::slotted(self.db, &stand_ins).plan_seeing(&optimized, Some(&seen));
         if !alone(&inner, types.len(), 0) {
             return None;
         }
@@ -136,8 +143,8 @@ fn alone(plan: &Plan, slots: usize, depth: usize) -> bool {
         Plan::Sort { input, .. } => alone(input, slots, deeper),
         Plan::Limit { limit, input, .. } => limit.exprs().all(pure) && alone(input, slots, deeper),
         Plan::Aggregate { aggs, seeds, first, input, .. } => {
-            let plain = |a: &AggCall| !a.distinct && a.filter.is_none() && a.distribution.is_none() && a.arg.as_ref().is_none_or(pure);
-            seeds.is_empty() && first.is_none() && aggs.iter().all(plain) && alone(input, slots, deeper)
+            let simple = |a: &AggCall| !a.distinct && a.filter.is_none() && a.distribution.is_none() && a.arg.as_ref().is_none_or(pure);
+            seeds.is_empty() && first.is_none() && aggs.iter().all(simple) && alone(input, slots, deeper)
         }
         Plan::Product { .. }
         | Plan::HashJoin { .. }

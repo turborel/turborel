@@ -1304,6 +1304,7 @@ for each row before it (RULES.md D778).
 | Its table | §7.6 SR10 | The table of its query, its columns named as the query names them, else by their place, renamed by a derived column list. An ORDER BY of the query says which rows OFFSET and FETCH keep. |
 | What it reads | §7.6 SR20a, §7.10 SR4 | Every table reference before it, a lateral one's columns too, after a comma or as the second operand of CROSS, INNER and LEFT joins. As the second operand of a RIGHT or FULL join it reads none of the first, and it reads no table reference after it (SQLCODE -103). A set function of its query over an outer reference to them is SQLCODE -103 [§6.9 SR7]. |
 | Its rows | §7.6 SR10, §7.10 GR1d | Its query's rows for each row before it, none of a row its query has none of. Of a LEFT join, a row its rows do not match is kept, its columns null. One that reads nothing before it is a derived table. |
+| Running it [EXTENSION] | | A query of scans, filters, projections, sorts, limits and plain set functions, calling no routine and no function whose result may change, is planned once and run for the rows before it on a part's threads and the members of its replica group, the rows, their order and the first error those of one thread (RULES.md D1605). |
 
 ### Grouping sets
 

@@ -71,21 +71,6 @@ pub struct NearestRead {
     pub scale: Option<Scale>,
 }
 
-/// The query of a nearest read of the call `function` by its argument
-/// `argument`, its value a null till one is given.
-fn query_of((function, argument): (&ScalarRef, usize), descending: bool, metric: Option<String>) -> NearestQuery {
-    NearestQuery {
-        function: function.clone(),
-        column: 0,
-        argument,
-        value: Value::Null,
-        descending,
-        statistics: None,
-        metric,
-        approximate: None,
-    }
-}
-
 /// Metres per a column's unit and per a distance's unit (`length_factors`).
 pub type Scale = (f64, f64);
 
@@ -350,17 +335,22 @@ impl PhysicalPlanner<'_> {
         let value = if let Expr::Const(value) = other {
             value.clone()
         } else if let Expr::Dynamic(_) = other {
-            // [DESIGN] (RULES.md D1605) Of a plan made with no values, as a
-            // lateral step's query is, a null stands in for the slot's, as
-            // a probe's does. It asks the index only whether it serves
-            // the call, and the read fills the slot as it opens.
-            let Some(values) = self.values else { return Some((column, query_of((function, argument), descending, metric), scale)) };
-            let Expr::Const(value) = filled_expr(other.clone(), values).ok()? else { return None };
+            let Expr::Const(value) = filled_expr(other.clone(), self.values?).ok()? else { return None };
             value
         } else {
             return None;
         };
-        Some((column, NearestQuery { value, ..query_of((function, argument), descending, metric) }, scale))
+        let query = NearestQuery {
+            function: function.clone(),
+            column: 0,
+            argument,
+            value,
+            descending,
+            statistics: None,
+            metric,
+            approximate: None,
+        };
+        Some((column, query, scale))
     }
 
     /// The factors of a distance of a value of SRID `srid` in `unit`, if

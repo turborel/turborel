@@ -521,7 +521,7 @@ fn family(t: &DataType) -> &'static str {
 /// A value of type `t`, to ask an index the pages a probe of it reads,
 /// which do not depend on which value. Each type built in has one, and an
 /// extension's type has none.
-fn sample(t: &DataType) -> Option<Value> {
+pub(in crate::physical) fn sample(t: &DataType) -> Option<Value> {
     let moment = |moment: Moment, zoned: bool| Value::Datetime(Datetime { moment, utc: 0, zone: 0, zoned, precision: 0 });
     match t {
         DataType::Exact { .. } => Some(Value::Exact(Decimal::new(0, 0))),

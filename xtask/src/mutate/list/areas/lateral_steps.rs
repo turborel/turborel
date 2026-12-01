@@ -76,7 +76,7 @@ pub const LATERAL_STEPS: [Mutation; 7] = [
         package: Package::Core,
         breaks: "a lateral query's DISTINCT set function is sent to a member as a plain one",
         file: "src/spread/fragment/plan/lateral.rs",
-        original: "            if !plain || self.db.functions.standard(&agg.func).is_none() {",
+        original: "            if !simple || self.db.functions.standard(&agg.func).is_none() {",
         replacement: "            if self.db.functions.standard(&agg.func).is_none() {",
         integration: &[],
         unit: &["spread::fragment::tests::lateral::what_a_member_cannot_run_of_a_lateral_step_keeps_the_part_home"],
