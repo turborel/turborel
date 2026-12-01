@@ -133,7 +133,7 @@ impl Ivf {
 /// The lists of part `n` of `order`, the lists probed, cut at `cuts`. None
 /// if a cut is no list of `order`, the cuts do not ascend along it, or `n`
 /// is past the last part.
-fn part_lists<'a>(order: &'a [(f32, usize)], cuts: &[Vec<u8>], n: usize) -> Option<&'a [(f32, usize)]> {
+pub(super) fn part_lists<'a>(order: &'a [(f32, usize)], cuts: &[Vec<u8>], n: usize) -> Option<&'a [(f32, usize)]> {
     let mut ends = Vec::with_capacity(cuts.len());
     for cut in cuts {
         let list = usize::try_from(u64::from_be_bytes(<[u8; 8]>::try_from(cut.as_slice()).ok()?)).ok()?;
@@ -150,7 +150,3 @@ fn part_lists<'a>(order: &'a [(f32, usize)], cuts: &[Vec<u8>], n: usize) -> Opti
     let end = if n == ends.len() { order.len() } else { *ends.get(n)? };
     order.get(start..end)
 }
-
-// Unit tests of an IVF search cut into parts (RULES.md R-TEST-1).
-#[cfg(test)]
-mod tests;

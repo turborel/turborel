@@ -316,7 +316,11 @@ impl Database {
         if self.snapshot()?.catalog.partitioning().is_partitioned(&spec.table) {
             return self.make_template(spec);
         }
-        self.build_index(spec, &|st, tx| st.log_definition(Some(tx), spec.change()))
+        self.build_index(spec, &|st, tx| {
+            st.log_definition(Some(tx), spec.change())?;
+            st.log_built(&spec.table);
+            Ok(())
+        })
     }
 
     /// Builds the index `spec` describes, as the module's documentation
@@ -475,7 +479,9 @@ impl Database {
             let spec = IndexSpec { name: built.clone(), table: ix.table.clone(), columns, method, options, nulls: ix.nulls, expressions };
             return self.build_index(&spec, &|st, tx| {
                 st.swap_index((&built, name))?;
-                st.log_definition(Some(tx), change.clone())
+                st.log_definition(Some(tx), change.clone())?;
+                st.log_built(&ix.table);
+                Ok(())
             });
         }
         let tx = current.begin();

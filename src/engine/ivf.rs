@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use lists::{Layout, List};
+pub use parts::Wanted;
 pub(crate) use query::AUTO_PROBE_SHARE;
 
 use crate::bytes::{Put, Reader};

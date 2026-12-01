@@ -536,5 +536,9 @@ fn ivf_failed_insert_counts_no_memory() {
     assert_eq!(ivf.counts().unwrap(), (3, 0));
 }
 
+// What it trained, logged and taken by a copy (RULES.md D1580).
+mod logged;
+// Its search cut into parts of its lists (RULES.md D1580).
+mod parts;
 // The whole load's distances measured in pieces (RULES.md D1569).
 mod spread;

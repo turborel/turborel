@@ -120,6 +120,8 @@ impl State {
         let mut ix = self.with_derived(ix, &desc)?;
         ix.nulls |= *nulls;
         let (index, built) = self.index_structure(&*m, (&ix, &desc), &ix.key_types(&desc).unwrap_or_default())?;
+        // [DESIGN] RULES.md D1580. A database following a log trains nothing.
+        index.follow(self.holding());
         self.indexes.insert(name.clone(), Arc::clone(&index));
         let mut catalog = self.catalog.duplicate();
         catalog.add_index(ix.clone());

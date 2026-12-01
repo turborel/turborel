@@ -25,7 +25,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
+use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf, Wanted};
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
@@ -147,6 +147,29 @@ pub(crate) struct IvfEngine {
     dims: usize,
 }
 
+impl IvfEngine {
+    /// The lists a search of `ask` probes, its own count or its accuracy's,
+    /// else the index's NPROBE, else one in eight.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn probed(&self, ask: &Ask) -> Result<usize> {
+        let (lists, _) = self.ivf.shape()?;
+        let own = match self.probes.load(Ordering::Relaxed) {
+            0 => lists.div_ceil(AUTO_PROBE_SHARE),
+            set => set,
+        };
+        Ok(ask.probes(lists, own))
+    }
+}
+
+/// What a search of `ask` finds, every row within its radius or its rows
+/// wanted nearest.
+fn wanted(ask: &Ask) -> Wanted {
+    ask.radius.map_or(Wanted::Nearest(ask.wanted), |radius| Wanted::Within(single(radius)))
+}
+
 impl Engine for IvfEngine {
     const METHOD: &'static str = IVF_METHOD;
     const LIST_OPTION: &'static str = options::PROBES;
@@ -192,16 +215,44 @@ impl Engine for IvfEngine {
         Ok(crate::index::contents::of_vectors(held, broken))
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
-        let (lists, _) = self.ivf.shape()?;
-        let own = match self.probes.load(Ordering::Relaxed) {
-            0 => lists.div_ceil(AUTO_PROBE_SHARE),
-            set => set,
-        };
-        let s = Search { ef: None, probes: Some(ask.probes(lists, own)), filter, exact: None };
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
         match ask.radius {
             Some(radius) => self.ivf.range(query, single(radius), s),
             None => self.ivf.nearest(query, ask.wanted, s),
         }
+    }
+    // The lists it probes, cut among parts (RULES.md D1580).
+    fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.ivf.part_cuts(query, (wanted(ask), Some(self.probed(ask).ok()?)), most).ok().flatten()
+    }
+    fn part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
+        self.ivf.part(query, wanted(ask), s, part)
+    }
+    fn fingerprint(&self) -> Option<u64> {
+        self.ivf.fingerprint().ok()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.ivf.trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.ivf.logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.ivf.train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.ivf.follow(following);
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.ivf.listed().map(Some)
     }
     fn live(&self) -> Option<u64> {
         self.ivf.counts().ok().map(|(live, _)| live)

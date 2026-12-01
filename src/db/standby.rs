@@ -248,6 +248,8 @@ impl Standby for Database {
             taken.push((at, bytes, record));
         }
         tx.hold(Some(Held::Following));
+        // [DESIGN] RULES.md D1580. Its indexes train nothing of their own.
+        self.follow_indexes(true)?;
         tx.begin_following();
         let last = taken.last().map_or(Lsn(0), |&(at, _, _)| at);
         // Taken out while records are held, as holding them may write to a
@@ -291,6 +293,11 @@ impl Standby for Database {
         // timestamp it was given, and what it applied is read.
         tx.unfollow();
         tx.hold(None);
+        // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
+        // finds them due.
+        self.follow_indexes(false)?;
+        self.snapshot()?.note_due_maintenance();
+        self.maintain_if_due();
         Ok(())
     }
 

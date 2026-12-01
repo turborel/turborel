@@ -110,11 +110,8 @@ impl Ivf {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        let (centres, target) = if anew {
-            self.trained_anew(&old, counts)?
-        } else {
-            ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target)
-        };
+        let (centres, target) =
+            if anew { self.trained_anew(&old, counts)? } else { ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target) };
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
         let mut built = self.rebuild(centres, &Source::Lists(&old))?;
