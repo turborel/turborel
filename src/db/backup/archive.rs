@@ -10,14 +10,20 @@
 //! archiver has found how far the archive goes. A segment older than
 //! ARCHIVE.RETENTION_SECONDS, whose records the newest backup does not
 //! need, is removed.
+//!
+//! As it first archives into an archive, the database claims its timeline
+//! there by the history its own history says the timeline began with
+//! (RULES.md D1597). So two databases restored with no archive named,
+//! each taking the timeline after the backup's, never archive under one
+//! number. One finds the other's history and archives nothing.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::backup::history::{BackupState, Entry, SegmentEntry};
+use crate::backup::history::{BackupState, Entry, SegmentEntry, began};
 use crate::backup::object::{ObjectOut, Writing};
-use crate::backup::timeline::{segment_name, segments};
+use crate::backup::timeline::{claim_archived, segment_name, segments};
 use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::{Database, api};
@@ -98,7 +104,9 @@ impl Database {
     ///
     /// SQLCODE -910 if ARCHIVE.MODE is OFF or ARCHIVE.TARGET empty, or the
     /// archive holds records of this timeline past the log's end, as of
-    /// another database. Else as the log or the target fails.
+    /// another database. SQLCODE -910 (SQLSTATE TBB03) if the archive holds
+    /// this timeline of another lineage (RULES.md D1597). Else as the log or
+    /// the target fails.
     pub fn archive_now(&self) -> Result<Option<Lsn>> {
         let asked =
             self.archive_asked(true)?.ok_or_else(|| api("[EXTENSION] RULES.md D163: the log is archived only while ARCHIVE.MODE is ON"))?;
@@ -115,6 +123,7 @@ impl Database {
         }
         drop(known);
         let target = self.open_target(&asked.location)?;
+        self.claim_timeline(&target, asked.timeline)?;
         let archived = segments(&*target, asked.timeline)?.last().map(|s| s.last);
         if archived.is_some_and(|last| last >= log.end()) {
             return Err(api(format!(
@@ -132,6 +141,15 @@ impl Database {
             waiting: None,
         };
         Ok((target, archived))
+    }
+
+    /// Claims `timeline` in the archive `target`, as the module says. A
+    /// timeline this database's history never saw begin, the first or one
+    /// set by hand, is not claimed.
+    fn claim_timeline(&self, target: &Arc<dyn BackupTarget>, timeline: u32) -> Result<()> {
+        let Some(lineage) = began(&self.backup_history()?, timeline) else { return Ok(()) };
+        let (writing, reading) = self.backup_formats()?;
+        claim_archived(target, (timeline, &lineage), (&writing, &reading))
     }
 
     /// A round of the archiver, as the module says. Rounds take turns, so
@@ -288,7 +306,7 @@ impl Database {
 fn newest_from(entry: &Entry) -> Option<Lsn> {
     match entry {
         Entry::Backup(b) => (b.state == BackupState::Completed).then_some(b.from),
-        Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+        Entry::Archived(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => None,
     }
 }
 
@@ -297,7 +315,7 @@ fn newest_from(entry: &Entry) -> Option<Lsn> {
 fn archived_when(entry: &Entry, location: &str) -> Option<(String, i64)> {
     match entry {
         Entry::Archived(s) => (s.location == location).then(|| (segment_name(s.timeline, s.first, s.last), s.wall)),
-        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
+        Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } | Entry::Began { .. } => None,
     }
 }
 
