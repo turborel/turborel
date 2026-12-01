@@ -265,7 +265,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use turborel::error::Code;
+    use turborel::error::{Code, SqlError};
     use turborel::parts::PartLink;
 
     use super::super::net::write_frame;
@@ -287,13 +287,14 @@ mod tests {
     }
 
     /// The time `wire` takes to be given up, and how, reading until it is.
-    fn given_up(wire: &Wire) -> (Duration, Option<(Code, String)>) {
+    /// A frame heard comes back as its own end, and None if it goes on.
+    fn given_up(wire: &Wire) -> (Duration, Option<Result<Vec<u8>, SqlError>>) {
         let began = Instant::now();
         loop {
             match wire.recv(Duration::from_millis(10)) {
                 Ok(None) => {}
-                Ok(Some(heard)) => return (began.elapsed(), Some((Code::Success, format!("{heard:?}")))),
-                Err(e) => return (began.elapsed(), Some((e.code, e.message))),
+                Ok(Some(heard)) => return (began.elapsed(), Some(Ok(heard))),
+                Err(e) => return (began.elapsed(), Some(Err(e))),
             }
             if began.elapsed() > Duration::from_secs(5) {
                 return (began.elapsed(), None);
@@ -314,9 +315,9 @@ mod tests {
         let (near, far) = tokio::io::duplex(1 << 16);
         let wire = Wire::over(near, (runtime.handle(), timing), Arc::new(Serving::default()));
         let (took, how) = given_up(&wire);
-        let (code, why) = how.unwrap();
-        assert_eq!(code, Code::Connection, "{why}");
-        assert!(why.contains("nothing heard"), "{why}");
+        let why = how.unwrap().unwrap_err();
+        assert_eq!(why.code, Code::Connection, "{why:?}");
+        assert!(why.msg.contains("nothing heard"), "{why:?}");
         assert!(took >= lost.saturating_sub(Duration::from_millis(20)) && took < lost.saturating_mul(4), "given up after {took:?}");
         drop(far);
         let (near, mut far) = tokio::io::duplex(1 << 16);
