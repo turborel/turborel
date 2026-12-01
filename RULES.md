@@ -31381,6 +31381,13 @@ sort holds its term's stem, each made by the thread reading the
 document. So the thread filling the index stems no term, beside writers
 or in a whole load.
 
+A full-text index's adds beside writers still run on that one thread, in
+the order one thread reads the entries. Each takes its document's number
+from the totals entry as it is added, and the blocks a term's postings are
+packed in are laid out by the order they come in. Adds at once would
+number the documents and lay out the blocks in whatever order they met,
+so the index would not be the one a fill on one thread makes.
+
 #### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
 
 An index built on many threads is to hold what one built on one holds.
