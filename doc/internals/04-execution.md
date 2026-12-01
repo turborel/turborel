@@ -215,7 +215,7 @@ on bulk changes.
 
 An index's build reads its table by morsels on the same pool, its
 workers making the entries and, for most methods, writing them too
-(D1520, D1565 to D1569, 6.12). A load that takes every entry before it
+(D1520, D1565 to D1567, D1569, 6.12). A load that takes every entry before it
 writes any runs the pieces of its passes on the pool, cut by its data
 alone, so it builds the same index at any degree (D1569).
 
