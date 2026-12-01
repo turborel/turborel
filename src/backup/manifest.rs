@@ -152,13 +152,13 @@ impl Manifest {
             block.put_u64(wide(file.chunks.len()));
             put(&block)?;
             for run in file.chunks.chunks(RUN_CHUNKS) {
-                let mut block = Vec::with_capacity(run.len().saturating_mul(CHUNK_LISTED).saturating_add(4));
-                block.put_u32(count_of(run.len()));
+                let mut listed = Vec::with_capacity(run.len().saturating_mul(CHUNK_LISTED).saturating_add(4));
+                listed.put_u32(count_of(run.len()));
                 for chunk in run {
-                    block.extend_from_slice(&chunk.digest);
-                    block.put_u8(u8::from(chunk.present));
+                    listed.extend_from_slice(&chunk.digest);
+                    listed.put_u8(u8::from(chunk.present));
                 }
-                put(&block)?;
+                put(&listed)?;
             }
         }
         Ok(())
@@ -233,21 +233,21 @@ fn file(next: &mut impl FnMut() -> Result<Option<Vec<u8>>>) -> Result<ManifestFi
     let mut left = count;
     while left > 0 {
         let run = next()?.ok_or_else(|| ended("a file's chunks"))?;
-        let mut r = Reader::new(&run, "a backup's manifest");
-        let listed = u64::from(r.u32()?);
+        let mut runs = Reader::new(&run, "a backup's manifest");
+        let listed = u64::from(runs.u32()?);
         if listed != left.min(wide(RUN_CHUNKS)) {
-            return Err(r.corrupt("a run of chunks is not as long as its file's count asks"));
+            return Err(runs.corrupt("a run of chunks is not as long as its file's count asks"));
         }
         for _ in 0..listed {
-            let digest = <[u8; CHUNK_DIGEST]>::try_from(r.take(CHUNK_DIGEST)?).map_err(|_| r.corrupt("a chunk's digest is short"))?;
-            let present = match r.u8()? {
+            let digest = <[u8; CHUNK_DIGEST]>::try_from(runs.take(CHUNK_DIGEST)?).map_err(|_| runs.corrupt("a chunk's digest is short"))?;
+            let present = match runs.u8()? {
                 0 => false,
                 1 => true,
-                _ => return Err(r.corrupt("a chunk is neither present nor absent")),
+                _ => return Err(runs.corrupt("a chunk is neither present nor absent")),
             };
             chunks.push(Chunk { digest, present });
         }
-        r.finish()?;
+        runs.finish()?;
         left = left.saturating_sub(listed);
     }
     Ok(ManifestFile { within, owner, length, chunks })

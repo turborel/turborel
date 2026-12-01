@@ -1,0 +1,156 @@
+//! The mutations of the widths a petabyte asks (RULES.md R-TEST-9, D1628
+//! to D1632) cover the log's last segment and a block file's limit, the
+//! undo store's last batch, a backup manifest's runs and counts, a store's
+//! versions and the levels of its trees, a frozen directory's count, and a
+//! morsel past a u32.
+
+use super::super::{Mutation, Package};
+
+/// The test of the log's last segment.
+const LAST: &str = "log_widths::the_last_segment_is_filled_and_then_records_are_refused";
+/// The test of a store file of three levels.
+const LEVELS: &str = "store::backend::a_file_of_a_million_leaves_syncs_one_node_a_level";
+
+/// Mechanisms of the widths whose removal must fail their tests.
+pub const WIDTHS: [Mutation; 14] = [
+    Mutation {
+        name: "log-last-segment-takes-more",
+        package: Package::Core,
+        breaks: "the last segment a position holds takes records past its size (RULES.md D1628)",
+        file: "src/log/file/segments.rs",
+        original: "if active.number >= LAST_SEGMENT && active.blocks.end().0 >= self.options.segment_size {",
+        replacement: "if active.number >= LAST_SEGMENT && active.blocks.end().0 >= u64::MAX {",
+        integration: &[LAST],
+        unit: &[],
+    },
+    Mutation {
+        name: "log-segment-past-last",
+        package: Package::Core,
+        breaks: "a segment is begun past the last a position holds (RULES.md D1628)",
+        file: "src/log/file/segments.rs",
+        original: "full.number.checked_add(1).filter(|n| *n <= LAST_SEGMENT)",
+        replacement: "full.number.checked_add(1)",
+        integration: &[LAST],
+        unit: &[],
+    },
+    Mutation {
+        name: "log-open-past-last",
+        package: Package::Core,
+        breaks: "a log holding a segment past the last a position holds is opened (RULES.md D1628)",
+        file: "src/log/file/open.rs",
+        original: "numbered.iter().find(|(n, _)| *n > LAST_SEGMENT)",
+        replacement: "numbered.iter().find(|(n, _)| *n > u64::MAX - 1)",
+        integration: &["log_widths::a_segment_past_the_last_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "block-file-past-limit",
+        package: Package::Core,
+        breaks: "a block file takes an append ending past its limit (RULES.md D1628)",
+        file: "src/disk/block.rs",
+        original: "start.checked_add(len).filter(|end| *end <= self.options.limit)",
+        replacement: "start.checked_add(len)",
+        integration: &["log_widths::a_block_file_refuses_an_append_past_its_limit"],
+        unit: &[],
+    },
+    Mutation {
+        name: "undo-batch-past-last",
+        package: Package::Core,
+        breaks: "the undo store begins a batch past the last its positions hold (RULES.md D1628)",
+        file: "src/engine/rows/undo.rs",
+        original: "if number > LAST_BATCH {",
+        replacement: "if number > u64::MAX - 1 {",
+        integration: &[],
+        unit: &["engine::rows::undo::tests::no_batch_is_begun_past_the_last_a_position_holds"],
+    },
+    Mutation {
+        name: "manifest-runs-any-length",
+        package: Package::Core,
+        breaks: "a manifest's run of another length than its file's count asks is read (RULES.md D1629)",
+        file: "src/backup/manifest.rs",
+        original: "if listed != left.min(wide(RUN_CHUNKS)) {",
+        replacement: "if listed == 0 || listed > left {",
+        integration: &[],
+        unit: &["backup::manifest::tests::a_file_of_many_runs_reads_back"],
+    },
+    Mutation {
+        name: "manifest-chunks-u32",
+        package: Package::Core,
+        breaks: "a manifest's count of a file's chunks is read as a u32 (RULES.md D1629)",
+        file: "src/backup/manifest.rs",
+        original: "let (within, owner, length, count) = (r.str()?, r.str()?, r.u64()?, r.u64()?);",
+        replacement: "let (within, owner, length, count) = (r.str()?, r.str()?, r.u64()?, r.u64()? & u64::from(u32::MAX));",
+        integration: &[],
+        unit: &["backup::manifest::tests::a_count_of_chunks_past_a_u32_is_read_whole"],
+    },
+    Mutation {
+        name: "store-count-past-last",
+        package: Package::Core,
+        breaks: "a claim gives a version past its last count (RULES.md D1630)",
+        file: "src/disk/store/space.rs",
+        original: "if count > keys::LAST_COUNT {",
+        replacement: "if count > u64::MAX - 1 {",
+        integration: &[],
+        unit: &["disk::store::space::tests::a_claim_refuses_a_version_past_its_last_count"],
+    },
+    Mutation {
+        name: "store-epoch-past-last",
+        package: Package::Core,
+        breaks: "a space is claimed past the last epoch a version holds (RULES.md D1630)",
+        file: "src/disk/store/space.rs",
+        original: "found.epoch.checked_add(1).filter(|e| *e <= keys::LAST_EPOCH)",
+        replacement: "found.epoch.checked_add(1)",
+        integration: &[],
+        unit: &["disk::store::space::tests::a_space_whose_epochs_are_spent_is_not_claimed"],
+    },
+    Mutation {
+        name: "store-one-level",
+        package: Package::Core,
+        breaks: "a large file's root names every leaf, put whole at each sync (RULES.md D1631)",
+        file: "src/disk/store/nodes.rs",
+        original: "while named < leaves && level < MAX_LEVELS {",
+        replacement: "while named < leaves && level < 1 {",
+        integration: &[LEVELS],
+        unit: &["disk::store::nodes::tests::nodes_read_back_and_roots_take_the_levels_they_need"],
+    },
+    Mutation {
+        name: "store-nodes-untouched",
+        package: Package::Core,
+        breaks: "a sync puts no node above the leaves it changed (RULES.md D1631)",
+        file: "src/disk/store/nodes.rs",
+        original: "let mut again: BTreeSet<u64> = touched.iter().map(|c| c.checked_div(NODE_REFS).unwrap_or(0)).collect();",
+        replacement: "let mut again: BTreeSet<u64> = BTreeSet::new();",
+        integration: &[LEVELS],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-sweep-nodes",
+        package: Package::Core,
+        breaks: "a sweep takes the nodes a kept tree names (RULES.md D1631)",
+        file: "src/disk/store/collect.rs",
+        original: "live.roots.insert((node.origin.file, node.ver));",
+        replacement: "let _ = node;",
+        integration: &[LEVELS],
+        unit: &[],
+    },
+    Mutation {
+        name: "frozen-count-31-bits",
+        package: Package::Core,
+        breaks: "a frozen directory's count marks its stamps in bit 31 (RULES.md D1632)",
+        file: "src/engine/rows/frozen/stamped.rs",
+        original: "const STAMPED: u64 = 1 << 63;",
+        replacement: "const STAMPED: u64 = 1 << 31;",
+        integration: &[],
+        unit: &["engine::rows::frozen::unread::tests::recovery_leaves_a_directory_of_no_open_load_unread"],
+    },
+    Mutation {
+        name: "morsel-past-u32-placed",
+        package: Package::Core,
+        breaks: "a morsel past a u32 is placed on a member that is never asked for it (RULES.md D1632)",
+        file: "src/exec/parallel/remote/placed.rs",
+        original: "if turn == 0 || u32::try_from(n).is_err() {",
+        replacement: "if turn == 0 {",
+        integration: &[],
+        unit: &["exec::parallel::remote::placed::tests::a_morsel_past_a_u32_is_read_here"],
+    },
+];

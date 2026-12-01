@@ -24,7 +24,7 @@ use super::manifest::Leaves;
 use super::space::Space;
 use super::tree::{INLINE_LEAVES, Ref, Refs, Table, get_refs, get_table};
 use super::{Shared, get, put_new};
-use crate::bytes::{Put, Reader};
+use crate::bytes::Reader;
 use crate::error::Result;
 
 /// \[DESIGN\] The refs a node or root names at most, 1,024, as many as a

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use turborel::backup::BackupTarget;
 use turborel::db::{Database, Opened};
 use turborel::disk::io::{Durability, FileSystem, OpenMode};
+use turborel::disk::store::{Checkpointed, Versions};
 use turborel::error::Code;
 
 use super::faults::FaultStore;
@@ -240,8 +241,9 @@ const LEAF_BYTES: u64 = turborel::disk::store::LEAF_CHUNKS * 65_536;
 /// leaves, 64 TiB written sparsely, is named through a root of three
 /// levels. Once synced, a write to one chunk of it syncs by putting that
 /// chunk, its leaf, one node of each level between, the root and the
-/// manifest, never a root naming every leaf. Another process reads what
-/// was written at each end and between.
+/// manifest, never a root naming every leaf. A sweep then keeps every
+/// node the tree names, as another process reads what was written at each
+/// end and between.
 #[test]
 fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
     let scratch = Scratch::new("store-levels");
@@ -260,6 +262,8 @@ fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
     file.write_all_at(b"again", between).unwrap();
     file.sync(Durability::Full).unwrap();
     assert_eq!(objects_of(&*store, &dir).len() - before, 6, "a chunk, a leaf, two nodes, a root and a manifest");
+    let checkpoint = Checkpointed { through: 1, start: 1, wall: 0, highest: 0, image: vec![1], retain: 0, now: 0 };
+    fs.checkpointed(&dir, &checkpoint).unwrap();
     drop((file, lock));
     let other = on_store(&store, CACHE);
     let _taken = other.lock(&dir.join("lock")).unwrap();

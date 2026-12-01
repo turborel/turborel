@@ -50,10 +50,10 @@ fn positions_rise_past_the_two_to_the_twenty_fourth_segment() {
     let read: Vec<(Lsn, Vec<u8>)> = log.read_from(Lsn(0)).map(Result::unwrap).collect();
     assert_eq!(read, at.iter().copied().zip((0..RECORDS).map(record)).collect::<Vec<_>>());
     drop(log);
-    let log = reopen(&dir);
-    assert_eq!(log.read_at(at[2]).unwrap(), Some(record(2)));
-    assert_eq!(log.read_at(last).unwrap(), Some(record(RECORDS - 1)));
-    assert!(log.append(&record(RECORDS)).unwrap() > last, "appends go on past the last");
+    let reopened = reopen(&dir);
+    assert_eq!(reopened.read_at(at[2]).unwrap(), Some(record(2)));
+    assert_eq!(reopened.read_at(last).unwrap(), Some(record(RECORDS - 1)));
+    assert!(reopened.append(&record(RECORDS)).unwrap() > last, "appends go on past the last");
 }
 
 /// Verifies: [DESIGN] RULES.md D1628. A log fills the last segment a
@@ -82,9 +82,9 @@ fn the_last_segment_is_filled_and_then_records_are_refused() {
     log.sync(*at.last().unwrap()).unwrap();
     drop(log);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no segment past the last");
-    let log = reopen(&dir);
-    assert_eq!(log.read_at(*at.last().unwrap()).unwrap(), Some(record(u32::try_from(at.len() - 1).unwrap())));
-    assert_eq!(log.append(&record(0)).err().map(|e| e.code), Some(Code::Io), "refused after opening again");
+    let reopened = reopen(&dir);
+    assert_eq!(reopened.read_at(*at.last().unwrap()).unwrap(), Some(record(u32::try_from(at.len() - 1).unwrap())));
+    assert_eq!(reopened.append(&record(0)).err().map(|e| e.code), Some(Code::Io), "refused after opening again");
 }
 
 /// Verifies: [DESIGN] RULES.md D1628. No log is made beginning past the

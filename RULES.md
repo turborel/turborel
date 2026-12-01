@@ -1056,6 +1056,11 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1628 | A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full |
+| D1629 | A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask |
+| D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
+| D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
+| D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
 
 ### The project
 
@@ -34027,6 +34032,133 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D1628. A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full
+
+A position of the file log held its segment's number in its top 24 bits
+and the block id within the segment in the low 40 (D25). A log has 2^24
+segments over its life, at the default 64 MiB exactly 1 PiB, and less
+where a segment ends early. Past that the shift lost the segment's bits,
+and positions fell back below the first segment's, which nothing saw.
+Positions order commits, versions and recovery, so a database that wrote
+a petabyte of log broke without a word. The undo store's log (D31) has
+the same split at 16 MiB segments and wrapped the same way after 256 TiB
+of older versions in one opening.
+
+So a position is 32 bits of segment and 32 of block id (`log/file/positions.rs`).
+A log has 2^32 segments, 256 PiB of records at the default size and
+64 PiB of older versions an opening at the undo log's. A segment is at
+most 2 GiB (`MAX_SEGMENT_SIZE`, LOG.SEGMENT_BYTES's maximum), half of
+what a block id holds. The other half takes the records appended past a
+segment's size while the next one is begun, or while one cannot be, and
+a block file of a limit refuses an append that would end past it
+(`BlockOptions::limit`), so a block id never loses a bit. No segment is
+begun past 2^32 - 1, `LAST_SEGMENT`. Once that segment reaches the
+segment size, every append is refused with SQLCODE -915, and a
+directory holding a segment past it is refused as damage. A log made to
+begin past it is refused too. The undo store's batched positions, a
+batch number above a 16 bit index, refuse a batch past 2^48 - 1 the same
+way.
+
+Records are still positions of the same u64, so no record, image or
+message changes. The split could have been kept with more bits of
+segment at the cost of the offset, but a segment of 2 GiB is as large as
+any setting asks, and 2^32 segments hold a petabyte at any size
+of 256 KiB or more. A database whose log is spent is made again from its
+SQL. The tests begin a log at segment 2^24 - 2, where positions rise past
+the old boundary and read back, and at 2^32 - 2, where the last segment
+fills and records are then refused. The undo store is tested at the old
+boundary, and at its last batch. Mutations let the last segment take
+records past its size, and a block file grow past its limit.
+
+#### D1629. A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask
+
+A backup's manifest was written as one block (D161), whose payload is at
+most 64 MiB. At 17 bytes a chunk of 64 KiB that is about 3.95 million
+chunks, so a backup of more than about 241 GiB of files failed as its
+manifest was written. Its counts of files and of a file's chunks were
+u32, so a file of more than 256 TiB could not be listed.
+
+So a manifest is a stream of blocks in the backup's object, a head, then
+each file's block, each followed by runs of its chunks
+(`backup/manifest.rs`). A run lists at most `RUN_CHUNKS`, 65,536 chunks,
+4 GiB of a file in a block a little over a piece, and every run of a
+file is full but its last. The counts of files and chunks are u64. It is
+written a block at a time as the backup ends, and read a block at a time
+by every reader of a backup, restore, verification, seeding a follower
+and the choice of a point in time (`db/backup/chain.rs`). A block past
+the last file's runs, a run of another length, or an object ending
+early is damage, SQLSTATE TBB01.
+
+A manifest is still held in memory whole while it is read or made, about
+17 bytes for every 64 KiB of the files. The format lets a reader stream
+it, and only the code holds it. The tests round trip a manifest of four
+million chunks, more than one block of the old form held, through a
+target as restore reads it, and a file of runs past one, and read a file
+block's count of 2^32 + 1 chunks whole.
+
+#### D1630. A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent
+
+A version of a store's object was the claim's epoch above a count of 32
+bits (D1534). A claim then gave 2^32 versions, one an object, so a
+database that put 256 TiB of chunks in one opening had its writes
+refused with SQLCODE -915 until it was opened again. A server runs for
+years.
+
+So the count is 40 bits and the epoch the 24 above it, both within the
+16 hexadecimal digits of a name (`disk/store/keys.rs`). A claim gives
+2^40 versions, 64 PiB of chunks, and a space is claimed 16,777,215
+times. A count past its last is refused with SQLCODE -915, and so is a
+claim past the last epoch, never a version that reaches into the bits
+above. The names of objects change, so a store made before is made
+again. The tests give a claim's count past 2^32 and to its last, and
+claim a space of the last epoch.
+
+#### D1631. A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed
+
+A file of more than 16 leaves was named through one root object listing
+every leaf (D1532), 12 bytes a leaf. The data file of a database of
+1 PiB has 2^24 leaves, so its root was about 192 MiB, put again whole at
+each sync that changed a leaf, and its sync visited every leaf.
+
+So a root names at most `NODE_REFS`, 1,024 refs, and a file of more
+leaves has nodes between, each a Root object naming 1,024 leaves or
+nodes of the level below, as many levels as it needs, at most four
+(`disk/store/nodes.rs`). A node's body begins with its level. A node is
+named as a root is, by its file and a version no other object shares.
+A sync puts again the leaves its chunks fall in, the node above each at
+every level, the last of a level whose count changed, and the root. So
+a sync of one chunk of a file of 1 PiB puts the chunk, its leaf, two
+nodes of about 12 KiB, a root and the manifest. The leaves a file names
+are changed in place, so a sync's work is bounded by what it changed. A
+file opened reads its root and every node to know its leaves, and the
+sweep keeps every node a kept manifest's tree names. A move of a space
+renames the origins in nodes as in roots. The test writes a file of
+2^20 + 1 leaves sparsely, and its second sync puts six objects.
+
+#### D1632. Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps
+
+The widths of the formats were checked against a database of a petabyte,
+a table of 2^50 bytes in 2^37 pages, a file of 1 PiB and a petabyte of
+log over its life. Page numbers, offsets, row ids, extents, the image's
+counts, the log's records, the replication journal and its messages,
+the store's manifest and the index structures hold, each a u64, bounded
+by a page or a record, or checked. D1628 to D1631 widen the four that
+failed. Two more are widened here. A column store's directory of frozen
+groups counted them in 31 bits, its high bit a mark, so a table of the
+least group size stopped at 2^42 rows with a wrong error of damage. It
+counts in 63 bits now (`engine/rows/frozen/stamped.rs`). A spread part's
+morsels are numbered by a u32 in the parts' messages (D1514), and a
+morsel past it was asked of no member yet left to one, so its rows were
+never read. A morsel past a u32 is now read here (`exec/parallel/remote/placed.rs`).
+
+Some limits stay, each refused cleanly or costing speed alone, and
+Appendix D lists them. A DiskANN index holds at most 2^32 - 2 vectors,
+and an HNSW index 2^32 - 1. A hash index's directory is one page, so
+past its buckets its chains grow longer. A B-link index's hint of a
+leaf's page is four bytes, and a leaf past it is found without one. A
+log record or image is at most a block of 64 MiB. A writer of a length
+of more than a u32 holds is guarded by its caller.
 
 ## 2. Project layout
 
