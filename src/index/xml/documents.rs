@@ -35,7 +35,7 @@
 
 use std::ops::Bound;
 
-use super::derive::{Derived, Keyed, derive};
+use super::derive::{Keyed, derive};
 use super::dictionary::Dictionary;
 use super::keys::{
     Cursor, DOCUMENTS, ELEMENT, Indexed, MARKS, MOST_ORDINAL, OTHERS, ROW, VERSIONS, after, corrupt, count_of, counted, entries_of,
