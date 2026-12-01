@@ -45,6 +45,7 @@
 mod analysis;
 mod changes;
 mod groups;
+mod report;
 mod stale;
 
 use std::collections::HashMap;
@@ -53,6 +54,7 @@ use std::sync::Arc;
 use analysis::Analysis;
 pub(super) use changes::Touched;
 use changes::{RowChange, decode_change, encode_change};
+pub use report::{OpenPhases, RecoveryReport};
 
 use super::indexes::IndexSpec;
 use super::{Database, State};
@@ -115,28 +117,6 @@ impl Replaying {
     }
 }
 
-/// What recovery did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RecoveryReport {
-    /// Records read.
-    pub records: u64,
-    /// Definitions replayed, such as `<schema>`s and indexes.
-    pub definitions: u64,
-    /// Transactions that changed rows or definitions and committed.
-    pub committed: u64,
-    /// Transactions that changed rows or definitions and did not commit.
-    /// They rolled back, or were interrupted after changing rows.
-    pub not_committed: u64,
-    /// Row changes redone.
-    pub redone: u64,
-    /// Row changes undone.
-    pub undone: u64,
-    /// Bytes cut from the end of the log as it opened. They are what writes
-    /// a crash interrupted left, of records never synced, so they hold no
-    /// committed transaction (`OpenedLog::cut`).
-    pub cut: u64,
-}
-
 /// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
@@ -147,7 +127,7 @@ const MOST_ENTRIES: usize = 1_024;
 /// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
     for _ in 0..MOST_ENTRIES {
-        if !index.rows(key)?.contains(&row) {
+        if !index.holds(key, row)? {
             return Ok(());
         }
         index.remove(key, row)?;
@@ -535,7 +515,7 @@ impl State {
         let Some(now) = self.storage_of(&change.table)?.get(NO_TRANSACTION, change.row)? else { return Ok(()) };
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
             let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
-            if let Some(key) = ix.entry_of(&now).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+            if let Some(key) = ix.entry_of(&now).filter(|k| index.holds(k, id).is_ok_and(|held| !held)) {
                 index.insert(key, id)?;
             }
         }

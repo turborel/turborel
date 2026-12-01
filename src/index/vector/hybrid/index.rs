@@ -200,6 +200,19 @@ impl Index for HybridIndex {
             (None, None) => Ok(Vec::new()),
         }
     }
+    /// Of a key, asked of its text's index, or of its vector's if its text
+    /// is null, as `rows` reads them.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        if key.0.len() != 2 {
+            return Ok(self.every_row()?.contains(&row));
+        }
+        let (text, vector) = split(key)?;
+        match (single(text), single(vector)) {
+            (Some(t), None | Some(_)) => self.text.holds(&t, row),
+            (None, Some(v)) => self.vector.holds(&v, row),
+            (None, None) => Ok(false),
+        }
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         match self.rows(key) {
             Ok(found) => Box::new(found.into_iter().map(Ok)),

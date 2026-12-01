@@ -63,7 +63,7 @@ impl State {
             let mut lacked = Vec::new();
             for (id, row) in &now {
                 let id = Self::entry_id(partition, *id)?;
-                if let Some(key) = ix.entry_of(row).filter(|k| index.rows(k).is_ok_and(|ids| !ids.contains(&id))) {
+                if let Some(key) = ix.entry_of(row).filter(|k| index.holds(k, id).is_ok_and(|held| !held)) {
                     lacked.push((key, id));
                 }
             }

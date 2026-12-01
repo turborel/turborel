@@ -31327,7 +31327,36 @@ racing lookups and inserts find every key.
 
 Recovery after a crash still reads
 the log from the last checkpoint, which bounds it by the checkpoint
-interval rather than by the data.
+interval rather than by the data. Its mending of the indexes reopened is
+bounded the same way. For each row recovery touched it asks an index
+whether the row has an entry under a key (`Index::holds`, recovery's
+`take_back`, `restore_entry`, `restore_group` and `take_back_stale`). A
+method that keeps its entries in an order of key and row id, the B-tree,
+the full-text, JSON, XML, adjacency, labels and reachability indexes and
+a temporary table's, answers by one look up of the entry. A hybrid index
+asks its text's or its vector's. The hash and R-tree indexes read the
+key's entries until the row's, as their chains and rectangles keep no
+order of row id, and stop there. A vector or sparse index finds a
+vector's rows by its hash, and a plug-in's index by protocol 1's ask of a
+key's rows, which has no ask of one entry, so both keep the default of
+`rows`. Before, mending gathered every row under the key for each entry
+it asked of, so an open after a crash took as long as the rows that share
+a key, and an open of a large database after a crash did not end. A
+rollback while the database runs takes each entry back by `remove`
+alone, which looks up the entry, and the checks of keys ask the rows of
+a unique key, which are few, so neither needed the change.
+
+An open after a crash reports how long each of its phases took, reading
+the catalog and opening the log, replaying the log, mending the indexes,
+building those not reopened and recording the image again
+(`RecoveryReport::phases`, `db/files/reopened.rs`), and the `opened`
+event writes each in microseconds. A unit test crashes a database after
+twenty rows of one key inserted past a checkpoint over 200 rows of the
+key, and again over 4000, and holds that the open's mending reads no
+more entries of the index over the 4000 than twice those over the 200,
+through a count kept for the test (`index::VISITED`), and that every row
+is found by its index after. It fails with the mending that gathered the
+key's rows.
 
 An integration test makes two databases of a row table keyed, indexed,
 indexed by text and by each vector method, and of a column store table

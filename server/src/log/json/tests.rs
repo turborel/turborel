@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use turborel::db::RecoveryReport;
+use turborel::db::{OpenPhases, RecoveryReport};
 use turborel::diagnostics::Extension;
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
@@ -55,13 +55,20 @@ fn statements_and_files_are_lines_of_json() {
 fn events_are_lines_of_json() {
     let shown = |event: &Event| line(at(0, 0), event);
     let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
-    let report = RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7 };
+    let micros = Duration::from_micros;
+    let phases = OpenPhases { catalog: micros(8), replay: micros(9), mend: micros(10), rebuild: micros(11), image: micros(12) };
+    let report = RecoveryReport { records: 1, definitions: 2, committed: 3, not_committed: 4, redone: 5, undone: 6, cut: 7, phases };
     let cases = [
         (Event::Opened(Opened::Created), r#""level":"info","event":"opened","how":"created"}"#.to_owned()),
         (Event::Opened(Opened::Reopened), r#""level":"info","event":"opened","how":"reopened"}"#.to_owned()),
         (
             Event::Opened(Opened::Recovered(report)),
-            r#""level":"warning","event":"opened","how":"recovered","records":1,"definitions":2,"committed":3,"not_committed":4,"redone":5,"undone":6,"cut":7}"#.to_owned(),
+            concat!(
+                r#""level":"warning","event":"opened","how":"recovered","records":1,"definitions":2,"committed":3,"not_committed":4,"#,
+                r#""redone":5,"undone":6,"cut":7,"catalog_micros":8,"replay_micros":9,"#,
+                r#""mend_micros":10,"rebuild_micros":11,"image_micros":12}"#,
+            )
+            .to_owned(),
         ),
         (Event::Closed, r#""level":"info","event":"closed"}"#.to_owned()),
         (

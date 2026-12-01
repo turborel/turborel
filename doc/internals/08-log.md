@@ -295,8 +295,14 @@ recovery's memory does not grow with the log (D38).
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
 images are taken back, and one entry under the row's present key is
-made, a load's group at a time (D1235). An index its method cannot
-reopen, or one defined since the image, is built again from its table.
+made, a load's group at a time (D1235). Each is asked of the index by
+whether the row has an entry under the key, which a method that keeps
+its entries by key and row id answers by one look up, so mending costs
+as many look ups as recovery touched rows, however many rows share a
+key (D1497). An index its method cannot reopen, or one defined since the
+image, is built again from its table. The open reports how long its
+catalog, replay, mending, building and image took, so a slow open names
+its phase.
 
 A database closed cleanly has nothing to replay (D1164). Its open reads
 the catalog, the log from its last known end (D1143), each pager's header

@@ -13,7 +13,8 @@ use std::sync::Arc;
 use super::JsonIndex;
 use super::document::{hash_in, hash_key};
 use super::keys::{
-    DOCUMENT, Doc, count_key, count_of, document_of, hashed_range, hashed_row, parts, posting_doc, posting_key, posting_range, tag_range,
+    DOCUMENT, Doc, count_key, count_of, document_of, hashed_key, hashed_range, hashed_row, parts, posting_doc, posting_key, posting_range,
+    tag_range,
 };
 use super::need::{Need, need_of};
 use super::terms::{Term, UNREAD};
@@ -213,6 +214,17 @@ pub(super) fn rows_of(index: &JsonIndex, key: &crate::index::Key) -> Result<Vec<
     let Some(hash) = hash_in(key)? else { return Ok(Vec::new()) };
     let (low, high) = hashed_range(&hash);
     index.tree.scan(Bound::Included(&low), Bound::Included(&high), Direction::Forward).map(|entry| hashed_row(&entry?.0)).collect()
+}
+
+/// Whether `row` has the entry of the document `key`, by one look up of
+/// its hashed key, kept by hash, then row id (`Index::holds`).
+///
+/// # Errors
+///
+/// As reading it.
+pub(super) fn holds(index: &JsonIndex, key: &crate::index::Key, row: RowId) -> Result<bool> {
+    let Some(hash) = hash_in(key)? else { return Ok(false) };
+    Ok(index.tree.get(&hashed_key(&hash, row))?.is_some())
 }
 
 /// The documents of several streams, each in order, merged in order,

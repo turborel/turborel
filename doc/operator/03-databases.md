@@ -136,8 +136,16 @@ undone, and the indexes are mended. No committed transaction is lost,
 and none not committed survives.
 
 ```
-{"time":"2026-10-28T19:41:11.802Z","level":"warning","event":"opened","how":"recovered","records":6,"definitions":3,"committed":1,"not_committed":0,"redone":2,"undone":0,"cut":0}
+{"time":"2026-10-28T19:41:11.802Z","level":"warning","event":"opened","how":"recovered","records":6,"definitions":3,"committed":1,"not_committed":0,"redone":2,"undone":0,"cut":0,"catalog_micros":412,"replay_micros":2210,"mend_micros":96,"rebuild_micros":0,"image_micros":318}
 ```
+
+The fields ending in `_micros` tell how long each phase of the open
+took. They are reading the catalog and opening the log, replaying the
+log, mending the indexes where recovery touched rows, building anew an
+index that could not be reopened, and recording the database's image
+again. Mending looks up each entry of a row recovery touched, so it
+takes as long as the log holds changes, however many rows the database
+holds or share a key. An open that takes long names the phase that did.
 
 A record the crash interrupted, written in part at the end of the log,
 was never synced, so no transaction it belonged to committed. It is cut

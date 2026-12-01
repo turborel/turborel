@@ -6,7 +6,8 @@
 //! first use, which recovery leaves unread when its first page says it
 //! holds no group of a load open. A DiskANN index loaded alone
 //! reopens with its last code page short. A server's decoy verifier is
-//! random, derived from no password (D1499).
+//! random, derived from no password (D1499). Recovery's mending looks
+//! each entry up, however many rows share its key (D1497).
 
 use super::super::{Mutation, Package};
 
@@ -18,7 +19,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 15] = [
+pub const OPEN_TIME: [Mutation; 16] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -168,5 +169,15 @@ pub const OPEN_TIME: [Mutation; 15] = [
         replacement: "        if first != 0 {\n            return Ok(true);\n        }\n        Ok(stamped::",
         integration: &[],
         unit: &["engine::rows::frozen::unread::tests::recovery_leaves_a_directory_of_no_open_load_unread"],
+    },
+    Mutation {
+        name: "mend-gathers-key-rows",
+        package: Package::Core,
+        breaks: "mending after a crash gathers every row of a key for each entry it asks of",
+        file: "src/index/blink.rs",
+        original: "Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())",
+        replacement: "Ok(entry.len() <= self.tree.max_key() && self.rows(key)?.contains(&row))",
+        integration: &[],
+        unit: &["db::recovery::tests::mending_reads_as_much_however_many_rows_share_a_key"],
     },
 ];

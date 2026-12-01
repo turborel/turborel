@@ -281,6 +281,10 @@ impl Index for XmlIndex {
         self.rows_of(value_of(key)?)
     }
 
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.holds_of(value_of(key)?, row)
+    }
+
     /// Not known, because no comparison probes it.
     fn estimate(&self, _probe: &Probe) -> Option<usize> {
         None

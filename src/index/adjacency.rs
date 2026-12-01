@@ -261,6 +261,9 @@ impl Index for AdjacencyIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         read::rows_of(&self.tree, &self.layout, key)?.collect()
     }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        read::holds(&self.tree, &self.layout, key, row)
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         match read::rows_of(read::Held(Arc::clone(&self)), &self.layout, key) {
             Ok(rows) => Box::new(rows),

@@ -13,6 +13,8 @@ mod blink;
 pub mod diskann;
 mod key;
 mod names;
+#[cfg(test)]
+pub(crate) use blink::VISITED;
 pub use key::Key;
 pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD};
 mod counted;

@@ -193,7 +193,12 @@ pub(crate) use {
     routines::run_unhosted,
     triggers::trigger_texts,
 };
-pub use {formats::FileFormats, image::IMAGE_FORMAT, indexes::AccuracyReport, recovery::RecoveryReport};
+pub use {
+    formats::FileFormats,
+    image::IMAGE_FORMAT,
+    indexes::AccuracyReport,
+    recovery::{OpenPhases, RecoveryReport},
+};
 
 /// The state and transaction a statement runs in.
 #[derive(Clone, Copy)]

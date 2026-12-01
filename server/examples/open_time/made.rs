@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::error::Code;
 use turborel::params::Load;
 use turborel::storage::lanes::Lanes;
@@ -96,7 +96,26 @@ fn opened(dir: &Path) -> Database {
     db.set_setting("LOG.DURABILITY", &Value::Char("NONE".into())).unwrap();
     db.set_setting("SERVER.TRUST_LOCAL", &Value::Char("ON".into())).ok();
     let fs = db.file_system().unwrap();
-    db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
+    let began = Instant::now();
+    if let Opened::Recovered(report) = db.open_files(&fs, dir, &OpenOptions::default()).unwrap() {
+        let p = report.phases;
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        note(&format!(
+            concat!(
+                "   recovered in {:.0} ms, {} records, {} redone, {} undone;",
+                " catalog {:.0} ms, replay {:.0} ms, mend {:.0} ms, rebuild {:.0} ms, image {:.0} ms"
+            ),
+            ms(began.elapsed()),
+            report.records,
+            report.redone,
+            report.undone,
+            ms(p.catalog),
+            ms(p.replay),
+            ms(p.mend),
+            ms(p.rebuild),
+            ms(p.image)
+        ));
+    }
     db.set_setting("LOG.COMMIT_SYNC", &Value::Char("OFF".into())).unwrap();
     db
 }

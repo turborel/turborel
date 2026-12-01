@@ -235,6 +235,9 @@ impl Index for JsonIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         search::rows_of(self, key)
     }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        search::holds(self, key, row)
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         search::key_rows(&self, key)
     }

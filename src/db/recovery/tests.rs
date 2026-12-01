@@ -40,3 +40,56 @@ fn a_row_an_index_never_lets_go_fails_to_be_taken_back() {
     assert_eq!(e.code, Code::Api, "{e:?}");
     assert!(take_back(&Stuck, &key, 8).is_ok());
 }
+
+/// The index entries mending reads as a database opens after a crash, of
+/// `rows` rows of one key checkpointed, then `touched` more of the key
+/// inserted after the checkpoint, which recovery redoes and mends.
+fn mended_visits(rows: u32, touched: u32) -> u64 {
+    use crate::db::{OpenOptions, Opened};
+    use crate::disk::io::FileSystem;
+    let fs: Arc<dyn FileSystem> = Arc::new(crate::disk::memory::MemoryFileSystem::new());
+    let dir = std::path::Path::new("/mended");
+    let number = |n: i64| Value::Exact(crate::value::Decimal::new(i128::from(n), 0));
+    let open = || {
+        let db = Database::new();
+        let opened = db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
+        db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
+        db.set_setting("CHECKPOINT.AFTER_BYTES", &number(i64::MAX)).unwrap();
+        (db, opened)
+    };
+    let (crashed, _) = open();
+    crashed.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL, V CHAR(8))").unwrap();
+    crashed.create_index("T_V", "APP.T", &["V"], "btree").unwrap();
+    let s = crashed.session("APP");
+    for k in 0..rows.saturating_add(touched) {
+        if k == rows {
+            s.commit().unwrap();
+            crashed.checkpoint().unwrap();
+        }
+        s.run(&format!("INSERT INTO T VALUES ({k}, 'same')")).unwrap();
+    }
+    s.commit().unwrap();
+    drop((s, crashed));
+    crate::index::VISITED.with(|v| v.set(0));
+    let (db, opened) = open();
+    let visits = crate::index::VISITED.with(std::cell::Cell::get);
+    assert!(matches!(opened, Opened::Recovered(report) if report.redone >= u64::from(touched)), "{opened:?}");
+    let count = db.session("APP").open_cursor("SELECT COUNT(*) FROM T WHERE V = 'same'").unwrap().fetch().unwrap().unwrap();
+    assert_eq!(count.first().map(ToString::to_string), Some(rows.saturating_add(touched).to_string()), "every row by its index");
+    visits
+}
+
+/// Verifies: [DESIGN] RULES.md D1497. Mending an index after a crash looks
+/// up each entry of a row recovery touched, so the entries it reads do not
+/// grow with the rows that share the key. Twenty rows of a key are redone
+/// over 200, then over 4000, checkpointed before, and the mending reads as
+/// many entries of both. Every row is found by its index after. Regression
+/// test (R-TEST-7). Mending gathered every row of the key for each entry it
+/// asked of, so an open after a crash took as long as the rows that share
+/// a key, and a large database did not open in a unit's time.
+#[test]
+fn mending_reads_as_much_however_many_rows_share_a_key() {
+    let (few, many) = (mended_visits(200, 20), mended_visits(4000, 20));
+    assert!(few > 0, "the index was mended");
+    assert!(many <= few.saturating_mul(2), "{many} entries read over 4000 rows of the key, {few} over 200");
+}

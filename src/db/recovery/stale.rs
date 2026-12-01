@@ -130,7 +130,7 @@ impl Database {
     fn take_back_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
         let st = self.snapshot()?;
         let Ok(index) = st.index_of(name) else { return Ok(()) };
-        if index.rows(key)?.contains(&row) {
+        if index.holds(key, row)? {
             index.remove(key, row)?;
         }
         Ok(())
