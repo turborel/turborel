@@ -31949,7 +31949,7 @@ runs which piece or on how many pieces there are, and with no writer
 every document is numbered in the order it is read, so the tree's
 records are those of a fill on one thread, byte for byte. They are also
 those of the documents added one by one in that order. A batch is held
-in memory, its text a sixty-fourth of the index's work area, so it needs
+in memory, its text a sixty-fourth of the fill's work area, so it needs
 no spill area.
 
 A document is counted before its terms are written. A writer taking back

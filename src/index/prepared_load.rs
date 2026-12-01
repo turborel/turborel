@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use crate::error::{Code, Result, SqlError};
 use crate::index::{Key, LoadKind};
+use crate::spill::Area;
 use crate::storage::RowId;
 
 /// \[DESIGN\] The work of adding an entry done ahead, which writes nothing,
@@ -74,14 +75,14 @@ pub trait PreparedLoad: Send + Sync {
     /// ready in the order one thread reads them, as `add_prepared` of each
     /// in turn adds them. It may cut the writes into pieces `pieces` runs
     /// at once (`PreparedLoad::piece`), so long as the index is the one the
-    /// adds in turn make. By default `add_prepared` of each, on the
-    /// calling thread.
+    /// adds in turn make, and hold what `area`, the fill's work area,
+    /// bounds. By default `add_prepared` of each, on the calling thread.
     ///
     /// # Errors
     ///
     /// The entries', and as `add_prepared`.
-    fn add_all(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, pieces: &dyn Pieces) -> Result<()> {
-        let _ = pieces;
+    fn add_all(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, (pieces, area): (&dyn Pieces, Area)) -> Result<()> {
+        let _ = (pieces, area);
         for ready in prepared {
             self.add_prepared(ready?)?;
         }

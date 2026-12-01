@@ -103,7 +103,7 @@ fn taking((load, via): (&FullTextIndex, Via), (job, count): (&Job, usize), (next
 fn adds_beside_writers_in_pieces_equal_inserting_one_by_one() {
     let expected = dump(&inserted());
     let whole = index();
-    whole.add_all(&mut made_ready(&whole, documents()), &InTurn(&*whole)).unwrap();
+    whole.add_all(&mut made_ready(&whole, documents()), (&InTurn(&*whole), whole.spill.area)).unwrap();
     assert_eq!(dump(&whole), expected, "one batch in turn");
     let alone = index();
     alone.add_batches(&mut made_ready(&alone, documents()), &InTurn(&*alone), BATCH).unwrap();

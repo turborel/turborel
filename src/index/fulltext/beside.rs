@@ -54,6 +54,7 @@ use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_with_seed;
 use crate::index::{Job, Key, Pieces, Prepared, PreparedLoad};
+use crate::spill::Area;
 use crate::storage::RowId;
 use crate::sync::{lock, write};
 
@@ -63,11 +64,14 @@ use crate::sync::{lock, write};
 /// piece, while each piece still holds thousands of records.
 const PIECES_PER_THREAD: usize = 4;
 
-/// \[DESIGN\] The part of the index's work area a batch's documents take,
+/// \[DESIGN\] The part of the fill's work area a batch's documents take,
 /// by the bytes of their text. A document of ten words, about 60 bytes,
 /// is held read as about 340 bytes of places and makes about 800 of
 /// records, three for each word, so a batch holds about twenty times its
-/// text. A sixty-fourth keeps that within a third of the area.
+/// text. A sixty-fourth keeps that within a third of the area. Of the
+/// default 256 MiB a batch then holds some 70,000 such documents, so each
+/// term of a vocabulary of tens of thousands has a run of many postings
+/// in it, and its statistics, stems and blocks change once a run.
 const BATCH_SHARE: usize = 64;
 
 /// The seed of the hash choosing a record's writing piece.
@@ -174,13 +178,14 @@ fn unmade() -> SqlError {
 
 impl FullTextIndex {
     /// Adds each document `prepared` gives, read ahead as `ready` reads it,
-    /// a batch at a time, its pieces run by `pieces`.
+    /// a batch at a time, its pieces run by `pieces`, each batch's text a
+    /// share of the fill's work area `area`.
     ///
     /// # Errors
     ///
     /// As `add_batches`.
-    fn add_beside(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, pieces: &dyn Pieces) -> Result<()> {
-        let bytes = self.spill.area.bytes.checked_div(BATCH_SHARE).unwrap_or_default();
+    fn add_beside(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, (pieces, area): (&dyn Pieces, Area)) -> Result<()> {
+        let bytes = area.bytes.checked_div(BATCH_SHARE).unwrap_or_default();
         self.add_batches(prepared, pieces, bytes)
     }
 
@@ -499,8 +504,8 @@ impl PreparedLoad for FullTextIndex {
         self.add_ready(prepared.work::<Ready>()?)
     }
 
-    fn add_all(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, pieces: &dyn Pieces) -> Result<()> {
-        self.add_beside(prepared, pieces)
+    fn add_all(&self, prepared: &mut dyn Iterator<Item = Result<Prepared>>, work: (&dyn Pieces, Area)) -> Result<()> {
+        self.add_beside(prepared, work)
     }
 
     fn piece(&self, job: &Job, n: usize) -> Result<()> {
