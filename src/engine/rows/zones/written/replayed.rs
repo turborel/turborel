@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::super::ZONE_ROWS;
 use super::super::tests::{TYPES, equal, files, reads, row, warmed};
 use crate::engine::rows::{RowTable, TableOptions};
-use crate::storage::{RowId, TableStorage};
+use crate::storage::{History, RowId, TableStorage};
 use crate::txn::{NO_TRANSACTION, Timestamp};
 
 /// Verifies: [DESIGN] RULES.md D31, D1502. A row a following database's

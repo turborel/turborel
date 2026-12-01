@@ -4,6 +4,9 @@
 
 use std::sync::Arc;
 
+mod history;
+pub use history::History;
+
 use super::{
     Batches, Condition, Conjunction, Counts, DEFAULT_FETCH_COST, Garbage, Loading, LobLog, Near, Newest, Patch, Pieces, Region, Removed,
     Row, RowId, Rows, ScanOrder, Split, TableSizes, VettedBatches, batches_of, cost_of, unvetted,
@@ -77,10 +80,9 @@ pub trait TableStorage: Send + Sync {
         let old = self.get(tx, id)?.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no row {id}")))?;
         row.map_or_else(|| self.delete(tx, id), |row| self.update(tx, id, row.clone())).map(|()| old)
     }
-    /// \[DESIGN\] As `replace`, of a caller that reads only the columns `read` of the row replaced. Those hold their values
-    /// and the others are null (RULES.md D875). With a `patch`, `row` holds the values of the columns it sets alone, the row
-    /// keeps every other as it is, and its image is given (D916). The default is `replace`, every column read, of a row
-    /// patched read whole (`Patch::whole`).
+    /// \[DESIGN\] As `replace`, of a caller that reads only the columns `read` of the row replaced. Those hold their values and the others
+    /// are null (RULES.md D875). With a `patch`, `row` holds the values of the columns it sets alone, the row keeps every other as it is,
+    /// and its image is given (D916). The default is `replace`, every column read, of a row patched read whole (`Patch::whole`).
     ///
     /// # Errors
     ///
@@ -125,9 +127,8 @@ pub trait TableStorage: Send + Sync {
     fn get_near(&self, tx: TxId, id: RowId, columns: Option<&[usize]>, _near: &mut Near) -> Result<Option<Row>> {
         columns.map_or_else(|| self.get(tx, id), |columns| self.get_columns(tx, id, columns))
     }
-    /// \[DESIGN\] As `get_near` of `columns`, with their values alone, in their order, appended to the row `out` (RULES.md D862).
-    /// It returns whether the row is there, and leaves `out` as it was if not. The default picks the columns out of
-    /// `get_near`'s row.
+    /// \[DESIGN\] As `get_near` of `columns`, with their values alone, in their order, appended to the row `out` (RULES.md D862). It
+    /// returns whether the row is there, and leaves `out` as it was if not. The default picks the columns out of `get_near`'s row.
     ///
     /// # Errors
     ///
@@ -163,8 +164,7 @@ pub trait TableStorage: Send + Sync {
     fn split(self: Arc<Self>, _tx: TxId, _columns: &[usize], _conditions: Option<&Conjunction>, _rows: usize) -> Option<Arc<dyn Split>> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1508) As `split`, cut at the row ids `at` another member's split was cut at (`Split::cuts`), so morsel n
-    /// reads the rows of ids from cut n - 1, or 0, up to cut n. None if it cannot cut them so. The default cuts nothing.
+    /// \[DESIGN\] As `split`, cut where another member's was (`Split::cuts`, RULES.md D1508). The default cuts nothing.
     fn split_at(self: Arc<Self>, _tx: TxId, _cols: &[usize], _conditions: Option<&Conjunction>, _at: &[RowId]) -> Option<Arc<dyn Split>> {
         None
     }
@@ -319,8 +319,7 @@ pub trait TableStorage: Send + Sync {
     fn statistics(&self) -> Option<Arc<dyn Statistics>> {
         None
     }
-    /// The passes that gathered them, for the database to note when one was made (COLUMN_STATISTICS, RULES.md D991). The
-    /// default is none.
+    /// The passes that gathered them, for the database to note when one was made (COLUMN_STATISTICS, RULES.md D991). The default is none.
     fn statistics_passes(&self) -> u64 {
         0
     }
@@ -350,12 +349,11 @@ pub trait TableStorage: Send + Sync {
     fn begin(&self, _tx: TxId, _snapshot: Timestamp) -> Result<()> {
         Ok(())
     }
-    /// \[EXTENSION\] How `tx` reads from now, at a level below SERIALIZABLE [ISO/IEC 9075:1992 §4.28] (RULES.md D29). It reads
-    /// as of `mode.snapshot`, which is the same as or later than the one before. Unless `mode.checked`, what it reads is not
-    /// checked at `validate`. A write to a row committed after the snapshot is still refused, so no update is lost. The engine
-    /// is told once `tx` has begun here, and whenever the mode changes. The default does nothing, for an engine that reads at
-    /// the snapshot `tx` began at and checks every read. That is SERIALIZABLE, which shows none of the phenomena a weaker
-    /// level would [§14.1 GR5].
+    /// \[EXTENSION\] How `tx` reads from now, at a level below SERIALIZABLE [ISO/IEC 9075:1992 §4.28] (RULES.md D29). It reads as of
+    /// `mode.snapshot`, which is the same as or later than the one before. Unless `mode.checked`, what it reads is not checked at
+    /// `validate`. A write to a row committed after the snapshot is still refused, so no update is lost. The engine is told once `tx` has
+    /// begun here, and whenever the mode changes. The default does nothing, for an engine that reads at the snapshot `tx` began at and
+    /// checks every read. That is SERIALIZABLE, which shows none of the phenomena a weaker level would [§14.1 GR5].
     ///
     /// # Errors
     ///
@@ -363,20 +361,18 @@ pub trait TableStorage: Send + Sync {
     fn read_mode(&self, _tx: TxId, _mode: ReadMode) -> Result<()> {
         Ok(())
     }
-    /// \[DESIGN\] (RULES.md D34) Whether every reader sees row `id`'s one version, whose index entries are then all there are of
-    /// it, and has since `mark` (`visible_mark`), taken before the entry was read. An index-only scan then takes the row's
-    /// indexed values from an entry without reading the row. It is true only once nothing a reader may still see of the row
-    /// differs. It turns false before a write of the row is made, and before the write's index entries are, so a reader that
-    /// finds an entry of a version it may not see finds it false. It turns true only after the entries of the versions a
-    /// write superseded are taken back. A scan copies entries from its index before it asks of them, so one may have copied
-    /// such an entry before it was taken back, and it is told false of a row that turned true since its mark. No read of the
-    /// row is noted, because the scan's read of its condition (`read_by_condition`), which every entry it finds matches, covers
-    /// it. The default is false, so every row is read.
+    /// \[DESIGN\] (RULES.md D34) Whether every reader sees row `id`'s one version, whose index entries are then all there are of it, and
+    /// has since `mark` (`visible_mark`), taken before the entry was read. An index-only scan then takes the row's indexed values from an
+    /// entry without reading the row. It is true only once nothing a reader may still see of the row differs. It turns false before a write
+    /// of the row is made, and before the write's index entries are, so a reader that finds an entry of a version it may not see finds it
+    /// false. It turns true only after the entries of the versions a write superseded are taken back. A scan copies entries from its index
+    /// before it asks of them, so one may have copied such an entry before it was taken back, and it is told false of a row that turned
+    /// true since its mark. No read of the row is noted, because the scan's read of its condition (`read_by_condition`), which every entry
+    /// it finds matches, covers it. The default is false, so every row is read.
     fn visible_to_all(&self, _id: RowId, _mark: u64) -> bool {
         false
     }
-    /// \[DESIGN\] (RULES.md D34) What a scan asks `visible_to_all` with, taken before it reads an index's entries. The
-    /// default is none.
+    /// \[DESIGN\] (RULES.md D34) What a scan asks `visible_to_all` with, taken before it reads an index's entries. The default is none.
     fn visible_mark(&self) -> u64 {
         0
     }
@@ -389,11 +385,10 @@ pub trait TableStorage: Send + Sync {
     /// \[DESIGN\] (RULES.md D34) An entry of a version of row `id`, which `gc`'s `removed` could not take back, has now been
     /// taken back (`txn/owed.rs`). The default does nothing.
     fn taken_back(&self, _id: RowId) {}
-    /// \[DESIGN\] (RULES.md D29) From now on, `tx`'s writes here keep what every snapshot reads of the table. They fold rows
-    /// into one that holds what they held together, as a compaction of the totals an assertion keeps
-    /// (`db/assertions/kept.rs`). No other transaction's commit is refused for reading what they rewrite, and what `tx`
-    /// reads is not checked. Only the database's own work asks this, of tables no statement writes. The default does nothing,
-    /// so its writes are checked as any.
+    /// \[DESIGN\] (RULES.md D29) From now on, `tx`'s writes here keep what every snapshot reads of the table. They fold rows into one that
+    /// holds what they held together, as a compaction of the totals an assertion keeps (`db/assertions/kept.rs`). No other transaction's
+    /// commit is refused for reading what they rewrite, and what `tx` reads is not checked. Only the database's own work asks this, of
+    /// tables no statement writes. The default does nothing, so its writes are checked as any.
     ///
     /// # Errors
     ///
@@ -414,13 +409,12 @@ pub trait TableStorage: Send + Sync {
     fn rollback_to(&self, _tx: TxId, _savepoint: u64) -> Result<()> {
         Ok(())
     }
-    /// Commit, phase 1. `tx` is to commit at timestamp `at`, later than every timestamp given out before it. The engine checks
-    /// what its isolation needs (RULES.md D29), which is that `tx` committing at `at` keeps what its concurrency control
-    /// promises. That is all a `Persistence::Logged` or `None` engine promises here. Its changes are as durable as the log's
-    /// commit record, written after this (RULES.md D25), and its `commit` has nothing left that could fail. An engine that keeps
-    /// its own durability (`Forced`, `External`) also promises that its `commit` will succeed, as a participant of a two-phase
-    /// commit prepares. Until `commit` or `rollback`, the changes of `tx` are committing at `at`. A transaction that started
-    /// after `at` must not read past them as if they were not there.
+    /// Commit, phase 1. `tx` is to commit at timestamp `at`, later than every timestamp given out before it. The engine checks what its
+    /// isolation needs (RULES.md D29), which is that `tx` committing at `at` keeps what its concurrency control promises. That is all a
+    /// `Persistence::Logged` or `None` engine promises here. Its changes are as durable as the log's commit record, written after this
+    /// (RULES.md D25), and its `commit` has nothing left that could fail. An engine that keeps its own durability (`Forced`, `External`)
+    /// also promises that its `commit` will succeed, as a participant of a two-phase commit prepares. Until `commit` or `rollback`, the
+    /// changes of `tx` are committing at `at`. A transaction that started after `at` must not read past them as if they were not there.
     ///
     /// # Errors
     ///
@@ -483,18 +477,9 @@ pub trait TableStorage: Send + Sync {
     fn apply(&self, id: RowId, row: Option<Row>) -> Result<()> {
         super::rows::applied(self, id, row)
     }
-    /// \[DESIGN\] Whether `apply_at` keeps the version it replaces, for a following database's readers (RULES.md D1502). By default not.
-    fn keeps_history(&self) -> bool {
-        false
-    }
-    /// \[DESIGN\] As `apply`, in a following database's replay, of a change committed at `at` (RULES.md D1502). An engine keeping
-    /// history writes a version stamped `at` and keeps the one it replaces until no snapshot reads it. The default is `apply`.
-    ///
-    /// # Errors
-    ///
-    /// As `apply`.
-    fn apply_at(&self, id: RowId, row: Option<Row>, _at: Timestamp) -> Result<()> {
-        self.apply(id, row)
+    /// \[DESIGN\] The history it keeps for a following database's readers (`table/history.rs`, RULES.md D1502). By default none.
+    fn history(&self) -> Option<&dyn History> {
+        None
     }
     /// Collects versions. It removes the versions of rows that no transaction reading at or after `horizon` can read. It gives
     /// each removed version's row, with its id and what its successor kept, to `removed` as it goes, so their index entries

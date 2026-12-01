@@ -31837,10 +31837,10 @@ of a read-only commit that raced a writing one, and none otherwise.
 #### D1502. A following database keeps history
 
 Its replay writes each change of a committed transaction to a table
-whose engine keeps history (`TableStorage::keeps_history`) as a version
+whose engine keeps history (`TableStorage::history`) as a version
 stamped with the commit timestamp the primary committed it at, over the
 version it replaces, which is kept in the undo store for older snapshots
-(`TableStorage::apply_at`, `engine/rows/history.rs`). A second change of
+(`History::apply_at`, `engine/rows/history.rs`). A second change of
 the row in the same transaction is written over the first, filed as a
 transaction's own version is. The version replaced is filed as garbage
 of that commit, with the columns its successor holds unchanged and a
