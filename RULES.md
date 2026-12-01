@@ -32106,7 +32106,13 @@ ticket, so Gatekeeper looks its notarization up online. `spctl` and
 Signing runs when all seven Apple secrets are set, and the run logs that
 the files are unsigned when none is. Some but not all fail the run, so a
 mistyped name never ships unsigned files unnoticed. An unsigned run
-still builds and checks the packages, installing one on the runner.
+still builds and checks the packages, installing one on the runner,
+and a dry run then imports a throwaway pair of identities, made in the
+same form as the real ones, and deletes it unused, so the import is
+proved before the credentials exist. Each `.p12` holds the leaf, its key
+and Apple's Developer ID G2 intermediate, in the legacy encryption the
+system's import reads, and an identity is found by its certificate's
+common name and named by its SHA-1, never by a friendly name.
 
 #### D1612. The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set
 
