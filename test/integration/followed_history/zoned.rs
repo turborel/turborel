@@ -13,7 +13,7 @@ use crate::replicated_state::committed;
 /// The rows of Z, about twenty zones of them.
 const ROWS: usize = 20_000;
 
-/// The bound under which a few values of V fall, a hundredth of the rows.
+/// A hundredth of ROWS, the values of V a range reads below.
 const FEW: usize = 200;
 
 /// Verifies: [DESIGN] RULES.md D31, D868, D1502. A table of 20,000 rows,
@@ -37,7 +37,7 @@ fn a_following_database_passes_by_the_zones_its_primary_does() {
     replay(&standby, &records(&*log, Lsn(0)));
     let last = format!("SELECT V FROM Z WHERE K = {}", ROWS - 1);
     assert_eq!(rows(&standby.session("APP"), &last), rows(&db.session("APP"), &last), "every row replayed");
-    let (none, few) = ("SELECT K FROM Z WHERE V < 0", format!("SELECT K FROM Z WHERE V < {}", FEW));
+    let (none, few) = ("SELECT K FROM Z WHERE V < 0", format!("SELECT K FROM Z WHERE V < {FEW}"));
     assert_eq!(scanned(&db.session("APP"), none), ROWS, "the primary's first scan warms its table");
     db.maintain().unwrap();
     let read = scanned(&db.session("APP"), none);
