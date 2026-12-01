@@ -14,7 +14,7 @@ pub(super) async fn connected(host: &str, port: u16) -> std::io::Result<TcpStrea
 
 /// A connection `listener` took and its peer, the connection sending each
 /// write at once, or why it could not be made to.
-pub(super) async fn accepted(listener: &TcpListener) -> std::io::Result<(std::result::Result<TcpStream, String>, SocketAddr)> {
+pub(super) async fn accepted(listener: &TcpListener) -> std::io::Result<(Result<TcpStream, String>, SocketAddr)> {
     let (stream, peer) = listener.accept().await?;
     Ok((at_once(stream).map_err(|e| e.to_string()), peer))
 }
