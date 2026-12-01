@@ -118,7 +118,7 @@ struct Planned {
     /// The highest position they hold.
     highest: Lsn,
     /// How far they go, as read before.
-    planned: Reached,
+    scanned: Reached,
     /// The timeline the restored database begins, claimed.
     timeline: u32,
 }
@@ -184,7 +184,7 @@ impl Database {
         let target = self.open_target(&options.location)?;
         let (_, reading) = self.object_formats()?;
         let archive = options.archive.as_deref().map(|l| self.open_target(l)).transpose()?;
-        let Planned { chain, chosen, seed, highest, planned, timeline } = self.planned(options, &target, archive.as_ref())?;
+        let Planned { chain, chosen, seed, highest, scanned, timeline } = self.planned(options, &target, archive.as_ref())?;
         let newest = chain.first().ok_or_else(|| api("[EXTENSION] a backup's chain holds the backup"))?.clone();
         fs.create_dir_durably(staged)?;
         for file in &newest.files {
@@ -198,10 +198,10 @@ impl Database {
         if !reached.met {
             return Err(not_reached(&options.target));
         }
-        if reached.last != planned.last {
+        if reached.last != scanned.last {
             return Err(api(format!(
                 "[EXTENSION] RULES.md D1593: recovery replayed through {}, not through {} as its records were read before",
-                reached.last.0, planned.last.0
+                reached.last.0, scanned.last.0
             )));
         }
         self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))?;
@@ -235,14 +235,14 @@ impl Database {
         }
         let (parts, ancestry, highest) = seed_parts(target, newest, archive, (along, &reading))?;
         let seed = Arc::new(Seed::new(parts, reading, options.target.clone()));
-        let planned = Seed::scan(&seed)?;
-        if !planned.met {
+        let scanned = Seed::scan(&seed)?;
+        if !scanned.met {
             return Err(not_reached(&options.target));
         }
         // Claimed before the work, so a restore whose number another took
         // has done none (RULES.md D1592).
-        let timeline = self.next_timeline(archive, (along, ancestry), planned.last)?;
-        Ok(Planned { chain, chosen, seed, highest, planned, timeline })
+        let timeline = self.next_timeline(archive, (along, ancestry), scanned.last)?;
+        Ok(Planned { chain, chosen, seed, highest, scanned, timeline })
     }
 
     /// Records `image` as the catalog of the database in `dir` of `fs`, in
