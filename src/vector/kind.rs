@@ -9,7 +9,10 @@
 //! It is read as a text form against the target's dimension count, format
 //! and layout. A dense column fixing the count and format keeps a one-byte
 //! header in its record, the version, and then the elements (R4.4). The
-//! catalog has the rest.
+//! catalog has the rest. Those bytes are of one width, and a record keeps
+//! a short vector at its place in the fixed part and a long one with the
+//! values of varying width, out of line as a long string is (RULES.md
+//! D1608), in the same bytes.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
