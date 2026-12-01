@@ -132,7 +132,14 @@ impl Database {
         };
         self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
-            let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
+            // [DESIGN] RULES.md D1584. An index whose structure is logged
+            // holds what its records gave it, a transaction's left open
+            // too, so it is neither mended nor built again of a table the
+            // replay made, as its definition and every record of its
+            // structure were replayed.
+            let linked: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
+            let rebuilt =
+                |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || (reopened.made.contains(&ix.table) && !linked.contains(&ix.name));
             // The clock goes first. Rebuilding reads versions, which are
             // seen through the timestamps they were stamped with.
             st.tx.advance_past(image.highest, image.wall);
@@ -141,9 +148,6 @@ impl Database {
             // does, whatever its ids (RULES.md D1546, D1607).
             undo.begin_life(stamped.saturating_add(1));
             st.tx.holds_stamped(stamped);
-            // [DESIGN] RULES.md D1584. An index whose structure is logged
-            // holds what its records gave it, a transaction's left open too.
-            let linked: Vec<String> = st.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
             st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !linked.contains(&ix.name))?;
             st.rebuild_indexes_where(rebuilt)?;
             Ok(())
