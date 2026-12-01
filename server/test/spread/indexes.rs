@@ -51,8 +51,9 @@ pub(crate) struct Case<'a> {
 /// What a case asks beyond its tables and queries.
 #[derive(Default)]
 pub(crate) struct Extra<'a> {
-    /// The settings each member's database takes before the tables are
-    /// made, each a name and a number.
+    /// The settings the primary's database takes, and through its log
+    /// every member's, before the tables are made, each a name and a
+    /// number.
     pub(crate) members: &'a [(&'a str, i128)],
     /// The statements each reading session runs before its queries.
     pub(crate) sessions: &'a [&'a str],
@@ -100,11 +101,11 @@ pub(crate) fn compared(case: &Case<'_>) {
 /// As `compared`, `extra` asked too, the group kept for more.
 pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     let group = Group::new(case.name, 3);
-    for node in &group.nodes {
-        for (name, value) in extra.members {
-            node.db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).unwrap();
-        }
-    }
+    // The primary's settings reach the other members through the log,
+    // before the rows and the indexes do.
+    group.on_primary(|db: &Database| {
+        extra.members.iter().try_for_each(|(name, value)| db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).map_err(|e| e.code))
+    });
     made(&group, case);
     if let Some(index) = extra.stamped {
         let stamps: Vec<_> = group.nodes.iter().map(|n| n.db.index_stamp(index).unwrap()).collect();
