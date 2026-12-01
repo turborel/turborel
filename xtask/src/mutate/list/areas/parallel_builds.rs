@@ -4,9 +4,11 @@
 //! statement's cancel, a global index's partitions, the degree, the event
 //! telling a build, an ordered part's spill, a document read ahead of its
 //! add, the invariants a test reads of each approximate index's structure,
-//! a fill by concurrent inserts, a b-tree's runs loaded apart, the pieces
-//! of a load spread over a fill's workers, and a full-text index's fill in
-//! pieces beside writers.
+//! a fill by concurrent inserts, an HNSW graph's arrays and node locks that
+//! its inserts on many threads share, a b-tree's runs loaded apart, the
+//! pieces of a load spread over a fill's workers, a DiskANN whole load's
+//! passes in batches, and a full-text index's adds beside writers in
+//! pieces.
 
 use super::super::{Mutation, Package};
 
@@ -18,7 +20,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 25] = [
+pub const PARALLEL_BUILDS: [Mutation; 35] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -137,8 +139,8 @@ pub const PARALLEL_BUILDS: [Mutation; 25] = [
         package: Package::Core,
         breaks: "an HNSW list linking to a node not on its layer is not found broken (D1529)",
         file: "src/engine/hnsw/held.rs",
-        original: "if *reaches < level {",
-        replacement: "if *reaches < 0 {",
+        original: "if reaches < level {",
+        replacement: "if reaches < 0 {",
         integration: &[],
         unit: &["engine::hnsw::held::tests::a_graph_s_broken_invariants_are_each_found"],
     },
@@ -161,6 +163,76 @@ pub const PARALLEL_BUILDS: [Mutation; 25] = [
         replacement: "if list == usize::MAX {",
         integration: &[],
         unit: &["engine::ivf::held::tests::lists_broken_invariants_are_each_found"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-room",
+        package: Package::Core,
+        breaks: "an HNSW graph's arrays say they have room once full, so the append that finds none fails the insert (D1567)",
+        file: "src/engine/hnsw/nodes.rs",
+        original: "self.len() < self.cap && self.blocks",
+        replacement: "self.len() <= self.cap && self.blocks",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::arrays_take_nodes_while_they_have_room"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-widen-lists",
+        package: Package::Core,
+        breaks: "an HNSW graph widened copies no layer 0 list, so every node it held is cut off (D1567)",
+        file: "src/engine/hnsw/nodes.rs",
+        original: "copy_u32(&self.links0, &out.links0);",
+        replacement: "let _ = &out.links0;",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_graph_widened_copies_its_nodes_and_readers_move_on"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-retire",
+        package: Package::Core,
+        breaks: "an HNSW graph widened leaves its old arrays unretired, so a search holding them never sees a node appended since (D1567)",
+        file: "src/engine/hnsw/graph.rs",
+        original: "let nodes = self.nodes.copied((cap, upper), self.code_bytes().unwrap_or(0));\n        self.nodes.retire();",
+        replacement: "let nodes = self.nodes.copied((cap, upper), self.code_bytes().unwrap_or(0));",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_graph_widened_copies_its_nodes_and_readers_move_on"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-fresh",
+        package: Package::Core,
+        breaks: "an HNSW search holding retired arrays reads them on, so it never sees a node appended since (D1567)",
+        file: "src/engine/hnsw/view.rs",
+        original: "if self.nodes.is_retired() {",
+        replacement: "if self.nodes.is_retired() && self.dims == usize::MAX {",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_graph_widened_copies_its_nodes_and_readers_move_on"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-stripe",
+        package: Package::Core,
+        breaks: "every HNSW node's list has one lock, so writers of different lists wait on each other (D1567)",
+        file: "src/engine/hnsw/stripe.rs",
+        original: "self.0.get(slot(id) & STRIPES.saturating_sub(1))",
+        replacement: "self.0.get(slot(id) & 0)",
+        integration: &[],
+        unit: &["engine::hnsw::stripe::tests::nodes_on_one_stripe_take_turns_and_others_do_not"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-tops",
+        package: Package::Core,
+        breaks: "an HNSW node no higher than the top layer is made the entry under the write lock (D1567)",
+        file: "src/engine/hnsw/log.rs",
+        original: "graph.epoch == epoch && graph.top() < level",
+        replacement: "graph.epoch == epoch && graph.top() <= level",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_node_is_the_entry_only_if_it_tops_its_graph"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-replanned",
+        package: Package::Core,
+        breaks: "an HNSW insert that searched an empty graph is planned again though the graph is still empty, so the first insert never ends (D1567)",
+        file: "src/engine/hnsw/log.rs",
+        original: "graph.epoch != epoch || (entry == NONE && graph.len() > 0)",
+        replacement: "graph.epoch != epoch || entry == NONE",
+        integration: &[EACH],
+        unit: &["engine::hnsw::tests::arrays::an_insert_is_planned_again_once_its_graph_moved_on"],
     },
     Mutation {
         name: "parallel-builds-concurrent-counted",
@@ -214,6 +286,36 @@ pub const PARALLEL_BUILDS: [Mutation; 25] = [
         replacement: "self.degree",
         integration: &[],
         unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-prune",
+        package: Package::Core,
+        breaks: "a DiskANN back edge past R is kept unpruned under its node's lock, so a whole load's node holds more edges than its degree (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "    if list.len() <= bound.degree {",
+        replacement: "    if list.len() <= bound.degree.saturating_mul(2) {",
+        integration: &[RECOVERED],
+        unit: &["engine::diskann::batched::tests::back_edges_fill_a_list_then_prune_it"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-own",
+        package: Package::Core,
+        breaks: "the out-edges each point of a DiskANN batch chose are never written, so a node keeps the edges it had before its search (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "            points.graph.set(*point, kept)?;",
+        replacement: "            let _ = (point, kept);",
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::a_pass_writes_each_points_chosen_edges_then_its_back_edges"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-batch-share",
+        package: Package::Core,
+        breaks: "a DiskANN pass's batches double past a 50th of its points, so a batch's searches miss much of the graph (D1569)",
+        file: "src/engine/diskann/batched.rs",
+        original: "size = size.saturating_mul(2).min(most);",
+        replacement: "size = size.saturating_mul(2);",
+        integration: &[],
+        unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
     },
     Mutation {
         name: "parallel-builds-fulltext-remove-waits",

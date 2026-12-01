@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
-use std::thread::{self, ThreadId};
+use std::thread::ThreadId;
 
 mod admitted;
 pub(super) mod ended;
@@ -19,7 +19,6 @@ pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
 pub(super) use published::Own;
-use turn::Turn;
 
 use super::background::Background;
 use super::files::DatabaseFiles;
@@ -259,29 +258,6 @@ impl Database {
             Ok(())
         })
     }
-
-    /// Waits until no other thread is changing the definitions, then takes
-    /// the turn.
-    fn take_turn(&self) -> Result<Turn<'_>> {
-        let me = thread::current().id();
-        let mut changing = lock(&self.0.changing)?;
-        while let Some(owner) = *changing {
-            if owner == me {
-                return fail(
-                    Code::Api,
-                    "[DESIGN] the definitions are already being changed on this thread: a plug-in or closure called back (RULES.md R-ERR-4)",
-                );
-            }
-            changing = self.0.turn_ended.wait(changing).map_err(|_| poisoned_turn())?;
-        }
-        *changing = Some(me);
-        Ok(Turn { shared: &self.0 })
-    }
-}
-
-/// The error for a turn whose lock a panicking thread poisoned.
-fn poisoned_turn() -> SqlError {
-    SqlError::new(Code::Api, "[DESIGN] a thread panicked while changing the definitions (RULES.md D27)")
 }
 
 impl Database {
