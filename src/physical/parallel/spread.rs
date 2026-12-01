@@ -150,7 +150,6 @@ fn scanned(plan: &Plan) -> Option<f64> {
         Plan::SemiJoin(s) => scanned(&s.left),
         Plan::SetOp { left, right, .. } | Plan::Append { left, right, .. } => Some(scanned(left)? + scanned(right)?),
         Plan::Nearest(_)
-        | Plan::IndexScan { .. }
         | Plan::Product { .. }
         | Plan::IndexJoin { .. }
         | Plan::MergeJoin(_)
