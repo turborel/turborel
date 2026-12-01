@@ -1,7 +1,9 @@
 //! The example's optimizer rules (kind 37). CONTRADICTION finds a filter
 //! no row passes, as `C > 5 AND C < 3`, and makes it and what it reads an
 //! empty VALUES of its columns. BROKEN gives a plan that loses every
-//! column, and ERRING fails. The planner skips those two.
+//! column, and ERRING fails. The planner skips those two. NESTING puts
+//! the plan within DISTINCTs, which change none of its rows, until it nests
+//! as deep as a plan nests, and TOO_DEEP one deeper, which is refused.
 //! SKEW, a procedure, writes what the database keeps of a table's column
 //! into a table, as a program asks for statistics (STATISTICS).
 
@@ -18,6 +20,12 @@ pub struct Contradiction;
 pub struct Broken {
     /// Whether it fails rather than give a plan not valid.
     pub fails: bool,
+}
+
+/// NESTING, or TOO_DEEP if it nests one deeper than a plan nests.
+pub struct Nesting {
+    /// Whether it nests one past `MAX_DEPTH`.
+    pub past: bool,
 }
 
 /// SKEW.
@@ -91,6 +99,58 @@ impl Rule for Broken {
             ..form.root.clone()
         };
         Ok(Some(Form { root: none }))
+    }
+}
+
+/// The nodes and expressions of the longest path from `n` down, `n` at
+/// `depth`, counted no further than `MAX_DEPTH`. A node's expressions are
+/// a level below it, as its inputs are, and an expression's operands a
+/// level below it.
+fn levels(n: &Node, depth: usize) -> usize {
+    if depth >= MAX_DEPTH {
+        return depth;
+    }
+    let below = depth.saturating_add(1);
+    let exprs: Vec<&Expression> = match &n.body {
+        Body::Filter(e) => vec![e],
+        Body::Project(all) => all.iter().collect(),
+        Body::Join { condition, .. } => condition.iter().collect(),
+        Body::Values(rows) => rows.iter().flatten().collect(),
+        Body::Kept(_) | Body::Scan { .. } | Body::Sort(_) | Body::Distinct | Body::Set { .. } => Vec::new(),
+    };
+    let own = exprs.into_iter().map(|e| expression_levels(e, below));
+    let inputs = n.inputs.iter().map(|input| levels(input, below));
+    own.chain(inputs).max().unwrap_or(depth)
+}
+
+/// The levels of the longest path from `e` down, `e` at `depth`, counted
+/// no further than `MAX_DEPTH`.
+fn expression_levels(e: &Expression, depth: usize) -> usize {
+    if depth >= MAX_DEPTH {
+        return depth;
+    }
+    let below = depth.saturating_add(1);
+    match e {
+        Expression::Call { args, .. } | Expression::Operator { args, .. } => {
+            args.iter().map(|a| expression_levels(a, below)).max().unwrap_or(depth)
+        }
+        Expression::Cast { arg, .. } => expression_levels(arg, below),
+        Expression::Column(_) | Expression::Literal { .. } | Expression::Opaque { .. } => depth,
+    }
+}
+
+impl Rule for Nesting {
+    fn rewrite(&mut self, _cx: &mut Cx<'_>, form: &Form) -> Answer<Option<Form>> {
+        if form.root.op == Op::Distinct {
+            return Ok(None);
+        }
+        let deepest = MAX_DEPTH.saturating_add(usize::from(self.past));
+        let mut root = form.root.clone();
+        for _ in levels(&form.root, 1)..deepest {
+            let input = root.clone();
+            root = Node { op: Op::Distinct, id: 0, kept: false, body: Body::Distinct, inputs: vec![input], ..root };
+        }
+        Ok(Some(Form { root }))
     }
 }
 

@@ -278,7 +278,7 @@ pub fn bucket(v: &Value) -> Option<Bucket> {
 /// it is no number.
 pub(crate) fn number_bucket(v: &Value) -> Option<Bucket> {
     let f = match v {
-        Value::Exact(d) => d.nearest(),
+        Value::Exact(d) => d.to_f64(),
         Value::Approx(f) => *f,
         Value::DecFloat(d) => d.to_f64(),
         Value::Null
@@ -313,7 +313,7 @@ const F64_EXACT_FRACTION_DIGITS: usize = 1074;
 /// comparison gives the answer. Only when both round to the same `f64` are
 /// their exact decimal digits compared, so no digit above 2^53 is lost.
 fn compare_exact_approximate(exact: &Decimal, approx: f64) -> Option<Ordering> {
-    match exact.nearest().partial_cmp(&approx)? {
+    match exact.to_f64().partial_cmp(&approx)? {
         Ordering::Equal => Some(compare_numerals(&exact.to_string(), &format!("{approx:.F64_EXACT_FRACTION_DIGITS$}"))),
         Ordering::Less => Some(Ordering::Less),
         Ordering::Greater => Some(Ordering::Greater),

@@ -85,7 +85,11 @@ call fails, runs past PLUGINS.CALL_TIMEOUT_MS, or gives a plan that is
 not valid is skipped for the statement, every pass it made undone.
 EXPLAIN names it skipped, and the statement completes with the warning
 SQLSTATE 01T02 ([Appendix A](../appendix/a-sqlstate.md)). The example's
-ERRING always fails.
+ERRING always fails. A plan nests at most 400 nodes deep in the plan
+form, as it is sent and as it is given back, and the deepest a rule may
+give is planned and run on the stack every thread has. A rule is
+skipped for a statement whose plan nests deeper, or when the plan it
+gives back does.
 
 ```sql
 EXPLAIN SELECT A FROM T WHERE A > 6;

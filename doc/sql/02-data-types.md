@@ -391,6 +391,22 @@ INTEGER columns is INTEGER, and of INTEGER and SMALLINT NUMERIC. The
 name is no part of the type. INTEGER and NUMERIC(10, 0) are one type,
 so a foreign key of one references the other.
 
+An exact number made approximate, by a CAST or in arithmetic with an
+approximate number, is the double nearest it, a tie going to the even.
+It is rounded once, however many digits it has, so the exact 10^-23 is
+the double shown as 1E-23.
+
+```sql
+SELECT CAST(0.00000000000000000000001 AS DOUBLE PRECISION) AS TINY FROM NUM;
+```
+
+```
+                     TINY
+--------------------------
+                    1E-23
+(1 row)
+```
+
 BIGINT holds every number of 18 digits, from -999999999999999999 to
 999999999999999999, the most digits a 64-bit integer always holds, so
 a 64-bit integer past them, as 9223372036854775807 is, does not fit
@@ -846,6 +862,26 @@ VALUES CAST(1 AS BINARY(8));
 turborel: SQLCODE -301 (SQLSTATE 22018): 'x' is not a <signed numeric literal> [ISO/IEC 9075:1992 §6.10 GR3b i, GR4b i]
 turborel: SQLCODE -301 (SQLSTATE 22001): '12345' is longer than CHARACTER(3) [ISO/IEC 9075:1992 §6.10 GR5a iv]
 turborel: SQLCODE -103 (SQLSTATE 42000): CAST of NUMERIC(1,0) to BINARY(8) is not valid [ISO/IEC 9075-2:2023 §6.13 SR7] (at character 7)
+```
+
+A string CAST to an exact type is read exactly, each of its digits kept.
+One of more whole digits than 38, the most an exact type holds, is out
+of range, SQLSTATE 22003, however near to the range the approximate
+number nearest it is. One written with an exponent is an approximate
+literal, whose value is an approximate number, and it is CAST as that
+number is [ISO/IEC 9075-2:2023 §5.3 GR8, §6.13 GR8b].
+
+```sql
+VALUES CAST('99999999999999999999999999999999999999' AS NUMERIC(38,0));
+VALUES CAST('100000000000000000000000000000000000000' AS NUMERIC(38,0));
+```
+
+```
+
+------------------------------------------
+   99999999999999999999999999999999999999
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 22003): '100000000000000000000000000000000000000' has more whole digits than an exact number holds [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii]
 ```
 
 A string CAST to a shorter character type is cut to its length, the

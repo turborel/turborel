@@ -40,12 +40,14 @@ impl Interrupts {
         let (tell, told) = std::sync::mpsc::channel();
         let held = Arc::clone(&interrupts.cancellers);
         let presses = Arc::clone(&interrupts.presses);
-        let spawned = std::thread::Builder::new().name("turborel-interrupts".to_owned()).spawn(move || {
-            match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        let spawned =
+            turborel::threads::builder("turborel-interrupts".to_owned()).spawn(move || match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
                 Ok(runtime) => runtime.block_on(answer(tokio::signal::ctrl_c, (&held, &presses), handlers, tell)),
                 Err(e) => drop(tell.send(Err(format!("cannot take Ctrl-C: {e}")))),
-            }
-        });
+            });
         spawned.map_err(|e| format!("cannot take Ctrl-C: {e}"))?;
         told.recv().map_err(|_| "cannot take Ctrl-C".to_owned())??;
         Ok(interrupts)

@@ -1,10 +1,12 @@
 //! The mutations of an index filled in parallel (RULES.md R-TEST-9, D1520
-//! to D1529) cover the split of a table's versions, a b-tree's sorted load
-//! beside writers, the first part to fail, the statement's cancel, a
-//! global index's partitions, the degree, the event telling a build, an
-//! ordered part's spill, a document read ahead of its add, the invariants
-//! a test reads of each approximate index's structure, and a DiskANN
-//! whole load's passes in batches (D1569).
+//! to D1529, D1565 to D1569) cover the split of a table's versions, a
+//! b-tree's sorted load beside writers, the first part to fail, the
+//! statement's cancel, a global index's partitions, the degree, the event
+//! telling a build, an ordered part's spill, a document read ahead of its
+//! add, the invariants a test reads of each approximate index's structure,
+//! a fill by concurrent inserts, a b-tree's runs loaded apart, the pieces
+//! of a load spread over a fill's workers, and a DiskANN whole load's
+//! passes in batches.
 
 use super::super::{Mutation, Package};
 
@@ -12,11 +14,11 @@ use super::super::{Mutation, Package};
 const EACH: &str = "parallel_builds::each_method_builds_on_many_threads_the_index_it_builds_on_one";
 /// Writers beside a build on many threads.
 const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
-/// Each index rebuilt by recovery on many threads and on one.
+/// Each method rebuilt by recovery on many threads and on one.
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 17] = [
+pub const PARALLEL_BUILDS: [Mutation; 22] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -159,6 +161,59 @@ pub const PARALLEL_BUILDS: [Mutation; 17] = [
         replacement: "if list == usize::MAX {",
         integration: &[],
         unit: &["engine::ivf::held::tests::lists_broken_invariants_are_each_found"],
+    },
+    Mutation {
+        name: "parallel-builds-concurrent-counted",
+        package: Package::Core,
+        breaks: "a fill by concurrent inserts counts none of the entries it added, so its event tells a build of nothing (D1565)",
+        file: "src/db/fill/concurrent.rs",
+        original: "added = added.saturating_add(1);",
+        replacement: "added = added.saturating_add(0);",
+        integration: &[EACH],
+        unit: &[],
+    },
+    Mutation {
+        name: "parallel-builds-runs-apart-whole",
+        package: Package::Core,
+        breaks: "a b-tree's whole load takes its runs apart, so its tree built bottom up is fed records out of order (D1566)",
+        file: "src/index/blink/loaded.rs",
+        original: "kind == LoadKind::BesideWriters",
+        replacement: "kind == LoadKind::Whole",
+        integration: &[RECOVERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "parallel-builds-runs-apart-hint",
+        package: Package::Core,
+        breaks: "of two hints of records alike in two runs the later is kept, so the tree's records depend on the order the runs came in (D1566)",
+        file: "src/index/blink/loaded.rs",
+        original: "old.filter(|old| value_of(1, *old) < value_of(1, hint)).unwrap_or(hint)",
+        replacement: "old.filter(|old| value_of(1, *old) > value_of(1, hint)).unwrap_or(hint)",
+        integration: &[],
+        unit: &["index::blink::loaded::tests::of_two_hints_alike_the_one_sorting_first_is_kept"],
+    },
+    Mutation {
+        name: "parallel-builds-spread-gathered",
+        package: Package::Core,
+        breaks: "a spread load's pieces keep no result, so a load gathers nothing of its pass (D1569)",
+        file: "src/engine/spread.rs",
+        original: "*slot = Some(made);",
+        replacement: "*slot = None;",
+        integration: &[],
+        unit: &[
+            "engine::spread::tests::alone_gathers_every_piece_in_number_order",
+            "db::fill::spread::tests::a_fills_workers_run_each_piece_once_in_number_order",
+        ],
+    },
+    Mutation {
+        name: "parallel-builds-spread-degree",
+        package: Package::Core,
+        breaks: "a fill's workers of degree 0 say they run on no thread, so a load cuts its pass for none (D1569)",
+        file: "src/db/fill/spread.rs",
+        original: "self.degree.max(1)",
+        replacement: "self.degree",
+        integration: &[],
+        unit: &["db::fill::spread::tests::the_first_piece_to_fail_on_a_fills_workers_is_the_error"],
     },
     Mutation {
         name: "parallel-builds-diskann-batch-prune",

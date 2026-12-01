@@ -10,9 +10,10 @@ asks. A client may begin TLS on the same port. A TLS handshake begins
 with the byte 22, and no message of the protocol does, so the server
 tells the two apart by the first byte.
 
-This page describes version 1, the only version. The protocol grows by
-capabilities, never by a new version. A client names the capabilities it
-wants as it connects, and the server grants those it has. Each behavior
+This page describes version 1, the only version, which Turborel 0.1.0
+speaks. The protocol grows by capabilities, never by a new version. A
+client names the capabilities it wants as it connects, and the server
+grants those it has. Each behavior
 added since the first form of version 1 has a capability of its own, so
 a client that asks for none sees the first form alone, byte for byte.
 
