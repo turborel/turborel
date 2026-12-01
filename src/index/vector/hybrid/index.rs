@@ -286,6 +286,13 @@ impl Index for HybridIndex {
     fn await_whole(&self) {
         self.vector.await_whole();
     }
+    fn awaits_whole(&self) -> bool {
+        self.vector.awaits_whole()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.vector.scramble_structure();
+    }
     fn carried(&self) -> Option<Vec<u8>> {
         self.vector.carried()
     }

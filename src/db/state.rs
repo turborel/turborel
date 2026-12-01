@@ -192,6 +192,10 @@ pub struct State {
     /// While the database is opened from its files, the locators of its
     /// tables and indexes, and what could not be reopened (`db/files.rs`).
     pub(super) reopening: Option<Reopening>,
+    /// \[DESIGN\] (RULES.md D1584) Where the log stood as each index's last
+    /// run of its whole structure was logged, so asks for one made before
+    /// it are taken as answered (`Database::whole_wanted`).
+    pub(super) wholes: Arc<std::sync::Mutex<HashMap<String, crate::log::Lsn>>>,
 }
 
 /// The default memory budget and the work areas within it.

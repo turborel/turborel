@@ -210,6 +210,15 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.
     fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
+    /// structure (`await_whole`). By default, never.
+    fn awaits_whole(&self) -> bool {
+        false
+    }
+    /// Empties the lists of its structure, as a copy whose pages were
+    /// damaged holds lists its primary never held. By default, nothing.
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {}
     /// \[DESIGN\] (RULES.md D1580) As `Index::carried`. By default none.
     fn carried(&self) -> Option<Vec<u8>> {
         None
@@ -407,6 +416,13 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn await_whole(&self) {
         self.engine().await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.engine().awaits_whole()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.engine().scramble_structure();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.engine().carried()

@@ -1,0 +1,85 @@
+//! \[DESIGN\] (RULES.md D1584) A run of an index's whole structure, asked
+//! for. A copy following that lost its primary's stream, as a change of a
+//! part it never held, is built again of its rows and waits for such a run
+//! (`Database::apply_linked`). Its node asks the group's primary for one,
+//! naming the index and the position it replayed through
+//! (`Database::wanted_wholes`), and asks again until the run comes. The
+//! primary logs one as a build does, so every copy takes it. It takes an
+//! ask made before the last run it logged as answered, so asks repeated
+//! while a run is on its way make one run (`Database::whole_wanted`).
+
+use super::super::Database;
+use crate::error::Result;
+use crate::log::Lsn;
+use crate::sync::lock_builtin;
+
+impl Database {
+    /// The indexes of a database following that wait for a run of their
+    /// whole structure, by name, and the position it replayed through.
+    ///
+    /// # Errors
+    ///
+    /// A database closed.
+    pub fn wanted_wholes(&self) -> Result<(Lsn, Vec<String>)> {
+        let st = self.snapshot()?;
+        let at = lock_builtin(&st.tx.following).replayed;
+        let mut names: Vec<String> = st.indexes.iter().filter(|(_, index)| index.awaits_whole()).map(|(name, _)| name.clone()).collect();
+        names.sort();
+        Ok((at, names))
+    }
+
+    /// Logs a run of index `name`'s whole structure, as a member that
+    /// replayed through `at` asks. It does not if the database follows
+    /// another's log, if it holds no such index or none whose structure
+    /// the log holds, or if it logged a run after `at`, which the member
+    /// takes yet. Gives whether it logged one.
+    ///
+    /// # Errors
+    ///
+    /// The index's, and the log's.
+    pub fn whole_wanted(&self, name: &str, at: Lsn) -> Result<bool> {
+        let st = self.snapshot()?;
+        if st.tx.follows() {
+            return Ok(false);
+        }
+        let Some(index) = st.indexes.get(name).filter(|index| index.structure_seq().is_some()) else { return Ok(false) };
+        {
+            let mut wholes = lock_builtin(&st.wholes);
+            if wholes.get(name).is_some_and(|last| *last > at) {
+                return Ok(false);
+            }
+            // Asks met meanwhile are answered by this run.
+            if let Some(log) = &st.log {
+                wholes.insert(name.to_owned(), log.end());
+            }
+        }
+        st.link_index(name, &**index, true)?;
+        Ok(true)
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// The index whose lists the next record of its structure replayed on
+    /// this thread finds emptied, and the sequence the record comes after.
+    static SCRAMBLED: std::cell::RefCell<Option<(String, u64)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Has the next record of index `name`'s structure replayed on this
+/// thread whose changes come after its sequence `after` find its lists
+/// emptied, as damaged pages would leave them, so recovery and a copy
+/// following meet a list the primary never held.
+#[cfg(feature = "test-hooks")]
+pub fn scramble_before_replay(name: &str, after: u64) {
+    SCRAMBLED.with(|s| *s.borrow_mut() = Some((name.to_owned(), after)));
+}
+
+/// Empties `index`'s lists if `name` is the index `scramble_before_replay`
+/// named and the record's changes, from `first`, come after the sequence it
+/// named.
+#[cfg(feature = "test-hooks")]
+pub(super) fn scrambled(name: &str, first: u64, index: &dyn crate::index::Index) {
+    if SCRAMBLED.with(|s| s.borrow_mut().take_if(|(n, after)| n == name && first > *after).is_some()) {
+        index.scramble_structure();
+    }
+}

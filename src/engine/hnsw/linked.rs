@@ -392,7 +392,7 @@ impl Hnsw {
         let mut pending = inner.pending.hold();
         let whole = whole && sink.is_some() && !self.following();
         if whole {
-            inner.lost.store(false, Release);
+            inner.unfollowed.store(false, Release);
             pending.clear();
             Self::whole(&mut pending, &graph, graph.codec().is_some().then_some(book.as_slice()));
         }
@@ -433,7 +433,7 @@ impl Hnsw {
         let mut log = lock(&inner.log)?;
         // A run of the whole graph is taken whatever the copy held.
         let whole = Bytes::new(deltas).delta().ok().and_then(|d| d.first().copied()) == Some(RESET);
-        if !whole && inner.lost.load(Acquire) {
+        if !whole && inner.unfollowed.load(Acquire) {
             return Ok(Applied::Taken);
         }
         let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
@@ -456,7 +456,7 @@ impl Hnsw {
         let (n, followed) = apply_run(&mut graph, run, &codec_of)?;
         super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph)?;
         drop(graph);
-        inner.lost.store(!followed, Release);
+        inner.unfollowed.store(!followed, Release);
         if !followed {
             return Ok(Applied::Lost);
         }
@@ -474,12 +474,22 @@ impl Hnsw {
     /// run of the whole graph (`apply_linked`). Its fingerprint is then
     /// its graph's complement, so no member takes it for its primary's.
     pub fn lost(&self) -> bool {
-        self.inner.lost.load(Acquire)
+        self.inner.unfollowed.load(Acquire)
     }
 
     /// Makes it wait for a run of the whole graph, as an index built again
     /// of its rows in place of one that lost the stream.
     pub fn await_whole(&self) {
-        self.inner.lost.store(true, Release);
+        self.inner.unfollowed.store(true, Release);
+    }
+
+    /// Empties the lists of every node on layer 0, as damaged pages would
+    /// leave lists the primary never held.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn scramble_lists(&self) {
+        let Ok(graph) = read(&self.inner.graph) else { return };
+        for id in 0..u32::try_from(graph.len()).unwrap_or(0) {
+            graph.set_links_kept(id, 0, &[], None);
+        }
     }
 }

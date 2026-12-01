@@ -70,6 +70,7 @@ impl State {
             plugins: Arc::new(crate::files::plugins::PluginFiles::in_memory(Arc::clone(memory))),
             log: None,
             reopening: None,
+            wholes: Arc::default(),
             building: HashSet::new(),
         }
     }

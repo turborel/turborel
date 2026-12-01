@@ -488,6 +488,15 @@ pub trait Index: Send + Sync {
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.
     fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
+    /// structure (`await_whole`). By default, never.
+    fn awaits_whole(&self) -> bool {
+        false
+    }
+    /// Empties the lists of its structure, as a copy whose pages were
+    /// damaged holds lists its primary never held. By default, nothing.
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {}
     /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
     /// index rebuilt in its place takes (`train_as`). None for a state not
     /// yet logged. By default, none.

@@ -21,6 +21,8 @@ use turborel::value::{Decimal, Value};
 use crate::backups::{dir_target, options, restored};
 use crate::common::{Scratch, after_crash, rows};
 
+mod unfollowed;
+
 /// The tag of a record of changes of an index's structure.
 const LINKED: u8 = 30;
 
