@@ -382,6 +382,63 @@ OK
 (3 rows)
 ```
 
+A query run on more threads than one reads an R-tree in parts, as it
+reads a table's rows. They are stripes of the map by the x of each
+entry's centre, halfway across its rectangle. A tree's shape depends on
+the order its entries came in, and each member of a replica group has
+its own, but a centre is of the entry alone, so a stripe a member reads
+of its copy is the stripe read here. A part reads only the branches of
+the tree whose rectangles may hold a centre of its stripe, and in the
+query's window. An empty geometry is kept at the origin, so its centre
+is 0. EXPLAIN names the cut on the part's line:
+
+```sql
+CREATE TABLE STOPS (ID INTEGER PRIMARY KEY, X DOUBLE PRECISION NOT NULL, Y DOUBLE PRECISION NOT NULL);
+INSERT INTO STOPS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 19999)
+    SELECT I, MOD(I * 37, 997), MOD(I * 91, 991) FROM N;
+COMMIT;
+CREATE INDEX STOPS_XY ON STOPS (X, Y) USING RTREE;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*) FROM STOPS WHERE X BETWEEN 100 AND 200 AND Y BETWEEN 0 AND 200 AND Y <> X;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter STOPS.X >= 100 AND STOPS.X <= 200 AND STOPS.Y >= 0 AND STOPS.Y <= 200 AND STOPS.Y <> STOPS.X
+       Scan ANN.STOPS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter STOPS.X >= 100 AND STOPS.X <= 200 AND STOPS.Y >= 0 AND STOPS.Y <= 200 AND STOPS.Y <> STOPS.X
+       Scan ANN.STOPS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by centres of STOPS_XY)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter STOPS.Y <> STOPS.X  (est. rows=405)
+         IndexScan ANN.STOPS using STOPS_XY [rtree]: STOPS.X >= 100 AND STOPS.X <= 200 AND STOPS.Y >= 0 AND STOPS.Y <= 200  (est. rows=409, cost=3603.1)
+(17 rows)
+OK
+OK
+```
+
 A numeric R-tree's bounds may have no width, unlike ST_MAKEENVELOPE's.
 It does not find the nearest rows by an expression of X and Y, which a
 query sorts. The nearest rows are found by ST_DISTANCE of a GEOMETRY

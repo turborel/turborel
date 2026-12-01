@@ -46,6 +46,7 @@ mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
+mod cut_hash_rtree;
 /// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
