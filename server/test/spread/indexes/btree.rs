@@ -27,8 +27,8 @@ fn a_btree_index_spreads_cut_at_its_keys() {
         filled,
         counted: "SELECT COUNT(*), SUM(V) FROM B",
         queries: &[
-            "SELECT K, V FROM B WHERE G = 4 AND MOD(K, 7) = 0",
-            "SELECT G, COUNT(*) FROM B WHERE G BETWEEN 2 AND 3 AND MOD(V, 5) = 1 GROUP BY G",
+            "SELECT K, V FROM B WHERE G = 4 AND K < 1000",
+            "SELECT G, COUNT(*) FROM B WHERE G BETWEEN 2 AND 3 AND K < 1000 GROUP BY G",
         ],
         cut: "cut by keys of BGV",
     });
