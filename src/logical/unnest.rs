@@ -2,7 +2,9 @@
 //! JSON tables and GRAPH_TABLEs planned as one, laterally over the rows of
 //! its input.
 
-use super::{Cond, Expr, GraphMatch};
+use std::sync::Arc;
+
+use super::{AggCall, Cond, Expr, GraphMatch};
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR8] A `<collection derived table>` over the
 /// rows of `input`, of plans `P`. Each row of it is a row of `input`, then
@@ -34,13 +36,41 @@ pub struct Unnest<P> {
     /// derived table is, the bound table. Its operands are `collections`,
     /// and its columns are its COLUMNS (`logical/graph.rs`).
     pub graph: Option<std::sync::Arc<GraphMatch>>,
+    /// \[DESIGN\] (RULES.md D1605) Of a lateral derived table whose
+    /// query is planned once with each outer reference a slot, that plan,
+    /// which a part's threads and members run for each row
+    /// (`exec/unnest/lateral.rs`). None of any other, and of every logical
+    /// plan's.
+    pub lateral: Option<Arc<Lateral>>,
+}
+
+/// \[DESIGN\] (RULES.md D1605) A lateral derived table's query planned
+/// once, each outer reference a slot whose value its row gives. Its rows
+/// make the collection its query's subquery makes, the multiset of the
+/// ROWs of their first `width` columns [ISO/IEC 9075-2:2023 §6.52 GR3].
+#[derive(Debug)]
+pub struct Lateral {
+    /// The query's plan, its slot `n` the value of `slots[n]`.
+    pub inner: crate::physical::Plan,
+    /// The expressions, over the input's rows, whose values the slots take.
+    pub slots: Vec<Expr>,
+    /// The columns of each of its rows the collection takes.
+    pub width: usize,
+    /// The set function its subquery gathers them by, whose overflow it
+    /// raises as the subquery would. None on a member, which declines a
+    /// row whose rows pass the most a multiset holds.
+    pub gathered: Option<AggCall>,
+    /// What a run costs, in rows read, as the inner plan was priced.
+    pub cost: f64,
+    /// The rows a run gives, as estimated.
+    pub rows: f64,
 }
 
 impl<P> Unnest<P> {
     /// It apart from its input, and its input.
     pub fn split(self) -> (Unnest<()>, P) {
-        let Unnest { collections, spread, ordinality, outer, names, input, json, graph } = self;
-        (Unnest { collections, spread, ordinality, outer, names, input: (), json, graph }, input)
+        let Unnest { collections, spread, ordinality, outer, names, input, json, graph, lateral } = self;
+        (Unnest { collections, spread, ordinality, outer, names, input: (), json, graph, lateral }, input)
     }
 
     /// It over `f` of its input, the rest copied.
@@ -54,6 +84,7 @@ impl<P> Unnest<P> {
             input: f(&self.input),
             json: self.json.clone(),
             graph: self.graph.clone(),
+            lateral: self.lateral.clone(),
         }
     }
 
@@ -70,7 +101,7 @@ impl<P> Unnest<P> {
 impl Unnest<()> {
     /// The same collection derived table over `input`.
     pub fn over<Q>(self, input: Q) -> Unnest<Q> {
-        let Unnest { collections, spread, ordinality, outer, names, input: (), json, graph } = self;
-        Unnest { collections, spread, ordinality, outer, names, input, json, graph }
+        let Unnest { collections, spread, ordinality, outer, names, input: (), json, graph, lateral } = self;
+        Unnest { collections, spread, ordinality, outer, names, input, json, graph, lateral }
     }
 }

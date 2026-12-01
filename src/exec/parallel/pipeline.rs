@@ -44,7 +44,7 @@ use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::batch::{Told, runtime_taken as taken, wanted};
 use crate::exec::{Runner, broken, eval};
-use crate::logical::{Cond, Expr, pushed_conjuncts};
+use crate::logical::{Cond, Expr, Unnest, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
 use crate::physical::{JoinKey, NodeCount, Plan};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
@@ -81,6 +81,10 @@ pub(super) enum Step {
     /// the pass of a hash join built in parts that the probe next to it
     /// probes.
     Kept(Arc<Keep>),
+    /// \[DESIGN\] (RULES.md D1605) joined with each row its lateral
+    /// derived table's query, planned with slots, makes of it
+    /// (`exec/unnest/lateral.rs`).
+    Lateral(Arc<Unnest<()>>),
 }
 
 /// What a semi join that is a step asks beyond its keys. That is whether it is an
@@ -156,7 +160,9 @@ impl Pipeline {
     ///
     /// As building an operand fails.
     pub(super) fn told(plan: &Plan, (db, tx): (&Db, TxId), limit: &Limit, told: &[Told]) -> Result<Held<Pipeline>> {
-        let rows = db.settings.count(EXECUTOR_MORSEL_ROWS).max(1);
+        // [DESIGN] (RULES.md D1605) Of as many rows of its input as make
+        // a morsel's work, through its lateral steps.
+        let rows = crate::physical::parallel::lateral::work_rows(plan, db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
         Pipeline::made(plan, (db, tx), (limit, told), Cutting::sized(rows))
     }
 
@@ -247,6 +253,13 @@ fn branched(
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
     }
+    // [DESIGN] (RULES.md D1605) Rows of constants a lateral step reads,
+    // cut by their places.
+    if let Plan::Values { rows: values, .. } = plan {
+        let Some(split) = rows.values(values, out.len()) else { return Ok(false) };
+        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
+        return Ok(true);
+    }
     // [DESIGN] (RULES.md D1579) A nearest read, the whole of its part.
     if let Plan::Nearest(read) = plan {
         let Some(split) = rows.nearest(db, tx, read, out.len())? else { return Ok(false) };
@@ -313,6 +326,10 @@ fn step_of<'a>(
         let Some((mut steps, table)) = joined((right, keys, left), (db, tx), (limit, passed))? else { return Ok(None) };
         steps.push(Step::Outer(table));
         (steps, left)
+    } else if let Plan::Unnest(u) = plan
+        && u.lateral.is_some()
+    {
+        (vec![Step::Lateral(Arc::new(u.with_input(|_| ())))], &u.input)
     } else if let Plan::SemiJoin(s) = plan {
         let Some((mut steps, table)) = joined((&s.right, &s.keys, &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
         // A semi join's left takes its keys' filters, an antijoin's none
@@ -425,6 +442,7 @@ pub(super) fn copied(step: &Step) -> Step {
         Step::Runtime(told) => Step::Runtime(told.clone()),
         Step::Count(c) => Step::Count(Arc::clone(c)),
         Step::Kept(k) => Step::Kept(Arc::clone(k)),
+        Step::Lateral(u) => Step::Lateral(Arc::clone(u)),
     }
 }
 

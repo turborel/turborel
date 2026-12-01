@@ -10,6 +10,10 @@
 //! `MAX_ARRAY_CARDINALITY` of them, and each is taken only while the
 //! statement is not canceled (RULES.md D44).
 
+mod lateral;
+
+pub(super) use lateral::lateral_rows;
+
 use std::sync::Arc;
 
 use super::{RowIter, Runner, broken, eval, eval_cond, execute, failed};
@@ -43,6 +47,12 @@ pub(super) fn unnested(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 /// read here, so a plan kept is read as it is, lent (`lent.rs`).
 pub(super) fn of_row<P>(u: &Unnest<P>, row: Row, runner: &Runner) -> Result<Vec<Row>> {
     let collections = u.collections.iter().map(|e| collection(eval(e, &row, runner)?)).collect::<Result<Vec<_>>>()?;
+    made_of(u, row, &collections, runner)
+}
+
+/// The rows `u` makes of the input row `row` whose collections' elements
+/// are `collections`, each none if it is null, as `of_row` makes them.
+fn made_of<P>(u: &Unnest<P>, row: Row, collections: &[Option<Arc<[Value]>>], runner: &Runner) -> Result<Vec<Row>> {
     // [SR8f to SR8h] MAXCARD, a null collection's cardinality 0.
     let most = collections.iter().map(|c| c.as_ref().map_or(0, |a| a.len())).max().unwrap_or(0);
     let mut out = Vec::with_capacity(most);
@@ -77,7 +87,7 @@ pub(super) fn of_row<P>(u: &Unnest<P>, row: Row, runner: &Runner) -> Result<Vec<
 /// The elements of a collection's value `v`, none if it is null. Of a
 /// multiset they are as the array it is cast to [ISO/IEC 9075-2:2023 §7.6 SR8e
 /// i] holds them, in an order implementation-dependent [§6.13 NOTE 173].
-fn collection(v: Value) -> Result<Option<Arc<[Value]>>> {
+pub(super) fn collection(v: Value) -> Result<Option<Arc<[Value]>>> {
     match v {
         Value::Array(a) | Value::Multiset(a) => Ok(Some(a)),
         Value::Null => Ok(None),

@@ -56,7 +56,7 @@ mod typed;
 
 pub(crate) use calls::Assigned;
 pub use marked::{MARK_JOINS, MarkJoins};
-pub(crate) use pure::expr_pure;
+pub(crate) use pure::{expr_pure, plan_pure};
 pub(crate) use quiet::quiet;
 pub use semi::{SEMI_JOINS, SemiJoins};
 

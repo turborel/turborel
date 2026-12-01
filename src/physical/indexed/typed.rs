@@ -52,7 +52,7 @@ impl PhysicalPlanner<'_> {
     /// target, of a function as its result of its arguments' types, and of
     /// a subquery as its column's in its plan. A sum or difference of exact
     /// numbers is an exact number.
-    fn expr_type(&self, e: &Expr, input: &LogicalPlan) -> Option<DataType> {
+    pub(in crate::physical) fn expr_type(&self, e: &Expr, input: &LogicalPlan) -> Option<DataType> {
         if let Expr::Column(c) = e {
             return self.column_type(input, *c);
         }

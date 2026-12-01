@@ -37,6 +37,7 @@ mod each;
 mod grouped;
 mod held;
 mod indexed;
+mod listed;
 mod looped;
 mod nearest;
 mod partitioned;

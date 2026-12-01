@@ -2,7 +2,8 @@
 //! are cut into morsels. Each index scan or nearest read of the part names
 //! its index and the order its method cuts it in, as `index::cut_order`
 //! and a nearest read's `cut` say, so EXPLAIN shows the cut a member of the replica group cuts its
-//! own copy at too (RULES.md D1508).
+//! own copy at too (RULES.md D1508). A part with a lateral step is cut by
+//! its input's rows (RULES.md D1605).
 
 use super::super::Plan;
 
@@ -12,8 +13,20 @@ use super::super::Plan;
 pub(super) fn cut_words(input: &Plan) -> String {
     let mut read = Vec::new();
     reads(input, &mut read);
-    read.into_iter().filter_map(|(index, order)| order.map(|order| format!(", cut by {} of {index}", plural(order)))).collect()
+    read.into_iter()
+        .filter_map(|(index, order)| {
+            // [DESIGN] (RULES.md D1605) A lateral step's part is cut by
+            // the rows of its input, its query run whole for each.
+            if index.is_empty() {
+                return Some(OUTER_ROWS.to_owned());
+            }
+            order.map(|order| format!(", cut by {} of {index}", plural(order)))
+        })
+        .collect()
 }
+
+/// What a part's line says of a part with a lateral step.
+const OUTER_ROWS: &str = ", cut by outer rows";
 
 /// The plural of `order`, a noun of one word, "hashes" of "hash".
 fn plural(order: &str) -> String {
@@ -34,6 +47,12 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
         | Plan::Distinct { input, .. }
         | Plan::Sort { input, .. } => reads(input, out),
         Plan::Counted(c) => reads(&c.input, out),
+        Plan::Unnest(u) => {
+            if u.lateral.is_some() {
+                out.push(("", None));
+            }
+            reads(&u.input, out);
+        }
         Plan::Window { window, .. } => reads(&window.input, out),
         Plan::HashJoin { left, right, .. }
         | Plan::OuterJoin { left, right, .. }
@@ -54,7 +73,6 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
         | Plan::RangeJoin(_)
         | Plan::MarkJoin(_)
         | Plan::Limit { .. }
-        | Plan::Unnest(_)
         | Plan::Recognize { .. }
         | Plan::Polymorphic(_)
         | Plan::MergeAppend { .. }

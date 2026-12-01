@@ -41,7 +41,7 @@ fn unit() -> Plan {
 /// ORDINALITY.
 fn unnested(collections: Vec<Expr>, input: Plan) -> Plan {
     let spread = collections.iter().map(|_| None).collect();
-    let u = Unnest { collections, spread, ordinality: true, outer: None, names: Vec::new(), input, json: None, graph: None };
+    let u = Unnest { collections, spread, ordinality: true, outer: None, names: Vec::new(), input, json: None, graph: None, lateral: None };
     Plan::Unnest(Box::new(u))
 }
 

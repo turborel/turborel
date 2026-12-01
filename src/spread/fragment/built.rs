@@ -111,10 +111,14 @@ fn walked(plan: &Plan, (db, tx): (&Db, TxId), depth: usize) -> Result<Plan> {
 }
 
 /// The input of `plan` if it is a step of a pipeline over one input, a
-/// filter, a projection or a counted operator.
+/// filter, a projection, a counted operator or a lateral step.
 fn step_input(plan: &Plan) -> Option<&Plan> {
     if let Plan::Filter { input, .. } | Plan::Project { input, .. } = plan {
         return Some(input);
+    }
+    // A lateral step, as a filter is (RULES.md D1605).
+    if let Plan::Unnest(u) = plan {
+        return u.lateral.as_ref().map(|_| &u.input);
     }
     if let Plan::Counted(c) = plan { Some(&c.input) } else { None }
 }
@@ -129,6 +133,9 @@ fn with_input(plan: &Plan, input: Plan) -> Plan {
     }
     if let Plan::Counted(c) = plan {
         return Plan::Counted(Box::new(Counted { count: Arc::clone(&c.count), input }));
+    }
+    if let Plan::Unnest(u) = plan {
+        return Plan::Unnest(Box::new(u.with_input(|_| input)));
     }
     plan.clone()
 }

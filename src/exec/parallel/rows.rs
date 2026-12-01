@@ -21,9 +21,15 @@ use crate::exec::{RowIter, Runner, broken, eval, eval_cond};
 use crate::logical::Truth;
 use crate::storage::{Row, Rows};
 
-/// A row waiting at a probe. It holds the probe's table and place among the
-/// steps, the row, and the numbers of the built rows it matches not yet joined.
-type Waiting = (Arc<Table>, usize, Row, std::vec::IntoIter<usize>);
+/// A row waiting at a step that makes several of it.
+enum Waiting {
+    /// At a probe. It holds the probe's table and place among the steps,
+    /// the row, and the numbers of the built rows it matches not yet joined.
+    Probe(Arc<Table>, usize, Row, std::vec::IntoIter<usize>),
+    /// \[DESIGN\] (RULES.md D1605) At a lateral step. It holds the step's
+    /// place and the rows it made of the row, not yet taken on.
+    Lateral(usize, std::vec::IntoIter<Row>),
+}
 
 /// The rows of a morsel, taken through its branch's steps as they are
 /// asked for.
@@ -86,14 +92,14 @@ impl MorselRows {
                 Step::Probe(table) => {
                     let matched = table.shared.matching(table.keys(), &row)?;
                     if !matched.is_empty() {
-                        self.waiting.push((Arc::clone(table), at, row, matched.into_iter()));
+                        self.waiting.push(Waiting::Probe(Arc::clone(table), at, row, matched.into_iter()));
                     }
                     return Ok(None);
                 }
                 Step::Outer(table) => {
                     let matched = table.shared.matching(table.keys(), &row)?;
                     if !matched.is_empty() {
-                        self.waiting.push((Arc::clone(table), at, row, matched.into_iter()));
+                        self.waiting.push(Waiting::Probe(Arc::clone(table), at, row, matched.into_iter()));
                         return Ok(None);
                     }
                     row = unmatched(table, row);
@@ -113,6 +119,12 @@ impl MorselRows {
                         return Ok(None);
                     }
                 }
+                Step::Lateral(u) => {
+                    let Some(lateral) = &u.lateral else { return Err(broken("a lateral step has no plan")) };
+                    let made = crate::exec::unnest::lateral_rows(u, lateral, row, &self.runner)?;
+                    self.waiting.push(Waiting::Lateral(at, made.into_iter()));
+                    return Ok(None);
+                }
                 Step::Runtime(..) => {}
             }
             at = at.saturating_add(1);
@@ -124,11 +136,20 @@ impl MorselRows {
     /// it starts at. That is the next match of the row waiting last, joined,
     /// or else the morsel's next row. It is none past its last.
     fn taken(&mut self) -> Option<Result<(usize, Row)>> {
-        while let Some((table, at, row, matched)) = self.waiting.last_mut() {
-            if let Some(p) = matched.next() {
-                let mut joined = row.clone();
-                joined.extend(table.shared.row_of(p));
-                return Some(Ok((at.saturating_add(1), joined)));
+        while let Some(waiting) = self.waiting.last_mut() {
+            match waiting {
+                Waiting::Probe(table, at, row, matched) => {
+                    if let Some(p) = matched.next() {
+                        let mut joined = row.clone();
+                        joined.extend(table.shared.row_of(p));
+                        return Some(Ok((at.saturating_add(1), joined)));
+                    }
+                }
+                Waiting::Lateral(at, made) => {
+                    if let Some(row) = made.next() {
+                        return Some(Ok((at.saturating_add(1), row)));
+                    }
+                }
             }
             self.waiting.pop();
         }
