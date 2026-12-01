@@ -87,11 +87,15 @@ index is not cut, as each member's graph follows the order its rows
 came in. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
 
-EXPLAIN names each index a part reads and how it is cut.
+EXPLAIN names each index a part reads and how it is cut. Here a part
+reads the index of the regions in morsels of 4 rows on two threads.
 
 ```sql
 CREATE INDEX ORDERS_REGION ON ORDERS (REGION);
-SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 4;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+SET EXECUTOR.SPREAD_MEMBERS = 2;
 EXPLAIN SELECT COUNT(*), SUM(AMOUNT) FROM ORDERS WHERE REGION = 'region 3' AND AMOUNT < 50;
 ```
 
