@@ -31635,6 +31635,7 @@ cursor is partly read, and cut members off from the group and stop and
 start them while sessions on every member run spread queries over
 tables a writer keeps an invariant of, holding that every result keeps
 it and equals the one read alone. The gate loops them twenty runs.
+
 #### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
 
 A server may serve several databases (D1551), so a client must say which
