@@ -15,9 +15,9 @@
 //!
 //! A probe reads only the rows its values select, so the rest of the
 //! condition is evaluated only on the pairs it finds, and the table's own
-//! filter only on its rows they are of. So neither may raise an error (D15).
-//! A filter that can is over a guard (`optimizer/raising.rs`), not a
-//! table's scan, and is no such operand. An index holds no key with a
+//! filter only on its rows they are of. Either may raise an error, as a
+//! pair or row the probe leaves out is one the join's equalities are not
+//! true of (D15). An index holds no key with a
 //! null, so its columns past those probed are NOT NULL, or a row with a
 //! null there would be missed; and the left column's values are of the
 //! kind of the indexed column's, which the index places among its keys
@@ -442,8 +442,8 @@ pub(super) fn reads_table(plan: &LogicalPlan) -> bool {
     read_table(plan).is_some()
 }
 
-/// How `plan` reads a table, if it is a table's scan, a filter of one that
-/// cannot raise an error, or a projection of the columns of one of these,
+/// How `plan` reads a table, if it is a table's scan, a filter of one, or
+/// a projection of the columns of one of these,
 /// as a derived table's is, or of such a projection. A projection of another
 /// expression is not. Of an outer join, its value of a row given nulls
 /// would not be null. Of an inner join, it would be evaluated of fewer rows.
@@ -452,7 +452,7 @@ fn read_table(plan: &LogicalPlan) -> Option<Read<'_>> {
         LogicalPlan::Scan { table, needed, located, .. } => Some(Read { table, filter: None, through: None, needed, located: *located }),
         LogicalPlan::Filter { cond, input } => {
             let LogicalPlan::Scan { table, needed, located, .. } = &**input else { return None };
-            (!cond.can_raise()).then_some(Read { table, filter: Some(cond), through: None, needed, located: *located })
+            Some(Read { table, filter: Some(cond), through: None, needed, located: *located })
         }
         LogicalPlan::Project { exprs, input } => {
             let columns: Vec<usize> = exprs.iter().map(|e| if let Expr::Column(c) = e { Some(*c) } else { None }).collect::<Option<_>>()?;

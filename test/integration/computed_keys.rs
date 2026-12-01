@@ -30,22 +30,22 @@ fn tables(store: &str) -> (Database, Session) {
     (db, a)
 }
 
-/// Each join on computed keys, the same query whose equality is of
-/// approximate arithmetic that can raise, left a nested loop, and how
+/// Each join on computed keys, the same query whose equality is a
+/// difference of approximate numbers compared with zero, a nested loop, and how
 /// many rows it gives. The joins have one side computed, both, a key cast
 /// to the other's type, and a LEFT join, whose rows of a null key find no
 /// match.
 const CASES: [(&str, &str, usize); 4] = [
-    ("SELECT Q.K, X.K FROM Q, X WHERE Q.K = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K + 0E0 = X.TAG + X.K", 51),
-    ("SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 + 0E0 = X.TAG + X.K", 24),
+    ("SELECT Q.K, X.K FROM Q, X WHERE Q.K = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K + 0E0 - (X.TAG + X.K) = 0", 51),
+    ("SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 = X.TAG + X.K", "SELECT Q.K, X.K FROM Q, X WHERE Q.K * 2 + 0E0 - (X.TAG + X.K) = 0", 24),
     (
         "SELECT Q.K, X.K FROM Q, X WHERE Q.D = CAST(X.K AS DECIMAL(12,2))",
-        "SELECT Q.K, X.K FROM Q, X WHERE Q.D + 0E0 = CAST(X.K AS DECIMAL(12,2))",
+        "SELECT Q.K, X.K FROM Q, X WHERE Q.D + 0E0 - CAST(X.K AS DECIMAL(12,2)) = 0",
         60,
     ),
     (
         "SELECT X.K, COUNT(Q.K) FROM X LEFT JOIN Q ON Q.K = X.TAG + X.K GROUP BY X.K",
-        "SELECT X.K, COUNT(Q.K) FROM X LEFT JOIN Q ON Q.K + 0E0 = X.TAG + X.K GROUP BY X.K",
+        "SELECT X.K, COUNT(Q.K) FROM X LEFT JOIN Q ON Q.K + 0E0 - (X.TAG + X.K) = 0 GROUP BY X.K",
         61,
     ),
 ];
@@ -55,10 +55,8 @@ const CASES: [(&str, &str, usize); 4] = [
 fn joined_alike(a: &Session, at: &str) {
     for (sql, nested, n) in CASES {
         let found = sorted(a, sql);
-        exec(a, "SET OPTIMIZER.HOIST_RAISING_EXPRESSIONS = 'OFF'").unwrap();
         let reference = sorted(a, nested);
         let nested_plan = a.physical_plan(nested, &Params::new()).unwrap();
-        exec(a, "SET OPTIMIZER.HOIST_RAISING_EXPRESSIONS = 'ON'").unwrap();
         assert!(!hashed(&nested_plan), "{at}: {nested} is a nested loop: {nested_plan}");
         assert_eq!(found, reference, "{at}: {sql}");
         assert_eq!(found.len(), n, "{at}: {sql}: {found:?}");

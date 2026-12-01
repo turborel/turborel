@@ -46,22 +46,14 @@ impl PhysicalPlanner<'_> {
     }
 
     /// Prunes `plan`, an outer join, of the widths `sizes`, each operand to
-    /// the columns read of it above and by the join's keys and conditions,
-    /// its own conditions among them (`Own`). It is left whole if a
-    /// subquery is in a condition.
+    /// the columns read of it above and by the join's keys and condition.
+    /// It is left whole if a subquery is in the condition.
     pub(super) fn outer_pruned(&self, plan: &mut Plan, sizes: &Sized, needed: &[usize]) -> Live {
-        let Plan::OuterJoin { left, right, keys, cond, own, widths, .. } = plan else { return None };
-        let (of_l, of_r) = own.as_deref().map_or((None, None), |(l, r)| (l.as_ref(), r.as_ref()));
-        if [cond.as_ref(), of_l, of_r].into_iter().flatten().any(Cond::has_subquery) {
+        let Plan::OuterJoin { left, right, keys, cond, widths, .. } = plan else { return None };
+        if cond.as_ref().is_some_and(Cond::has_subquery) {
             return self.read_whole(plan);
         }
-        let (mut of_left, mut of_right) = split(needed, keys, (widths.0, &[cond.as_ref()]));
-        if let Some(c) = of_l {
-            cond_columns(c, &mut of_left);
-        }
-        if let Some(c) = of_r {
-            cond_columns(c, &mut of_right);
-        }
+        let (of_left, of_right) = split(needed, keys, (widths.0, &[cond.as_ref()]));
         let (ll, lr) = (self.operand_pruned(left, sizes.kid(0), &of_left), self.operand_pruned(right, sizes.kid(1), &of_right));
         Some(beside(ll, lr, *widths))
     }

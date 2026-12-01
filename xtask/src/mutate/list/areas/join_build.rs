@@ -51,7 +51,7 @@ const COLLATED: &str = "src/physical/collated.rs";
 /// The test of joins on computed keys.
 const COMPUTED: &str = "computed_keys::an_equality_of_computed_keys_is_a_hash_join";
 
-pub const JOIN_BUILD: [Mutation; 30] = [
+pub const JOIN_BUILD: [Mutation; 29] = [
     Mutation {
         name: "probe-units-reversed",
         package: Package::Core,
@@ -241,16 +241,6 @@ pub const JOIN_BUILD: [Mutation; 30] = [
         replacement: "    if !e.all_subqueries().is_empty() {",
         integration: &[],
         unit: &["physical::collated::tests::keys_computed_of_each_operands_columns_are_equated"],
-    },
-    Mutation {
-        name: "computed-keys-outer-raising",
-        package: Package::Core,
-        breaks: "an outer join's condition that can raise has no key computed under the join (D1086)",
-        file: "src/physical/join.rs",
-        original: "        let raises = cond.can_raise() && self.cond_raises(cond, (left, right));",
-        replacement: "        let raises = false;",
-        integration: &[COMPUTED],
-        unit: &[],
     },
     Mutation {
         name: "probe-screen-never",

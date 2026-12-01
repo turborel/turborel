@@ -129,21 +129,15 @@ fn semi_layout(s: &crate::physical::SemiJoin, db: &State) -> Option<(Vec<usize>,
 
 /// The columns of the pairs of its operands' rows the join `plan`, whose
 /// left operand is `width` columns wide, reads to match them, of its
-/// keys, its condition, and its operands' own conditions.
+/// keys and its condition.
 fn read(plan: &Plan, width: usize) -> Vec<usize> {
     let mut columns = Vec::new();
     let keys = match plan {
         Plan::HashJoin { keys, .. } => keys,
-        Plan::OuterJoin { keys, cond, own, .. } => {
-            let (left_own, right_own) = own.as_deref().map_or((None, None), |(l, r)| (l.as_ref(), r.as_ref()));
-            for c in [cond.as_ref(), left_own].into_iter().flatten() {
+        Plan::OuterJoin { keys, cond, .. } => {
+            if let Some(c) = cond {
                 cond_columns(c, &mut columns);
             }
-            let mut of_right = Vec::new();
-            if let Some(c) = right_own {
-                cond_columns(c, &mut of_right);
-            }
-            columns.extend(of_right.into_iter().map(|c| c.saturating_add(width)));
             keys
         }
         Plan::Product { .. }
@@ -291,13 +285,13 @@ fn hash_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
 ///
 /// As `batches_with`.
 fn outer_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
-    let Plan::OuterJoin { kind, left, right, keys, cond, own, widths, .. } = plan else {
+    let Plan::OuterJoin { kind, left, right, keys, cond, widths, .. } = plan else {
         return Err(crate::exec::broken("an outer join is not one"));
     };
-    if kind == OuterJoin::Left && own.is_none() && cond.as_ref().is_none_or(|c| !c.can_raise()) {
+    if kind == OuterJoin::Left {
         return probe::probed((*left, *right, keys), (Kind::Left(cond, widths), Deferred::default(), Vec::new()), db, tx);
     }
-    outer::joined(Joining { kind, keys, cond, own, widths }, (*left, *right), db, tx)
+    outer::joined(Joining { kind, keys, cond, widths }, (*left, *right), db, tx)
 }
 
 /// The rows of `plan`, a subtree that gives batches. They are made of them,

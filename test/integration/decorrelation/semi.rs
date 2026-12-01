@@ -43,14 +43,10 @@ const SEMI: &[(&str, &str)] = &[
 ];
 
 /// Forms made no semi join. EXISTS under OR is one a semi join does not
-/// decide alone. A subquery that can raise, correlated or not, has rows a
-/// semi join may leave unread. A quantified comparison in a select list
-/// is a mark join.
+/// decide alone. A quantified comparison in a select list is a mark join.
 const NOT_SEMI: &[&str] = &[
     "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K) OR V > 2",
-    "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND 10 / S.W > 1)",
     "SELECT K, (V IN (SELECT W FROM S WHERE S.K = R.K)) FROM R",
-    "SELECT K, V FROM R WHERE V NOT IN (SELECT 10 / (W - 9) FROM S)",
 ];
 
 /// The physical plan of `sql`.
@@ -112,6 +108,24 @@ fn semi_joins_match_the_subqueries() {
                 assert_eq!(on, off, "{q}");
             }
         }
+        // A conjunct that can raise is judged of the pairs the keys match
+        // (RULES.md D15). Where none of them raises, the rows are those of
+        // the conjunct made one that cannot.
+        let raising = "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND 10 / S.W > 1)";
+        let safe =
+            "SELECT K, V FROM R WHERE EXISTS (SELECT * FROM S WHERE S.K = R.K AND CASE WHEN S.W = 0 THEN FALSE ELSE 10 / S.W > 1 END)";
+        assert!(physical(&s, raising).contains("SemiJoin"), "{}", physical(&s, raising));
+        if let Ok(found) = outcome(&s, raising) {
+            assert_eq!(Ok(found), outcome(&s, safe), "{raising}");
+        }
+        // Of a NOT IN, a row the antijoin keeps has every value compared,
+        // so where a value raises, every row kept raises it. The antijoin
+        // may have dropped each row by a match before it, and keep none.
+        let values = "SELECT K, V FROM R WHERE V NOT IN (SELECT 10 / (W - 9) FROM S)";
+        assert!(physical(&s, values).contains("Anti"), "{}", physical(&s, values));
+        let (on, off) = both(&db, &s, values);
+        let raised = Err(turborel::error::Code::Data);
+        assert!(on == off || off == raised && on == Ok(Vec::new()), "{values}: {on:?} {off:?}");
         db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(65_536, 0))).unwrap();
         for (q, _) in SEMI {
             let (on, off) = both(&db, &s, q);

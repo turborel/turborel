@@ -6,9 +6,10 @@
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
+use turborel::optimizer::SEMI_JOINS;
 use turborel::params::Params;
 
-use crate::common::{rows, sorted};
+use crate::common::{rows, set_rule, sorted};
 
 /// Schema P with N, keyed (W, D, O), of orders 1 to 1000 of areas 1
 /// to 3 of depot 1, V the order mod 4, and K, the areas 1 to 4,
@@ -102,11 +103,11 @@ fn a_lateral_derived_table_is_refused_where_the_standard_refuses_it() {
 /// D779. The least key of each area, a lateral's set function of the
 /// rows before it, reads the index once for each, not every row of the
 /// areas; a DELETE of the rows of those keys deletes one of each and
-/// probes them, its IN a semi join; an IN of a lateral of many rows, whose
-/// multiset may outgrow its bound, is no semi join, nor one of a lateral
-/// whose query can raise an error. MC/DC of an UNNEST's subquery raising
-/// is shown by the pairs of one row at most against many, and of a plan
-/// raising nothing against one that can.
+/// probes them, its IN a semi join. An IN of a lateral of many rows, whose
+/// multiset may outgrow its bound, is a semi join too, and so is one of a
+/// lateral whose query can raise an error, as the rows past the first
+/// match are inessential (RULES.md D15, [ISO/IEC 9075:1992 §3.3.4.4]).
+/// Each gives the rows it gives with no semi join.
 #[test]
 fn a_lateral_set_function_of_a_key_reads_one_entry_for_each_row_before_it() {
     let db = orders();
@@ -126,9 +127,18 @@ fn a_lateral_set_function_of_a_key_reads_one_entry_for_each_row_before_it() {
     assert_eq!(sorted(&s, &probed), ["1,1", "2,1", "3,1"]);
     let many = "SELECT D, O FROM N WHERE W = 1 AND (D, O) IN (SELECT X.D, M.O FROM UNNEST(ARRAY[1, 2]) AS X (D), \
                 LATERAL (SELECT O FROM N WHERE N.D = X.D AND O < 3) AS M (O))";
-    assert!(!s.explain(many, &Params::new()).unwrap().contains("-- rules: semi_joins"));
+    assert!(s.explain(many, &Params::new()).unwrap().contains("-- rules: semi_joins"));
     assert_eq!(sorted(&s, many), ["1,1", "1,2", "2,1", "2,2"]);
     let raising = "SELECT D, O FROM N WHERE W = 1 AND (D, O) IN (SELECT X.D, M.O FROM UNNEST(ARRAY[1, 2]) AS X (D), \
                    LATERAL (SELECT MIN(O / (V + 1)) FROM N WHERE N.D = X.D) AS M (O))";
-    assert!(!s.explain(raising, &Params::new()).unwrap().contains("-- rules: semi_joins"));
+    let ordered = |found: Result<Vec<String>, Code>| {
+        found.map(|mut r| {
+            r.sort();
+            r
+        })
+    };
+    let joined = ordered(rows(&s, raising));
+    set_rule(&db, SEMI_JOINS, false);
+    assert_eq!(sorted(&s, many), ["1,1", "1,2", "2,1", "2,2"]);
+    assert_eq!(ordered(rows(&s, raising)), joined);
 }

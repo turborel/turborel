@@ -71,38 +71,16 @@ fn probed<'a>(function: &ScalarRef, args: &'a [Expr]) -> Option<&'a [Expr]> {
 }
 
 /// Whether a call of `function` of `args` may raise in a way an index lookup
-/// would change (RULES.md D15). It may of an argument, or of a function that is
-/// neither an index predicate nor one whose errors the WHERE check raises
-/// as a scan would (D34, D87). Its constant compared with is never raising.
+/// would change. It may of an argument, or of a function that is neither an
+/// index predicate nor one whose errors the WHERE check raises as a scan
+/// would (D34, D87). Its constant compared with is never raising. A row the
+/// lookup leaves out is one its own conjunct is not true of, so it must not
+/// leave out one this conjunct raises of. The other conjuncts need not be
+/// evaluated on such a row (RULES.md D15).
 fn raises(function: &ScalarRef, args: &[Expr]) -> bool {
     let f = &function.0;
     let promised = f.index_predicate() || f.rechecked_errors();
     !promised || !f.deterministic() || args.iter().any(Expr::can_raise)
-}
-
-/// Whether `c` is a lookup the WHERE check rechecks (D87). It is a call of
-/// a function whose errors are of its arguments, alike for every row, of
-/// arguments none of which raises. An index given an argument that raises
-/// finds every row it holds of a value, and a null one raises nowhere, so
-/// the WHERE check raises where a scan would and the conjunct need not
-/// keep the table from being probed (D15).
-pub(crate) fn rechecked_lookup(c: &Cond) -> bool {
-    let Some((function, args)) = predicate_call(c) else { return false };
-    let f = &function.0;
-    f.rechecked_errors() && f.deterministic() && args.iter().all(|a| !a.can_raise())
-}
-
-/// The conjuncts of `conds` an index probe may answer (RULES.md D15). A
-/// probe reads only the rows its conjuncts select, so the other conjuncts
-/// would not be evaluated on the rest. When one of them can raise an error
-/// it must see every row, so no index is probed then. A rechecked lookup
-/// raises where the scan would (D87). Of a kept write's plan, made
-/// `raising`, a comparison of a column with an element of a slot's array
-/// raises at no row unless at every one. The plan is run only with values
-/// for which it raises at none (`Kept::places`, RULES.md D793).
-pub(super) fn answerable(conds: &[Cond], raising: bool) -> &[Cond] {
-    let raises = |c: &Cond| c.can_raise() && !rechecked_lookup(c) && !(raising && super::super::probe::element_compared(c));
-    if conds.iter().any(raises) { &[] } else { conds }
 }
 
 /// Returns the table column number, its position in the call and the other

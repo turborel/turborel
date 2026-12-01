@@ -24,12 +24,12 @@ pub const COST_MODEL: [Mutation; 5] = [
     Mutation {
         name: "conjuncts-raising-ranked",
         package: Package::Core,
-        breaks: "a filter that can raise an error has its conjuncts reordered",
+        breaks: "a filter that can raise an error keeps its written order, its raising conjunct judged before a cheaper one false of every row",
         file: CONJUNCTS_FILE,
-        original: "    if conds.len() < 2 || conds.iter().any(Cond::can_raise) {",
-        replacement: "    if conds.len() < 2 {",
-        integration: &["cost_model::a_filter_that_can_raise_keeps_the_written_order"],
-        unit: &["physical::cost::conjuncts::tests::a_filter_that_can_raise_keeps_its_order"],
+        original: "    if conds.len() < 2 {",
+        replacement: "    if conds.len() < 2 || conds.iter().any(Cond::can_raise) {",
+        integration: &["inessential::cheaper_conjuncts_are_judged_first"],
+        unit: &[],
     },
     Mutation {
         name: "spill-ignored",

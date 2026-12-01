@@ -5,8 +5,8 @@ move between operators, where they move a batch at a time, how a query
 runs on several threads, how memory is bounded and what happens past
 it, and how row and column tables differ once they are being read. One
 rule runs through all of it. However a plan is run, it gives the rows
-and raises the errors the plan run row by row on one thread gives (D15,
-D296).
+the plan run row by row on one thread gives, and raises an error of any
+of them (D15, D296).
 
 ## 4.1 Plans become iterators
 

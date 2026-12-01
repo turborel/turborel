@@ -206,10 +206,10 @@ pub const UNNESTING: [Mutation; 19] = [
     Mutation {
         name: "semi-join-raising-conjunct-above",
         package: Package::Core,
-        breaks: "a conjunct of a correlated subquery that can raise is judged of every row, below the semi join (D1064, D15)",
+        breaks: "a conjunct of a correlated subquery that can raise stays below the semi join, judged of every row (D1064, D15)",
         file: "src/optimizer/unnesting/semi.rs",
-        original: "&& !pure::cond_raises_over(c, input, ctx);",
-        replacement: "&& (c.has_subquery() || !pure::cond_raises_over(c, input, ctx));",
+        original: "let later = |c: &Cond| !anti && c.all_subqueries().iter().any(|s| !s.outer.is_empty());",
+        replacement: "let later = |c: &Cond| !anti && c.all_subqueries().iter().any(|s| !s.outer.is_empty()) && !c.can_raise();",
         integration: &["decorrelation::totals::a_subquery_s_conjunct_is_judged_after_a_semi_join"],
         unit: &[],
     },

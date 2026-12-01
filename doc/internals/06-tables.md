@@ -199,8 +199,9 @@ any statement, only how often they are written.
 
 A scan may be told the conjuncts of its filter that cannot raise an
 error. Each holds for every row the filter keeps, so the engine may
-leave out rows that cannot match. The filter above still judges every
-row the scan gives (D31, D15). An engine that skips wrongly can only
+leave out rows that cannot match, though another conjunct can raise, as
+that one is inessential on a row left out. The filter above still judges
+every row the scan gives (D31, D15). An engine that skips wrongly can only
 return too many rows, and the filter removes them.
 
 The row store skips blocks of row ids by zone maps, the least and
@@ -280,8 +281,9 @@ A predicate is how text, document and spatial searches reach an index.
 The function opts in, promising to be deterministic, to have no side
 effects and to raise no error for any argument its types accept, and
 the method declares that it finds every match (D34). The planner probes
-with no conjunct that can raise, so a lookup never hides an error a
-scan would have raised (D15).
+beside conjuncts that can raise, which the filter over the lookup judges
+of each row it gives. An error of a row the lookup leaves out may go
+unraised (D15).
 
 A nearest read is answered in one of three ways (D94). An index may
 decline. It may answer exactly, certifying bounds, as the R-tree does
