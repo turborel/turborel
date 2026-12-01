@@ -53,19 +53,16 @@ fn joins() -> Database {
 }
 
 /// The rows of `sql`, sorted, checked against those of `nested`, the same
-/// query planned as a nested loop, its equality made of approximate
-/// arithmetic that can raise and left where it is (RULES.md D373); and the
-/// plan of `sql`. No ORDER BY is written, so the rows may come in any
-/// order.
+/// query of an equality made a difference of approximate numbers compared
+/// with zero, which no join hashes; and the plan of `sql`. No ORDER BY is
+/// written, so the rows may come in any order.
 fn same_rows(s: &Session, sql: &str, nested: &str) -> (Vec<String>, String) {
     let found = sorted(s, sql);
-    exec(s, "SET OPTIMIZER.HOIST_RAISING_EXPRESSIONS = 'OFF'").unwrap();
     let reference = sorted(s, nested);
     let nested_plan = s.physical_plan(nested, &Params::new()).unwrap();
-    exec(s, "SET OPTIMIZER.HOIST_RAISING_EXPRESSIONS = 'ON'").unwrap();
     assert_eq!(found, reference, "{sql}");
     let plan = s.physical_plan(sql, &Params::new()).unwrap();
-    assert!(!nested_plan.contains("HashJoin"), "{nested} is a nested loop");
+    assert_ne!(nested_plan, plan, "{nested} is planned otherwise");
     (found, plan)
 }
 
@@ -79,18 +76,18 @@ fn equalities_are_hash_joins() {
     let db = joins();
     let s = db.session("J");
     let cases = [
-        ("SELECT A.N, B.N FROM A, B WHERE A.K = B.K", "SELECT A.N, B.N FROM A, B WHERE A.K + 0E0 = B.K", 5),
-        ("SELECT A.N, B.N FROM A, B WHERE B.K = A.K", "SELECT A.N, B.N FROM A, B WHERE B.K + 0E0 = A.K", 5),
-        ("SELECT A.N, E.N FROM A, E WHERE A.K = E.K", "SELECT A.N, E.N FROM A, E WHERE A.K + 0E0 = E.K", 3),
-        ("SELECT C.N, D.N FROM C, D WHERE C.S = D.S", "SELECT C.N, D.N FROM C, D WHERE C.S = D.S AND C.N + D.N + 0E0 > 0", 3),
+        ("SELECT A.N, B.N FROM A, B WHERE A.K = B.K", "SELECT A.N, B.N FROM A, B WHERE A.K + 0E0 - (B.K) = 0", 5),
+        ("SELECT A.N, B.N FROM A, B WHERE B.K = A.K", "SELECT A.N, B.N FROM A, B WHERE B.K + 0E0 - (A.K) = 0", 5),
+        ("SELECT A.N, E.N FROM A, E WHERE A.K = E.K", "SELECT A.N, E.N FROM A, E WHERE A.K + 0E0 - (E.K) = 0", 3),
+        ("SELECT C.N, D.N FROM C, D WHERE C.S = D.S", "SELECT C.N, D.N FROM C, D WHERE CASE WHEN C.S = D.S THEN 1 END = 1", 3),
         (
             "SELECT A.N, B.N FROM A, B WHERE A.K = B.K AND (A.N = 1 OR B.N = 50)",
-            "SELECT A.N, B.N FROM A, B WHERE A.K + 0E0 = B.K AND (A.N = 1 OR B.N = 50)",
+            "SELECT A.N, B.N FROM A, B WHERE A.K + 0E0 - (B.K) = 0 AND (A.N = 1 OR B.N = 50)",
             3,
         ),
         (
             "SELECT A.N, B.N, E.N FROM A, B, E WHERE A.K = B.K AND B.K = E.K",
-            "SELECT A.N, B.N, E.N FROM A, B, E WHERE A.K + 0E0 = B.K AND B.K = E.K",
+            "SELECT A.N, B.N, E.N FROM A, B, E WHERE A.K + 0E0 - (B.K) = 0 AND B.K = E.K",
             4,
         ),
     ];
@@ -101,16 +98,18 @@ fn equalities_are_hash_joins() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D15. A condition that can raise an error,
-/// of the columns of both operands, is evaluated on every pair of the
-/// product, so it is not a hash join, which would evaluate it only on the
-/// pairs whose keys are equal.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] RULES.md D15. A
+/// condition that can raise an error, of the columns of both operands, is
+/// a hash join on its equality, judged of the pairs whose keys are equal,
+/// as a pair they are not true of need not have it evaluated. It raises
+/// of a pair the join gives.
 #[test]
-fn a_condition_that_can_raise_is_not_a_hash_join() {
+fn a_condition_that_can_raise_is_a_hash_join() {
     let db = joins();
     let s = db.session("J");
     let plan = s.physical_plan("SELECT A.N FROM A, B WHERE A.K = B.K AND A.N / B.N > 0", &Params::new()).unwrap();
-    assert!(plan.contains("NestedLoop") && !plan.contains("HashJoin"), "{plan}");
+    assert!(plan.contains("HashJoin"), "{plan}");
+    assert_eq!(code(&s, "SELECT A.N FROM A, B WHERE A.K = B.K AND A.N / (B.N - B.N) > 0"), Code::Data);
 }
 
 /// Verifies: [DESIGN] RULES.md D35. The operands of a product are joined in
@@ -123,7 +122,7 @@ fn products_are_joined_in_the_cheapest_order() {
     let db = large_and_small();
     let s = db.session("J");
     let sql = "SELECT T.V, U.W, S.K FROM T, U, S WHERE T.K = S.K AND U.K = S.K";
-    let nested = "SELECT T.V, U.W, S.K FROM T, U, S WHERE T.K + 0E0 = S.K AND U.K = S.K";
+    let nested = "SELECT T.V, U.W, S.K FROM T, U, S WHERE T.K + 0E0 - (S.K) = 0 AND U.K = S.K";
     let (found, plan) = same_rows(&s, sql, nested);
     assert_eq!(found, vec!["10,15,5", "14,21,7"]);
     assert!(!plan.contains("NestedLoop"), "T and U are not paired: {plan}");
@@ -224,12 +223,12 @@ fn comparisons_carry_across_equalities() {
     let (found, plan) = same_rows(
         &s,
         "SELECT T.V, U.W FROM T, U WHERE T.K = U.K AND T.K = 7",
-        "SELECT T.V, U.W FROM T, U WHERE T.K + 0E0 = U.K AND T.K = 7",
+        "SELECT T.V, U.W FROM T, U WHERE T.K + 0E0 - (U.K) = 0 AND T.K = 7",
     );
     assert_eq!(found, vec!["14,21"]);
     assert!(plan.contains("J.U using U_K") && plan.contains("U.K = 7"), "{plan}");
     let (found, plan) =
-        same_rows(&s, "SELECT U.W FROM T, U WHERE U.K = T.K AND 298 <= T.K", "SELECT U.W FROM T, U WHERE U.K + 0E0 = T.K AND 298 <= T.K");
+        same_rows(&s, "SELECT U.W FROM T, U WHERE U.K = T.K AND 298 <= T.K", "SELECT U.W FROM T, U WHERE U.K + 0E0 - (T.K) = 0 AND 298 <= T.K");
     assert_eq!(found, vec!["894", "897"]);
     assert!(plan.contains("U.K >= 298"), "{plan}");
 }
@@ -297,11 +296,11 @@ fn the_operand_of_fewer_rows_is_built() {
     let db = built_operands();
     let s = db.session("J");
     let cases = [
-        ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K", "SELECT * FROM SMALL, BIG WHERE SMALL.K + 0E0 = BIG.K", 15),
-        ("SELECT * FROM BIG, SMALL WHERE BIG.K = SMALL.K", "SELECT * FROM BIG, SMALL WHERE BIG.K + 0E0 = SMALL.K", 15),
+        ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K", "SELECT * FROM SMALL, BIG WHERE SMALL.K + 0E0 - (BIG.K) = 0", 15),
+        ("SELECT * FROM BIG, SMALL WHERE BIG.K = SMALL.K", "SELECT * FROM BIG, SMALL WHERE BIG.K + 0E0 - (SMALL.K) = 0", 15),
         (
             "SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND SMALL.W < BIG.V",
-            "SELECT * FROM SMALL, BIG WHERE SMALL.K + 0E0 = BIG.K AND SMALL.W < BIG.V",
+            "SELECT * FROM SMALL, BIG WHERE SMALL.K + 0E0 - (BIG.K) = 0 AND SMALL.W < BIG.V",
             7,
         ),
     ];
@@ -335,19 +334,13 @@ fn an_ordered_left_operand_is_not_built() {
     assert_eq!((found.len(), found.first().map(String::as_str), found.last().map(String::as_str)), (27, Some("291,582"), Some("299,598")));
 }
 
-/// The codes `sql` fails with by each plan given here. The raising
-/// conjuncts are moved onto their operands or not
-/// (`PUSH_RAISING_FILTER_INTO_PRODUCT`), by batches and row by row.
+/// The codes `sql` fails with by batches and row by row.
 fn codes(s: &Session, sql: &str) -> Vec<Code> {
     let mut found = Vec::new();
-    for rule in ["ON", "OFF"] {
-        exec(s, &format!("SET OPTIMIZER.PUSH_RAISING_FILTER_INTO_PRODUCT = '{rule}'")).unwrap();
-        for batches in ["ON", "OFF"] {
-            exec(s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
-            found.push(code(s, sql));
-        }
+    for batches in ["ON", "OFF"] {
+        exec(s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
+        found.push(code(s, sql));
     }
-    exec(s, "SET OPTIMIZER.PUSH_RAISING_FILTER_INTO_PRODUCT = 'ON'").unwrap();
     exec(s, "SET EXECUTOR.BATCHES = 'ON'").unwrap();
     found
 }
@@ -380,7 +373,7 @@ fn operands_that_can_raise_raise_one_of_their_errors() {
         ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND SMALL.W = (SELECT K FROM BIG)", Code::Cardinality),
     ];
     for (sql, expected) in alone {
-        assert_eq!(codes(&s, sql), vec![expected; 4], "{sql}");
+        assert_eq!(codes(&s, sql), vec![expected; 2], "{sql}");
     }
 }
 

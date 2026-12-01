@@ -83,14 +83,8 @@ impl PhysicalPlanner<'_> {
         let width = left.width();
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
-        let (mut keys, mut rest) = (Vec::new(), Vec::new());
         // A period predicate's equalities are keys too (RULES.md D581).
-        for c in super::range::expanded_periods(conjuncts) {
-            match equated(&c, width) {
-                Some(key) => keys.push(key),
-                None => rest.push(c),
-            }
-        }
+        let (keys, rest) = keyed(super::range::expanded_periods(conjuncts), width);
         if keys.is_empty() {
             return self.whole().comparison_join(cond, (left, right), want);
         }
@@ -258,18 +252,25 @@ pub(super) struct Parted {
     rest: Vec<Cond>,
 }
 
+/// `conjuncts` parted into the equalities of a column of each operand, the
+/// first `width` columns of the pairs the left's, and the rest.
+fn keyed(conjuncts: Vec<Cond>, width: usize) -> (Vec<JoinKey>, Vec<Cond>) {
+    let (mut keys, mut rest) = (Vec::new(), Vec::new());
+    for c in conjuncts {
+        match equated(&c, width) {
+            Some(key) => keys.push(key),
+            None => rest.push(c),
+        }
+    }
+    (keys, rest)
+}
+
 impl Parted {
     pub(super) fn of(cond: &Cond, width: usize) -> Parted {
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
-        let mut parted = Parted { keys: Vec::new(), rest: Vec::new() };
-        for c in conjuncts {
-            match equated(&c, width) {
-                Some(key) => parted.keys.push(key),
-                None => parted.rest.push(c),
-            }
-        }
-        parted
+        let (keys, rest) = keyed(conjuncts, width);
+        Parted { keys, rest }
     }
 
     /// It, of the join planned as `flip` says.

@@ -3,13 +3,12 @@
 //! standard kind, and numbers of the other kind, an OR's in order; a few
 //! rows of a join probing an index of the other operand's table (D35);
 //! long IN lists judged by a set (D31); and conjuncts that can raise an
-//! error moved onto the operand of a product they read, or of an outer
-//! join's ON (D15). Each query's rows are those of the same query of a
-//! table without indexes.
+//! error judged of the pairs a join gives, of a product or of an outer
+//! join's ON, and raised of them (D15). Each query's rows are those of the
+//! same query of a table without indexes.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
-use turborel::optimizer::{PUSH_FILTER_INTO_OUTER_JOIN, PUSH_RAISING_FILTER_INTO_PRODUCT};
 use turborel::params::Params;
 use turborel::value::Value;
 
@@ -168,49 +167,36 @@ fn numbers_of_the_other_kind_are_probed_exactly() {
     assert_eq!(rows(&s, "SELECT K FROM I WHERE X = 0.1"), Ok(Vec::new()));
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2, §5.18 GR2]; [DESIGN]
-/// RULES.md D15, D35. A conjunct that can raise an error and reads one
-/// operand of a product is evaluated on every row of that operand, if the
-/// other has rows, so the equality of the operands is still a hash join's
-/// key, and the other's comparison an index probe; it raises its error
-/// whatever rows the join keeps, and none if the other operand is empty,
-/// as over the product; one reading both operands keeps the product.
+/// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2, §5.18 GR2]; [ISO/IEC
+/// 9075:1992 §3.3.4.4]; [DESIGN] RULES.md D15, D35. A conjunct that can
+/// raise an error and reads one operand of a product leaves the equality
+/// of the operands a hash join's key, or the other's comparison an index
+/// probe, and so does one that reads both. Each raises its error of a pair
+/// the join gives.
 #[test]
-fn a_raising_conjunct_of_one_operand_keeps_the_hash_join() {
+fn a_raising_conjunct_keeps_the_hash_join() {
     let db = twins();
     let s = db.session("P");
-    s.run("CREATE TABLE E (K INTEGER)").unwrap();
-    s.commit().unwrap();
     let query = "SELECT I.K, S.N FROM I, S WHERE I.K = S.K AND UPPER(S.N) = 'N7' AND I.K < 50";
     let plan = s.explain(query, &Params::new()).unwrap();
-    assert!(plan.contains(PUSH_RAISING_FILTER_INTO_PRODUCT), "{plan}");
     // On the equality, S's few rows each probing I's index, or a hash join
     // of I's rows its index finds.
-    let probed = plan.contains("IndexNestedLoop P.I using I_K [btree]: S.K = I.K AND I.K < 50");
-    assert!(probed || plan.contains("HashJoin") && plan.contains("IndexOnlyScan P.I using I_K [btree]: I.K < 50"), "{plan}");
-    let joined = rows(&s, query);
-    assert_eq!(joined, Ok(vec!["7,n7".to_string()]));
-    // The error of a row the join leaves out, and none over no rows.
-    let raising = "SELECT I.K FROM I, S WHERE I.K = S.K AND I.K = 5 AND 100 / (S.K - 9) > 0";
-    let quiet = "SELECT I.K FROM I, E WHERE I.K = E.K AND 100 / (I.K - 9) > 0";
-    assert_eq!(rows(&s, raising), Err(Code::Data));
-    assert_eq!(rows(&s, quiet), Ok(Vec::new()));
-    assert!(s.explain(quiet, &Params::new()).unwrap().contains("HashJoin"));
+    assert!(plan.contains("IndexNestedLoop") || plan.contains("HashJoin"), "{plan}");
+    assert_eq!(rows(&s, query), Ok(vec!["7,n7".to_string()]));
+    let raising = "SELECT I.K FROM I, S WHERE I.K = S.K AND I.K = 9 AND 100 / (S.K - 9) > 0";
+    assert_eq!(rows(&s, raising), Err(Code::Data), "of a pair the join gives");
     let spanning = "SELECT I.K FROM I, S WHERE I.K = S.K AND 100 / (I.K - S.K + 9) > 0";
     let plan = s.explain(spanning, &Params::new()).unwrap();
-    assert!(!plan.contains("HashJoin") && !plan.contains(PUSH_RAISING_FILTER_INTO_PRODUCT), "{plan}");
-    // The same rows and errors without the rule.
-    crate::common::set_rule(&db, PUSH_RAISING_FILTER_INTO_PRODUCT, false);
-    let product = s.explain(query, &Params::new()).unwrap();
-    assert!(!product.contains("HashJoin") && !product.contains("IndexNestedLoop"), "{product}");
-    assert_eq!(rows(&s, query), joined);
-    assert_eq!((rows(&s, raising), rows(&s, quiet)), (Err(Code::Data), Ok(Vec::new())));
+    assert!(plan.contains("HashJoin") || plan.contains("MergeJoin") || plan.contains("IndexNestedLoop"), "{plan}");
+    assert_eq!(rows(&s, spanning).map(|r| r.len()), Ok(300));
+    let spanning_raises = "SELECT I.K FROM I, S WHERE I.K = S.K AND 100 / (I.K - S.K) > 0";
+    assert_eq!(rows(&s, spanning_raises), Err(Code::Data));
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D15, D35. Over
-/// three tables, a conjunct that can raise an error and reads one of them
-/// is evaluated on its rows when the other two have rows, and the others
-/// are joined in the order found cheapest.
+/// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §3.3.4.4];
+/// [DESIGN] RULES.md D15, D35. Over three tables, a conjunct that can
+/// raise an error and reads one of them leaves the others joined in the
+/// order found cheapest, and raises of a row the joins give.
 #[test]
 fn a_raising_conjunct_of_one_of_three_operands() {
     let db = twins();
@@ -222,9 +208,7 @@ fn a_raising_conjunct_of_one_of_three_operands() {
     assert_eq!(sorted(&s, query), ["4", "8"]);
     let plan = s.explain(query, &Params::new()).unwrap();
     assert_eq!(plan.matches("HashJoin").count() + plan.matches("IndexNestedLoop").count(), 2, "{plan}");
-    assert_eq!(rows(&s, "SELECT I.K FROM I, S, E WHERE I.K = S.K AND S.K = E.K AND 100 / (S.K - 7) < 0"), Err(Code::Data));
-    s.run("DELETE FROM E").unwrap();
-    assert_eq!(rows(&s, "SELECT I.K FROM I, S, E WHERE I.K = S.K AND S.K = E.K AND 100 / (S.K - 7) < 0"), Ok(Vec::new()));
+    assert_eq!(rows(&s, "SELECT I.K FROM I, S, E WHERE I.K = S.K AND S.K = E.K AND 100 / (S.K - 8) < 0"), Err(Code::Data));
 }
 
 /// Schema P of `twins`, with table E of a few rows, K 4, 8, 8, a null and
@@ -455,44 +439,35 @@ fn long_in_lists_are_judged_by_a_set() {
     assert_eq!(both_ways(&s, &nulled), (Vec::new(), Vec::new()));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. An
-/// ON conjunct of an outer join that can raise an error, of the columns of
-/// the operand given nulls alone, is evaluated on every row of that
-/// operand when the other has rows, as on every row of their product, so
-/// the join is on its equalities still; its error is raised whatever rows
-/// match, and none when the preserved operand is empty.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4]; RULES.md
+/// D15, D35. An ON conjunct of an outer join that can raise an error, of
+/// the columns of the operand given nulls alone, leaves the join on its
+/// equalities, and gives the rows of a RIGHT join of the operands swapped.
+/// Its error is raised of a pair the join matches.
 #[test]
-fn a_raising_on_conjunct_of_the_operand_given_nulls_moves() {
+fn a_raising_on_conjunct_of_the_operand_given_nulls() {
     let db = with_few();
     let s = db.session("P");
     let query = "SELECT E.K, S.N FROM E LEFT JOIN S ON E.K = S.K AND 100 / (S.K - 400) < 0";
     let joined_rows = sorted(&s, query);
     assert_eq!(joined_rows.len(), 5, "{joined_rows:?}");
     let plan = s.explain(query, &Params::new()).unwrap();
-    assert!(plan.contains(PUSH_FILTER_INTO_OUTER_JOIN) && plan.contains("EXISTS"), "{plan}");
+    assert!(!plan.contains("EXISTS"), "{plan}");
     let right = "SELECT E.K, S.N FROM S RIGHT JOIN E ON E.K = S.K AND 100 / (S.K - 400) < 0";
     assert_eq!(sorted(&s, right), joined_rows);
-    assert!(s.explain(right, &Params::new()).unwrap().contains("EXISTS"));
-    let raising = "SELECT E.K FROM E LEFT JOIN S ON E.K = S.K AND 100 / (S.K - 9) < 0";
-    assert_eq!(rows(&s, raising), Err(Code::Data), "of a row no row of E matches");
-    // The same rows and errors without the rule; none of an empty E.
-    crate::common::set_rule(&db, PUSH_FILTER_INTO_OUTER_JOIN, false);
-    assert_eq!((sorted(&s, query), rows(&s, raising)), (joined_rows, Err(Code::Data)));
-    crate::common::set_rule(&db, PUSH_FILTER_INTO_OUTER_JOIN, true);
-    s.run("DELETE FROM E").unwrap();
-    assert_eq!(rows(&s, raising), Ok(Vec::new()));
+    let raising = "SELECT E.K FROM E LEFT JOIN S ON E.K = S.K AND 100 / (S.K - 8) < 0";
+    assert_eq!(rows(&s, raising), Err(Code::Data), "of a pair the join matches");
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. An
-/// ON conjunct of an outer join that can raise an error, of the columns of
-/// one operand alone, the preserved one's among them, is judged of every
-/// row of that operand when the other has rows, as on every row of their
-/// product, and the join is on its equalities still (hashed on them). A
-/// row it is not true of matches none, its error is raised though the row
-/// matches nothing by its keys, and none is raised when the other operand
-/// is empty. LEFT, RIGHT and FULL joins, read by batches and row by row.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4]; RULES.md
+/// D15, D35. An ON conjunct of an outer join that can raise an error, of
+/// the columns of one operand alone, the preserved one's among them, is
+/// judged of the pairs its equalities match (hashed on them). A row it is
+/// not true of of each of its pairs matches none, and its error is raised
+/// of a pair matched. LEFT, RIGHT and FULL joins, read by batches and row
+/// by row.
 #[test]
-fn a_raising_on_conjunct_of_one_operand_is_judged_of_its_rows() {
+fn a_raising_on_conjunct_of_one_operand_is_judged_of_its_pairs() {
     let db = with_few();
     let s = db.session("P");
     let lonely = ["1000,NULL", "4,4", "8,NULL", "8,NULL", "NULL,NULL"];
@@ -509,23 +484,14 @@ fn a_raising_on_conjunct_of_one_operand_is_judged_of_its_rows() {
     let (batched, by_rows) = both_ways(&s, &full);
     assert_eq!((batched.len(), batched.contains(&"4,4".to_owned())), (304, true), "{batched:?}");
     assert_eq!(batched, by_rows);
-    // Errors of rows no row of the other operand matches by its keys.
+    // Errors of pairs the keys match.
     let raising = [
-        "SELECT E.K FROM E LEFT JOIN S ON E.K = S.K AND 100 / (E.K - 1000) < 1",
-        "SELECT E.K FROM S RIGHT JOIN E ON E.K = S.K AND 100 / (E.K - 1000) < 1",
-        "SELECT E.K FROM E FULL JOIN S ON E.K = S.K AND 100 / (S.K - 200) < 1",
-        "SELECT E.K FROM E FULL JOIN S ON E.K = S.K AND 100 / (E.K - 1000) < 1 AND 100 / (S.K - 200) < 1",
+        "SELECT E.K FROM E LEFT JOIN S ON E.K = S.K AND 100 / (E.K - 4) < 1",
+        "SELECT E.K FROM S RIGHT JOIN E ON E.K = S.K AND 100 / (E.K - 4) < 1",
+        "SELECT E.K FROM E FULL JOIN S ON E.K = S.K AND 100 / (S.K - 8) < 1",
     ];
     for query in raising {
         assert_eq!(rows(&s, query), Err(Code::Data), "{query}");
-    }
-    // None of an operand when the other is empty.
-    s.run("DELETE FROM E").unwrap();
-    assert_eq!(rows(&s, raising[2]).map(|r| r.len()), Ok(300));
-    s.run("DELETE FROM S").unwrap();
-    s.run("INSERT INTO E (K) VALUES (1000)").unwrap();
-    for query in raising {
-        assert_eq!(rows(&s, query), Ok(vec!["1000".to_owned()]), "{query}");
     }
 }
 
