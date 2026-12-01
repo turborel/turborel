@@ -70,7 +70,7 @@ fn lateral_queries_spread_by_their_outer_rows() {
                  CREATE TABLE I (G INTEGER NOT NULL, R INTEGER NOT NULL, PRIMARY KEY (G, R)) \
                  CREATE TABLE V (K INTEGER NOT NULL PRIMARY KEY, W VECTOR(4, FLOAT32))",
         filled: filled(),
-        counted: "SELECT (SELECT COUNT(*) FROM O), (SELECT COUNT(*) FROM I), (SELECT COUNT(*) FROM V)",
+        counted: "SELECT (SELECT COUNT(*) FROM I), (SELECT COUNT(*) FROM V), COUNT(*) FROM O",
         queries: &[probe, nearest, &batched, left, counted],
         cut: "cut by outer rows",
     });

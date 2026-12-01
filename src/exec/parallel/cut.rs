@@ -82,12 +82,10 @@ impl<'c> Cutting<'c> {
     /// as branch `n`, into morsels of `rows` rows of the cutting, or at the
     /// places it was told. None if a row holds anything but a constant.
     pub(super) fn values(&self, rows: &[Vec<crate::logical::Expr>], n: usize) -> Option<Arc<dyn Split>> {
-        let cuts = match self.cuts {
+        let cuts = match self.cuts.map(|cuts| cuts.get(n)) {
             None => None,
-            Some(cuts) => {
-                let Some(Cuts::Rows(ids)) = cuts.get(n) else { return None };
-                Some(ids.as_slice())
-            }
+            Some(Some(Cuts::Rows(ids))) => Some(ids.as_slice()),
+            Some(Some(Cuts::Keys(_)) | None) => return None,
         };
         let listed: Arc<dyn Split> = Arc::new(super::listed::Listed::of(rows, self.rows, cuts)?);
         Some(listed)

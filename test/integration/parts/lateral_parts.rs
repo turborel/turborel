@@ -93,10 +93,12 @@ fn a_lateral_probe_per_row_gives_the_rows_it_gives_alone() {
 fn a_lateral_grouping_per_row_gives_the_rows_it_gives_alone() {
     for sql in [
         "SELECT O.K, T.N, T.M FROM O, LATERAL (SELECT COUNT(*), MAX(R) FROM I WHERE I.G = O.G AND R < MOD(O.K, 40)) AS T (N, M)",
-        "SELECT O.K, T.B, T.S FROM O, LATERAL (SELECT MOD(R, 3), SUM(R) FROM I WHERE I.G = O.G GROUP BY MOD(R, 3)) AS T (B, S)",
+        "SELECT O.K, T.B, T.S FROM O, LATERAL (SELECT R, SUM(G) FROM I WHERE I.G = O.G AND R < 4 GROUP BY R) AS T (B, S)",
     ] {
         let (mut alone, mut parted) = both(sql, true);
-        assert!(alone.contains(&"7,0,NULL".to_owned()) || alone.len() == 3 * 588, "{sql}: {alone:?}");
+        let expected = if sql.contains("GROUP BY") { 4 * 588 } else { 600 };
+        assert_eq!(alone.len(), expected, "{sql}");
+        assert!(sql.contains("GROUP BY") || alone.contains(&"7,0,NULL".to_owned()), "a null outer value's group");
         if sql.contains("GROUP BY") {
             alone.sort();
             parted.sort();
