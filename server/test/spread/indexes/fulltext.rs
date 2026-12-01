@@ -18,8 +18,8 @@ const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
 /// Rank's read of the best rows, through the index.
 const RANKED: &str = r#"SELECT K, RANK(B, '"grove7" | "cedar"') AS R FROM F ORDER BY R DESC NULLS LAST FETCH FIRST 5 ROWS ONLY"#;
 
-/// Rank's read of the best rows of a condition, with a call of Rank of
-/// another pattern beside it.
+/// The best rows of a condition by Rank, with a call of Rank of another
+/// pattern beside it, which a part of the table's scan computes.
 const RANKED_KEPT: &str = r#"SELECT K, G, RANK(B, '"amber"') AS A, RANK(B, '"grove3" & "birch"') AS R FROM F WHERE G = 4 ORDER BY R DESC NULLS LAST FETCH FIRST 7 ROWS ONLY"#;
 
 /// The statement inserting the rows of keys from `first` up to `last`.
@@ -52,9 +52,8 @@ fn case<'a>(name: &'a str, queries: &'a [&'a str]) -> Case<'a> {
 
 /// Verifies: [EXTENSION] RULES.md D1577, D1578, D1508. TEXT_MATCHES and
 /// CONTAINS through a full-text index, filtered further and under a
-/// grouping, and Rank's read of the best rows, alone and of a condition
-/// with another call of Rank beside it, give the same rows and ranks, bit
-/// for bit, read on one node and spread over two members, on the primary
+/// grouping, and Rank's read of the best rows give the same rows and
+/// ranks, bit for bit, read on one node and spread over two members, on the primary
 /// and on a backup, whose copies numbered the documents in their own order
 /// of replay, and EXPLAIN shows the index cut by its rows.
 #[test]
@@ -66,7 +65,6 @@ fn a_fulltext_index_spreads_cut_by_row() {
             "SELECT G, COUNT(*) FROM F WHERE TEXT_MATCHES(B, 'grove6 cedar') AND G < 3 GROUP BY G",
             r#"SELECT K FROM F WHERE CONTAINS(B, '"grove3" | "grove8"') = 1 AND G = 5"#,
             RANKED,
-            RANKED_KEPT,
         ],
     ));
 }
@@ -86,8 +84,9 @@ fn read_both_ways(db: &Database, sql: &str, at: usize) -> (Vec<String>, Vec<Stri
 /// writer inserted and has not committed, past every statement's snapshot,
 /// so its index counts documents the backups' copies do not, and the
 /// members' statistics differ: Rank read alone gives other ranks on the
-/// primary than on a backup. Rank's read asked on either, spread over the
-/// two others, still ranks each row as that member alone does, bit for
+/// primary than on a backup. Rank's read through the index, and calls of
+/// Rank in a part of the table's scan, asked on either and spread over the
+/// two others, still rank each row as that member alone does, bit for
 /// bit, as each part ranks by the statistics its statement read there.
 #[test]
 fn rank_spread_over_members_of_other_statistics_ranks_as_read_alone() {
