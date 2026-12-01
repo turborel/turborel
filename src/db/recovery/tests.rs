@@ -104,10 +104,11 @@ fn mending_reads_as_much_however_many_rows_share_a_key() {
 fn indexes_reopened_hold_only_changes_before_their_capture() {
     let none = Analysis::default();
     assert!(none.may_hold(Lsn(u64::MAX)), "no capture known");
-    let image = Analysis { captured: Some(Lsn(100)), ..Analysis::default() };
+    let image = Analysis::captured_at(Some(Lsn(100)));
     assert!(image.may_hold(Lsn(99)));
     assert!(!image.may_hold(Lsn(100)), "a change at the capture is after it");
-    let later = Analysis { captured: Some(Lsn(100)), checkpointed: Some(Lsn(150)), ..Analysis::default() };
+    let mut later = Analysis::captured_at(Some(Lsn(100)));
+    later.checkpointed = Some(Lsn(150));
     assert!(later.may_hold(Lsn(150)), "a later capture is before its record");
     assert!(!later.may_hold(Lsn(151)));
 }
