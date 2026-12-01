@@ -991,8 +991,14 @@ as the core of its verification approach (§8).
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1570 | Every method's index is cut in an order every member shares, and EXPLAIN names it |
+| D1571 | A part's fragment carries a call's probe and the conjunct its scan decides |
 | D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
 | D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
+| D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
+| D1581 | An inverted index's search is cut by row |
+| D1582 | A hybrid index is cut as its parts cut theirs |
+| D1583 | Each method's cut is tested alike, alone, in parts and spread |
 
 ### The project
 
@@ -32182,6 +32188,40 @@ Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
 
+#### D1570. Every method's index is cut in an order every member shares, and EXPLAIN names it
+
+A part's index scan is cut into morsels by its method (`Index::cuts`,
+`Index::ranges_at`), and a member cuts its own copy where the asking
+node cut (D1508). The cut is in an order of the entries that is the same
+on every member of a replica group whatever shape its copy has. That is
+an order of the logged row ids, of the key's values, or of something
+made of them alone. It is never an order of pages, of a tree's shape,
+of the order rows came in, of a counter a member keeps, or of anything a
+member trained or sampled. Each method's own comment says why its order
+is shared.
+
+An index scan of any probe is a stream a part may read, a function's
+call and an XML query among them, and so is one deciding a conjunct of
+each entry (D85). A morsel decides that conjunct as the serial scan
+does (`exec/scan/decided.rs`). An XML query the index answers from its
+entries alone stays whole, as it reads no rows (`exec/answered.rs`).
+
+A part's line in EXPLAIN names each index it reads and the order it is
+cut in, `Parallel  (degree=4, cut by keys of IX)`, from the method's
+order (`index::cut_order`, `index::nearest_cut_order`), so the cut a
+member makes is shown where the plan is. A method that does not cut is
+not named, and its scan is read whole.
+
+#### D1571. A part's fragment carries a call's probe and the conjunct its scan decides
+
+A probe of a function's call is written as an expression's call is,
+the function by its name and place, so a member's registry gives the
+same one (D1509). A function a plug-in registered, or one not
+deterministic, keeps the part home. The conjunct an index scan decides
+of each entry goes with the scan, its column after it. Both are
+written in place in fragment format 1 (`spread/fragment/plan.rs`,
+`plan/probe.rs`).
+
 #### D1572. A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them
 
 A hash index's entries are cut into parts read apart (D297) and spread
@@ -32240,6 +32280,84 @@ its number is, the sign bit set of a positive and every bit flipped of
 a negative, a negative zero a zero. Bytes of NaN or of another length,
 or cuts not ascending, give the part back. A function's call of a
 numeric index is not cut, as its search refuses it.
+
+#### D1579. A nearest read is cut into parts its index gives, each its best rows, merged by distance and row
+
+A nearest read of an index whose method cuts its search
+(`Index::nearest_cuts`, `Index::nearest_part`) is a part of its own. Its
+index cuts the candidates into parts in an order every member shares
+(D1570), and each part is a morsel read as the whole read is, by its
+own candidates, best first. A certified read keeps its own threshold of
+the rows asked, so each part gives its best rows and those tied with
+the last. An approximate read searches its part once as asked and gives
+its best rows by exact distance and then row, as many as asked or every
+one that qualifies if fewer. Each row carries its row's id to the top of
+the part, which puts all the morsels' rows in order by distance, the
+greatest first of a score, and then by row, and takes the id off. The
+sort above takes the first.
+
+So the best rows of all the parts are the best of the whole. A method
+whose candidates are exact in each part, as the inverted index's of
+FLOAT32 weights are, gives the rows the read alone gives. A method whose
+candidates are approximate gives each part at least the candidates the
+whole search would have given of it, so its recall is never lower.
+
+The read alone widens its search while fewer rows than asked qualify
+(vector_standard R9.3). Each part gives as many as asked unless fewer of
+it qualify, so the parts give fewer than asked only when fewer qualify
+in all. The read is then run alone, and widens exactly as it would. It
+is run alone too when a part declines, as when its index gives no
+candidates of it or its rows cannot be afforded, which a member's part
+says by an error of its own message (`exec/nearest/part.rs`). Only the
+last part reads the rows of a null distance, as the whole does once its
+candidates run out, and the sort takes them only if needed.
+
+A nearest read is a part only when its measure and condition are calm,
+and its degree and its spread are of the rows its table held as it was
+planned, each morsel giving back at most the rows asked (D1518). It is
+sent in a fragment under tag 11, its measure and condition placed with
+the statement's values. A read of a score keeps its part home, as the
+member's statistics of its index's terms need not be those its
+statement saw. Of a partitioned table each partition's read is its own
+part.
+
+#### D1581. An inverted index's search is cut by row
+
+The inverted index keeps its postings by dimension and then row, and
+its rows are those the log names. A cut is a row id of 8 big-endian
+bytes, and a part is the rows above the cut before it up to its own.
+Its search is Block-Max WAND over the part's rows alone. Each cursor
+starts at the block of the greatest key at most the part's first row,
+found by one seek back, so no block before is read, and the search ends
+at the first pivot past the part's last row. The cuts share out the span
+of rows the query's dimensions hold, their first blocks' first rows and
+their last blocks' last, so they cost two seeks a dimension. A member
+cuts where it is told, so its own span does not matter.
+
+#### D1582. A hybrid index is cut as its parts cut theirs
+
+A hybrid index's nearest read of its embedding is cut as its vector
+part's method cuts its own, and of its text as its full-text part's
+does, each part's candidates of the projected key. A predicate of its
+text is cut as the full-text part cuts it, at rows (D1578), so all of a
+row's entries fall in one morsel, and each morsel gives each row once.
+Its every entry, the text part's rows and the vector part's beside
+them, has no order both parts keep, so it is read whole. The order a
+nearest read is cut in is its part's (`index::nearest_cut_of`), and a
+part whose method keeps its search whole keeps the hybrid's whole.
+
+#### D1583. Each method's cut is tested alike, alone, in parts and spread
+
+Each method's unit tests check its morsels hold what its search finds,
+each entry once, and that a copy filled in another order, its shape
+otherwise, cut at the first's cuts holds the same entries morsel by
+morsel (`index/cut_check.rs`). Each has a query through its index read
+spread over a group of three, on the primary and on a backup, and
+compared with the rows read alone (`server/test/spread/indexes/`). The
+random queries read a table with an index of each method, each query a
+random probe and a filter beyond it, alone, in parts and spread over
+members faulted at random, and compare the outcomes
+(`test/integration/random_queries/indexed.rs`, R-TEST-11).
 
 ## 2. Project layout
 

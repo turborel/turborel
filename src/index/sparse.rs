@@ -19,6 +19,7 @@
 //! (`SparseTree::top_k`, `SparseTree::within`). An approximate search of
 //! a call of DOT reads them (`nearest.rs`).
 
+mod cut;
 mod nearest;
 mod options;
 
@@ -214,7 +215,24 @@ impl Index for SparseIndex {
         budget: &Arc<MemoryBudget>,
         filter: Option<&mut dyn RowFilter>,
     ) -> Result<Option<NeighbourEntries>> {
-        let Some(found) = nearest::candidates(&self.tree, self.shape, (query, budget), filter)? else { return Ok(None) };
+        let Some(found) = nearest::candidates(&self.tree, (self.shape, None), (query, budget), filter)? else { return Ok(None) };
+        Ok(nearest::stream(self, found, budget))
+    }
+
+    /// \[DESIGN\] (RULES.md D1581) Cut by row (`cut.rs`).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        cut::cuts(&self.tree, &nearest::served(query, self.shape)?, most)
+    }
+
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        filter: Option<&mut dyn RowFilter>,
+        (cuts, n): (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        let Some(rows) = cut::rows_of(cuts, n) else { return Ok(None) };
+        let Some(found) = nearest::candidates(&self.tree, (self.shape, Some(rows)), (query, budget), filter)? else { return Ok(None) };
         Ok(nearest::stream(self, found, budget))
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {

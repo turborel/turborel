@@ -41,6 +41,8 @@ impl PhysicalPlanner<'_> {
                 method: index.method.clone(),
                 approximate,
                 cost,
+                rows: self.table_rows(table).unwrap_or(read.rows),
+                cut: crate::index::nearest_cut_of(index, position),
                 ..read.clone()
             };
             reads.push(Plan::Nearest(Box::new(one)));
