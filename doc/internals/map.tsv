@@ -376,7 +376,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	065f81cdac1a6c68	
-08-log	chapter	-	aee663af5bcbc8c8	
+08-log	chapter	-	e03765fbea34c1cb	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1146	84d1268ade12aa87	
 08-log	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -389,15 +389,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1540	114ee751ed873d8a	
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
-08-log	decision	D1590		
-08-log	decision	D1591		
-08-log	decision	D1592		
-08-log	decision	D1593		
-08-log	decision	D1594		
-08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+08-log	decision	D1590	b3fd08e5f179a2f3	
+08-log	decision	D1591	2cc13e882db2f773	
+08-log	decision	D1592	b337b074c9eef3c1	
+08-log	decision	D1593	1e6beffe43cb034e	
+08-log	decision	D1594	90442c59ee2953bd	
+08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D163	adb17dfb2a67567f	
-08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D165	8849f03698a566f5	
+08-log	decision	D164	c2d424d63bbf42ae	
+08-log	decision	D165	b513705e1b782ffc	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
@@ -421,7 +421,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
-08-log	tree	src/db/backup	251e674d66ecffac	a seed of a replica group member and a copy's making added beside the restore, which the log and its replay are unchanged by
+08-log	tree	src/db/backup	9873b305035c0702	
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
@@ -440,7 +440,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1536	ca673d53b2089323	
 09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
-09-storage	decision	D162	d9ac1a78194c82ed	
+09-storage	decision	D162	e2341c7819f87835	D162 gains only a cross-reference to the backup a restore chooses, and the pages a backup copies are as the chapter tells
 09-storage	decision	D166	094b87df3e183afb	
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
@@ -479,7 +479,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
-10-runtime	decision	D164	22c064d390b41356	
+10-runtime	decision	D164	c2d424d63bbf42ae	D164 gains only a cross-reference to the refusal of a target before a backup's records, and the runtime the chapter tells is unchanged
 10-runtime	decision	D19	e3562c4d5bfc3b70	
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
