@@ -1,5 +1,5 @@
-//! Unit tests of how a full-text fill beside writers cuts its batches and
-//! groups its second records into runs.
+//! Unit tests of how a full-text fill beside writers cuts its batches,
+//! groups its second records into runs and sends them to pieces.
 
 use super::*;
 use crate::index::fulltext::keys::{block_key, statistic_key, stem_key};
@@ -72,29 +72,22 @@ fn a_run_ends_at_the_first_record_not_of_it() {
     assert_eq!(run_end(&records, 4), 5);
 }
 
-/// Verifies: [DESIGN] RULES.md D1568. A batch of second records is cut
-/// between runs alone, so no term's postings are put by two pieces, and
-/// its cuts together hold every record once, in order.
+/// Verifies: [DESIGN] RULES.md D1568. Every record of a run goes to one
+/// piece of the second pass, whatever its number, so no term's postings
+/// of a batch are put by two threads, and each piece is one of those
+/// asked.
 #[test]
-fn a_batch_of_second_records_is_never_cut_within_a_terms_postings() {
-    let mut records: Vec<Vec<u8>> = (1..=7).map(|n| posting(b"common", n)).collect();
-    records.push(posting(b"rare", 3));
-    records.extend((1..=4).map(|n| statistic(b"common", n, 1)));
-    for pieces in 1..=12 {
-        let cuts = term_cuts(&records, pieces);
-        let mut next = 0_usize;
-        for cut in &cuts {
-            assert_eq!(cut.start, next, "{pieces} pieces: contiguous");
-            assert!(cut.end > cut.start, "{pieces} pieces: none empty");
-            let (Some(before), Some(after)) = (cut.end.checked_sub(1).and_then(|at| records.get(at)), records.get(cut.end)) else {
-                next = cut.end;
-                continue;
-            };
-            assert!(!same_run(before, after), "{pieces} pieces: cut within a run at {}", cut.end);
-            next = cut.end;
+fn a_runs_records_go_to_one_piece() {
+    for writes in [1, 4, 16] {
+        let first = piece_of(&posting(b"common", 1), writes);
+        for docno in 2..200 {
+            assert_eq!(piece_of(&posting(b"common", docno), writes), first, "{writes} pieces, document {docno}");
         }
-        assert_eq!(next, records.len(), "{pieces} pieces: every record");
+        assert_eq!(piece_of(&statistic(b"common", 7, 2), writes), piece_of(&statistic(b"common", 9, 1), writes));
+        let spread: std::collections::BTreeSet<usize> =
+            (0..400).map(|t| piece_of(&posting(format!("t{t}").as_bytes(), 1), writes)).collect();
+        assert!(spread.iter().all(|piece| *piece < writes), "{writes} pieces: {spread:?}");
+        assert_eq!(spread.len(), writes, "{writes} pieces: terms reach every piece");
     }
-    assert_eq!(term_cuts(&records, 1), vec![0..records.len()]);
-    assert_eq!(term_cuts(&[], 4), Vec::<Range<usize>>::new());
+    assert_eq!(piece_of(&[HASHED, 1], 0), 0, "no pieces asked is one");
 }

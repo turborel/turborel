@@ -31654,30 +31654,36 @@ were nearly all of a CREATE INDEX build once the reading was shared, so
 the build took as long on four threads as on one.
 
 The build now makes the first records of its whole load on the fill's
-workers, sorted by document as a whole load sorts them (D1521). Two passes
-write them to the tree the writers change. Each takes the records in
-order a batch at a time and cuts the batch into pieces, which the fill's
-workers run at once (`SortedLoad::load_pieces`). A piece is run through
-the fill's own reference to the index (`fill/sorted.rs`).
+workers, sorted by document as a whole load sorts them (D1521). The
+documents are then taken in that order a batch at a time, and each batch
+is written to the tree the writers change in two passes. Each pass is cut
+into pieces, which the fill's workers run at once
+(`SortedLoad::load_pieces`). A piece is run through the fill's own
+reference to the index (`fill/sorted.rs`).
 
-The first pass numbers the documents. A batch takes as many numbers from
-the totals entry at once as it holds documents, and gives them out in
-order. Each document is counted under its row's stripe lock. One a
-writer added meanwhile has the build's versions added to its count, and
-its number goes unused, as a number is never given again. Any other has
-its entry written, and makes the records of its hashed and number
-entries and of its terms, which are sorted again by key.
+The first pass numbers the batch's documents. The batch takes as many
+numbers from the totals entry at once as it holds documents, and gives
+them out in order. Each document is counted under its row's stripe lock.
+One a writer added meanwhile has the build's versions added to its count,
+and its number goes unused, as a number is never given again. Any other
+has its entry written, and makes the records of its hashed and number
+entries and of its terms, as the whole load makes them. Each record goes
+to the piece of the second pass that its term's hash chooses, so all of a
+term's records of the batch go to one piece.
 
-The second pass writes those in key order, each batch cut between
-terms. A term's postings are put in its blocks in the order of their
-numbers under its stripe lock, as a writer puts its own, so a writer's
-postings and the build's meet in any order. A term's statistics and its
-stem counts take one change of their entry for each run of records of
-them, and the counts add to a writer's. No record depends on which
-thread runs which piece or on how many pieces there are, and with no
-writer every document is numbered in the order of the sort, so the
-tree's records are those of a fill on one thread, byte for byte. They
-are also those of the documents added one by one in row order.
+The second pass sorts each piece's records in memory and writes them. A
+term's postings are put in its blocks in the order of their numbers under
+its stripe lock, as a writer puts its own, so a writer's postings and the
+build's meet in any order. A term's statistics and its stem counts take
+one change of their entry for each run of records of them, and the counts
+add to a writer's. The batches end one after another, so a term's
+postings are put in the order of their numbers across them too. No record
+depends on which thread runs which piece or on how many pieces there
+are, and with no writer every document is numbered in the order of the
+sort, so the tree's records are those of a fill on one thread, byte for
+byte. They are also those of the documents added one by one in row
+order. No second sort is made, so the build needs no spill area past the
+first sort's.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,

@@ -1,27 +1,30 @@
 //! \[DESIGN\] A full-text index filled beside writers, from its first
 //! records sorted (RULES.md D1568, D1521). A CREATE INDEX build reads each
 //! document on the fill's workers into the first records of the whole load
-//! (`load.rs`), sorted by document. Two passes then write the tree the
-//! writers change, each cut into pieces the fill's workers run at once
-//! (`SortedLoad::load_pieces`).
+//! (`load.rs`), sorted by document. The documents are then taken in that
+//! order a batch at a time, and each batch is written to the tree the
+//! writers change in two passes, each cut into pieces the fill's workers
+//! run at once (`SortedLoad::load_pieces`).
 //!
-//! The first numbers the documents. They are taken in order, a batch at a
-//! time, and each batch takes as many document numbers from the totals
-//! entry at once as it holds documents, the numbers then given in order.
-//! Each document is counted under its row's stripe lock. One a writer
-//! added meanwhile has the build's versions added to its count, and its
-//! number goes unused, as a number is never given again. Any other has
-//! its entry written, and makes the second records of the whole load, of
-//! its hashed and number entries and of each of its terms. Those are
-//! sorted by key.
+//! The first numbers the batch's documents. The batch takes as many
+//! document numbers from the totals entry at once as it holds documents,
+//! the numbers then given in order. Each document is counted under its
+//! row's stripe lock. One a writer added meanwhile has the build's
+//! versions added to its count, and its number goes unused, as a number is
+//! never given again. Any other has its entry written, and makes the
+//! second records of the whole load, of its hashed and number entries and
+//! of each of its terms. Each record goes to the piece of the second pass
+//! its term's hash chooses, so all of a term's records of the batch go to
+//! one piece, in the order of their numbers.
 //!
-//! The second writes them in key order, a batch at a time, cut between
-//! terms. Each term's postings are put in its blocks in the order of
-//! their numbers under its stripe lock, as writers put theirs
-//! (`block.rs`). Each term's statistics and stem counts take one change of
-//! their entry for each run of records of them. Neither depends on which
-//! thread runs which piece, or how many there are, so the tree's records
-//! are those a fill on one thread makes.
+//! The second sorts each piece's records in memory and writes them. Each
+//! term's postings are put in its blocks in the order of their numbers
+//! under its stripe lock, as writers put theirs (`block.rs`). Each term's
+//! statistics and stem counts take one change of their entry for each run
+//! of records of them. The batches end one after another, so a term's
+//! postings of all of them are put in the order of their numbers too.
+//! Nothing depends on which thread runs which piece, or how many there
+//! are, so the tree's records are those a fill on one thread makes.
 //!
 //! A document is counted before its terms are written. Until they are,
 //! a writer taking back its last count would take back terms not there,
@@ -42,8 +45,9 @@ use super::keys::{
 use super::load::{DOC_BYTES, FOUR, OF_DOCUMENT, doc_head, number_at_end, number_at_head, posting_of, term_at, term_records};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::xxh3_64_with_seed;
 use crate::index::{Job, Pieces};
-use crate::spill::{Area, Records, WorkAreas, sorted_records};
+use crate::spill::{Area, Records, WorkAreas};
 use crate::sync::{lock, write};
 
 /// \[DESIGN\] The pieces of a batch for each thread. A piece that runs long
@@ -52,12 +56,15 @@ use crate::sync::{lock, write};
 /// piece, while each piece still holds thousands of records.
 const PIECES_PER_THREAD: usize = 4;
 
-/// \[DESIGN\] The part of the work area a batch of either pass holds. The
-/// second sort holds half the area. A batch of documents holds as much
-/// again in the second records it makes, about three for each posting,
-/// each about the size of the posting's first record. So an eighth for a
-/// batch keeps the whole within the area.
-const BATCH_SHARE: usize = 8;
+/// \[DESIGN\] The part of the work area a batch's first records take. A
+/// batch holds them and the second records they make, about three for
+/// each posting, each about the size of the posting's first record, so
+/// about four times its bytes. A sixteenth keeps that within a quarter
+/// of the area, beside the merge of the first sort's runs it is read from.
+const BATCH_SHARE: usize = 16;
+
+/// The seed of the hash choosing a record's piece of the second pass.
+const PIECE_SEED: u64 = 0x6669_6c6c_6564_7465;
 
 /// A document of the first sort, its versions counted, and the first
 /// records of its terms.
@@ -69,28 +76,28 @@ struct Document {
 }
 
 /// What a piece of a batch of documents gave: the second records of
-/// those not there before, how many they are, and their lengths summed.
-#[derive(Default)]
+/// those not there before, by the piece of the second pass each goes to,
+/// how many they are, and their lengths summed.
 struct Numbered {
-    records: Vec<Vec<u8>>,
+    records: Vec<Vec<Vec<u8>>>,
     documents: u64,
     length: u64,
 }
 
 /// \[DESIGN\] A batch of documents to count and number, from `base` on, cut
-/// at `cuts`, each piece's outcome in its slot.
+/// at `cuts`, each piece's outcome in its slot, its second records for
+/// `writes` pieces.
 struct NumberJob {
     documents: Vec<Document>,
     base: u64,
     cuts: Vec<Range<usize>>,
+    writes: usize,
     out: Mutex<Vec<Option<Numbered>>>,
 }
 
-/// \[DESIGN\] A batch of second records in key order, cut at `cuts`
-/// between terms.
+/// \[DESIGN\] A batch's second records, by the piece that writes them.
 struct WriteJob {
-    records: Vec<Vec<u8>>,
-    cuts: Vec<Range<usize>>,
+    pieces: Vec<Mutex<Vec<Vec<u8>>>>,
 }
 
 /// The documents of the first records, read in order.
@@ -181,46 +188,11 @@ fn run_end(records: &[Vec<u8>], at: usize) -> usize {
     end
 }
 
-/// `records` cut into about `pieces` ranges, a postings run never cut, so
-/// no term's postings are put by two threads.
-fn term_cuts(records: &[Vec<u8>], pieces: usize) -> Vec<Range<usize>> {
-    let (mut cuts, mut start) = (Vec::new(), 0_usize);
-    for range in even_cuts(records.len(), pieces) {
-        if range.end <= start {
-            continue;
-        }
-        let end = match range.end.checked_sub(1) {
-            Some(last) => run_end(records, last),
-            None => range.end,
-        };
-        cuts.push(start..end);
-        start = end;
-    }
-    cuts
-}
-
-/// Writes `by_key`, the second records in key order, a batch of about
-/// `bytes` at a time cut between terms, by `pieces`.
-///
-/// # Errors
-///
-/// The records' and the tree's.
-fn write_sorted(mut by_key: Records, bytes: usize, pieces: &dyn Pieces) -> Result<()> {
-    loop {
-        let (mut batch, mut held) = (Vec::new(), 0_usize);
-        while held < bytes {
-            let Some(record) = by_key.next() else { break };
-            let record = record?;
-            held = held.saturating_add(record.len());
-            batch.push(record);
-        }
-        if batch.is_empty() {
-            return Ok(());
-        }
-        let cuts = term_cuts(&batch, pieces.degree().saturating_mul(PIECES_PER_THREAD));
-        let count = cuts.len();
-        pieces.each(Arc::new(WriteJob { records: batch, cuts }), count)?;
-    }
+/// The piece of `writes` that writes `record`, of its run's hash, so a
+/// run's records of a batch go to one piece.
+fn piece_of(record: &[u8], writes: usize) -> usize {
+    let hash = xxh3_64_with_seed(group_of(record).unwrap_or(record), PIECE_SEED);
+    usize::try_from(hash.checked_rem(u64::try_from(writes.max(1)).unwrap_or(1)).unwrap_or_default()).unwrap_or_default()
 }
 
 /// The error of a piece that left no outcome.
@@ -235,53 +207,42 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The records', the work area's and the tree's.
-    pub(super) fn load_beside(&self, by_document: Records, (areas, area): (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
+    pub(super) fn load_beside(&self, by_document: Records, (_, area): (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
         // Held over the whole load: a remove waits for it (see the module).
         let _building = write(&self.building)?;
-        let batch = area.bytes.checked_div(BATCH_SHARE).unwrap_or_default().max(area.batch).max(1);
-        let sort = Area::new(area.bytes.checked_div(2).unwrap_or_default().max(area.batch), area.batch);
+        let bytes = area.bytes.checked_div(BATCH_SHARE).unwrap_or_default().max(area.batch).max(1);
         let mut documents = Documents { records: by_document.peekable() };
-        let mut held = Vec::new().into_iter();
-        let mut keyed = std::iter::from_fn(|| {
-            loop {
-                if let Some(record) = held.next() {
-                    return Some(Ok(record));
-                }
-                match self.number_batch(&mut documents, batch, pieces) {
-                    Ok(Some(records)) => held = records.into_iter(),
-                    Ok(None) => return None,
-                    Err(e) => return Some(Err(e)),
-                }
-            }
-        });
-        let by_key = sorted_records(areas, sort, &mut keyed)?;
-        write_sorted(by_key, batch, pieces)?;
+        while self.batch_written(&mut documents, bytes, pieces)? {}
         self.write_languages()
     }
 
-    /// Counts and numbers the next batch of `documents`, of about `bytes`,
-    /// by `pieces`. It gives the second records of those new, or none past
-    /// the last.
-    fn number_batch(&self, documents: &mut Documents, bytes: usize, pieces: &dyn Pieces) -> Result<Option<Vec<Vec<u8>>>> {
+    /// Counts, numbers and writes the next batch of `documents`, of about
+    /// `bytes`, by `pieces`. It is false past the last.
+    fn batch_written(&self, documents: &mut Documents, bytes: usize, pieces: &dyn Pieces) -> Result<bool> {
         let batch = documents.batch(bytes)?;
         if batch.is_empty() {
-            return Ok(None);
+            return Ok(false);
         }
         let base = self.reserve(u64::try_from(batch.len()).unwrap_or(u64::MAX))?;
-        let cuts = even_cuts(batch.len(), pieces.degree().saturating_mul(PIECES_PER_THREAD));
+        let writes = pieces.degree().saturating_mul(PIECES_PER_THREAD);
+        let cuts = even_cuts(batch.len(), writes);
         let count = cuts.len();
-        let job = Arc::new(NumberJob { documents: batch, base, out: Mutex::new((0..count).map(|_| None).collect()), cuts });
+        let job = Arc::new(NumberJob { documents: batch, base, out: Mutex::new((0..count).map(|_| None).collect()), cuts, writes });
         pieces.each(Arc::<NumberJob>::clone(&job), count)?;
         let outcomes = std::mem::take(&mut *lock(&job.out)?);
-        let mut made = Numbered::default();
+        let mut records: Vec<Vec<Vec<u8>>> = (0..writes).map(|_| Vec::new()).collect();
+        let (mut numbered, mut length) = (0_u64, 0_u64);
         for outcome in outcomes {
-            let mut outcome = outcome.ok_or_else(unmade)?;
-            made.records.append(&mut outcome.records);
-            made.documents = made.documents.saturating_add(outcome.documents);
-            made.length = made.length.saturating_add(outcome.length);
+            let outcome = outcome.ok_or_else(unmade)?;
+            for (into, mut from) in records.iter_mut().zip(outcome.records) {
+                into.append(&mut from);
+            }
+            numbered = numbered.saturating_add(outcome.documents);
+            length = length.saturating_add(outcome.length);
         }
-        self.count_numbered(made.documents, made.length)?;
-        Ok(Some(made.records))
+        self.count_numbered(numbered, length)?;
+        pieces.each(Arc::new(WriteJob { pieces: records.into_iter().map(Mutex::new).collect() }), writes)?;
+        Ok(true)
     }
 
     /// Takes `count` document numbers from the totals entry, the first of
@@ -325,7 +286,7 @@ impl FullTextIndex {
     /// As `number_one`, and SQLCODE -910 for a piece it has not.
     fn number_piece(&self, job: &NumberJob, n: usize) -> Result<()> {
         let range = job.cuts.get(n).cloned().ok_or_else(unmade)?;
-        let mut made = Numbered::default();
+        let mut made = Numbered { records: (0..job.writes).map(|_| Vec::new()).collect(), documents: 0, length: 0 };
         for (at, document) in job.documents.get(range.clone()).ok_or_else(unmade)?.iter().enumerate() {
             let docno = job.base.saturating_add(u64::try_from(range.start.saturating_add(at)).unwrap_or(u64::MAX));
             if self.number_one(document, docno, &mut made.records)? {
@@ -346,7 +307,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if a record or an entry is malformed.
-    fn number_one(&self, document: &Document, docno: u64, out: &mut Vec<Vec<u8>>) -> Result<bool> {
+    fn number_one(&self, document: &Document, docno: u64, out: &mut [Vec<Vec<u8>>]) -> Result<bool> {
         let Document { doc, count, length, .. } = *document;
         let there = Cell::new(false);
         {
@@ -365,28 +326,33 @@ impl FullTextIndex {
         if there.get() {
             return Ok(false);
         }
-        out.push(hashed_key(doc));
         let mut number = number_key(docno);
         number.extend_from_slice(&number_value(doc, length));
-        out.push(number);
+        let mut made = vec![hashed_key(doc), number];
         for record in &document.terms {
             let (_, kind, rest) = doc_head(record)?;
-            out.append(&mut term_records(kind, rest, docno)?);
+            made.append(&mut term_records(kind, rest, docno)?);
+        }
+        for record in made {
+            if let Some(piece) = out.get_mut(piece_of(&record, out.len())) {
+                piece.push(record);
+            }
         }
         Ok(true)
     }
 
-    /// Writes piece `n` of `job`, a run at a time.
+    /// Writes piece `n` of `job`, its records sorted by key, a run at a
+    /// time.
     ///
     /// # Errors
     ///
     /// As `write_run`, and SQLCODE -910 for a piece it has not.
     fn write_piece(&self, job: &WriteJob, n: usize) -> Result<()> {
-        let range = job.cuts.get(n).cloned().ok_or_else(unmade)?;
-        let records = job.records.get(range).ok_or_else(unmade)?;
+        let mut records = std::mem::take(&mut *lock(job.pieces.get(n).ok_or_else(unmade)?)?);
+        records.sort_unstable();
         let mut at = 0_usize;
         while at < records.len() {
-            let end = run_end(records, at);
+            let end = run_end(&records, at);
             self.write_run(records.get(at..end).unwrap_or_default())?;
             at = end;
         }
@@ -467,7 +433,7 @@ impl FullTextIndex {
     }
 }
 
-// Unit tests of the cuts of a batch and the runs of second records
-// (RULES.md R-TEST-1).
+// Unit tests of the cuts of a batch, the runs of second records and the
+// pieces they go to (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
