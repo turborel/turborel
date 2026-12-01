@@ -71,13 +71,11 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
-use started::OPENED;
 pub use started::Started;
 pub use storage::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
 };
-use words::word_of;
 pub use words::{isolation_level, lock_wait, lock_wait_word, log_durability, policy_word, session_end, session_end_word};
 
 /// When a change of a setting takes effect.
@@ -159,7 +157,7 @@ pub struct Listed {
 /// for its first files, and one opened for what it writes from then on
 /// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
 pub fn read_as_opened(definition: &Definition) -> bool {
-    matches!(definition.effect, Effect::Creation | Effect::Start) || OPENED.contains(&definition.name.as_str())
+    matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }
 
 /// The bytes a value of MEMORY.BUDGET_BYTES says.
@@ -514,7 +512,7 @@ impl Settings {
 
     /// The word or name of `key`, empty if it is none.
     pub fn word(&self, key: Key) -> &str {
-        word_of(self.get(key))
+        words::word_of(self.get(key))
     }
 
     /// Whether `key`, a setting of `SWITCHES`, is ON.
@@ -525,7 +523,7 @@ impl Settings {
     /// Whether `key`, a setting of `SWITCHES`, is ON for a session of
     /// `own` values (`effective`).
     pub fn is_on_for(&self, key: Key, own: &Own) -> bool {
-        word_of(self.effective(key, own).0) == ON
+        words::word_of(self.effective(key, own).0) == ON
     }
 
     /// [X3.135-1986 §4.16] The transaction policy.
