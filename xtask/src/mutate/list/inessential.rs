@@ -6,12 +6,12 @@
 //! raise, a view's SELECT list evaluated of each row, a period
 //! predicate's bounds made columns, which a join keys, and a LEFT join run
 //! in parallel padding its rows to its right's width though the right
-//! gives no row.
+//! gives no row, with a vector of each of the right's columns.
 
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const INESSENTIAL: [Mutation; 7] = [
+pub const INESSENTIAL: [Mutation; 8] = [
     Mutation {
         name: "inessential-index-refused",
         package: Package::Core,
@@ -80,6 +80,16 @@ pub const INESSENTIAL: [Mutation; 7] = [
         original: "    rows.first().map(Vec::len).or(wide).unwrap_or_else(past_keys)",
         replacement: "    rows.first().map(Vec::len).unwrap_or_else(past_keys)",
         integration: &["inessential::widths::a_left_join_in_parts_pads_to_its_rights_width"],
+        unit: &[],
+    },
+    Mutation {
+        name: "inessential-empty-right-unvectored",
+        package: Package::Core,
+        breaks: "a built right operand of no row holds no vectors, so a LEFT join's rows of nulls lack the right's columns",
+        file: "src/exec/batch/joined/shared.rs",
+        original: "        if right.rows == 0 && right.columns.len() < columns.len() {",
+        replacement: "        if right.rows == 1 && right.columns.len() < columns.len() {",
+        integration: &["inessential::padded::rows_a_left_join_pads_in_parts_are_read_as_alone"],
         unit: &[],
     },
 ];
