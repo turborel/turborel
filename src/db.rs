@@ -199,7 +199,7 @@ pub(crate) use {
 pub use {
     formats::FileFormats,
     image::IMAGE_FORMAT,
-    indexes::AccuracyReport,
+    indexes::{AccuracyReport, Consistency},
     recovery::{MethodMended, OpenPhases, RecoveryReport},
 };
 
