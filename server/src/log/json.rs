@@ -107,7 +107,7 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
         Event::IndexBuilt { index, workers, parts, entries } => {
-            index_built(json, index, &[("workers", *workers), ("parts", *parts), ("entries", *entries)])
+            index_built(json, index, &[("workers", *workers), ("parts", *parts), ("entries", *entries)]);
         }
         Event::Replica { change } => replica(json, change),
         Event::Listening { addresses } => listening(json, addresses),
