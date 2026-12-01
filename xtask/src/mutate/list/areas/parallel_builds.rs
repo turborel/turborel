@@ -188,8 +188,8 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
         file: "src/index/blink/loaded.rs",
         original: "old.filter(|old| value_of(1, *old) < value_of(1, hint)).unwrap_or(hint)",
         replacement: "old.filter(|old| value_of(1, *old) > value_of(1, hint)).unwrap_or(hint)",
-        integration: &[EACH, BESIDE],
-        unit: &[],
+        integration: &[],
+        unit: &["index::blink::loaded::tests::of_two_hints_alike_the_one_sorting_first_is_kept"],
     },
     Mutation {
         name: "parallel-builds-spread-gathered",
