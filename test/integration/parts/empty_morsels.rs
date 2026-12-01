@@ -12,9 +12,9 @@ use crate::common::{exec, rows};
 
 /// The rows of T. The first `HOT` of them are the only ones each probe
 /// finds, so the parts cut past them find none.
-const ROWS: u32 = 3_000;
+const ROWS: u32 = 6_000;
 /// The rows each probe finds, the first of T.
-const HOT: u32 = 300;
+const HOT: u32 = 120;
 
 /// Row `k` of T (K, G, N, X, Y, T, J, SRC, DST, XD). A hot row has small
 /// values, the word "hot", a document of kind "hot", a source below 5 and
@@ -41,7 +41,7 @@ fn tables() -> (Database, Session) {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A \
-         CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, X DOUBLE PRECISION, Y DOUBLE PRECISION, \
+         CREATE TABLE T (K INTEGER NOT NULL, G INTEGER, N INTEGER, X DOUBLE PRECISION, Y DOUBLE PRECISION, \
          T VARCHAR(100), J VARCHAR(200), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT)) \
          CREATE TABLE L (K INTEGER, V INTEGER)",
     )
@@ -139,6 +139,7 @@ fn empty_morsels_of_each_xml_method_under_a_left_join_read_as_alone() {
         let plans = alike(&s, "XMLEXISTS('/order[@heat = \"hot\"]/item' PASSING BY REF XD)");
         let named = plans.contains(" of T_XD");
         assert!(named || method == "XML_VALUE" || method == "XML_PRIMARY", "{method}: read in parts: {plans}");
+        exec(&s, "COMMIT WORK").unwrap();
         exec(&s, "DROP INDEX T_XD").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
     }
