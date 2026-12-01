@@ -190,7 +190,7 @@ Each is described in a sentence.
 - ARCHIVE.RETENTION_SECONDS. The seconds an archived segment is kept. Zero means for ever. An older one is removed once the newest backup no longer needs its records.
 - ARCHIVE.SEGMENT_BYTES. The bytes of records gathered before they are archived as one segment.
 - ARCHIVE.TARGET. Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.
-- ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore, set by the restore so it never writes over the archive of the database it was restored from.
+- ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.
 - ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.
 - BACKUP.COMPRESSION. Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.
 - CATALOG.COMPACT_AFTER_IMAGES. The images the catalog file holds after which the next is written, alone, to the other file.

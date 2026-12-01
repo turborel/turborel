@@ -1003,11 +1003,13 @@ as the core of its verification approach (§8).
 | D1596 | A backup's start and end are dated on the commits' times, never before the last commit's |
 | D1597 | A database claims its timeline in an archive as it first archives there, and archives nothing under another database's claim |
 | D1598 | A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history |
+| D1599 | A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives |
 | D1600 | Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses |
 | D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 
 ### The project
 
@@ -32417,8 +32419,18 @@ the archive and the timeline and saying what to do, to restore the
 backup again through that archive, which takes a timeline free there.
 The log is meanwhile held from truncation, as every refusal of the
 archiver holds it (D163). The first timeline has no history and is not
-claimed, and neither is a timeline the database's history never saw
-begin, as one set by hand.
+claimed.
+
+Only a restore or a copy begins a timeline, as only they record the
+lineage it is claimed by (`begin_timeline`). A timeline set by hand
+would have no lineage of the database's to claim it by, and one set
+back to a number archived under before would write after another
+database's records. So ARCHIVE.TIMELINE set, reset or given a default
+by hand is refused, by SET DATABASE with SQLCODE -103 and by the
+program's calls with SQLCODE -910, and the message names a restore as
+the way to a new timeline (`timeline_refused`). Claiming the number as
+the setting changed was the other way, and was not taken, as the claim
+would be made by a lineage made up for it.
 
 #### D1598. A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history
 
@@ -32436,6 +32448,41 @@ along, and a copy follows the one its parent's history records, both
 at its making and at its first opening, so the copy's claim and its
 record match. The history object's layout and the backup history's
 entries stay of format 1, changed in place.
+
+#### D1599. A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives
+
+The backup history is a durable file of the database's (D166). It is
+not logged, so it does not reach a group's members by the log. It
+reaches them with a state transfer, whose export carries the durable
+files, and with a seed, whose backup carries it (D1492). So a member
+holds the history of the primary it took its state from, and with it
+the lineage its group's timeline began with.
+
+A member promoted (`Standby::promote`) goes on with its group's log,
+numbered as the group numbers it, so it begins no timeline. A timeline
+begun at each view change would cut the archive at each hand-over, and
+a restore or a seed would have to follow every one. Only the member
+serving archives, as one following or deposed is held (D163). It
+archives only records its group committed, as the archiver syncs
+through a segment's last record before it writes it, and on a member
+that waits for the group's commit. So two members never archive
+records that differ under one timeline.
+
+What a promotion did not do was forget where the archive stood. A
+member that served, was deposed and serves again kept the last record
+archived of its earlier term, though another member archived since.
+Its next segment then began after that record, over records the other
+had archived, and the archive held two segments of the same positions.
+So a promotion forgets where the archive stood (`archive_forgotten`).
+The member's first round lists the archive again and claims its
+timeline there (D1597), and goes on after the last segment any member
+archived. The round is asked for at once, as the promotion applies the
+archive's settings.
+
+The test hands a group's primacy from member 1 to 2 and back while each
+archives. Every segment of timeline 1 begins after the one before,
+every member is on timeline 1, and the member deposed archives nothing.
+A mutation keeps the archiver's place across the promotion.
 
 #### D1600. Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses
 
@@ -32564,6 +32611,37 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1615. A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS
+
+The archive job retries a round refused as its timeline is another
+database's (D1597), as it retries every refusal, so an operator who
+resolves it is answered at once. Each failure of a job is told as an
+event (D55), so the server log took the same refusal each round while
+it lasted, and an operator found the state only by reading those
+lines.
+
+So the refusal is kept apart from the job's failures (`archive_told`).
+The archiver keeps the timeline its last round was refused, and a
+refusal is told as an event, a warning, only as that changes. That is
+the first round refused, or a round refused under another timeline. A
+round not refused clears it, so a refusal after is told again. A job's
+round so refused is no failure of the job's, and is not told as one.
+`archive_now` still returns the refusal to its caller each time.
+
+INFORMATION_SCHEMA.ARCHIVE_STATUS shows it, one row to the owner and
+none to another user. Its columns are TARGET, TIMELINE, STATE and
+LAST_ARCHIVED. STATE is OFF while ARCHIVE.MODE is OFF, HELD while the
+database follows its group or was deposed, TIMELINE TAKEN while the
+last round was refused under the timeline the settings name, and
+ARCHIVING otherwise. LAST_ARCHIVED is the last record archived once
+the archiver listed the archive, and NULL before.
+
+The test refuses a restored database's timeline by `archive_now` and
+three rounds of the job. The refusal is told once, no round fails the
+job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
+and a record once the database archives into a target of its own.
+Mutations tell each round, fail the job, and show neither state.
 
 ## 2. Project layout
 
