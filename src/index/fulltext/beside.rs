@@ -213,12 +213,11 @@ impl FullTextIndex {
             let ready = next.work::<Ready>()?;
             let (Some(doc), Some(read)) = (ready.doc, ready.read) else { continue };
             self.note_language(single(&ready.key)?)?;
-            match seen.get(&doc).and_then(|at: &usize| batch.get_mut(*at)) {
-                Some(Document { count, .. }) => *count = count.saturating_add(1),
-                None => {
-                    seen.insert(doc, batch.len());
-                    batch.push(Document { doc, count: 1, read, docno: None });
-                }
+            if let Some(Document { count, .. }) = seen.get(&doc).and_then(|at: &usize| batch.get_mut(*at)) {
+                *count = count.saturating_add(1);
+            } else {
+                seen.insert(doc, batch.len());
+                batch.push(Document { doc, count: 1, read, docno: None });
             }
         }
         Ok(batch)
