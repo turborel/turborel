@@ -526,3 +526,6 @@ fn a_reconfiguration_committed_is_done_though_the_epoch_ended_first() {
     assert_eq!((refused.code, refused.sqlstate().as_str()), (Code::TransactionState, "25000"));
     assert!(refused.msg.contains("deposed"), "{refused}");
 }
+
+// IVF lists the same on every copy (RULES.md D1580).
+mod trained;

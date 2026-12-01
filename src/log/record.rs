@@ -50,6 +50,7 @@
 //! group loaded (27): as `record/groups.rs` says
 //! user limits (28): authorization identifier | each of its CONNECTION,
 //!              STATEMENT and WORKER LIMIT: set u8 | limit u32
+//! trained (29): index | the state its method trained, bytes
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -102,7 +103,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS,
+    STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -418,6 +419,14 @@ pub enum Change {
     /// registered or not, by a procedure in a transaction
     /// (`geometry/procedures.rs`).
     Spatial(crate::catalog::SpatialChange),
+    /// \[DESIGN\] (RULES.md D1580) What an index trained, as its method
+    /// writes it, which every replica's copy takes in place of training.
+    Trained {
+        /// The index.
+        index: String,
+        /// Its trained state, opaque to the log.
+        state: Vec<u8>,
+    },
 }
 
 /// A log record, which is a change and the transaction that made it.
@@ -487,6 +496,7 @@ impl Record {
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
+            Change::Trained { index, state } => definitions::put_trained(out, index, state),
         }
     }
 
@@ -540,6 +550,7 @@ impl Record {
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
+            TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
         };
         r.finish()?;

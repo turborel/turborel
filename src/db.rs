@@ -152,6 +152,7 @@ mod stream;
 mod structured;
 mod temporary;
 mod time_zone;
+mod trained;
 mod triggers;
 mod truncate;
 mod typed;

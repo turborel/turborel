@@ -31,6 +31,7 @@ mod cache;
 mod chunks;
 mod codes;
 mod consolidate;
+mod fingerprint;
 mod fresh;
 mod frontier;
 #[cfg(any(test, feature = "test-hooks"))]

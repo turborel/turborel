@@ -218,6 +218,7 @@ some of its morsels read on other members at the statement's snapshot,
 their rows taken here as a morsel's own, so whoever reads the pipeline
 reads them unchanged (D1511, D1514). A morsel a member does not give
 back whole is read here (D1519).
+
 An index's build reads its table by morsels on the same pool, its
 workers making the entries and, for most methods, writing them too
 (D1520, D1565 to D1569, 6.12). A load that takes every entry before it

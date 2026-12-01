@@ -10,6 +10,7 @@ use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
+mod fingerprint;
 mod fresh;
 mod guided;
 mod merged;

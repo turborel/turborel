@@ -175,6 +175,11 @@ impl State {
                 Err(e) => failed = failed.or(Some(e)),
             }
         }
+        // [DESIGN] RULES.md D1580. What an index trained, logged under the
+        // gate, so no checkpoint holds it before the log does.
+        if let Err(e) = self.log_trained_of(table) {
+            failed = failed.or(Some(e));
+        }
         failed.map_or(Ok(worked), Err)
     }
 

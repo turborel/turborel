@@ -301,7 +301,8 @@ impl Database {
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
             | Change::Sequence { .. }
-            | Change::Reconfiguration { .. }) => {
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }) => {
                 self.definition_at((lsn, tx), definition, replaying, report)?;
                 None
             }
@@ -400,6 +401,8 @@ impl Database {
                 Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
+                // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
+                Change::Trained { index, state } => st.train_index(index, state)?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
@@ -448,7 +451,13 @@ impl State {
             // Made as CREATE INDEX made it, its options and its table's
             // read again (RULES.md D41).
             let index: Arc<dyn Index> = Arc::from(method.create_on(&types, (table, &ix))?);
+            // [DESIGN] RULES.md D1580. Following, it trains nothing, and what
+            // the log holds of it it keeps.
+            index.follow(self.holding());
             self.load_index(&index, &ix, Timestamp::MAX)?;
+            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()) {
+                index.train_as(&state)?;
+            }
             self.indexes.insert(ix.name.clone(), index);
         }
         Ok(())

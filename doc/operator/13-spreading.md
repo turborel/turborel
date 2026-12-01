@@ -82,7 +82,16 @@ are of, and a json index at its documents. The graph methods are cut at
 their keys or rows. A nearest read is cut too. An inverted index cuts
 its search at rows, and each morsel gives its own nearest rows, which
 the query's member puts in order, so a query asking the nearest 10
-reads each morsel's best 10. A hybrid index is cut as its parts are.
+reads each morsel's best 10. An IVF index cuts its search at the lists
+it probes, each morsel a run of them, nearest centroid first. Its lists
+are the same on every member, as the primary logs the centroids it
+trains and the other members place their rows by them, so a member
+cutting where it is told searches the same lists. A morsel whose filter
+turns away a row of its lists, or morsels holding fewer rows than the
+query asks, have the whole read made again on the query's own member,
+as the index alone would widen past its lists then. An HNSW or DiskANN
+index is not cut, as each member's graph follows the order its rows
+came in. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part

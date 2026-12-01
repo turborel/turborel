@@ -65,6 +65,7 @@ mod icons;
 mod implied_edges;
 mod index_cuts;
 mod insert_values;
+mod ivf_logged;
 mod join_build;
 mod join_estimates;
 mod join_table;
@@ -402,7 +403,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 26] {
+fn grouping() -> [&'static [Mutation]; 27] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -428,6 +429,7 @@ fn grouping() -> [&'static [Mutation]; 26] {
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
+        &ivf_logged::IVF_LOGGED,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
     ]
