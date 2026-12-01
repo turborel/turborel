@@ -8,8 +8,8 @@
 use super::{RangeJoin, Ranged, expanded_periods, range_cost, ranged};
 use std::fmt::Write;
 
-use crate::logical::{Cond, Expr, LogicalPlan, and_all, cond_can_raise_typed, judged_by_sets};
-use crate::logical::{map_expr_columns, plan_column_type, render_cond, render_expr, split_and};
+use crate::logical::{Cond, Expr, LogicalPlan, and_all, judged_by_sets};
+use crate::logical::{map_expr_columns, render_cond, render_expr, split_and};
 use crate::physical::cost::HASH_ROW;
 use crate::physical::join::Flip;
 use crate::physical::shown::Shown;
@@ -80,9 +80,10 @@ impl PhysicalPlanner<'_> {
     /// The cheaper way round of a range join of `left` and `right` on
     /// `cond`, estimated to give `est` rows, if it may be one. It is not
     /// swapped if `kept`, as the preserved operand of an outer join
-    /// searches.
+    /// searches. A condition that can raise is searched too, as a pair the
+    /// search leaves out is one a comparison is not true of (RULES.md D15).
     pub(super) fn range_way(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan), (est, kept): (f64, bool)) -> Option<Way> {
-        if !self.db.settings.is_on(RANGE_JOINS) || self.cond_raises(cond, (left, right)) {
+        if !self.db.settings.is_on(RANGE_JOINS) {
             return None;
         }
         let (width, right_width) = (left.width(), right.width());
@@ -111,8 +112,8 @@ impl PhysicalPlanner<'_> {
 
     /// The cost of the cheapest other plan of the join of `left` and
     /// `right` on `cond`, whose search `ranged` is. The others are the hash
-    /// join on its equalities, if it has any and no conjunct can raise as
-    /// the hash join judges it (`physical/join.rs`), and the nested loop.
+    /// join on its equalities, if it has any (`physical/join.rs`), and the
+    /// nested loop.
     /// They are also an index probed by its comparisons, and one probed by
     /// its equalities and bounds of the key's next column (RULES.md D776).
     pub(super) fn joined_otherwise(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan), ranged: &Ranged) -> f64 {
@@ -121,23 +122,10 @@ impl PhysicalPlanner<'_> {
         let product = LogicalPlan::Product { left: Box::new(left.clone()), right: Box::new(right.clone()) };
         let keys: Vec<Cond> =
             ranged.searched.iter().filter(|c| matches!(c, Cond::Compare(_, crate::value::CompOp::Eq, _))).cloned().collect();
-        let keys = if cond.can_raise() { Vec::new() } else { keys };
         let hashed = and_all(keys).map(|k| HASH_ROW * (rows.0 + rows.1) + self.estimating(|e| e.filter_card(&k, &product)).rows);
         let probed = self.comparison_cost(cond, (left, right));
         let bounded = self.bounded_join_cost(cond, (left, right));
         [Some(nested), hashed, probed, bounded].into_iter().flatten().fold(f64::INFINITY, f64::min)
-    }
-
-    /// Whether `cond`, over the pairs of `left` and `right`, can raise an
-    /// exception condition by its columns' declared types (`logical/raises.rs`).
-    pub(in crate::physical) fn cond_raises(&self, cond: &Cond, (left, right): (&LogicalPlan, &LogicalPlan)) -> bool {
-        let catalog = &*self.db.catalog;
-        let width = left.width();
-        let types = |i: usize| match i.checked_sub(width) {
-            Some(at) => plan_column_type(right, at, catalog),
-            None => plan_column_type(left, i, catalog),
-        };
-        cond_can_raise_typed(cond, &types)
     }
 }
 

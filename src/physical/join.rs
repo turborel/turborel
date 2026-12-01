@@ -6,14 +6,11 @@
 //! The rows are those the filter keeps, each left row's matches in the
 //! order of the right operand, the right built. The equalities are
 //! evaluated only on the pairs they could hold for, and the rest of the
-//! condition only on the pairs they keep. So the condition must not be
-//! able to raise an error (RULES.md D15). A conjunct that can, reading one
-//! operand's columns alone, is moved onto that operand before, over a
-//! guard (`optimizer::PushRaisingFilterIntoProduct`). The rest is then
-//! this filter's. An outer join is planned the same way, on the equalities
-//! of its `<join condition>`. A conjunct of it that can raise and reads
-//! one operand's columns alone is evaluated on every row of that operand
-//! when the other has a row, before it is matched. In an inner or a LEFT
+//! condition only on the pairs they keep. A conjunct that can raise an
+//! error is of the rest too, as a pair the equalities are not true of
+//! need not have it evaluated, and each pair the join gives does (RULES.md
+//! D15). An outer join is planned the same way, on the equalities of its
+//! `<join condition>`. In an inner or a LEFT
 //! outer join, a few left rows may each probe an index of the right
 //! operand's table instead. In a RIGHT one, a few right rows may probe the
 //! left's. This is done if it is estimated cheaper than reading the table
@@ -27,11 +24,7 @@
 //! in order (`Flip`). Swapped, the other operand is read first. Of
 //! operands that can both raise an error, the other's may be raised, as
 //! evaluation order is implementation-dependent [ISO/IEC 9075:1992
-//! §3.3.4.4] (D15). Whether one is raised is the same, as each operand is
-//! read whole either way. A RIGHT join keeping a conjunct that can raise,
-//! an operand's own, is swapped too. The LEFT join judges each operand's
-//! own conjunct of its rows when the other has a row, as the RIGHT one
-//! does, so whether one is raised is the same.
+//! §3.3.4.4] (D15).
 
 mod single;
 
@@ -42,7 +35,7 @@ use super::indexed::{EquiKind, Equijoin, Fixed, index_join, right_index_join};
 use super::shown::Shown;
 use super::{Built, PhysicalPlanner, Plan, of_left};
 use crate::logical::{
-    Cond, Expr, LogicalPlan, OuterJoin, SortKey, and_all, column_name, cond_columns, judged_by_sets, map_cond_columns, render_cond,
+    Cond, Expr, LogicalPlan, OuterJoin, SortKey, and_all, column_name, judged_by_sets, map_cond_columns, render_cond,
     render_expr, split_and,
 };
 use crate::value::CompOp;
@@ -65,16 +58,16 @@ pub struct JoinKey {
 
 impl PhysicalPlanner<'_> {
     /// `cond` over `input` as a hash join, if `input` is a product and
-    /// `cond` equates a column of each of its operands and cannot raise an
-    /// error. The conjuncts that are not such equalities filter its rows.
-    /// Geometry joins can instead prove matching SRIDs and probe envelopes
-    /// even though the scalar function can raise on unconstrained values.
+    /// `cond` equates a column of each of its operands. The conjuncts that
+    /// are not such equalities filter its rows, those that can raise an
+    /// error among them (RULES.md D15). A geometry join probes envelopes
+    /// first, if its SRIDs are proved to match (`indexed/spatial.rs`).
     pub(super) fn hash_join(&self, cond: &Cond, input: &LogicalPlan, want: &[SortKey]) -> Option<Built> {
         let LogicalPlan::Product { left, right } = input else { return None };
-        // A conjunct raises nothing by its columns' declared types, as a
-        // bound `NEXT_ID - 20` of an INTEGER column (RULES.md D776).
-        if cond.can_raise() && self.cond_raises(cond, (left, right)) {
-            return self.whole().spatial_join(cond, (left, right), want);
+        if cond.can_raise()
+            && let Some(built) = self.whole().spatial_join(cond, (left, right), want)
+        {
+            return Some(built);
         }
         if let Some(Lifted { cond, left, right, kept }) = lifted(cond, left, right) {
             return Some(self.build_node(&kept_join(cond, (left, right), kept), want));
@@ -257,61 +250,32 @@ pub(super) fn equated(c: &Cond, width: usize) -> Option<JoinKey> {
 
 /// The conjuncts of an outer join's `<join condition>` parted, the first
 /// `width` columns of its pairs the left's. Its keys are the equalities of
-/// a column of each. The rest are those that cannot raise an error. Its
-/// own are those that can, of the left's columns alone or of none, and of
-/// the right's alone, renumbered as its own. If one that can raise reads
-/// both operands' columns, every conjunct is the rest's, and every pair is
-/// then judged (RULES.md D15).
+/// a column of each, and the rest are judged of the pairs they match. A
+/// conjunct that can raise an error is of the rest, as a pair the keys do
+/// not match need not have it evaluated (RULES.md D15).
 pub(super) struct Parted {
     keys: Vec<JoinKey>,
     rest: Vec<Cond>,
-    own: (Vec<Cond>, Vec<Cond>),
 }
 
 impl Parted {
     pub(super) fn of(cond: &Cond, width: usize) -> Parted {
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
-        // Whether a conjunct reads the left's columns alone, or none.
-        let lefts = |c: &Cond| {
-            let mut columns = Vec::new();
-            cond_columns(c, &mut columns);
-            columns.iter().all(|&i| i < width)
-        };
-        let rights = |c: &Cond| {
-            let mut columns = Vec::new();
-            cond_columns(c, &mut columns);
-            columns.iter().all(|&i| i >= width)
-        };
-        let apart = conjuncts.iter().filter(|c| c.can_raise()).all(|c| lefts(c) || rights(c));
-        let mut parted = Parted { keys: Vec::new(), rest: Vec::new(), own: (Vec::new(), Vec::new()) };
+        let mut parted = Parted { keys: Vec::new(), rest: Vec::new() };
         for c in conjuncts {
-            if !apart {
-                parted.rest.push(c);
-            } else if c.can_raise() && lefts(&c) {
-                parted.own.0.push(c);
-            } else if c.can_raise() {
-                parted.own.1.push(map_cond_columns(c, &|i| i.saturating_sub(width)));
-            } else if let Some(key) = equated(&c, width) {
-                parted.keys.push(key);
-            } else {
-                parted.rest.push(c);
+            match equated(&c, width) {
+                Some(key) => parted.keys.push(key),
+                None => parted.rest.push(c),
             }
         }
         parted
     }
 
-    /// It, of the join planned as `flip` says. Each operand's own
-    /// conditions, over its own columns, become the other's.
+    /// It, of the join planned as `flip` says.
     fn flipped(self, flip: Flip) -> Parted {
-        let Parted { keys, rest, own: (of_left, of_right) } = self;
-        Parted { keys: swapped_keys(&keys), rest: rest.into_iter().map(|c| flip.cond(c)).collect(), own: (of_right, of_left) }
-    }
-
-    /// Whether the join has keys and no conjunct that can raise an error
-    /// (one that can would be an operand's own).
-    fn keyed_alone(&self) -> bool {
-        !self.keys.is_empty() && self.own.0.is_empty() && self.own.1.is_empty()
+        let Parted { keys, rest } = self;
+        Parted { keys: swapped_keys(&keys), rest: rest.into_iter().map(|c| flip.cond(c)).collect() }
     }
 }
 
@@ -319,21 +283,17 @@ impl PhysicalPlanner<'_> {
     /// [ISO/IEC 9075:1992 §7.5] The outer join of `left` and `right` on
     /// `cond`. It joins on the equalities of a column of each, through a
     /// hash table, and judges the rest of the condition on the pairs they
-    /// keep. A conjunct that can raise an error is evaluated on every row
-    /// of the operand whose columns it reads alone when the other has a
-    /// row, as on every row of their product [GR1c], before the row is
-    /// matched. If one reads both's, or the join has no keys, all of the
-    /// condition is evaluated on every pair (RULES.md D15). Its rows come in the order
+    /// keep, a conjunct that can raise an error among them (RULES.md D15).
+    /// With no keys, all of the condition is evaluated on every pair. Its rows come in the order
     /// of `left`, unless the unmatched rows of a preserved `right` follow
     /// them, or it is a RIGHT join planned as the LEFT one of its operands
     /// swapped.
     #[inline(never)]
     pub(super) fn outer_join(&self, (kind, cond): (OuterJoin, &Cond), left: &LogicalPlan, right: &LogicalPlan, want: &[SortKey]) -> Built {
         // A key computed under the join is computed of every row of its
-        // operand, the other's empty or not, so one that can raise by its
-        // columns' declared types stays in the condition (RULES.md D1086).
-        let raises = cond.can_raise() && self.cond_raises(cond, (left, right));
-        if !raises && let Some(Lifted { cond, left, right, kept }) = lifted(cond, left, right) {
+        // operand, the other's empty or not, one that can raise too, as a
+        // row no pair holds is of no row the join gives (RULES.md D1086, D15).
+        if let Some(Lifted { cond, left, right, kept }) = lifted(cond, left, right) {
             let joined = LogicalPlan::OuterJoin { kind, cond, left: Box::new(left), right: Box::new(right) };
             let plan = LogicalPlan::Project { exprs: kept, input: Box::new(joined) };
             return self.build_node(&plan, want);
@@ -358,7 +318,7 @@ impl PhysicalPlanner<'_> {
         // right's table. A RIGHT join may have a few right rows probe the left's.
         let pairs = plain(&parted.keys).unwrap_or_default();
         let swapped: Vec<(usize, usize)> = pairs.iter().map(|&(a, b)| (b, a)).collect();
-        let probed = if !parted.keyed_alone() || pairs.len() != parted.keys.len() {
+        let probed = if parted.keys.is_empty() || pairs.len() != parted.keys.len() {
             None
         } else if kind == OuterJoin::Left {
             self.probed_instead((left, right), &pairs, (&r.plan, Some(&l.plan))).map(|p| (p, false))
@@ -375,7 +335,7 @@ impl PhysicalPlanner<'_> {
             return Built { plan: index_join(probing, join, (l.plan, rows), shown), ordered };
         }
         // A RIGHT join as the LEFT one of its operands swapped, which
-        // builds its left, each operand's own condition the other's.
+        // builds its left.
         if kind == OuterJoin::Right && !parted.keys.is_empty() && !self.larger(left, right) {
             let flip = Flip { width, right_width: right.width() };
             let flipped = flip.names(shown);
@@ -400,25 +360,16 @@ pub(super) fn hashed_outer(
     parted: Parted,
     (widths, detail, shown, est): ((usize, usize), String, Shown<'_>, f64),
 ) -> Plan {
-    let Parted { keys, mut rest, own } = parted;
+    let Parted { keys, rest } = parted;
     let width = widths.0;
     let detail =
         if keys.is_empty() { detail } else { shown.text(|names| format!("{detail}  (hashed on {})", keys_detail(&keys, names, width))) };
-    let own = if keys.is_empty() {
-        rest.extend(own.0);
-        rest.extend(own.1.into_iter().map(|c| map_cond_columns(c, &|i| i.saturating_add(width))));
-        None
-    } else {
-        let (of_left, of_right) = (and_all(own.0).map(judged_by_sets), and_all(own.1).map(judged_by_sets));
-        (of_left.is_some() || of_right.is_some()).then(|| Box::new((of_left, of_right)))
-    };
     Plan::OuterJoin {
         kind,
         left: Box::new(left),
         right: Box::new(right),
         keys,
         cond: and_all(rest).map(judged_by_sets),
-        own,
         widths,
         detail,
         est,

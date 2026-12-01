@@ -10,12 +10,15 @@
 //! fixpoint. The others are not applied again, as a late rule makes a
 //! shape they would read less of (RULES.md D1201).
 //!
-//! Every rule here must preserve the result *and* the run-time errors of the
-//! query. The implementation "shall achieve the same effect" [X3.135-1986 §3.3].
-//! That is why constant folding leaves "1/0" alone, and why "FALSE AND x" is not
-//! reduced to FALSE, as x might raise an error that the query is required to raise.
-//! A rule that changes which rows or groups a condition is evaluated on may do so
-//! only when the condition cannot raise an error (`Cond::can_raise`; RULES.md D15).
+//! Every rule here must preserve the result of the query. The implementation
+//! "shall achieve the same effect" [X3.135-1986 §3.3]. That is why constant
+//! folding leaves "1/0" alone, as the query may be required to raise it. A
+//! conjunct of a search condition is an inessential part of a row that
+//! another conjunct rejects, and whether its error is raised there is
+//! implementation-dependent [ISO/IEC 9075:1992 §3.3.4.4]. So a rule may change
+//! which rows a conjunct is evaluated on, but for the rows the statement
+//! returns or changes, each of which still has every conjunct evaluated
+//! (RULES.md D15).
 //!
 //! Rules are storage-agnostic. Anything that depends on engines, indexes or
 //! costs belongs in physical.rs.
@@ -35,7 +38,6 @@ mod outer;
 pub(crate) mod plugged;
 mod pregrouped;
 pub(crate) mod prepared;
-mod raising;
 mod reduced;
 mod setops;
 pub mod shifted;
@@ -49,7 +51,7 @@ use std::sync::Arc;
 
 use crate::db::State;
 use crate::logical::{
-    Cond, Expr, LogicalPlan, Truth, and_all, cond_can_raise_typed, cond_columns, map_cond_columns, plan_column_type, split_and,
+    Cond, Expr, LogicalPlan, Truth, and_all, cond_columns, map_cond_columns, split_and,
 };
 use crate::settings::{Key, OPTIMIZER_MAX_PASSES};
 pub use inlining::{INLINE_FUNCTIONS, InlineFunctions};
@@ -77,12 +79,10 @@ pub use distinct_aggregates::{DISTINCT_AGGREGATES, DistinctAggregates};
 pub use elimination::{ELIMINATE_JOINS, EliminateJoins};
 pub use extremes::{EXTREMES_BY_ORDER, ExtremesByOrder};
 pub use folding::ConstantFolding;
-pub use hoisting::{HOIST_RAISING_EXPRESSIONS, HoistRaisingExpressions};
+pub use hoisting::{HOIST_SORT_KEYS, HoistSortKeys};
 pub use limits::{PUSH_LIMIT_THROUGH_UNION, PushLimitThroughUnion};
 pub use outer::{PUSH_FILTER_INTO_OUTER_JOIN, PushFilterIntoOuterJoin};
 pub use pregrouped::{GROUP_BEFORE_OUTER_JOIN, GroupBeforeOuterJoin};
-pub(crate) use raising::is_guarded;
-pub use raising::{PUSH_RAISING_FILTER_INTO_PRODUCT, PushRaisingFilterIntoProduct};
 pub use reduced::{SEMI_REDUCTION, SemiReduction};
 pub use setops::{PUSH_FILTER_THROUGH_SET_OPERATION, PushFilterThroughSetOperation};
 pub use transitivity::{PREDICATE_TRANSITIVITY, PredicateTransitivity};
@@ -107,9 +107,10 @@ pub struct RuleContext<'a> {
 ///
 /// The contract (RULES.md R-SAFE-3) has these terms.
 /// * `apply` returns `Some` only with an equivalent plan. It has the same rows
-///   (in the same order under a Sort), the same columns, and the same run-time
-///   errors. A condition that can raise an error (`Cond::can_raise`) is
-///   evaluated on the same rows or groups as before (RULES.md D15).
+///   (in the same order under a Sort) and the same columns. Each row it
+///   returns has every conjunct evaluated, so an error of one on such a row
+///   is raised. A conjunct may go unevaluated on a row another rejects, and
+///   be evaluated on one before the conjunct that rejects it (RULES.md D15).
 /// * `apply` returns `None` when it does not apply, so rewriting reaches a
 ///   fixed point. The driver stops after `OPTIMIZER.MAX_PASSES` otherwise.
 /// * The plan keeps the shapes the executor runs. Every leaf is a `Scan` of a
@@ -196,9 +197,8 @@ impl Optimizer {
         // Before the conjuncts are pushed apart.
         o.add(Box::new(FactorDisjunctions));
         o.add(Box::new(PredicateTransitivity));
-        // Before the raising conjuncts move, so those it leaves of one operand alone move too (RULES.md D373).
-        o.add(Box::new(HoistRaisingExpressions));
-        o.add(Box::new(PushRaisingFilterIntoProduct));
+        // Before the conjuncts move, so those it leaves of one operand alone move too (RULES.md D373).
+        o.add(Box::new(HoistSortKeys));
         o.add(Box::new(PushFilterIntoProduct));
         o.add(Box::new(PushFilterIntoOuterJoin));
         o.add(Box::new(PushFilterThroughSetOperation));
@@ -398,8 +398,9 @@ impl Rule for SimplifyConditions {
     }
 }
 
-/// Filter(a, Filter(b, x)) = Filter(b AND a, x), when `a` cannot raise an
-/// error, as the merged filter evaluates `a` on rows `b` removed.
+/// Filter(a, Filter(b, x)) = Filter(b AND a, x). The merged filter may
+/// evaluate `a` on rows `b` removed, whose errors are of rows the statement
+/// leaves out (RULES.md D15).
 pub struct MergeFilters;
 
 impl Rule for MergeFilters {
@@ -409,14 +410,6 @@ impl Rule for MergeFilters {
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond: outer, input } = plan else { return None };
         let LogicalPlan::Filter { cond: inner, input: x } = &**input else { return None };
-        // [X3.135-1986 §5.18 GR2] defines AND only by its truth table, and nothing
-        // permits leaving an operand unevaluated, so the engine evaluates both.
-        // The merged filter therefore evaluates `outer` on rows that `inner`
-        // removed. That is the same effect only if `outer` cannot raise an
-        // error there (RULES.md D15).
-        if outer.can_raise() {
-            return None;
-        }
         Some(LogicalPlan::Filter { cond: Cond::And(Box::new(inner.clone()), Box::new(outer.clone())), input: x.clone() })
     }
 }
@@ -436,18 +429,14 @@ impl Rule for PushFilterIntoProduct {
     fn name(&self) -> &'static str {
         PUSH_FILTER_INTO_PRODUCT
     }
-    fn apply(&self, plan: &LogicalPlan, ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
+    fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond, input } = plan else { return None };
         let LogicalPlan::Product { left, right } = &**input else { return None };
-        // After the push each conjunct sees different rows (RULES.md D15). A
-        // pushed one sees its side's rows even when the other side is empty,
-        // and one kept above sees fewer product rows. So a condition that can
-        // raise stays whole. It is judged by its columns' declared types, as a
-        // bound `c - 20` of an INTEGER column `c` raises nothing (D776).
-        let catalog = &*ctx.db.catalog;
-        if cond.can_raise() && cond_can_raise_typed(cond, &|c| plan_column_type(input, c, catalog)) {
-            return None;
-        }
+        // After the push each conjunct sees other rows. A pushed one sees
+        // its side's rows even when the other side is empty, and one kept
+        // above sees fewer product rows. Each still sees every row the
+        // filter keeps, and an error of another row is of a row the
+        // statement leaves out (RULES.md D15).
         let lw = left.width();
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
@@ -508,9 +497,9 @@ impl Rule for PushHavingIntoWhere {
                 keep.push(c);
             }
         }
-        // RULES.md D15: the conjuncts kept above would then see only the groups
-        // the pushed ones let through, so none of them may raise an error.
-        if down.is_empty() || keep.iter().any(Cond::can_raise) {
+        // The conjuncts kept above see only the groups the pushed ones let
+        // through, every group the clause keeps among them (RULES.md D15).
+        if down.is_empty() {
             return None;
         }
         let agg = LogicalPlan::Aggregate {

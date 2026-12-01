@@ -1,23 +1,21 @@
 //! \[DESIGN\] An outer join of streams probed by batches (RULES.md D31,
-//! [ISO/IEC 9075:1992 §7.5]). It is a FULL or RIGHT one, or a LEFT one the
-//! simple probe does not take (`probe.rs`), whose condition can raise an error
-//! or whose operand has a condition of its own. Its right operand is read first
-//! and held. On keys it is held as vectors while they fit the work area
-//! (`held.rs`), each row's place kept by key, a row of its values made only
-//! where a condition is judged of it. On none it is held as the row path holds
-//! it (`exec/join/outer.rs`), every row a candidate of each left row. Each of
-//! the left operand's batches probes it, a flag kept of each right row, whether
-//! it matched. Once the left is read, the right rows that matched none, those
-//! of a null key among them, are given after nulls if the right is preserved.
+//! [ISO/IEC 9075:1992 §7.5]). It is a FULL or RIGHT one, as the simple probe
+//! takes each LEFT one (`probe.rs`). Its right operand is read first and held.
+//! On keys it is held as vectors while they fit the work area (`held.rs`),
+//! each row's place kept by key, a row of its values made only where a
+//! condition is judged of it. On none it is held as the row path holds it
+//! (`exec/join/outer.rs`), every row a candidate of each left row. Each of the
+//! left operand's batches probes it, a flag kept of each right row, whether it
+//! matched. Once the left is read, the right rows that matched none, those of
+//! a null key among them, are given after nulls if the right is preserved.
 //!
-//! The conditions are judged as the row path judges them. An operand's own
-//! condition of each of its rows once the other is known to have one, a row it
-//! is not true of matching none (RULES.md D15), the right's of each right row
-//! as the left gives its first. The condition of each pair of equal keys, or of
-//! every pair on no keys, of a row of the pair's values. A right operand past
-//! the work area is joined as the row path joins it, partitioned or from a run,
-//! its rows gathered into batches. Where no order is asked of the join, each
-//! pair of partitions' rows as they are joined (`Rowwise::unordered`).
+//! The condition is judged as the row path judges it, of each pair of equal
+//! keys, or of every pair on no keys, of a row of the pair's values. A pair
+//! whose keys differ has it unjudged, as it is not needed (RULES.md D15). A
+//! right operand past the work area is joined as the row path joins it,
+//! partitioned or from a run, its rows gathered into batches. Where no order
+//! is asked of the join, each pair of partitions' rows as they are joined
+//! (`Rowwise::unordered`).
 
 use std::sync::Arc;
 
@@ -42,12 +40,12 @@ use crate::value::{Bucket, Value};
 ///
 /// # Errors
 ///
-/// The right operand's, the spill area's, an operand's own condition of a
-/// join on no keys, or a column the left's batches lack.
+/// The right operand's, the spill area's, or a column the left's batches
+/// lack.
 pub(super) fn joined(joining: Joining, (left, right): (Plan, Plan), db: &Db, tx: TxId) -> Result<Batches> {
     let (left_columns, left_width) = stream::layout(&left, db).unwrap_or_default();
     let (right_columns, _) = stream::layout(&right, db).unwrap_or_default();
-    let spec = spec_of(joining, (db, tx))?;
+    let spec = spec_of(joining, (db, tx));
     let work = Work::of(db, tx);
     // The right operand first. Of a join on keys it is held as vectors if
     // it fits the work area, else as the row path reads it.
@@ -101,7 +99,7 @@ fn places(spec: &Spec, left_columns: &[usize]) -> Result<Read> {
     };
     let keys = spec.keys.iter().map(|&k| at(k.left).map(|a| JoinKey { left: a, ..k })).collect::<Result<Vec<_>>>()?;
     let mut read = Vec::new();
-    for c in [spec.cond.as_ref(), spec.own.0.as_ref()].into_iter().flatten() {
+    if let Some(c) = &spec.cond {
         cond_columns(c, &mut read);
     }
     read.sort_unstable();
@@ -141,22 +139,6 @@ impl Right {
         match self {
             Right::Rows(held) => held.rows.len(),
             Right::Vectors(v) => v.held.batch.rows,
-        }
-    }
-
-    /// Row `n` of its values, of the right operand's width.
-    fn row(&self, n: usize) -> Option<Row> {
-        match self {
-            Right::Rows(held) => held.rows.get(n).cloned(),
-            Right::Vectors(v) => (n < v.held.batch.rows).then(|| {
-                let mut row = vec![Value::Null; v.spec.widths.1];
-                for (at, &c) in v.columns.iter().enumerate() {
-                    if let Some(slot) = row.get_mut(c) {
-                        *slot = v.held.batch.cell(at, n).to_value();
-                    }
-                }
-                row
-            }),
         }
     }
 
@@ -210,9 +192,6 @@ struct Probe {
     scratch: Row,
     /// Of each right row, whether a left row matched it.
     matched: Vec<bool>,
-    /// Of each right row, once the left has given a row, whether its own
-    /// condition bars it from matching, none until then, or with none.
-    barred: Option<Vec<bool>>,
     state: Phase,
     out: Out,
     /// The left batch probing, the places of its rows kept, and how
@@ -226,7 +205,7 @@ impl Probe {
     fn new((left, right): (Batches, Right), read: Read, out: Out) -> Probe {
         let (widths, rows) = (right.spec().widths, right.len());
         let scratch = vec![Value::Null; widths.0.saturating_add(widths.1)];
-        Probe { left, right, read, scratch, matched: vec![false; rows], barred: None, state: Phase::Probing, out, at: None }
+        Probe { left, right, read, scratch, matched: vec![false; rows], state: Phase::Probing, out, at: None }
     }
 
     /// Probes the right operand with the rows of `batch` at `rows` from
@@ -274,7 +253,6 @@ impl Probe {
             if self.out.ready() {
                 return Ok(n);
             }
-            self.bar()?;
             for &(at, c) in &self.read.columns {
                 if let Some(slot) = self.scratch.get_mut(c) {
                     *slot = batch.cell(at, r).to_value();
@@ -288,10 +266,7 @@ impl Probe {
                 values.extend(self.read.keys.iter().map(|k| batch.cell(k.left, r).to_value()));
                 keyed(&self.read.keys, &values, &mut key)?
             };
-            // Its own condition judged of it as the right has a row, its key
-            // null or not [§7.5 GR1c].
-            let may = self.right.len() > 0 && self.right.spec().left_may_match(&self.scratch)?;
-            let found = may && keyed && self.matches((batch, left, r), (&key, &values), hashed.unwrap_or((0, false)))?;
+            let found = keyed && self.matches((batch, left, r), (&key, &values), hashed.unwrap_or((0, false)))?;
             // [ISO/IEC 9075:1992 §7.5 GR4, GR5b] A preserved left row no
             // right row matches, with nulls.
             if !found && self.right.spec().kind.keeps_left() {
@@ -315,8 +290,7 @@ impl Probe {
         let mut found = false;
         for i in 0..count {
             let n = places.as_ref().map_or(Some(i), |p| p.get(i).copied()).unwrap_or(i);
-            let barred = self.barred.as_ref().and_then(|b| b.get(n)).copied().unwrap_or(false);
-            if barred || n >= self.right.len() || !self.right.equal(n, (batch, left, r), (&self.read.keys, values))? || !self.holds(n)? {
+            if n >= self.right.len() || !self.right.equal(n, (batch, left, r), (&self.read.keys, values))? || !self.holds(n)? {
                 continue;
             }
             found = true;
@@ -360,20 +334,6 @@ impl Probe {
             }
         }
         Ok(eval_cond(cond, scratch, &spec.runner)? == Truth::True)
-    }
-
-    /// Judges the right operand's own condition of each of its rows, once,
-    /// as the left gives its first row [ISO/IEC 9075:1992 §7.5 GR1c].
-    fn bar(&mut self) -> Result<()> {
-        let spec = self.right.spec();
-        let Some(own) = spec.own.1.as_ref().filter(|_| self.barred.is_none()) else { return Ok(()) };
-        let mut barred = Vec::with_capacity(self.right.len());
-        for n in 0..self.right.len() {
-            let row = self.right.row(n).unwrap_or_default();
-            barred.push(eval_cond(own, &row, &spec.runner)? != Truth::True);
-        }
-        self.barred = Some(barred);
-        Ok(())
     }
 
     /// Gives the right rows from place `from` that matched none, after

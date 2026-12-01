@@ -6,7 +6,7 @@ mod bounded;
 mod columns;
 mod filter;
 mod geometric;
-mod guarded;
+mod read;
 mod json;
 mod keys;
 mod partitioned;
@@ -33,7 +33,6 @@ use crate::value::{CompOp, DataType, Value};
 use bounded::fewer_alike;
 use filter::{Filtered, filtered};
 use keys::{index_order, probes};
-use predicate::answerable;
 pub(crate) use predicate::predicate_call;
 use predicate::{omits_rows, supports};
 use spatial::Decision;
@@ -123,18 +122,17 @@ struct Candidate {
     stated: Option<geometric::Stated>,
 }
 
-/// What a table's paths are asked for. These are its conjuncts, those a
-/// probe of comparisons may answer, and their comparisons and ORs. They
-/// are the filters implied that an index may find the rows of
-/// (`access/xml.rs`), and its rows as the planner knows them.
+/// What a table's paths are asked for. These are its conjuncts and their
+/// comparisons and ORs. They are the filters implied that an index may
+/// find the rows of (`access/xml.rs`), and its rows as the planner knows
+/// them. A conjunct that can raise an error is no reason not to probe an
+/// index, as it need not be evaluated on a row the probe leaves out (D15).
 struct Asked<'a> {
     /// The conjuncts.
     conds: &'a [Cond],
-    /// Those a probe of comparisons may answer (D15).
-    answerable: &'a [Cond],
     /// The filters implied.
     implied: &'a [Cond],
-    /// The comparisons of `answerable`.
+    /// The comparisons of `conds`.
     compared: &'a [Compared],
     /// Their ORs.
     ors: &'a [Alternatives],
@@ -221,7 +219,7 @@ impl PhysicalPlanner<'_> {
             // and the executor reports the missing storage (SQLCODE -910).
             return filter::unstored(read, conds, &self.weights());
         };
-        self.read_by(read, conds, (want, None), &**storage).0
+        self.read_by(read, conds, want, &**storage)
     }
 
     /// The cheapest way to read the table. It is a sequential scan, index
@@ -236,9 +234,8 @@ impl PhysicalPlanner<'_> {
         let (desc, scanned, conds) = (&*desc, conds, &*keyed.substituted(conds));
         let (stats, all) = (self.statistics(read.table), cost_of(storage.row_count()));
         let known = Known { stats: stats.as_deref(), cost };
-        let probed = answerable(conds, self.raising);
-        let (compared, ors) = comparisons_of(probed, known, (self.values, self.raising));
-        if let Some(path) = self.point_path(read, (probed, &compared), known.cost) {
+        let (compared, ors) = comparisons_of(conds, known, (self.values, self.raising));
+        if let Some(path) = self.point_path(read, (conds, &compared), known.cost) {
             return path;
         }
         let evaluation = geometric::evaluation(conds, known);
@@ -249,7 +246,7 @@ impl PhysicalPlanner<'_> {
         let scan_total = seq_cost + scanned * check + self.sort_penalty((want, read), scanned, false);
         let mut best = self.scan_path(&**storage, want, Path { total: scan_total, cost: seq_cost, est: scanned, ..unread });
         let mut spatial: Option<geometric::Priced> = None;
-        let asked = Asked { conds, answerable: probed, implied, compared: &compared, ors: &ors, all, known };
+        let asked = Asked { conds, implied, compared: &compared, ors: &ors, all, known };
         // An index being built is not read until it is (`Database::create_index`).
         for ix in indexes.iter().map(|ix| &**ix).filter(|ix| !self.db.building.contains(&ix.name)) {
             // [DESIGN] An index the state lacks is not a path; neither is one on
@@ -379,7 +376,7 @@ impl PhysicalPlanner<'_> {
         let served = served_by(asked.compared, ix);
         let alternatives: &[Alternatives] = if ix.is_collated() { &[] } else { asked.ors };
         let mut candidates = columns::candidates((&ix.columns, types), (&served, alternatives), (all, asked.known), kind);
-        candidates.extend(predicate::candidates(asked.answerable, ix, self.values, all));
+        candidates.extend(predicate::candidates(asked.conds, ix, self.values, all));
         let against = spatial::Against { ix, types, values: self.values, systems: self.db.catalog.spatial(), known: asked.known };
         candidates.extend(spatial::candidates(asked.conds, &against, all));
         // A json index's lookups raise what a scan would of the calls it rechecks (`access/json.rs`).
