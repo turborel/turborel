@@ -16,9 +16,8 @@
 //! 4 project:     exprs (count u32, each an expr), detail (str), input
 //! 5 hash join:   left, right, keys, detail (str), est f64
 //! 6 outer join:  kind u8 (0 LEFT, 1 RIGHT, 2 FULL), left, right, keys, cond
-//!                (0, or 1 and a cond), own (0, or 1, the left's cond and the
-//!                right's, each 0 or 1 and a cond), widths u32 u32, detail
-//!                (str), est f64
+//!                (0, or 1 and a cond), widths u32 u32, detail (str), est
+//!                f64
 //! 7 semi join:   anti u8, method u8 (0 hash, 1 build left, 2 nested), left,
 //!                right, keys, cond, widths u32 u32, detail (str), est f64
 //! 8 append:      left, right, est f64
@@ -48,6 +47,7 @@ use crate::exec::Db;
 use crate::logical::{Cond, Expr, OuterJoin};
 use crate::physical::{Decided, JoinKey, NodeCount, Plan, SemiJoin, SemiMethod};
 use crate::txn::Persistence;
+use crate::value::Value;
 
 const SCAN: u8 = 1;
 const INDEX_SCAN: u8 = 2;
@@ -64,6 +64,9 @@ const COUNTED: u8 = 10;
 pub(super) struct Writer<'a> {
     pub(super) db: &'a Db,
     pub(super) out: &'a mut Vec<u8>,
+    /// The index and pattern of each call of Rank it wrote, whose
+    /// statistics the part carries (RULES.md D1578).
+    pub(super) ranked: Vec<(String, Value)>,
 }
 
 /// The tables `plan` scans, each once, as `db` holds them. None if one is
@@ -140,7 +143,7 @@ pub(super) fn deeper(depth: usize) -> Option<usize> {
 impl<'a> Writer<'a> {
     /// A writer of a part of a statement executed in `db` to `out`.
     pub(super) fn new(db: &'a Db, out: &'a mut Vec<u8>) -> Writer<'a> {
-        Writer { db, out }
+        Writer { db, out, ranked: Vec::new() }
     }
 
     /// Writes `plan`, `depth` below its part's top. None if it holds
@@ -252,7 +255,7 @@ impl<'a> Writer<'a> {
 
     /// Writes `plan`, an outer join.
     fn outer(&mut self, plan: &Plan, deeper: usize) -> Option<()> {
-        let Plan::OuterJoin { kind, left, right, keys, cond, own, widths, detail, est } = plan else { return None };
+        let Plan::OuterJoin { kind, left, right, keys, cond, widths, detail, est } = plan else { return None };
         self.out.put_u8(OUTER_JOIN);
         self.out.put_u8(match kind {
             OuterJoin::Left => 0,
@@ -263,11 +266,6 @@ impl<'a> Writer<'a> {
         self.plan(right, deeper)?;
         self.keys(keys)?;
         self.some_cond(cond.as_ref(), deeper)?;
-        self.out.put_u8(u8::from(own.is_some()));
-        if let Some(own) = own {
-            self.some_cond(own.0.as_ref(), deeper)?;
-            self.some_cond(own.1.as_ref(), deeper)?;
-        }
         self.widths(*widths)?;
         self.out.put_str(detail);
         self.float(*est);
@@ -445,9 +443,8 @@ impl<'a> Reading<'a> {
         };
         let (left, right) = (Box::new(self.plan(r, deeper)?), Box::new(self.plan(r, deeper)?));
         let (keys, cond) = (keys(r)?, self.some_cond(r, deeper)?);
-        let own = if flag(r)? { Some(Box::new((self.some_cond(r, deeper)?, self.some_cond(r, deeper)?))) } else { None };
         let widths = (position(r)?, position(r)?);
-        Ok(Plan::OuterJoin { kind, left, right, keys, cond, own, widths, detail: r.str()?, est: float(r)? })
+        Ok(Plan::OuterJoin { kind, left, right, keys, cond, widths, detail: r.str()?, est: float(r)? })
     }
 
     /// A semi join or antijoin, as `Writer::semi` wrote it.

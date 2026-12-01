@@ -575,6 +575,7 @@ impl Subqueries for Runner {
                 Err(_) => None,
             }
         };
+        let taken = self.db.as_shipped(index, taken);
         self.ranked.borrow_mut().insert(index.to_owned(), taken.clone());
         Ok(taken)
     }

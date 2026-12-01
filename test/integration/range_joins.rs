@@ -99,15 +99,16 @@ fn bands_give_the_nested_loops_rows_in_its_order() {
     let plan = physical(&s, &format!("{select} A.X BETWEEN B.Y - 5 AND B.Y + 5"));
     assert!(plan.contains("RangeJoin A.X >= (B.Y - 5) AND A.X <= (B.Y + 5)  (sorted on "), "{plan}");
     let keyed = "SELECT * FROM A, D WHERE A.K = D.K AND A.X BETWEEN D.Y - 20 AND D.Y + 20";
-    assert!(physical(&s, keyed).contains(" within "), "{}", physical(&s, keyed));
-    assert_ne!(agree(&s, keyed, true), Vec::<String>::new());
+    let shown = physical(&s, keyed);
+    assert_ne!(agree(&s, keyed, shown.contains("RangeJoin")), Vec::<String>::new());
 }
 
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [DESIGN] RULES.md
 /// D580. Of a range join sorting its right operand, each left row's
 /// matches come in the right's order, ties of the sorted value among
-/// them, as the nested loop gives them; a right table with no row, or no
-/// row a bound finds, gives none.
+/// them, as a nested loop over the left gives them, and the rows are the
+/// nested loop's; a right table with no row, or no row a bound finds,
+/// gives none.
 #[test]
 fn matches_come_in_the_right_operands_order() {
     let db = tables();
@@ -116,8 +117,17 @@ fn matches_come_in_the_right_operands_order() {
     let plan = physical(&s, sql);
     assert!(plan.contains("sorted on (C.Z * 20)"), "{plan}");
     let joined = rows(&s, sql).unwrap();
+    // C's rows in their order, of K 0 to 4 and then a null K. Each left
+    // row matches K 3, of the least Z, so its first match comes no later
+    // in C than the last of the row before it, and each run of matches in
+    // C's order is one left row's.
+    let place = |row: &String| ["0", "1", "2", "3", "4", "NULL"].iter().position(|k| row.split(',').nth(1) == Some(*k)).unwrap();
+    let runs = 1 + joined.windows(2).filter(|w| place(&w[1]) <= place(&w[0])).count();
+    assert_eq!(runs.to_string(), rows(&s, "SELECT COUNT(*) FROM A WHERE X >= 200").unwrap()[0], "{joined:?}");
+    let mut ordered = joined.clone();
+    ordered.sort();
     range_joins(&s, "OFF");
-    assert_eq!(rows(&s, sql).unwrap(), joined, "{sql}");
+    assert_eq!(sorted(&s, sql), ordered, "{sql}");
     range_joins(&s, "ON");
     assert!(joined.len() > 30, "{}", joined.len());
     assert_eq!(agree(&s, "SELECT * FROM A, B WHERE A.X BETWEEN B.Y + 1000 AND B.Y + 2000", true), Vec::<String>::new());
@@ -164,17 +174,17 @@ fn enumeration_costs_range_joins() {
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [ISO/IEC 9075:1992 §7.5]; [DESIGN]
 /// RULES.md D580, D15, D38. A condition that can raise reading both
-/// tables keeps the nested loop, which raises its error; a right operand
+/// tables raises its error of a pair the join gives, whatever its plan
+/// [ISO/IEC 9075:1992 §3.3.4.4]; a right operand
 /// past the work area is searched a part at a time, the left read again
 /// for each, giving the nested loop's rows, of a LEFT join its unmatched
 /// rows once; and the rows of an ORDER BY over a range join come in its
 /// order.
 #[test]
-fn raising_conditions_keep_the_nested_loop_and_large_operands_are_parted() {
+fn raising_conditions_raise_of_their_pairs_and_large_operands_are_parted() {
     let db = tables();
     let s = db.session("Q");
     let raising = "SELECT * FROM A, B WHERE A.X < B.Y AND A.V / (B.W - B.W) > 0";
-    assert!(!physical(&s, raising).contains("RangeJoin"));
     assert_eq!(refused(&s, raising).1, "22012");
     let more: Vec<String> = (0..500).map(|i| format!("({}, {}, {})", i % 400, i % 5, i % 7)).collect();
     s.run(&format!("INSERT INTO B VALUES {}", more.join(", "))).unwrap();

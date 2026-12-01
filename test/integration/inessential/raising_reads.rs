@@ -1,9 +1,8 @@
-//! Conditions that can raise an error read through an index below their
-//! guard (RULES.md D15). Take a conjunct of ON, or of WHERE over a product,
-//! of one operand's columns, moved onto it over a guard of the others. It
-//! finds its rows by an index. It is still evaluated on every row the index
-//! gives, but only when the others have rows. So the results, and the
-//! errors, are those of a full read.
+//! Conditions that can raise an error read through an index (RULES.md
+//! D15). A conjunct of ON, or of WHERE over a product, of one operand's
+//! columns, is moved onto that operand and finds its rows by an index, as
+//! a row the index leaves out is one the statement does not return
+//! [ISO/IEC 9075:1992 §3.3.4.4]. So the rows are those of a full read.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlState;
@@ -54,13 +53,13 @@ const QUERIES: [&str; 4] = [
     "SELECT O.K, T.K FROM O JOIN T ON XMLEXISTS('//item[@price = 48]' PASSING BY REF T.X) ORDER BY O.K, T.K",
 ];
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] RULES.md D15,
-/// D106. A condition of T's column that may raise an error, of ON or of
-/// WHERE over a product, finds T's rows by each XML method's index, read
-/// below its guard. EXPLAIN shows the index's read under the product, with
-/// the guard and the condition over it. The rows are a full read's.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4] RULES.md
+/// D15, D106. A condition of T's column that may raise an error, of ON or
+/// of WHERE over a product, finds T's rows by each XML method's index.
+/// EXPLAIN shows the index's read with no guard. The rows are a full
+/// read's.
 #[test]
-fn raising_conditions_read_by_an_index_below_their_guard() {
+fn raising_conditions_are_read_by_an_index() {
     let db = database();
     let a = db.session("A");
     let full: Vec<Vec<String>> = QUERIES.iter().map(|q| rows(&a, q).unwrap()).collect();
@@ -79,38 +78,32 @@ fn raising_conditions_read_by_an_index_below_their_guard() {
     for query in QUERIES {
         let shown = plan(&a, query);
         assert!(shown.contains("IndexScan A.T using I [xml_path]"), "{query}: {shown}");
-        assert!(shown.contains("Cartesian product") && shown.contains("EXISTS"), "below the guard: {query}: {shown}");
+        assert!(!shown.contains(" EXISTS"), "no guard: {query}: {shown}");
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] [XQuery §3.5.2]
-/// RULES.md D15, D106. A row of a value the condition cannot cast fails
-/// the query with err:FORG0001. It fails so of an index read below the
-/// guard as of a full read, while the other operand has a row. While it has
-/// none, the condition is evaluated on no row and nothing fails, though the
-/// index gives the row.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4] [XQuery
+/// §3.5.2] RULES.md D15, D106. A row of a value the condition cannot cast
+/// fails a full read with err:FORG0001 while the other operand has a row.
+/// Read by an index, the rows the query gives are the full read's of the
+/// table without that row, or the same error.
 #[test]
-fn errors_below_a_guard_are_a_full_reads() {
+fn errors_of_a_full_read_are_raised() {
     let db = database();
     let a = db.session("A");
+    let joined = "SELECT O.K, T.K FROM O JOIN T ON XMLEXISTS('//item[@price = 48]' PASSING BY REF T.X)";
+    let clean = fetched(&a, joined).unwrap();
     a.run("INSERT INTO T VALUES (1000, XMLPARSE(DOCUMENT '<order><item price=\"n/a\"/></order>' STRIP WHITESPACE))").unwrap();
     a.commit().unwrap();
-    let joined = |other: &str| format!("SELECT {other}.K, T.K FROM {other} JOIN T ON XMLEXISTS('//item[@price = 48]' PASSING BY REF T.X)");
-    for indexed in [false, true] {
-        if indexed {
-            a.run("CREATE INDEX I ON T (X) USING XML_VALUE").unwrap();
-            assert!(plan(&a, &joined("E")).contains("IndexScan A.T using I"), "{}", plan(&a, &joined("E")));
-        }
-        let error = fetched(&a, &joined("O")).unwrap_err();
-        assert_eq!(error.sqlstate(), SqlState::XQUERY_ERROR, "indexed {indexed}: {error}");
-        assert!(error.msg.contains("err:FORG0001"), "{error}");
-        a.rollback().unwrap();
-        assert_eq!(fetched(&a, &joined("E")).unwrap(), 0, "indexed {indexed}: of no row of E, none evaluated");
-        let left = "SELECT E.K, T.K FROM E LEFT JOIN T ON XMLEXISTS('//item[@price = 48]' PASSING BY REF T.X)";
-        assert_eq!(fetched(&a, left).unwrap(), 0, "indexed {indexed}");
-        let right = "SELECT O.K, T.K FROM O LEFT JOIN T ON O.K = T.K AND XMLEXISTS('//item[@price = 48]' PASSING BY REF T.X)";
-        assert_eq!(fetched(&a, right).unwrap_err().sqlstate(), SqlState::XQUERY_ERROR, "indexed {indexed}");
-        a.rollback().unwrap();
+    let error = fetched(&a, joined).unwrap_err();
+    assert_eq!(error.sqlstate(), SqlState::XQUERY_ERROR, "{error}");
+    assert!(error.msg.contains("err:FORG0001"), "{error}");
+    a.rollback().unwrap();
+    a.run("CREATE INDEX I ON T (X) USING XML_VALUE").unwrap();
+    assert!(plan(&a, joined).contains("IndexScan A.T using I"), "{}", plan(&a, joined));
+    match fetched(&a, joined) {
+        Ok(found) => assert_eq!(found, clean),
+        Err(e) => assert_eq!(e.sqlstate(), SqlState::XQUERY_ERROR, "{e}"),
     }
 }
 
@@ -131,13 +124,13 @@ fn documents() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 13249-2:2002 §5.1.2] RULES.md D15,
-/// D34, D87. An index of any method is read below the guard. A full-text
-/// search of ON, which may raise an error of its pattern, finds its rows
-/// by a full-text index below the guard, and its rows are a full read's. A
+/// Verifies: [EXTENSION] [ISO/IEC 13249-2:2002 §5.1.2] [ISO/IEC 9075:1992
+/// §3.3.4.4] RULES.md D15, D34, D87. An index of any method is read. A
+/// full-text search of ON, which may raise an error of its pattern, finds
+/// its rows by a full-text index, and its rows are a full read's. A
 /// pattern that fails fails alike while the other operand has a row.
 #[test]
-fn any_method_is_read_below_a_guard() {
+fn any_method_is_read_by_its_index() {
     let db = documents();
     let a = db.session("A");
     let query = "SELECT O.K, DOCS.ID FROM O JOIN DOCS ON CONTAINS(DOCS.BODY, '\"fox\"') = 1 ORDER BY O.K, DOCS.ID";
@@ -147,7 +140,7 @@ fn any_method_is_read_below_a_guard() {
     a.run("CREATE INDEX DOCS_BODY ON DOCS (BODY) USING fulltext").unwrap();
     assert_eq!(rows(&a, query).unwrap(), full);
     let shown = plan(&a, query);
-    assert!(shown.contains("IndexScan A.DOCS using DOCS_BODY") && shown.contains("Cartesian product"), "{shown}");
+    assert!(shown.contains("IndexScan A.DOCS using DOCS_BODY") && !shown.contains("EXISTS"), "{shown}");
     let bad = "SELECT O.K, DOCS.ID FROM O JOIN DOCS ON CONTAINS(DOCS.BODY, '\"fox') = 1";
     let unindexed = {
         a.commit().unwrap();

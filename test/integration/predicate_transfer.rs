@@ -126,10 +126,11 @@ fn transferred(s: &Session, sql: &str) -> bool {
     s.explain(sql, &Params::new()).unwrap().contains("PredicateTransfer")
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D667 (MC/DC). A chain whose probe
-/// side's condition is selective is planned with a phase; with the
-/// setting OFF, under a limit of no sort, of a chain that could raise an
-/// error, and of two tables of no selective condition, none.
+/// Verifies: [DESIGN] RULES.md D665, D667, D15 (MC/DC). A chain whose
+/// probe side's condition is selective is planned with a phase, one whose
+/// expression can raise an error too, as a row the phase drops is one the
+/// statement does not return; with the setting OFF, under a limit of no
+/// sort, and of two tables of no selective condition, none.
 #[test]
 fn a_phase_is_planned_where_it_pays() {
     let (_db, p) = tables(11);
@@ -140,14 +141,14 @@ fn a_phase_is_planned_where_it_pays() {
     exec(&p, "SET PLANNER.PREDICATE_TRANSFER = 'ON'").unwrap();
     assert!(!transferred(&p, &format!("{selective} FETCH FIRST 3 ROWS ONLY")), "under a limit");
     let raising = "SELECT F.K, DA.X, 10 / (DB.Y - 7) FROM F JOIN DA ON F.A = DA.A JOIN DB ON F.B = DB.B WHERE F.V < 300 AND DB.Y < 20";
-    assert!(!transferred(&p, raising), "an expression that can raise");
+    assert!(transferred(&p, raising), "an expression that can raise: {}", p.explain(raising, &Params::new()).unwrap());
     assert!(!transferred(&p, "SELECT F.K FROM F JOIN DB ON F.B = DB.B"), "nothing selective");
 }
 
-/// Verifies: [DESIGN] RULES.md D665, D15. A chain one of whose conditions
-/// can raise is joined as planned, and raises as it does without the
-/// phase, of a row a filter would drop, here `10 / (DB.Y - 7)` of a DB row of
-/// Y = 7.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §3.3.4.4] RULES.md D665, D15. A
+/// chain one of whose conditions can raise is joined as planned, and
+/// raises as it does without the phase, of a row the joins give, here
+/// `10 / (DB.Y - 7)` of a DB row of Y = 7.
 #[test]
 fn a_chain_that_can_raise_raises() {
     let (_db, p) = tables(19);

@@ -1,6 +1,7 @@
 //! Geometry joins through envelope candidates (D15, D85, D135). The
-//! indexed column enforces an SRID, other conjuncts and the inner filter
-//! cannot raise, and the full ON condition checks every visible pair. An
+//! indexed column enforces an SRID, and the full ON condition checks every
+//! visible pair. Other conjuncts and the inner filter may raise, of the
+//! candidate pairs alone (D15). An
 //! outer geometry of another reference makes its probe read every entry,
 //! so the condition raises at the first pair, as the product would; only
 //! two columns of one fixed SRID prove the join error-free. Outer joins
@@ -174,7 +175,8 @@ impl PhysicalPlanner<'_> {
 }
 
 /// The one windowed spatial conjunct of `cond` that crosses its operands,
-/// the outer `width` columns wide, if every other conjunct cannot raise.
+/// the outer `width` columns wide. Another conjunct may raise, as it need
+/// not be evaluated on a pair the probe leaves out (D15).
 fn crossed(cond: &Cond, width: usize) -> Option<Binding> {
     let mut conjuncts = Vec::new();
     split_and(cond.clone(), &mut conjuncts);
@@ -185,8 +187,6 @@ fn crossed(cond: &Cond, width: usize) -> Option<Binding> {
                 return None;
             }
             found = Some(bound(&spatial, width)?);
-        } else if c.can_raise() {
-            return None;
         }
     }
     found

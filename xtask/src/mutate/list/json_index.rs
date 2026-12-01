@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the json index's requirements.
-pub const JSON_INDEX: [Mutation; 12] = [
+pub const JSON_INDEX: [Mutation; 11] = [
     Mutation {
         name: "json-index-version-count",
         package: Package::Core,
@@ -114,16 +114,6 @@ pub const JSON_INDEX: [Mutation; 12] = [
         original: "(JsonOperator::Exists, None) => (passed && probe.lookup_safe(), rest.iter().collect()),",
         replacement: "(JsonOperator::Exists, None) => (passed, rest.iter().collect()),",
         integration: &["json_index::errors_are_raised_as_a_scan_raises_them"],
-        unit: &[],
-    },
-    Mutation {
-        name: "json-index-lookup-gate",
-        package: Package::Core,
-        breaks: "a json lookup that can raise counts as a raising conjunct, so no json index is probed beside it",
-        file: "src/physical/access/json.rs",
-        original: "c.can_raise() && !predicate::rechecked_lookup(c) && !rechecked(c, ix)",
-        replacement: "c.can_raise() && !predicate::rechecked_lookup(c)",
-        integration: &["json_index::lookups_find_what_a_scan_finds"],
         unit: &[],
     },
 ];

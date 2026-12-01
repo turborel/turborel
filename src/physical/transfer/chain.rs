@@ -41,7 +41,7 @@ fn joined(plan: &Plan) -> Option<Joined<'_>> {
     if let Plan::HashJoin { left, right, keys, .. } = plan.bare() {
         return Some((left, right, keys, None, false));
     }
-    let Plan::OuterJoin { kind: OuterJoin::Left, own: None, left, right, keys, widths, .. } = plan.bare() else { return None };
+    let Plan::OuterJoin { kind: OuterJoin::Left, left, right, keys, widths, .. } = plan.bare() else { return None };
     Some((left, right, keys, Some(widths.0), true))
 }
 

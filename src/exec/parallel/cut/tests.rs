@@ -227,7 +227,6 @@ fn semi_anti_and_left_joins_give_each_morsel_alike() {
         right: scan("U", vec![0, 1]),
         keys: keys(),
         cond: None,
-        own: None,
         widths: (3, 2),
         detail: String::new(),
         est: 0.0_f64,

@@ -163,7 +163,6 @@ fn every_joins_operands_carry_only_what_is_read_of_them() {
         right: Box::new(filter(2, right.clone())),
         keys: keys(&[(2, 1)]),
         cond: None,
-        own: None,
         widths: (3, 3),
         detail: String::new(),
         est: 1.0_f64,

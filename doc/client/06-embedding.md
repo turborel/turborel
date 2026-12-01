@@ -911,9 +911,11 @@ plan. EXPLAIN shows the function lookup and the filter above it.
 
 The lookup must preserve results and errors.
 
-- If the function, an argument expression or another part of the WHERE
-  filter can raise, the table is read whole. Skipping a row must not hide
-  an error.
+- If the function or an argument expression can raise, the table is
+  read whole. Skipping a row must not hide an error of the lookup's own
+  conjunct. Another part of the WHERE filter may raise, and its error of
+  a row the lookup leaves out may not be raised, as that row is no row of
+  the result.
 - Every candidate is fetched and checked against the whole WHERE
   condition. FALSE and unknown discard the row. This lookup never uses
   an index-only scan.

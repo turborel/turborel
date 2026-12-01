@@ -9,22 +9,18 @@ use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Conjunction, Liked};
 use crate::value::{CompOp, Value, constant_pattern, constant_prefix};
 
-/// The conjuncts of `cond` a scan may be told, unless `cond` can raise an
-/// error. Each compares a column with a constant, padded or unpadded
+/// The conjuncts of `cond` a scan may be told, each one that cannot raise
+/// an error. Each compares a column with a constant, padded or unpadded
 /// (`compared_unpadded`), tests it IS NULL or IS NOT NULL, IN or NOT IN a
 /// list of constants, or LIKE a constant pattern, or is an OR of these of
 /// one column, or compares two columns (RULES.md D1461). A LIKE is told as
 /// the bounds of its prefix and, of a pattern of no `_`, as itself, as NOT
 /// LIKE is (RULES.md D1251). Every row `cond` keeps satisfies each. So the engine may leave out the rows they do not
 /// match, skip blocks no row of which can match, and count only the rows
-/// they all match as read (`TableStorage::scan_where`).
+/// they all match as read (`TableStorage::scan_where`). Another conjunct
+/// that can raise need not be evaluated on a row they leave out, which the
+/// statement does not return (RULES.md D15).
 pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
-    // A condition that can raise an error must see every row. A row the
-    // conjunct rejects may still raise it, and whether it does may not
-    // depend on the plan, nor on which rows another transaction changed.
-    if cond.can_raise() {
-        return None;
-    }
     let (mut found, mut own) = (Vec::new(), Vec::new());
     conjuncts(cond, &mut found, &mut own);
     if found.is_empty() {
@@ -41,32 +37,32 @@ pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
 /// these of one column, a LIKE or NOT LIKE of a constant pattern, or a
 /// comparison of two columns. A conjunct a scan is not told has none, and
 /// so do the bounds of a LIKE's prefix, which hold of strings the LIKE is
-/// false of. A condition that can
-/// raise an error has none at all. A scan that says it judged the conjunct
+/// false of. A conjunct that can raise an error has none, as the scan
+/// would not raise it (RULES.md D15). A scan that says it judged the conjunct
 /// at that place exactly has judged the filter's own conjunct, which the
 /// filter then need not judge again.
 pub fn told_conjuncts(cond: &Cond) -> Vec<(&Cond, Option<usize>)> {
     let (mut found, mut own) = (Vec::new(), Vec::new());
     conjuncts(cond, &mut found, &mut own);
-    if cond.can_raise() {
-        for (_, told) in &mut own {
-            *told = None;
-        }
-    }
     own
 }
 
 /// The conjuncts of `cond` a scan is told (`pushed_conjuncts`), added to
 /// `found`, and each operand of its ANDs added to `own` with the place in
 /// `found` of the conjunct told that is the operand itself, if one is
-/// (`told_conjuncts`).
+/// (`told_conjuncts`). An operand that can raise an error is told none.
 fn conjuncts<'c>(cond: &'c Cond, found: &mut Vec<Conjunct>, own: &mut Vec<(&'c Cond, Option<usize>)>) {
+    if let Cond::And(a, b) = cond {
+        conjuncts(a, found, own);
+        conjuncts(b, found, own);
+        return;
+    }
+    if cond.can_raise() {
+        own.push((cond, None));
+        return;
+    }
     let itself = match cond {
-        Cond::And(a, b) => {
-            conjuncts(a, found, own);
-            conjuncts(b, found, own);
-            return;
-        }
+        Cond::And(..) => None,
         // An `<in predicate>` of constants, as the binder writes it, or else
         // an OR of conjuncts of one column.
         Cond::Or(..) => single(cond).or_else(|| alternatives(cond)),
@@ -431,7 +427,7 @@ mod tests {
         assert_eq!(format!("{each:?}"), format!("{:?}", conjuncts.iter().collect::<Vec<_>>()), "every operand of the ANDs, in order");
         let raising = and(eq(1, 5), like("a!x%", Some("!")));
         assert!(raising.can_raise());
-        assert_eq!(told_conjuncts(&raising).into_iter().map(|(_, place)| place).collect::<Vec<_>>(), [None, None]);
+        assert_eq!(told_conjuncts(&raising).into_iter().map(|(_, place)| place).collect::<Vec<_>>(), [Some(0), None]);
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] (RULES.md D1183) a

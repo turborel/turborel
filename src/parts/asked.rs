@@ -116,7 +116,7 @@ fn begun(st: &Arc<State>, open: &Open) -> Option<(Txn, Arc<Stop>, crate::exec::C
     let stop = Arc::new(Stop::default());
     let txn = st.begin_at(open.snapshot, (st.lock_wait(), crate::txn::Reading::Snapshot, Arc::clone(&stop)))?;
     let part = fragment::decode(&open.fragment, st).ok().filter(|f| allowed(st, open, f) && locked(st, &txn, f));
-    let cut = part.and_then(|f| crate::exec::CutPart::of(&f.plan, (&Db::of(st), txn.id), &f.cuts).ok().flatten());
+    let cut = part.and_then(|f| crate::exec::CutPart::of(&f.plan, (&f.db(st), txn.id), &f.cuts).ok().flatten());
     let Some(cut) = cut else {
         drop(st.rollback(&txn));
         return None;

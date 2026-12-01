@@ -8,12 +8,15 @@
 //! values its own execution began with.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::KeptSubqueries;
+use crate::fulltext::rank::Statistics;
+use crate::fulltext::shipped::{Frozen, Shipped};
 use crate::index::Probe;
 use crate::physical::{ProbeSlot, placed};
 use crate::value::Value;
@@ -21,6 +24,10 @@ use crate::value::Value;
 /// The values of a statement's slots, by place, shared by what its
 /// execution opens.
 pub type Slots = Arc<[Value]>;
+
+/// \[DESIGN\] (RULES.md D1578) The ranking statistics a part's statement
+/// read, by index, as the part carries them to a member.
+pub type Shipments = Arc<BTreeMap<String, Arc<Shipped>>>;
 
 /// The state a plan is executed in, and its statement's slot values.
 #[derive(Clone)]
@@ -32,24 +39,27 @@ pub struct Db {
     /// \[EXTENSION\] Of a part run in parallel, the most members of its
     /// replica group its pipeline spreads to, 0 for none (RULES.md D1518).
     spread: usize,
+    /// \[DESIGN\] Of a part a member runs, the ranking statistics its
+    /// statement read of each index, by name (RULES.md D1578).
+    shipped: Option<Shipments>,
 }
 
 impl Db {
     /// `state`, for a plan with no slots.
     pub fn of(state: &Arc<State>) -> Db {
-        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: 0 }
+        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: 0, shipped: None }
     }
 
     /// `state`, for a kept plan whose slots hold `slots` (RULES.md D610).
     pub fn slotted(state: &Arc<State>, slots: Slots) -> Db {
-        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: 0 }
+        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: 0, shipped: None }
     }
 
     /// Its statement's slots, executed in `state`, a copy of its own made
     /// for a part of the statement.
     #[must_use]
     pub fn in_state(&self, state: Arc<State>) -> Db {
-        Db { state, slots: self.slots.clone(), subqueries: self.subqueries.clone(), spread: self.spread }
+        Db { state, slots: self.slots.clone(), subqueries: self.subqueries.clone(), spread: self.spread, shipped: self.shipped.clone() }
     }
 
     /// It, running a kept plan whose correlated subqueries keep what they
@@ -65,6 +75,24 @@ impl Db {
     #[must_use]
     pub(crate) fn spread_as(&self, members: usize) -> Db {
         Db { spread: members, ..self.clone() }
+    }
+
+    /// \[DESIGN\] (RULES.md D1578) It, running a part on a member whose
+    /// statement read `shipped`, so Rank's calls and reads by each of
+    /// those indexes weigh by them, not by the member's own.
+    #[must_use]
+    pub(crate) fn shipping(self, shipped: Shipments) -> Db {
+        Db { shipped: (!shipped.is_empty()).then_some(shipped), ..self }
+    }
+
+    /// \[DESIGN\] (RULES.md D1578) The ranking statistics of index `index`
+    /// a rank reads, the member's own `own` as they are, or, if it runs a
+    /// part whose statement's were carried here, those (`Frozen`).
+    pub(crate) fn as_shipped(&self, index: &str, own: Option<Arc<dyn Statistics>>) -> Option<Arc<dyn Statistics>> {
+        match (own, self.shipped.as_ref().and_then(|shipped| shipped.get(index))) {
+            (Some(own), Some(shipped)) => Some(Frozen::of(own, Arc::clone(shipped))),
+            (own, _) => own,
+        }
     }
 
     /// \[EXTENSION\] The most members the pipeline of the part it runs
@@ -109,7 +137,7 @@ impl Deref for Db {
 
 impl From<Arc<State>> for Db {
     fn from(state: Arc<State>) -> Db {
-        Db { state, slots: None, subqueries: None, spread: 0 }
+        Db { state, slots: None, subqueries: None, spread: 0, shipped: None }
     }
 }
 

@@ -166,20 +166,6 @@ fn slot_element(e: &Expr) -> Option<Slot> {
     args.iter().find_map(|a| if let Expr::Dynamic(slot) = a { Some(Slot { data_type: data_type.clone(), ..slot.clone() }) } else { None })
 }
 
-/// Whether `c` compares a column with an `<array element reference>` of
-/// slots and constants alone (`slot_element`, RULES.md D793).
-pub(super) fn element_compared(c: &Cond) -> bool {
-    let Cond::Compare(left, _, right) = c else { return false };
-    let other = if let Expr::Column(_) = left {
-        right
-    } else if let Expr::Column(_) = right {
-        left
-    } else {
-        return false;
-    };
-    slot_element(other).is_some()
-}
-
 /// The slot of `a op b`, a sum or difference, if one is a slot and the
 /// other a constant.
 fn shifted_slot(a: &Expr, b: &Expr) -> Option<Slot> {
