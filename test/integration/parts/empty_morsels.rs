@@ -114,11 +114,11 @@ fn empty_morsels_of_each_method_under_a_left_join_read_as_alone() {
     let (_db, s) = tables();
     for (index, probe) in [
         ("T_G", "G BETWEEN 0 AND 4"),
-        ("T_N", "N = 3"),
+        ("T_N", "N = 1"),
         ("T_XY", "X BETWEEN 0 AND 5 AND Y BETWEEN 0 AND 5"),
         ("T_T", "TEXT_MATCHES(T, 'hot')"),
         ("T_J", "JSON_VALUE(J, 'lax $.kind') = 'hot'"),
-        ("T_SD", "SRC = 3"),
+        ("T_SD", "SRC = 0"),
     ] {
         let plans = alike(&s, probe);
         assert!(plans.contains(&format!(" of {index}")), "{index}: read in parts: {plans}");
