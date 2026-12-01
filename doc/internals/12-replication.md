@@ -407,9 +407,16 @@ has given is past the snapshot, else it declines (D1505, D1512).
 The part travels as a fragment, the pipeline below the operator that
 ends it (D1507). The member cuts its copy where the asking node cut its
 own, at row ids and index keys, which the log makes the same everywhere
-(D1508). What a member cannot evaluate alone keeps the part home
-(D1509), and the operands a hash join builds go as the rows the asking
-node built, so every member numbers its matches alike (D1510).
+(D1508). An index of any method is cut in an order every member shares
+whatever shape its copy has, and a nearest read in the parts its index
+gives, each morsel's best rows merged by distance and row (D1570,
+D1579). What a member cannot evaluate alone keeps the part home
+(D1509). A value of a kind built in goes, as a geometry or a vector
+does, and so does a prepared call, as the function it was prepared
+from. The rows a member gives back are read among the same kinds. The
+probe of an index scan goes with the conjunct it decides (D1571), and
+the operands a hash join builds go as the rows the asking node built,
+so every member numbers its matches alike (D1510).
 
 The morsels are dealt to members by their threads, and each member is
 fed by a thread of the asking node's. A thread here takes a member's
@@ -433,7 +440,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493 and D1500 to D1519 in RULES.md, and
+  D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571 and D1579
+  in RULES.md, and
   R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.

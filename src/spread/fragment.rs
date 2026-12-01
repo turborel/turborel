@@ -143,7 +143,7 @@ fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
 /// degree, or if the part names a table, index, function, collation or
 /// domain `db` does not hold.
 pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
-    let mut r = Reader::received(bytes, WHAT).with_types(named::built_in_kinds());
+    let mut r = Reader::received(bytes, WHAT).with_types(built_in_kinds());
     let mut tables = Vec::new();
     for _ in 0..r.u32()? {
         let read = Read { name: qualified(&mut r)?, generation: r.u32()?, degree: r.u32()? };

@@ -222,7 +222,7 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     let (state, rule, msg) = (r.str()?, r.str()?, r.str()?);
     let state = if state.is_empty() { None } else { Some(SqlState::parse(&state).ok_or_else(|| r.corrupt("a malformed SQLSTATE"))?) };
     let rule = Some(rule).filter(|t| !t.is_empty());
-    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None }))
+    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None, triggered: None }))
 }
 
 /// The code of SQLCODE `sqlcode`, if one is.
