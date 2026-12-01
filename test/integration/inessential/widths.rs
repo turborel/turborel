@@ -18,7 +18,7 @@ fn diag_widths() {
         "SELECT X.N FROM A X WHERE X.K IN (SELECT S.V FROM A S WHERE S.K = X.N AND S.K / (S.G + 1) = -5) OR X.V IN (SELECT S.K FROM A S) OR X.K <= 14".to_owned(),
         "SELECT X.N FROM A X WHERE (X.K IN (SELECT S.V FROM A S WHERE S.K = X.N) AND X.V IN (SELECT S.K FROM A S)) OR X.K <= 14".to_owned(),
     ];
-    for parallel in [false, true] {
+    for parallel in [true] {
         if parallel {
             for set in [
                 "SET EXECUTOR.MORSEL_ROWS = 4",
@@ -32,7 +32,7 @@ fn diag_widths() {
         for (i, q) in qs.iter().enumerate() {
             let plan = s.explain(q, &Params::new()).map_err(|e| e.to_string());
             let got = rows(&s, q).map(|r| r.len());
-            let msg = s.execute(q, &mut Params::new()).err().map(|e| e.to_string());
+            let msg = crate::common::fetched(&s, q).map_err(|e| e.to_string());
             eprintln!("DIAG parallel={parallel} q{i} got={got:?} msg={msg:?}\nPLAN\n{}\n", plan.unwrap_or_else(|e| e));
         }
     }
