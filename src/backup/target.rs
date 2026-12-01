@@ -216,7 +216,7 @@ impl BackupTarget for MemoryTarget {
     }
 
     fn list(&self, prefix: &str) -> Result<Vec<String>> {
-        Ok(lock(&self.objects)?.keys().filter(|k| k.starts_with(prefix)).cloned().collect())
+        Ok(lock(&self.objects)?.range(prefix.to_owned()..).map(|(k, _)| k).take_while(|k| k.starts_with(prefix)).cloned().collect())
     }
 
     fn remove(&self, name: &str) -> Result<()> {

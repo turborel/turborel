@@ -165,7 +165,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/logical	c2b9e330bc8fd55e	
 03-statements	tree	src/optimizer	40a0f20e7d849a41	
 03-statements	tree	src/params	9cf579aca9c052d5	
-03-statements	tree	src/parser	bb56905196c1b5a7	
+03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	cfa1e90345837129	
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	5176e0a425fd93ec	
@@ -262,8 +262,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
-05-catalog	tree	src/settings	6f892dba1c2a2d20	
-05-catalog	tree	src/system	c9100b5be275e846	
+05-catalog	tree	src/settings	51066416c35b9a78	the settings and system views add those of the store and its copies, which the chapter does not list, so it stays true
+05-catalog	tree	src/system	94f367aeed4dfa7b	the settings and system views add those of the store and its copies, which the chapter does not list, so it stays true
 06-tables	chapter	-	055abf0f828c44ce	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
@@ -376,13 +376,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	065f81cdac1a6c68	
-08-log	chapter	-	7c6744975012bd53	
+08-log	chapter	-	aee663af5bcbc8c8	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1146	84d1268ade12aa87	
 08-log	decision	D1147	6ed1fb4021f557c0	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
+08-log	decision	D1537	203325b299afef6e	
+08-log	decision	D1538	26d9f2dbfd488e15	
+08-log	decision	D1539	e2c592aa33573c77	
+08-log	decision	D1540	114ee751ed873d8a	
+08-log	decision	D1542	7a598283aace6910	
+08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1590		
 08-log	decision	D1591		
 08-log	decision	D1592		
@@ -415,18 +421,27 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
-08-log	tree	src/db/backup	1b828e2d20a35d7f	a seed of a replica group member added beside the restore, which the log and its replay are unchanged by
+08-log	tree	src/db/backup	251e674d66ecffac	a seed of a replica group member and a copy's making added beside the restore, which the log and its replay are unchanged by
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	c7c4964311e40144	
+09-storage	chapter	-	63d1e8cfc1de14f0	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
+09-storage	decision	D1530	e7b40a01de25992d	
+09-storage	decision	D1531	d1be68f74f3aa361	
+09-storage	decision	D1532	c9c1351fb6de232a	
+09-storage	decision	D1533	4c8acbbb958ac249	
+09-storage	decision	D1534	17861ffae3e245b2	
+09-storage	decision	D1535	5c33348eb05163ed	
+09-storage	decision	D1536	ca673d53b2089323	
+09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
+09-storage	decision	D166	094b87df3e183afb	
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
 09-storage	decision	D25	fb05accf539590b7	
@@ -453,7 +468,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
-09-storage	tree	src/disk	29e6c00c6d45f94d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	tree	src/disk	62e7b202a4e14e6f	
 09-storage	tree	src/disk/block	8a28c3923a96ad4f	
 09-storage	tree	src/disk/buffer	404d9b83501d8e7f	
 09-storage	tree	src/disk/pager	183a73f9bbccc4fb	

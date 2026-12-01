@@ -13,10 +13,15 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A directory of its own for one test, removed when the test ends, even
-/// by a panic. Named after the test and the process, so tests running at
-/// once never share one.
+/// by a panic. Named after the test, the process and the number of
+/// directories the process made before it, so tests running at once never
+/// share one, and a test that makes one again under the same name is given
+/// a new one. A store the tests keep their files in (`database::after_crash`)
+/// outlives the directory, so a path given again would find there what the
+/// earlier directory left.
 pub struct Scratch {
     /// The directory.
     pub dir: PathBuf,
@@ -25,7 +30,9 @@ pub struct Scratch {
 impl Scratch {
     /// A new, empty directory for the test `test`.
     pub fn new(test: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("turborel-{test}-{}", std::process::id()));
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        let made = MADE.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("turborel-{test}-{}-{made}", std::process::id()));
         // A directory left by an earlier, interrupted run is replaced.
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();

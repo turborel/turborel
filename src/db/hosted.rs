@@ -71,10 +71,12 @@ impl Database {
         if served.len() > 1 {
             return Err(invalid_manifest("PLUGINS.HOST may start one HOST FILE SYSTEM, the one the files are opened from"));
         }
-        Ok(match served.pop() {
+        let local: Arc<dyn FileSystem> = match served.pop() {
             Some((_, link)) => Arc::new(PluginFiles::new(link)),
             None => Arc::new(OsFileSystem),
-        })
+        };
+        // Or a store's, if STORAGE.STORE names one (RULES.md D1530).
+        self.stored(local)
     }
 
     /// \[EXTENSION\] The keyrings host plug-ins serve (RULES.md D252),

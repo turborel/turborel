@@ -10,14 +10,14 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::opened;
 use crate::common::refusing::refused_citing as refused;
-use crate::common::{Scratch, after_crash, committed_each, query};
+use crate::common::{Scratch, after_crash, committed_each, files, query};
 
 /// Schema A holds PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
 /// PERSON, UNIQUE (NAME) and CHECK (AGE > 0); STAFF of EMP under PEOPLE;
@@ -256,7 +256,7 @@ fn scopes_are_added_and_dropped_11_17() {
 #[test]
 fn system_generated_references_survive_a_reopen_4_11_1() {
     let scratch = Scratch::new("typed-family-refs");
-    let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+    let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
     let before = opened(&fs, &dir);
     before.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
     let a = before.session("A");

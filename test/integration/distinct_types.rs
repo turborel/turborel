@@ -10,10 +10,10 @@
 use std::sync::Arc;
 
 use turborel::db::Session;
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash, money, opened, rows};
+use crate::common::{Scratch, after_crash, files, money, opened, rows};
 
 /// The SQLCODE class and the text, with its rule, of the refusal of
 /// `result`.
@@ -213,7 +213,7 @@ fn drop_schema_drops_its_types_11_2() {
 fn kept_after_reopening() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("distinct-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before
             .schema("CREATE SCHEMA AUTHORIZATION A CREATE TYPE MONEY AS NUMERIC(10, 2) CREATE TABLE T (K INTEGER, P MONEY UNIQUE)")

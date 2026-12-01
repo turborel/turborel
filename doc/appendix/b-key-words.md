@@ -78,7 +78,7 @@ statements.
 |---|---|---|
 | INDEX | none | in CREATE, ALTER and DROP INDEX |
 | PASSWORD | none | in CREATE and ALTER USER |
-| DATABASE | none | in ALTER DATABASE, and in SET DATABASE where a setting's name follows it |
+| DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, and in CREATE and DROP DATABASE COPY |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |
 | RESEAL | none | in ALTER TABLE |
@@ -86,8 +86,8 @@ statements.
 | DETACH | none | in ALTER TABLE, before PARTITION |
 | BACKUP | none | at the start of BACKUP DATABASE, and after RESCAN |
 | RESCAN | none | at the start of RESCAN BACKUP |
-| RESTORE | none | after CREATE, in CREATE RESTORE POINT |
-| POINT | none | after CREATE, in CREATE RESTORE POINT |
+| RESTORE | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
+| POINT | none | after CREATE, in CREATE RESTORE POINT, and after AS OF in CREATE DATABASE COPY |
 | INCREMENTAL | none | in BACKUP DATABASE and the statements of backups |
 | LABEL | none | in BACKUP DATABASE and the statements of backups |
 | TARGET | none | in BACKUP DATABASE and the statements of backups |
@@ -377,7 +377,7 @@ is, and is then invoked delimited, as `"NUMERIC"(p)`.
 | START | SQL:2023 | in CREATE FUNCTION, of a polymorphic table function |
 | FULFILL | none | in CREATE FUNCTION, of a polymorphic table function |
 | FINISH | none | in CREATE FUNCTION, of a polymorphic table function |
-| COPY | SQL:2023 | in COPY DESCRIPTOR |
+| COPY | SQL:2023 | in COPY DESCRIPTOR, and in CREATE and DROP DATABASE COPY |
 | PTF | SQL:2023 | in COPY DESCRIPTOR |
 | ATOMIC | SQL:2023 | in a compound statement, its declarations and FOR |
 | CONDITION | SQL:2023 | in a compound statement, its declarations and FOR |

@@ -963,6 +963,23 @@ as the core of its verification approach (§8).
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
 | D1493 | A replica recovering checks the records its database holds against the primary's log, and one holding another group's is retired |
 | D1494 | The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands |
+| D1530 | A database's files may be kept in an object store, by a file system in its own process over a backup target |
+| D1531 | The store puts whole objects that are never replaced, and every write the database makes rests on that alone |
+| D1532 | A file is a tree of immutable chunks, and a space's state is its newest manifest |
+| D1533 | A sync is durable once the space's next manifest is put, so a commit is in the store before it is acknowledged |
+| D1534 | The newest opener of a space claims it, and a claimant whose manifest is taken is fenced |
+| D1535 | The store's cache is a bounded part of memory, and reads ahead as the buffer pool asks |
+| D1536 | The files a database never syncs stay on a local file system |
+| D1537 | Each checkpoint is kept as an immutable object naming the files as it left them |
+| D1538 | A page version is the checkpoint's that wrote it, and a read as of a log position is a kept checkpoint and the log after it |
+| D1539 | A copy is a space whose first manifest names a kept checkpoint's files, recovered at its first opening |
+| D1540 | A copy writes only the pages it changes, and never an object of its parent's |
+| D1541 | Versions no manifest kept still reads are swept by the space's claimant |
+| D1542 | STORAGE.RETAIN_SECONDS keeps checkpoints and the log after them for that long |
+| D1543 | CREATE DATABASE COPY and DROP DATABASE COPY are the owner's, and INFORMATION_SCHEMA.DATABASE_COPIES shows the copies |
+| D1544 | The suites run over a store when TURBOREL_TEST_STORE says, and a fault store kills a process at each change |
+| D1545 | A point of a database is a position of its log, through which every committed transaction is seen |
+| D1546 | A version committed before its undo store's life began names no older version of it |
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
@@ -31400,6 +31417,324 @@ behind) and a begun's view. The event of tag 8 is a refusal of another
 group's log, its position. An answer of an unknown byte is read as a
 refusal, so a program's mistake begins no view change
 (`replication/src/plugin/convert.rs`).
+
+#### D1530. A database's files may be kept in an object store, by a file system in its own process over a backup target
+
+`StoreFileSystem` (`disk/store.rs`) is a `FileSystem` whose files are
+objects of a store, and the store is a `BackupTarget` (D166), so the
+built-in directory target, the one in memory and any provider's, a
+plug-in's among them, serve. It runs in the database's process, beside
+the file manager, the shadowing and the buffer pool, which do not know
+it from local files. The log, the catalog, the data file and its side
+files, the backup history and the plug-ins' files are kept there. No
+cloud library is linked, as a target is all the store it needs.
+
+A database's directory is a space of the store, named by its path
+(D1532). The space is claimed by the lock of the directory (D1534).
+Paths above every space are directories only, kept in memory as they are
+made, and one of them exists if it holds a space the store has. A file
+outside every space is refused, as a database lays none out there.
+STORAGE.STORE names the target, read as the database is opened, and
+`Database::file_system` gives the store's file system over the local or
+host plug-in's one when it is set.
+
+#### D1531. The store puts whole objects that are never replaced, and every write the database makes rests on that alone
+
+The store is held to these rules, which a directory target, a target in
+memory and the object stores a provider reaches all keep.
+
+- An object is put whole, by an upload finished, and is never changed
+  in place.
+- A put of a name already there fails, so a put is put-if-absent, and
+  nothing is ever replaced.
+- An object is durable once its put returns, and every later read and
+  list sees it, by any opener of the store.
+- A list by prefix gives every object of it, sorted.
+- A failed call has had no effect, or its effect is the object whole.
+
+So the store's file system never writes a byte in place. A file's
+bytes are chunks, immutable objects of their own versions, and a change
+puts new chunks and new objects naming them (D1532). An object no
+manifest names is garbage, swept later (D1541), and never read.
+
+#### D1532. A file is a tree of immutable chunks, and a space's state is its newest manifest
+
+A file is cut into chunks of 64 KiB, the chunk of the backups. A leaf
+names 1,024 chunks, a segment of the log's. A file's leaves are listed
+in its manifest's entry if they are 16 or fewer, and in a root object
+otherwise, so a manifest of a database of a few small files is small,
+and a file of many leaves changes one leaf and its root. Each object of
+a tree names its origin, the space and file whose version it is, so a
+copy names its parent's objects without copying them (D1540).
+
+An object is framed by its kind, the format 1, its body and an XXH3-64
+digest of them (`disk/store/frame.rs`), and one that fails its digest is
+damaged, SQLCODE -916. Names are of the space's path, each part kept as
+it is if it is letters, digits, `.` and `_`, other bytes written as `-`
+and two hexadecimal digits, then a marker of `-` and a letter.
+Manifests are `-m/<seq>`, chunks `-c/<file>/<chunk>.<version>`, leaves
+`-l/...`, roots `-t/...`, checkpoints `-k/<through>.<seq>`, a copy's
+descriptor `-p`, its settled mark `-s`, its records `-b`, and a
+removal's mark `-d`. Numbers are hexadecimal, sequences and versions of
+16 digits, so they sort as they rise.
+
+A space's manifest names its directories, its files and their trees,
+its next file number, its copies' pins (D1541) and its kept checkpoints
+(D1537). The newest is its state.
+
+#### D1533. A sync is durable once the space's next manifest is put, so a commit is in the store before it is acknowledged
+
+`DiskFile::sync` puts the file's chunks written since its last sync,
+then its leaves and root, then the space's next manifest, numbered one
+past the last, naming the file as synced and every other file as last
+synced. The manifest's put is the one commit point. A crash before it
+leaves the space as the last manifest named it, and the objects put are
+garbage. `Durability::Data` and `Full` do the same, as a put is durable
+once it returns, and `None` puts nothing. `sync_dir` puts a manifest, so
+a file made, removed or renamed is durable with it.
+
+A commit waits for the log's sync (D25), which is this. So the log is
+durable in the store before a commit is acknowledged, and in the replica
+group too when one keeps it (D57). A process that loses its local disk
+whole is recovered from the store alone.
+
+#### D1534. The newest opener of a space claims it, and a claimant whose manifest is taken is fenced
+
+A store tells no opener whether an earlier one still runs. So the lock
+of a database's directory claims its space: it puts the next manifest,
+the space's state with an epoch one past the last, and the newest
+claimant always takes the space. A version is the epoch above a count of
+the claim's objects, so two claimants never put one name.
+
+A commit puts the next number of manifest. If that number was taken,
+another claimed the space since, and the commit fails with SQLCODE -915.
+The claimant is then fenced. Its lock says it is no longer held, the
+file manager refuses its writes (D56), and it puts no manifest again, so
+it never writes over the newer claimant's state. A database opened twice
+on one store, in one process or two, is so kept by one.
+
+#### D1535. The store's cache is a bounded part of memory, and reads ahead as the buffer pool asks
+
+What is read of the store, chunks and leaves, is kept in a cache of
+STORAGE.CACHE_BYTES, reserved of MEMORY.BUDGET_BYTES as the database is
+opened (D38). Entries are named by their object, never by a file's
+place, so an entry is never stale. They are let go by CLOCK, the entry
+used since the hand last passed kept once more. The bytes written and
+not yet synced count against the bound, and past it a writer puts its
+file's unsynced chunks at once, unless a sync of the file is putting
+them already, so they are let go. A read ahead the buffer pool asks for
+(D30) reads the chunks of its pages on the job that reads ahead, so the
+store's latency is behind the scan.
+
+#### D1536. The files a database never syncs stay on a local file system
+
+The log of older row versions (`undo/`) and the spill areas (`tmp/`)
+are never synced, as a crash loses them anyway (D1171). They and the
+files of their kinds go to the local file system the store's file
+system is made over, the operating system's or a host plug-in's. A
+rename between the store and the local files, or between two spaces, is
+refused.
+
+#### D1537. Each checkpoint is kept as an immutable object naming the files as it left them
+
+Once a checkpoint's image is recorded (D590), a database on a store
+tells the store, through `Versions::checkpointed`, the capability its
+file system offers (`FileSystem::versions`, R-SAFE-3). The store puts
+the next manifest, which names the files as the checkpoint left them
+and keeps the checkpoint in its list, and then the checkpoint's object,
+`-k/<through>.<seq>`, named by its position and that manifest's number,
+so two checkpoints through one position are two objects. It holds the
+checkpoint's start, the wall time of its last commit, the highest
+transaction id and the image. No object of a file is ever changed, so that manifest reads every
+page as the checkpoint wrote it as long as it is kept.
+
+#### D1538. A page version is the checkpoint's that wrote it, and a read as of a log position is a kept checkpoint and the log after it
+
+Every page of a file is in a chunk of a version, named by the
+checkpoint whose manifest names it. A read as of log position P takes
+the newest kept checkpoint whose position is at or before P, and the
+records of the log from its start to P, as recovery from a crash at P
+would. `Versions::open_as_of` opens a file of a kept checkpoint to read
+alone. A copy (D1539) is made so, as of a position, a restore point, a
+time or the log's end, a restore point at the position the history
+notes for it. A point no kept checkpoint and log reach is refused with
+SQLSTATE TBB02, as a restore's is (D164).
+
+#### D1539. A copy is a space whose first manifest names a kept checkpoint's files, recovered at its first opening
+
+`Database::create_copy` (CREATE DATABASE COPY, D1543) takes the kept
+checkpoint at or before the point (D1538), with the checkpoints' turn
+held so none is let go and the log is not cut meanwhile. It puts the
+parent's records from the checkpoint's start to the point as one object
+of the copy's, `-b`, in the backup's block format, synced in the parent
+first. It pins the checkpoint in the parent's manifest (D1541), then
+puts the copy's descriptor, `-p`, naming the parent's directory, the
+checkpoint, the branch point, the copy's timeline (D165) and the time,
+and last the copy's first manifest, the checkpoint's without the log.
+The first manifest makes the copy, and a making cut short before it is
+cleared by DROP DATABASE COPY or made again over.
+
+The copy is then a database any opener of the store opens. Its first
+opening finds its descriptor and no settled mark. It puts the copy back
+as it was made, by the first manifest its sweep keeps until it is
+settled, if an opening was cut short, and recovers it through a
+seeded log of its records (D164), as after a crash at the branch point.
+It sets ARCHIVE.TIMELINE to its own timeline, whose history the archive
+holds if the parent archives (D165), takes a checkpoint that lets the
+seed go, and puts the settled mark, `-s`.
+
+#### D1540. A copy writes only the pages it changes, and never an object of its parent's
+
+A copy's first manifest names its parent's chunks, leaves and roots by
+their origin. A write of a copy makes a chunk of the copy's space, and
+the leaves naming it are the copy's, the rest naming the parent's still.
+So a copy of a large database is made with a few puts and opened with
+the reads of a small one, and it reads the parent as of the branch
+point. Every object of the parent's is immutable, so the parent's later
+changes are new objects the copy never names, and the copy's are new
+objects of its own space the parent never names.
+
+#### D1541. Versions no manifest kept still reads are swept by the space's claimant
+
+After each checkpoint is kept, its space is swept (`disk/store/collect.rs`).
+The manifests read are the space's last and those of its kept
+checkpoints, and each copy names only objects of a pinned checkpoint's
+manifest, which is kept. A leaf, root or chunk of the space that none of
+them names is removed, and so are the manifests and checkpoint objects
+of checkpoints no longer kept. A version given since the sweep began,
+or held for a sync under way, is never taken, as the next manifest may
+name it. Only the claimant sweeps, and only its own space, so a copy's
+sweep never takes a parent's object.
+
+A checkpoint is kept while it is the newest, while it was taken within
+STORAGE.RETAIN_SECONDS (D1542), or while a copy is pinned to it. A
+making cut short before the pin leaves objects of the copy's and no
+manifest, which DROP DATABASE COPY removes as well. Dropping a copy (DROP DATABASE COPY) puts its removal mark,
+removes every object of its space, removes the mark and then its pin. A
+removal cut short leaves the mark, so no opener takes the space, and a
+dropping run again finishes it. A copy that has copies of its own is
+not dropped, nor one open in the same process, and a space with copies
+or that is one is not moved or removed.
+
+#### D1542. STORAGE.RETAIN_SECONDS keeps checkpoints and the log after them for that long
+
+A database on a store keeps each checkpoint taken within the last
+STORAGE.RETAIN_SECONDS, counted by the database's clock, and the checkpoint truncates the log only
+from the start of the oldest of them, so a copy may branch from any
+point since. A database on a store that keeps no checkpoint, as one
+just made, takes one as it is opened. Zero, the default, keeps the
+newest checkpoint alone, and
+the copies' pinned ones, and the log as before. The archive's floor
+(D163) holds the log back still, the lower of the two.
+
+#### D1543. CREATE DATABASE COPY and DROP DATABASE COPY are the owner's, and INFORMATION_SCHEMA.DATABASE_COPIES shows the copies
+
+```
+<create copy statement> ::= CREATE DATABASE COPY <character string literal> [ AS OF <copy point> ]
+<copy point> ::= POSITION <unsigned integer> | TIMESTAMP <character string literal> | RESTORE POINT <identifier>
+<drop copy statement> ::= DROP DATABASE COPY <character string literal>
+```
+
+The literal is the copy's directory, on the same store, and a relative
+one is beside the database's directory, in its parent. No copy point
+is the log's end, after a checkpoint. A timestamp string is read as a
+TIMESTAMP literal's, in UTC unless it writes a time zone. Both run by
+the database's owner alone (SQLCODE -104), outside a transaction
+(-917), of a database on a store (-910), as the statements of backups
+do (D166). Their command codes are -43 and -44. DATABASE, COPY, RESTORE
+and POINT are words, never key words. The embedded API is
+`Database::create_copy`, `drop_copy` and `copies`.
+
+INFORMATION_SCHEMA.DATABASE_COPIES has a row for the database's parent,
+if it is a copy, and one for each copy branched from it, with the
+parent's and the copy's directories, the checkpoint, the branch point,
+the copy's timeline, when it was made and whether it was opened. The
+owner sees the rows and any other user none. A copy is opened as any
+database is, by `Database::open_files` or by `turboreld` with
+STORAGE.STORE set, its directory the copy's.
+
+#### D1544. The suites run over a store when TURBOREL_TEST_STORE says, and a fault store kills a process at each change
+
+`after_crash()` of the test support gives a store's file system when
+TURBOREL_TEST_STORE names a directory or `memory`, each call a process
+of its own over one store, its unsynced files local. `files()` gives one
+too, for the first opening of a database a test opens again after a
+crash, and the operating system's when the variable is not set. The
+file system that injects faults is over the store as well. A test that
+reads, lists, damages or removes a database's files does so through the
+store (`read_file`, `write_file`, `listed`, `files_at`), as a later
+process would, or through the file system the database is open in. Each
+scratch directory has a name never given before in its process, as the
+store outlives it. So the whole integration suite runs over a store,
+and CI runs its store-sensitive modules so on Linux.
+
+A few tests keep the disk's meaning under the variable. A test of a part
+alone, a log, a pager, a block file, the buffer pool or the file manager
+outside any database's directory, keeps its files on the disk
+(`FaultyFs::local`), as a store keeps only databases' directories.
+`log_buffer::a_failure_of_the_process_loses_only_the_commits_still_buffered`
+does not run, as only a disk keeps a failed process's writes no sync
+made durable. Of `durability::a_commit_whose_sync_fails_is_in_doubt_until_recovered`
+only the case whose commit record did not reach the files runs, as no
+write reaches a store but by its sync. For the same cause a commit in
+doubt is lost over a store, in
+`checkpoints::a_failed_log_sync_stops_checkpoints_until_reopened`, and a
+torn write leaves the directory as the failure left it, in
+`log_buffer::a_torn_write_of_the_buffer_leaves_a_prefix`. In
+`backup_online::a_crash_during_a_backup_leaves_no_backup` the crash over
+a store is the later process taking the database (D1534), so the first
+records no failure.
+
+The integration tests of the store use a fault store, which
+counts its changes and reads and, at the change a test names, dies as a
+process does: that change and every call after fail, and nothing more
+is kept. The store is then opened by another, at each change of a
+commit and checkpoint, a copy's making, its first opening and its
+dropping in turn.
+
+#### D1545. A point of a database is a position of its log, through which every committed transaction is seen
+
+A copy's branch point, a restore's target and the point a distributed
+read names are one notion. A distributed read's parts name the asking
+statement's snapshot and a log position, and a member applies the log
+through the position before it reads. A copy is the database recovered
+through its branch position, which holds every transaction committed at
+or before it and none after. So a copy made AS OF POSITION the position
+a distributed read named holds what its members read, and a position is
+the one name of a point both keep. A copy's descriptor keeps its branch
+position, and the copy's own log goes on past it.
+
+#### D1546. A version committed before its undo store's life began names no older version of it
+
+The undo store lives as long as one opening of its database, and each
+life gives its positions from the first again. A table's pages keep its
+rows' newest versions as the life before left them, each naming where
+its older version was in that life's store. The same position of the new
+life holds another version, or none. A walk that followed it would read
+a version of another row, or the walk's own, and might never end, as a
+dropped table's freeing did. So the store's life begins at the commit
+timestamp past every one its database's files hold, once the clock is
+moved past them as the database is opened (D25). A version committed
+before it names no version of the store. A walk of a row's versions ends
+there. A reader that needs a version before it, as no reader of this
+life does, is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321).
+
+Every walk back from a version takes this one check, the readers', a
+writer's validation, an index's fill, the telling of a version lost, and
+a dropped table's freeing. A rollback and the collection read only the
+positions their own transactions appended in this life, and recovery
+follows no older version. A position carries no life of its own, as the
+timestamps tell the lives apart already, at no cost to a version. A
+process that lost its database to a later opener reads only the files
+its own manifest names (D1534), and on a local disk the directory's lock
+keeps a second opener out, so no version of another opener's life
+reaches its store.
+
+A dropped table's walk of a row reads at most as many versions as the
+store has given positions. One that reads more names a version twice. The
+freeing then ends with SQLCODE -916, as damage, and the pages not yet
+freed are lost to the file.
 
 #### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
 

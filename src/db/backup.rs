@@ -18,7 +18,9 @@ mod archive;
 mod assemble;
 pub mod chain;
 mod choose;
+mod copies;
 mod history;
+mod kept;
 mod points;
 mod restore;
 mod round;
@@ -33,6 +35,7 @@ use std::sync::{Arc, Mutex};
 
 pub(super) use self::archive::archived;
 pub use self::choose::Chosen;
+pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
 pub(crate) use self::history::history_entries;
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
@@ -79,6 +82,27 @@ pub(crate) struct Backups {
     /// The names of restore points being made, so two made at once never
     /// take one name (RULES.md D1595).
     naming: Mutex<BTreeSet<String>>,
+    /// The files the database was opened from, while it is open, whose
+    /// copies INFORMATION_SCHEMA.DATABASE_COPIES shows (RULES.md D1543).
+    files: Mutex<std::sync::Weak<super::files::DatabaseFiles>>,
+}
+
+impl Backups {
+    /// Keeps `files` as those whose copies are shown.
+    pub(in crate::db) fn attached(&self, files: &Arc<super::files::DatabaseFiles>) {
+        *lock_builtin(&self.files) = Arc::downgrade(files);
+    }
+
+    /// The copy relations of the database open, none if it is closed or
+    /// not on a store.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    pub(crate) fn copy_entries(&self) -> Result<Vec<CopyEntry>> {
+        let files = lock_builtin(&self.files).upgrade();
+        files.map_or(Ok(Vec::new()), |files| copies::entries(&files))
+    }
 }
 
 /// \[EXTENSION\] The first position of the log a checkpoint keeps, as the

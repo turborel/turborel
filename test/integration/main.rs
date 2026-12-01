@@ -51,8 +51,7 @@ mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
-/// The fixtures over a database, written once in `support/` for the tests
-/// of the replicated log too (RULES.md R-TEST-10).
+/// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
 /// The plug-in type of the tests, written once in `support/` (RULES.md
@@ -476,6 +475,7 @@ mod statistics_kept;
 mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
+mod store;
 mod stored_function_calls;
 mod stores;
 mod streamed_grouping;

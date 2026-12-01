@@ -454,7 +454,11 @@ impl Session {
             UserStatement::Members { members: (members, at) } => self.reconfigure(members).or_at(*at)?,
             UserStatement::Primary { member: (member, at) } => self.hand_over(*member).or_at(*at)?,
             // Run by `backup_statement`.
-            UserStatement::Backup { .. } | UserStatement::RestorePoint { .. } | UserStatement::Rescan { .. } => {}
+            UserStatement::Backup { .. }
+            | UserStatement::RestorePoint { .. }
+            | UserStatement::Rescan { .. }
+            | UserStatement::CreateCopy { .. }
+            | UserStatement::DropCopy { .. } => {}
         }
         Ok(Completion::Success)
     }

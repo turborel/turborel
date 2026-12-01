@@ -56,6 +56,8 @@ command-line client.
 - [Replication](doc/operator/09-replication.md) over mutual TLS, its
   primary moved on demand and new members seeded from backups, online
   [backups](doc/operator/10-backups.md) and recovery to a point in time.
+- Files kept in an [object store](doc/operator/12-stores.md), with
+  copies of a database as of any point that share its files.
 - Compression and encryption at rest, and roles with privileges.
 - External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as

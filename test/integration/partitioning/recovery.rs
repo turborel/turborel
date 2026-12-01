@@ -4,13 +4,13 @@ use std::path::Path;
 
 use turborel::db::{Database, OpenOptions};
 
-use crate::common::{Scratch, after_crash, exec, os, sorted};
+use crate::common::{Scratch, after_crash, exec, files, sorted};
 
 /// The database in `dir`, opened as after a crash if `crashed`.
 pub(super) fn opened(dir: &Path, crashed: bool) -> Database {
     let db = Database::new();
-    let files = if crashed { after_crash() } else { os() };
-    db.open_files(&files, dir, &OpenOptions::default()).unwrap();
+    let fs = if crashed { after_crash() } else { files() };
+    db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
     db
 }
 

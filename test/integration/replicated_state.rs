@@ -225,10 +225,14 @@ fn state(db: &Database) -> Vec<String> {
 }
 
 /// The kinds of record in the log in `dir`, read as recovery will read
-/// them.
+/// them, by a process opening it after a crash.
 fn kinds_logged(dir: &Path) -> Vec<u8> {
-    let (log, _) = FileLog::open(os(), &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
-    log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::default()).unwrap().change.kind()).collect()
+    let (fs, held) = crate::database::files_at(dir);
+    let (log, _) = FileLog::open(fs, &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
+    let kinds: Vec<u8> =
+        log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::default()).unwrap().change.kind()).collect();
+    drop((log, held));
+    kinds
 }
 
 /// Verifies: [DESIGN] RULES.md D57, D25 (the coverage of record kinds). For

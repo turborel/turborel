@@ -8,10 +8,10 @@
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, after_crash, opened, trimmed};
+use crate::common::{Scratch, after_crash, files, opened, trimmed};
 
 /// The SQLCODE class of a refusal.
 fn refused<T>(result: Result<T, SqlError>) -> Option<Code> {
@@ -325,7 +325,7 @@ fn prepared_draws_anew() {
 #[test]
 fn a_sequence_and_an_identity_of_one_name_checkpointed() {
     let scratch = Scratch::new("identity-named");
-    let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+    let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
     let before = opened(&fs, &dir);
     before.schema("CREATE SCHEMA AUTHORIZATION A CREATE SEQUENCE T START WITH 100 CREATE SEQUENCE R").unwrap();
     let a = before.session("A");
@@ -360,7 +360,7 @@ fn a_sequence_and_an_identity_of_one_name_checkpointed() {
 fn never_given_again_after_reopening() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("identity-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER GENERATED ALWAYS AS IDENTITY, V INTEGER)").unwrap();
         before.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE R (V INTEGER)").unwrap();

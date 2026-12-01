@@ -422,3 +422,55 @@ fn a_batch_a_stripe_gathers_holds_the_log_only_while_it_is_pinned() {
     let again = apart(|| store.append(&version(50)).unwrap());
     assert_eq!(store.read(again).unwrap().to_vec(), version(50), "another begun reads back");
 }
+
+/// Verifies: [DESIGN] RULES.md D1546. A table opened again over a new
+/// life of its undo store has rows whose newest versions name positions
+/// of the earlier life's store. A row changed in the new life is walked
+/// back to the version it replaced and no further, as a dropped table
+/// walks it, and a reader before the new life is told the older version
+/// is not in the store, SQLCODE -916, never given one of the new life.
+///
+/// Regression (RULES.md R-TEST-7). Each life of the store gives its
+/// positions from the first again. The new life's first version was the
+/// row's newest of the earlier life, which named the earlier life's first
+/// position, so it named itself, and a dropped table's walk of the row
+/// never ended.
+#[test]
+fn a_new_life_of_the_undo_store_is_never_read_for_an_earlier_one() {
+    use crate::disk::buffer::{BufferPool, Clock};
+    use crate::engine::rows::mvcc::Reader;
+    use crate::engine::rows::{NO_TRANSACTION, RowTable, TableFiles, TableOptions, key};
+    use crate::storage::TableStorage;
+    use crate::value::{DataType, Value};
+    let scratch = turborel_test_support::Scratch::new("unit-lives");
+    let (path, crc) = (scratch.path("rows"), Arc::new(crate::hash::crc::Crc::new(crate::hash::crc::CRC32_ISCSI).unwrap()));
+    let pager =
+        crate::disk::pager::Pager::create(&crate::disk::io::OsFileSystem, &path, crc, crate::disk::encoding::Pipeline::none(), 4096);
+    let pool = Arc::new(BufferPool::new(16, Box::new(Clock::new(16))).unwrap());
+    let file = pool.add_pager(Arc::new(pager.unwrap()));
+    let types = [DataType::character(5)];
+    let row = |v: &str| vec![Value::Char(v.into())];
+    let files = TableFiles::new(pool, file, Arc::new(crate::log::MemoryLog::new()));
+    let table = RowTable::create(&files, &types, TableOptions::default()).unwrap();
+    let id = table.insert(NO_TRANSACTION, row("v0   ")).unwrap();
+    let change = |table: &RowTable, (tx, at): (u64, u64), value: &str| {
+        table.begin(tx, at - 1).unwrap();
+        table.update(tx, id, row(value)).unwrap();
+        table.commit(tx, at);
+        table.settle(tx);
+    };
+    change(&table, (10, 5), "v5   ");
+    let undo = UndoStore::new(Arc::new(crate::log::MemoryLog::new()));
+    undo.begin_life(6);
+    let later = TableFiles { undo: Arc::new(undo), statuses: Arc::default(), ..files.clone() };
+    let reopened = RowTable::open(&later, table.meta(), &types, TableOptions::default()).unwrap();
+    change(&reopened, (20, 7), "v7   ");
+    let newest = reopened.tree.get(&key(id)).unwrap().unwrap();
+    let replaced = later.undo().read(Version::parse(&newest).unwrap().older.unwrap()).unwrap();
+    assert_eq!(Version::parse(&replaced).unwrap().maker, Maker::Committed(5), "the earlier life's newest, appended");
+    assert_eq!(reopened.free_versions(id, Held::from(newest.clone()), later.undo().given()).map_err(|e| e.code), Ok(()));
+    let read = |snapshot| reopened.visible_in(&newest, Reader::At { tx: 30, snapshot }).map(|r| r.map(|seen| seen.to_vec()));
+    assert_eq!(read(4).err().map(|e| e.code), Some(Code::Corrupt), "before the new life");
+    let seen = read(6).unwrap().unwrap();
+    assert_eq!(reopened.decode(id, &seen, None).unwrap()[0].to_string(), "v5   ", "the version it replaced");
+}
