@@ -214,7 +214,7 @@ impl Database {
         // [DESIGN] RULES.md D1502. A following database keeps the versions
         // replay replaces, stamped as the primary committed them.
         let keeping = matches!(definitions, Definitions::Following(_));
-        let mut analysis = Analysis { captured, ..Analysis::default() };
+        let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
         let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
         for read in records {

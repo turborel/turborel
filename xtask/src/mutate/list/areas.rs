@@ -400,7 +400,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 22] {
+fn grouping() -> [&'static [Mutation]; 24] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,

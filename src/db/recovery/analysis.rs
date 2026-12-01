@@ -44,6 +44,12 @@ pub(super) struct Analysis {
 }
 
 impl Analysis {
+    /// One with nothing read yet, of tables reopened by an image captured
+    /// at `captured`, if any.
+    pub(super) fn captured_at(captured: Option<Lsn>) -> Analysis {
+        Analysis { captured, ..Analysis::default() }
+    }
+
     /// Whether recovery redoes or undoes every change of transaction `tx`
     /// to a table whose pages hold every change logged before `durable`. It
     /// does if it read the changes, and the transaction did not commit or
