@@ -119,8 +119,8 @@ bound is the reference whose rows and errors every later plan must equal
 (3.3).
 
 The rewrite rules then change the plan's shape. Each rule gives back an
-equivalent plan or nothing, and every rule keeps the same rows and the
-same errors (D15, D35, 3.4). Subqueries become joins, filters move down,
+equivalent plan or nothing, and every rule keeps the same rows and
+raises the errors of the rows it gives (D15, D35, 3.4). Subqueries become joins, filters move down,
 and work nothing reads is removed (3.5, 3.6).
 
 The physical planner chooses how each table is read and how the tables

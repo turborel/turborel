@@ -221,6 +221,7 @@ mod index_replay;
 mod index_settings;
 mod indexed_graph;
 mod indexes;
+mod inessential;
 mod information_columns;
 mod information_schema;
 mod information_timestamps;

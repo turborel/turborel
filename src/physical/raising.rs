@@ -2,7 +2,7 @@
 
 use super::Plan;
 use crate::functions::ColumnarKind;
-use crate::logical::{AggCall, Cond, Expr};
+use crate::logical::{AggCall, Cond, Expr, split_and};
 
 impl Plan {
     /// Whether running it can raise an error of a General Rule (an
@@ -39,12 +39,14 @@ impl Plan {
             Plan::MarkJoin(m) => m.left.can_raise() || m.right.can_raise() || m.cond.iter().chain(&m.compared).any(Cond::can_raise),
             Plan::OuterJoin { left, right, cond, .. } => left.can_raise() || right.can_raise() || cond.as_ref().is_some_and(Cond::can_raise),
             // Spatial adaptation is admitted only for same-SRID geometry
-            // columns and non-raising residuals. Intersects has no other
-            // General Rule error on those stored values. Decode damage is
-            // still a storage failure, as for an ordinary scan (D15, D85).
+            // columns, of which Intersects has no other General Rule error.
+            // A residual beside it may raise, judged of the pairs that
+            // intersect (D15). Decode damage is still a storage failure, as
+            // for an ordinary scan (D85).
             Plan::IndexJoin { spatial, outer, left, cond, .. } => {
                 let proved = spatial.is_some() && matches!(outer, super::Preserved::Inner);
-                left.can_raise() || (!proved && cond.as_ref().is_some_and(Cond::can_raise))
+                let raises = |c: &Cond| if proved { residual_raises(c) } else { c.can_raise() };
+                left.can_raise() || cond.as_ref().is_some_and(raises)
             }
             Plan::Distinct { input, .. } | Plan::Sort { input, .. } => input.can_raise(),
             Plan::MergeAppend { inputs, .. } => inputs.iter().any(Plan::can_raise),
@@ -73,4 +75,12 @@ fn raises(a: &AggCall) -> bool {
     };
     let parts = a.arg.as_ref().is_some_and(Expr::can_raise) || a.filter.as_ref().is_some_and(Cond::can_raise);
     own || parts || a.distribution.is_some()
+}
+
+/// Whether a conjunct of `cond` other than a spatial one, which a proved
+/// spatial join raises nothing of, can raise an error.
+fn residual_raises(cond: &Cond) -> bool {
+    let mut conjuncts = Vec::new();
+    split_and(cond.clone(), &mut conjuncts);
+    conjuncts.iter().any(|c| super::spatial::recognized(c).is_none() && c.can_raise())
 }

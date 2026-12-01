@@ -104,7 +104,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | OPTIMIZER.FACTOR_DISJUNCTIONS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.FETCH_DEPENDENTS_LATE | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.GROUP_BEFORE_OUTER_JOIN | ON | ONE OF ON, OFF | at once | *session* |
-| OPTIMIZER.HOIST_RAISING_EXPRESSIONS | ON | ONE OF ON, OFF | at once | *session* |
+| OPTIMIZER.HOIST_SORT_KEYS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.INLINE_FUNCTIONS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.MARK_JOINS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.MAX_PASSES | 64 | INTEGER FROM 1 TO 1000000 | at once |  |
@@ -118,7 +118,6 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | OPTIMIZER.PUSH_FILTER_THROUGH_WINDOW | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.PUSH_HAVING_INTO_WHERE | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.PUSH_LIMIT_THROUGH_UNION | ON | ONE OF ON, OFF | at once | *session* |
-| OPTIMIZER.PUSH_RAISING_FILTER_INTO_PRODUCT | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.REDUCE_GROUPING_KEYS | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.REMOVE_REDUNDANT_DISTINCT | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.SEMI_JOINS | ON | ONE OF ON, OFF | at once | *session* |
