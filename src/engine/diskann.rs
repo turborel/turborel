@@ -528,9 +528,10 @@ impl DiskAnn {
         }
     }
 
-    /// Writes the meta page from what is in memory. Called under the
-    /// allocation lock, so meta writes are in order.
-    fn write_meta(&self, alloc: Alloc) -> Result<()> {
+    /// Writes the meta page from what is in memory, and pushes its delta
+    /// if `logged`. Called under the allocation lock, so meta writes are in
+    /// order.
+    fn write_meta(&self, alloc: Alloc, logged: bool) -> Result<()> {
         let i = &self.inner;
         let book = read(&i.book)?;
         let state = Meta {
@@ -552,20 +553,10 @@ impl DiskAnn {
         };
         drop(book);
         *i.pool.write(i.file, i.meta)? = state.bytes();
-        self.push(&linked::meta(self, alloc));
+        if logged {
+            self.push(&linked::meta(self, alloc));
+        }
         Ok(())
-    }
-
-    /// Writes the meta page, which a checkpoint makes durable.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's.
-    pub fn flush(&self) -> Result<()> {
-        let alloc = lock_builtin(&self.inner.alloc);
-        self.write_meta(*alloc)?;
-        drop(alloc);
-        self.log_pending()
     }
 
     /// Frees every page of a discarded index. Nothing may use it again.

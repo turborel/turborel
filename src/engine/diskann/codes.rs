@@ -221,7 +221,7 @@ impl DiskAnn {
         // Its deltas are logged by the caller, as a copy applying a
         // codebook logs nothing.
         let alloc = lock_builtin(&self.inner.alloc);
-        self.write_meta(*alloc)
+        self.write_meta(*alloc, true)
     }
 
     /// The code by `codes` of every node below `next`, in node order. The

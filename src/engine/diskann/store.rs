@@ -111,7 +111,7 @@ impl DiskAnn {
         // Registered before the lock is let go, so consolidation never
         // takes a node being inserted for one a failure left unfinished.
         lock_builtin(&self.inner.pending).insert(id);
-        if let Err(error) = self.write_meta(*alloc) {
+        if let Err(error) = self.write_meta(*alloc, true) {
             lock_builtin(&self.inner.pending).remove(&id);
             return Err(error);
         }
@@ -142,7 +142,7 @@ impl DiskAnn {
         let vector = vec![0.0_f32; self.inner.shape.dims];
         self.put(id, &Node { flags: FREE, row: 0, count: 0, vector, norm: 0.0, neighbours: vec![next] })?;
         alloc.free = id;
-        self.write_meta(*alloc)
+        self.write_meta(*alloc, true)
     }
 
     /// Writes the meta page now.
@@ -150,7 +150,7 @@ impl DiskAnn {
         // Held as the page is written, so meta writes and their deltas are
         // in order.
         let alloc = lock_builtin(&self.inner.alloc);
-        self.write_meta(*alloc)
+        self.write_meta(*alloc, true)
     }
 
     /// Moves `n` nodes from live to dead (or back, if `n` is negative).

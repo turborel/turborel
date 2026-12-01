@@ -59,6 +59,8 @@ const GAP_RULE: &str = "engine::hnsw::tests::linked::a_gap_after_a_whole_run_cut
 const CUT_PROMOTED: &str = "standby::linked::cut::a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows";
 /// The test of a follower past a gap after a whole run cut.
 const CUT_GAP: &str = "standby::linked::cut::a_follower_past_a_gap_after_a_whole_run_cut_asks_for_the_graph";
+/// The test of indexes mended after a checkpoint.
+const MENDED: &str = "parallel::builds::mended::recovery_mends_each_index_on_many_threads_as_on_one";
 /// The test of a run of a whole graph a crash cut.
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of what a deferred engine keeps until it opens.
@@ -67,7 +69,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 37] = [
+pub const GRAPH_LINKED: [Mutation; 38] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -436,6 +438,16 @@ pub const GRAPH_LINKED: [Mutation; 37] = [
         original: "i.whole_run() == Some(false)).map(",
         replacement: "i.whole_run() == Some(true)).map(",
         integration: &[CUT_PROMOTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "diskann-meta-seq-stale",
+        package: Package::Core,
+        breaks: "a DiskANN index checkpointed keeps a sequence short of its meta delta, so recovery meets a gap",
+        file: "src/engine/diskann/linked.rs",
+        original: "        self.log_pending()?;\n        self.write_meta(*lock_builtin(&self.inner.alloc), false)",
+        replacement: "        self.log_pending()",
+        integration: &[MENDED],
         unit: &[],
     },
 ];

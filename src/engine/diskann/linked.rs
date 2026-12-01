@@ -395,9 +395,25 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// Writes the meta page, keeping the sequence, with no delta pushed.
+    /// Writes the meta page, which a checkpoint makes durable. Its delta
+    /// logged, the page is written again, so the sequence it keeps counts
+    /// that delta, which a replay from the checkpoint never meets.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's.
+    pub fn flush(&self) -> Result<()> {
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc, true)?;
+        drop(alloc);
+        self.log_pending()?;
+        self.write_meta(*lock_builtin(&self.inner.alloc), false)
+    }
+
+    /// Writes the meta page as a run applied leaves it, its sequence
+    /// with it. A copy applying a run pushes no delta of it.
     fn flush_meta(&self) -> Result<()> {
         let alloc = lock_builtin(&self.inner.alloc);
-        self.write_meta(*alloc)
+        self.write_meta(*alloc, true)
     }
 }
