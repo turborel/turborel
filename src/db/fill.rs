@@ -54,7 +54,8 @@ use crate::catalog::IndexDesc;
 use crate::error::Result;
 use crate::index::{Index, LoadKind};
 use crate::physical::workers_of;
-use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS};
+use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS, MEMORY_WORK_BYTES, work_bytes};
+use crate::spill::Area;
 use crate::txn::{Stop, Timestamp};
 
 /// What a statement asks of the fills it runs, as its session's settings
@@ -159,7 +160,10 @@ impl State {
         let asked = ASKED.try_with(|a| a.borrow().clone()).ok().flatten().unwrap_or_else(|| Asked::of(self, None));
         let parts = Arc::new(Parts::of(self, ix, as_of, (asked.morsel, asked.stop.clone()))?);
         let degree = asked.degree(self, &parts);
-        let area = self.load_area();
+        // The fill sorts or batches as an operator does, so its area is a
+        // grant of MEMORY.WORK_BYTES (RULES.md D298, D1568), held to its end.
+        let grant = self.work.grant(work_bytes(self.settings.get(MEMORY_WORK_BYTES)));
+        let area = Area::new(grant.bytes(), self.load_area().batch);
         let entries = if index.sorted_load(kind).is_some() {
             sorted::fill(self, (index, &parts), (degree, kind), area)?
         } else if index.concurrent_load(kind).is_some() {
