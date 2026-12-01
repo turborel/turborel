@@ -302,6 +302,9 @@ impl Index for HybridIndex {
     fn awaits_whole(&self) -> bool {
         self.vector.awaits_whole()
     }
+    fn whole_run(&self) -> Option<bool> {
+        self.vector.whole_run()
+    }
     // Its text part takes the rows replayed, its vector part the log.
     fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
         self.vector.logs_structure().then(|| -> Arc<dyn Index> { Arc::new(super::text_part::TextPart(Arc::clone(&self.text))) })

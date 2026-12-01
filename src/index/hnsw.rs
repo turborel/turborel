@@ -277,6 +277,9 @@ impl Engine for HnswEngine {
     fn awaits_whole(&self) -> bool {
         self.hnsw.lost()
     }
+    fn whole_run(&self) -> Option<bool> {
+        self.hnsw.whole_run()
+    }
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {
         self.hnsw.scramble_lists();

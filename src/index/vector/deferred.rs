@@ -341,6 +341,10 @@ impl<E: Engine> Engine for Deferred<E> {
     fn awaits_whole(&self) -> bool {
         self.opened().is_some_and(Engine::awaits_whole)
     }
+    /// None of an engine not yet opened, as only applying a run opens one.
+    fn whole_run(&self) -> Option<bool> {
+        self.opened().and_then(Engine::whole_run)
+    }
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {
         if let Ok(engine) = self.engine() {

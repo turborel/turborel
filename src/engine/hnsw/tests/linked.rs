@@ -180,6 +180,35 @@ fn a_load_and_an_image_written_partway_reach_a_copy() {
     same(&built, &again);
 }
 
+/// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `noted`). A copy that
+/// applied no run of the whole graph tells of none, one that applied a run
+/// of it to its end tells it ended, and one that applied only its first
+/// deltas, as a crash cut it, tells it did not.
+#[test]
+fn a_copy_tells_a_whole_run_cut_from_one_ended() {
+    let dims = 4;
+    let (built, _) = empty(dims, None, 1_000);
+    for i in 0..20_u16 {
+        built.insert(&[f32::from(i), 1.0, 0.0, 0.0], row(usize::from(i))).unwrap();
+    }
+    let kept = Arc::new(Kept::default());
+    let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
+    built.link_to(Some(sink), true).unwrap();
+    assert_eq!(built.whole_run(), None, "the primary's");
+    let (first, run) = kept.0.lock().unwrap().first().cloned().unwrap();
+    let (whole, _) = empty(dims, None, 1_000);
+    whole.apply_linked(first, &run).unwrap();
+    assert_eq!(whole.whole_run(), Some(true), "ended");
+    let mut b = crate::engine::linked::Bytes::new(&run);
+    for _ in 0..5 {
+        b.delta().unwrap();
+    }
+    let cut = run.get(..run.len() - b.rest().len()).unwrap();
+    let (part, _) = empty(dims, None, 1_000);
+    part.apply_linked(first, cut).unwrap();
+    assert_eq!(part.whole_run(), Some(false), "cut");
+}
+
 /// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `apply_linked`'s skip). A
 /// run that begins past the copy's next delta is refused, one it holds in
 /// whole is passed over, and one it holds in part applies its rest.
@@ -209,7 +238,8 @@ fn malformed_deltas_are_refused() {
     let mut graph = Graph::new(2, (4, 8), None);
     let codec_of = |_: &[u8]| -> Result<Arc<dyn Codec>> { Err(SqlError::new(Code::Corrupt, "no codec")) };
     let corrupt = |g: &mut Graph, delta: &[u8]| linked::apply(g, delta, &codec_of).err().map(|e| e.code);
-    assert_eq!(corrupt(&mut graph, &[10]), Some(Code::Corrupt), "no known kind");
+    assert_eq!(corrupt(&mut graph, &[11]), Some(Code::Corrupt), "no known kind");
+    assert_eq!(corrupt(&mut graph, &[10, 0]), Some(Code::Corrupt), "an end longer than its kind");
     assert_eq!(corrupt(&mut graph, &[]), Some(Code::Corrupt), "empty");
     assert_eq!(corrupt(&mut graph, &[1, 1, 0]), Some(Code::Corrupt), "cut short");
     let mut node = vec![1, 1, 7];

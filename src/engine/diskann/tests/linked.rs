@@ -131,6 +131,7 @@ fn a_load_training_and_consolidation_reach_a_copy() {
     assert_eq!(built.counts().dead, 0, "consolidated");
     let copy = copied(16, true, &kept);
     same(&built, &copy, &points);
+    assert_eq!((built.whole_run(), copy.whole_run()), (None, Some(true)), "a run of the whole ended");
     copy.maintain().unwrap();
     same(&built, &copy, &points);
 }
@@ -177,4 +178,6 @@ fn malformed_deltas_are_refused() {
     assert_eq!(run(&[9]), Some(Code::Corrupt), "no known kind");
     assert_eq!(run(&[2, 0]), Some(Code::Corrupt), "cut short");
     assert_eq!(run(&[5, 0, 0, 0, 0, 0, 0]), Some(Code::Corrupt), "longer than its kind");
+    assert_eq!(run(&[8, 0]), Some(Code::Corrupt), "an end longer than its kind");
+    assert_eq!(index.whole_run(), None, "no run of the whole applied");
 }

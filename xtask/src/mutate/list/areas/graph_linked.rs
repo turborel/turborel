@@ -49,13 +49,17 @@ const HYBRID_RECOVERED: &str = "standby::linked::hybrid::recovery_holds_both_par
 const TEXT_PART: &str = "index::vector::hybrid::tests::linked::the_part_taking_the_rows_is_the_text_part";
 /// The test of recovery building each index again.
 const REBUILT: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
+/// The HNSW test of a whole run cut and one ended.
+const HNSW_CUT: &str = "engine::hnsw::tests::linked::a_copy_tells_a_whole_run_cut_from_one_ended";
+/// The test of a run of a whole graph a crash cut.
+const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of what a deferred engine keeps until it opens.
 const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_what_it_is_told_until_it_opens";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 30] = [
+pub const GRAPH_LINKED: [Mutation; 34] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -311,8 +315,8 @@ pub const GRAPH_LINKED: [Mutation; 30] = [
         package: Package::Core,
         breaks: "recovery mends a hybrid index a replayed definition made, entering each row in its text part twice",
         file: "src/db/files/reopened.rs",
-        original: "!reopened.rebuilds(ix, logs(ix)) && !reopened.whole(ix, logs(ix));",
-        replacement: "!reopened.rebuilds(ix, logs(ix));",
+        original: "!rebuilt(ix) && !reopened.whole(ix, logs(ix));",
+        replacement: "!rebuilt(ix);",
         integration: &[HYBRID_RECOVERED],
         unit: &[],
     },
@@ -331,9 +335,19 @@ pub const GRAPH_LINKED: [Mutation; 30] = [
         package: Package::Core,
         breaks: "recovery leaves empty a graph index a replayed definition made whose records a crash cut",
         file: "src/db/files/reopened.rs",
-        original: "|| i.structure_seq().is_some_and(|seq| seq > 0);",
-        replacement: "|| i.structure_seq().is_some();",
+        original: "            None => reopened.replayed.contains(n),",
+        replacement: "            None => false,",
         integration: &[REBUILT],
+        unit: &[],
+    },
+    Mutation {
+        name: "linked-index-run-cut",
+        package: Package::Core,
+        breaks: "recovery keeps the part of a graph index whose run of its whole a crash cut",
+        file: "src/db/files/reopened.rs",
+        original: "            Some(ended) => serve && !ended,",
+        replacement: "            Some(_) => false,",
+        integration: &[CUT_RUN],
         unit: &[],
     },
     Mutation {
@@ -355,5 +369,35 @@ pub const GRAPH_LINKED: [Mutation; 30] = [
         replacement: "        self.opened().is_some_and(Engine::logs_structure)",
         integration: &[],
         unit: &[DEFERRED],
+    },
+    Mutation {
+        name: "hybrid-stale-whole",
+        package: Package::Core,
+        breaks: "a follower mends the vector part of a hybrid index for an entry its checkpoint saw stale",
+        file: "src/db/recovery/stale.rs",
+        original: "        let Some(ix) = st.catalog.index(name) else { return Ok(()) };\n        let Ok(Some(index)) = st.mended_part(name) else { return Ok(()) };",
+        replacement: "        let Some(ix) = st.catalog.index(name) else { return Ok(()) };\n        let Ok(Some(index)) = st.index_of(name).map(|i| Some(std::sync::Arc::clone(i))) else { return Ok(()) };",
+        integration: &[HYBRID_FOLLOWERS],
+        unit: &[],
+    },
+    Mutation {
+        name: "hnsw-whole-run-unended",
+        package: Package::Core,
+        breaks: "a run of a whole HNSW graph logs no end, so recovery builds every graph a build logged",
+        file: "src/engine/hnsw/linked.rs",
+        original: "        pending.push(&[ENDED]);",
+        replacement: "",
+        integration: &[],
+        unit: &[HNSW_CUT],
+    },
+    Mutation {
+        name: "diskann-whole-run-unended",
+        package: Package::Core,
+        breaks: "a run of a whole DiskANN graph logs no end, so recovery builds every graph a build logged",
+        file: "src/engine/diskann/linked.rs",
+        original: "        inner.deltas.push(&[ENDED]);",
+        replacement: "",
+        integration: &[],
+        unit: &[DISKANN_LOAD],
     },
 ];

@@ -30,7 +30,7 @@ use crate::txn::{HELD_BYTES, NO_TRANSACTION, Transactions};
 
 mod wholes;
 #[cfg(feature = "test-hooks")]
-pub use wholes::scramble_before_replay;
+pub use wholes::{cut_next_run, scramble_before_replay};
 
 /// Where an index's deltas go: its database's log.
 struct Sink {
@@ -60,28 +60,32 @@ impl Sink {
     /// `take`'s work.
     fn append(&self, mut first: u64, deltas: &[u8]) -> Result<()> {
         let mut rest = Bytes::new(deltas);
+        let cut = wholes::cut_of(&self.index);
         while !rest.is_empty() {
-            let (n, piece) = piece(&mut rest)?;
+            let (n, piece) = piece(&mut rest, cut.unwrap_or(HELD_BYTES))?;
             let change = Change::Linked { index: self.index.clone(), first, deltas: piece.to_vec() };
             let record = Record { tx: NO_TRANSACTION, change };
             record.sized()?;
             self.log.append(&record.encode())?;
             first = first.saturating_add(n);
+            if cut.is_some() {
+                break;
+            }
         }
         Ok(())
     }
 }
 
-/// The deltas at the front of `rest` that fit in HELD_BYTES, at least one,
-/// taken, and their count.
-fn piece<'a>(rest: &mut Bytes<'a>) -> Result<(u64, &'a [u8])> {
+/// The deltas at the front of `rest` that fit in `most` bytes, at least
+/// one, taken, and their count.
+fn piece<'a>(rest: &mut Bytes<'a>, most: usize) -> Result<(u64, &'a [u8])> {
     let all = rest.rest();
     let mut n = 0_u64;
     while !rest.is_empty() {
         let before = rest.rest();
         rest.delta()?;
         let used = all.len().saturating_sub(rest.rest().len());
-        if n > 0 && used > HELD_BYTES {
+        if n > 0 && used > most {
             *rest = Bytes::new(before);
             break;
         }
@@ -254,13 +258,13 @@ mod tests {
         let mut rest = Bytes::new(&run);
         let mut pieces = Vec::new();
         while !rest.is_empty() {
-            pieces.push(piece(&mut rest).unwrap());
+            pieces.push(piece(&mut rest, HELD_BYTES).unwrap());
         }
         let counts: Vec<u64> = pieces.iter().map(|p| p.0).collect();
         assert_eq!(counts, [1, 1, 2]);
         assert_eq!(pieces.iter().flat_map(|p| p.1.iter().copied()).collect::<Vec<_>>(), run);
         let alone = framed(std::slice::from_ref(&small));
-        assert_eq!(piece(&mut Bytes::new(&alone)).unwrap(), (1, alone.as_slice()));
-        assert!(piece(&mut Bytes::new(&[5, 1])).is_err(), "cut short");
+        assert_eq!(piece(&mut Bytes::new(&alone), HELD_BYTES).unwrap(), (1, alone.as_slice()));
+        assert!(piece(&mut Bytes::new(&[5, 1]), HELD_BYTES).is_err(), "cut short");
     }
 }

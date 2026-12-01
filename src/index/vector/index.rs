@@ -216,6 +216,13 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.
     fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
+    /// structure from the log, else whether the last it began ended, so a
+    /// run a crash cut short is told from one applied whole. By default,
+    /// none.
+    fn whole_run(&self) -> Option<bool> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
     /// structure (`await_whole`). By default, never.
     fn awaits_whole(&self) -> bool {
@@ -425,6 +432,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn awaits_whole(&self) -> bool {
         self.engine().awaits_whole()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.engine().whole_run()
     }
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {

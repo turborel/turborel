@@ -45,6 +45,8 @@ const META: u8 = 5;
 const BOOK: u8 = 6;
 /// The graph emptied, as a run of the whole graph begins.
 const RESET: u8 = 7;
+/// A run of the whole graph ended (`WholeRun`). Nothing else.
+const ENDED: u8 = 8;
 
 /// The bytes of a row map key.
 const KEY: usize = 16;
@@ -161,6 +163,12 @@ impl DiskAnn {
         if whole { self.log_whole() } else { Ok(()) }
     }
 
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
+    /// graph, else whether the last it began ended (`WholeRun`).
+    pub fn whole_run(&self) -> Option<bool> {
+        self.inner.run.state()
+    }
+
     /// \[DESIGN\] (RULES.md D1584) Makes the index follow another copy's
     /// deltas, or stop.
     pub fn follow(&self, following: bool) {
@@ -257,7 +265,11 @@ impl DiskAnn {
                 let bytes = b.take(delta.len().saturating_sub(1))?;
                 self.adopt_book(bytes)?;
             }
-            RESET => self.emptied()?,
+            RESET => {
+                self.emptied()?;
+                self.inner.run.begun();
+            }
+            ENDED => self.inner.run.ended(),
             _ => return Err(corrupt("a DiskANN delta is of no known kind")),
         }
         if b.is_empty() { Ok(()) } else { Err(corrupt("a DiskANN delta is longer than its kind")) }
@@ -358,6 +370,7 @@ impl DiskAnn {
         }
         let alloc = lock_builtin(&inner.alloc);
         inner.deltas.push(&meta(self, *alloc));
+        inner.deltas.push(&[ENDED]);
         Ok(())
     }
 

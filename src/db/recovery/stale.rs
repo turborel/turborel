@@ -106,11 +106,13 @@ impl Database {
     /// its entries under `key` already (`State::mend_indexes`). So the row's
     /// entries under `key` in index `name` are mended as that does. Every
     /// one is taken back, then the row's entry now is made again if its key
-    /// is `key`.
+    /// is `key`. Of an index whose structure the log holds, only a part
+    /// taking the rows is mended (`State::mended_part`).
     fn mend_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
         let st = self.snapshot()?;
-        let (Some(ix), Ok(index)) = (st.catalog.index(name), st.index_of(name)) else { return Ok(()) };
-        take_back(&**index, key, row)?;
+        let Some(ix) = st.catalog.index(name) else { return Ok(()) };
+        let Ok(Some(index)) = st.mended_part(name) else { return Ok(()) };
+        take_back(&*index, key, row)?;
         st.restore_entry((&ix.table, row), &|d: &IndexDesc| d.name == name)
     }
 
@@ -118,10 +120,11 @@ impl Database {
     /// there. It is an entry of a version a checkpoint saw awaiting
     /// collection, a collection the crash lost. It runs before
     /// `mend_indexes`, which then sets right the rows recovery touched. An
-    /// index to be built anew is built whatever it held.
+    /// index to be built anew is built whatever it held, and of one whose
+    /// structure the log holds only a part taking the rows is mended.
     fn take_back_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
         let st = self.snapshot()?;
-        let Ok(index) = st.index_of(name) else { return Ok(()) };
+        let Ok(Some(index)) = st.mended_part(name) else { return Ok(()) };
         if index.holds(key, row)? {
             index.remove(key, row)?;
         }

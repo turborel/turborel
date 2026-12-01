@@ -68,7 +68,7 @@ impl Database {
             // does, whatever its ids (RULES.md D1546, D1607).
             undo.begin_life(stamped.saturating_add(1));
             st.tx.holds_stamped(stamped);
-            st.settle_indexes(&reopened, &mut touched, &mut mended)
+            st.settle_indexes(&reopened, &mut touched, &mut mended, mode == Mode::Serve)
         })?;
         self.mended_now(methods);
         Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
@@ -104,22 +104,31 @@ impl State {
         reopened: &Reopening,
         touched: &mut Touched,
         mended: &mut RecoveryReport,
+        serve: bool,
     ) -> Result<(Duration, Duration, Vec<MethodMended>)> {
         let mending = Instant::now();
         // [DESIGN] RULES.md D1584. An index whose structure is logged holds
         // what its records gave it, a transaction's left open too, so only
         // a part of it taking the rows is mended (`State::mended_part`). One
-        // a definition replayed made, whose records a crash cut before any
-        // was synced, holds none, and is built of its rows. Only such an
-        // index is asked its count, as asking reads one reopened.
-        let applied = |n: &String, i: &Arc<dyn Index>| !reopened.replayed.contains(n) || i.structure_seq().is_some_and(|seq| seq > 0);
-        let linked: Vec<String> =
-            self.indexes.iter().filter(|(n, i)| i.logs_structure() && applied(n, i)).map(|(n, _)| n.clone()).collect();
+        // whose run of its whole structure a crash cut, its first records
+        // synced and its last not, or one a definition replayed made that
+        // the replay gave no whole run, is built of its rows. Its run of
+        // the whole as the database opens links it again. A copy that will
+        // follow keeps a run cut, as the stream brings the rest.
+        let cut = |n: &String, i: &Arc<dyn Index>| match i.whole_run() {
+            Some(ended) => serve && !ended,
+            None => reopened.replayed.contains(n),
+        };
+        let (mut linked, mut torn) = (Vec::new(), Vec::new());
+        for (n, i) in self.indexes.iter().filter(|(_, i)| i.logs_structure()) {
+            if cut(n, i) { torn.push(n.clone()) } else { linked.push(n.clone()) }
+        }
         let logs = |ix: &IndexDesc| linked.contains(&ix.name);
-        let kept = |ix: &IndexDesc| !reopened.rebuilds(ix, logs(ix)) && !reopened.whole(ix, logs(ix));
+        let rebuilt = |ix: &IndexDesc| reopened.rebuilds(ix, logs(ix)) || torn.contains(&ix.name);
+        let kept = |ix: &IndexDesc| !rebuilt(ix) && !reopened.whole(ix, logs(ix));
         let methods = self.mend_indexes(touched, kept, mended)?;
         let building = Instant::now();
-        self.rebuild_indexes_where(|ix| reopened.rebuilds(ix, logs(ix)))?;
+        self.rebuild_indexes_where(rebuilt)?;
         self.fill_unlogged_parts(&reopened.replayed, &|ix| reopened.whole(ix, logs(ix)))?;
         Ok((building.duration_since(mending), building.elapsed(), methods))
     }

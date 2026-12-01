@@ -332,6 +332,8 @@ struct Inner {
     loading: AtomicBool,
     /// Whether another copy's deltas are being applied.
     applying: AtomicBool,
+    /// How far it applied the last run of its whole graph.
+    run: crate::engine::linked::WholeRun,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -471,6 +473,7 @@ impl DiskAnn {
                 following: AtomicBool::new(false),
                 loading: AtomicBool::new(false),
                 applying: AtomicBool::new(false),
+                run: crate::engine::linked::WholeRun::default(),
             }),
         }
     }

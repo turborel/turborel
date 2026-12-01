@@ -164,6 +164,8 @@ struct Inner {
     following: AtomicBool,
     /// Whether it lost its primary's deltas (`Hnsw::lost`).
     unfollowed: AtomicBool,
+    /// How far it applied the last run of its whole graph.
+    run: crate::engine::linked::WholeRun,
 }
 
 impl Hnsw {
@@ -254,6 +256,7 @@ impl Hnsw {
                 sink: RwLock::new(None),
                 following: AtomicBool::new(false),
                 unfollowed: AtomicBool::new(false),
+                run: crate::engine::linked::WholeRun::default(),
             }),
         }
     }

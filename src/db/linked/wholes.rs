@@ -83,3 +83,30 @@ pub(super) fn scrambled(name: &str, first: u64, index: &dyn crate::index::Index)
         index.scramble_structure();
     }
 }
+
+/// \[DESIGN\] (RULES.md D1584) The pieces' bytes of index `name`'s next
+/// run, of which only the first reaches the log, as a crash that synced
+/// the first records of a run and not the rest leaves it. None but in a
+/// test.
+pub(super) fn cut_of(name: &str) -> Option<usize> {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(mut cut) = CUT.lock() {
+        return cut.take_if(|(n, _)| n == name).map(|(_, bytes)| bytes);
+    }
+    let _ = name;
+    None
+}
+
+/// The index whose next run `cut_next_run` named, and its pieces' bytes.
+#[cfg(feature = "test-hooks")]
+static CUT: std::sync::Mutex<Option<(String, usize)>> = std::sync::Mutex::new(None);
+
+/// Has the next run of index `name`'s structure logged cut into pieces of
+/// `bytes`, of which only the first reaches the log, as a crash that
+/// synced the first records of a run and not the rest leaves it.
+#[cfg(feature = "test-hooks")]
+pub fn cut_next_run(name: &str, bytes: usize) {
+    if let Ok(mut cut) = CUT.lock() {
+        *cut = Some((name.to_owned(), bytes));
+    }
+}

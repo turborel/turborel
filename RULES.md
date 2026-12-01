@@ -34146,9 +34146,15 @@ trains, repairs and consolidates nothing, and only writes its pages.
   whole again, as what recovery mended was made before its log was set.
   A follower, recovery and a restore apply the records in log order and
   pass over the deltas an index's pages already hold. Neither a
-  follower nor recovery mends such an index from the rows it replays,
-  and recovery builds none again of a table the replay made, as the
-  replay gave it its definition and every record of its structure.
+  follower nor recovery mends such an index from the rows it replays.
+- A run of the whole ends with a delta of its own, so a copy knows
+  whether it applied the last run it began to its end
+  (`engine/linked.rs` `WholeRun`). Recovery builds an index again of its
+  rows if a crash cut that run, its first records synced and its last
+  not, or if a replayed definition made it and the replay gave it no
+  such run. A copy that will follow keeps a run cut, as the stream
+  brings the rest. An entry a checkpoint saw stale is taken back only
+  from the part of an index the rows mend.
 - A hybrid index's vector part of either method is logged so, and its
   fingerprint is that part's. Its text part takes its entries from the
   rows, as no record holds them (`Index::unlogged_part`,
@@ -34160,8 +34166,8 @@ trains, repairs and consolidates nothing, and only writes its pages.
   spread over every member.
 
 The decisions are `apply_linked`'s skip and gap, `link_to`'s whole run,
-a pruned list's three lists found, an ask's answer and wait, and the
-part of an index mended. So every copy's fingerprint is its primary's
+a pruned list's three lists found, an ask's answer and wait, the part
+of an index mended, and whether a run of the whole was cut. So every copy's fingerprint is its primary's
 once it has applied the same records.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost

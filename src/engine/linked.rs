@@ -5,6 +5,8 @@
 //! its part of the index now holds, so a copy applying it twice, or over
 //! pages written while it was made, holds what it would once.
 
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering::{Acquire, Release};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::error::{Code, Result, SqlError};
@@ -32,6 +34,37 @@ pub enum Applied {
     /// It lost the stream: the run changed a part of the index from what
     /// the copy never held. It waits for a run of the whole index.
     Lost,
+}
+
+/// \[DESIGN\] (RULES.md D1584) How far a copy applied the last run of its
+/// index's whole structure. A run begins by emptying the copy and ends
+/// with a delta of its own, so a run a crash cut short, its first records
+/// durable and its last not, is told from one applied whole.
+#[derive(Default)]
+pub struct WholeRun(AtomicU8);
+
+/// A run of the whole begun, and one ended. Zero is none applied.
+const BEGUN: u8 = 1;
+const ENDED: u8 = 2;
+
+impl WholeRun {
+    /// Notes that a run of the whole began.
+    pub fn begun(&self) {
+        self.0.store(BEGUN, Release);
+    }
+    /// Notes that the run ended.
+    pub fn ended(&self) {
+        self.0.store(ENDED, Release);
+    }
+    /// None if it applied no run of the whole, else whether the last one
+    /// it began ended.
+    pub fn state(&self) -> Option<bool> {
+        match self.0.load(Acquire) {
+            BEGUN => Some(false),
+            ENDED => Some(true),
+            _ => None,
+        }
+    }
 }
 
 /// An index's deltas made and not yet drained, their count and bytes.

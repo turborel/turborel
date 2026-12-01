@@ -30,7 +30,7 @@ use super::chain::{Tail, corrupt, put_floats, put_varint};
 use super::graph::{Graph, NONE};
 use super::measure::Codec;
 use super::pruned::{Found, PRUNED};
-use crate::engine::linked::{Applied, Bytes, Held, step, stepped};
+use crate::engine::linked::{Applied, Bytes, Held, WholeRun, step, stepped};
 pub use crate::engine::linked::{LinkSink, Pending};
 use crate::error::Result;
 use crate::sync::{lock, read};
@@ -52,6 +52,8 @@ const CODEC: u8 = 6;
 const COMPACT: u8 = 7;
 /// The graph emptied, as a run of the whole graph begins.
 pub(crate) const RESET: u8 = 8;
+/// A run of the whole graph ended (`WholeRun`). Nothing else.
+const ENDED: u8 = 10;
 
 /// Node `id` of `graph` as it is now, its vector read into `buf`.
 pub fn node(graph: &Graph, id: u32, buf: &mut [f32]) -> Vec<u8> {
@@ -199,6 +201,7 @@ pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<F
             graph.nodes().retire();
             *graph = empty;
         }
+        ENDED => return if b.is_empty() { Ok(Found::Before) } else { Err(corrupt("a graph delta is longer than its kind")) },
         _ => return Err(corrupt("a graph delta is of no known kind")),
     }
     graph.changed();
@@ -294,6 +297,23 @@ pub fn apply_run(graph: &mut Graph, deltas: &[u8], codec_of: CodecOf<'_>) -> Res
     Ok((n, true))
 }
 
+/// Notes in `whole` a run of the whole graph `run` begins or ends.
+///
+/// # Errors
+///
+/// SQLCODE -916 for a malformed run.
+fn noted(whole: &WholeRun, run: &[u8]) -> Result<()> {
+    let mut b = Bytes::new(run);
+    while !b.is_empty() {
+        match b.delta()?.first().copied() {
+            Some(RESET) => whole.begun(),
+            Some(ENDED) => whole.ended(),
+            Some(_) | None => {}
+        }
+    }
+    Ok(())
+}
+
 impl Hnsw {
     /// Pushes onto `pending` the deltas of the whole of `graph`, its codec's
     /// bytes `book` if it keeps codes: the graph emptied, the codec, each
@@ -315,6 +335,7 @@ impl Hnsw {
             }
         }
         pending.push(&entry(graph));
+        pending.push(&[ENDED]);
     }
 
     /// Logs the deltas the queue holds: appends them to the index's own
@@ -458,6 +479,7 @@ impl Hnsw {
             quantizer.as_ref().ok_or_else(|| corrupt("a codec is logged for an index with no quantizer"))?.read(bytes, dims)
         };
         let (n, followed) = apply_run(&mut graph, run, &codec_of)?;
+        noted(&inner.run, run)?;
         super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph)?;
         drop(graph);
         inner.unfollowed.store(!followed, Release);
@@ -479,6 +501,12 @@ impl Hnsw {
     /// its graph's complement, so no member takes it for its primary's.
     pub fn lost(&self) -> bool {
         self.inner.unfollowed.load(Acquire)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
+    /// graph, else whether the last it began ended (`WholeRun`).
+    pub fn whole_run(&self) -> Option<bool> {
+        self.inner.run.state()
     }
 
     /// Makes it wait for a run of the whole graph, as an index built again

@@ -113,9 +113,11 @@ those it holds and refuses
 a gap. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
 empties a copy first, and so is each index of a database recovered,
-since recovery mended it before its log was set. A follower, recovery
-and a restore apply the records in log order, and a follower mends no
-such index from its rows. A hybrid index's vector part is logged so,
+since recovery mended it before its log was set. The run ends with a
+delta of its own, so recovery tells a run a crash cut from one applied
+whole, and builds an index whose run was cut again of its rows. A
+follower, recovery and a restore apply the records in log order, and a
+follower mends no such index from its rows. A hybrid index's vector part is logged so,
 and its text part, which the log does not hold, is mended from the
 rows replayed, or filled from them if a replayed definition made it.
 

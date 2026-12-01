@@ -348,6 +348,9 @@ impl Engine for DiskEngine {
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.ann.apply_linked(first, deltas)
     }
+    fn whole_run(&self) -> Option<bool> {
+        self.ann.whole_run()
+    }
 }
 
 #[cfg(test)]
