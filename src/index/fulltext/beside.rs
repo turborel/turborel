@@ -279,13 +279,12 @@ impl FullTextIndex {
     ) -> Result<Vec<Document>> {
         let (mut batch, mut held, mut seen, mut last) = (Vec::new(), 0_usize, BTreeMap::new(), None);
         loop {
-            let (size, ready) = match carried.take() {
-                Some(next) => next,
-                None => {
-                    let Some(next) = prepared.next() else { break };
-                    let next = next?;
-                    (next.bytes(), next.work::<Ready>()?)
-                }
+            let (size, ready) = if let Some(next) = carried.take() {
+                next
+            } else {
+                let Some(next) = prepared.next() else { break };
+                let next = next?;
+                (next.bytes(), next.work::<Ready>()?)
             };
             let row = ready.doc.map(|doc| doc.row);
             if held >= bytes && row.is_some() && row != last {
