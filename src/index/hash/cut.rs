@@ -27,6 +27,8 @@ use crate::storage::RowId;
 /// A place in the order parts are cut in, a reversed hash and a row.
 type Place = (u64, RowId);
 
+/// Bytes of a cut's reversed hash, and of its row.
+const HALF_BYTES: usize = 8;
 /// Bytes of a cut, its reversed hash and its row.
 const CUT_BYTES: usize = 16;
 /// \[DESIGN\] The rows of a key sampled for each part its probe is cut
@@ -42,7 +44,7 @@ fn cut_of((hash, row): Place) -> Vec<u8> {
 /// The place a cut's bytes name, none if they are not a cut's.
 fn place_of(cut: &[u8]) -> Option<Place> {
     let bytes: [u8; CUT_BYTES] = cut.try_into().ok()?;
-    let (hash, row) = bytes.split_at(CUT_BYTES / 2);
+    let (hash, row) = bytes.split_at(HALF_BYTES);
     Some((u64::from_be_bytes(hash.try_into().ok()?), RowId::from_be_bytes(row.try_into().ok()?)))
 }
 

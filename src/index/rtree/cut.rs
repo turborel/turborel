@@ -52,6 +52,14 @@ fn stripes_of(cuts: &[Vec<u8>]) -> Option<Vec<Stripe>> {
     Some(lows.zip(highs).map(|(above, upto)| Stripe { above, upto }).collect())
 }
 
+/// What a probe reads of the tree.
+enum Read {
+    /// No entry.
+    Nothing,
+    /// The entries meeting a window, or every entry if none.
+    Within(Option<Bounds>),
+}
+
 impl RTreeIndex {
     /// Whether the index answers `probe`: a function's call only of a
     /// geometry index (`Index::search_for`).
@@ -59,17 +67,15 @@ impl RTreeIndex {
         self.srid.is_some() || !matches!(probe, Probe::Predicate { .. })
     }
 
-    /// The window `probe` reads, none for every entry, or no window at
-    /// all if it reads nothing.
-    fn window(&self, probe: &Probe) -> Option<Option<Bounds>> {
+    /// What `probe` reads of the tree.
+    fn window(&self, probe: &Probe) -> Read {
         if self.srid.is_none() {
-            return probe::window(probe, self.width).map(Some);
+            return probe::window(probe, self.width).map_or(Read::Nothing, |w| Read::Within(Some(w)));
         }
         match self.read_region(probe).as_deref() {
-            None => Some(None),
-            Some([]) => None,
-            Some([window]) => Some(Some(*window)),
-            Some(windows) => Some(windows.iter().copied().reduce(Bounds::union)),
+            None => Read::Within(None),
+            Some([]) => Read::Nothing,
+            Some(windows) => Read::Within(windows.iter().copied().reduce(Bounds::union)),
         }
     }
 
@@ -81,7 +87,7 @@ impl RTreeIndex {
         if !self.cuttable(probe) {
             return None;
         }
-        let Some(window) = self.window(probe) else { return Some(Vec::new()) };
+        let Read::Within(window) = self.window(probe) else { return Some(Vec::new()) };
         let xs = self.tree.centre_cuts(window, most).ok()?;
         Some(xs.into_iter().map(cut_of).collect())
     }
