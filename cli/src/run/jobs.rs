@@ -248,7 +248,7 @@ fn run_all(jobs: Vec<Job>, shared: &Shared<'_>) -> Vec<(Done, Option<Connected>)
     std::thread::scope(|scope| {
         if let Some(verdict) = shared.verdict {
             let (path, ranges) = (shared.path, &shared.split.ranges);
-            let counting = std::thread::Builder::new().name(format!("{THREAD}-quotes")).spawn_scoped(scope, move || {
+            let counting = turborel::threads::builder(format!("{THREAD}-quotes")).spawn_scoped(scope, move || {
                 verdict.tell(counted(path, ranges));
             });
             if counting.is_err() {
@@ -258,7 +258,7 @@ fn run_all(jobs: Vec<Job>, shared: &Shared<'_>) -> Vec<(Done, Option<Connected>)
         let started: Vec<_> = jobs
             .into_iter()
             .enumerate()
-            .map(|(n, job)| std::thread::Builder::new().name(format!("{THREAD}-{n}")).spawn_scoped(scope, move || run(job, shared)))
+            .map(|(n, job)| turborel::threads::builder(format!("{THREAD}-{n}")).spawn_scoped(scope, move || run(job, shared)))
             .collect();
         started
             .into_iter()
@@ -313,7 +313,7 @@ fn quotes_of(path: &Path, ranges: &[Range]) -> Result<Vec<u64>, String> {
         let started: Vec<_> = ranges
             .iter()
             .enumerate()
-            .map(|(n, &range)| std::thread::Builder::new().name(format!("{THREAD}-{n}")).spawn_scoped(scope, move || count(range)))
+            .map(|(n, &range)| turborel::threads::builder(format!("{THREAD}-{n}")).spawn_scoped(scope, move || count(range)))
             .collect();
         started
             .into_iter()

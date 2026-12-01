@@ -146,8 +146,7 @@ impl Pool {
                 continue;
             }
             let shared = Arc::clone(&self.shared);
-            let thread = thread::Builder::new()
-                .name(format!("{WORKER_NAME}-{n}"))
+            let thread = super::builder(format!("{WORKER_NAME}-{n}"))
                 .spawn(move || work(&shared, n))
                 .map_err(|e| SqlError::new(Code::Io, format!("[DESIGN] the worker {WORKER_NAME}-{n} could not be started: {e}")))?;
             *slot = Some(thread);

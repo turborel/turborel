@@ -21,7 +21,7 @@
 //! has its requests run on any free thread of the pool.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::limit::Held;
 
@@ -129,6 +129,9 @@ impl<J: Job> Thread<J> {
     /// under the lock that hands one over.
     fn next(&self) -> Option<J> {
         let mut state = self.shared.locked();
+        // A wakeup with no job waits on for what is left of `kept`, never
+        // the whole of it again (RULES.md D1471).
+        let began = Instant::now();
         loop {
             if let Some(job) = state.job.take() {
                 return Some(job);
@@ -137,7 +140,8 @@ impl<J: Job> Thread<J> {
                 state.retired = true;
                 return None;
             }
-            let (back, waited) = self.shared.told.wait_timeout(state, self.kept).unwrap_or_else(PoisonError::into_inner);
+            let left = self.kept.saturating_sub(began.elapsed());
+            let (back, waited) = self.shared.told.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner);
             state = back;
             if waited.timed_out() && state.job.is_none() {
                 state.retired = true;

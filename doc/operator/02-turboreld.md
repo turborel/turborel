@@ -247,6 +247,20 @@ thread that writes the event log is `turborel-server-log`. The
 database's own threads are told in
 [Background work](03-databases.md#background-work).
 
+## Thread stacks
+
+Every thread Turborel makes has a stack of 8 MiB, the server's, the
+database's and the command-line client's alike. A statement is checked,
+planned and run by recursion over its parts, and each recursion has a
+limit ([Appendix D: Limits](../appendix/d-limits.md#nesting)). The size
+is twice the most the deepest statements those limits allow were
+measured to need, on Linux, macOS and Windows. So no valid statement
+runs out of stack, and one past a limit is refused with SQLCODE -900
+instead. The size is no setting, and RUST_MIN_STACK and the system's
+limit on stacks do not change it. A stack is address space set aside,
+and a thread uses only what it touches, so a server of many threads
+holds far less memory than their stacks add up to.
+
 ## See also
 
 - [Installing](01-installing.md)

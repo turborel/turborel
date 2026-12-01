@@ -73,6 +73,8 @@ pub mod logs;
 pub mod replication;
 #[cfg(feature = "server")]
 pub mod server;
+#[cfg(feature = "database")]
+pub mod stack;
 #[cfg(feature = "tls")]
 pub mod tls;
 #[cfg(feature = "server")]

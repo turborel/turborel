@@ -953,6 +953,11 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1470 | Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double |
+| D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
+| D1472 | Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need |
+| D1473 | Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read |
+| D1474 | An exact number's double is the one nearest its value, rounded once, a tie to the even |
 | D1490 | ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself |
 | D1491 | A record a replica takes none for now is refused as a connection lost, and a primary giving its view up confirms no read after |
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
@@ -974,6 +979,7 @@ as the core of its verification approach (§8).
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 | D1568 | A full-text index filled beside writers is built from its sorted records, numbered and written in pieces on the fill's workers |
+| D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
 
@@ -21008,13 +21014,12 @@ receive: Interrupted system call" (SQLSTATE 08006) of a server that
 answered nothing wrong.
 
 So every such call is made again while it is interrupted. In the client
-that is `timeouts::uninterrupted`, around the following:
-
-- Terminate's wait for the close;
-- the debugger's wait for an event;
-- the flush after a request's bytes and after a Cancel's;
-- the TLS handshake's steps;
-- a connect by TCP or by a local socket, which makes its socket anew.
+a connection's stream, a Cancel's and the TLS handshake's are read and
+written through `timeouts::Patient`, which makes each read, write and
+flush again, Terminate's wait for the close and the debugger's wait for
+an event among them. A connect by TCP is made again by
+`timeouts::connect`, and one by a local socket by
+`timeouts::uninterrupted`, each making its socket anew.
 
 In the server, the thread that reads and writes a connection itself
 makes an interrupted read, write or flush again (`native/wire.rs`).
@@ -21025,9 +21030,8 @@ backoff, for clients (`server.rs`) and for the members of a cluster
 
 The reads and writes through the runtime are of sockets that do not
 block, which wait nowhere a signal could interrupt. The replication
-crate reads and writes no socket itself. A wait made again begins its
-timeout again, so a call interrupted waits at most its timeout after
-the last signal.
+crate reads and writes no socket itself. A wait made again is given
+what is left of its limit, never the whole of it again (D1471).
 
 ### Parallel joins
 
@@ -31036,6 +31040,200 @@ tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
 
+#### D1470. Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double
+
+D970 holds that text of more whole digits than the maximum precision is
+a value no exact type fits, out of range, 22003 [ISO/IEC 9075-2:2023
+§6.13 GR8b ii, GR8a ii]. The cast did not do so. It read such text as the
+approximate number nearest, as a cast to DOUBLE PRECISION reads it, and
+then cast that number to the exact type. The double nearest 10^38 is less
+than 10^38, so the cast of the text of a one and 38 zeros to NUMERIC(38,0) gave
+99999999999999997748809823456034029568. Forty digits were out of range
+only because their double was too.
+
+Now a cast to an exact type reads its text by `cast::exact_numeric_literal`.
+An exact literal is read exactly, and one of more whole digits than 38,
+its leading zeros and underscores not counted, is 22003 whatever its
+fraction (`value/types/exact.rs`). Every way text reaches an exact type
+goes through that cast. That is CAST, a dynamic parameter's value cast
+to its type [§17.9 GR5g] and then assigned, a load's cells given as rows
+of text or by column (D1148), a descriptor's value and the SQL/JSON item
+methods that cast a string. A cast to DOUBLE PRECISION or REAL still
+reads such text as the nearest number, as D970 says.
+
+An approximate literal's text, as '1E38', is cast as the standard says.
+The value of an `<approximate numeric literal>` is a value of its
+approximate type [§5.3 GR8], and the cast is that of the literal
+[§6.13 GR8b ii], so of an approximate number to an exact type [GR8a].
+Its value is the double nearest, and an exact type holds that double's
+own value if it fits. So '1E38' cast to NUMERIC(38,0) gives the double's
+value and '1E39' is 22003. Formats stay 1.
+
+Unit tests of the reading and an integration test cast text at the
+precisions 1, 18, 19 and 38, of both signs, with leading zeros, a scale,
+underscores and exponents, and give the same edges as dynamic parameters
+and as loads by row and by column. The random queries cast text of each
+of those precisions, a digit past them at times (R-TEST-11).
+
+#### D1471. A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began
+
+A call that waits under a limit of time returns `ErrorKind::Interrupted`
+when a signal reaches its thread, with nothing lost, and D1047 makes it
+again. It was made again with its whole limit. So under signals that
+came more often than its limit, a timed wait never timed out. The
+client's `timeouts::uninterrupted` gave `TcpStream::connect_timeout`
+the whole limit each time, and the standard library's `read_exact`,
+`write_all` and `read_to_end` make an interrupted call again with the
+limit the socket keeps.
+
+Now every wait under a limit notes the monotonic clock as it begins
+(`Instant`). Each time a signal interrupts it, it is made again with what
+is left of its limit, and once nothing is left it fails as timed out,
+which a connection reports as the server not answering in time. In the
+client a connect is made so (`timeouts::connect`). A connection's stream
+is read and written through `timeouts::Patient`, which bounds the socket
+by the time left before a call made again and puts the whole limit back
+after it, so no interruption reaches the standard library's loops. The
+TLS handshake and a cancel's connection are read and written through it
+too. A stream given to `Connection::open` is bounded by its maker, so its
+calls are made again as they were. A connect to a local socket has no
+limit and is made again as before.
+
+In the server, a thread that reads or writes its connection apart from
+the runtime sets its socket's wait to the time left before a call made
+again, and once nothing is left takes it as a wait run out
+(`native/wire/waits.rs`). A connection's home waits for a job for what is
+left of its time kept after a wakeup with none (`native/home.rs`). The
+runtime's own reads, writes, accepts and timers wait nowhere a signal
+interrupts, and the replication crate reads no socket itself. The pool's
+wait for a connection, a named pipe's wait while busy and the CLI's
+waits already count from a deadline or wait without a limit.
+
+The unit tests make each interruption with a stream or a call of their
+own and each wait's time with a clock of their own. No signal is sent
+and no clock read.
+
+#### D1472. Every thread Turborel makes has one stack, STACK_BYTES, set where threads are made, of twice the most the deepest statements were measured to need
+
+A statement is bound, planned and run by recursion over its tree, and
+each recursion is bounded by a limit (R-CF-6). So a statement needs at
+most the stack its deepest form needs. Threads took the size their maker
+gave by default. That is 2 MiB for a thread of the standard library,
+which RUST_MIN_STACK changes, 2 MiB for tokio's, and the system's own
+for the main thread. So whether the deepest statement fit depended on
+the thread it ran on and on the environment. A change once made the
+deepest chain of joins need more than half the default stack, which a
+test caught and 88aea703 took back.
+
+Now one constant, `threads::STACK_BYTES`, gives every thread its stack.
+`threads::builder` makes a named thread of that stack, and every thread
+of the database, the server, the command-line client and the plug-in SDK
+begins from it, the scoped ones too. The server's runtime gives it to
+its I/O threads and its blocking threads, where statements run
+(`thread_stack_size`). The xtask check of R-SAFE-5 counts the builder as
+a place that makes threads. A program's main thread is the system's,
+and runs no statement of a connection.
+
+The size is derived from a measurement. The support crate's `stack`
+module holds the deepest statements the limits allow (D1473). They are
+each statement shape at the parser's limit of nesting, the deepest chain
+of joins, triggers and procedures nested past their limit, views on
+views and functions in functions to the limit of expansion with the
+deepest text each holds, and the deepest JSON, XML, regular expression
+and WKT the readers take. A recursive query is a loop, and is there to
+show it. The `stack_need` program finds by halving the least stack each
+needs, each try a process of its own, built as the tests are and as a
+release is. It was run on a hosted runner of Linux, macOS and Windows.
+STACK_BYTES is a power of two at least twice the most of those, so a
+build of other frames or a platform's larger ones has room. The
+server's test `stack` runs every case on a blocking thread of the
+runtime and on a thread of the builder, each case in a process of its
+own, so a case that overflows fails the test by name. A plug-in plan form
+nested to its limit is read and taken back on a thread of that stack in
+its unit tests, and an integration test plans and runs one, the example
+plug-in's rule NESTING putting a query within DISTINCTs to the limit.
+
+The size is no setting. It is fixed by the limits, which are fixed too,
+and a smaller one would let a valid statement overflow. A stack is
+reserved address space, of which a thread touches only what it uses.
+
+#### D1473. Views and routine bodies nest at most 16 deep, counted together, and WKT's parentheses are bounded as they are read
+
+The parser bounds the nesting of a statement's text (R-CF-6). But a view
+named in a query is expanded where it is named, its own text bound by a
+recursion within the query's, and so is the body of an SQL-invoked
+routine where it is invoked. A view's text and a routine's are each
+bound afresh. The chain of routine bodies was bounded by 64, and began
+again within each view, and views were not bounded at all. So a chain
+of views, or of views and functions in turn, bound by a recursion as
+deep as its definitions went, and a long enough chain overflowed the
+stack.
+
+Now a binder's context counts the views and routine bodies it is bound
+within (`Context::expanded`). Each view expanded and each routine body
+bound adds one, and past `binder::MAX_EXPANDED`, 16, the statement is
+refused with SQLCODE -900, SQLSTATE 0A000. The count is a byte, which
+keeps a context as small as it was. Each level may hold the deepest text
+the parser takes, so the deepest statement is bounded by the product,
+and D1472 measures it. A limit of the parser's 64 was tried first, and
+64 views each of the deepest subqueries overflowed the stack of D1472 in
+a test build. The limit is 16, as deep as triggers and procedures nest
+as they run, and its deepest statement fits that stack twice. CREATE VIEW binds its
+query within the view itself, as it is read, so a view that could not be
+read is not defined, and CREATE FUNCTION and CREATE PROCEDURE bind a body
+within its routine already.
+
+A chain of views was costly in another way. The privileges a view's
+owner holds on it are derived from those on what it reads, and SELECT
+and REFERENCES each asked for those, so each view of a chain found them
+twice and a chain of n views took 2^n steps to define or read. A chain
+of 64 did not end, which the test of the limit showed while it was 64.
+Now `privileges::derived` finds those on each table or view the view
+reads once (`Underlying`). Defining a view expands each view below it,
+and each of those finds the privileges on what it reads, so the cost
+grows with the square of the chain's length and no longer doubles at
+each view. A unit test counts the times they are found as each view of a
+chain of 16 is defined, and the last view finds them at most the square
+of its depth times as often as the first. The random queries read the last of 16 views
+on views, invoke the last of 16 functions each invoking the one before,
+and read WKT nested near the geometry's limit and near the reader's
+(R-TEST-11).
+
+The WKT reader recursed over the parentheses of its text before the
+geometry's nesting limit of 16 was checked, so text nested 200,000 deep
+overflowed the stack. Its lexer now counts the open parentheses and
+refuses more than 128, SQLCODE -900. A level of a value opens at most
+five lists, a solid's shells, surfaces, polygons, curves and points, so
+eight a level are more than any value the limit of 16 takes.
+
+The other recursions were audited and were bounded already. JSON text
+nests 128 deep, XML 512, XQuery 64 and 256, a regular expression's groups
+64, a type 16, a full-text pattern 100, a plug-in's plan form 400, and
+triggers and procedures nest 16 deep. A recursive query and cascaded
+actions are loops.
+
+#### D1474. An exact number's double is the one nearest its value, rounded once, a tie to the even
+
+An exact number becomes a double where it meets an approximate one in
+arithmetic, in a cast to DOUBLE PRECISION or REAL, and in the functions
+that compute in doubles. Its approximation for an approximate type is a
+value of that type with no other value between it and the number, and
+which of the two is taken is implementation-defined [ISO/IEC
+9075-2:2023 §4.5.2, IA192]. Turborel takes the nearer, a tie going to
+the even, as IEEE 754 rounds. `Decimal::to_f64` did not give it. It rounded the units to a
+double, then the power of ten of the scale, then their quotient, so a
+value of more than 53 bits of units, or of a scale past 22, could be
+one place off. Comparison already used the nearest double, by a second
+function, so a value could compare by one double and compute by another.
+
+Now `Decimal::to_f64` rounds once. Units of at most 2^53 at a scale of
+at most 22 are each a double exactly, so their one division rounds
+once, and that is the common case. A scale of 0 is a cast of the units,
+which rounds once. Any other value is read from its digits, as Rust's
+parsing rounds to nearest. The second function is gone, and comparison,
+hashing and arithmetic share the one double. A unit test checks values
+that were one place off, and the cases of each branch.
+
 #### D1490. ALTER DATABASE REPLICATION PRIMARY TO hands the primary's view to a member caught up, by one view change the primary starts itself
 
 An operator moves the primary to a chosen member before taking the
@@ -31695,6 +31893,33 @@ so neither waits on the other in a cycle. Adds go on beside the fill.
 The whole load in recovery is not changed. It merges the first sort's
 runs, numbers the documents, sorts its records again by key and loads
 the empty tree bottom up in order, each on one thread.
+
+#### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
+
+An IVF index's whole load trains its centroids by k-means and then puts
+each vector in the list of its nearest. A DiskANN graph's whole load
+links every vector by the paper's two Vamana passes. Each takes every
+entry before it writes any, so a fill of D1527 hands it its entries in
+order, and its passes, nearly all of a recovery's rebuild, ran on the
+one thread filling it however many workers had read the parts.
+
+`Index::spread_load` gives such a load as a `SpreadLoad`. Its
+`load_spread` is handed the entries as `Index::load` is, and with them a
+`Spread` (`engine/spread.rs`), the threads it may run the pieces of its
+passes on. A fill of D1527 gives one of its own workers
+(`fill/spread.rs`). Each `each` it asks is a run of morsels of the fill's
+degree, on the thread filling the index and the database's workers, each
+piece looking first at the fill's cancel, and the first piece to fail in
+number order is the error raised, as of D1522. The parts are all read
+by the time a load has taken its last entry, so its pieces have the
+workers to themselves. Any other caller of a load passes `Alone`, which
+runs every piece in turn on its own thread. The engine has no other way
+to the workers, and starts no thread of its own.
+
+A load cuts its pieces by its data alone, never by the threads, and
+`gather` gives their results in the order of their numbers. So a sum of
+floats is added in one order at any degree, and what is built of it is
+the same whatever the degree.
 
 ## 2. Project layout
 

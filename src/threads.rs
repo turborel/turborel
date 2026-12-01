@@ -41,6 +41,22 @@ use crate::diagnostics::Event;
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock_builtin;
 
+/// \[DESIGN\] The stack of every thread Turborel makes, in bytes (RULES.md
+/// D1472). Statements run on the server's blocking threads and the
+/// executor's workers, and recursion over a statement's tree is bounded by
+/// its limits (R-CF-6). It is the most stack the deepest statements those
+/// limits allow were measured to need, on each platform, built as the
+/// tests are, twice over (`turborel_test_support::stack`).
+pub const STACK_BYTES: usize = 8 << 20;
+
+/// A builder of the thread `name`, of a stack of `STACK_BYTES`. Every
+/// thread Turborel makes begins from it, so none takes the system's or
+/// the standard library's own size, which RUST_MIN_STACK would change
+/// (RULES.md D1472).
+pub fn builder(name: String) -> std::thread::Builder {
+    std::thread::Builder::new().name(name).stack_size(STACK_BYTES)
+}
+
 /// \[DESIGN\] How a database's background work runs, as the setting
 /// JOBS.POLICY says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

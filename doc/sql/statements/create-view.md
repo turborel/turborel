@@ -91,6 +91,7 @@ owner.
 | 3F000 | -103 | The schema does not exist |
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the schema, or lacks SELECT on a table read |
+| 0A000 | -900 | Its query, bound as it is read, nests views and routine bodies more than 16 deep ([Limits](../../appendix/d-limits.md#nesting)) |
 | 25000 | -917 | The transaction is READ ONLY |
 
 Through the view, a row WITH CHECK OPTION refuses fails with SQLSTATE
