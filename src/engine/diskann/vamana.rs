@@ -101,7 +101,7 @@ pub(super) struct Build {
 ///
 /// SQLCODE -910 for a distance that is not finite, and the pieces' errors.
 pub(super) fn build(
-    points: (Arc<Vec<f32>>, usize),
+    flat: (Arc<Vec<f32>>, usize),
     build: Build,
     metric: &Arc<dyn Metric>,
     spread: &dyn Spread,
