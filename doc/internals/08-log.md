@@ -294,9 +294,10 @@ recovery's memory does not grow with the log (D38).
 
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
-images are taken back as the change is redone, and the rows each change
-touched are kept in a list of their own, which spills like the changes,
-so the changes are decoded no more. Once the replay ends, one entry
+images are gathered as the change is redone and taken back in batches on
+the workers, and the rows each change touched are kept in a list of
+their own, which spills like the changes, so the changes are decoded no
+more. Once the replay ends, one entry
 under each row's present key is made, a load's group at a time (D1235).
 The list is read a segment at a time, its rows sorted and each read once
 in row order. Each entry is asked of the index by whether the row has it

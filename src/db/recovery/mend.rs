@@ -6,7 +6,8 @@
 //! other key its images had. Rows not touched keep their entries.
 //!
 //! The changes are decoded once more after their undo, as they are redone.
-//! Each change's images have their entries taken back then, each a look up
+//! The entries of each change's images are gathered then, and taken back
+//! in batches on the workers as the entries made are below, each a look up
 //! and seldom a removal (`Index::holds`). That takes back the row's key now
 //! too, because a row recovery touched is as one of its images left it.
 //! The rows each change touched are kept in a list that spills, apart from
@@ -104,12 +105,20 @@ struct Batch {
     most: usize,
     /// EXECUTOR.WORKERS, the threads a batch is made on.
     threads: usize,
+    /// Whether its entries are taken back, not made.
+    taking: bool,
 }
 
 impl Batch {
     /// A batch made on `threads` threads once it holds `most` bytes.
     fn new(threads: usize, most: usize) -> Batch {
-        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1) }
+        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false }
+    }
+
+    /// A batch whose entries are taken back, every entry of a row under a
+    /// key, as `new` makes them.
+    fn taking(threads: usize, most: usize) -> Batch {
+        Batch { taking: true, ..Batch::new(threads, most) }
     }
 
     /// The slot of index `ix`, `index`.
@@ -152,6 +161,9 @@ impl Batch {
         let mended = self.mended(w.slot)?;
         let index = &mended.index;
         timed(&mended.spent, || {
+            if self.taking {
+                return take_back(&**index, &w.key, w.row).map(|()| None);
+            }
             if index.holds(&w.key, w.row)? {
                 return Ok(None);
             }
@@ -183,10 +195,12 @@ impl Batch {
     }
 
     /// Makes the entries gathered, each row's once in each index, on the
-    /// workers, then adds those prepared in their order.
+    /// workers, then adds those prepared in their order. Of a batch taking
+    /// back, each entry is taken back, those of one row by one worker.
     fn run(&mut self) -> Result<()> {
         let mut seen = HashSet::new();
-        let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| seen.insert((w.slot, w.row))).collect();
+        let taking = self.taking;
+        let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| taking || seen.insert((w.slot, w.row))).collect();
         self.bytes = 0;
         let mut prepared = if self.threads <= 1 { self.part(&wanted, 0)? } else { self.parts(&wanted)? };
         prepared.sort_unstable_by_key(|(at, _)| *at);
@@ -254,8 +268,9 @@ impl Database {
             Ok(())
         })?;
         let mut touched = Touched::new(st.list_space());
+        let mut taken = Batch::taking(workers_of(&st), st.load_area().bytes);
         changes.visit(&decode, &mut |change| {
-            timed(&taking, || st.take_back_images(change, &|ix| st.mended(ix)))?;
+            timed(&taking, || st.take_back_images(change, &|ix| st.mended(ix), &mut taken))?;
             let last = change.group.as_ref().map_or(change.row, |(last, _)| *last);
             touched.push(TouchedRows { table: change.table.clone(), first: change.row, last }, &mut encode_touched)?;
             if analysis.stands(change) && self.redo(change, analysis)? {
@@ -263,6 +278,7 @@ impl Database {
             }
             Ok(())
         })?;
+        timed(&taking, || taken.run())?;
         report.phases.decode = spent_of(&decoding);
         report.phases.take_back = spent_of(&taking);
         Ok(touched)
@@ -304,17 +320,18 @@ impl State {
         self.reopening.as_ref().is_none_or(|reopening| !reopening.rebuilds(ix))
     }
 
-    /// Takes back every entry of the row `change` touched under the keys
-    /// of its images, in each index `kept` chooses.
-    fn take_back_images(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool) -> Result<()> {
+    /// Gives `taken` every entry of the row `change` touched under the
+    /// keys of its images, in each index `kept` chooses, to take back. A
+    /// load's group's are taken back at once.
+    fn take_back_images(&self, change: &RowChange, kept: &impl Fn(&IndexDesc) -> bool, taken: &mut Batch) -> Result<()> {
         if let Some((_, extent)) = &change.group {
             return self.take_back_group(change, extent, kept);
         }
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (index, id) = (self.index_of(&ix.name)?, Self::entry_id(partition, change.row)?);
+            let (slot, row) = (taken.slot(&ix, self.index_of(&ix.name)?), Self::entry_id(partition, change.row)?);
             for key in change.before.iter().chain(&change.after).filter_map(|r| ix.entry_of(r)) {
-                take_back(&**index, &key, id)?;
+                taken.push(Wanted { slot, key, row, read: (change.row, hints::NO_LEAF) })?;
             }
         }
         Ok(())

@@ -31917,8 +31917,9 @@ a unique key, which are few, so neither needed the change.
 Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
-changes are decoded once after their undo, and each change's images
-have their entries taken back as it is redone. The rows each touched are
+changes are decoded once after their undo, and the entries of each
+change's images are gathered as it is redone and taken back in batches
+on the workers, as the entries made are. The rows each touched are
 kept in a list of their own that spills past the work area, so the
 changes are not read again. Mending reads that list a segment at a
 time, sorts its rows, and reads each once, table by table in row order,
@@ -31930,7 +31931,7 @@ order one thread would. An HNSW or DiskANN index has its entries spread
 over every worker by the hash of their row, added through its concurrent
 load (D1565, D1567), ended once at the end. A full-text or JSON index has
 the work of each add prepared on the workers and its entries added after
-in the order one thread would (D1568). No two workers add the same entry,
+in the order one thread would (D1528). No two workers add the same entry,
 and each entry carries the leaf its row's read noted, which the worker
 notes again before it adds, so a B-tree entry's hint is the one the read
 gave (D500). So the indexes hold what a mending on one thread leaves
