@@ -35,7 +35,7 @@ const SUM: &str = "SELECT SUM(BAL), COUNT(*) FROM A WHERE MOD(ID, 10) = 0";
 fn accounts(group: &Group) {
     group.on_primary(|db| {
         if db.owner().map_err(|e| e.code)?.is_none() {
-            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+            Group::user(db, "OWNER")?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
         Group::begun(db)?;
