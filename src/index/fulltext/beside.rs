@@ -9,16 +9,13 @@
 //! A batch holds each document once, of as many versions as it holds of
 //! it. Its documents are first looked for in pieces, and it takes as many
 //! numbers from the totals entry at once as it holds documents not there,
-//! given out to them in order. The thread filling the index then counts
-//! every document, their entries written in key order a leaf at a time
-//! under every row stripe lock (`FullTextIndex::counted`). One there, a
-//! writer's or one of an earlier batch, has the batch's versions added to
-//! its count. One a writer added since it was looked for does too, and its
-//! number goes unused, as a number is never given again. Any other has its
-//! entry written. The counting pass then makes, with no lock and no write,
-//! the records of the hashed and number entries and of each term of each
-//! document numbered, as the whole load makes them (`load.rs`). Each
-//! counting piece keeps its
+//! given out to them in order. The counting pass counts each document
+//! under its row's stripe lock. One there, a writer's or one of an earlier
+//! batch, has the batch's versions added to its count. One a writer added
+//! since it was looked for does too, and its number goes unused, as a
+//! number is never given again. Any other has its entry written, and makes
+//! the records of its hashed and number entries and of each of its terms,
+//! as the whole load makes them (`load.rs`). Each counting piece keeps its
 //! records apart for each writing piece, the one its term's hash chooses,
 //! so all of a term's records of the batch go to one writing piece. A
 //! posting goes by its term's lock stripe, so no two writing pieces wait
@@ -64,7 +61,7 @@ use crate::hash::xxhash::xxh3_64_with_seed;
 use crate::index::{Begun, Job, Key, Pieces, Prepared, PreparedLoad};
 use crate::spill::Area;
 use crate::storage::RowId;
-use crate::sync::{lock, lock_builtin, write};
+use crate::sync::{lock, write};
 
 /// \[DESIGN\] The pieces of a batch for each thread. A piece that runs long
 /// leaves the others its share of a thread to even out among them, so with
@@ -275,7 +272,6 @@ impl FullTextIndex {
         let job = Arc::new(NumberJob { pieces: cuts, writes, out });
         pieces.each(Arc::new(LookJob(Arc::clone(&job))), count)?;
         self.number_fresh(&job)?;
-        self.counted(&job)?;
         pieces.each(Arc::<NumberJob>::clone(&job), count)?;
         let (mut numbered, mut length) = (0_u64, 0_u64);
         for outcome in &job.out {
@@ -322,45 +318,6 @@ impl FullTextIndex {
             }
         }
         Ok(())
-    }
-
-    /// \[DESIGN\] (RULES.md D1568) Counts each document of `job`, its
-    /// entry written in key order a leaf at a time (`update_sorted`),
-    /// under every row stripe lock, so no writer adds a document between
-    /// the look and the write. One there, a writer's or one of an earlier
-    /// batch, has the batch's versions added to its count and loses its
-    /// number, which goes unused, as a number is never given again. Any
-    /// other is written with its number. The pieces then make the records
-    /// of those numbered with no lock and no write.
-    ///
-    /// # Errors
-    ///
-    /// The tree's; SQLCODE -910 for a document gone since it was looked
-    /// for, or a lock poisoned.
-    fn counted(&self, job: &NumberJob) -> Result<()> {
-        let mut held = job.pieces.iter().map(lock).collect::<Result<Vec<_>>>()?;
-        let mut keyed: Vec<(Vec<u8>, usize, usize)> = Vec::new();
-        for (p, piece) in held.iter().enumerate() {
-            keyed.extend(piece.iter().enumerate().map(|(d, document)| (document_key(document.doc), p, d)));
-        }
-        keyed.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let keys: Vec<(&[u8], usize)> = keyed.iter().map(|(key, ..)| (key.as_slice(), key.len())).collect();
-        let mut change = |n: usize, old: Option<&[u8]>, into: &mut Vec<u8>| {
-            let &(_, p, d) = keyed.get(n).ok_or_else(unmade)?;
-            let document = held.get_mut(p).and_then(|piece| piece.get_mut(d)).ok_or_else(unmade)?;
-            let value = match old.map(DocumentValue::decode).transpose()? {
-                Some(found) => {
-                    document.docno = None;
-                    DocumentValue { count: found.count.saturating_add(document.count), ..found }
-                }
-                None => DocumentValue { count: document.count, docno: document.docno.ok_or_else(gone)?, length: document.read.length },
-            };
-            into.extend_from_slice(&value.encode());
-            Ok(())
-        };
-        // Taken in order, as no writer holds more than one.
-        let _rows: Vec<_> = self.rows.iter().map(lock_builtin).collect();
-        self.tree.update_sorted(&keys, &mut change).map(drop)
     }
 
     /// Takes `count` document numbers from the totals entry, the first of
@@ -416,16 +373,33 @@ impl FullTextIndex {
         Ok(())
     }
 
-    /// Puts the second records of `document` in the pieces of `out`, if it
-    /// has a number, as one not there when counted has. It is false if it
-    /// has none.
+    /// Counts `document` under its row's lock, of its number if it is not
+    /// there, and puts its second records in the pieces of `out`. It is
+    /// false if it is there, whose count it adds to. One a writer added
+    /// since it was looked for leaves its number unused. One there when
+    /// looked for is there still, as no remove runs beside the fill.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if reading the document's runs finds one malformed.
+    /// The tree's; as reading the document's runs; SQLCODE -910 for a
+    /// document gone since it was looked for.
     fn number_one(&self, document: Document, out: &mut [Vec<Vec<u8>>]) -> Result<bool> {
-        let Document { doc, read, docno, .. } = document;
-        let (Some(docno), length) = (docno, read.length) else { return Ok(false) };
+        let Document { doc, count, read, docno } = document;
+        let (there, length) = (Cell::new(false), read.length);
+        {
+            let _row = self.row_lock(doc.row)?;
+            self.tree.update(&document_key(doc), |old| {
+                let value = match old.map(DocumentValue::decode).transpose()? {
+                    Some(found) => {
+                        there.set(true);
+                        DocumentValue { count: found.count.saturating_add(count), ..found }
+                    }
+                    None => DocumentValue { count, docno: docno.ok_or_else(gone)?, length },
+                };
+                Ok(Update::Put(value.encode()))
+            })?;
+        }
+        let (false, Some(docno)) = (there.get(), docno) else { return Ok(false) };
         let mut number = number_key(docno);
         number.extend_from_slice(&number_value(doc, length));
         let mut made = vec![hashed_key(doc), number];

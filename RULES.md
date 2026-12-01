@@ -32942,19 +32942,16 @@ thread runs each piece in turn (`InTurn`).
 
 The first pass looks for each document. The batch then takes as many
 numbers from the totals entry at once as it holds documents not there,
-and gives them out in order. The thread filling the index then counts
-every document of the batch, their entries written in key order a leaf
-at a time (`BLinkTree::update_sorted`) under every row stripe lock,
-taken in order, since no writer holds more than one. Written one by one
-on the workers, each under its own stripe, the entries met at the
-tree's right edge, where new rows' documents go, and waited on its
-latches. One there, a writer's or one of an earlier
-batch, has the batch's versions added to its count. One a writer added
-since it was looked for does too, and its number goes unused, as a
-number is never given again. Any other has its entry written. The
-second pass then makes, with no lock and no write, the records of the
-hashed and number entries and of the terms of each document numbered,
-as the whole load makes them (D1521). Each counting piece keeps its records apart for
+and gives them out in order. The second pass counts each document under
+its row's stripe lock. One there, a writer's or one of an earlier batch,
+has the batch's versions added to its count. One a writer added since it
+was looked for does too, and its number goes unused, as a number is
+never given again. Any other has its entry written, and makes the
+records of its hashed and number entries and of its terms, as the whole
+load makes them (D1521). The batch's documents counted instead by the
+thread filling the index, in key order a leaf at a time under every
+stripe lock, built no faster on real cores, so each piece counts its
+own. Each counting piece keeps its records apart for
 each piece of the third pass, the one its term's hash chooses, so all of
 a term's records of the batch go to one piece. A posting goes by its
 term's lock stripe, so no two pieces put postings under one stripe, and
