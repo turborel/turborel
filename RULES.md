@@ -978,6 +978,7 @@ as the core of its verification approach (§8).
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
+| D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
@@ -31796,12 +31797,11 @@ which only read the parts, left it on one thread however many there
 were.
 
 An HNSW index's insert already runs beside others. It searches the graph
-and chooses each layer's list with no lock held, reading a hop at a
-time, then publishes the node and its lists under the graph's lock, and
-chooses a full neighbour's list again with no lock held, writing it
-only if it is still as read (`engine/hnsw/log.rs`). Its locks are held
-only to copy and to write a list, never as the metric runs, as the
-published parallel builds hold a lock of a node's list.
+and chooses each layer's list with no lock held, then appends the node
+and writes its lists, and chooses a full neighbour's list again with no
+lock held, writing it only if it is still as read (`engine/hnsw/log.rs`).
+Each list is written under its own node's lock, as the published
+parallel builds lock a node's list, and never as the metric runs (D1567).
 
 `Index::concurrent_load` gives such a load as a `ConcurrentLoad`. Its
 `add` may run on many threads at once, and `finish` ends the load on
@@ -31847,6 +31847,54 @@ record sorts first is kept, as the first of records alike is kept as
 they merge, so the tree holds the records of one merged load whatever
 order the runs come in. The integration tests compare the raw records of
 a b-tree built on four threads and on one.
+
+#### D1567. An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock
+
+D1565 filled an HNSW index by its inserts on every worker, but its graph
+sat behind one lock. A search took it for each hop, to copy what it read,
+and an insert took it alone to publish its node and to write each back
+edge it chose again. Many threads so spent much of the build waiting on
+that lock, and each write held every hop out, so more threads built it
+little faster than one.
+
+The graph's nodes now sit in arrays reserved ahead (`engine/hnsw/nodes.rs`),
+each word an atomic, as the published parallel builds reserve their
+nodes' memory before they insert. A search finds the arrays under the
+graph's lock once, then reads them hop by hop with no lock at all. A list
+is written ids first and its degree word last, with release, and read
+degree word first, with acquire. So an id a reader sees names a node
+whose words were written before it was appended.
+
+An insert appends its node under the lock of the graph's vector hashes,
+which one append or change of a count holds at a time, its log record
+appended first, so the log's order is the order the nodes changed in. It
+then writes its own lists and its back edges, each under its node's lock,
+one of 1,024 stripes (`engine/hnsw/stripe.rs`). A full list is chosen
+again with no lock held and written only if it is still as read, under
+that node's lock alone. A writer holds one node's lock at a time and
+calls no plug-in under it, so none waits on another's.
+
+The graph's write lock is taken only to widen the arrays, to make a node
+the entry once it tops the others and its lists are in, and to swap in a
+graph maintenance made. Arrays that fill are copied into ones of twice
+the room and the old are retired. A read holding them finds the new ones
+at its next step, so it sees what was written since. The first node is
+the entry at once, as it has no lists to wait for.
+
+A copy of the graph, as maintenance makes, reads the count of changes
+before its words, and each change moves the count on once it is done. So
+a change made beside the copy keeps the copy from being swapped in. A
+checkpoint's image holds the hashes' lock as it is written, so no node is
+appended between the image and the new log. A search may read a list
+part old and part new while a writer changes it. Each id it reads is a
+node's all the same, and only a writer needs a list whole, which it reads
+under that list's lock.
+
+The image's and the change log's formats are as they were. The tests of
+`engine/hnsw/tests/arrays.rs` cover the arrays, their widening, the reads
+that move to new ones, and inserts on four threads at once, and the
+integration tests of D1529 compare an index built on four threads with
+one built on one.
 
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 
