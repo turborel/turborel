@@ -352,8 +352,8 @@ and a root names at most 1,024 leaves or nodes, a file of more having
 nodes between, as many levels as it needs (D1631). A sync puts again
 only the leaves it changed and the node above each, so what it puts is
 bounded by the levels, never by the file's size. Each object's version
-is its claim's epoch of 24 bits above a count of 40, and a claim past
-either is refused, never wraps (D1630).
+is its claim's epoch above a count, of the widths D1630 gives, and a
+claim past either is refused, never wraps.
 
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number

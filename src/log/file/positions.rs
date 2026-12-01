@@ -70,7 +70,7 @@ mod tests {
     /// segment too. The last segment's name holds its number in ten digits.
     #[test]
     fn positions_split_as_made_and_sort_by_segment() {
-        for (number, id) in [(0, 256), (1 << 24, 9), (LAST_SEGMENT, OFFSET_MASK)] {
+        for (number, id) in [(0, 256), (1 << 24_u32, 9), (LAST_SEGMENT, OFFSET_MASK)] {
             assert_eq!(split(lsn(number, BlockId(id))), (number, BlockId(id)));
         }
         assert!(lsn((1 << 24) - 1, BlockId(OFFSET_MASK)) < lsn(1 << 24, BlockId(256)));

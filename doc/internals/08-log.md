@@ -20,13 +20,14 @@ decides it. Positions only increase in the order records are appended,
 so the order of commit records is the order of commits (D25).
 
 A position of the file log is a segment's number above the record's
-block id in it, 32 bits each (D1628). A segment holds at most 2 GiB
-and grows past that by at most as much again, which a block file's
-limit enforces, so a block id never loses a bit. A log has 2^32
-segments over its life. Once the last is full it refuses every record,
-rather than give a position that does not rise, and a directory holding
-a segment past it is damage. The undo store's log has the same split
-and refuses a batch past its last.
+block id in it, the two of one width (D1628). A segment is at most half
+of what a block id numbers, LOG.SEGMENT_BYTES at its most, and grows
+past its size by at most as much again, which a block file's limit
+enforces, so a block id never loses a bit. A log has 2^32 segments over
+its life. Once the last is full it refuses every record, rather than
+give a position that does not rise, and a directory holding a segment
+past it is damage. The undo store's log has the same split and refuses a
+batch past its last.
 
 This one rule makes a transaction atomic across engines with no commit
 protocol of their own to agree on. The engines are asked to validate and

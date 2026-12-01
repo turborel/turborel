@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(version(3, 7), (3_u64 << 40_u32) | 7);
         assert!(version(2, u64::from(u32::MAX)) < version(2, 1 << 32), "a count past 32 bits");
         assert!(version(2, LAST_COUNT) < version(3, 0));
-        assert_eq!((LAST_EPOCH, version(LAST_EPOCH, LAST_COUNT)), ((1 << 24) - 1, u64::MAX));
+        assert_eq!((LAST_EPOCH, version(LAST_EPOCH, LAST_COUNT)), ((1_u32 << 24_u32) - 1, u64::MAX));
         let origin = Origin { space: "s".into(), file: 10 };
         assert_eq!(origin.key(Kind::Chunk, 255, 1), "s/-c/a/ff.0000000000000001");
         assert_eq!(origin.key(Kind::Root, 0, 2), "s/-t/a/0000000000000002");

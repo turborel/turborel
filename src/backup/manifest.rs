@@ -276,7 +276,7 @@ mod tests {
 
     /// A manifest of one file of `chunks` chunks, every third absent.
     fn manifest(chunks: usize) -> Manifest {
-        let chunk = |n: usize| Chunk { digest: chunk_digest(&n.to_le_bytes()), present: n % 3 != 0 };
+        let chunk = |n: usize| Chunk { digest: chunk_digest(&n.to_le_bytes()), present: !n.is_multiple_of(3) };
         let file = ManifestFile { within: "data".into(), owner: "DATABASE".into(), length: 4, chunks: (0..chunks).map(chunk).collect() };
         Manifest {
             id: "B1".into(),

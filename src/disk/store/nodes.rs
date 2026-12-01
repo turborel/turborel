@@ -218,7 +218,8 @@ mod tests {
         for level in [0, MAX_LEVELS + 1] {
             assert_eq!(decode_node(&encode_node(level, &refs)).err().map(|e| e.code), Some(crate::error::Code::Corrupt));
         }
-        let heights: Vec<u8> = [1, 1 << 10, (1 << 10) + 1, 1 << 20, (1 << 20) + 1, 1 << 24, u64::MAX].into_iter().map(height).collect();
+        let heights: Vec<u8> =
+            [1, 1 << 10_u32, (1 << 10_u32) + 1, 1 << 20_u32, (1 << 20_u32) + 1, 1 << 24_u32, u64::MAX].into_iter().map(height).collect();
         assert_eq!(heights, [1, 1, 2, 2, 3, 3, MAX_LEVELS]);
     }
 }
