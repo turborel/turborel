@@ -410,7 +410,10 @@ own, at row ids and index keys, which the log makes the same everywhere
 (D1508). An index of any method is cut in an order every member shares
 whatever shape its copy has, and a nearest read in the parts its index
 gives, each morsel's best rows merged by distance and row (D1570,
-D1579). What a member cannot evaluate alone keeps the part home
+D1579). A graph's nearest read is cut into shares of one whole walk,
+which each member makes of its own graph, and a member walks parts
+only of a graph whose sequence and fingerprint are those of the graph
+that cut (D1584). What a member cannot evaluate alone keeps the part home
 (D1509). A value of a kind built in goes, as a geometry or a vector
 does, and so does a prepared call, as the function it is prepared
 from. The rows a member gives back are read among the same kinds. The

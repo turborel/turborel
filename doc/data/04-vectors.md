@@ -279,9 +279,14 @@ reads the same lists wherever it runs. A part whose condition turns
 away a row of its lists, or parts finding fewer rows than asked, make
 the query read the index again on one thread, as the index alone would
 search more lists then. A quantized index that re-ranks its candidates
-reads its nearest rows on one thread. An `hnsw` or `diskann` index is
-read on one thread too, since each member's graph is linked in the
-order its rows came.
+reads its nearest rows on one thread. A nearest read through an `hnsw`
+or `diskann` index walks the whole graph in every part, once on each
+member, and each part keeps the candidates of its share of the rows, so
+the parts together give the rows the read gives on one thread. They
+share only the fetching and measuring of the candidates, so the read is
+run in parts where its walk gives many candidates to re-rank, and on one
+thread otherwise. A member whose graph is not the asking member's
+declines its parts, and the asking member reads them.
 
 ```sql
 CREATE TABLE TAGS (ID INTEGER PRIMARY KEY, TAGS VECTOR(8, FLOAT32, SPARSE));

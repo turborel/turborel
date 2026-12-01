@@ -1039,7 +1039,7 @@ as the core of its verification approach (§8).
 | D1581 | An inverted index's search is cut by row |
 | D1582 | A hybrid index is cut as its parts cut theirs |
 | D1583 | Each method's cut is tested alike, alone, in parts and spread |
-| D1584 | A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own |
+| D1584 | A vector index's fingerprint is its trained state or its graph in an order of its rows, a graph's nearest read is cut into shares of one whole walk by row, and a member searches a part only of its own |
 | D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
 | D1590 | A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record |
 | D1591 | A target is met only once the backup's own records are all replayed, and a time before the backup began is refused |
@@ -33302,7 +33302,8 @@ entries alone stays whole, as it reads no rows (`exec/answered.rs`).
 
 A part's line in EXPLAIN names each index it reads and the order it is
 cut in, `Parallel  (degree=4, cut by keys of IX)`, from the method's
-order (`index::cut_order`, `index::nearest_cut_order`), so the cut a
+order (`index::cut_order`, `index::nearest_cut_order`), as `cut by rows after
+the whole walk` of a graph's (D1584), so the cut a
 member makes is shown where the plan is. A method that does not cut is
 not named, and its scan is read whole.
 
@@ -33492,7 +33493,9 @@ So the best rows of all the parts are the best of the whole. A method
 whose candidates are exact in each part, as the inverted index's of
 FLOAT32 weights are, gives the rows the read alone gives. A method whose
 candidates are approximate gives each part at least the candidates the
-whole search would have given of it, so its recall is never lower.
+whole search would have given of it, so its recall is never lower. A
+graph's read is cut into shares of one whole walk, every part walking
+it whole, so its parts give exactly the read alone's rows (D1584).
 
 The read alone widens its search while fewer rows than asked qualify
 (vector_standard R9.3). Each part gives as many as asked unless fewer of
@@ -33614,7 +33617,7 @@ random queries read a table with an index of each method, each query a
 random probe and a filter beyond it, alone, in parts and spread over
 members faulted at random, and compare the outcomes
 (`test/integration/random_queries/indexed.rs`, R-TEST-11).
-#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own
+#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, a graph's nearest read is cut into shares of one whole walk by row, and a member searches a part only of its own
 
 A member cutting its copy of an index where another member cut finds
 the same rows only if what decides each part's rows, beyond the rows
@@ -33628,18 +33631,53 @@ medoid and the codebook. A method of nothing beyond its rows has none.
 An IVF index's cuts carry it, each cut its list and the fingerprint of
 the copy that cut, so a member whose copy's differs, as one the log has
 not yet brought what its primary trained, declines the part, and the
-read runs alone (D1579). A cut of another method would carry it alike.
+read runs alone (D1579).
 
-Graphs replayed from the log are not the same on every member. The
-levels are seeded by row and vector, but a node's links follow the
-nodes there when it was inserted. The primary inserts as statements run,
-beside one another and a build's workers (D1565), and inserts and then
-removes the rows of a transaction rolled back. A copy following inserts
-a transaction's rows as it commits, and never those rolled back. Repair
-and consolidation run as each copy's own tombstones say, and renumber
-or reuse its nodes, and a quantizer trains on what each copy holds
-then. So HNSW and DiskANN reads are not cut, and the fingerprint is
-what a cut of theirs would be checked by.
+A graph's beam walk has no part a member could walk alone and find the
+rows the whole walk finds, as where it goes next depends on all it
+found before. So an HNSW or DiskANN nearest read is cut into shares of
+one whole walk (`index/shares.rs`). Every part walks the graph whole,
+as the read alone does, with the read's filter, and keeps of the
+candidates the walk gives those of its share. A row's share is decided
+by the XXH3 of its row id, which the log gives every member alike, the
+hashes cut evenly, so the order is one every member shares (D1570). A
+cut is the greatest hash of its share, the sequence of the last change
+the cutting copy's graph logged or applied (`Index::structure_seq`) and
+that copy's fingerprint, each a u64 big-endian, so the cuts ascend as
+their bytes do. The parts are no more than the candidates the walk is
+expected to give (`Index::nearest_walk`). Each node reading parts walks
+once, the first of its morsels to ask making the walk for all of them
+(`exec/nearest/walked.rs`), and each morsel fetches, measures and ranks
+its share as any part of the read does. The candidates of all the
+shares are the walk's, each once, so the parts merged by distance and
+then row give the rows, distances and order the read alone gives,
+filtered, within a radius or not. EXPLAIN names the cut `cut by rows
+after the whole walk`.
+
+A member told such cuts checks once for all of a part's morsels that its
+graph is the one cut (`Index::nearest_holds`). Its sequence must be the
+cut's, else it declines with nothing computed, and then its fingerprint
+must be the cut's, which guards against copies that drifted. A cut it
+cannot read, or a copy of no sequence or fingerprint, declines too. A
+node whose graph's sequence moved while it walked, as a writer beside
+it changed the graph, declines its parts, and the read runs alone. A
+fingerprint reads every node, so a vector index keeps it by the
+sequence it is of (`index/vector/index/print.rs`), made again only once
+the sequence moves, and kept only if the sequence did not move while it
+was made. A sequence of 0, of a graph no logged change has reached,
+keeps none.
+
+The spread's cost counts the walk once on each member (D1518,
+`physical/parallel/spread/walked.rs`). What the parts share is the
+fetching and measuring of the candidates, each a fetch of a row by its
+id. The walk expands its search list's nodes, each priced as a level of
+an index's descent (PLANNER.INDEX_DESCENT_COST), as the planner prices
+the walk, and it is a member's cost before its first morsel, as a
+part's opening is. The rows given back are no more than the candidates.
+So an HNSW read of no codec, whose walk gives the rows asked, shares
+little and is not spread by cost, while a read whose walk gives many
+candidates to re-rank, as DiskANN's of RERANK ON or HNSW's of a codec,
+may be, where its fetches cost more than its members' walks.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 

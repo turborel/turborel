@@ -93,8 +93,19 @@ cutting where it is told searches the same lists. A morsel whose filter
 turns away a row of its lists, or morsels holding fewer rows than the
 query asks, have the whole read made again on the query's own member,
 as the index alone would widen past its lists then. An HNSW or DiskANN
-index is not cut, as each member's graph follows the order its rows
-came in. A hybrid index is cut as its parts are.
+index's search has no piece a member could walk alone, so every morsel
+walks the whole graph as the read alone does, once on each member, and
+keeps of the candidates its share, cut by the rows they are of. EXPLAIN
+says it is cut by rows after the whole walk. A member walks a part only
+if its graph is the one the query's member cut, which it knows by the
+sequence of the last change its graph took and by the graph's
+fingerprint, and declines the part otherwise, so the query's member
+reads it. The members share only the fetching and measuring of the
+candidates, so such a read spreads by cost only where its walk gives
+many candidates to measure again, as a DiskANN index re-ranking its
+list does. An HNSW index of no quantizer, whose walk gives the rows
+asked, is read on the query's own member. A hybrid index is cut as its
+parts are.
 A nearest read of a score of words stays on the query's own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part
