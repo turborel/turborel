@@ -31435,6 +31435,10 @@ others. The first part to fail is the error raised, as of D1522. HNSW
 gives it beside writers, and for a whole load unless the index has a
 quantizer, which that load trains on every vector before it links any.
 A whole load so made ends by writing its image, as its own load does.
+DiskANN gives it beside writers, as its inserts search and prune with no
+latch held and write a node's edges only if they are still as read
+(`engine/diskann/fresh.rs`). Its whole load is the paper's Vamana passes
+over every vector, and is filled as D1527 says.
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph

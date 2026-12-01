@@ -26,7 +26,7 @@ use super::vector::{
     Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
     located, plain, serves,
 };
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -239,6 +239,13 @@ impl Engine for DiskEngine {
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
         self.ann.load(entries)
+    }
+    // [DESIGN] (RULES.md D1530) Its inserts search and prune with no
+    // latch held and write a node's edges only if they are still as read
+    // (`engine/diskann/fresh.rs`), so they run at once beside writers. Its
+    // whole load is the paper's Vamana passes over every vector.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()

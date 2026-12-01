@@ -131,7 +131,7 @@ impl Hnsw {
     }
 
     /// Whether it has a quantizer, which a load trains first.
-    pub fn quantized(&self) -> bool {
+    pub fn has_quantizer(&self) -> bool {
         self.inner.quantizer.is_some()
     }
 

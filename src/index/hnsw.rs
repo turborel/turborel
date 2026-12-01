@@ -170,7 +170,7 @@ impl Engine for HnswEngine {
     fn concurrent(&self, kind: LoadKind) -> bool {
         match kind {
             LoadKind::BesideWriters => true,
-            LoadKind::Whole => !self.hnsw.quantized(),
+            LoadKind::Whole => !self.hnsw.has_quantizer(),
         }
     }
     fn loaded(&self, kind: LoadKind) -> Result<()> {
