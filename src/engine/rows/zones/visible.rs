@@ -77,7 +77,7 @@ impl Zones {
     pub(in crate::engine::rows) fn visible_since(&self, id: RowId, mark: u64) -> bool {
         // A cold table asked is not visible, and keeps zones from now on.
         self.warm();
-        self.slots.get(zone_at(id)).is_some_and(|slot| {
+        self.slot(zone_at(id)).is_some_and(|slot| {
             let settled = slot.visible.load(AtomicOrdering::Acquire);
             settled != 0 && settled <= mark
         })
@@ -98,6 +98,7 @@ impl Zones {
     /// reader's, as a write the reader sees would have cleared it.
     pub(in crate::engine::rows) fn settled(&self) -> (u64, Vec<(RowId, Option<RowId>)>) {
         self.warm();
+        self.read_all();
         let mut ranges = Vec::new();
         let mut rows = 0_u64;
         let zones = self.slots.len();
@@ -123,7 +124,7 @@ impl Zones {
         }
         // Taken from its zone's count if that has one, else from those
         // counted while the table was cold (`zones/cold.rs`).
-        let pending = self.slots.get(zone_at(id)).map(|slot| &slot.pending);
+        let pending = self.slot(zone_at(id)).map(|slot| &slot.pending);
         let taken = pending.and_then(take_one);
         match taken {
             Some(1) => self.unsettle(id),
@@ -139,10 +140,10 @@ impl Zones {
             return;
         }
         let at = zone_at(id);
-        if self.slots.get(at).is_none() {
+        if self.slot(at).is_none() {
             self.grow_to(at);
         }
-        if let Some(slot) = self.slots.get(at) {
+        if let Some(slot) = self.slot(at) {
             slot.pending.fetch_add(1, AtomicOrdering::AcqRel);
         }
     }
@@ -150,7 +151,7 @@ impl Zones {
     /// Marks the zone of row `id` unsettled, to be settled again.
     pub(in crate::engine::rows) fn unsettle(&self, id: RowId) {
         let at = zone_at(id);
-        let Some(slot) = self.slots.get(at) else { return };
+        let Some(slot) = self.slot(at) else { return };
         let mut zone = lock_builtin(&slot.zone);
         if !zone.unsettled {
             zone.unsettled = true;

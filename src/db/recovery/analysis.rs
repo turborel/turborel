@@ -33,9 +33,23 @@ pub(super) struct Analysis {
     stamps: HashMap<TxId, (Timestamp, Timestamp)>,
     /// The commit timestamps abort records name.
     abandoned: Vec<Timestamp>,
+    /// Where the image the tables were reopened by was captured, the
+    /// position before which the tables and indexes hold every change and
+    /// at which they hold none, if they were reopened by one.
+    pub(super) captured: Option<Lsn>,
+    /// Where the newest checkpoint record read is. A checkpoint captures
+    /// at or before its record, so files made durable by a checkpoint
+    /// whose image was not recorded hold no change after it.
+    pub(super) checkpointed: Option<Lsn>,
 }
 
 impl Analysis {
+    /// One with nothing read yet, of tables reopened by an image captured
+    /// at `captured`, if any.
+    pub(super) fn captured_at(captured: Option<Lsn>) -> Analysis {
+        Analysis { captured, ..Analysis::default() }
+    }
+
     /// Whether recovery redoes or undoes every change of transaction `tx`
     /// to a table whose pages hold every change logged before `durable`. It
     /// does if it read the changes, and the transaction did not commit or
@@ -55,6 +69,7 @@ impl Analysis {
                 self.stamps.insert(record.tx, (*at, *floor));
                 self.transactions.insert(record.tx);
             }
+            Change::Checkpoint => self.checkpointed = Some(lsn),
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
             // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
@@ -88,7 +103,6 @@ impl Analysis {
             | Change::UserLimits { .. }
             | Change::Reconfiguration { .. }
             | Change::Sequence { .. }
-            | Change::Checkpoint
             | Change::RestorePoint { .. }
             | Change::Stale { .. }
             | Change::LobStale { .. }
@@ -122,6 +136,15 @@ impl Analysis {
     /// undone statement canceled it.
     pub(super) fn stands(&self, change: &RowChange) -> bool {
         self.committed.contains_key(&change.tx) && self.cancelled_at(change).is_none()
+    }
+
+    /// Whether the indexes reopened may hold an entry the change logged at
+    /// `lsn` made (RULES.md D1497). They may if it was logged before their
+    /// capture, or at or before the newest checkpoint record, as a capture
+    /// made durable after the image was recorded is before its record. With
+    /// no capture known, every change may.
+    pub(super) fn may_hold(&self, lsn: Lsn) -> bool {
+        self.captured.is_none_or(|at| lsn < at || self.checkpointed.is_some_and(|newest| lsn <= newest))
     }
 
     /// Where a change that does not stand was undone as the database ran.

@@ -39,7 +39,7 @@ impl RowTable {
     /// their order, if a group `reader` sees holds it. Gives whether one
     /// does. If none does, or a value cannot be read, `out` is left as it was.
     pub(in crate::engine::rows) fn frozen_listed(&self, (id, columns): (RowId, &[usize]), reader: Reader, out: &mut Row) -> Result<bool> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let seen = |e: &&std::sync::Arc<super::Entry>| e.stamp() == 0 || reader.sees(self.group_maker(e));
         let Some(entry) = directory.holding(id).filter(seen) else { return Ok(false) };
         let group = self.group_of(entry, Some(columns))?;

@@ -98,7 +98,7 @@ impl Zones {
         let mut looked = 0_usize;
         let order = (from..zones).chain(0..from).inspect(|_| looked = looked.saturating_add(1));
         let stale = order.filter_map(|at| {
-            let zone = lock_builtin(&self.slots.get(at)?.zone);
+            let zone = lock_builtin(&self.slot(at)?.zone);
             let ready = clock.is_none_or(|clock| zone.ready(clock));
             ((zone.stale() || zone.unsettled) && ready).then(|| (at, zone.changes, zone.loose))
         });

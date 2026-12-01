@@ -509,6 +509,9 @@ impl Index for FullTextIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)
     }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.holds_of(key, row)
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         search::key_rows(&self, key)
     }

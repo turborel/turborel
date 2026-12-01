@@ -1,26 +1,22 @@
 //! \[DESIGN\] What a database's state keeps of its directory as it is
 //! opened (RULES.md D25, D56). It keeps its spill files' and plug-ins'
 //! places, begins the log of older row versions anew, and reopens its
-//! tables and indexes by their locators, replaying what they lack.
+//! tables and indexes by their locators.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{Mode, Place, Reopening};
+use super::Place;
 use crate::catalog::{IndexDesc, TableDesc};
-use crate::db::image::Image;
-use crate::db::recovery::{Definitions, Touched};
-use crate::db::{Database, RecoveryReport, State};
+use crate::db::State;
 use crate::disk::io::FileSystem;
-use crate::engine::rows::{SegmentPlace, UndoStore};
+use crate::engine::rows::SegmentPlace;
 use crate::error::Result;
 use crate::files::plugins::PLUGINS;
 use crate::index::{Index, IndexMethod};
-use crate::log::record::Change;
-use crate::log::{FileLog, FileLogOptions, Log, Lsn, sealed};
+use crate::log::{FileLog, FileLogOptions, Log};
 use crate::spill::TempFiles;
 use crate::storage::{StorageEngine, TableStorage};
-use crate::txn::{Persistence, Timestamp};
 use crate::value::DataType;
 
 use super::{TEMP, UNDO};
@@ -91,80 +87,6 @@ impl State {
         // Its keys are in the clear, unless the files are encrypted.
         self.check_index_hidden(table)?;
         Ok((Arc::from(method.create_on(types, (table, index))?), false))
-    }
-}
-
-impl Database {
-    /// Makes the definitions of `image` again, reopening its tables and
-    /// indexes; replays from `log` what the tables lack, if any lacks
-    /// something, with a report of it, and mends the indexes reopened where
-    /// it touched rows; builds the indexes not reopened. The life of its
-    /// store of older row versions `undo` begins past every commit timestamp
-    /// a version its files hold, or its recovery writes, may carry (RULES.md
-    /// D1546, D1607).
-    pub(super) fn reopen(&self, image: &Image, log: &dyn Log, (mode, undo): (Mode, &UndoStore)) -> Result<Option<RecoveryReport>> {
-        let reopening = Reopening {
-            tables: image.tables.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
-            indexes: image.indexes.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
-            ..Reopening::default()
-        };
-        self.change(|st| {
-            st.reopening = Some(reopening);
-            st.install(&image.snapshot)
-        })?;
-        let snapshot = self.snapshot()?;
-        let logged = |s: &&Arc<dyn TableStorage>| s.capabilities().persistence == Persistence::Logged;
-        let oldest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).min().unwrap_or(image.through);
-        // Recovery writes the whole log. A following database's files hold
-        // no change past where each table is durable (D1607).
-        let newest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).max().unwrap_or(image.through);
-        let stamped = self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })?;
-        let (report, mut touched) = if image.clean && oldest >= log.end() {
-            self.settle_closed_loads(mode)?;
-            (None, Touched::default())
-        } else {
-            let from = oldest.min(image.start);
-            let (report, touched) = match mode {
-                Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
-                Mode::Follow => self.replay_to_image(log, from, image.through)?,
-            };
-            (Some(report), touched)
-        };
-        self.change(|st| {
-            let reopened = st.reopening.take().unwrap_or_default();
-            let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
-            // The clock goes first. Rebuilding reads versions, which are
-            // seen through the timestamps they were stamped with.
-            st.tx.advance_past(image.highest, image.wall);
-            // A version stamped at or before what its files hold names no
-            // older one of this life of the store, and one stamped later
-            // does, whatever its ids (RULES.md D1546, D1607).
-            undo.begin_life(stamped.saturating_add(1));
-            st.tx.holds_stamped(stamped);
-            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;
-            st.rebuild_indexes_where(rebuilt)?;
-            Ok(())
-        })?;
-        Ok(report)
-    }
-
-    /// \[DESIGN\] The highest commit timestamp a version its files hold, or
-    /// its recovery writes, may carry (RULES.md D1607). It is the one
-    /// `image` names, or a commit's the log names after the image and before
-    /// `through`.
-    fn stamped(&self, image: &Image, log: &dyn Log, through: Lsn) -> Result<Timestamp> {
-        let (encodings, types) = self.openers()?;
-        let mut stamped = image.stamped;
-        for read in log.read_from(image.through) {
-            let (position, bytes) = read?;
-            if position >= through {
-                break;
-            }
-            if let Change::Commit { at, .. } = sealed::open(&bytes, &encodings, &types)?.change {
-                stamped = stamped.max(at);
-            }
-        }
-        Ok(stamped)
     }
 }
 

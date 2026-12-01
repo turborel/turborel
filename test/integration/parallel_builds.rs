@@ -6,6 +6,7 @@
 
 mod beside;
 mod cases;
+mod mended;
 mod recovered;
 mod stopped;
 

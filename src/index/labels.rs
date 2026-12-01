@@ -236,6 +236,11 @@ impl Index for LabelsIndex {
         }
         Ok(())
     }
+    /// One look up of the entry, kept by row id, then key, where `rows`
+    /// reads every entry.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        Ok(self.tree.get(&self.entry(key, row)?)?.is_some())
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         let mut wanted = Vec::new();
         crate::engine::key::encode_key(&key.0, &self.types, &mut wanted)?;

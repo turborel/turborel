@@ -131,6 +131,8 @@ impl Index for PluginIndex {
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.0.write(Write { insert: false, id: row, key: key.0.clone() })
     }
+    /// `holds` is left to its default, as protocol 1 asks a plug-in for a
+    /// key's rows and has no ask of one entry.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)
     }

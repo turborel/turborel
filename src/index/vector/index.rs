@@ -401,6 +401,8 @@ impl<E: Engine> Index for VectorIndex<E> {
             None => Ok(()),
         }
     }
+    /// `holds` is left to its default, as an engine finds a vector's rows
+    /// by the vector's hash alone, which reads no other vector's entries.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         match self.floats(key)? {
             Some(v) => self.engine().rows(&v),

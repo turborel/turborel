@@ -137,7 +137,7 @@ fn same_every_way(table: &Arc<RowTable>) -> Vec<String> {
     table.trust_shadow_bits(false);
     assert_eq!(batched(table), trusted, "the tree read over every group");
     table.trust_shadow_bits(true);
-    for entry in &table.frozen.directory().unwrap().groups {
+    for entry in &table.groups().unwrap().groups {
         (entry.summary.first..=entry.summary.last).for_each(|id| entry.shadow.mark(id));
     }
     assert_eq!(batched(table), trusted, "every bit set");
@@ -160,7 +160,7 @@ fn shadow_bits_mark_writes_and_keep_scans_the_same() {
     }
     table.gc(1, &mut |_, _, _| true).unwrap();
     while table.maintain(1, true).unwrap() {}
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     assert_eq!(directory.groups.len(), 2, "two groups frozen");
     let holding = |id: RowId| directory.holding(id).unwrap();
     assert!(holding(open).shadow.may_hold(open), "the open insert, in the first group's range, marked as it was published");
@@ -217,7 +217,7 @@ fn frozen_rows_are_decoded_only_when_kept() {
     table.validate(10, 10).unwrap();
     table.commit(10, 10);
     let keep = |id: RowId| id.checked_div(128).is_some_and(|run| run.is_multiple_of(2));
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     // The runs of 128 row ids of even number, as `keep` keeps them.
     let even: Vec<u64> = (0..64).step_by(2).collect();
     let chosen = crate::engine::rows::frozen::Chosen { runs: &even, ids: 128 };
@@ -289,7 +289,7 @@ fn a_sampled_pass_reads_only_the_groups_of_its_runs() {
     assert_eq!(table.headers.held().1, 0);
     let run = ids[3000].div_euclid(128);
     let chosen = crate::engine::rows::frozen::Chosen { runs: &[run], ids: 128 };
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     let mut given = Vec::new();
     table
         .each_unshadowed(&directory, Some(chosen), |id, row| {
