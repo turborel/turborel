@@ -28,7 +28,7 @@ fn an_adjacency_index_spreads_cut_at_its_keys() {
         counted: "SELECT COUNT(*), SUM(AMOUNT) FROM E",
         queries: &[
             "SELECT ID, AMOUNT FROM E WHERE SRC = 3 AND AMOUNT > 400",
-            "SELECT DST, COUNT(*) FROM E WHERE SRC = 2 AND MOD(ID, 3) = 0 GROUP BY DST",
+            "SELECT DST, COUNT(*) FROM E WHERE SRC = 2 AND ID > 3000 GROUP BY DST",
             "SELECT ID FROM E WHERE DST = 11 AND AMOUNT < 700",
         ],
         cut: "cut by keys of E_ADJ",

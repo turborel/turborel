@@ -31,7 +31,7 @@ fn filled(index: &str, method: &str) -> Vec<String> {
 #[test]
 fn xml_indexes_spread_cut_at_rows() {
     let queries = [
-        "SELECT K FROM T WHERE XMLEXISTS('//item[@price > 40]' PASSING BY REF X) AND MOD(K, 3) = 0",
+        "SELECT K FROM T WHERE XMLEXISTS('//item[@price > 40]' PASSING BY REF X) AND K < 2500",
         "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30",
     ];
     for (name, index, method, cut) in
