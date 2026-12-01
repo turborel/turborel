@@ -490,7 +490,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	90c86a3dd04c6725	
-11-server	chapter	-	3dc9b31808c340d1	
+11-server	chapter	-	95c8a5ca0bdec183	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -499,8 +499,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1417	0f494bca6e84cfdb	
 11-server	decision	D1427	800c58c872318315	
 11-server	decision	D1476	8cabeeec40c59aa2	
-11-server	decision	D1550	c815c80daa6bc92b	
-11-server	decision	D1551	7e8d4874f1d99afc	
+11-server	decision	D1550	b31008321c8e36b4	
+11-server	decision	D1551	d6d0b2daf0312cc2	
 11-server	decision	D1552	9191bb9a2bc7454c	
 11-server	decision	D169	138785345f66f3ca	
 11-server	decision	D185	41f14794fa562d92	
