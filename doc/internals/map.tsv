@@ -357,6 +357,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
+07-transactions	decision	D1546	0000000000000000	
+07-transactions	decision	D1607	0000000000000000	
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -433,6 +435,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1598	7dc3311da0eafee7	
 08-log	decision	D1599	1ff12a45d2679d95	
 08-log	decision	D160	494d80b189bcdbb5	
+08-log	decision	D1607	0000000000000000	
 08-log	decision	D1615	24eb491f43b9a227	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
@@ -647,6 +650,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	678845a52292bdcd	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	da1f1dcade33d271	
+12-replication	decision	D1607	0000000000000000	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
