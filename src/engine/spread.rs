@@ -78,6 +78,46 @@ where
     taken.into_iter().map(|made| made.ok_or_else(unmade)).collect()
 }
 
+/// \[DESIGN\] (RULES.md D1569) The distances a piece of a pass measures, about.
+/// A piece is to be long beside what taking it costs, a morsel's atomic
+/// step and the landing of its result, a few microseconds, and short
+/// enough that a pass cuts into many. A distance of 16 dimensions costs
+/// about 12 ns, as a whole load of 200,000 vectors in 447 lists measures
+/// about 580 million in 6.6 s. So 16,384 of them take about 0.2 ms, a hundred
+/// times the cost of taking the piece. A seeding round of 100,000 points,
+/// one distance each, is then 7 pieces, and a Lloyd's step of 447 centres
+/// is 2,700, so every worker has pieces to the end of each pass. Wider
+/// vectors make each piece longer, never shorter. The pieces are cut by
+/// the points and centres alone, never by the threads. A sweep of 4,096,
+/// 16,384 and 65,536 over a whole load of 200,000 vectors of 16
+/// dimensions on four threads found its time within 1 percent at each, so
+/// the middle one is kept.
+pub const PIECE_DISTANCES: usize = 1 << 14;
+
+/// `each` of every point of `points`, `dims` each, in point order, each
+/// point measuring about `measures` distances. The points are cut into
+/// pieces of about `PIECE_DISTANCES` distances, run by `spread`.
+///
+/// # Errors
+///
+/// As `Spread::each`.
+pub fn per_point<T, F>(spread: &dyn Spread, (points, dims): (&Arc<Vec<f32>>, usize), measures: usize, each: F) -> Result<Vec<T>>
+where
+    T: Send + 'static,
+    F: Fn(&[f32]) -> T + Send + Sync + 'static,
+{
+    let dims = dims.max(1);
+    let n = points.len().checked_div(dims).unwrap_or(0);
+    let step = PIECE_DISTANCES.checked_div(measures.max(1)).unwrap_or(1).max(1);
+    let points = Arc::clone(points);
+    let made = gather(spread, n.div_ceil(step), move |piece| {
+        let from = piece.saturating_mul(step).saturating_mul(dims);
+        let to = piece.saturating_add(1).saturating_mul(step).saturating_mul(dims).min(points.len());
+        Ok(points.get(from..to).unwrap_or_default().chunks_exact(dims).map(&each).collect::<Vec<T>>())
+    })?;
+    Ok(made.into_iter().flatten().collect())
+}
+
 /// The error of a piece that gave no result.
 fn unmade() -> crate::error::SqlError {
     crate::error::SqlError::new(crate::error::Code::Api, "[DESIGN] a piece of a spread load gave no result")

@@ -289,6 +289,21 @@ pub fn cases() -> Vec<Case> {
             exact: false,
         });
     }
+    // Each kept as PQ codes, trained before any vector is linked or
+    // placed, so each whole load trains on the fill's workers first.
+    for (method, train) in [("diskann", ", DISKANN.TRAIN_AT = 1000"), ("hnsw", ", HNSW.TRAIN_AT = 1000"), ("ivf", "")] {
+        let group = method.to_ascii_uppercase();
+        cases.push(Case {
+            method,
+            define: |db| schema(db, "CREATE TABLE T (N INTEGER, V VECTOR(16, FLOAT32))"),
+            table: "T",
+            row: |n| format!("({n}, {})", vector(n, 16)),
+            create: vec![format!("CREATE INDEX T_V ON T (V) USING {method} WITH ({group}.METRIC = EUCLIDEAN, {group}.QUANTIZER = PQ, {group}.PQ_BYTES = 4{train})")],
+            indexes: &["T_V"],
+            queries: nearest(&format!("T_V [{method}]")),
+            exact: false,
+        });
+    }
     for (method, shown) in [
         ("xml_path", ("using I [xml_path]", "using I [xml_path]")),
         ("xml_value", ("using I [xml_value]", "using I [xml_value]")),
