@@ -151,22 +151,27 @@ impl Spreader for Sim {
             End { out: to_member, from: Mutex::new(here), lost_after: None, sent: AtomicUsize::new(0), fail: AtomicBool::new(false) };
         let serving: Arc<dyn PartLink> =
             Arc::new(End { out: to_here, from: Mutex::new(at_member), lost_after, sent: AtomicUsize::new(0), fail: AtomicBool::new(fail) });
-        let served = std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name(format!("sim-member-{}", member.id))
-            .spawn(move || {
-                if declines {
-                    if serving.recv(Duration::from_secs(10)).is_ok_and(|m| m.is_some()) {
-                        drop(serving.send(Message::Declined("[TOOL] the simulated member declines".into()).encode()));
-                    }
-                // A member serves at once or declines, its log applied as
-                // the moments left it, so the run is made again.
-                } else if let Err(e) = db.serve_part(&serving, Duration::ZERO) {
-                    assert_eq!(e.code, Code::Connection, "{e:?}");
-                }
-            })
+            .spawn(move || served(&db, &serving, declines))
             .map_err(|_| lost())?;
-        self.served.lock().unwrap().push(served);
+        self.served.lock().unwrap().push(handle);
         Ok(Box::new(asking))
+    }
+}
+
+/// Serves the part `serving` carries of `db`, or declines it. A member
+/// serves at once or declines, its log applied as the moments left it, so
+/// the run is made again from its seed.
+fn served(db: &Database, serving: &Arc<dyn PartLink>, declines: bool) {
+    if declines {
+        if serving.recv(Duration::from_secs(10)).is_ok_and(|m| m.is_some()) {
+            drop(serving.send(Message::Declined("[TOOL] the simulated member declines".into()).encode()));
+        }
+    } else if let Err(e) = db.serve_part(serving, Duration::ZERO) {
+        // A link lost, here or as the asking part ends, ends the part
+        // served with it.
+        assert_eq!(e.code, Code::Connection, "{e:?}");
     }
 }
 

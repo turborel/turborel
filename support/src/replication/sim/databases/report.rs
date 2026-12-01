@@ -31,8 +31,9 @@ pub struct DatabaseReport {
     /// \[EXTENSION\] Reads spread over the members whose rows were those
     /// read alone in the same snapshot (`databases/spreading.rs`).
     pub spread_reads: u64,
-    /// \[EXTENSION\] Links to members its parts opened, and of them those
-    /// cut off, declined, lost midway and given a failed morsel.
+    /// \[EXTENSION\] Links to members its parts opened.
     pub spread_links: u64,
+    /// \[EXTENSION\] Of those links, those cut off, declined, lost midway
+    /// and given a failed morsel.
     pub spread_faults: [u64; 4],
 }
