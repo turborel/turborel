@@ -117,6 +117,10 @@ pub struct Plan {
     pub retain_bytes: u64,
     /// The faults.
     pub faults: Faults,
+    /// \[EXTENSION\] Per mille, at each moment, that a reader on the
+    /// primary's real database reads spread over the members
+    /// (`sim/databases/spreading.rs`).
+    pub spread: u32,
 }
 
 impl Plan {

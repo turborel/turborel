@@ -28,4 +28,11 @@ pub struct DatabaseReport {
     /// \[EXTENSION\] Nodes stopped by a replication plug-in's death
     /// (`Database::stop_node`, RULES.md D270).
     pub node_stops: u64,
+    /// \[EXTENSION\] Reads spread over the members whose rows were those
+    /// read alone in the same snapshot (`databases/spreading.rs`).
+    pub spread_reads: u64,
+    /// \[EXTENSION\] Links to members its parts opened, and of them those
+    /// cut off, declined, lost midway and given a failed morsel.
+    pub spread_links: u64,
+    pub spread_faults: [u64; 4],
 }

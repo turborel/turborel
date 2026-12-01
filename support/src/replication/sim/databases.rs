@@ -29,6 +29,7 @@ mod actions;
 mod appends;
 mod handing;
 mod report;
+mod spreading;
 
 pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
@@ -80,6 +81,8 @@ struct Kept {
     /// \[EXTENSION\] Whether plug-ins serve the replicas, so a driver's
     /// failure stops its node, and the count of nodes so stopped.
     plugged: (bool, u64),
+    /// \[EXTENSION\] The spreading of reads, if the plan spreads them.
+    spreading: Option<Arc<spreading::Spreading>>,
 }
 
 impl Files {
@@ -119,6 +122,9 @@ impl Host for Files {
         };
         let db = Database::new();
         let holds = open_following(&db, &fs, driver).map_err(|e| format!("replica {}: its database did not open: {e}", index + 1))?;
+        if let Some(spreading) = self.kept().spreading.clone() {
+            db.set_spreader(Some(Arc::new(spreading.of(Arc::downgrade(&self.0), index)))).map_err(|e| e.to_string())?;
+        }
         if self.kept().plugged.0 {
             let (files, stopping) = (self.clone(), db.clone());
             driver.on_halt(Arc::new(move |why| {
@@ -198,6 +204,7 @@ impl Replicas {
     pub fn plugged(seed: u64, plan: &Plan, make: &Make, plug: Option<Arc<Plug>>) -> Result<Replicas, Violation> {
         let files = Files::default();
         files.kept().plugged.0 = plug.is_some();
+        files.kept().spreading = (plan.spread > 0).then(Arc::default);
         let runner = Runner::plugged(seed, *plan, (make, files), plug)?;
         Ok(Replicas { runner, rng: Rng::new(seed.rotate_left(32)), next: 0, report: DatabaseReport::default() })
     }
@@ -223,6 +230,9 @@ impl Replicas {
             self.end_reads(now);
             if self.runner.plan.appending(now) && self.rng.chance(READS) {
                 self.read()?;
+            }
+            if self.runner.plan.appending(now) && self.rng.chance(self.runner.plan.spread) {
+                self.spread_read()?;
             }
             if !self.runner.world().calm() && self.rng.chance(self.runner.plan.faults.reconfigure) {
                 self.reconfigure()?;
@@ -533,6 +543,7 @@ impl Replicas {
         self.report.reopened = self.runner.host.kept().opened;
         self.report.interrupted = self.runner.host.kept().interrupted;
         self.report.node_stops = self.runner.host.kept().plugged.1;
+        self.spread_told();
         self.report.replication = self.runner.world().finish()?;
         self.report.replication.plugin_kills = self.runner.plugin_kills();
         Ok(self.report)
