@@ -14,6 +14,8 @@ use crate::spread::fragment::{built, decode};
 use crate::txn::NO_TRANSACTION;
 use crate::value::{CompOp, Decimal, Value};
 
+mod indexes;
+
 /// The rows T and U are given, the same on every member.
 const ROWS: u64 = 9000;
 
