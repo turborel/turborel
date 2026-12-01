@@ -35,8 +35,7 @@ fn insert(s: &Session, (from, to): (u64, u64)) {
 }
 
 /// The schema S of table D, 1,000 rows in it, and its hybrid index D_H
-/// built on `degree` threads, in `db`. Rows are then changed, some changes
-/// rolled back, one to a savepoint.
+/// built on `degree` threads, in `db`.
 fn made(db: &Database, degree: i64) {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     on_threads(db, degree);
@@ -45,7 +44,6 @@ fn made(db: &Database, degree: i64) {
     insert(&s, (0, 1_000));
     s.run("CREATE HYBRID VECTOR INDEX D_H ON D (B, V)").unwrap();
     s.commit().unwrap();
-    changed(&s);
 }
 
 /// Rows of S.D inserted, deleted and updated through `s`, some rolled
@@ -65,7 +63,7 @@ fn changed(s: &Session) {
 
 /// The fingerprint of D_H, its text part's rows of three words and its
 /// nearest rows of two vectors, through `db`.
-fn held(db: &Database) -> (Option<u64>, Vec<Vec<String>>) {
+fn held(db: &Database) -> ((Option<u64>, Option<u64>), Vec<Vec<String>>) {
     let s = db.session("S");
     let words = ["grove4", "amber", "changed"].map(|w| format!("SELECT N FROM D WHERE TEXT_MATCHES(B, '{w}') ORDER BY N"));
     let near = [3, 1_000_003]
@@ -74,14 +72,15 @@ fn held(db: &Database) -> (Option<u64>, Vec<Vec<String>>) {
     assert!(plan.contains("D_H"), "{plan}");
     let found = words.iter().chain(&near).map(|sql| rows(&s, sql).unwrap()).collect();
     s.commit().unwrap();
-    (db.linked_stamp("D_H").unwrap().1, found)
+    (db.linked_stamp("D_H").unwrap(), found)
 }
 
 /// Verifies: [DESIGN] RULES.md D1584, D57. For a hybrid index built on one
 /// thread and on four, then its rows changed, some changes rolled back and
-/// one to a savepoint, two databases following the primary's log hold its
-/// vector part's graph by its fingerprint and its text part's rows: both
-/// answer each search as the primary does.
+/// one to a savepoint, databases following the primary's log hold its
+/// vector part's graph, by its fingerprint and its count of changes, and
+/// its text part's rows, once built and once changed: each answers every
+/// search as the primary does.
 #[test]
 fn two_followers_hold_both_parts_of_a_hybrid_index() {
     for degree in [1, 4] {
@@ -89,15 +88,16 @@ fn two_followers_hold_both_parts_of_a_hybrid_index() {
         let primary = Database::new();
         primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
         made(&primary, degree);
-        let expected = held(&primary);
-        assert!(expected.0.is_some() && expected.1.iter().all(|r| !r.is_empty()), "{degree}: {expected:?}");
+        let built = held(&primary);
         let (a, b) = (following(), following());
         let at = replayed(&a, &log, Lsn(0));
-        replayed(&b, &log, Lsn(0));
-        assert_eq!((held(&a), held(&b)), (expected.clone(), expected), "{degree}");
+        assert_eq!(held(&a), built, "{degree}: built");
         changed(&primary.session("S"));
+        let expected = held(&primary);
+        assert!(expected.0.1.is_some() && expected.1.iter().all(|r| !r.is_empty()), "{degree}: {expected:?}");
         replayed(&a, &log, at);
-        assert_eq!(held(&a), held(&primary), "{degree}");
+        replayed(&b, &log, Lsn(0));
+        assert_eq!((held(&a), held(&b)), (expected.clone(), expected), "{degree}: changed");
     }
 }
 
@@ -112,6 +112,7 @@ fn recovery_holds_both_parts_of_a_hybrid_index() {
         let dir = scratch.path("db");
         let (crashed, _) = open(&dir);
         made(&crashed, 4);
+        changed(&crashed.session("S"));
         if checkpointed {
             crashed.checkpoint().unwrap();
         }
@@ -123,7 +124,8 @@ fn recovery_holds_both_parts_of_a_hybrid_index() {
         let expected = held(&crashed);
         let (db, opened) = open(&dir);
         assert!(matches!(opened, Opened::Recovered(_)), "{checkpointed}: {opened:?}");
-        assert_eq!(held(&db), expected, "{checkpointed}");
+        let found = held(&db);
+        assert_eq!((found.0.1, found.1), (expected.0.1, expected.1), "{checkpointed}");
         drop((open_tx, crashed));
     }
 }
@@ -136,9 +138,11 @@ fn a_restore_holds_both_parts_of_a_hybrid_index() {
     let clock = Arc::new(FixedClock::at(1_000));
     let db = crate::backups::open(&scratch.path("db"), &clock);
     made(&db, 4);
+    changed(&db.session("S"));
     let expected = held(&db);
     let location = dir_target(&scratch.path("target"));
     db.backup(&BackupOptions { location: location.clone(), ..BackupOptions::default() }).unwrap();
     let back = restored(&options(&scratch.path("back"), &location), &clock);
-    assert_eq!(held(&back), expected);
+    let found = held(&back);
+    assert_eq!((found.0.1, found.1), (expected.0.1, expected.1));
 }

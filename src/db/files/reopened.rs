@@ -107,8 +107,15 @@ impl State {
         let mending = Instant::now();
         // [DESIGN] RULES.md D1584. An index whose structure is logged holds
         // what its records gave it, a transaction's left open too, so only
-        // a part of it taking the rows is mended (`State::mended_part`).
-        let linked: Vec<String> = self.indexes.iter().filter(|(_, i)| i.logs_structure()).map(|(n, _)| n.clone()).collect();
+        // a part of it taking the rows is mended (`State::mended_part`). One
+        // a definition replayed made, whose records a crash cut before any
+        // was synced, holds none, and is built of its rows.
+        let linked: Vec<String> = self
+            .indexes
+            .iter()
+            .filter(|(_, i)| i.logs_structure() && i.structure_seq().is_some_and(|seq| seq > 0))
+            .map(|(n, _)| n.clone())
+            .collect();
         let logs = |ix: &IndexDesc| linked.contains(&ix.name);
         let kept = |ix: &IndexDesc| !reopened.rebuilds(ix, logs(ix)) && !reopened.whole(ix, logs(ix));
         let methods = self.mend_indexes(touched, kept, mended)?;

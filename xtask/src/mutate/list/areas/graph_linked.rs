@@ -47,11 +47,13 @@ const HYBRID_FOLLOWERS: &str = "standby::linked::hybrid::two_followers_hold_both
 const HYBRID_RECOVERED: &str = "standby::linked::hybrid::recovery_holds_both_parts_of_a_hybrid_index";
 /// The test of a hybrid index's part taking the rows.
 const TEXT_PART: &str = "index::vector::hybrid::tests::linked::the_part_taking_the_rows_is_the_text_part";
+/// The test of recovery building each index again.
+const REBUILT: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 27] = [
+pub const GRAPH_LINKED: [Mutation; 28] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -321,5 +323,15 @@ pub const GRAPH_LINKED: [Mutation; 27] = [
         replacement: "    (crate::index::HYBRID_METHOD, \"key\"),",
         integration: &[],
         unit: &[TEXT_PART],
+    },
+    Mutation {
+        name: "linked-index-records-cut",
+        package: Package::Core,
+        breaks: "recovery leaves empty a graph index a replayed definition made whose records a crash cut",
+        file: "src/db/files/reopened.rs",
+        original: "i.logs_structure() && i.structure_seq().is_some_and(|seq| seq > 0)",
+        replacement: "i.logs_structure()",
+        integration: &[REBUILT],
+        unit: &[],
     },
 ];
