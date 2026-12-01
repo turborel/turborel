@@ -1,13 +1,16 @@
 //! \[DESIGN\] The row changes recovery reads from the log (RULES.md D25,
 //! D38). They are kept in a list that spills (`spill/list.rs`), so recovery
 //! holds a work area's bytes of them however long the log it reads. They
-//! are undone newest first, redone oldest first, then read twice more to
-//! mend the indexes.
+//! are undone newest first, then redone oldest first, the entries of
+//! their images taken back from the indexes as each is redone. The rows
+//! they touched are kept in a list of their own, which spills as well, and
+//! it alone is read again to mend the indexes (`recovery/mend.rs`).
 //!
 //! ```text
 //! change: position u64 | transaction u64 | table | generation u32 |
 //!         row id u64 | before (0, or 1 and a row) | after (likewise) |
 //!         group (0, or 1, its last row id u64 and its extent as bytes)
+//! touched: table | first row id u64 | last row id u64
 //! ```
 
 use crate::bytes::{Put, Reader};
@@ -35,9 +38,45 @@ pub(in crate::db) struct RowChange {
     pub(super) group: Option<(RowId, Vec<u8>)>,
 }
 
-/// The row changes recovery read. They show where an index reopened from a
+/// The row changes recovery read, undone and redone.
+pub(super) type Changes = SpillList<RowChange>;
+
+/// The rows of table `table` from `first` through `last` a change touched,
+/// one row's or a load's group's.
+pub(in crate::db) struct TouchedRows {
+    pub(super) table: QualifiedName,
+    pub(super) first: RowId,
+    pub(super) last: RowId,
+}
+
+/// The rows recovery touched. They show where an index reopened from a
 /// checkpoint may be wrong (`State::mend_indexes`).
-pub(in crate::db) type Touched = SpillList<RowChange>;
+pub(in crate::db) type Touched = SpillList<TouchedRows>;
+
+impl ListItem for TouchedRows {
+    fn bytes(&self) -> usize {
+        size_of::<TouchedRows>().saturating_add(self.table.auth.len()).saturating_add(self.table.ident.len())
+    }
+}
+
+/// `touched` as a record.
+pub(super) fn encode_touched(touched: &TouchedRows) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.put_str(&touched.table.auth);
+    out.put_str(&touched.table.ident);
+    out.put_u64(touched.first);
+    out.put_u64(touched.last);
+    out
+}
+
+/// The rows of a record `encode_touched` made.
+pub(super) fn decode_touched(record: &[u8]) -> Result<TouchedRows> {
+    let mut r = Reader::new(record, "recovered rows touched");
+    let table = QualifiedName { auth: r.str()?, ident: r.str()? };
+    let (first, last) = (r.u64()?, r.u64()?);
+    r.finish()?;
+    Ok(TouchedRows { table, first, last })
+}
 
 impl ListItem for RowChange {
     fn bytes(&self) -> usize {

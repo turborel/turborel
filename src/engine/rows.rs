@@ -563,7 +563,7 @@ impl TableStorage for RowTable {
 
     /// Statistics to gather, zones to sum up, rows to freeze, groups to write again or entries to take out.
     fn maintenance_due(&self) -> bool {
-        self.gather_wanted() || self.zones.wanted() || self.freeze_wanted() || self.groups_pending()
+        self.groups_unread() || self.gather_wanted() || self.zones.wanted() || self.freeze_wanted() || self.groups_pending()
     }
 
     /// One piece of work a call. Statistics are gathered first, once spaced

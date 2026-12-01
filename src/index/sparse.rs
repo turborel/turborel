@@ -244,7 +244,8 @@ impl Index for SparseIndex {
         self.tree.remove(&vector_of(key)?, row)
     }
     /// Of a vector, the rows of that vector; of the projected key, every
-    /// row, each once.
+    /// row, each once. `holds` is left to its default, as a vector's rows
+    /// are found by its hash alone, which reads no other vector's entries.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         if let Some(hash) = hash_of(key)? {
             return self.tree.rows(&hash);

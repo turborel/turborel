@@ -95,10 +95,12 @@ impl DiskAnn {
         let mut book = write(&self.inner.book)?;
         let mut all = Vec::with_capacity(total);
         for &page in &book.pages.pages {
+            // A build writes its last page as long as its codes, and an
+            // insert fills it out, so a page holds the codes of its nodes.
+            let want = total.saturating_sub(all.len()).min(per.saturating_mul(width));
             let content = self.inner.pool.read(self.inner.file, page)?;
-            all.extend_from_slice(content.get(..per.saturating_mul(width)).ok_or_else(|| corrupt("a code page is short"))?);
+            all.extend_from_slice(content.get(..want).ok_or_else(|| corrupt("a code page is short"))?);
         }
-        all.truncate(total);
         all.resize(total, 0);
         *book =
             Book { codes: Some(codes), width, bytes: all, pages: std::mem::take(&mut book.pages), chain, reservation: Some(reservation) };

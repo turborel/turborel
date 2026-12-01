@@ -286,6 +286,18 @@ pub trait Index: Send + Sync {
     ///
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
+    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
+    /// of each row it touched as it mends an index, so a method whose
+    /// entries are kept in key order, then row id, answers by one look up
+    /// of the entry, and the mending costs as much however many rows share
+    /// the key (RULES.md D1497). By default, whether `rows` gives it.
+    ///
+    /// # Errors
+    ///
+    /// As `rows`.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        Ok(self.rows(key)?.contains(&row))
+    }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them
     /// (`db/integrity/references.rs`), and may stop at the first. It holds

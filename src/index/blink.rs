@@ -305,6 +305,19 @@ impl BLinkIndex {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The entries `rows` gave and `holds` looked up on this thread, for a
+    /// test of what recovery's mending reads (`db/recovery/tests.rs`).
+    pub(crate) static VISITED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts `entries` more visited on this thread.
+#[cfg(test)]
+fn visited(entries: usize) {
+    VISITED.with(|v| v.set(v.get().saturating_add(u64::try_from(entries).unwrap_or(u64::MAX))));
+}
+
 impl Index for BLinkIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.insert_alone(key, row).map(drop)
@@ -376,7 +389,21 @@ impl Index for BLinkIndex {
         let prefix = self.prefix(key)?;
         let end = past(&prefix);
         let scan = self.tree.scan(Bound::Included(&prefix), Bound::Excluded(&end), Direction::Forward);
-        scan.map(|entry| entry.and_then(|(found, value)| noted(split(&found)?.1, &value))).collect()
+        let found: Vec<RowId> =
+            scan.map(|entry| entry.and_then(|(found, value)| noted(split(&found)?.1, &value))).collect::<Result<_>>()?;
+        #[cfg(test)]
+        visited(found.len());
+        Ok(found)
+    }
+
+    /// One look up of the entry, as entries are in key order, then row id.
+    /// A key too long for an entry has none.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        #[cfg(test)]
+        visited(1);
+        Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())
     }
 
     /// The key's entries, adjacent in the tree, read a leaf at a time as

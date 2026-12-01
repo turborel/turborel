@@ -973,6 +973,11 @@ as the core of its verification approach (§8).
 | D1492 | A new member is seeded from a backup and the archive, by node settings read only where its directory is not there yet |
 | D1493 | A replica recovering checks the records its database holds against the primary's log, and one holding another group's is retired |
 | D1494 | The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands |
+| D1495 | A vector index reopened is read on first use, or by the maintenance job soon after the database opens |
+| D1496 | A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for |
+| D1497 | A database closed cleanly opens reading as much however much it holds |
+| D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
+| D1499 | The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none |
 | D1520 | An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers |
 | D1521 | A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes |
 | D1522 | A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised |
@@ -31806,6 +31811,289 @@ behind) and a begun's view. The event of tag 8 is a refusal of another
 group's log, its position. An answer of an unknown byte is read as a
 refusal, so a program's mistake begins no view change
 (`replication/src/plugin/convert.rs`).
+
+#### D1495. A vector index reopened is read on first use, or by the maintenance job soon after the database opens
+
+Each vector method keeps in memory what a search needs at once. DiskANN
+keeps its compressed codes and its cache of hot nodes, HNSW its whole
+graph, and IVF the map of each row to its list. Each read them as its
+index was opened, and every index of a database is opened as the
+database opens (`State::install`). So a database took longer to open
+the more vectors it held, though no statement had asked for them.
+
+Now an index of `diskann`, `hnsw` or `ivf` opened by its locator is
+`Deferred` (`index/vector/deferred.rs`). It holds its meta page and what
+opens its engine, and the engine is opened by the first call that needs
+it, a search, a write, a count or its maintenance. A deferred index is
+due for maintenance, so the maintenance job the database notes as it
+opens (D1212) opens it soon after, off any statement's time, and the
+job then goes round again for what the engine itself has due. Whichever
+comes first opens it. A call that comes during the open waits for it,
+then uses the engine it made. The open runs with no lock held, as it
+may call a quantizer, which may be a plug-in (R-ERR-4). An open that
+fails leaves the index deferred and the error given, and the next call
+tries again, as a budget that refused its memory may have room later. A
+count the planner asks meanwhile is unknown, and a retune is kept and
+given the engine once it is opened. A checkpoint of an index not yet
+opened writes nothing, as nothing changed it. An index made in the
+session is opened at once, as before. Formats stay 1.
+
+Unit tests count the opens of an engine deferred over a search, a
+write, the maintenance job racing, a failed open and a retune. An
+integration test reopens a database of one index of each method, and
+holds that the first query answers as before the close, that a write
+before any query reaches the index, and that the maintenance job's open
+races queries, writes and a close with every row kept.
+
+#### D1496. A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for
+
+A table's zones are saved by segments of 64 (D31), and a table opened
+read every segment. That is a page for each 65,536 row ids of each row
+store table, read whether or not a statement asked for a zone, so a
+database took longer to open the more rows it held.
+
+Now a table opened reads the directory of its segments alone
+(`rows/zones/unread.rs`). Each zone of its rows' ids is a stand-in until
+its segment is read, a zone not known, counted stale and unsettled. A
+stand-in passes every test of a scan and is never visible to every
+reader, so a reader that came to one would be right, only slower. None
+does, as each call that comes to a zone reads its segment first. A
+write, a read asking whether a row is visible to every reader, and the
+maintenance job's look at a zone read that zone's segment. A scan told a
+condition and a count read every segment, and the planner's sample
+those of the zones it looks at. Nothing asks for a zone before its
+first ask but a write (D1212), so a start reads no segment.
+
+A segment is read under the lock of its zones' place, which a call that
+comes to it meanwhile waits for, and each zone is put in place under its
+own lock. Each change of a zone reads its segment first, so a zone read
+is a stand-in no call has changed, and the save of a checkpoint never
+writes a stand-in over a segment not read. A segment that cannot be
+read, its page failing or malformed, keeps its stand-ins, which the
+maintenance job sums up from the rows as it does a segment saved empty.
+A malformed segment no longer stops the table from opening, as it is not
+read then, and the zones stay right. Formats stay 1.
+
+A table of the column store keeps a directory of its frozen groups
+(D31), a summary of each, on a chain of pages. A table opened read it
+whole, so the more groups, the longer an open took. Now a table opened
+notes where the directory is and reads nothing of it
+(`rows/frozen/unread.rs`). The first call that needs it, a scan, a read
+of a row, a write, a commit, a freeze or the planner's cost, reads it
+whole under a lock, as the open did, and a call that comes meanwhile
+waits for that read. A table whose directory is not read is due for
+maintenance, so the database's maintenance job reads it soon after the
+database opens, off any statement's time. The look at whether a table is
+due, which the open makes of every table, reads nothing of it. Until
+it is read the table is held to have groups of every row id, so a write
+looks to the directory, which reads it first, and a read by row id pins
+the directory it reads (D1140). Recovery reads it before it settles the
+groups of loads open at a crash, as the read is what finds them, unless
+the directory's first page says it holds none. Its count is marked when
+it holds one, so the first page alone tells, and the settling a clean
+open makes reads one page a table. A directory that cannot be read
+refuses each call that needs it, as it refused the open before. Formats
+stay 1.
+
+Unit tests open a table of three segments, and hold that the open reads
+none, a write and a read of visibility each read their own segment, a
+scan reads the rest and prunes as saved, a zone written before its
+segment is read holds both, and writes, scans and sums racing read each
+segment once and find every row. Others open a table of two frozen
+groups, and hold that the open, a count and a look at maintenance read
+no directory, the table is due, the first
+scan reads it and finds every row, a change of frozen rows before the
+read is seen once, and scans, reads and changes racing read it once
+and find every row as changed.
+
+#### D1497. A database closed cleanly opens reading as much however much it holds
+
+The time a database takes to open is a cost every start pays, and the
+server listens only once the database is open. A cleanly closed database
+(D1164) needs nothing redone, so its open is to read its catalog, the
+end of its log (D1143), each pager's header and free list, and the meta
+page of each table and index. What else was read grew with the data,
+the vector indexes (D1495), the zones and directories of groups
+(D1496), and the directory of each hash index's buckets.
+
+So an open after a clean close reads a bounded amount, whatever the
+database holds. Each structure a statement needs past that is read when
+a statement first asks for it, or by the maintenance job off any
+statement's time, and its first use answers as one read at once would.
+A tree grown a level reads a page more at its root, which is all an
+open reads more of a larger database.
+
+A hash index's table keeps the first page of each bucket on directory
+pages its meta page lists, a page number a bucket, so the directory
+grows with the index. A table opened read every directory page. Now it
+reads its meta page alone and checks that it lists as many directory
+pages as its buckets take (`engine/hash/heads.rs`). The first pages are
+read a segment of 1,024 buckets at a time, as a bucket of the segment is
+first used. A segment is read for the buckets the table was opened with
+and still has, and each change of a bucket's first page, a split's or a
+merge's, reads its segment first, so a first page read from the
+directory is never one a change replaced. Two calls that read a segment
+at once read the same pages and keep one's. A directory page that holds
+fewer buckets than it should is refused as they are first used. Formats
+stay 1. Unit tests open a table of more than two segments, and hold that
+the open reads none, a lookup reads its own segment, a scan reads the
+rest, splits and merges before a segment is read keep every entry, and
+racing lookups and inserts find every key.
+
+Recovery after a crash still reads
+the log from the last checkpoint, which bounds it by the checkpoint
+interval rather than by the data. Its mending of the indexes reopened is
+bounded the same way. For each row recovery touched it asks an index
+whether the row has an entry under a key (`Index::holds`, recovery's
+`take_back`, the look up before each entry it adds, and
+`take_back_stale`). A
+method that keeps its entries in an order of key and row id, the B-tree,
+the full-text, JSON, XML, adjacency, labels and reachability indexes and
+a temporary table's, answers by one look up of the entry. A hybrid index
+asks its text's or its vector's. The hash and R-tree indexes read the
+key's entries until the row's, as their chains and rectangles keep no
+order of row id, and stop there. A vector or sparse index finds a
+vector's rows by its hash, and a plug-in's index by protocol 1's ask of a
+key's rows, which has no ask of one entry, so both keep the default of
+`rows`. Before, mending gathered every row under the key for each entry
+it asked of, so an open after a crash took as long as the rows that share
+a key, and an open of a large database after a crash did not end. A
+rollback while the database runs takes each entry back by `remove`
+alone, which looks up the entry, and the checks of keys ask the rows of
+a unique key, which are few, so neither needed the change.
+
+Nearly every entry mending makes after a crash is one the index never
+had, of a row written after the checkpoint, so the adds are the work,
+and they run on the database's workers (`db/recovery/mend.rs`). The
+changes are decoded once after their undo, and the entries of each
+change's images are gathered as it is redone and taken back in batches
+on the workers. Those of every index are spread over every worker by the
+hash of their row, as taking an entry back leaves the same index whatever
+order the rows come in, and one row's are taken back by one worker in
+their order. A checkpoint captures its tables and indexes with the gate
+shut, holding every change logged before its position and none after
+(D590). So the image after of a change logged at or past the capture
+the image names, and past the newest checkpoint record read, which a
+capture made durable without its image precedes, is no entry an index
+can hold, and is not looked up. An entry under that key of that row was
+there before the change, and is taken back by the image before of the
+row's first change after the capture. Nearly every change past the
+capture is an insert, which then takes back nothing. The rows each touched are
+kept in a list of their own that spills past the work area, so the
+changes are not read again. Mending reads that list a segment at a
+time, sorts its rows, and reads each once, table by table in row order,
+each read starting at the page the last one found (`get_near`). It
+reads after the undo store's life has begun (D1546), and each version
+it reads is committed by then, so no read walks to an older one. The
+taking back reads only the changes' own images. The
+entries wanted are gathered in batches of MEMORY.WORK_BYTES, and each
+batch is made on up to EXECUTOR.WORKERS threads. Each index has a worker
+of its own, which looks each entry up and adds it by `insert`, in the
+order one thread would. An HNSW or DiskANN index has its entries spread
+over every worker by the hash of their row, added through its concurrent
+load (D1565, D1567), ended once at the end. A full-text or JSON index has
+the work of each add prepared on the workers and its entries added after
+in the order one thread would (D1528). No two workers add the same entry,
+and each entry carries the leaf its row's read noted, which the worker
+notes again before it adds, so a B-tree entry's hint is the one the read
+gave (D500). So the indexes hold what a mending on one thread leaves
+(D1529).
+
+An open after a crash reports how long each of its phases took, reading
+the catalog and opening the log, replaying the log, mending the indexes,
+building those not reopened and recording the image again
+(`RecoveryReport::phases`, `db/files/reopened.rs`). Of the replay it
+reports the time decoding the changes read back and taking back their
+entries, and of the mending the time reading the rows. It reports too
+the entries mending gave each index method and its workers' time on them
+(`Database::mended_on_open`). The `opened` event writes each phase in
+microseconds. A unit test crashes a database after
+twenty rows of one key inserted past a checkpoint over 200 rows of the
+key, and again over 4000, and holds that the open's mending reads no
+more entries of the index over the 4000 than twice those over the 200,
+through a count kept for the test (`index::VISITED`), and that every row
+is found by its index after. It fails with the mending that gathered the
+key's rows. An integration test crashes a database of each built-in
+method's index after half its rows were checkpointed, the other half
+inserted and some rows updated twice, and opens it mending on four
+threads and on one. It holds that the two hold the same, record by
+record or row and vector by row and vector, each structure sound, that
+they answer as the index answered before the crash, and that an approximate
+index's recall on four threads is no lower but by 0.02.
+
+A diagnostic checks an index against its table
+(`Database::index_consistency`, `db/indexes/consistency.rs`). It reads
+every entry the index holds and every row of the table, and matches
+each entry with a row under the row's key now. It gives the entries, the
+rows, the entries stale and the rows missing, and an index is whole when
+it has neither. An integration test crashes a database 200 times at
+points a seeded generator picks, after changes committed and one rolled
+back, with a transaction open across its checkpoints that updated and
+deleted rows, the last checkpoint failed at one of its steps, taken
+whole, or not taken. After each recovery the rows are those committed
+and each index, a B-tree and a hash, is whole. A B-tree's and a hash
+index's entries are matched by key and row, and the other methods', whose
+entries hold no key a row's values give as they are, by row alone. Skipping the image after
+of every change, or of a change a capture made durable without its image
+holds, leaves stale entries it finds. The open-time benchmark's `check`
+step runs the diagnostic on each index of its database.
+
+An integration test makes two databases of a row table keyed, indexed,
+indexed by text and by each vector method, and of a column store table
+of frozen groups of wide summaries, one of four times the rows of the
+other, closes each cleanly and opens it over a file system that counts
+its reads. It holds that the larger's open makes no more than a few
+reads more than the smaller's, and that the first scan of the groups
+finds each.
+
+The open is measured by `server/examples/open_time`, a benchmark of its
+own. It makes, or grows, a database of a realistic mix, a row table
+keyed and indexed three ways, a column store table loaded in groups, a
+table indexed by text and two tables of vectors indexed by each method,
+to a size it is told. It closes it cleanly and times its open embedded, cold from the
+disk and warm, and the server's start to its first accepted login, by
+its phases, the first diagnostic, the open, the listen and the login.
+It counts the open's reads by kind of file, catalog, data, shadow, log,
+groups, undo and plug-ins, so a step that reads more as a database
+grows shows in the count. It asserts no time (R-BENCH-2).
+
+#### D1498. A DiskANN index reopens with its last code page holding the codes of its nodes alone
+
+A DiskANN index trained by a load writes each code page as long as its
+codes, the last shorter than a page's worth. An insert fills a page out
+to a page's worth before it writes a code there. The open required every
+code page to hold a page's worth, so an index loaded and never written
+after could not be reopened (SQLCODE -916).
+
+Now the open takes from each page the codes of its nodes alone, those
+of the nodes still to be read up to a page's worth, and refuses a page
+shorter than that. An index written either way reopens, and formats stay
+1.
+
+A unit test loads an index whose codes fill a page and part of the next,
+reopens it with no write between, and holds that it finds what the
+first did.
+
+#### D1499. The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none
+
+The mechanism `password` checks a password for a user not there against
+a decoy verifier, so the refusal takes as long as one of a wrong password
+(D43). The decoy was the verifier of the empty password, made as the
+server started. Making it salts a password SERVER.PASSWORD_ITERATIONS
+times, as long as a check, so every start spent that long before it
+listened, whatever the database held.
+
+Now the decoy is a verifier whose salt and keys are random
+(`Pbkdf2::decoy`), of the iterations verifiers are made of. A check
+against it salts the password given as many times, so a refusal takes
+as long as before, and no password matches it but by chance, once in
+2^256. The empty password no longer matches it, which mattered nothing
+since a user not there is refused whatever matches. It derives nothing,
+so a start no longer waits for it.
+
+A unit test makes the decoy of a billion iterations, which a derivation
+would take minutes over, and holds that it names its iterations, that no
+password checks against it and that each is another.
 
 #### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
 

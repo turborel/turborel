@@ -62,7 +62,7 @@ use std::time::Instant;
 use super::counted::Live;
 use crate::engine::record::RecordFormat;
 use crate::spill::WorkAreas;
-use crate::storage::{Conjunct, Conjunction, Row, RowId};
+use crate::storage::{Conjunction, Row, RowId};
 use crate::sync::lock_builtin;
 use crate::value::{DataType, Value, compare};
 
@@ -152,6 +152,8 @@ pub(super) struct Zones {
     dirty: Grown<AtomicBool>,
     /// Held while zones are added.
     growing: Mutex<()>,
+    /// The segments saved not yet read (`zones/unread.rs`, RULES.md D1496).
+    unread: AtomicUsize,
     /// Zones made for row ids below this are not known until summed up.
     unknown_below: AtomicU64,
     /// Whether zones are kept. They are not until one is asked for
@@ -285,6 +287,7 @@ impl Zones {
             slots: Grown::default(),
             dirty: Grown::default(),
             growing: Mutex::new(()),
+            unread: AtomicUsize::new(0),
             unknown_below: AtomicU64::new(0),
             warm: AtomicBool::new(false),
             asked: AtomicBool::new(false),
@@ -353,6 +356,8 @@ impl Zones {
 
     /// Adds zones until there is a zone `at`, each of no row yet.
     fn grow_to(&self, at: usize) {
+        // The segment its first zone joins, read before a zone of it changes.
+        self.read_zone(self.slots.len());
         let _growing = lock_builtin(&self.growing);
         let mut added = true;
         while added && self.slots.len() <= at {
@@ -376,10 +381,10 @@ impl Zones {
             return;
         }
         let at = zone_at(id);
-        if self.slots.get(at).is_none() {
+        if self.slot(at).is_none() {
             self.grow_to(at);
         }
-        let Some(slot) = self.slots.get(at) else { return };
+        let Some(slot) = self.slot(at) else { return };
         self.change(slot, &mut lock_builtin(&slot.zone), (row, replaced));
         self.changed(at);
     }
@@ -432,6 +437,7 @@ impl Zones {
         }
         // Asked by a scan they may prune for, so they are kept from now on.
         self.warm();
+        self.read_all();
         let mut ranges: Vec<(RowId, Option<RowId>)> = Vec::new();
         // Of the zones there are now. A row of one added meanwhile is past
         // them.
@@ -465,7 +471,7 @@ impl Zones {
         let step = zones.div_ceil(SAMPLED).max(1);
         let (mut all, mut read_rows, mut sampled) = (0.0_f64, 0.0_f64, 0.0_f64);
         let mut bounds = Vec::new();
-        for slot in self.slots.first(zones).step_by(step) {
+        for slot in (0..zones).step_by(step).filter_map(|at| self.slot(at)) {
             sampled += 1.0_f64;
             let zone = lock_builtin(&slot.zone);
             // A zone not known holds as many rows as a block may.
@@ -506,74 +512,19 @@ fn past(ranges: &mut Vec<(RowId, Option<RowId>)>, zones: usize) {
     ranges.push((first, None));
 }
 
-/// How a zone is tested for one conjunct, prepared once for every zone.
-enum Test<'c> {
-    /// It reads a column not kept, so every zone may match.
-    Any,
-    /// Of one column, kept at this place.
-    One(&'c Conjunct, usize),
-    /// Of several, each kept, with each column and its place, and the
-    /// bounds' width the conjunct reads, one past its last column.
-    Many(&'c Conjunct, Vec<(usize, usize)>, usize),
-}
-
-/// The tests of `conditions`, of the columns `kept`.
-fn prepared<'c>(conditions: &'c Conjunction, kept: &[usize]) -> Vec<Test<'c>> {
-    let place = |column: &usize| kept.iter().position(|k| k == column);
-    conditions
-        .conjuncts()
-        .iter()
-        .map(|c| {
-            let columns = c.columns();
-            let places: Option<Vec<(usize, usize)>> = columns.iter().map(|col| place(col).map(|at| (*col, at))).collect();
-            match places.as_deref() {
-                None => Test::Any,
-                Some(&[(_, at)]) => Test::One(c, at),
-                Some(_) => {
-                    let places = places.unwrap_or_default();
-                    let width = places.iter().map(|&(column, _)| column).max().map_or(0, |last| last.saturating_add(1));
-                    Test::Many(c, places, width)
-                }
-            }
-        })
-        .collect()
-}
-
-/// Whether a row of `zone` may pass each of `tests`. Every row of a zone
-/// not known may. A test of several columns lays their bounds out in
-/// `bounds`, which the caller keeps from zone to zone so it is allocated
-/// once a scan.
-fn passes(zone: &Zone, tests: &[Test<'_>], bounds: &mut Vec<Option<(Value, Value)>>) -> bool {
-    if !zone.known {
-        return true;
-    }
-    tests.iter().all(|test| match test {
-        Test::Any => true,
-        Test::One(Conjunct::Null { not: false, .. }, at) => zone.nulls.get(*at).copied().unwrap_or(true),
-        Test::One(c, at) => c.may_match_range(zone.bounds.get(*at).and_then(Option::as_ref)),
-        Test::Many(c, places, width) => {
-            bounds.clear();
-            bounds.resize(*width, None);
-            for &(column, at) in places {
-                if let (Some(slot), Some(b)) = (bounds.get_mut(column), zone.bounds.get(at)) {
-                    slot.clone_from(b);
-                }
-            }
-            c.may_match(bounds)
-        }
-    })
-}
-
 mod cold;
 mod grown;
 mod loose;
+mod passes;
 mod saved;
 mod summed;
+mod unread;
 mod visible;
 mod written;
 
 use grown::Grown;
 use loose::ALL;
+use passes::{Test, passes, prepared};
 pub(super) use saved::Place;
 use saved::SEGMENT_ZONES;
 use visible::Seen;
