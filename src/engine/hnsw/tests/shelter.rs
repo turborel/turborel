@@ -108,7 +108,7 @@ fn the_new_node_links_to_a_node_no_place_was_left_for() {
     graph.set_links(6, 0, &[5]);
     let mut s =
         Scratch { before: vec![1, 2], chosen: [1, 3].iter().map(|id| Scored { distance: 0.0, id: *id }).collect(), ..Scratch::default() };
-    assert!(graph.apply((0, 0, 3), None, &mut s));
+    assert!(graph.apply((0, 0, 3), (None, None), &mut s));
     assert_eq!(graph.links(0, 0).collect::<Vec<_>>(), [1, 3]);
     assert_eq!(graph.links(3, 0).collect::<Vec<_>>(), [4, 2]);
     assert_eq!((graph.incoming(2), graph.incoming(5)), (1, 1));

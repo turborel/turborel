@@ -1,26 +1,28 @@
-//! \[DESIGN\] HNSW changes and their log. Each insert and remove is
-//! appended to the change log before the graph changes, under the lock of
-//! the graph's vector hashes, which one change of the nodes holds at a
-//! time, so the log's order is the order the nodes were changed in. An
-//! insert's search and neighbour selection run before, with no lock held
-//! (R-ERR-4). Its node is then appended, and its lists and back edges are
-//! written each under its node's lock, beside other inserts (RULES.md
-//! D1567). A change whose log record cannot be written makes none
-//! (R-ERR-5). Once the record is written, the graph's change cannot fail,
-//! as its memory was reserved before, and room for its node made.
+//! \[DESIGN\] HNSW changes and their log. An insert's search and
+//! neighbour selection run with no lock held (R-ERR-4). Its node is then
+//! appended under the lock of the graph's vector hashes, which one change
+//! of the nodes holds at a time, and its lists and back edges are written
+//! each under its node's lock, beside other inserts (RULES.md D1567). Each
+//! change's deltas are pushed as it is made, under the same locks, and
+//! logged once the insert or remove is done (`linked.rs`, RULES.md D1584).
+//! The change cannot fail once begun, as its memory was reserved before
+//! and room for its node made. A log that cannot be written once the change
+//! is made fails the statement, and the database stops taking changes.
 //!
-//! Opening reads the image, then replays the log over it. A record cut
-//! short at the log's end, which a checkpoint taken during an append may
-//! hold, is dropped and cut off; recovery's mending gives back its entry.
+//! Opening reads the image, then applies the log's deltas over it, and
+//! recomputes nothing. A record cut short at the log's end, which a
+//! checkpoint taken during an append may hold, is dropped and cut off. The
+//! database's log holds its deltas too, which recovery applies again.
 
 use std::sync::Arc;
 
-use super::chain::{Reader as ChainReader, Tail, corrupt, put_floats, put_varint};
+use super::chain::{Reader as ChainReader, Tail, corrupt};
 use std::mem::take;
 
 use super::graph::{Graph, NONE};
 use super::image::{self, Shape};
 use super::insert::{Build, plan, reselect};
+use super::linked;
 use super::measure::Codec;
 use super::nodes::Words;
 use super::random::{level_of, vector_hash};
@@ -36,10 +38,6 @@ use crate::vector::kernels::squared_norm;
 
 use super::measure::Metric;
 
-/// A log record of an insert. It holds the row and then the vector.
-const INSERT: u8 = 1;
-/// A log record of a remove. It holds the row and then the vector's hash.
-const REMOVE: u8 = 2;
 /// \[DESIGN\] The bytes the graph's reservation grows by at once, so a
 /// node's insert seldom asks the budget.
 pub const MEMORY_STEP: usize = 1 << 20;
@@ -72,14 +70,6 @@ impl Inner {
         }
     }
 
-    /// Appends `record` to the change log.
-    fn append(&self, record: &[u8]) -> Result<()> {
-        let mut log = lock(&self.log)?;
-        log.0.append(&self.pool, self.file, record)?;
-        log.1 = log.1.saturating_add(1);
-        Ok(())
-    }
-
     /// Inserts `(vector, row)` into `graph`, one that nothing else sees, as
     /// a load or a replay builds. An entry already there is counted once
     /// more. Gives the bytes of the node added, if one was.
@@ -105,7 +95,7 @@ impl Inner {
             let chosen = reselect(&mut again, &self.metric, (e, at, id), &build, &mut s);
             s.owned = again.done();
             if chosen.is_ok() {
-                graph.apply((e, at, id), None, &mut s);
+                graph.apply((e, at, id), (None, None), &mut s);
             }
         }
         (s.query, s.over) = (query, over);
@@ -154,7 +144,7 @@ impl Inner {
                 Err(Halt::Failed(error)) => return Err(error),
             }
             let graph = read(&self.graph)?;
-            if graph.epoch != epoch || graph.apply((e, level, new), Some(&self.stripes), s) {
+            if graph.epoch != epoch || graph.apply((e, level, new), (Some(&self.stripes), Some(&self.pending)), s) {
                 return Ok(());
             }
         }
@@ -210,14 +200,6 @@ fn stored(codec: Option<&Arc<dyn Codec>>, vector: &[f32], s: &mut Scratch) {
     }
 }
 
-/// The log record of an insert of `row` under `vector`.
-fn insert_record(row: u64, vector: &[f32]) -> Vec<u8> {
-    let mut record = vec![INSERT];
-    put_varint(&mut record, row);
-    put_floats(&mut record, vector);
-    record
-}
-
 impl Hnsw {
     /// Adds one entry of `row` under `vector`. Its lists are chosen with
     /// no lock held (R-ERR-4). Then the log record is appended and the node
@@ -246,7 +228,9 @@ impl Hnsw {
             Err(contended())
         })();
         inner.scratch.give(s);
-        done
+        // Each change made is logged, though a later one failed.
+        let logged = self.flush();
+        done.and(logged)
     }
 
     /// One try of `insert`. Gives whether it was done, or must start again.
@@ -281,7 +265,7 @@ impl Hnsw {
         let id = {
             let mut hashes = graph.hashes();
             if let Some(id) = graph.find_in(&hashes, (hash, row), vector) {
-                return self.count_up(&graph, id, (row, vector)).map(|()| Added::Counted);
+                return self.count_up(&graph, id).map(|()| Added::Counted);
             }
             let Some((epoch, entry)) = planned else { return Ok(Added::Again) };
             if replanned(&graph, (epoch, entry)) {
@@ -291,14 +275,18 @@ impl Hnsw {
                 return Ok(Added::Full);
             }
             grow(&mut *lock(&inner.memory)?, graph.node_bytes(level))?;
-            inner.append(&insert_record(row, vector))?;
             let code = take(&mut s.code);
             let words = if graph.codec().is_some() { Words::Code(&code) } else { Words::Floats(vector) };
+            // Held across the append, so the node's delta comes before any
+            // list naming it (RULES.md D1584).
+            let mut pending = inner.pending.hold();
             let id = graph.append(&mut hashes, ((row, hash, 1), level), (words, squared_norm(&s.query)));
             s.code = code;
-            id.ok_or_else(unplaced)?
+            let id = id.ok_or_else(unplaced)?;
+            pending.push(&linked::node(&graph, id, &mut s.query));
+            id
         };
-        graph.link_new(id, Some(&inner.stripes), s);
+        graph.link_new(id, (Some(&inner.stripes), Some(&inner.pending)), s);
         Ok(Added::Node(id))
     }
 
@@ -321,20 +309,20 @@ impl Hnsw {
         let graph = write(&self.inner.graph)?;
         if tops(&graph, epoch, level) {
             graph.set_entry(id, level);
+            self.inner.pending.push(&linked::entry(&graph));
             graph.changed();
         }
         Ok(())
     }
 
-    /// Counts node `id` of `graph`, an entry of `row` under `vector`,
-    /// once more, its log record appended first. The graph's hashes are
-    /// held.
-    fn count_up(&self, graph: &Graph, id: u32, (row, vector): (u64, &[f32])) -> Result<()> {
+    /// Counts node `id` of `graph` once more, its delta pushed. The
+    /// graph's hashes are held.
+    fn count_up(&self, graph: &Graph, id: u32) -> Result<()> {
         if graph.count_of(id) == u32::MAX {
             return Err(SqlError::new(Code::Api, "[DESIGN] an HNSW entry is inserted too many times"));
         }
-        self.inner.append(&insert_record(row, vector))?;
         graph.count(id, true);
+        self.inner.pending.push(&linked::count(graph, id));
         graph.changed();
         Ok(())
     }
@@ -352,13 +340,12 @@ impl Hnsw {
         let graph = read(&inner.graph)?;
         let hashes = graph.hashes();
         let Some(id) = graph.find_in(&hashes, (hash, row), vector).filter(|id| graph.is_live(*id)) else { return Ok(()) };
-        let mut record = vec![REMOVE];
-        put_varint(&mut record, row);
-        record.extend_from_slice(&hash.to_le_bytes());
-        inner.append(&record)?;
         graph.count(id, false);
+        inner.pending.push(&linked::count(&graph, id));
         graph.changed();
-        Ok(())
+        drop(hashes);
+        drop(graph);
+        self.flush()
     }
 
     /// The index whose meta page is `meta`, as it was when its pages were
@@ -385,7 +372,7 @@ impl Hnsw {
         validate(&config)?;
         let mut memory = (budget.reserve(0, "an HNSW index's graph")?, 0);
         let shape = Shape { dims: m.dims, m: (m.m, m.m.saturating_mul(2)), quantizer: quantizer.as_ref() };
-        let graph = image::read(&mut ChainReader::new(&pool, file, m.image)?, &shape, &mut |bytes| grow(&mut memory, bytes))?;
+        let (graph, seq) = image::read(&mut ChainReader::new(&pool, file, m.image)?, &shape, &mut |bytes| grow(&mut memory, bytes))?;
         let log = Tail { head: m.log, last: m.log };
         let hnsw = Hnsw::with(Parts {
             pool,
@@ -400,6 +387,7 @@ impl Hnsw {
             memory,
             budget: Arc::clone(budget),
         });
+        hnsw.inner.seq.store(seq, std::sync::atomic::Ordering::Release);
         hnsw.replay(m.log)?;
         Ok(hnsw)
     }
@@ -411,8 +399,9 @@ impl Hnsw {
         let inner = &*self.inner;
         let mut graph = self.taken()?;
         let replayed = self.replay_into(head, &mut graph);
+        let held = super::keep::reserve_for(&mut *lock(&inner.memory)?, &graph);
         *write(&inner.graph)? = graph;
-        replayed
+        replayed.and(held)
     }
 
     /// The graph, taken out of the index, an empty one left in its place.
@@ -428,12 +417,12 @@ impl Hnsw {
     fn replay_into(&self, head: PageId, graph: &mut Graph) -> Result<()> {
         let inner = &*self.inner;
         let mut r = ChainReader::new(&inner.pool, inner.file, head)?;
-        let (mut mark, mut records, mut vector) = (r.mark(), 0_u64, vec![0.0_f32; inner.dims]);
+        let (mut mark, mut records, mut run) = (r.mark(), 0_u64, Vec::new());
         let cut = loop {
             if r.at_end()? {
                 break false;
             }
-            match self.replay_one(&mut r, graph, &mut vector) {
+            match self.replay_one(&mut r, graph, &mut run) {
                 Ok(()) => {
                     mark = r.mark();
                     records = records.saturating_add(1);
@@ -455,28 +444,22 @@ impl Hnsw {
         Ok(())
     }
 
-    /// Replays the record `r` is at.
-    fn replay_one(&self, r: &mut ChainReader<'_>, graph: &mut Graph, vector: &mut [f32]) -> Result<()> {
+    /// Applies the record `r` is at, a run of deltas (`linked.rs`), and
+    /// numbers them on.
+    fn replay_one(&self, r: &mut ChainReader<'_>, graph: &mut Graph, run: &mut Vec<u8>) -> Result<()> {
         let inner = &*self.inner;
-        let op = r.u8()?;
-        let row = r.varint()?;
-        match op {
-            INSERT => {
-                r.floats(vector)?;
-                if let Some(bytes) = inner.insert_owned(graph, (vector, vector_hash(vector), row)) {
-                    grow(&mut *lock(&inner.memory)?, bytes)?;
-                }
-            }
-            REMOVE => {
-                let hash = r.u64()?;
-                let found = graph.of_hash(&graph.hashes(), hash).find(|id| graph.row(*id) == row && graph.is_live(*id));
-                if let Some(id) = found {
-                    graph.count(id, false);
-                    graph.changed();
-                }
-            }
-            _ => return Err(corrupt("a log record is of no known kind")),
+        let n = r.varint()?;
+        run.resize(usize::try_from(r.varint()?).map_err(|_| corrupt("a log record is too long"))?, 0);
+        r.bytes(run)?;
+        let (quantizer, dims) = (inner.quantizer.clone(), inner.dims);
+        let codec_of = move |bytes: &[u8]| -> Result<Arc<dyn Codec>> {
+            quantizer.as_ref().ok_or_else(|| corrupt("a codec is logged for an index with no quantizer"))?.read(bytes, dims)
+        };
+        let applied = linked::apply_run(graph, run, &codec_of)?;
+        if applied != n {
+            return Err(corrupt("a log record's count is not its deltas'"));
         }
+        inner.seq.fetch_add(n, std::sync::atomic::Ordering::AcqRel);
         Ok(())
     }
 }
