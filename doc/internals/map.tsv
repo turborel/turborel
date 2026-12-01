@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	cd1e389d5ee76974	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
+01-system	tree	src/db	ed2ab99343fb1ea8	files added to src/db and src/engine for the parallel fill, the turn and the replica events, which the map of the crates still describes
 01-system	tree	turboreld/src	21c72dda631075fc	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -168,7 +168,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	bb56905196c1b5a7	
 03-statements	tree	src/physical	cfa1e90345837129	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	8ec4f24e25ffb6fb	
+04-execution	chapter	-	3f389d3bf4a7b315	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -181,6 +181,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D15	523b7f4100a7ad72	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
+04-execution	decision	D1565	c3b46e491169b656	
+04-execution	decision	D1567	58f3599b5b88ae62	
+04-execution	decision	D1569	aa99080617f3ff63	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -266,7 +269,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	750a050e96c6b94d	two settings are added to the list of built-in ones, which the chapter does not enumerate, so it stays true
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	86585d66ece4b75b	
+06-tables	chapter	-	43cee714fba1cb67	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -289,8 +292,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1525	8fea670a386b704e	
 06-tables	decision	D1526	cca973b856076a7c	
 06-tables	decision	D1527	cd3a31d53b3da613	
-06-tables	decision	D1528	c57563ab3ca1c31d	
+06-tables	decision	D1528	400494879a9e5c70	
 06-tables	decision	D1529	2f0ec15fdd90aae4	
+06-tables	decision	D1565	c3b46e491169b656	
+06-tables	decision	D1566	a2966926f20f347d	
+06-tables	decision	D1567	58f3599b5b88ae62	
+06-tables	decision	D1569	aa99080617f3ff63	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -328,11 +335,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 06-tables	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	tree	src/engine	67e13ef37fa54643	
+06-tables	tree	src/engine	483dbe298f8ba83e	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	60cfc3fbf63325fd	
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	7b91bc3c4c22c3d0	
+06-tables	tree	src/index	a4b5ab0db7d41bdc	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
 07-transactions	chapter	-	9d16802731efc3d3	
 07-transactions	decision	D1236	7604e29620c090f5	
