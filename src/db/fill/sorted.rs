@@ -110,14 +110,14 @@ pub(super) fn fill(
     let work: Work<(Option<Records>, u64)> = {
         let (index, parts, shared, areas) = (Arc::clone(index), Arc::clone(parts), Arc::clone(&shared), Arc::clone(&st.work));
         Box::new(move |_| {
-            let load = index.sorted_load(kind).ok_or_else(not_sorted)?;
-            let (records, made) = run(load, &parts, &shared, (&areas, share))?;
-            if !load.loads_runs(kind) {
+            let own = index.sorted_load(kind).ok_or_else(not_sorted)?;
+            let (records, made) = run(own, &parts, &shared, (&areas, share))?;
+            if !own.loads_runs(kind) {
                 return Ok((Some(records), made));
             }
             // [DESIGN] RULES.md D1531. Its own run loaded by each worker.
             if !shared.failed.any() {
-                load.load_sorted(checked(&parts, records), kind, (&areas, share))?;
+                own.load_sorted(checked(&parts, records), kind, (&areas, share))?;
             }
             Ok((None, made))
         })
