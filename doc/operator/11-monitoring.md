@@ -15,13 +15,13 @@ Each view an operator reads is told in a chapter of its own.
 | View | What it shows | Where |
 |---|---|---|
 | SETTINGS | each setting's value, where it comes from and when a change takes effect | [Settings](04-settings.md#reading-settings) |
-| CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and below |
+| CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
 | STATEMENT_STATISTICS | the statements run since the database was opened | [Statement statistics](#statement-statistics) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
 | USERS, JOBS, MEMORY_RESERVATIONS | the users and the owner, the background work, and what holds the memory budget | [The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension) |
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
-| REPLICAS | the members of the group and their roles | [Serving](09-replication.md#serving) |
+| REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | HOST_PLUGINS, EXTENSION_OBJECTS | the host plug-ins running and what each installed extension declares | [Host Plug-ins](../client/12-plugins-host.md), [Plug-ins](../client/07-plugins.md) |
 
@@ -61,6 +61,7 @@ session is doing.
 | WAITING_ON | LOCK while it waits for a table's lock or a row another transaction changed, IO while it waits for the log's sync of a commit, WORKER for a request waiting for one of SERVER.WORKERS, or else NULL |
 | LOCK_NAME | the table or row waited for |
 | LOCK_HOLDER | the ID of the connection whose transaction holds it, or NULL if no connection's does |
+| CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT | its user's limits, each NULL if it has none or before the connection's login ([Limits of a user](05-users.md#limits-of-a-user)) |
 
 ```sql
 SELECT ID, STATE, STATEMENT_TEXT FROM INFORMATION_SCHEMA.CONNECTIONS;
@@ -144,6 +145,53 @@ OK
 OK
 OK
 ```
+
+## The server's counts
+
+SERVER has one row of the server's counts, which the database's owner
+alone sees. Beside the workers, the connections and the transactions
+ended ([Connections](06-network.md#ending-a-connection)) it counts what
+the database and the connections did of their work. Each count is kept
+where its work is, by a session, a connection or a file's pool, and
+summed as SERVER is read, so no statement waits on another to count.
+
+| Column | |
+|---|---|
+| ROWS_READ | the rows the sessions' scans read from tables and indexes, as STATEMENT_STATISTICS counts them |
+| ROWS_WRITTEN | the rows the sessions' data changes inserted, updated or deleted, as each one's ROW_COUNT says |
+| BYTES_RECEIVED, BYTES_SENT | the bytes of the protocol's frames the connections received and sent, those served and those closed, compressed as they crossed, TLS's own left out |
+| POOL_HITS, POOL_MISSES | the pages of the data file its buffer pool found held, and those it read in |
+| PAGES_READ, PAGES_WRITTEN | the pages of the data file read from disk and written to it |
+| LOG_BYTES | the bytes the log appended |
+| ARCHIVE_PENDING_BYTES | the bytes of the log's records not yet archived, or NULL while ARCHIVE.MODE is OFF or before the archiver has found how far the archive goes ([Backups](10-backups.md)) |
+| BYTES_ON_DISK | the bytes the database's files hold, the count STORAGE.MAX_BYTES admits a change against ([A storage limit](03-databases.md#a-storage-limit)), or NULL of a database kept in memory |
+| LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
+
+The counts of rows, pages, the pool and the log begin at 0 as the
+database is made, and count on when it is opened again in place, as
+COMMITTED and ROLLED_BACK do. The bytes of the connections begin at 0 as
+the server starts. None is kept in the database's files, and none is
+reset otherwise. A database kept in memory has no data file and no log,
+and counts none of their pages and bytes. The statements above inserted
+two rows, and the clock stands at noon.
+
+```sql
+SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,
+       CASE WHEN ROWS_READ > 0 AND BYTES_RECEIVED > 0 AND BYTES_SENT > 0 THEN 'YES' ELSE 'NO' END AS COUNTED
+    FROM INFORMATION_SCHEMA.SERVER;
+COMMIT;
+```
+
+```
+         ROWS_WRITTEN | LAST_STATEMENT_ENDED             | COUNTED
+----------------------+----------------------------------+---------
+                    2 | 2026-11-20 12:00:00.000000+00:00 | YES
+(1 row)
+OK
+```
+
+CONNECTIONS shows each connection's own BYTES_RECEIVED and BYTES_SENT,
+counted from its first message.
 
 ## Table and index statistics
 

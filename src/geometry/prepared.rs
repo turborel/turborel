@@ -400,6 +400,10 @@ impl ScalarFunction for Prepared {
         self.function.spatial_operation()
     }
 
+    fn prepared_of(&self) -> Option<ScalarRef> {
+        Some(ScalarRef(Arc::new(self.function)))
+    }
+
     fn name(&self) -> &str {
         self.function.name()
     }

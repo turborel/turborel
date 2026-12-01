@@ -4,7 +4,9 @@
 //! neither misses moved entries nor also visits a sibling already queued
 //! from the parent. A leaf is copied once under its buffer-pool latch.
 //! A walk is pinned in the tree's epoch while it lives, so a node retired
-//! by reclamation keeps its frozen entries for it (RULES.md D139).
+//! by reclamation keeps its frozen entries for it (RULES.md D139). A
+//! striped tree's scan reads only its stripe's entries, and the branches
+//! that may hold them (`stripe.rs`, RULES.md D1573).
 
 use std::sync::atomic::Ordering;
 
@@ -43,7 +45,8 @@ impl Iterator for Scan {
         loop {
             if let Some(&entry) = self.entries.get(self.at) {
                 self.at = self.at.saturating_add(1);
-                if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
+                let striped = self.walk.tree.stripe().is_none_or(|s| s.holds(entry.bounds));
+                if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) && striped {
                     return Some(Ok((entry.bounds, entry.id)));
                 }
             } else {
@@ -132,8 +135,9 @@ impl Walk {
             self.tree.inner.right_moves.fetch_add(1, Ordering::Relaxed);
         }
         if node.level > 0 {
+            let stripe = self.tree.stripe();
             for entry in node.entries.iter().rev() {
-                if self.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
+                if self.bounds.is_none_or(|b| b.intersects(entry.bounds)) && stripe.is_none_or(|s| s.meets(entry.bounds)) {
                     self.stack.push(Visit { id: PageId(entry.id), stamp: entry.value, level: node.level.saturating_sub(1) });
                 }
             }

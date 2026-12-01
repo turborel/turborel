@@ -7,6 +7,8 @@
 
 mod btree;
 mod fulltext;
+mod hash;
+mod rtree;
 mod sparse;
 
 use turborel::db::Database;

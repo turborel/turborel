@@ -71,6 +71,9 @@ fn a_morsel_lands_only_ended_unfailed_by_the_member_that_began_it() {
 #[test]
 fn a_morsel_is_waited_for_only_while_its_member_has_the_part_open() {
     let stop = Arc::new(Stop::default());
+    // A statement runs in the window, as one canceled is.
+    let running = Arc::clone(&stop);
+    let _window = running.window();
     stop.cancel();
     let slots = vec![Slot::Asked(0), Slot::Asked(1), Slot::Lost, Slot::Landed(0, vec![row(7)], vec![1]), Slot::Asked(2)];
     let remote = part(slots, &[OPENED, GONE, ASKING], Some(stop));

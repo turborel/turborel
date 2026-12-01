@@ -318,3 +318,44 @@ fn a_hot_keys_bucket_splits_and_merges_a_page_at_a_time() {
     assert!(table.buckets() < peak, "merged back");
     assert_eq!(table.get(b"hot").unwrap(), values, "whole, in order, through merges");
 }
+
+/// Verifies: [DESIGN] RULES.md D1572. A table's cuts ascend, are fewer
+/// than the parts asked, and its parts between them, read by
+/// `scan_part`, hold each entry once, whatever the table's level and split
+/// pointer, of a table grown and one grown further. A range of one
+/// reversed hash reads its bucket alone.
+#[test]
+fn parts_by_reversed_hash_hold_each_entry_once() {
+    for count in [0_u32, 1, 900, 5_000] {
+        let (pool, file) = pool(64);
+        let table = Arc::new(HashTable::create(pool, file).unwrap());
+        for n in 0..count {
+            table.insert(&n.to_be_bytes(), &[1]).unwrap();
+        }
+        let cuts = table.cuts(7);
+        assert!(cuts.windows(2).all(|p| p[0] < p[1]) && cuts.len() < 7, "{count}: {cuts:?}");
+        let bounds: Vec<(u64, u64)> = std::iter::once(0)
+            .chain(cuts.iter().map(|c| c.wrapping_add(1)))
+            .zip(cuts.iter().copied().chain(std::iter::once(u64::MAX)))
+            .collect();
+        let mut seen: Vec<Vec<u8>> = Vec::new();
+        for (from, to) in bounds {
+            for bucket in Arc::clone(&table).scan_part((from, to)) {
+                for (r, k, _) in bucket.unwrap() {
+                    assert!((from..=to).contains(&r) && r == reversed_of(&k));
+                    seen.push(k);
+                }
+            }
+        }
+        seen.sort();
+        let mut all: Vec<Vec<u8>> = (0..count).map(|n| n.to_be_bytes().to_vec()).collect();
+        all.sort();
+        assert_eq!(seen, all, "{count}: each entry once");
+    }
+    let (pool, file) = pool(8);
+    let table = Arc::new(HashTable::create(pool, file).unwrap());
+    table.insert(b"k", &[1]).unwrap();
+    let r = reversed_of(b"k");
+    assert_eq!(Arc::clone(&table).scan_part((r, r)).map(|b| b.unwrap().len()).sum::<usize>(), 1);
+    assert_eq!(Arc::clone(&table).scan_part((r.wrapping_add(1), r)).count(), 0, "an empty range reads nothing");
+}

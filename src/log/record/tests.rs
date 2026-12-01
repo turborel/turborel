@@ -60,6 +60,11 @@ fn every_kind() -> Vec<Record> {
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
+        Change::UserLimits {
+            name: "ANN".into(),
+            limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
+        },
+        Change::UserLimits { name: "ANN".into(), limits: crate::db::UserLimits::default() },
         Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
         Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
         Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },

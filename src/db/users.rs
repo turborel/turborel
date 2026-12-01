@@ -11,7 +11,10 @@
 //! who manages the users in SQL (RULES.md D43). The host program's Rust API
 //! manages them unrestricted. Who may create roles is implementation-defined
 //! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
-//! allows (`creators`).
+//! allows (`creators`). A user's limits on what its sessions hold are kept
+//! with it (`users/limits.rs`, RULES.md D1485).
+
+mod limits;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
@@ -22,6 +25,9 @@ use crate::diagnostics::{Event, Extension};
 use crate::error::{At, Code, Result, SqlError, fail};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::log::record::{Change, Record};
+
+pub use limits::UserLimits;
+pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 
 /// \[EXTENSION\] What makes a user's verifier of a password, an extension
 /// point (RULES.md D43).
@@ -57,6 +63,8 @@ pub(crate) struct Users {
     verifiers: Arc<BTreeMap<String, Vec<u8>>>,
     /// The users the owner allows to create roles.
     creators: Arc<BTreeSet<String>>,
+    /// \[EXTENSION\] The limits of each user that has any (RULES.md D1485).
+    limits: Arc<BTreeMap<String, UserLimits>>,
 }
 
 impl Users {
@@ -75,14 +83,17 @@ impl Users {
         self.verifiers.iter()
     }
 
-    /// Sets `name`'s verifier, or with none drops `name`, as a log record
-    /// says. The record was checked when it was made.
+    /// Sets `name`'s verifier, or with none drops `name` and its limits, as
+    /// a log record says. The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
             Some(v) => verifiers.insert(name.to_owned(), v),
             None => verifiers.remove(name),
         };
+        if !self.verifiers.contains_key(name) {
+            self.replay_limits(name, UserLimits::default());
+        }
     }
 
     /// Sets the owner, as a log record says. The record was checked when it
@@ -182,10 +193,14 @@ impl State {
 impl Database {
     /// Does `act` to the user `name`, and tells the diagnostics. The first
     /// user created, of a database with no owner, owns it, in the same
-    /// change. So a database never has users and no owner.
-    fn user(&self, name: &str, verifier: Option<&[u8]>, act: Act) -> Result<()> {
+    /// change. So a database never has users and no owner. A user created
+    /// takes `limits` in the same change too.
+    fn user(&self, (name, verifier): (&str, Option<&[u8]>), act: Act, limits: UserLimits) -> Result<()> {
         let owns = self.change(|st| {
             st.define_user(name, verifier, act)?;
+            if act == Act::Create && !limits.is_none() {
+                st.define_limits(name, limits)?;
+            }
             let first = act == Act::Create && st.users.owner().is_none();
             if first {
                 st.define_owner(name)?;
@@ -208,7 +223,18 @@ impl Database {
     /// SQLCODE -103 if `name` is empty, longer than an identifier may be,
     /// or a user already; any error of the log.
     pub fn create_user(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user(name, Some(verifier), Act::Create)
+        self.user((name, Some(verifier)), Act::Create, UserLimits::default())
+    }
+
+    /// \[EXTENSION\] Creates the user `name` with `verifier`, as
+    /// `create_user` does, and with `limits` in the same change (RULES.md
+    /// D1485).
+    ///
+    /// # Errors
+    ///
+    /// As `create_user`'s.
+    pub fn create_user_limited(&self, name: &str, verifier: &[u8], limits: UserLimits) -> Result<()> {
+        self.user((name, Some(verifier)), Act::Create, limits)
     }
 
     /// \[EXTENSION\] Gives the user `name` the verifier `verifier`.
@@ -217,7 +243,7 @@ impl Database {
     ///
     /// SQLCODE -103 if there is no such user; any error of the log.
     pub fn set_verifier(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user(name, Some(verifier), Act::Change)
+        self.user((name, Some(verifier)), Act::Change, UserLimits::default())
     }
 
     /// \[EXTENSION\] Drops the user `name`. What its authorization
@@ -228,7 +254,7 @@ impl Database {
     /// SQLCODE -103 if there is no such user, or it owns the database; any
     /// error of the log.
     pub fn drop_user(&self, name: &str) -> Result<()> {
-        self.user(name, None, Act::Drop)
+        self.user((name, None), Act::Drop, UserLimits::default())
     }
 
     /// \[EXTENSION\] Allows the user `name` to create roles, or no more, as
@@ -446,7 +472,11 @@ impl Session {
             credentials.verifier(name, password)
         };
         match stmt {
-            UserStatement::Create { name: (name, at), password } => self.db.create_user(name, &verified(name, password)?).or_at(*at)?,
+            UserStatement::Create { name: (name, at), password, limits } => {
+                let limits = UserLimits::default().with(limits);
+                self.db.create_user_limited(name, &verified(name, password)?, limits).or_at(*at)?;
+            }
+            UserStatement::Limits { name: (name, at), limits } => self.db.change_user_limits(name, limits).or_at(*at)?,
             UserStatement::Alter { name: (name, at), password } => self.db.set_verifier(name, &verified(name, password)?).or_at(*at)?,
             UserStatement::RoleCreator { name: (name, at), allowed } => self.db.allow_role_creator(name, *allowed).or_at(*at)?,
             UserStatement::Drop { name: (name, at) } => self.db.drop_user(name).or_at(*at)?,
