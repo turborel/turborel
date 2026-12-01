@@ -331,6 +331,17 @@ DATABASE and CLOSE DATABASE reach the registry through an extension
 point the server registers with its default alone (D1552), so a database
 served beside the default names no other.
 
+The program's work on a database it opened begins only once the server
+has made its share and tells it so (D1619). A replica's owner and the
+settings of its file are logged, and each holds the turn to change the
+definitions until its group commits it. Begun as the database opened,
+that work could take the turn before the server's own changes, and the
+server would then wait for members not yet started and take no
+connection. Begun after, it waits alone, and a close ends it by stopping
+the node. Nothing a replica's commit waits on takes that turn, neither
+the driver's stepping job nor the links, so no other change holding it
+can close such a circle, and one waiting behind it ends as it does.
+
 Closing one sets it closing before it ends its connections, and a
 connection that enters a database looks whether it is closing only once
 its row is shown there. So each connection is either ended by the close
@@ -349,7 +360,7 @@ the shared listener for nothing a database needs.
 - Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
-  D1415, D1417, D1427, D1550, D1551 and D1552 in RULES.md.
+  D1415, D1417, D1427, D1550, D1551, D1552 and D1619 in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

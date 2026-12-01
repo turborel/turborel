@@ -575,7 +575,9 @@ nowhere, are given there, so a database of the server may be a member of
 a replica group of its own while the default and the others are not
 ([Replication](09-replication.md)). Its group is new if the server was
 started with `--owner` and the directory holds no database yet, and that
-owner is made once it serves.
+owner is made once it serves. The server takes connections before the
+group's other members run, and the owner and the settings of the file
+are committed once one of them joins.
 
 ```toml
 [SERVER]
