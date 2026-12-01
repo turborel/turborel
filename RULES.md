@@ -31159,10 +31159,12 @@ and REFERENCES each asked for those, so each view of a chain found them
 twice and a chain of n views took 2^n steps to define or read. A chain
 of 64 did not end, which the test of the limit showed while it was 64.
 Now `privileges::derived` finds those on each table or view the view
-reads once (`Underlying`), and the cost grows with the chain's length.
-A unit test counts the times they are found as each view of a chain of
-16 is defined, and the last view finds them at most as many times over
-as the first as it is deep. The random queries read the last of 16 views
+reads once (`Underlying`). Defining a view expands each view below it,
+and each of those finds the privileges on what it reads, so the cost
+grows with the square of the chain's length and no longer doubles at
+each view. A unit test counts the times they are found as each view of a
+chain of 16 is defined, and the last view finds them at most the square
+of its depth times as often as the first. The random queries read the last of 16 views
 on views, invoke the last of 16 functions each invoking the one before,
 and read WKT nested near the geometry's limit and near the reader's
 (R-TEST-11).

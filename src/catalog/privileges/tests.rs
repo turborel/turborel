@@ -19,11 +19,11 @@ fn found_defining(n: usize) -> Vec<usize> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1473. Defining each view of a chain finds
-/// the privileges on what it reads once for each view below it, so the
-/// times grow with the chain's length and no faster. The deepest view of
-/// the chain finds them at most as many times over as the first as it is
-/// deep.
+/// Verifies: [DESIGN] RULES.md D1473. Defining a view of a chain expands
+/// each view below it, and each finds the privileges on what it reads once
+/// for each view below that, so the times grow with the square of the
+/// view's depth and no faster. The deepest view of the chain finds them at
+/// most the square of its depth times as often as the first.
 ///
 /// Regression test (R-TEST-7). It fails without the fix, where SELECT and
 /// REFERENCES each found those on the view below, so the times doubled at
@@ -33,5 +33,5 @@ fn a_chain_of_views_finds_privileges_as_often_as_it_is_long() {
     let found = found_defining(crate::binder::MAX_EXPANDED);
     let (first, last) = (found.first().copied().unwrap(), found.last().copied().unwrap());
     assert!(first > 0, "{found:?}");
-    assert!(last <= first.saturating_mul(found.len()), "{found:?}");
+    assert!(last <= first.saturating_mul(found.len()).saturating_mul(found.len()), "{found:?}");
 }

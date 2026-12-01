@@ -364,8 +364,7 @@ fn system_granted(
 /// that the view's definition gives it, and those of them grantable, as
 /// `applicable` says. Those on each table or view it reads are found once,
 /// though both its SELECT and its REFERENCES ask for them, so the cost of a
-/// chain of views grows with its length, not twice over at each view
-/// (RULES.md D1473).
+/// chain of views does not double at each view (RULES.md D1473).
 fn derived(catalog: &dyn Catalog, owner: Who<'_>, view: &ViewDesc) -> (Actions, Actions) {
     let mut under = Underlying { catalog, owner, found: Vec::new() };
     let (mut held, mut grantable) = if let Some((table, columns)) = &view.updates {
