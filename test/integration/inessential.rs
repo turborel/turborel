@@ -156,7 +156,7 @@ fn results_are_a_full_scans() {
             let (batched, by_rows) = crate::common::both_ways(&s, &sql);
             assert_eq!((&batched, &by_rows), (&full, &full), "{sql}");
         }
-        let joined = format!("SELECT T.K, T.G FROM T JOIN U ON T.K = U.K AND {}", cond.replace("K", "T.K").replace("G", "T.G"));
+        let joined = format!("SELECT T.K, T.G FROM T JOIN U ON T.K = U.K AND {}", cond.replace('K', "T.K").replace('G', "T.G"));
         assert_eq!(sorted(&s, &joined), full, "{joined}");
     }
 }
