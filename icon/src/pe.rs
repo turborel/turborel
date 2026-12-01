@@ -172,28 +172,23 @@ impl<'a> Resources<'a> {
         let address = bytes::add(self.root, offset)?;
         let mut header = Reader::new(self.at(address, DIRECTORY)?, BEFORE_COUNTS);
         let count = bytes::add(usize::from(header.u16()?), usize::from(header.u16()?))?;
+        // An empty directory may end its section, where no entry can be read.
+        if count == 0 {
+            return Err(Error::new("a resource directory is empty"));
+        }
         let mut entries = Reader::new(self.at(bytes::add(address, DIRECTORY)?, bytes::mul(count, ENTRY)?)?, 0);
+        let Pick::Id(id) = pick else {
+            entries.u32()?;
+            return entries.u32();
+        };
         for _ in 0..count {
             let name = entries.u32()?;
             let target = entries.u32()?;
-            if pick.takes(name) {
+            if name & NAMED == 0 && name == u32::from(id) {
                 return Ok(target);
             }
         }
-        Err(Error::new(match pick {
-            Pick::First => String::from("a resource directory is empty"),
-            Pick::Id(id) => format!("the program holds no resource numbered {id} where one is looked for"),
-        }))
-    }
-}
-
-impl Pick {
-    /// Whether it takes the entry of `name`.
-    fn takes(self, name: u32) -> bool {
-        match self {
-            Pick::First => true,
-            Pick::Id(id) => name & NAMED == 0 && name == u32::from(id),
-        }
+        Err(Error::new(format!("the program holds no resource numbered {id} where one is looked for")))
     }
 }
 
