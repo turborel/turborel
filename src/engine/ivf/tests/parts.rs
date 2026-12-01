@@ -92,7 +92,7 @@ fn a_part_declines_what_the_serial_search_widens_past() {
     let q = &flat[..dims];
     let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(6)), 3).unwrap().unwrap();
     let filtered = |wanted: Wanted, n: usize, share: u64| {
-        let mut keep = move |r: u64| (r / 20).is_multiple_of(share);
+        let mut keep = move |r: u64| r.checked_div(20).is_some_and(|c| c.is_multiple_of(share));
         ivf.part(q, wanted, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }, (&cuts, n)).unwrap()
     };
     let all = parts(&ivf, q, (Wanted::Nearest(10), 6), &cuts);
@@ -100,7 +100,7 @@ fn a_part_declines_what_the_serial_search_widens_past() {
         assert_eq!(filtered(Wanted::Nearest(10), n, 2), None, "part {n} declines");
         assert_eq!(&filtered(Wanted::Nearest(10), n, 1), part, "part {n} of a filter taking all");
     }
-    let mut keep = |r: u64| (r / 20).is_multiple_of(2);
+    let mut keep = |r: u64| r.checked_div(20).is_some_and(|c| c.is_multiple_of(2));
     let serial = ivf.range(q, 0.5, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }).unwrap();
     let inside: Vec<_> = (0..3).map(|n| filtered(Wanted::Within(0.5), n, 2)).collect();
     assert!(inside.iter().all(Option::is_some));
