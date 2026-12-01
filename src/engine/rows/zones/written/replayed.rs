@@ -12,10 +12,8 @@ use crate::txn::{NO_TRANSACTION, Timestamp};
 /// Verifies: [DESIGN] RULES.md D31, D1502. A row a following database's
 /// replay writes, keeping the version it replaces, widens its zone as a
 /// write does. A scan told a condition reads the zone of a row replayed
-/// into it, of a value no row of the zone held before, and passes by the zones of no such row.
-///
-/// Regression test (R-TEST-7). Replay left a row's zone as it was, so a
-/// scan told the new value passed the zone by and missed the row.
+/// into it, of a value no row of the zone held before, and passes by the
+/// zones of no such row.
 #[test]
 fn a_replayed_row_widens_its_zone() {
     let files = files();

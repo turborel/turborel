@@ -109,6 +109,6 @@ mod tests {
 }
 
 // Unit tests that a following database's replay widens the zones of the
-// rows it writes (RULES.md R-TEST-1, R-TEST-7).
+// rows it writes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod replayed;
