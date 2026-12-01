@@ -31814,6 +31814,18 @@ start them while sessions on every member run spread queries over
 tables a writer keeps an invariant of, holding that every result keeps
 it and equals the one read alone. The gate loops them twenty runs.
 
+The replication simulator's plan `spreading` gives every replica's real
+database a spreader whose members are the others, each part served on a
+thread of its own over a link in memory (R-TEST-11). A reader on the
+primary takes its snapshot, writers act beside it, and it then reads
+spread over the members and again alone in the same snapshot, and the
+rows must be the same. A member is behind, cut off, declining, failing a
+morsel or lost midway, drawn from the seed and its number, so a run is
+made again from its seed. The random queries run the generator's
+queries, and queries of the shapes the costing spreads, alone, in parts
+and spread over members that are their database itself, failing as the
+simulator's do, and compare the outcomes.
+
 #### D1550. A Hello names the database its connection is of, as a tail field and a capability of version 1
 
 A server may serve several databases (D1551), so a client must say which

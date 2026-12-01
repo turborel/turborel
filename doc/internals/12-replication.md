@@ -385,7 +385,10 @@ changes in order, at most one primary serves a view, no primary
 confirming reads has a later view served (D1417), and once the faults
 stop the group converges. A failure names its seed, so the run can be
 made again exactly. Tests in real time could not reach most of these
-orders of events, and a seed reaches each of them again at will.
+orders of events, and a seed reaches each of them again at will. A
+reader on the primary's real database also reads spread over the
+members, served over links in memory that fail as the seed draws, and
+its rows must be those it reads alone in the same snapshot (D1519).
 
 ## 12.10 Parts of a query on other members
 
