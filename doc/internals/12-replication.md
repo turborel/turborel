@@ -412,7 +412,7 @@ whatever shape its copy has, and a nearest read in the parts its index
 gives, each morsel's best rows merged by distance and row (D1570,
 D1579). What a member cannot evaluate alone keeps the part home
 (D1509). A value of a kind built in goes, as a geometry or a vector
-does, and so does a prepared call, as the function it was prepared
+does, and so does a prepared call, as the function it is prepared
 from. The rows a member gives back are read among the same kinds. The
 probe of an index scan goes with the conjunct it decides (D1571), and
 the operands a hash join builds go as the rows the asking node built,

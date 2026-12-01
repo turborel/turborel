@@ -87,6 +87,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1241	1c270cbd75fe0229	
 03-statements	decision	D1305	460dc9a29cc1143a	
 03-statements	decision	D1306	1714e526734f4534	
+03-statements	decision	D137	0000000000000000	
 03-statements	decision	D144	b09ca948b2369889	
 03-statements	decision	D147	c3354b1f38226f26	
 03-statements	decision	D1473	fba01e1ecde1d237	D1473 now says why the limit is 16 and how the privileges memo is tested; views and routine bodies are still bounded together as the chapter says
@@ -284,6 +285,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
+06-tables	decision	D1570	0000000000000000	
+06-tables	decision	D1572	0000000000000000	
+06-tables	decision	D1573	0000000000000000	
+06-tables	decision	D1581	0000000000000000	
+06-tables	decision	D1582	0000000000000000	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -594,6 +600,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1517	6565e33ecf8befaa	
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
+12-replication	decision	D1570	0000000000000000	
+12-replication	decision	D1571	0000000000000000	
+12-replication	decision	D1579	0000000000000000	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
