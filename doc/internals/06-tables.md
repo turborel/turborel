@@ -387,8 +387,18 @@ index is cut by its keys' hashes with the bits reversed and then rows,
 so a bucket is one run of that order however far its table has grown
 (D1572). An R-tree is cut in stripes by the x of each entry's centre,
 each part reading only the subtrees that may hold its stripe (D1573).
-An inverted index of sparse vectors is cut by row (D1581), and a hybrid
-index as its parts cut theirs (D1582).
+A json index is cut by its documents, a read of every entry by row and
+a call's search by hash and row, each part reading only its range of
+each posting list (D1574). An XML index is cut by row, since its paths
+are numbered on each member as it meets them, and its probe goes in
+the part (D1575). A label, reachability or adjacency index is cut at
+the keys of its tree, made of values and rows alone (D1576). A
+full-text index numbers its documents by their rows, so it is cut by
+row, and its Rank read carries its statement's statistics to each part
+(D1577, D1578). An IVF index's nearest read is cut by the lists it
+probes, which hold the same rows on every member as its training is
+logged (D1580). An inverted index of sparse vectors is cut by row
+(D1581), and a hybrid index as its parts cut theirs (D1582).
 
 ## 6.12 Indexes over row and column storage
 
@@ -469,7 +479,7 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1570, D1572, D1573, D1581 and D1582 in RULES.md,
+  to D1529, D1565 to D1570, D1572 to D1578 and D1580 to D1582 in RULES.md,
   and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
