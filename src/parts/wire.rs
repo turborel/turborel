@@ -222,6 +222,9 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     let (state, rule, msg) = (r.str()?, r.str()?, r.str()?);
     let state = if state.is_empty() { None } else { Some(SqlState::parse(&state).ok_or_else(|| r.corrupt("a malformed SQLSTATE"))?) };
     let rule = Some(rule).filter(|t| !t.is_empty());
+    // A part only reads, and invokes no routine and no sequence, as its
+    // fragment refuses them (`spread/fragment/expr.rs`), so no trigger
+    // fires in it and its error names no triggered action.
     Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None, triggered: None }))
 }
 
