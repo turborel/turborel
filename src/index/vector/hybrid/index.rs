@@ -255,11 +255,12 @@ impl Index for HybridIndex {
         let text = self.text.maintain()?;
         Ok(self.vector.maintain()? || text)
     }
-    // Its vector part's, which may train (RULES.md D1580, D1584). Its
-    // text part takes its entries from the rows each copy replays, so its
-    // links are not logged, and each copy makes its own.
+    // Its vector part's, which may train (RULES.md D1580, D1584).
     fn fingerprint(&self) -> Option<u64> {
         self.vector.fingerprint()
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        self.vector.structure_seq()
     }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.vector.trained()
@@ -272,6 +273,25 @@ impl Index for HybridIndex {
     }
     fn follow(&self, following: bool) {
         self.vector.follow(following);
+    }
+    fn logs_structure(&self) -> bool {
+        self.vector.logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.vector.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.vector.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.vector.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.vector.awaits_whole()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.vector.scramble_structure();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.vector.carried()
