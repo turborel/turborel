@@ -19,10 +19,10 @@ use crate::value::{CharUnits, DataType, Value};
 struct Mine;
 
 impl Collation for Mine {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "MINE"
     }
-    fn version(&self) -> &str {
+    fn version(&self) -> &'static str {
         "1"
     }
     fn sort_key(&self, text: &str, _: Pad, out: &mut Vec<u8>) {

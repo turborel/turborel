@@ -104,8 +104,8 @@ impl Spreader for Loopback {
             return Err(SqlError::new(Code::Connection, "[TOOL] the member is cut off"));
         }
         let declines = fault < CUT + DECLINED;
-        let lost_after = (fault >= CUT + DECLINED && fault < CUT + DECLINED + LOST).then_some(after);
-        let fail = fault >= CUT + DECLINED + LOST && fault < CUT + DECLINED + LOST + FAILED;
+        let lost_after = (CUT + DECLINED..CUT + DECLINED + LOST).contains(&fault).then_some(after);
+        let fail = (CUT + DECLINED + LOST..CUT + DECLINED + LOST + FAILED).contains(&fault);
         let ((to_member, at_member), (to_here, here)) = (mpsc::channel(), mpsc::channel());
         let asking =
             End { out: to_member, from: Mutex::new(here), lost_after: None, sent: AtomicUsize::new(0), fail: AtomicBool::new(false) };
