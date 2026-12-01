@@ -15,6 +15,11 @@
 //! through the default alone (`ServedDatabases`). A program may also serve
 //! a database it opened itself (`Databases::serve`).
 //!
+//! A host plug-in's failure that stops one database's node fails that
+//! database alone (RULES.md D229, D1551). Its connections are ended, it is
+//! closed and shown FAILED, and the default's sink is told, while the
+//! process and the others are served on.
+//!
 //! Each is opened or closed on its own, a second change of one refused
 //! while the first is made. Closing one ends its connections, as END
 //! CONNECTION ends one, and waits until each has ended before the program
@@ -30,6 +35,7 @@ mod table;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 use turborel::db::Database;
 use turborel::diagnostics::{DatabaseChange, Event};
@@ -110,6 +116,9 @@ struct Registry {
     opener: Mutex<Option<Arc<dyn Opener>>>,
     /// SERVER.DATABASES as it was last told (`databases/operated.rs`).
     listed: watch::Sender<String>,
+    /// The server's runtime, once it serves, on whose threads that may
+    /// wait a database whose node stopped is failed.
+    runtime: Mutex<Option<Handle>>,
 }
 
 /// \[EXTENSION\] The databases a server serves beside its default, a
@@ -141,8 +150,13 @@ impl Databases {
     /// extension point fails.
     pub(crate) fn of(home: &Database) -> Result<Databases> {
         declare(home)?;
-        let registry =
-            Registry { home: home.clone(), entries: Mutex::default(), opener: Mutex::default(), listed: watch::Sender::new(String::new()) };
+        let registry = Registry {
+            home: home.clone(),
+            entries: Mutex::default(),
+            opener: Mutex::default(),
+            listed: watch::Sender::new(String::new()),
+            runtime: Mutex::default(),
+        };
         let databases = Databases(Arc::new(registry));
         home.register_system_table(Box::new(table::Table(Arc::downgrade(&databases.0))))?;
         home.set_served_databases(Box::new(operated::Operated(Arc::downgrade(&databases.0))))?;
@@ -161,6 +175,30 @@ impl Databases {
 
     fn opener(&self) -> Option<Arc<dyn Opener>> {
         self.0.opener.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Fails the database `name`, `db`, once a host plug-in's failure stops
+    /// its node (RULES.md D229, D1551), as `fail` does, on a thread of the
+    /// server's runtime that may wait. It fails the database served by the
+    /// name only if its node is the one stopped, so one opened again since
+    /// is served on.
+    fn halting(&self, name: &str, db: &Database) {
+        let (registry, name) = (Arc::downgrade(&self.0), name.to_owned());
+        let told: turborel::plugin::hosted::Told = Arc::new(move |why: &str| {
+            let Some(databases) = registry.upgrade().map(Databases) else { return };
+            let runtime = databases.0.runtime.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let (name, why) = (name.clone(), why.to_owned());
+            if let Some(runtime) = runtime {
+                drop(runtime.spawn_blocking(move || {
+                    if databases.served(&name).is_some_and(|served| served.db.host_stopped().is_ok_and(|s| s.is_some())) {
+                        // How its close went is told, as `closed` settles it.
+                        let _ = databases.fail(&name, &why);
+                    }
+                }));
+            }
+        });
+        // A database closed already has no node to stop.
+        drop(db.on_host_stop(told));
     }
 
     /// Tells the default's sink what became of the database `name`.
@@ -184,6 +222,7 @@ impl Databases {
             return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_NAME_IN_USE));
         }
         let served = Served::named(&name, opened)?;
+        self.halting(&name, &served.db);
         self.entries().insert(name.clone(), Entry { directory: None, state: State::Open(served) });
         self.tell(&name, DatabaseChange::Opened);
         Ok(())
@@ -228,7 +267,10 @@ impl Databases {
         };
         let made = self.made(name, &directory);
         let (state, outcome) = match made {
-            Ok(served) => (State::Open(served), Ok(())),
+            Ok(served) => {
+                self.halting(name, &served.db);
+                (State::Open(served), Ok(()))
+            }
             Err(e) => (State::Failed(e.to_string()), Err(e)),
         };
         self.settle(name, state);
@@ -321,6 +363,7 @@ impl Databases {
     /// connections, and from then on as it changes, on a task of the
     /// runtime's, which the server stops as it stops.
     pub(crate) async fn follow(&self) -> tokio::task::JoinHandle<()> {
+        *self.0.runtime.lock().unwrap_or_else(PoisonError::into_inner) = Some(Handle::current());
         let mut changes = self.0.listed.subscribe();
         let first = changes.borrow_and_update().clone();
         self.reconciled(first).await;

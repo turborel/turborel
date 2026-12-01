@@ -31211,7 +31211,13 @@ database learns at once that the server serves none by name.
 The name is checked before any authenticator runs. A name that is no
 identifier, or names no database served now, or one being closed, is
 refused with SQLSTATE 08004 and told to the default's sink as a login
-failed (D1452). The refusal says the name, as the client gave it. It
+failed (D1452), the event `login_failed` of the user and mechanism the
+Hello named, its message naming the database. The default's sink is
+told because no database the name could mean exists to be told, and
+the operator watches the default's. The refusal is not slowed and not
+counted against the client's address, as no credential was tried, so a
+client that names a database closed for a moment is not locked out once
+it opens. The refusal says the name, as the client gave it. It
 says no more of which databases are served, so a client not yet
 authenticated learns nothing it did not send.
 
@@ -31288,6 +31294,16 @@ opens that file again for each. Its users are made by `turboreld --dir
 DIRECTORY user add` before it is listed, or by its owner's SQL once it
 is served. A backup of it is its owner's BACKUP DATABASE, run over a
 connection to it.
+
+A host plug-in's failure that stops one database's node (D229) fails
+that database alone. The server ends its connections, closes it and
+shows it FAILED with why, and tells the default's sink
+`database_failed`. The process and the other databases are served on,
+where a failure that stops the default's node stops the program as it
+does for a server of one database. One listed is opened again by OPEN
+DATABASE once its plug-in is mended. The server watches the database's
+own stop (`Database::on_host_stop`), so the opener of any program gets
+it.
 
 What the databases share is the process, its processors and memory.
 Each budget bounds what its own database reserves (D38), so the budgets

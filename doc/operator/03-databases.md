@@ -442,6 +442,19 @@ failure told as the `database_failed` event and shown, and the server
 serves the others. It is served again once it is repaired, from a backup
 if need be ([Backups and Recovery](10-backups.md)), and opened again.
 
+A host plug-in's failure that stops one database's node fails that
+database alone. Its connections are ended, it is closed and shown
+FAILED with why, and `database_failed` is told, while the server and
+the other databases go on. Such a failure of the default's node stops
+the server, as it does when the server serves one database
+([Plug-ins](../client/07-plugins.md)). OPEN DATABASE opens it again
+once its plug-in is mended.
+
+A Hello naming a database the server does not serve now is told to the
+default's sink as `login_failed`, its message naming the database. It
+is not slowed or counted against the client's address, as nothing was
+tried.
+
 ## See also
 
 - [Settings](04-settings.md)

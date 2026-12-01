@@ -305,3 +305,30 @@ fn a_debugger_attaches_within_its_own_database() {
     assert!(sales_owner.debug_stack().unwrap().is_none(), "attached, the target runs");
     sales_owner.debug_detach().unwrap();
 }
+
+/// Verifies: [EXTENSION] RULES.md D1551, D229. A host plug-in's failure
+/// that stops SALES's node fails SALES alone. Its connection is ended, a
+/// Hello naming it is refused (SQLSTATE 08004), and the default's sink is
+/// told it failed, with why, while HR and the default are served on.
+#[test]
+fn a_database_whose_node_stops_fails_alone() {
+    let (_db, home_kept, server) = home();
+    let (sales, hr) = (own(&Kept::default()), own(&Kept::default()));
+    serve(&server, "SALES", &sales);
+    serve(&server, "HR", &hr);
+    let mut s = to(&server, Some("SALES"), "X").unwrap();
+    assert_eq!(rows(&s.query("VALUES 1").unwrap()), ["1"]);
+    sales.stop_node("the host plug-in died").unwrap();
+    let since = Instant::now();
+    while !home_kept.of("Database").iter().any(|e| e.contains("SALES") && e.contains("Failed") && e.contains("plug-in died")) {
+        assert!(since.elapsed() < COMES, "SALES failed: {:?}", home_kept.of("Database"));
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(s.query("VALUES 1").is_err(), "its connection ended");
+    let mut raw = server.raw();
+    raw.send(&hello("SALES"));
+    assert_eq!(state(&raw.refusal()).0, "08004");
+    for name in [Some("HR"), None] {
+        assert_eq!(rows(&to(&server, name, "X").unwrap().query("VALUES 2").unwrap()), ["2"], "{name:?} served on");
+    }
+}

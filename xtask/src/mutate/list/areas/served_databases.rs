@@ -1,13 +1,15 @@
 //! The mutations of several databases served by one server (RULES.md
 //! R-TEST-9, D1550 to D1552). They take away the database a Hello names,
-//! the ending of a closed database's connections, and the owner's check
-//! of OPEN and CLOSE DATABASE.
+//! each database's own budget, credentials, log lines and connections
+//! shown, the following of SERVER.DATABASES, the ending of a closed
+//! database's connections and the wait for them, the failing of one whose
+//! node stopped, and the owner's check of OPEN and CLOSE DATABASE.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the databases a server serves broken alone, and the
 /// tests that fail.
-pub const SERVED_DATABASES: [Mutation; 3] = [
+pub const SERVED_DATABASES: [Mutation; 10] = [
     Mutation {
         name: "hello-database-ignored",
         package: Package::Server,
@@ -36,6 +38,76 @@ pub const SERVED_DATABASES: [Mutation; 3] = [
         original: "        self.served_by_owner(what)?;\n",
         replacement: "",
         integration: &["embedded_databases::open_and_close_database_reach_the_server"],
+        unit: &[],
+    },
+    Mutation {
+        name: "served-database-is-the-default",
+        package: Package::Server,
+        breaks: "a database served by its name runs on the default, its budget the default's",
+        file: "server/src/databases.rs",
+        original: "        let served = Served::named(&name, opened)?;\n",
+        replacement: "        let served = Served::named(&name, Opened { database: self.0.home.clone(), ..opened })?;\n",
+        integration: &["databases::a_budget_exhausted_in_one_database_leaves_the_others_running"],
+        unit: &[],
+    },
+    Mutation {
+        name: "credentials-of-the-default",
+        package: Package::Server,
+        breaks: "a Hello naming a database is proved by the default's authenticators, over the default's users",
+        file: "server/src/native.rs",
+        original: "&entered.services, (hello, offer)).await?;",
+        replacement: "services, (hello, offer)).await?;",
+        integration: &["databases::users_and_credentials_do_not_cross"],
+        unit: &[],
+    },
+    Mutation {
+        name: "served-lines-unnamed",
+        package: Package::Turboreld,
+        breaks: "a served database's log lines do not name it",
+        file: "turboreld/src/served.rs",
+        original: "        Ok(lines.naming(name))",
+        replacement: "        Ok(lines)",
+        integration: &["databases::the_program_serves_the_databases_it_lists"],
+        unit: &[],
+    },
+    Mutation {
+        name: "databases-unfollowed",
+        package: Package::Server,
+        breaks: "a change of SERVER.DATABASES opens and closes nothing",
+        file: "server/src/databases.rs",
+        original: "                databases.reconciled(now).await;\n",
+        replacement: "",
+        integration: &["databases::opened::listed_databases_open_and_close_on_their_own"],
+        unit: &[],
+    },
+    Mutation {
+        name: "connection-shown-by-the-default",
+        package: Package::Server,
+        breaks: "a connection of a named database stays shown by the default, so another database's debugger finds it",
+        file: "server/src/databases/entered.rs",
+        original: "let (moved, listed) = present.moved(&services.served().shown);",
+        replacement: "let (moved, listed) = present.moved(&home.served().shown);",
+        integration: &["databases::a_debugger_attaches_within_its_own_database"],
+        unit: &[],
+    },
+    Mutation {
+        name: "close-waits-for-none",
+        package: Package::Server,
+        breaks: "a database closed is closed before its connections have ended",
+        file: "server/src/databases/served.rs",
+        original: "            if self.shown.connections() == 0 {",
+        replacement: "            if true {",
+        integration: &["databases::opened::opening_and_closing_under_load_leaves_the_others_running"],
+        unit: &[],
+    },
+    Mutation {
+        name: "node-stop-unwatched",
+        package: Package::Server,
+        breaks: "a database whose node a host plug-in's failure stopped is served on",
+        file: "server/src/databases.rs",
+        original: "        self.halting(&name, &served.db);\n",
+        replacement: "",
+        integration: &["databases::a_database_whose_node_stops_fails_alone"],
         unit: &[],
     },
 ];
