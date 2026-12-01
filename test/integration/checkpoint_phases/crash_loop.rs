@@ -69,7 +69,7 @@ fn change(s: &Session, rng: &mut Rng, (from, next): (u64, &mut u64)) {
 
 /// A few changes through `s`, committed, and one more rolled back.
 fn committed(s: &Session, rng: &mut Rng, next: &mut u64) {
-    for _ in 0..rng.below(6) + 1 {
+    for _ in 0..=rng.below(6) {
         change(s, rng, (HELD, next));
         s.commit().unwrap();
     }
@@ -82,7 +82,8 @@ fn committed(s: &Session, rng: &mut Rng, next: &mut u64) {
 fn held_open(open: &Session, rng: &mut Rng) {
     for _ in 0..3 {
         let (k, v) = (rng.below(usize::try_from(HELD).unwrap()), rng.below(9));
-        let sql = if rng.chance(30) { format!("DELETE FROM T WHERE K = {k}") } else { format!("UPDATE T SET V = 'o{v}', W = {v} WHERE K = {k}") };
+        let sql =
+            if rng.chance(30) { format!("DELETE FROM T WHERE K = {k}") } else { format!("UPDATE T SET V = 'o{v}', W = {v} WHERE K = {k}") };
         open.run(&sql).unwrap();
     }
 }
@@ -93,7 +94,8 @@ fn run(scratch: &Scratch, seed: u64) {
     let mut rng = Rng::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let (fs, faults) = FaultyFs::with_faults();
     let (db, _) = opened(&fs, &dir);
-    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(12) NOT NULL, W INTEGER NOT NULL)").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(12) NOT NULL, W INTEGER NOT NULL)")
+        .unwrap();
     db.create_index("T_V", "APP.T", &["V"], "btree").unwrap();
     db.create_index("T_W", "APP.T", &["W"], "hash").unwrap();
     let (s, open) = (db.session("APP"), db.session("APP"));
