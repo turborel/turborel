@@ -36,8 +36,8 @@ fn an_rtree_of_points_spreads_cut_by_its_centres() {
         filled,
         counted: "SELECT COUNT(*), SUM(X) FROM P",
         queries: &[
-            "SELECT K, X FROM P WHERE X BETWEEN 100 AND 300 AND Y < 300 AND K < 5000",
-            "SELECT COUNT(*), SUM(Y) FROM P WHERE X > 700 AND Y BETWEEN 100 AND 300 AND K < 5000",
+            "SELECT K, X FROM P WHERE X BETWEEN 100 AND 300 AND Y < 300 AND MOD(K, 4) <> 3",
+            "SELECT COUNT(*), SUM(Y) FROM P WHERE X > 700 AND Y BETWEEN 100 AND 300 AND MOD(K, 4) <> 3",
         ],
         cut: "cut by centres of PXY",
     });
@@ -64,8 +64,8 @@ fn an_rtree_of_geometries_spreads_cut_by_its_centres() {
         counted: "SELECT COUNT(*) FROM S",
         queries: &[
             "SELECT K FROM S WHERE ST_INTERSECTS(SHAPE, ST_GEOMFROMTEXT('POLYGON ((100 100, 250 100, 250 250, 100 250, 100 100))', 0)) = 1 \
-             AND K < 5000",
-            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 80 AND K < 5000",
+             AND MOD(K, 4) <> 3",
+            "SELECT COUNT(*) FROM S WHERE ST_DISTANCE(SHAPE, ST_GEOMFROMTEXT('POINT (500 500)', 0)) <= 80 AND MOD(K, 4) <> 3",
         ],
         cut: "cut by centres of SS",
     });
