@@ -139,9 +139,10 @@ fn a_code_no_operator_has_is_refused() {
     assert_eq!(refused(&operator), VIOLATION, "operator 17");
 }
 
-/// The stack of the thread a test of the deepest forms runs on. A test
-/// build's frames of a form read are larger than a release's.
-const DEEP_STACK: usize = 16 * 1024 * 1024;
+/// The stack of the thread a test of the deepest forms runs on. It is
+/// the stack every thread of Turborel's has, where a plug-in's plan is
+/// read and taken back (RULES.md D1472).
+const DEEP_STACK: usize = crate::threads::STACK_BYTES;
 
 /// A form of `n` nodes, each the input of the next.
 fn nodes(n: usize) -> Vec<u8> {

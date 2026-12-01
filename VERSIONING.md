@@ -130,8 +130,12 @@ version, and comes with a major release (see
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
 | Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
 
-A server refuses a Hello of a protocol version it does not speak, saying
-which it does (SQLSTATE 08004).
+Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
+alone. Its server, its client library and its command-line client speak
+it, and so does every driver that follows
+[the protocol's chapter](doc/client/05-protocol.md). A server refuses a
+Hello of a protocol version it does not speak, saying which it does
+(SQLSTATE 08004).
 
 ## Where the version is
 

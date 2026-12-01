@@ -259,6 +259,7 @@ fn within_body<T>(
         draws: false,
         queries: None,
         invoked: Some(&noted),
+        expanded: crate::binder::context::deeper(cx.expanded)?,
         ..cx
     };
     let done = f(body_cx)?;

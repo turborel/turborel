@@ -251,7 +251,24 @@ pub struct Context<'a> {
     /// statement it is bound in, if one runs. It is where a PTF describe
     /// component procedure reads SQL-data. None as a definition is bound.
     pub compile: Option<&'a Compile>,
+    /// \[DESIGN\] The views and routine bodies it is bound within, each
+    /// expanded where it is named or invoked. A statement expands at most
+    /// `MAX_EXPANDED` (RULES.md D1473, R-CF-6). A byte holds the count,
+    /// which keeps a context as small as it was.
+    pub expanded: u8,
 }
+
+/// \[DESIGN\] The most views and routine bodies a statement is bound
+/// within, one inside another (RULES.md D1473, R-CF-6). Each is text the
+/// parser nests at most `MAX_NESTING_DEPTH` deep, bound by recursion inside
+/// the one that names it, so their depth together is bounded by this times
+/// that. A view or a routine body's own text is bound afresh, so no other
+/// limit counts them across each other. It is 16, as many as triggers and
+/// procedures nest as they run. Each level may hold the deepest text the
+/// parser takes. Sixteen views so, the deepest statement it allows, were
+/// measured to need less than half the stack every thread is given in a
+/// test build on each platform (D1472). Sixty-four overflowed it.
+pub const MAX_EXPANDED: usize = 16;
 
 pub use noted::{Counting, DrawnFrom, Invoked, Selected, Uses};
 pub use ptf::Compile;
@@ -442,6 +459,8 @@ struct Binder<'a> {
     /// [ISO/IEC 9075-14:2006 draft §11.3] The `<XML lexically scoped
     /// options>` whose scope what it binds now is in (`binder/xml/scope.rs`).
     xml: xml::Scopes,
+    /// The views and routine bodies it is bound within (`Context::expanded`).
+    expanded: u8,
 }
 
 /// The FROM row a binder sees. It holds its items, the display names of
@@ -492,6 +511,7 @@ impl<'a> Binder<'a> {
             recognizing: None,
             graphing: None,
             xml: xml::Scopes::default(),
+            expanded: cx.expanded,
         }
     }
 
@@ -523,6 +543,7 @@ impl<'a> Binder<'a> {
             drawn: self.drawn,
             hosts: false,
             compile: self.compile,
+            expanded: self.expanded,
         }
     }
 }

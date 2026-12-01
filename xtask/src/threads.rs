@@ -35,7 +35,8 @@ const RUST_SUFFIX: &str = ".rs";
 /// The ends of a crate root's path, whose submodules are beside it.
 const CRATE_ROOTS: [&str; 2] = ["/lib", "/main"];
 
-/// The places that may. They are the database's jobs' threads, the
+/// The places that may. They are the builder every thread begins from,
+/// which gives it its stack (RULES.md D1472), the database's jobs' threads, the
 /// executor's workers, a path search's scoped workers, the readers of
 /// plug-in processes' pipes, the scoped threads of a statement's call,
 /// which the graph algorithms run on, the server's runtime, the command-line client's thread hearing Ctrl-C, its
@@ -43,6 +44,7 @@ const CRATE_ROOTS: [&str; 2] = ["/lib", "/main"];
 /// the plug-in SDK's reader of a plug-in's standard input, in the
 /// plug-in's own process.
 const MAKERS: &[&str] = &[
+    "src/threads.rs",
     "src/threads/worker.rs",
     "src/threads/pool.rs",
     "src/threads/morsels.rs",

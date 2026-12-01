@@ -133,6 +133,29 @@ pub(crate) fn padded(text: &str, length: u32) -> Result<Value> {
 /// ii, GR9b ii, GR9a ii], where written in a statement it breaks a Syntax
 /// Rule [§5.3 SR30] (RULES.md D970).
 pub(crate) fn numeric_literal(s: &str) -> Result<Value> {
+    read_literal(s, false)
+}
+
+/// [ISO/IEC 9075-2:2023 §6.13 GR8b] The `<signed numeric literal>` `s`
+/// is, its spaces trimmed, to cast to an exact number, as
+/// `numeric_literal` reads it. An exact literal is read exactly. One of
+/// more whole digits than the maximum precision is out of range, as no
+/// exact type holds it [§5.3 SR29, §6.13 GR8a ii], never read as the
+/// approximate number nearest, which may fit (RULES.md D1470). An
+/// approximate literal is the approximate number of its value [§5.3 GR8],
+/// which the target casts \[GR8b ii\].
+///
+/// # Errors
+///
+/// As `numeric_literal`, and SQLSTATE 22003 for an exact literal of more
+/// whole digits than the maximum precision.
+pub(crate) fn exact_numeric_literal(s: &str) -> Result<Value> {
+    read_literal(s, true)
+}
+
+/// The value of the `<signed numeric literal>` `s`, its spaces trimmed,
+/// for a cast to an exact type if `exact`, else to any number.
+fn read_literal(s: &str, exact: bool) -> Result<Value> {
     let Some(lit) = literal_parts(s.trim_matches(' ')) else {
         return fail_with(
             Code::Data,
@@ -140,6 +163,13 @@ pub(crate) fn numeric_literal(s: &str) -> Result<Value> {
             format!("[ISO/IEC 9075:1992 §6.10 GR3b i, GR4b i] '{s}' is not a <signed numeric literal>"),
         );
     };
+    if exact && lit.exponent.is_none() && whole_digits(&lit) > usize::try_from(MAX_EXACT_PRECISION).unwrap_or(usize::MAX) {
+        return fail_with(
+            Code::Data,
+            SqlState::NUMERIC_VALUE_OUT_OF_RANGE,
+            format!("[ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii] '{s}' has more whole digits than an exact number holds"),
+        );
+    }
     literal_value(&lit).map_or_else(
         || {
             fail_with(
@@ -281,6 +311,12 @@ const DECIMAL_BASE: u8 = 10;
 /// Room for an `i64` exponent's text and its sign and letter.
 const EXPONENT_ROOM: usize = 22;
 
+/// The whole digits of `lit`, its leading zeros and underscores passed
+/// over.
+fn whole_digits(lit: &LiteralParts<'_>) -> usize {
+    digits_in(lit.whole).skip_while(|&d| d == b'0').count()
+}
+
 /// [ISO/IEC 9075:1992 §5.3] The value of the `<signed numeric literal>`
 /// `lit`, if a number of this implementation holds it. Of an exact one it
 /// is exact, its fraction's digits past those a number of its whole
@@ -294,7 +330,7 @@ fn literal_value(lit: &LiteralParts<'_>) -> Option<Value> {
         return nearest(lit).map(Value::Approx);
     }
     let whole = digits_in(lit.whole).skip_while(|&d| d == b'0');
-    let Some(room) = usize::try_from(MAX_EXACT_PRECISION).ok()?.checked_sub(whole.clone().count()) else {
+    let Some(room) = usize::try_from(MAX_EXACT_PRECISION).ok()?.checked_sub(whole_digits(lit)) else {
         return nearest(lit).map(Value::Approx);
     };
     let kept = digits_in(lit.fraction).take(room);

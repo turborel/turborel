@@ -40,7 +40,7 @@ const LABEL: &str = "turborel-server";
 ///
 /// The system's error if the thread cannot be made.
 pub(crate) fn writer(work: impl FnOnce() + Send + 'static) -> std::io::Result<std::thread::JoinHandle<()>> {
-    std::thread::Builder::new().name(format!("{LABEL}-log")).spawn(work)
+    turborel::threads::builder(format!("{LABEL}-log")).spawn(work)
 }
 
 /// The server's runtime. It has as many I/O threads as `io_threads` says,
@@ -56,6 +56,10 @@ pub fn runtime(io_threads: Option<usize>) -> std::io::Result<Runtime> {
     let mut builder = Builder::new_multi_thread();
     builder
         .enable_all()
+        // [DESIGN] The I/O threads and the blocking threads, where
+        // statements run, have the stack every thread of Turborel's has
+        // (RULES.md D1472).
+        .thread_stack_size(turborel::threads::STACK_BYTES)
         .max_blocking_threads(MAX_WORKERS.saturating_add(MAX_WORKERS).saturating_add(MOST_LOGINS).saturating_add(BLOCKING_SPARE))
         .thread_name_fn(move || format!("{LABEL}-{}", made.fetch_add(1, Ordering::Relaxed)));
     let processors = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);

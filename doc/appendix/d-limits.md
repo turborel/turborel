@@ -46,6 +46,12 @@ A statement is at most 64 levels deep as it is read. That is about 30 nested
 parentheses, 60 `AND`, `OR`, `+` or `UNION` in a row, or 60 tables in a
 FROM clause. A deeper one is refused rather than run out of stack.
 
+Views and the bodies of SQL-invoked routines nest at most 16 deep,
+counted together, each within the view or routine that names or invokes
+it. A view is counted as it is defined, so the 17th view on views is
+refused by CREATE VIEW, and a routine whose body passes the limit by
+CREATE FUNCTION or CREATE PROCEDURE.
+
 Triggered actions and SQL-invoked procedures nest at most 16 deep,
 counted together. A 17th is refused with SQLCODE -900. Within a
 trigger's action the statement that fires the trigger then fails with
@@ -53,6 +59,12 @@ SQLSTATE 09000, the triggered action exception, and keeps SQLCODE -900.
 
 A full-text search pattern nests at most 100 deep, and a deeper one is
 SQLSTATE 2FF01.
+
+A plan in the plan form an optimizer rule of a plug-in reads and writes
+nests at most 400 nodes deep. A rule is skipped, with the warning
+SQLSTATE 01T02, for a statement whose plan nests deeper, or when the plan
+it gives back does ([Optimizer Rules and
+Statistics](../client/11-plugins-planner.md)).
 
 Array, multiset and row types nest at most 16 deep, an array of rows of
 arrays counting three. A deeper type is refused as it is read.
@@ -91,7 +103,7 @@ type.
 | An index's key | of the default 8 KiB page, 1,983 bytes in a B-link tree, 8,112 in a hash index; of a 4 KiB page, 959 in a B-link tree; of a 64 KiB page, 16,319 in a B-link tree, 65,456 in a hash index |
 | A word a full-text index keeps | its first 256 characters, and of those its first 255 bytes in UTF-8; a longer word is found by that prefix and checked against the row |
 | A document a full-text index reads | None, as it is read a word at a time |
-| A GEOMETRY value | 16 MiB of WKT or WKB, 100,000 components, rings and coordinates in all, and 16 levels of nesting, the value's own included; more is refused with SQLCODE -900 |
+| A GEOMETRY value | 16 MiB of WKT or WKB, 100,000 components, rings and coordinates in all, and 16 levels of nesting, the value's own included; WKT whose parentheses nest more than 128 deep is refused as it is read; more is refused with SQLCODE -900 |
 | A GEOMETRY value's WKT or WKB in SQL | 16 MiB: ST_ASTEXT returns a CHARACTER LARGE OBJECT and ST_ASBINARY a BINARY LARGE OBJECT, the constructors take one, each up to the limit above ([Spatial Data](../sql/10-spatial.md)) |
 | A row | None, as its long values are kept out of line |
 | A message to the server | SERVER.MAX_MESSAGE_BYTES, 16 MiB by default |
