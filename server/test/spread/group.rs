@@ -5,8 +5,9 @@
 //! which TLS passes through untouched. A member is cut off by closing
 //! every relay to and from it, each connection through it ended and each
 //! new one closed as it is taken, until it is joined again. A member is
-//! silenced by holding what it sends in each relay, every connection kept
-//! open, as a half open connection or a stalled member is.
+//! silenced by holding what it sends over each connection open through a
+//! relay, every one kept open, as a half open connection is, while new
+//! ones pass.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -30,9 +31,10 @@ const LOOK: Duration = Duration::from_millis(20);
 /// A relay from a port to another, which may be closed and opened again.
 struct Relay {
     closed: Arc<AtomicBool>,
-    /// Whether what goes each way is held, from the member reaching through
-    /// it first and from the one reached second.
-    held: [Arc<AtomicBool>; 2],
+    /// Of each connection through it, whether what goes each way is held,
+    /// from the member reaching through it first and from the one reached
+    /// second.
+    held: Held,
     /// The connections through it, each its two ends.
     open: Arc<Mutex<Vec<TcpStream>>>,
 }
@@ -41,8 +43,8 @@ impl Relay {
     /// A relay listening at `from`, held by `listener`, forwarding to `to`.
     fn start(listener: TcpListener, to: u16) -> Relay {
         let (closed, open) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
-        let held = [Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))];
-        let (closed_for, open_for, held_for) = (Arc::clone(&closed), Arc::clone(&open), held.clone());
+        let held = Held::default();
+        let (closed_for, open_for, held_for) = (Arc::clone(&closed), Arc::clone(&open), Arc::clone(&held));
         std::thread::spawn(move || {
             for taken in listener.incoming() {
                 let Ok(near) = taken else { continue };
@@ -69,13 +71,19 @@ impl Relay {
     }
 }
 
+/// Whether what goes each way over each connection through a relay is held.
+type Held = Arc<Mutex<Vec<[Arc<AtomicBool>; 2]>>>;
+
 /// Pumps `near` and `far` into each other, the two kept in `open` so a
-/// cut ends them, each pump ending as `closed` is set.
-fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStream>>, &Arc<AtomicBool>), held: &[Arc<AtomicBool>; 2]) {
+/// cut ends them, each pump ending as `closed` is set, and each way held
+/// as `held` comes to say.
+fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStream>>, &Arc<AtomicBool>), held: &Held) {
     if let [Ok(a), Ok(b)] = [near.try_clone(), far.try_clone()] {
         open.lock().unwrap().extend([a, b]);
     }
-    let ways = [(near.try_clone(), far.try_clone(), &held[0]), (far.try_clone(), near.try_clone(), &held[1])];
+    let ways = [Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))];
+    held.lock().unwrap().push(ways.clone());
+    let ways = [(near.try_clone(), far.try_clone(), &ways[0]), (far.try_clone(), near.try_clone(), &ways[1])];
     for (from, into, held) in ways {
         if let (Ok(from), Ok(into)) = (from, into) {
             let (closed, held) = (Arc::clone(closed), Arc::clone(held));
@@ -207,15 +215,22 @@ impl Group {
         }
     }
 
-    /// Holds everything member `me` sends to every other, each connection
-    /// kept open, or lets it go again.
+    /// Holds what member `me` sends over every connection open to another
+    /// now, each kept open, as a half open connection is, while new ones
+    /// pass. Not `silent`, it lets every connection held go again.
     pub(crate) fn silence(&self, me: usize, silent: bool) {
         for (from, to, relay) in &self.relays {
-            if *from == me {
-                relay.held[0].store(silent, Ordering::SeqCst);
+            let way = match (*from == me, *to == me) {
+                (true, _) => 0,
+                (_, true) => 1,
+                _ => continue,
+            };
+            let mut held = relay.held.lock().unwrap();
+            for ways in held.iter() {
+                ways[way].store(silent, Ordering::SeqCst);
             }
-            if *to == me {
-                relay.held[1].store(silent, Ordering::SeqCst);
+            if !silent {
+                held.clear();
             }
         }
     }
