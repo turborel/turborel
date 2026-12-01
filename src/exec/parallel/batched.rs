@@ -233,6 +233,11 @@ impl Pipeline {
             return pass.morsel_late(m, (db, tx));
         }
         let by = self.batched.as_ref().ok_or_else(|| broken("a pipeline not read by batch"))?;
+        // [EXTENSION] A morsel a member read gives the rows it gave, gathered
+        // into batches of the pipeline's columns (RULES.md D1514).
+        if let Some(rows) = self.landed(n)? {
+            return Ok(crate::exec::batch::gathered(Box::new(rows.into_iter().map(Ok)), &by.layout));
+        }
         let mut at = n;
         for (((branch, steps), late), measured) in self.branches.iter().zip(&by.steps).zip(&by.late).zip(&by.measured) {
             let morsels = branch.split.morsels();

@@ -76,7 +76,7 @@ pub(super) fn sorted(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Resul
     let most = asked.filter(|m| !m.ties).map(|m| m.rows);
     let limit = Limit::of(db);
     let Held::Kept(pipeline) = Pipeline::of(input, (db, tx), &limit)? else { return Ok(Held::GaveWay) };
-    let (pipeline, bound) = told_first(pipeline, (keys, most), input.est());
+    let (pipeline, bound) = told_first(pipeline.spread(input, (db, tx), degree), (keys, most), input.est());
     let (pipeline, keys, db_for, within) = (Arc::new(pipeline), Arc::new(keys.clone()), db.clone(), limit.clone());
     let (count, keys_for) = (pipeline.count(), Arc::clone(&keys));
     let each = Box::new(move |m: usize| morsel_run(&pipeline, m, (&keys_for, most, bound.clone()), (&db_for, tx), &within));

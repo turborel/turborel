@@ -81,7 +81,7 @@ mod tests {
 
     /// Records at `positions`, of transaction `tx`, as a stream.
     fn stream(tx: u64, positions: &[u64]) -> Stream<'static> {
-        let records: Vec<_> = positions.iter().map(|&p| Ok((Lsn(p), Record { tx, change: Change::Abort }))).collect();
+        let records: Vec<_> = positions.iter().map(|&p| Ok((Lsn(p), Record { tx, change: Change::Abort { at: 0 } }))).collect();
         Box::new(records.into_iter())
     }
 
@@ -102,7 +102,8 @@ mod tests {
     #[test]
     fn an_error_ends_the_merge() {
         let failing: Stream<'static> = Box::new(
-            vec![Ok((Lsn(2_u64), Record { tx: 1_u64, change: Change::Abort })), Err(SqlError::new(Code::Corrupt, "broken"))].into_iter(),
+            vec![Ok((Lsn(2_u64), Record { tx: 1_u64, change: Change::Abort { at: 0 } })), Err(SqlError::new(Code::Corrupt, "broken"))]
+                .into_iter(),
         );
         let mut merged = Merged::new(vec![failing, stream(2_u64, &[1_u64, 3_u64])]);
         assert_eq!(merged.next().map(|r| r.map(|(at, _)| at.0).unwrap()), Some(1_u64));

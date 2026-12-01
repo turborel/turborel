@@ -180,8 +180,11 @@ fn a_following_database_recovers_from_its_checkpoint_alone() {
     open.commit().unwrap();
     give(&again, &log, Lsn(last(&log).0 - 1_u64), last(&log));
     assert_eq!(shown(&again), shown(&primary));
-    // A batch leaves one entry a row to collect (RULES.md D920).
+    // A batch leaves one entry a row to collect (RULES.md D920), on the
+    // following database too, whose replay keeps the versions it replaced
+    // (RULES.md D1502).
     primary.maintain().unwrap();
+    again.maintain().unwrap();
     assert_eq!(again.index_entries("T_V").unwrap(), primary.index_entries("T_V").unwrap());
 }
 

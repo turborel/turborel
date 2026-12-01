@@ -30,7 +30,7 @@ impl Database {
         let (name, f): (String, Arc<dyn ScalarFunction>) = (f.name().to_owned(), Arc::from(f));
         let done = self.change(|st| {
             st.declare_plugin(&name, f.configurable())?;
-            st.functions.add_scalar(Arc::clone(&f))
+            st.functions.add_plugin_scalar(Arc::clone(&f))
         });
         self.registered((Extension::Function, &name), done.and_then(|()| self.tell_plugin(f.configurable())))
     }
@@ -48,7 +48,7 @@ impl Database {
         let done = self.change(|st| {
             st.declare_plugin(&name, f.configurable())?;
             st.functions.remove_scalars(&name);
-            st.functions.add_scalar(Arc::clone(&f))
+            st.functions.add_plugin_scalar(Arc::clone(&f))
         });
         self.registered((Extension::Function, &name), done.and_then(|()| self.tell_plugin(f.configurable())))
     }

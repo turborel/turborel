@@ -30,7 +30,7 @@ fn a_pairs_first_rows_of_groups_out_of_order_are_those_of_the_groups_in_order() 
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let pair = if let Plan::Project { input, .. } = planned { *input } else { planned };
     let pair = if let Plan::Parallel(part) = pair { part.input } else { pair };
-    let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: pair }));
+    let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: pair, spread: 0 }));
     let run = Db::of(&st);
     let by_count = [SortKey { descending: true, ..SortKey::ascending(1) }];
     let (top, second, _) =
@@ -75,7 +75,7 @@ fn a_sort_by_a_count_shares_a_bound_whatever_the_order_of_nulls() {
     let planned = PhysicalPlanner::new(&st).plan(&optimized);
     let grouping = if let Plan::Project { input, .. } = planned { *input } else { planned };
     let grouping = if let Plan::Parallel(part) = grouping { part.input } else { grouping };
-    let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: grouping }));
+    let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: grouping, spread: 0 }));
     let run = Db::of(&st);
     let shares = |column: usize, descending: bool| {
         let key = [SortKey::new(column, crate::value::SortOrder::of(descending, None))];

@@ -1,13 +1,15 @@
 //! The first pass of recovery, analysis (RULES.md D25). It finds which
 //! transactions committed and where, which rolled back, and which ranges
-//! of their changes undone statements canceled.
+//! of their changes undone statements canceled. It keeps each commit's
+//! timestamp and floor, and the timestamps abort records name, for a
+//! following database's replay and covered timestamp (RULES.md D1502).
 
 use std::collections::{HashMap, HashSet};
 
 use super::changes::RowChange;
 use crate::log::Lsn;
 use crate::log::record::{Change, Record};
-use crate::txn::TxId;
+use crate::txn::{Ended, Timestamp, TxId};
 
 /// What analysis found.
 #[derive(Default)]
@@ -26,6 +28,11 @@ pub(super) struct Analysis {
     pub(super) highest: u64,
     /// The latest wall time of a commit read (RULES.md D164).
     pub(super) wall: i64,
+    /// Each transaction committed, with its commit timestamp and its
+    /// record's floor.
+    stamps: HashMap<TxId, (Timestamp, Timestamp)>,
+    /// The commit timestamps abort records name.
+    abandoned: Vec<Timestamp>,
     /// Where the image the tables were reopened by was captured, the
     /// position before which the tables and indexes hold every change and
     /// at which they hold none, if they were reopened by one.
@@ -37,6 +44,12 @@ pub(super) struct Analysis {
 }
 
 impl Analysis {
+    /// One with nothing read yet, of tables reopened by an image captured
+    /// at `captured`, if any.
+    pub(super) fn captured_at(captured: Option<Lsn>) -> Analysis {
+        Analysis { captured, ..Analysis::default() }
+    }
+
     /// Whether recovery redoes or undoes every change of transaction `tx`
     /// to a table whose pages hold every change logged before `durable`. It
     /// does if it read the changes, and the transaction did not commit or
@@ -49,17 +62,21 @@ impl Analysis {
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
         self.highest = self.highest.max(record.tx);
         match &record.change {
-            Change::Commit { at, wall } => {
+            Change::Commit { at, wall, floor } => {
                 self.highest = self.highest.max(*at);
                 self.wall = self.wall.max(*wall);
                 self.committed.insert(record.tx, lsn);
+                self.stamps.insert(record.tx, (*at, *floor));
                 self.transactions.insert(record.tx);
             }
             Change::Checkpoint => self.checkpointed = Some(lsn),
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
             // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
-            Change::Abort => {
+            Change::Abort { at } => {
+                if *at != 0 {
+                    self.abandoned.push(*at);
+                }
                 self.rolled_back.insert(record.tx, lsn);
                 self.transactions.insert(record.tx);
             }
@@ -90,6 +107,21 @@ impl Analysis {
             | Change::Stale { .. }
             | Change::LobStale { .. } => {}
         }
+    }
+
+    /// The commit timestamp of transaction `tx`, if it committed.
+    pub(super) fn committed_at(&self, tx: TxId) -> Option<Timestamp> {
+        self.stamps.get(&tx).map(|&(at, _)| at)
+    }
+
+    /// The ends read that a following database's covered timestamp moves
+    /// over (`txn/followed/covered.rs`).
+    pub(super) fn ends(&self) -> impl Iterator<Item = Ended> + '_ {
+        let committed = self
+            .committed
+            .iter()
+            .filter_map(|(tx, &position)| self.stamps.get(tx).map(|&(at, floor)| Ended::Committed { at, floor, position }));
+        committed.chain(self.abandoned.iter().map(|&at| Ended::Abandoned(at)))
     }
 
     /// Where the undone statement that canceled `change` was undone, if

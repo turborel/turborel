@@ -978,6 +978,26 @@ as the core of its verification approach (§8).
 | D1497 | A database closed cleanly opens reading as much however much it holds |
 | D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
 | D1499 | The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none |
+| D1500 | The commit record holds its floor |
+| D1501 | The abort record names a timestamp |
+| D1502 | A following database keeps history |
+| D1503 | The covered timestamp |
+| D1504 | The position applied |
+| D1505 | A read at a snapshot given |
+| D1506 | The snapshot as a value, and the format answer |
+| D1507 | A part sent to a member is a fragment, a message of version 1 |
+| D1508 | A member cuts its copy where the asking node cut its own |
+| D1509 | A part holds what a member evaluates alone, and the rest stays home |
+| D1510 | A part's built operands are broadcast as the rows the asking node built |
+| D1511 | A query's parallel part may run some of its morsels on the other members of its replica group, each reading its own copy at the statement's snapshot |
+| D1512 | A member serves a part once it has applied the log through the part's position, waiting a heartbeat and a tick, else it declines |
+| D1513 | EXPLAIN shows over how many members a part may spread, and EXPLAIN ANALYZE how many of its morsels members gave and how many were read here in their place |
+| D1514 | A spread part's morsels are dealt to members by their threads, fed by a thread a member, and waited for while the member has the part open, read here if not |
+| D1515 | A part travels over the replication link's mutual TLS as messages of the core's, framed as the link's frames, kept alive by heartbeats |
+| D1516 | A part runs on a member as the asking session's authorization identifier and role, each table's SELECT checked there, never as the member's own |
+| D1517 | EXECUTOR.SPREAD_MEMBERS, 0 by default, and EXECUTOR.SPREAD_WORKERS bound how far a part spreads |
+| D1518 | A part spreads over at most ⌊d·c/(w·r)⌋ members, its rows read here against those given back, and only past its own threads' morsels |
+| D1519 | A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error |
 | D1520 | An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers |
 | D1521 | A method whose load is cut at its sort gives that cut, and each worker of a fill sorts the records of the parts it takes |
 | D1522 | A fill's sorted runs are merged into the one order its method builds from, and the first part to fail is the error raised |
@@ -1028,6 +1048,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
 | D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
 | D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
@@ -18600,7 +18621,14 @@ These warm the table:
 - the first plan that weighs an index-only read of the table
   (`settled_share`);
 - the first read that asks whether a row is visible to all;
-- the first count of its rows.
+- the first count of its rows;
+- on a following database, the first change its replay writes into it.
+
+A following database's readers are the ones that scan, and no read of
+its primary warms its tables. Warmed only by a reader, a table replay
+filled would be read whole until the maintenance thread had summed every
+zone up. So its replay warms it, and each change replayed keeps its zone
+from the first (D1502).
 
 Warming makes a zone not known for every block of row ids given so far,
 and the maintenance thread sums them up as it does those of a table
@@ -32100,6 +32128,457 @@ A unit test makes the decoy of a billion iterations, which a derivation
 would take minutes over, and holds that it names its iterations, that no
 password checks against it and that each is another.
 
+#### D1500. The commit record holds its floor
+
+A commit record (kind 4) is the commit timestamp u64, the wall time i128
+and the floor u64, in that order, so a reader of the wall time alone
+reads as before. The floor is the primary's stable timestamp read after
+the commit noted its timestamp as appended (`Clock::appending`) and
+before the record is appended. Every commit at or below it had ended, so
+its record is earlier in the log, or it wrote none.
+
+#### D1501. The abort record names a timestamp
+
+An abort record (kind 5) is the commit timestamp u64 its transaction
+took and committed nothing at, 0 for none. A commit refused after it
+took its timestamp names it whenever its abort record is written, as one
+is after any record of it. A commit that took a timestamp and wrote no
+record, as a read-only one, looks once its timestamp has ended at the
+stable timestamp and then at the highest timestamp whose commit record
+was appended. Unless every commit up to its own has ended and no later
+commit record was appended, it appends an abort record naming its
+timestamp, not synced. A commit record appended after that look reads
+its floor after it, at or past the timestamp. So a following database
+never waits on a timestamp no record names. Its cost is one abort record
+of a read-only commit that raced a writing one, and none otherwise.
+
+#### D1502. A following database keeps history
+
+Its replay writes each change of a committed transaction to a table
+whose engine keeps history (`TableStorage::history`) as a version
+stamped with the commit timestamp the primary committed it at, over the
+version it replaces, which is kept in the undo store for older snapshots
+(`History::apply_at`, `engine/rows/history.rs`). A second change of
+the row in the same transaction is written over the first, filed as a
+transaction's own version is. The version replaced is filed as garbage
+of that commit, with the columns its successor holds unchanged and a
+deletion's row, so collection removes it and its index entries once no
+snapshot reads before it, as on a primary. Replay undoes nothing of such
+a table, as it applies a transaction's changes only once its commit
+record is read, and only those that stand. Its index entries are mended
+by adding each row's entry under its key now. No entry of an image is
+taken back (`Database::undone_and_redone`). A load's group is stamped with its
+commit timestamp until the horizon passes it (`Loading::redo_group_at`).
+The large objects the replaced versions named that no row's newest
+version names are filed as garbage of the latest commit the replay kept,
+not freed at its end. Other engines keep `apply`, the default, and read
+as before. Recovery at open keeps writing rows outright, as it has no
+reader.
+
+#### D1503. The covered timestamp
+
+A following database's covered timestamp is the highest floor applied,
+moved on over each timestamp after it that a commit or abort record
+applied names, one after another (`txn/followed/covered.rs`). It moves
+only once a replay's changes are applied and their index entries made,
+so no reader sees part of a commit. The clock's stable and durable
+timestamps are the covered timestamp and move only up to it
+(`Clock::follow_to`). While following, moving the counters past what the
+log names moves its ids alone, and a commit there, of temporary tables
+only, takes the covered timestamp. Promoted, its counters move past
+every id and timestamp it was given or named, so each commit after is
+later than every one replayed. An image (checkpoint) holds the covered
+timestamp u64 and the count u32 and timestamps u64 of the abort records
+applied past it. A primary's is its stable timestamp as its checkpoint
+holds writers out, every timestamp taken then having ended, and none
+past it. A following database's checkpoint is refused (SQLCODE -911)
+while a commit applied is past its covered timestamp, as its versions
+name older ones in the undo store, which its files would not hold. A
+database that begins to follow with no image reads at its durable
+timestamp. A close that changes nothing records no image though its
+covered timestamp moved, as with the highest id given (D1164).
+
+#### D1504. The position applied
+
+A following database's position applied (`Database::applied_position`)
+is the last position replayed, set only once the replay applied its
+records and made their index entries, or, while a commit applied is past
+the covered timestamp, the position before the first such commit's
+record. A read that waits for a position (READ_AFTER) reads every commit
+at or before it. A replay that fails leaves it where it was.
+
+#### D1505. A read at a snapshot given
+
+A transaction may begin at a snapshot timestamp another member gave
+(`State::begin_at`, `Origin::begin_at`). It reads at that one snapshot,
+as REPEATABLE READ does, and changes nothing, a commit of a change
+refused (SQLCODE -913). It counts its snapshot open in its stripe as a
+beginning transaction does, then begins only if no horizon given was
+past it. Each horizon given is noted (`Clock::horizon` notes the oldest
+open, then answers the lower of it and the oldest open read again), so a
+collection or freeze that used a horizon past the snapshot is seen, and
+the read declines. Recovery at open and the start of following note the
+durable timestamp as given, as the versions they wrote name no older
+version kept. The snapshot may be past the durable timestamp. The caller
+first waits for the position applied to reach the snapshot's log
+position.
+
+#### D1506. The snapshot as a value, and the format answer
+
+A snapshot is given to another member as its timestamp T and a log
+position E (`State::snapshot_value`). On a primary E is the last
+record's position of its log as read then. Every commit at or before T
+ended with its record appended, so earlier. On a following database E is
+the last position it replayed. A member whose position applied reaches E
+has applied whole every commit at or before T, and reads there what the
+asker reads. The formats this needs are changed in place at version 1,
+as every format stays 1 until the release, the commit record and the
+abort record growing a field and the image the covered timestamp. A log
+or image of the earlier layout is not read, as none was released.
+
+#### D1507. A part sent to a member is a fragment, a message of version 1
+
+A query's parallel part may run on another member of its replica group
+(D1511). It goes there as a fragment, its pipeline in bytes
+(`spread/fragment.rs`). The fragment is a message of the parts protocol,
+version 1, and like every format it changes in place, never by a new
+version. It holds the tables the part reads, its plan, and the cuts of its
+morsels (D1508). Its fields are written through `bytes.rs`, its values as
+`value/codec.rs` writes them, and its data types as the catalog writes
+them (`value/types/tags.rs`), so it is the same on every platform.
+
+A table is named with its generation and degree. A member whose catalog
+holds the table of another generation or degree reads another table, so
+it refuses the part with SQLCODE -910, as it does a part that names an
+index, function, collation or domain it does not hold. Bytes cut short,
+followed by others, or holding a tag no node has are refused as any
+message received malformed is, SQLCODE -919 and SQLSTATE 08006. A node,
+an expression and a condition nest at most 256 deep (R-CF-6). One deeper
+keeps its part home.
+
+A counted operator, which only EXPLAIN ANALYZE makes, is sent as its
+input alone, and the member makes its count anew. The counts are kept in
+the order the operators are written, each before its inputs, so the
+member reports each morsel's counts as the asking node reads them. A copy
+of a member's pipeline may count anew while sharing its splits and built
+tables (`CutPart::recounted`), so the counts of one morsel are read alone.
+
+#### D1508. A member cuts its copy where the asking node cut its own
+
+A part's morsels must be the same rows on every member, or the rows the
+statement gives would depend on where each morsel ran. So the asking node
+says where it cut each branch of its pipeline (`Split::cuts`), and the
+member cuts its own copy there (`TableStorage::split_at`,
+`Index::ranges_at`).
+
+A table is cut at row ids. Row ids are logged, so they name the same rows
+on every member. Morsel n reads the ids from cut n - 1, or 0, up to cut
+n, not including it. The groups of frozen rows are each member's own,
+made as each member's maintenance froze them, so a group may straddle a
+cut there. A morsel then reads each group its ids touch, and keeps of it
+only the rows of its ids. Of rows read one at a time each row is kept by
+its id. Of rows read by batch the group's row ids are read as it is taken
+up, and its positions outside the morsel are left out as the rows the
+tree shadows are, so batches, late columns and what a scan judged of a
+batch stay as they are. The tree's entries in a straddling group's range
+but outside the morsel are left to the morsels they are of. The zones a
+condition may match are judged once for all the morsels, as a split
+judges them (D1052).
+
+An index is cut at keys as its tree holds them. Morsel n reads the keys
+above cut n - 1 up to cut n, including it, as a key equal to a cut is of
+the child left of it. The keys mean the same entries on any member,
+whatever shape its tree has.
+
+A cut that cannot be honoured gives the part back. That is a branch with
+no cuts of its kind, cuts that do not ascend, a first row id cut of 0,
+branches and cuts not as many, and a hash join built in parts, whose
+passes number morsels of their own (D1240).
+
+#### D1509. A part holds what a member evaluates alone, and the rest stays home
+
+A member runs a morsel with no session of the asking node and no state of
+its statement. So a part holds only what gives the same rows of the same
+rows anywhere. That is the operators a pipeline is made of (D290 to
+D296), a table's scan, an index scan of a range, a filter, a projection,
+the probes of a hash join, a LEFT join and a hashed semi join or
+antijoin, an append and a `VALUES`, and the expressions and conditions
+over a row's columns and constants.
+
+- A function goes by its name and its place among the functions of its
+  name in the registry, and the member's registry gives the same one. A
+  function `typed` gave goes with its arguments' types and the place of
+  the first function of its name that gives one of those types, as the
+  binder asks them in order, and the member asks its own function there
+  for the one of those types (`ScalarFunction::typed_by`). A function no
+  registry holds, made for a call alone as a regular expression's is,
+  keeps the part home.
+- A function not deterministic keeps the part home, as its value of a row
+  would differ by member. So does any function a plug-in registered, as a
+  member need not have it, nor have it the same (D53).
+- A collation goes by name only if it is built in. A domain goes by name,
+  and the member makes its checks of its own catalog.
+- A statement's `?` goes as its value, cast to its type, if the cast
+  raises nothing. One whose cast warns or fails keeps the part home, as
+  every row would raise it.
+- A filter's quiet subquery goes as the constant it settles to (D1132).
+  Any other subquery, an outer reference, NEXT VALUE FOR and an invoked
+  routine keep the part home.
+- A value or type of a kind a plug-in made keeps the part home, and so
+  does a large object, or an XML value, not held whole in the value, as it
+  refers to a store of the asking node's.
+- A temporary table, and a table whose engine logs nothing, keep the part
+  home, as the log gives a member none of their rows.
+- An index scan that decides a conjunct of its own (D85), and a probe of a
+  function's call or of an XML index, keep the part home.
+
+A member's pipeline judges no runtime filter (D369, D389). A runtime
+filter drops only rows the probe it is made of drops, so the rows a morsel
+gives are the same without it, and a filter told from above the part
+would need the table above sent too.
+
+#### D1510. A part's built operands are broadcast as the rows the asking node built
+
+A member's copy of the tables a hash join builds of is its own. Its rows
+are the same, but a member that built its own table would number its rows
+otherwise, and a row's matches come in the order of their numbers. So the
+asking node builds each operand of its pipeline once, as it runs the part
+itself, and sends the rows it built in its place, a `VALUES` of them in
+the order of their numbers (`fragment::broadcast`,
+`Pipeline::built_rows`). The member builds its table of those rows in that
+order, so every member matches a row as the asking node does.
+
+The built operands are listed in a fixed order (`fragment::built`). That
+is from the top of the pipeline down, a join's before those of its
+probing side, and an append's left operand's before its right's. A
+pipeline's branches apply their steps first to last, so the asking node
+lists its tables from each branch's last step back, each once.
+
+#### D1511. A query's parallel part may run some of its morsels on the other members of its replica group, each reading its own copy at the statement's snapshot
+
+Every member of a group holds the whole database (D57), and a backup
+reads each commit at the primary's commit timestamp, whole or not at
+all (D1500 to D1506). So a part of a plan the planner marked parallel
+(D291) can have some of its morsels (D290) read on other members, each
+reading the rows of its own copy at the statement's snapshot, and give
+the rows the morsel gives here. Nothing is resharded and no data moves
+but the rows a morsel gives. Writes stay with the primary, and a part
+of a statement on a backup spreads as one on the primary does.
+
+The core knows no network, as it knows no consensus. A server
+registers a `Spreader` (`Database::set_spreader`), which names the
+members linked and opens a `PartLink` to one. The core writes and reads
+the link's messages (`parts/wire.rs`), and a member serves a part
+through `Database::serve_part`. What a part is, its fragment (D1507 to
+D1510), is the pipeline below the operator ending it. That operator,
+the grouping, sort, window or set operation, runs here over every
+morsel's rows as it does without spreading, so its result does not
+depend on where a morsel ran.
+
+A part spreads only where its morsels' rows are the same wherever they
+are read. A part reading a temporary table, which no log carries, a
+part a fragment cannot carry (D1509), and one over a hash join built in
+passes, whose passes number morsels of their own (D1240), stay here.
+
+Tests under the replication feature compare the rows of every kind of
+part, of both stores, an index's range and the ending operators, read
+on one node and spread over two members, on the primary and on a
+backup.
+
+#### D1512. A member serves a part once it has applied the log through the part's position, waiting a heartbeat and a tick, else it declines
+
+A part carries its snapshot as a value, the statement's timestamp T
+and the log position E through which every commit at or below T has its
+record (D1506). A member reads at T only once its covered position
+(D1504) reaches E, as READ_AFTER waits (D194), looking every 5 ms. A
+backup learns of a commit by the primary's next prepare or heartbeat
+and applies it at its apply job's next tick, so it waits a heartbeat
+and a tick (`server/src/replication/parts.rs`, `Timing`). A member still
+behind then declines the part, which is read here. It then begins a
+read at T (`begin_at`, D1505), and declines if a collection or a freeze
+may already have used a horizon past T, as its versions there may be
+gone.
+
+The wait is the server's to derive, from REPLICATION.TICK_MS and the
+consensus's heartbeat ticks, as the core knows neither. No setting
+holds it, as no other value is right.
+
+#### D1513. EXPLAIN shows over how many members a part may spread, and EXPLAIN ANALYZE how many of its morsels members gave and how many were read here in their place
+
+A part's line reads `Parallel  (degree=4, spread over up to 2 members)`
+where its costing (D1518) spreads it, and as before where it does not.
+The members are those linked as it runs, so EXPLAIN says how many it
+may use, not which. EXPLAIN ANALYZE notes of the operator ending the
+part `morsels on members=N` for the morsels whose rows members gave,
+and `rerun here=M` for those placed on members and read here, as a
+member declined, failed or was lost (D620). A part read here alone
+notes neither. Unit tests check the line of each and the notes.
+
+#### D1514. A spread part's morsels are dealt to members by their threads, fed by a thread a member, and waited for while the member has the part open, read here if not
+
+The morsels are dealt in turns of as many as there are threads here
+and on every member, each turn's first ones here and then each
+member's, as many as it has threads (`remote/placed.rs`). So each node
+reads a share its threads' share of all, along the whole part, and a
+member's morsels lie after those of its turn here, which gives it time
+to begin before a thread here reaches them.
+
+A thread a member, named `turborel-part-N` (D55), opens its link, sends
+the part and takes in what the member says (`remote/feed.rs`). The
+part waits as it starts until every member has opened it, declined it
+or been lost, so its threads here do not read a member's morsels before
+the member could begin them. A morsel's rows are kept as they come, and
+given whole once its done message arrives. A thread here taking a
+morsel of a member's takes its rows once they came whole, and waits for
+them while the member has the part open, looking at the statement's
+cancellation every 5 ms. It reads the morsel itself if the member
+declined the part or was lost. So every morsel is read once, here or
+on one member.
+The rows taken become the morsel's, row by row or gathered into batches
+of the pipeline's columns, so every reader of a pipeline (D290 to D296)
+reads them unchanged, and a morsel's counted steps count what the
+member counted (D378).
+
+A member runs its morsels in their order, at most twice its threads
+past those released here, a morsel released as its rows are taken or
+it is read here. So what waits here to be taken is bounded as a part's
+morsels gathered ahead are (D1155). The part dropped, as its statement
+ends or a cursor closes, ends every member's link, which ends the part
+there. A member runs a part on a thread of the thread manager's scoped
+to the part and joined as it ends, while the link's thread hears what
+the asking node says (D55). A run whose thread cannot start ends the
+link, and the asking node reads the part's morsels itself.
+
+A window computed over batches (D560) reads its stream whole on one
+thread, which leaves no morsel to deal. A window part that spreads is
+split by morsels instead, as a window by rows is, so members read some
+of them (`parallel/partitioned.rs`).
+
+#### D1515. A part travels over the replication link's mutual TLS as messages of the core's, framed as the link's frames, kept alive by heartbeats
+
+A node opens a connection to a member's REPLICATION.LISTEN for each
+part, as its replication links are made, secured by the same mutual
+TLS, so only a member whose certificate the group's authorities verify
+ever asks a part or serves one. Its hello is `TBPART`, a zero byte and
+version 1, then the asking member's number, which the listener checks
+is a member. The connection then carries the core's messages, each a
+frame as the replication link's (`parts/wire.rs`), until either side
+closes it. They are within version 1 of the replication protocol, and
+the native protocol's version is unchanged, as no client sends them.
+
+The messages are open, release, opened, declined, started, rows and
+done. Open carries the snapshot, the position, the authorization
+identifier and role, the threads asked, the morsels placed on the
+member and the fragment. Done carries what the morsel's counted steps
+counted and the error it ended with, if any, its SQLCODE, SQLSTATE,
+rule and message.
+
+A side with nothing to send sends an empty frame each heartbeat, and a
+side that hears nothing for a view timeout gives the link up as lost,
+as a backup gives up a primary. A connection the member does not answer
+within a view timeout, as one cut off may take it and say nothing, is
+lost too. So a member partitioned away is found lost within the time the
+group takes to find it. A node stopping ends its parts' links and waits,
+up to a view timeout, for the parts it serves to end and their reads to
+roll back, as its database closes only with no transaction open
+(`replication/parts.rs`). Every replication connection, made or
+accepted, sends each frame at once, with no wait to gather it with the
+next, as a client's connection does, since a part's messages are small
+and each is waited for. Unit tests check that
+every message reads back as written and that a malformed one is
+refused (SQLCODE -919).
+
+#### D1516. A part runs on a member as the asking session's authorization identifier and role, each table's SELECT checked there, never as the member's own
+
+The member reads the tables of a part for another node's session, so
+it reads them as that session would. The open message names the
+session's authorization identifier and current role as they are when
+the part starts, the top of its authorization stack, so a part of a
+routine's statement names its definer (`Stop::asker`). The member
+checks, in its catalog at the part's snapshot, that they hold SELECT on
+every table the part reads, and declines it otherwise. A part read
+through a view whose base table only the view's owner may read is so
+declined and read here, as the binding here checked the view's
+privileges, not the table's. The member never reads as its own owner,
+nor as anyone the asking node did not name.
+
+A test grants a user SELECT on a view alone and holds that its spread
+query gives its rows, read here, and one granted the table gives them
+spread.
+
+#### D1517. EXECUTOR.SPREAD_MEMBERS, 0 by default, and EXECUTOR.SPREAD_WORKERS bound how far a part spreads
+
+EXECUTOR.SPREAD_MEMBERS is the most other members a part spreads to.
+Nothing a node can measure of itself says a network to its members is
+worth crossing, so it is 0 by default and a part stays here until it is
+set. EXECUTOR.SPREAD_WORKERS is the threads each member is asked to
+give a part, 0 by default for as many as the part has here. A member
+gives no more than its own EXECUTOR.WORKERS. Both are a session's own.
+Their keys come after the debugger's pause timeout.
+
+#### D1518. A part spreads over at most ⌊d·c/(w·r)⌋ members, its rows read here against those given back, and only past its own threads' morsels
+
+A morsel run on a member costs the member what it costs here, its rows
+read and stepped, and costs this node the decoding of the rows it gives
+back, where one run here costs this node the first. Decoding a row of
+the value codec does the work decoding a stored record does, so a row
+given back costs a row read, the cost model's unit (`ROW_RETURNED`).
+With d threads here and w on each member, a morsel costing c here and
+r to take back, this node takes what k members give while k·w/c ≤ d/r,
+so the most worth asking is ⌊d·c/(w·r)⌋. The planner takes c as the
+cost of the part's scans as it priced them, the zones and frozen chunks
+they pass by left out (D31), or the rows its tables hold where a scan
+is not a table's, the part's own estimate (D291). It takes r as the
+rows its pipeline gives, as estimated, and for each morsel the round
+trips of its link that start, end and release it, as many rows read as
+EXECUTOR.SPREAD_MORSEL_COST says. A part's opening, its fragment sent
+and every member's answer waited for, costs twenty times that
+(`OPENED_MORSELS`). A sweep of morsel sizes over a part reading no row,
+its time spread less its time alone being the links' alone, found the
+links' cost in a straight line with the morsels given, about seven
+hundred rows read each between hosts of one network, the setting's
+default, and the opening about twenty times that. The setting is one
+because the cost is the network's, and zero counts none, as of links in
+memory. A part whose morsels cost as much to take back as to read gains
+nothing and is not spread. Nor is one whose threads here each read no
+more than a part costs to open, nor one of no more morsels than its threads here,
+and no member is asked more threads than leave each a morsel. Every member holds every partition,
+so a partitioned table's part reads there the partitions admitted here
+(D156). The bound is the plan's, and the members linked as it runs are
+taken up to it, so a plan kept while a member is down spreads once it
+is back. A unit test checks the bound of each case.
+
+#### D1519. A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error
+
+A member's morsels not yet given back are read here if the member
+declines the part, if its link cannot be opened or is lost, if a
+message from it is malformed, and if it ends a morsel with an error.
+An error a member raised of a morsel's rows is the one reading it here
+raises, so the statement raises it then, as it would alone, and an
+error of the member's own, as its memory or disk, costs a morsel read
+again and never the statement. A morsel's rows are kept only once
+whole, so a member lost midway leaves none of its rows behind. So a
+spread statement gives the rows, and raises the error, the part gives
+read here alone, whatever its members do.
+
+Tests under the replication feature stop a member while a spread
+cursor is partly read, and cut members off from the group and stop and
+start them while sessions on every member run spread queries over
+tables a writer keeps an invariant of, holding that every result keeps
+it and equals the one read alone. The gate loops them twenty runs.
+
+The replication simulator's plan `spreading` gives every replica's real
+database a spreader whose members are the others, each part served on a
+thread of its own over a link in memory (R-TEST-11). A reader on the
+primary takes its snapshot, writers act beside it, and it then reads
+spread over the members and again alone in the same snapshot, and the
+rows must be the same. A member is behind, cut off, declining, failing a
+morsel or lost midway, drawn from the seed and its number, so a run is
+made again from its seed. The random queries run the generator's
+queries, and queries of the shapes the costing spreads, alone, in parts
+and spread over members that are their database itself, failing as the
+simulator's do, and compare the outcomes.
+
 #### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
 
 An index was filled by one thread reading every version of its table
@@ -32627,13 +33106,15 @@ rows' newest versions as the life before left them, each naming where
 its older version was in that life's store. The same position of the new
 life holds another version, or none. A walk that followed it would read
 a version of another row, or the walk's own, and might never end, as a
-dropped table's freeing did. So the store's life begins at the commit
-timestamp past every one its database's files hold, once the clock is
-moved past them as the database is opened (D25). A version committed
-before it names no version of the store. A walk of a row's versions ends
-there. A reader that needs a version before it, as no reader of this
-life does, is told the version is not in the store, with SQLCODE -916, as
-of one released too soon (D1321).
+dropped table's freeing did. So the store's life begins past the
+highest commit timestamp a version its database's files hold may carry
+(D1607). A version committed before it names no version of the store. A
+walk of a row's versions ends there. A reader that needs a version
+before it is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321). No reader of a primary's new life
+does. A reader of a following database opened again does only if its
+snapshot is before a commit its files held, whose older versions the
+last life's store took with it (D1607).
 
 Every walk back from a version takes this one check, the readers', a
 writer's validation, an index's fill, the telling of a version lost, and
@@ -33302,6 +33783,37 @@ not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
+
+A following database's replay stamps each version with the timestamp
+its primary committed it at (D1502), while its own clock gives
+transaction ids to its readers. Opened again, its clock was moved past
+the highest id or timestamp its image names (D164), and its undo store's
+life began there (D1546), past ids the primary's timestamps had not
+reached. Each version its replay then wrote was judged of an earlier
+life, and a reader or an index's fill that walked back from one was
+refused with SQLCODE -916.
+
+So the life begins past the highest commit timestamp a version its files
+hold, or its recovery writes, may carry, not past its ids. Each image
+names that timestamp (`stamped`, `db/image.rs`), a primary's latest
+commit and a following database's highest timestamp a followed log
+named. At open it is the image's, or a commit's the log names after the
+image. Recovery writes the log to its end, so the log is read to there.
+A following database's files hold no change past where its newest table
+is durable (`TableStorage::durable_through`), so the log is read to
+there. The clock then holds the timestamp as named, so the next image
+names none lower.
+
+A version stamped at or before it is of the last life, or one this
+life's replay wrote again of a commit the files held. Either names no
+older version this life gives, and a walk back from it ends there. A
+reader needs one only if its snapshot is before that commit, whose older
+versions went with the last life's store, so it is refused as D1546
+says. A version stamped later is this life's, whatever ids the database
+gave. The positions are not marked with their life, as the version
+format stays as it is (D1546).
 
 #### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
 
