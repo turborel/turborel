@@ -2,12 +2,12 @@
 //! each other (RULES.md R-TEST-9, D1625 to D1627). A member presents its
 //! own pair where set, and refuses half of it. Its certificate must serve
 //! both ends of mutual TLS, as its extended key usage says. Its files are
-//! taken again as their settings change.
+//! taken again as their settings change, and on SIGHUP.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MEMBER_TLS: [Mutation; 5] = [
+pub const MEMBER_TLS: [Mutation; 6] = [
     Mutation {
         name: "member-pair-ignored",
         package: Package::Server,
@@ -60,5 +60,15 @@ pub const MEMBER_TLS: [Mutation; 5] = [
             "tls::usage::tests::the_purposes_a_certificate_lists_are_read",
             "replication::member_tls::tests::a_member_certificate_serves_both_ends",
         ],
+    },
+    Mutation {
+        name: "member-files-not-retaken-on-hangup",
+        package: Package::Turboreld,
+        breaks: "SIGHUP does not take a member's files again (RULES.md D1627)",
+        file: "turboreld/src/signals.rs",
+        original: "            let _taken = member.reload_tls();",
+        replacement: "            let _taken = member;",
+        integration: &["member_hangup::sighup_takes_a_members_certificate_again"],
+        unit: &[],
     },
 ];
