@@ -74,9 +74,8 @@ fn long_vectors_survive_a_crash_d1608() {
     let mut kept = first(7);
     kept[1] = format!("2,{}", text(DIMS, 20));
     assert_eq!(contents(&a, "T"), kept);
-    let nearest = |fetch: &str| {
-        format!("SELECT K FROM T ORDER BY L2_DISTANCE(V, {}) FETCH {fetch} FIRST 3 ROWS ONLY", literal(DIMS, "FLOAT32", 20))
-    };
+    let nearest =
+        |fetch: &str| format!("SELECT K FROM T ORDER BY L2_DISTANCE(V, {}) FETCH {fetch} FIRST 3 ROWS ONLY", literal(DIMS, "FLOAT32", 20));
     assert_eq!(got(&a, &nearest("APPROX")), got(&a, &nearest("EXACT")));
     assert_eq!(got(&a, &nearest("APPROX")).first().map(String::as_str), Some("2"));
     drop(open);

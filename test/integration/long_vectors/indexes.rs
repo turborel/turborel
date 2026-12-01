@@ -26,7 +26,10 @@ const INDEXES: [(&str, &str); 6] = [
     ("diskann", "DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 200"),
     ("ivf", "IVF.METRIC = EUCLIDEAN, IVF.LISTS = 4, IVF.PROBES = 4"),
     ("hnsw", "HNSW.METRIC = EUCLIDEAN, HNSW.EF_SEARCH = 200, HNSW.QUANTIZER = SQ8, HNSW.TRAIN_AT = 16, HNSW.RERANK = ON"),
-    ("diskann", "DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 200, DISKANN.QUANTIZER = PQ, DISKANN.PQ_BYTES = 16, DISKANN.TRAIN_AT = 16"),
+    (
+        "diskann",
+        "DISKANN.METRIC = EUCLIDEAN, DISKANN.SEARCH_LIST = 200, DISKANN.QUANTIZER = PQ, DISKANN.PQ_BYTES = 16, DISKANN.TRAIN_AT = 16",
+    ),
     ("ivf", "IVF.METRIC = EUCLIDEAN, IVF.LISTS = 4, IVF.PROBES = 4, IVF.QUANTIZER = SQ8, IVF.RERANK = ON"),
 ];
 
@@ -105,9 +108,8 @@ fn a_sparse_index_beside_long_vectors_answers_as_an_exact_scan_d1608() {
     s.run(&format!("INSERT INTO T VALUES (40, '{}', {})", text(DIMS, 40), sparse(3))).unwrap();
     s.run("DELETE FROM T WHERE K = 7").unwrap();
     s.commit().unwrap();
-    let query = |fetch: &str| {
-        format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE(SV, {}, 'DOT') FETCH {fetch} FIRST {K} ROWS ONLY", sparse(3))
-    };
+    let query =
+        |fetch: &str| format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE(SV, {}, 'DOT') FETCH {fetch} FIRST {K} ROWS ONLY", sparse(3));
     let shown = s.physical_plan(&query("APPROX"), &Params::new()).unwrap();
     assert!(shown.contains("T_SV"), "{shown}");
     assert_eq!(got(&s, &query("APPROX")), got(&s, &query("EXACT")));

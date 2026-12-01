@@ -104,14 +104,17 @@ fn temporary_tables_keep_long_vectors_d1608() {
 fn embeddings_fill_long_vectors_d1608() {
     let (db, a) = database();
     a.run(&format!("CREATE EMBEDDING MODEL M WITH (TYPE = 'HASH_DENSE', DIMENSIONS = {DIMS})")).unwrap();
-    a.run(&format!("CREATE TABLE E (ID INTEGER, BODY VARCHAR(100), V VECTOR({DIMS}, FLOAT32) GENERATED ALWAYS AS (EMBED('M', BODY)) STORED)"))
-        .unwrap();
+    a.run(&format!(
+        "CREATE TABLE E (ID INTEGER, BODY VARCHAR(100), V VECTOR({DIMS}, FLOAT32) GENERATED ALWAYS AS (EMBED('M', BODY)) STORED)"
+    ))
+    .unwrap();
     a.run(&format!(
         "CREATE TABLE Q (ID INTEGER, BODY VARCHAR(100), V VECTOR({DIMS}, FLOAT32) GENERATED ALWAYS AS (EMBED('M', BODY)) STORED ASYNC)"
     ))
     .unwrap();
     a.run("CREATE TABLE DOCS (ID INTEGER PRIMARY KEY, BODY VARCHAR(200))").unwrap();
-    a.run(&format!("CREATE TABLE CHUNKS (DOC INTEGER, N INTEGER, T VARCHAR(200), V VECTOR({DIMS}, FLOAT32), VERSION VARCHAR(300))")).unwrap();
+    a.run(&format!("CREATE TABLE CHUNKS (DOC INTEGER, N INTEGER, T VARCHAR(200), V VECTOR({DIMS}, FLOAT32), VERSION VARCHAR(300))"))
+        .unwrap();
     a.run("CREATE VECTOR PIPELINE P SOURCE DOCS (ID, BODY) CHUNK BY WORDS MAX 2 EMBED USING M TARGET CHUNKS (DOC, N, T, V, VERSION)")
         .unwrap();
     for table in ["E", "Q", "DOCS"] {

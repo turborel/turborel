@@ -25,7 +25,9 @@ fn smallest() -> (TableFiles, Arc<Pager>) {
 /// A pool of one file of pages of `size` bytes under the default
 /// checksum and no encodings, and that file's pager.
 fn of_pages(size: u32) -> (TableFiles, Arc<Pager>) {
-    let pager = Arc::new(Pager::create(&MemoryFileSystem::new(), std::path::Path::new("/rows"), Arc::new(Xxh3Hash), Pipeline::none(), size).unwrap());
+    let pager = Arc::new(
+        Pager::create(&MemoryFileSystem::new(), std::path::Path::new("/rows"), Arc::new(Xxh3Hash), Pipeline::none(), size).unwrap(),
+    );
     let pool = Arc::new(BufferPool::new(64, Box::new(Clock::new(64))).unwrap());
     let file = pool.add_pager(Arc::clone(&pager));
     (TableFiles::new(pool, file, Arc::new(MemoryLog::new())), pager)

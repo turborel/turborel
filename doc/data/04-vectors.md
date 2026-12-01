@@ -14,7 +14,9 @@ The [reference](../sql/14-vectors.md) gives every rule.
 ## The recipes
 
 Real embeddings have hundreds of dimensions. These have four, so the
-numbers can be read.
+numbers can be read. A column of hundreds or thousands is made and
+written the same way, and its long vectors are kept out of line as long
+text is ([Storing vectors](../sql/14-vectors.md#storing-vectors)).
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
