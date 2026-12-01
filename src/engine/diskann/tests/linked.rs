@@ -15,7 +15,7 @@ struct Kept(Mutex<Vec<(u64, Vec<u8>)>>);
 
 impl LinkSink for Kept {
     fn take(&self, first: u64, deltas: &[u8]) -> Result<()> {
-        crate::sync::lock_builtin(&self.0).push((first, deltas.to_vec()));
+        lock_builtin(&self.0).push((first, deltas.to_vec()));
         Ok(())
     }
 }
