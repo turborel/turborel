@@ -55,7 +55,7 @@ fn a_batch_is_cut_at_rows_ends() {
     let items: Vec<u32> = (0..10).collect();
     let pairs = plain(cut(items, 4, |n: &u32| n / 2));
     assert_eq!(pairs, vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7], vec![8, 9]]);
-    let one_row = plain(cut(vec![5_u32; 6], 3, |_: &u32| 0));
+    let one_row = plain(cut(vec![5_u32; 6], 3, |_: &u32| 0_u64));
     assert_eq!(one_row, vec![vec![5; 6]], "one row is one run, however many pieces");
 }
 

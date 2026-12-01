@@ -28,9 +28,9 @@ fn keys_and_values_read_back() {
         assert_eq!(block_docno(&block_key(b"term", docno), b"term").unwrap(), docno);
         assert_eq!(count_of(&count_value(row)).unwrap(), row);
     }
-    let value = DocumentValue { count: 3, docno: (7 << 16) | 300, length: 129 };
+    let value = DocumentValue { count: 3, docno: numbered(7, 300).unwrap(), length: 129 };
     assert_eq!(DocumentValue::decode(&value.encode(), 7).unwrap(), value, "its number of its key's row");
-    assert_eq!(value.encode().len(), 4, "the number's sequence alone kept");
+    assert_eq!(value.encode().len(), 5, "the count's byte, the sequence's two and the length's two, no row");
     let stats = TermStatistics { documents: 9, most: 4 };
     assert_eq!(TermStatistics::decode(&stats.encode()).unwrap(), stats);
     let counts = Counts { totals: Totals { documents: 2, length: 50 } };
@@ -45,8 +45,8 @@ fn keys_and_values_read_back() {
 
 /// Verifies: [DESIGN] RULES.md D86, full-text entries, R-ERR-2. Every
 /// entry cut at any byte, or followed by one, is refused with SQLCODE
-/// -916. So are a document key of another tag, a varint longer than a
-/// u64's, a length or count past 32 bits, and a sequence past 16.
+/// -916. So are a document key of another tag and a varint longer than a
+/// u64's.
 #[test]
 fn malformed_entries_are_refused() {
     let d = doc(5, 1);
@@ -81,6 +81,14 @@ fn malformed_entries_are_refused() {
     refused(block_docno(&block_key(b"term", 1)[..9], b"term"));
     refused(take_varint(&[0x80; VARINT_MOST]));
     refused(take_varint(&[]));
+}
+
+/// Verifies: [DESIGN] RULES.md D86, D1577, R-ERR-2. A document entry's
+/// value of a length or count past 32 bits, or of a sequence past 16, and
+/// a number entry's value of a length past 32 bits, are refused with
+/// SQLCODE -916.
+#[test]
+fn values_past_their_widths_are_refused() {
     let mut wide = Vec::new();
     put_varint(&mut wide, 1);
     put_varint(&mut wide, 0);

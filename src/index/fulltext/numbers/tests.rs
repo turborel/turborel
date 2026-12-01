@@ -16,7 +16,7 @@ const EXTREMES: [(RowId, u64); 7] = [(0, 0), (0, 1), (1, 0), (7, 300), (1 << 40,
 fn numbers_hold_their_row_and_sort_by_it() {
     for (row, sequence) in EXTREMES {
         let docno = numbered(row, sequence).unwrap();
-        assert_eq!(docno, (row << 16) | sequence);
+        assert_eq!(docno, (row << 16_u32) | sequence);
         assert_eq!((row_of(docno), sequence_of(docno)), (row, sequence));
         assert_eq!(docno_from(&docno_bytes(docno)).unwrap(), docno);
         assert!(first_of(row) <= docno && docno <= last_of(row));
@@ -43,7 +43,7 @@ fn numbers_hold_their_row_and_sort_by_it() {
 /// number's.
 #[test]
 fn a_row_past_what_the_index_numbers_is_refused() {
-    assert_eq!(MOST_ROW, (1 << 48) - 1);
+    assert_eq!(MOST_ROW, (1_u64 << 48) - 1);
     assert!(numbered(MOST_ROW, 0).is_ok());
     assert_eq!(numbered(MOST_ROW.saturating_add(1), 0).unwrap_err().code, Code::Unsupported, "a row past the last");
     assert_eq!(numbered(RowId::MAX, 0).unwrap_err().code, Code::Unsupported);

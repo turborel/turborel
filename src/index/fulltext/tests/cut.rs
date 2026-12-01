@@ -138,7 +138,8 @@ fn cuts_at_the_boundaries() {
     for probe in probes() {
         covering(&index, &probe, 1);
     }
-    let last = Arc::clone(&index).ranges_at(&Probe::All, &[(ROWS / 2).to_be_bytes().to_vec(), RowId::MAX.to_be_bytes().to_vec()]).unwrap();
+    let last =
+        Arc::clone(&index).ranges_at(&Probe::All, &[ROWS.div_euclid(2).to_be_bytes().to_vec(), RowId::MAX.to_be_bytes().to_vec()]).unwrap();
     let counts: Vec<usize> = last.into_iter().map(|part| sorted(part).len()).collect();
     assert_eq!(counts.len(), 3);
     assert_eq!(counts[2], 0, "no row past the last");
@@ -147,8 +148,8 @@ fn cuts_at_the_boundaries() {
         predicate: Box::new(Predicate { function: ScalarRef(Arc::new(TextMatches)), column: 0, argument: Some(0) }),
         value: Value::Null,
     };
-    let (_, parts) = covering(&index, &null, 4);
-    assert!(parts.iter().all(Vec::is_empty), "null words find nothing in any part");
+    let (_, nulls) = covering(&index, &null, 4);
+    assert!(nulls.iter().all(Vec::is_empty), "null words find nothing in any part");
     assert_eq!(index.cuts(&Probe::Columns(Vec::new()), 4), None);
     assert!(Arc::clone(&index).ranges_at(&Probe::Columns(Vec::new()), &[]).is_none());
 }
@@ -232,7 +233,8 @@ fn rank_is_read_in_parts_by_row() {
     }
     let query = ranking(r#""common""#, None);
     let last = [RowId::MAX.to_be_bytes().to_vec()];
-    assert!(ranks(Arc::clone(&index).nearest_part(&query, &budget, None, (&last, 1)).unwrap().unwrap()).is_empty());
+    let past = ranks(Arc::clone(&index).nearest_part(&query, &budget, None, (&last, 1)).unwrap().unwrap());
+    assert_eq!(past.len(), 0, "no row past the last");
     assert!(Arc::clone(&index).nearest_part(&query, &budget, None, (&last, 2)).unwrap().is_none(), "no part 2");
     let ascending = NearestQuery { descending: false, ..ranking(r#""common""#, None) };
     assert_eq!(index.nearest_cuts(&ascending, 6), None);

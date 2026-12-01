@@ -177,8 +177,8 @@ fn cursors_advance_across_blocks() {
     assert_eq!(found, (0..2_000).step_by(15).collect::<Vec<RowId>>());
     let within =
         intersect(vec![Cursor::new(&index, b"third".to_vec()), Cursor::new(&index, b"fifth".to_vec())], (first_of(30), first_of(90)));
-    let found: Vec<RowId> = within.map(|docno| row_of(docno.unwrap())).collect();
-    assert_eq!(found, [30, 45, 60, 75, 90], "from the first to the last, both included");
+    let inside: Vec<RowId> = within.map(|docno| row_of(docno.unwrap())).collect();
+    assert_eq!(inside, [30, 45, 60, 75, 90], "from the first to the last, both included");
 }
 
 /// Verifies: [DESIGN] RULES.md D86, skipping: a rare word and a common
