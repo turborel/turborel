@@ -980,7 +980,7 @@ as the core of its verification approach (§8).
 | D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
-| D1604 | The archives' workflow publishes from main or a release's tag alone, so a branch builds them to be checked |
+| D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
 
 ### The project
 
@@ -31939,14 +31939,13 @@ The repository keeps only the files some part of a release uses.
 - The manual shows each vector icon from `doc/images/`, the artwork's
   file drawn at 32 pixels, since the documentation site serves only what
   is under `doc/`. A test holds each copy to the artwork's picture.
-- The README and the release's notes show the artwork's files.
-- The kit's macOS `.icns`, its PNGs of single sizes, its Linux
-  `hicolor` tree and its Windows tiles are not committed. A release's
-  archives hold each program as one bare file, and the image holds them
-  in `/usr/local/bin`. So no release makes a macOS installer or `.app`, a
-  Windows installer or package, or a Linux package with a desktop entry,
-  the only places that would show them. A release that makes one
-  commits the kit's files it needs with it.
+- The README shows the artwork's files.
+- The installers' icons are in `artwork/` (D1604).
+- The kit's PNGs of single sizes, its Linux `hicolor` tree and its
+  Windows tiles are not committed. No release makes a Linux package
+  with a desktop entry, or a Windows package of the store, the only
+  places that would show them. A release that makes one commits the
+  kit's files it needs with it.
 
 The build does not make the rasters from the vector icons, as that
 needs a rasterizer of SVG, which the standard library lacks. A new icon
@@ -32018,19 +32017,25 @@ the server. The Dockerfile names the file on main, and `image.yml`
 names it at the commit it publishes, so an image keeps the logo it was
 built with.
 
-#### D1604. The archives' workflow publishes from main or a release's tag alone, so a branch builds them to be checked
+#### D1604. Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own
 
-`nightly.yml` builds the archives on each platform, then publishes
-them. Its build runs for a run started by hand on any branch, and it
-publishes only for main and for a tag, as `image.yml` does (D241). So a
-branch's archives are built as a release's are and kept as the run's
-artifacts, to be read and checked, and nothing is published. Such a run
-waits in a group of its own, so it never takes the place of main's build
-waiting to run.
+A release's installers show each program by its icon, the macOS
+package by an icon of Apple's format and the Windows installer by an
+icon file. Their workflow is built apart from this decision, so the
+icons are kept where it can name them, a path that does not move.
 
-The notes of a release and of the nightly show each program's icon
-beside its name, from the artwork at the release's tag or the nightly's
-commit.
+- `artwork/turboreld.icns` and `artwork/turborel.icns` are the kit's
+  `icon.icns` of each program unchanged, 16 to 1024 pixels as Apple's
+  tool lays them out. Each was read as data before it was committed. It
+  holds the images, PNG streams and two small bitmaps, and the tool's
+  record of the icon's name, and nothing else.
+- `artwork/turboreld.ico` and `artwork/turborel.ico` are the kit's
+  `icon.ico` of each program, the same file as the one its build script
+  links into it (D1601). A test holds each pair to the same bytes, so the
+  installer never shows an icon other than the program's.
+
+The program's own copy stays in its package, as cargo packages a crate
+from its folder alone and a checkout on Windows may not make a link.
 
 ## 2. Project layout
 

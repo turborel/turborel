@@ -188,6 +188,20 @@ mod tests {
         }
     }
 
+    /// Verifies: [DESIGN] D1604 the installers' icon file of each program
+    /// in `artwork/` is the one its build script links into it, byte for
+    /// byte, and its macOS icon is there beside it.
+    #[test]
+    fn the_installers_show_the_programs_icons() {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let artwork = workspace.join("artwork");
+        for program in PROGRAMS {
+            let own = read(&workspace.join(program.package).join(program.icon)).unwrap();
+            assert_eq!(read(&artwork.join(format!("{}.ico", program.name))).unwrap(), own);
+            assert!(read(&artwork.join(format!("{}.icns", program.name))).unwrap().starts_with(b"icns"));
+        }
+    }
+
     /// Verifies: [DESIGN] D1600 the manual's copy of each program's vector
     /// icon is the artwork's, drawn at the manual's size, so the two never
     /// show different pictures.
