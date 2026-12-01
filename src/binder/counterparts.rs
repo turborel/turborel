@@ -33,6 +33,7 @@ pub fn defaulted_columns(db: &State, name: &QualifiedName, user: Principal<'_>) 
         user,
         definitions: false,
         now: Clocked::new(db.now(&settings::NONE), None),
+        expanded: 0,
     };
     let Named { desc, source } = named(db, name, reader)?;
     Ok(defaulted(db, desc.columns, &source))
