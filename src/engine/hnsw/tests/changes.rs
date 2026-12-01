@@ -194,7 +194,7 @@ fn hnsw_entries_gives_each_live_node() {
 #[test]
 fn hnsw_nodes_keep_the_norms_searches_read() {
     use crate::vector::kernels::squared_norm;
-    let mut graph = Graph::new(2, (4, 8), Store::Full(Vec::new()));
+    let mut graph = Graph::new(2, (4, 8), None);
     let vectors = [[0.31_f32, -1.7], [2.25, 0.1], [0.0, 0.0]];
     for (n, v) in vectors.iter().enumerate() {
         graph.push((row(n), row(n), 1), 0, v);
@@ -209,7 +209,7 @@ fn hnsw_nodes_keep_the_norms_searches_read() {
     for (v, out) in vectors.iter().zip(&mut each) {
         codec.encode(v, out);
     }
-    graph.recode(Store::Coded { codec, codes: each.concat() });
+    graph.recode(codec, &each.concat());
     let compacted = graph.compacted();
     for id in 0..3 {
         assert_eq!(graph.norm(id).to_bits(), read(&graph, id), "{id}");

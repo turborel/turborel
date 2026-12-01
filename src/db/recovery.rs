@@ -61,7 +61,7 @@ use super::{Database, State};
 use crate::catalog::IndexDesc;
 use crate::disk::encoding::Encodings;
 use crate::error::{Code, Result, SqlError};
-use crate::index::{Index, Key};
+use crate::index::{Index, Key, LoadKind};
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
 use crate::spill::Area;
@@ -465,9 +465,9 @@ impl State {
                 found.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] index {} is on a column its table lacks", ix.name)))?;
             // Made as CREATE INDEX made it, its options and its table's
             // read again (RULES.md D41).
-            let index = method.create_on(&types, (table, &ix))?;
-            self.load_index(&*index, &ix, Timestamp::MAX)?;
-            self.indexes.insert(ix.name.clone(), Arc::from(index));
+            let index: Arc<dyn Index> = Arc::from(method.create_on(&types, (table, &ix))?);
+            self.load_index(&index, &ix, Timestamp::MAX)?;
+            self.indexes.insert(ix.name.clone(), index);
         }
         Ok(())
     }
@@ -523,54 +523,24 @@ impl State {
     }
 
     /// Adds to `index` an entry for each version of each row of `ix`'s table
-    /// that readers may still see, keyed as `ix` says. Keys the index does
-    /// not hold are left out (`IndexDesc::holds`). Writers may add to the
-    /// index meanwhile (`Index::load_beside_writers`).
-    pub(super) fn fill_index(&self, index: &dyn Index, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
-        index.load_beside_writers(&mut self.entries_for(ix, as_of)?, (&self.work, self.load_area()))
+    /// that readers may still see, keyed as `ix` says, by morsels on the
+    /// database's workers (`db/fill.rs`). Keys the index does not hold are
+    /// left out (`IndexDesc::holds`). Writers may add to the index
+    /// meanwhile (`Index::load_beside_writers`).
+    pub(super) fn fill_index(&self, index: &Arc<dyn Index>, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
+        self.fill_by_parts(index, ix, (as_of, LoadKind::BesideWriters))
     }
 
     /// As `fill_index`, into `index`, a new index that nothing else reads or
     /// writes meanwhile, so it is loaded whole (`Index::load`).
-    pub(super) fn load_index(&self, index: &dyn Index, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
-        index.load(&mut self.entries_for(ix, as_of)?, (&self.work, self.load_area()))
+    pub(super) fn load_index(&self, index: &Arc<dyn Index>, ix: &IndexDesc, as_of: Timestamp) -> Result<()> {
+        self.fill_by_parts(index, ix, (as_of, LoadKind::Whole))
     }
 
     /// MEMORY.WORK_BYTES in batches of SPILL.BATCH_BYTES, for a load.
     pub(super) fn load_area(&self) -> Area {
         use crate::settings::{MEMORY_WORK_BYTES, SPILL_BATCH_BYTES, batch_bytes, held_bytes};
         Area::new(held_bytes(self.settings.get(MEMORY_WORK_BYTES)), batch_bytes(self.settings.get(SPILL_BATCH_BYTES)))
-    }
-
-    /// The entries the index `ix` holds, of each version readers may still
-    /// see. Keys the index does not hold are left out (`IndexDesc::holds`).
-    fn entries_for<'a>(&self, ix: &'a IndexDesc, as_of: Timestamp) -> Result<impl Iterator<Item = Result<(Key, RowId)>> + 'a> {
-        // [EXTENSION] A global index holds its table's partitions' versions
-        // (RULES.md D157).
-        let versions = if crate::catalog::is_global_index(&ix.name) {
-            self.global_versions(ix, as_of)?
-        } else {
-            // [DESIGN] RULES.md D443. No version it counts shares an entry.
-            // With no snapshot given, the table's writers are kept out, and
-            // every commit through the latest commit timestamp is counted.
-            // A later commit's timestamp is compared with that, never with an
-            // id, because ids run ahead of timestamps (D844).
-            let through = if as_of == Timestamp::MAX { self.tx.latest_commit() } else { as_of };
-            self.lock_of(&ix.table)?.filled(&ix.name, through);
-            Arc::clone(self.storage_of(&ix.table)?).versions(self.tx.horizon(), as_of, &ix.reads())
-        };
-        Ok(versions.filter_map(move |read| {
-            let keyed = read.and_then(|(id, row)| {
-                let key = ix
-                    .key_of(&row)
-                    .ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] a row of {} is shorter than an index", ix.table)))?;
-                Ok((key, id))
-            });
-            match keyed {
-                Ok((key, id)) => ix.holds(&key).then_some(Ok((key, id))),
-                Err(e) => Some(Err(e)),
-            }
-        }))
     }
 }
 

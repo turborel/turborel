@@ -20,12 +20,13 @@ use self::options::options_of;
 use super::vector::{
     Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
 };
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::{Hnsw, Search};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -184,11 +185,35 @@ impl Engine for HnswEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.hnsw.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        // Its load is cut into no pieces yet (RULES.md D1569).
+        let _ = spread;
         self.hnsw.load(entries)
+    }
+    // [DESIGN] (RULES.md D1565) Its inserts search and choose with no lock
+    // held and publish under the graph's (`engine/hnsw/log.rs`), so they
+    // run at once. A whole load is so too, unless it first trains a
+    // quantizer on every vector, and ends as that load does, its image
+    // written.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::BesideWriters => true,
+            LoadKind::Whole => !self.hnsw.has_quantizer(),
+        }
+    }
+    fn loaded(&self, kind: LoadKind) -> Result<()> {
+        match kind {
+            LoadKind::BesideWriters => Ok(()),
+            LoadKind::Whole => self.hnsw.save(),
+        }
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.hnsw.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.hnsw.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let ef = ask.list(self.ef.load(Ordering::Relaxed));

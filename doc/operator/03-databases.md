@@ -135,6 +135,14 @@ transactions are redone, those of transactions never committed are
 undone, and the indexes are mended. No committed transaction is lost,
 and none not committed survives.
 
+An index made since the last checkpoint, or one whose files the crash
+left unfinished, is built again from its table's rows. It is built on
+the database's workers as CREATE INDEX builds one, each taking parts of
+about EXECUTOR.MORSEL_ROWS rows, up to the database's EXECUTOR.DEGREE
+threads, and is the index one thread builds. Each such build is told as
+an `index_built` event, with its threads, its parts and its entries
+([The event log](08-diagnostics.md#the-event-log)).
+
 ```
 {"time":"2026-10-28T19:41:11.802Z","level":"warning","event":"opened","how":"recovered","records":6,"definitions":3,"committed":1,"not_committed":0,"redone":2,"undone":0,"cut":0,"catalog_micros":412,"replay_micros":2210,"mend_micros":96,"rebuild_micros":0,"image_micros":318}
 ```

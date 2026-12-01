@@ -223,6 +223,28 @@ OK
 (1 row)
 ```
 
+A table of many documents has its index built on several threads, the
+database's workers. Each reads a share of the documents into their paths
+and values, and these are added in the order one thread reads the
+documents, so the index is the same on any number of threads.
+EXECUTOR.DEGREE, as the session sets it, bounds the threads.
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX ORDERS_DOC_2 ON ORDERS (DOC) USING JSON;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX ORDERS_DOC_2;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
+
 The planner looks a call up when its cost says so. It does so for a call
 of the indexed column whose other arguments are constants or parameters
 and that gives null or false on an error, as JSON_EXISTS does by

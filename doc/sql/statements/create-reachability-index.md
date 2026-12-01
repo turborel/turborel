@@ -40,6 +40,10 @@ An index written without a name is named after the graph and the alias,
 the `reachability` method with REACHABILITY.SOURCE_COLUMNS set to the
 source key's column count.
 
+The index is built from the edge table's rows on several threads, the
+database's workers, and is the same on any number of threads,
+EXECUTOR.DEGREE bounding them ([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open.

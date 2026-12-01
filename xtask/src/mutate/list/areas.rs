@@ -86,6 +86,7 @@ mod outer_steps;
 mod own_copies;
 mod pair_top;
 mod parallel;
+mod parallel_builds;
 mod parameter_defaults;
 mod placed_rows;
 mod planning_statistics;
@@ -391,7 +392,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 19] {
+fn grouping() -> [&'static [Mutation]; 20] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -410,6 +411,7 @@ fn grouping() -> [&'static [Mutation]; 19] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &open_time::OPEN_TIME,
+        &parallel_builds::PARALLEL_BUILDS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
     ]

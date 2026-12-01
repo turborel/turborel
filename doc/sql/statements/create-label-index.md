@@ -38,6 +38,10 @@ Without, one is made of each element table that is a base table, named
 [CREATE INDEX](create-index.md) of the `labels` method of the element
 table's key columns.
 
+Each index is built from its table's rows on several threads, the
+database's workers, and is the same on any number of threads,
+EXECUTOR.DEGREE bounding them ([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open.

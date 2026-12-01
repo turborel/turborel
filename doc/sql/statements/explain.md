@@ -201,6 +201,11 @@ Before a parenthesis it is read so only when the next token begins a
 query too. Anywhere else, as in the name of a table, ANALYZE is an
 identifier.
 
+EXPLAIN shows a query's plan, and so no index's build, which CREATE
+INDEX does on several threads as a part run in parallel does. Each build
+is told as the event `index_built`, with its threads and parts
+([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The query is one a cursor could be declared for, FOR UPDATE aside, as

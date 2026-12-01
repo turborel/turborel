@@ -12,13 +12,13 @@ use crate::sync::read;
 fn unreachable(hnsw: &Hnsw) -> usize {
     let graph = read(&hnsw.inner.graph).unwrap();
     let mut seen = vec![false; graph.len()];
-    let mut queue = VecDeque::from([graph.entry]);
+    let mut queue = VecDeque::from([graph.entry()]);
     while let Some(id) = queue.pop_front() {
         let Some(at) = seen.get_mut(graph::slot(id)).filter(|s| !**s) else { continue };
         *at = true;
-        let top = graph.levels.get(graph::slot(id)).copied().unwrap_or(0);
+        let top = graph.level(id).unwrap_or(0);
         for level in 0..=top {
-            queue.extend(graph.links(id, level).iter().copied());
+            queue.extend(graph.links(id, level));
         }
     }
     (0..graph.len()).filter(|at| !seen[*at] && graph.is_live(u32::try_from(*at).unwrap())).count()
@@ -75,7 +75,7 @@ fn hnsw_keeps_every_node_reachable_under_contention() {
 /// the count its lists give.
 fn counted(hnsw: &Hnsw) -> bool {
     let graph = read(&hnsw.inner.graph).unwrap();
-    let mut again = graph.clone();
+    let again = graph.clone();
     again.recount();
     (0..u32::try_from(graph.len()).unwrap()).all(|id| graph.incoming(id) == again.incoming(id))
 }

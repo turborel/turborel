@@ -25,7 +25,17 @@ impl JsonIndex {
     ///
     /// As reading the document; the tree's.
     pub(super) fn add(&self, key: &Key, row: RowId) -> Result<()> {
-        let Some(document) = Document::read(key, self.shape)? else { return Ok(()) };
+        self.add_read(Document::read(key, self.shape)?, row)
+    }
+
+    /// \[DESIGN\] (RULES.md D1528) `add` of `document`, read ahead of it,
+    /// of `row`. A null document has none.
+    ///
+    /// # Errors
+    ///
+    /// The tree's.
+    pub(super) fn add_read(&self, document: Option<Document>, row: RowId) -> Result<()> {
+        let Some(document) = document else { return Ok(()) };
         let _row = self.row_lock(row)?;
         let mut first = false;
         self.tree.update(&document_key(row, &document.hash), |old| {
