@@ -38,6 +38,7 @@ fn accounts(group: &Group) {
             db.create_user("OWNER", b"x").map_err(|e| e.code)?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
+        Group::begun(db)?;
         db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE A (ID INTEGER NOT NULL PRIMARY KEY, BAL INTEGER)").map_err(|e| e.code)?;
         let s = db.session("Y");
         for first in (0..ACCOUNTS).step_by(500) {

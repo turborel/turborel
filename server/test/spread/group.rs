@@ -19,6 +19,8 @@ use turborel::value::{Decimal, Value};
 use turborel_server::replication::{self, Replication};
 use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, TICK_MS};
 
+use turborel_test_support::database::rows;
+
 use crate::common::{Kept, Pki, Scratch, secured};
 use crate::replication::{eventually, ports};
 
@@ -244,6 +246,18 @@ impl Group {
                 Err(e) => panic!("{e:?}"),
             }
         }));
+    }
+
+    /// Drops schema Y on `db` when an earlier try of a setup left it, in
+    /// part or whole, so that a setup `on_primary` runs again after a view
+    /// change starts over and does not meet its own tables.
+    pub(crate) fn begun(db: &Database) -> Result<(), Code> {
+        let s = db.session("Y");
+        if rows(&s, "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = 'Y'")?.is_empty() {
+            return Ok(());
+        }
+        s.run("DROP SCHEMA Y CASCADE").map_err(|e| e.code)?;
+        s.commit().map_err(|e| e.code)
     }
 
     /// Stops every member.
