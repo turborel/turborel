@@ -286,6 +286,17 @@ impl Index for RTreeIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.equality(key)?.map(|entry| entry.map(|e| e.1)).collect()
     }
+    /// The entries of the key's bounds are read until the row's, as a tree
+    /// of rectangles keeps no order of row id that one look up could find
+    /// it by. Nothing of them is gathered.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        for entry in self.equality(key)? {
+            if entry?.1 == row {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         let found = match self.equality(key) {
             Ok(found) => found,

@@ -2,6 +2,8 @@
 //! bytes, and recall against exact distances.
 
 use super::*;
+use crate::engine::spread::{Piece, Spread};
+use crate::error::Result;
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, HAMMING, MANHATTAN, built_in_metrics, metric_named};
 use crate::vector::quantizer::{BQ, Codebook, PQ, SQ8, built_in_quantizers, quantizer_named};
 
@@ -173,5 +175,35 @@ fn product_cosine_tables_use_the_centroid_norms() {
             let gap = (f64::from(table.distance(&code)) - cosine(&points[3], &decoded)).abs();
             assert!(gap < 1e-4_f64, "{gap}");
         }
+    }
+}
+
+/// A spread of four threads that runs each pass's pieces last first, as
+/// threads may end them.
+struct Backwards;
+
+impl Spread for Backwards {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: Piece) -> Result<()> {
+        (0..count).rev().try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569. PQ trained with its k-means
+/// measured in pieces, run last first, writes byte for byte the codebook
+/// it trains on one thread, and so do SQ8 and BQ, which do not cut theirs.
+#[test]
+fn quantizers_train_alike_at_any_degree() {
+    let points = clustered(11);
+    for name in [PQ, SQ8, BQ] {
+        let q = quantizer_named(&built_in_quantizers(), name).unwrap();
+        let mut sample = points.iter().cloned().map(Ok);
+        let spread = q.train_spread(&mut sample, u32::try_from(DIMS).unwrap(), (0, 7), &Backwards).unwrap();
+        let (mut one, mut many) = (Vec::new(), Vec::new());
+        train(name, &points, 0, 7).write(&mut one);
+        spread.write(&mut many);
+        assert_eq!(one, many, "{name}");
     }
 }

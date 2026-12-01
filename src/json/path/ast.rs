@@ -31,6 +31,10 @@ pub struct Path {
     /// datetime without time zone in it, as one with a template does
     /// [§9.51 GR].
     pub zone: i16,
+    /// \[DESIGN\] The SQL-session's instant and displacement as it was
+    /// parsed, so a member of a replica group parses its text again alike
+    /// (RULES.md D1509).
+    pub now: crate::value::datetime::Now,
 }
 
 /// `<JSON path mode>`: how structural errors are handled [§9.46 GR11].

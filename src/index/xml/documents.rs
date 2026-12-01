@@ -279,6 +279,25 @@ impl XmlIndex {
         Ok(rows)
     }
 
+    /// Whether it holds `value` of `row`, as `rows_of` would give it, by one
+    /// look up of its marker, kept by identity, then row id, and of a value
+    /// its row holds, of each of its entries (`Index::holds`).
+    ///
+    /// # Errors
+    ///
+    /// As `take_back`.
+    pub(super) fn holds_of(&self, value: &Value, row: RowId) -> Result<bool> {
+        let held = held(value)?;
+        let identity = identity(&held);
+        if self.tree.get(&mark_key(&identity, row))?.is_none() {
+            return Ok(false);
+        }
+        match &held {
+            Held::Octets(octets) => self.has_entries(octets, (row, &identity)),
+            Held::Object { .. } => Ok(true),
+        }
+    }
+
     /// Whether every entry of `octets` of `row` is there, and its mark if
     /// it is not one document node. Else the row's marker is of another
     /// value of the same hash.

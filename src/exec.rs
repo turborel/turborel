@@ -62,7 +62,7 @@ pub(crate) use lent::Lent;
 pub(crate) use parallel::served;
 pub(crate) use parallel::settled;
 pub use parallel::{CutPart, Recounts};
-pub(crate) use parallel::{Morsels, Work, morsel_window};
+pub(crate) use parallel::{Lead, Morsels, Work, morsel_window};
 pub(crate) use point::{AsIs, PointRead, point_operations};
 pub(crate) use range::{At as RangeAt, Fold as RangeFold, RangeRead};
 

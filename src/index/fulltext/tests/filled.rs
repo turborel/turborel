@@ -11,7 +11,8 @@ use super::keys::{Doc, DocumentValue, document_key};
 use super::*;
 use crate::index::{InTurn, Job, LoadKind, Pieces, PreparedLoad, SortedLoad};
 
-/// Documents of rows, some of two versions, one null, one long.
+/// Documents of rows, some of two versions alike, some of two versions
+/// of other documents, one null, one long.
 fn documents() -> Vec<(Key, RowId)> {
     let mut out = Vec::new();
     for row in 0..300_u64 {
@@ -20,21 +21,30 @@ fn documents() -> Vec<(Key, RowId)> {
         if row % 9 == 0 {
             out.push((doc(&text), row));
         }
+        if row % 7 == 3 {
+            out.push((doc(&format!("another word{} of the row", row % 31)), row));
+        }
     }
     out.push((doc(&"many ".repeat(20_000)), 400));
     out.push((Key(vec![Value::Null]), 401));
     out
 }
 
-/// An index of `documents` inserted one by one in row order.
+/// An index of `documents` inserted one by one in row order, a row's in
+/// their hashes' order.
 fn inserted() -> Arc<FullTextIndex> {
     let index = index();
-    let mut ordered = documents();
-    ordered.sort_by_key(|(_, row)| *row);
-    for (key, row) in ordered {
+    in_turn(&index, documents());
+    index
+}
+
+/// Inserts each of `entries` into `index` one by one, by row and then by
+/// hash, the order a fill numbers a row's documents in.
+fn in_turn(index: &FullTextIndex, mut entries: Vec<(Key, RowId)>) {
+    entries.sort_by_key(|(key, row)| (*row, document::hash_in(key, &english()).unwrap()));
+    for (key, row) in entries {
         index.insert(key, row).unwrap();
     }
-    index
 }
 
 /// The bytes of text of a test's batch, so its documents take many.
@@ -111,7 +121,7 @@ fn adds_beside_writers_in_pieces_equal_inserting_one_by_one() {
     let many = index();
     many.add_batches(&mut made_ready(&many, documents()), &Threads { load: &many, width: 4, via: prepared }, BATCH).unwrap();
     assert_eq!(dump(&many), expected, "batches on four threads");
-    assert_eq!(many.totals().unwrap().documents, 301);
+    assert_eq!(many.totals().unwrap().documents, 344);
 }
 
 /// Verifies: [DESIGN] RULES.md D1568, D29. A document a writer added before
@@ -182,6 +192,49 @@ fn a_writers_remove_waits_for_a_fill_beside_writers() {
     assert!(index.rows_of(&doc("solitary")).unwrap().is_empty(), "no posting left");
     let term = |(key, _): &(Vec<u8>, Vec<u8>)| key.windows(8).any(|w| w == b"solitary");
     assert_eq!(dump(&index).iter().filter(|entry| term(entry)).count(), 0, "no statistic or stem left");
+}
+
+/// Pieces run in turn, a writer's add of a document of a row of the
+/// first batch made once that batch is looked at, so before it is counted.
+struct Interloped<'a> {
+    load: &'a FullTextIndex,
+    add: Mutex<Option<(Key, RowId)>>,
+}
+
+impl Pieces for Interloped<'_> {
+    fn degree(&self) -> usize {
+        1
+    }
+    fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
+        (0..count).try_for_each(|n| PreparedLoad::piece(self.load, &*job, n))?;
+        if let Some((key, row)) = self.add.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            self.load.insert(key, row)?;
+        }
+        Ok(())
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1568, D1577. A writer's document of a row
+/// the fill has looked at but not yet counted takes the row's free
+/// sequence first, and the fill's document of the row the next, so the
+/// tree is the one of the writer's added first and the rest one by one.
+#[test]
+fn a_writers_document_of_a_row_looked_at_is_numbered_before_the_fills() {
+    let writers = (doc("interloper words"), 5);
+    let expected = index();
+    expected.insert(writers.0.clone(), writers.1).unwrap();
+    in_turn(&expected, documents());
+    let index = index();
+    let interloped = Interloped { load: &index, add: Mutex::new(Some(writers.clone())) };
+    index.add_batches(&mut made_ready(&index, documents()), &interloped, BATCH).unwrap();
+    let fills = doc("word5 shared the text5 shared");
+    let docno = |key: &Key| {
+        let hash = document::hash_in(key, &english()).unwrap().unwrap();
+        DocumentValue::decode(&index.tree.get(&document_key(Doc { row: 5, hash })).unwrap().unwrap(), 5).unwrap().docno
+    };
+    assert_eq!((docno(&writers.0), docno(&fills)), (numbers::first_of(5), numbers::first_of(5) + 1), "the writer's first");
+    assert_eq!(dump(&index), dump(&expected));
+    assert_eq!(index.totals().unwrap().documents, 345);
 }
 
 /// The first records of `documents` made by `index`, sorted by document,

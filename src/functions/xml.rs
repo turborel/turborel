@@ -26,7 +26,7 @@ pub use element::{XmlElement, XmlForest};
 pub use mapping::{BinaryEncoding, Mapping, xml_lexical, xml_mapped};
 pub use names::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDENTIFIER, functions as name_functions};
 pub use publish::{XmlComment, XmlConcat, XmlPi, XmlText};
-pub use query::{Evaluation, RegularColumn, TableColumn, XmlExistsOf, XmlFilter, XmlQueryOf, XmlRowsOf, XmlTableOf};
+pub use query::{Evaluation, RegularColumn, TableColumn, XmlExistsOf, XmlFilter, XmlQueryOf, XmlRowsOf, XmlSource, XmlTableOf};
 pub use schema_type::xml_schema_restriction;
 pub use validate::{According, Candidate, ValidBy, XmlValid, XmlValidate};
 

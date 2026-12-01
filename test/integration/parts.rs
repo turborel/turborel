@@ -6,6 +6,7 @@
 
 mod crossed_parts;
 mod cut_fulltext;
+mod cut_graph_json_xml;
 mod cut_hash_rtree;
 mod fan_out;
 mod grouped_parts;

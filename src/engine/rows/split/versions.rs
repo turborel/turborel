@@ -41,7 +41,7 @@ impl RowTable {
         columns: &[usize],
         rows: usize,
     ) -> Option<Arc<dyn Split>> {
-        let directory = self.frozen.directory().ok()?;
+        let directory = self.groups().ok()?;
         let within = (self.collected_horizon(horizon), as_of);
         let cuts = self.cuts(&directory, rows.max(1));
         Some(Arc::new(VersionSplit { table: self, within, columns: columns.to_vec(), directory, cuts }))

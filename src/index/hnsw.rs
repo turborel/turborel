@@ -17,7 +17,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
-use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
+use super::vector::{
+    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+};
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -38,7 +40,7 @@ pub const HNSW_METHOD: &str = "hnsw";
 
 /// \[EXTENSION\] The HNSW index method, in one pager file.
 pub struct HnswMethod {
-    place: Place<HnswEngine>,
+    place: Place<Deferred<HnswEngine>>,
 }
 
 impl HnswMethod {
@@ -79,14 +81,22 @@ impl HnswMethod {
         let (plugins, metric) = self.place.codec_plugins(&named, column, true)?;
         let (pool, file) = self.place.files()?;
         let budget = self.place.budget();
-        let hnsw = match locator {
-            Some(locator) => Hnsw::open(pool, (file, located(locator, column)?), &o.config, plugins, &budget)?,
-            None => Hnsw::create(pool, file, &o.config, plugins, &budget)?,
+        let (ef, dims) = (o.config.ef_search, column.width());
+        let engine = match locator {
+            // [DESIGN] RULES.md D1495. Read on first use.
+            Some(locator) => {
+                let (meta, config) = (located(locator, column)?, o.config);
+                Deferred::later(
+                    meta,
+                    Box::new(move || {
+                        let opened = Hnsw::open(Arc::clone(&pool), (file, meta), &config, plugins.clone(), &budget)?;
+                        HnswEngine::of(opened, ef, dims)
+                    }),
+                )
+            }
+            None => Deferred::now(HnswEngine::of(Hnsw::create(pool, file, &o.config, plugins, &budget)?, ef, dims)?),
         };
-        if hnsw.dims() != column.width() {
-            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an HNSW index's dimensions differ from its column's"));
-        }
-        let held = Held::new(HnswEngine { hnsw, ef: AtomicUsize::new(o.config.ef_search), dims: column.width() });
+        let held = Held::new(engine);
         self.place.keep(&held);
         Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
@@ -145,6 +155,21 @@ pub(crate) struct HnswEngine {
     dims: usize,
 }
 
+impl HnswEngine {
+    /// The engine of `hnsw`, an index of a column of `dims` dimensions,
+    /// searching with `ef` as its options set.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its dimensions are not its column's.
+    fn of(hnsw: Hnsw, ef: usize, dims: usize) -> Result<HnswEngine> {
+        if hnsw.dims() != dims {
+            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an HNSW index's dimensions differ from its column's"));
+        }
+        Ok(HnswEngine { hnsw, ef: AtomicUsize::new(ef), dims })
+    }
+}
+
 impl Engine for HnswEngine {
     const METHOD: &'static str = HNSW_METHOD;
     const LIST_OPTION: &'static str = options::EF_SEARCH;
@@ -161,9 +186,13 @@ impl Engine for HnswEngine {
         self.hnsw.rows(vector)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
-        // Its load is cut into no pieces yet (RULES.md D1569).
-        let _ = spread;
-        self.hnsw.load(entries)
+        self.hnsw.load_on(entries, spread)
+    }
+    // [DESIGN] (RULES.md D1569) A whole load that trains a quantizer takes
+    // every vector before it links any. It trains in pieces on the fill's
+    // workers and then links its pieces beside one another.
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole && self.hnsw.has_quantizer()
     }
     // [DESIGN] (RULES.md D1565) Its inserts search and choose with no lock
     // held and publish under the graph's (`engine/hnsw/log.rs`), so they

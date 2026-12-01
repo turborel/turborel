@@ -37,6 +37,7 @@
 mod lateral;
 mod nearest;
 pub(super) mod probe;
+mod xml;
 
 use std::sync::Arc;
 

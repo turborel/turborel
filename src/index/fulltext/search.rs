@@ -15,8 +15,8 @@ use super::cursor::{Cursor, Numbers, intersect};
 use super::cut::{Span, WHOLE};
 use super::document::{hash_in, hash_key, term_of};
 use super::keys::{
-    COUNTS_KEY, Counts, DOCUMENT, Doc, DocNo, DocumentValue, TermStatistics, Totals, document_key, document_of, hashed_range, hashed_row,
-    number_doc, number_key, row_range, statistic_key, tag_range,
+    COUNTS_KEY, Counts, DOCUMENT, Doc, DocNo, DocumentValue, TermStatistics, Totals, document_key, document_of, hashed_key, hashed_range,
+    hashed_row, number_doc, number_key, row_range, statistic_key, tag_range,
 };
 use super::near::stream;
 use super::numbers::row_of;
@@ -177,6 +177,13 @@ impl FullTextIndex {
         let Some(hash) = hash_in(key, &self.reading)? else { return Ok(Vec::new()) };
         let (lower, upper) = hashed_range(&hash);
         self.tree.scan(Bound::Included(&lower), Bound::Excluded(&upper), Direction::Forward).map(|entry| hashed_row(&entry?.0)).collect()
+    }
+
+    /// Whether `row` has the entry of the document `key`, by one look up of
+    /// its hashed key, kept by hash, then row id (`Index::holds`).
+    pub(super) fn holds_of(&self, key: &Key, row: RowId) -> Result<bool> {
+        let Some(hash) = hash_in(key, &self.reading)? else { return Ok(false) };
+        Ok(self.tree.get(&hashed_key(Doc { row, hash }))?.is_some())
     }
 
     /// \[EXTENSION\] Its documents, and their lengths summed.

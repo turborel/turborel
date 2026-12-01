@@ -154,7 +154,7 @@ impl RowTable {
         if id >= self.frozen.groups_end.load(Ordering::SeqCst) {
             return;
         }
-        if let Ok(directory) = self.frozen.directory()
+        if let Ok(directory) = self.groups()
             && let Some(entry) = directory.holding(id)
         {
             entry.shadow.mark(id);
@@ -201,7 +201,7 @@ impl RowTable {
     /// entry the tree holds in a group's range, in one scan over them.
     /// Their bits are then settled.
     pub(super) fn mark_opened(&self) -> Result<()> {
-        let directory = self.frozen.directory()?;
+        let directory = self.frozen.current()?;
         let (Some(first), Some(last)) = (directory.groups.first(), directory.groups.last()) else { return Ok(()) };
         let (low, high) = (key(first.summary.first), key(last.summary.last));
         for found in self.tree.scan(Bound::Included(&low[..]), Bound::Included(&high[..]), Direction::Forward) {

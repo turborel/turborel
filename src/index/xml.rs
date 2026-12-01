@@ -17,13 +17,15 @@
 //! `documents.rs`'s. Lookups (`XmlSearch::rows`, `XmlSearch::cost`) are
 //! `search.rs`'s, the primary's answers (`XmlSearch::answers`)
 //! `primary.rs`'s, and a value's own answer, which a lookup's rows are
-//! checked by, `check.rs`'s.
+//! checked by, `check.rs`'s. Its searches are cut into parts by row, read
+//! apart locally and on other members, in `cut.rs` (RULES.md D1575).
 //!
 //! No comparison of SQL probes an XML index, because XML values are not comparable
 //! [ISO/IEC 9075-14:2006 draft §4.2.4], so the planner never asks one for
 //! a comparison, a range or a function call (RULES.md D34).
 
 mod check;
+mod cut;
 mod derive;
 mod dictionary;
 mod documents;
@@ -52,7 +54,7 @@ use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
 use crate::disk::pager::PageId;
-use crate::engine::tree::{BLinkTree, Direction};
+use crate::engine::tree::BLinkTree;
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::{Host, MemoryBudget};
@@ -281,6 +283,10 @@ impl Index for XmlIndex {
         self.rows_of(value_of(key)?)
     }
 
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.holds_of(value_of(key)?, row)
+    }
+
     /// Not known, because no comparison probes it.
     fn estimate(&self, _probe: &Probe) -> Option<usize> {
         None
@@ -305,26 +311,18 @@ impl Index for XmlIndex {
                 "[EXTENSION] an XML index answers no comparison (RULES.md D106)",
             ))));
         }
-        let held = Held(Arc::clone(&self));
-        let marks = crate::engine::tree::scan_of(
-            held,
-            std::ops::Bound::Included(&[keys::MARKS][..]),
-            std::ops::Bound::Excluded(&[keys::DOCUMENTS][..]),
-            Direction::Forward,
-        );
-        let rows = marks.map(|found| {
-            let key = found?.0;
-            keys::Cursor { bytes: &key, at: key.len().saturating_sub(keys::ROW) }.row()
-        });
-        // A row's marks of two values, as two of its versions hold, are one
-        // pair of the null key, given once (D85, D443); the marks are in
-        // order of value, not of row, so the rows given are kept.
-        let mut given = std::collections::HashSet::new();
-        let once = rows.filter(move |row| match row {
-            Ok(row) => given.insert(*row),
-            Err(_) => true,
-        });
-        Box::new(once.map(|row| Ok((Key(vec![Value::Null]), row?))))
+        let rows = self.every_in(cut::RowSpan::ALL);
+        Box::new(rows.map(|row| Ok((Key(vec![Value::Null]), row?))))
+    }
+
+    /// \[DESIGN\] (RULES.md D1575) Rows cutting every entry or a probe of
+    /// lookups not answered of the entries alone (`cut.rs`).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.row_cuts(probe, most)
+    }
+    /// Its search cut at rows, each part the rows of its span (`cut.rs`).
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.row_ranges(probe, cuts)
     }
 
     fn locator(&self) -> Vec<u8> {

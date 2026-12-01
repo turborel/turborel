@@ -28,7 +28,7 @@ use turborel::db::{Credentials, Database};
 use turborel::error::{Code, Result, SqlError};
 use turborel::settings::{Configurable, Settings};
 use turborel::value::Value;
-use turborel_protocol::scram::{Key, Keys, salted_password};
+use turborel_protocol::scram::{KEY_BYTES, Key, Keys, salted_password};
 
 use crate::auth::{Authenticator, Exchange, Peer, Step};
 use crate::settings::{self, PASSWORD_ITERATIONS};
@@ -40,6 +40,8 @@ pub const SCHEME: &str = "scram-sha-256";
 /// \[DESIGN\] The bytes of a salt, 128 bits, the least NIST SP 800-132
 /// asks.
 pub const SALT_BYTES: usize = 16;
+/// The random bytes of a decoy, its salt and its two keys.
+const DECOY_BYTES: usize = SALT_BYTES + KEY_BYTES + KEY_BYTES;
 /// The iterations if the setting cannot be read, which are its default.
 const DEFAULT: NonZeroU32 = settings::DEFAULT_PASSWORD_ITERATIONS;
 
@@ -142,6 +144,24 @@ impl Pbkdf2 {
         let keys = Keys::of(&salted_password(password, &salt, iterations));
         Ok(format!("${SCHEME}$i={iterations}${}${}${}", hex(&salt), hex(&keys.stored), hex(&keys.server)))
     }
+
+    /// \[DESIGN\] A verifier of no password, its salt and keys random, of
+    /// the iterations it makes verifiers of (RULES.md D1499). A check
+    /// against it salts the password given as many times as one against a
+    /// user's, and no password matches it but by chance, once in 2^256.
+    /// It derives nothing, so a server starts without spending a check's
+    /// time on it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the system gives no randomness.
+    pub fn decoy(&self) -> Result<String> {
+        let mut random = [0_u8; DECOY_BYTES];
+        aws_lc_rs::rand::fill(&mut random).map_err(|_| SqlError::new(Code::Io, "[DESIGN] the system gave no randomness for a decoy"))?;
+        let (salt, keys) = random.split_at(SALT_BYTES);
+        let (stored, server) = keys.split_at(KEY_BYTES);
+        Ok(format!("${SCHEME}$i={}${}${}${}", self.iterations(), hex(salt), hex(stored), hex(server)))
+    }
 }
 
 impl Credentials for Pbkdf2 {
@@ -198,7 +218,7 @@ impl Password {
     ///
     /// SQLCODE -915 if the system gives no randomness.
     pub fn new(db: Database, credentials: &Pbkdf2) -> Result<Password> {
-        Ok(Password { db, decoy: credentials.make("")?.into_bytes() })
+        Ok(Password { db, decoy: credentials.decoy()?.into_bytes() })
     }
 }
 
@@ -262,6 +282,22 @@ mod tests {
         let salted = salted_password("secret", &read.salt, read.iterations);
         assert_eq!(read.keys, Keys::of(&salted));
         assert!(!made.contains(&hex(&salted)), "the salted password is not kept");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1499, D43. A decoy is a verifier of the
+    /// iterations given, which no password checks against, the empty one
+    /// among them, and is another each time. It is made with no derivation,
+    /// so one of a billion iterations is made at once. A regression test
+    /// (R-TEST-7), it hangs for minutes if a decoy is derived from a
+    /// password, as each server start then did.
+    #[test]
+    fn a_decoy_checks_no_password_and_derives_nothing() {
+        let few = Pbkdf2::new(FEW).decoy().unwrap();
+        assert!(!check(few.as_bytes(), "") && !check(few.as_bytes(), "x"));
+        assert_ne!(few, Pbkdf2::new(FEW).decoy().unwrap());
+        let many = NonZeroU32::new(1_000_000_000).unwrap();
+        let decoy = Pbkdf2::new(many).decoy().unwrap();
+        assert_eq!(Verifier::read(decoy.as_bytes()).map(|v| v.iterations), Some(many), "{decoy}");
     }
 
     /// Verifies: [DESIGN] RULES.md D43, R-ERR-1. A verifier not of this
