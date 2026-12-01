@@ -34,7 +34,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	cd1e389d5ee76974	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
+01-system	tree	src/db	ed2ab99343fb1ea8	the trees moved by recovery taking back past the capture, the check of an index against its table, and the merged replication fix, which the map of the system still describes
 01-system	tree	turboreld/src	2d4ad213a1839041	the opener of a database served beside the default begins a replica's work once the server serves it, and gains unit tests, neither of which the map of the crates describes
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
