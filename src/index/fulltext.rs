@@ -442,6 +442,29 @@ impl Index for FullTextIndex {
         let Some(found) = self.ranked(&query.value, query.statistics.clone(), budget)? else { return Ok(None) };
         Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
     }
+    /// Rows its documents are cut at for Rank, as for every document
+    /// (`cut.rs`, RULES.md D1578).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        (query.function.0.name() == RANK && self_answers(query)).then(|| self.cut_rows(&Probe::All, most))?
+    }
+    /// Part `n`'s documents ranked best first as `nearest` ranks the
+    /// whole, by the query's statistics, the statement's. It asks no
+    /// filter, as `nearest` asks none.
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        _filter: Option<&mut dyn super::RowFilter>,
+        (cuts, n): (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        if query.function.0.name() != RANK || !self_answers(query) {
+            return Ok(None);
+        }
+        let Some(part) = cut::spans(cuts).and_then(|spans| spans.into_iter().nth(n)) else { return Ok(None) };
+        let Some(span) = part else { return Ok(Some(Box::new(std::iter::empty()))) };
+        let Some(found) = self.ranked_within(&query.value, query.statistics.clone(), budget, span)? else { return Ok(None) };
+        Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
+    }
     /// A snapshot of its statistics (`snapshot`).
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         self.snapshot().map(Some)

@@ -181,3 +181,60 @@ fn text_matches_is_cut_by_its_rarest_term() {
     let common = index.cut_rows(&matching("common"), 64).unwrap();
     assert!(common.len() > rare.len(), "{} cuts of the common word, {} of the rare", common.len(), rare.len());
 }
+
+/// The nearest query of Rank of the column by `pattern`, best first, of
+/// `statistics`.
+fn ranking(pattern: &str, statistics: Option<Arc<dyn Statistics>>) -> NearestQuery {
+    NearestQuery {
+        function: ScalarRef(Arc::new(crate::fulltext::types::Rank)),
+        column: 0,
+        argument: 0,
+        value: Value::Char(pattern.into()),
+        descending: true,
+        statistics,
+        metric: None,
+        approximate: None,
+    }
+}
+
+/// Each candidate of `found`, its bound's bits and its row.
+fn ranks(found: NeighbourEntries) -> Vec<(u64, RowId)> {
+    found.map(|entry| entry.map(|(bound, _, row)| (bound.to_bits(), row)).unwrap()).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, D1579. Rank's read is cut by row
+/// into parts, each ranked best first of the statement's statistics
+/// alone. Merged by rank and then row, the parts give the whole read's
+/// candidates in its order, bit for bit, and a copy added in another
+/// order, of those statistics, gives the same parts. A part past a cut of
+/// the last row is empty, and a part not there or a query not of Rank is
+/// not cut.
+#[test]
+fn rank_is_read_in_parts_by_row() {
+    let index = inserted(documents());
+    let against = inserted(documents().into_iter().rev().collect());
+    let budget = Arc::new(MemoryBudget::new(usize::MAX));
+    for pattern in [r#""common""#, r#""rare" | "kind3""#, r#""kind5" & "words""#] {
+        let statistics = Some(index.snapshot().unwrap());
+        let query = ranking(pattern, statistics);
+        let whole = ranks(Arc::clone(&index).nearest(&query, &budget).unwrap().unwrap());
+        let cuts = index.nearest_cuts(&query, 6).unwrap();
+        assert!(!cuts.is_empty(), "{pattern} is cut");
+        let mut merged = Vec::new();
+        for n in 0..=cuts.len() {
+            let part = ranks(Arc::clone(&index).nearest_part(&query, &budget, None, (&cuts, n)).unwrap().unwrap());
+            let there = ranks(Arc::clone(&against).nearest_part(&query, &budget, None, (&cuts, n)).unwrap().unwrap());
+            assert_eq!(part, there, "{pattern}: part {n} alike on a copy");
+            merged.extend(part);
+        }
+        merged.sort_by(|a, b| f64::from_bits(a.0).total_cmp(&f64::from_bits(b.0)).then(a.1.cmp(&b.1)));
+        assert_eq!(merged, whole, "{pattern}: the parts merged are the whole");
+    }
+    let query = ranking(r#""common""#, None);
+    let last = [RowId::MAX.to_be_bytes().to_vec()];
+    assert!(ranks(Arc::clone(&index).nearest_part(&query, &budget, None, (&last, 1)).unwrap().unwrap()).is_empty());
+    assert!(Arc::clone(&index).nearest_part(&query, &budget, None, (&last, 2)).unwrap().is_none(), "no part 2");
+    let ascending = NearestQuery { descending: false, ..ranking(r#""common""#, None) };
+    assert_eq!(index.nearest_cuts(&ascending, 6), None);
+    assert!(Arc::clone(&index).nearest_part(&ascending, &budget, None, (&last, 0)).unwrap().is_none());
+}
