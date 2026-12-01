@@ -1,4 +1,5 @@
 # Volume VI's map (RULES.md R-DOC-10). Written by `cargo xtask internals --seal`.
+CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	chapter	-	766ad5bbd5dbb7c0	
 01-system	decision	D15	523b7f4100a7ad72	
 01-system	decision	D25	fb05accf539590b7	
@@ -668,4 +669,3 @@
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-CHAPTER	KIND	TARGET	SEAL	NOTE

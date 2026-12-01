@@ -281,7 +281,6 @@ impl<T: Send + 'static> Morsels<T> {
             Some(notes) => Box::new(move |m| noted::within(Some(Arc::clone(&notes)), || work(m))),
             None => work,
         };
-        let stop = db.tx.stop_of(tx);
         let share = stop.as_deref().and_then(Stop::share);
         let run = Arc::new(Run {
             work: RwLock::new(Some(work)),
