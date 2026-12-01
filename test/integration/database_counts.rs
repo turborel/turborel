@@ -46,7 +46,8 @@ fn a_database_counts_the_rows_of_its_sessions() {
 
 /// Verifies: [EXTENSION] RULES.md D1487. A database kept in files counts
 /// its data file's pool and pages and its log's bytes, which grow as rows
-/// are written and a checkpoint runs. With ARCHIVE.MODE OFF it shows no
+/// are written and a checkpoint runs, and its bytes on disk as the storage
+/// limit counts them. With ARCHIVE.MODE OFF it shows no
 /// bytes pending the archive. With it ON, after a round of the archiver
 /// every record is archived and none is pending, until another is
 /// written.
@@ -58,7 +59,7 @@ fn a_database_counts_its_files_and_its_archive() {
     db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
     let before = db.counted();
     assert_eq!(before.archive_pending_bytes, None, "archiving off");
-    assert_eq!(before.bytes_on_disk, None, "not known");
+    assert_eq!(before.bytes_on_disk, Some(db.bytes_on_disk().unwrap()), "the storage limit's count");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VARCHAR(200))").unwrap();
     let s = db.session("APP");
     for k in 0..50 {
