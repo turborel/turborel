@@ -22,7 +22,7 @@ fn vector_type(dims: u32, element: Element) -> DataType {
 
 /// A dense vector of `dims` small whole numbers of `element`, of `seed`.
 fn vector(dims: u32, element: Element, seed: u64) -> Value {
-    let values = (0..u64::from(dims)).map(|d| f64::from(u8::try_from(xxh3_64_words(&[seed, d], 0) % 200).unwrap()) - 100.0).collect();
+    let values = (0..u64::from(dims)).map(|d| f64::from(u8::try_from(xxh3_64_words(&[seed, d], 0) % 200).unwrap()) - 100.0_f64).collect();
     Vector::dense(element, values).unwrap().value().unwrap()
 }
 
@@ -106,7 +106,7 @@ fn drawn_type(draw: &mut impl FnMut(u64) -> u64) -> DataType {
     const LENGTHS: [u32; 7] = [1, 16, 470, 471, 472, 1000, 3000];
     const DIMS: [u32; 8] = [1, 3, 117, 118, 384, 768, 1536, 4096];
     const ELEMENTS: [Element; 3] = [Element::Float32, Element::Float16, Element::Int8];
-    let pick = |n: u64, len: usize| usize::try_from(n % u64::try_from(len).unwrap()).unwrap();
+    let pick = |n: u64, len: usize| usize::try_from(n.checked_rem(u64::try_from(len).unwrap()).unwrap()).unwrap();
     let length = LENGTHS[pick(draw(1), LENGTHS.len())];
     match draw(2) % 6 {
         0 => DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer },
@@ -120,7 +120,7 @@ fn drawn_type(draw: &mut impl FnMut(u64) -> u64) -> DataType {
 
 /// A value of `t` drawn by `draw`, NULL one time in ten.
 fn drawn_value(t: &DataType, draw: &mut impl FnMut(u64) -> u64) -> Value {
-    if draw(5) % 10 == 0 {
+    if draw(5).is_multiple_of(10) {
         return Value::Null;
     }
     let n = draw(6);
@@ -129,16 +129,18 @@ fn drawn_value(t: &DataType, draw: &mut impl FnMut(u64) -> u64) -> Value {
         let s = "x".repeat(take);
         Value::Char(if pad { format!("{s:<width$}", width = usize::try_from(len).unwrap()) } else { s }.into())
     };
-    match t {
-        DataType::Exact { .. } => Value::Exact(Decimal::new(i128::from(n % 1000), 0)),
-        DataType::Approximate { .. } => Value::Approx(f64::from(u16::try_from(n % 1000).unwrap())),
-        DataType::Character { length, .. } => char_of(*length, true),
-        DataType::Varying { length, .. } => char_of(*length, false),
-        DataType::Binary { length } => Value::Binary(Binary::new(vec![7; usize::try_from(*length).unwrap()])),
-        other => {
-            let (dims, element) = crate::vector::fixed_shape(other).unwrap();
-            vector(dims, element, n)
-        }
+    if let Some((dims, element)) = crate::vector::fixed_shape(t) {
+        vector(dims, element, n)
+    } else if let DataType::Character { length, .. } = t {
+        char_of(*length, true)
+    } else if let DataType::Varying { length, .. } = t {
+        char_of(*length, false)
+    } else if let DataType::Binary { length } = t {
+        Value::Binary(Binary::new(vec![7; usize::try_from(*length).unwrap()]))
+    } else if matches!(t, DataType::Approximate { .. }) {
+        Value::Approx(f64::from(u16::try_from(n % 1000).unwrap()))
+    } else {
+        Value::Exact(Decimal::new(i128::from(n % 1000), 0))
     }
 }
 

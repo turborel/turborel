@@ -40,13 +40,13 @@ fn floats(dims: u32) -> DataType {
 
 /// A vector of `dims` whole numbers from `first` on.
 fn vector(dims: u32, first: u32) -> Value {
-    Vector::dense(Element::Float32, (first..first + dims).map(f64::from).collect()).unwrap().value().unwrap()
+    Vector::dense(Element::Float32, (first..).take(usize::try_from(dims).unwrap()).map(f64::from).collect()).unwrap().value().unwrap()
 }
 
 /// The pages of `pager` in use.
 fn used(files: &TableFiles, pager: &Pager) -> u64 {
     files.pool.flush().unwrap();
-    pager.page_count() - pager.free_pages()
+    pager.page_count().checked_sub(pager.free_pages()).unwrap()
 }
 
 /// `row` as text.
@@ -64,11 +64,11 @@ fn shown(row: &Row) -> Vec<String> {
 fn the_bound_in_place_is_half_a_row_on_the_smallest_page_d1608() {
     let (files, _) = smallest();
     let mut types = vec![floats(117)];
-    types.extend((0..29).map(|_| DataType::varying(500)));
+    types.extend((0..29_u32).map(|_| DataType::varying(500)));
     let table = RowTable::create(&files, &types, TableOptions::default()).unwrap();
     assert_eq!(table.spill.most, 2 * IN_PLACE_MOST);
     let mut row = vec![vector(117, 1)];
-    row.extend((0..29).map(|n| Value::Char(format!("{n:>500}").into())));
+    row.extend((0..29_u32).map(|n| Value::Char(format!("{n:>500}").into())));
     let id = table.insert(NO_TRANSACTION, row.clone()).unwrap();
     assert_eq!(shown(&table.get(NO_TRANSACTION, id).unwrap().unwrap()), shown(&row));
 }
@@ -93,7 +93,7 @@ fn a_long_vector_is_kept_and_freed_with_its_row_d1608() {
     assert!(with_one > before, "the vector takes pages of its own");
     assert_eq!(shown(&table.get(NO_TRANSACTION, id).unwrap().unwrap()), shown(&row));
     let misses = files.pool.counts().misses;
-    let keys = Arc::clone(&table).scan(NO_TRANSACTION, &[0]).map(|r| r.unwrap().1).count();
+    let keys = Arc::clone(&table).scan(NO_TRANSACTION, &[0]).collect::<crate::error::Result<Vec<_>>>().unwrap().len();
     assert_eq!((keys, files.pool.counts().misses), (1, misses), "a scan of the key reads no vector's page");
     let changed = vec![Value::Exact(crate::value::Decimal::new(1, 0)), vector(768, 5)];
     table.update(NO_TRANSACTION, id, changed.clone()).unwrap();
