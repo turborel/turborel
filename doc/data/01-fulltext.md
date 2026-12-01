@@ -126,6 +126,27 @@ OK
 OK
 ```
 
+A desk of many tickets has its index built on several threads, the
+database's workers. Each reads a share of the tickets into their words,
+and the words are added in the order one thread reads the tickets, so the
+index is the same on any number of threads. EXECUTOR.DEGREE, as the
+session sets it, bounds the threads
+([CREATE INDEX](../sql/statements/create-index.md)).
+
+```sql
+SET EXECUTOR.DEGREE = 2;
+CREATE INDEX TICKETS_BODY_2 ON TICKETS (BODY) USING FULLTEXT;
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX TICKETS_BODY_2;
+```
+
+```
+OK
+OK
+OK
+OK
+```
+
 The index finds the rows a search without it finds. Its options choose
 how it reads text. A desk whose tickets often say `please` can leave it
 out of the index with its own stop words. That builds the index again,

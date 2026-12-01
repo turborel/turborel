@@ -182,6 +182,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1514	bef1799c1589e00c	
 04-execution	decision	D1519	9354b127d5c8d138	
 04-execution	decision	D152	7e02c256688be81a	
+04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -267,7 +268,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
 05-catalog	tree	src/settings	7eee1dc6bb1209a7	the settings of spreading and of the limits join the built-in ones, kept as every setting is, which the chapter already describes
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	055abf0f828c44ce	
+06-tables	chapter	-	86585d66ece4b75b	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -282,6 +283,16 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
+06-tables	decision	D1520	fbe5b3f4c09b9ed6	
+06-tables	decision	D1521	4139af22d91c6b42	
+06-tables	decision	D1522	21c6d93438f81549	
+06-tables	decision	D1523	5777d51ab2bb9725	
+06-tables	decision	D1524	51c6ae035047ca11	D1524 gained a sentence on its second test; what the chapter says of the global index fill stays true
+06-tables	decision	D1525	8fea670a386b704e	
+06-tables	decision	D1526	cca973b856076a7c	
+06-tables	decision	D1527	cd3a31d53b3da613	
+06-tables	decision	D1528	c57563ab3ca1c31d	
+06-tables	decision	D1529	2f0ec15fdd90aae4	
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -323,7 +334,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	the row store keeps history for a following database and clips a morsel to the row ids another member cut at, refinements within the families this chapter names
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	7a019dad9a1b969d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	tree	src/index	7b91bc3c4c22c3d0	
 06-tables	tree	src/storage	967a1ff9f5bd2d5c	
 07-transactions	chapter	-	a3e432ae0feb7173	
 07-transactions	decision	D1236	7604e29620c090f5	

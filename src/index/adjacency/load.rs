@@ -16,27 +16,20 @@ use super::csr::Builder;
 use super::keys::{DEGREE, Encoded, degree_prefix, degree_record, degree_value, entry_key, parse, versions_value};
 use super::options::Layout;
 use crate::error::Result;
-use crate::index::Key;
-use crate::spill::{Area, Records, WorkAreas, sorted_records};
+use crate::index::{Key, LoadKind, SortedLoad};
+use crate::spill::{Area, Records, WorkAreas};
 use crate::storage::RowId;
 
 /// The records of one entry, its key and its degree's record in each
-/// direction kept.
-fn records_of(entry: Result<(Key, RowId)>, index: &AdjacencyIndex) -> Vec<Result<Vec<u8>>> {
-    let parts = entry.and_then(|(key, row)| Ok((Encoded::of(&key, &index.layout)?, row)));
-    match parts {
-        Ok((parts, row)) => {
-            index.keys.added(&parts.whole());
-            let directions = index.layout.kept.directions().iter();
-            directions
-                .flat_map(|&d| {
-                    let ends = parts.ends(d);
-                    [Ok(entry_key(d, ends, row, &parts.included)), Ok(degree_record(d, ends, row, &parts.included))]
-                })
-                .collect()
-        }
-        Err(e) => vec![Err(e)],
+/// direction kept, pushed onto `out`.
+fn records_of((key, row): (&Key, RowId), index: &AdjacencyIndex, out: &mut Vec<Vec<u8>>) -> Result<()> {
+    let parts = Encoded::of(key, &index.layout)?;
+    index.keys.added(&parts.whole());
+    for &d in index.layout.kept.directions() {
+        let ends = parts.ends(d);
+        out.extend([entry_key(d, ends, row, &parts.included), degree_record(d, ends, row, &parts.included)]);
     }
+    Ok(())
 }
 
 /// The tree's entries of sorted records. Each entry's key comes once with
@@ -96,21 +89,15 @@ impl Iterator for Loading<'_> {
     }
 }
 
-impl AdjacencyIndex {
-    /// `load`. Every entry's records are sorted and the tree is loaded of
-    /// them. The compacted adjacency is put in place if it was built whole.
-    ///
-    /// # Errors
-    ///
-    /// As reading the entries; the spill area's; the tree's; SQLCODE -910
-    /// if a lock is poisoned.
-    pub(super) fn load_whole(
-        &self,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        (areas, area): (&WorkAreas, Area),
-    ) -> Result<()> {
-        let mut records = entries.flat_map(|entry| records_of(entry, self));
-        let sorted = sorted_records(areas, area, &mut records)?;
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at its sort.
+impl SortedLoad for AdjacencyIndex {
+    fn records(&self, entry: (&Key, RowId), _work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
+        records_of(entry, self, out)
+    }
+
+    /// The tree is loaded of the sorted records. The compacted adjacency is
+    /// put in place if it was built whole.
+    fn load_sorted(&self, sorted: Records, _kind: LoadKind, _work: (&WorkAreas, Area)) -> Result<()> {
         let builder = self.builder();
         let wanted = builder.is_some();
         let mut loading = Loading { records: sorted.peekable(), layout: &self.layout, builder };

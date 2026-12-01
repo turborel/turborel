@@ -32,6 +32,8 @@ mod codes;
 mod consolidate;
 mod fresh;
 mod frontier;
+#[cfg(any(test, feature = "test-hooks"))]
+mod held;
 mod kmeans;
 mod load;
 mod merged;

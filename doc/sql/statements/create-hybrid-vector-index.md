@@ -58,6 +58,11 @@ database stopped between them drops what was made as it opens. ALTER
 INDEX of HYBRID.MODEL, CHUNKER, MODE or VECTOR_METHOD makes them again
 ([Hybrid Search](../15-hybrid-search.md)).
 
+The index is built from the table's rows on several threads, the
+database's workers, its documents read into their words there, and is
+the same on any number of threads, EXECUTOR.DEGREE bounding them
+([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open. COMMIT or ROLLBACK first.

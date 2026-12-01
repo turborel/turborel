@@ -121,10 +121,10 @@ impl State {
             return Ok(structure);
         }
         match tx {
-            Some(tx) => self.fill_for(tx, qn, (&*structure, &ix))?,
+            Some(tx) => self.fill_for(tx, qn, (&structure, &ix))?,
             None => {
                 if !built {
-                    self.fill_index(&*structure, &ix, Timestamp::MAX)?;
+                    self.fill_index(&structure, &ix, Timestamp::MAX)?;
                 }
             }
         }
@@ -136,7 +136,7 @@ impl State {
     /// still see, as collection takes back an entry of each (RULES.md
     /// D447), and with each row `tx` itself changed as it left it; else
     /// with the rows `tx` sees.
-    fn fill_for(&self, tx: &Txn, qn: &QualifiedName, (index, ix): (&dyn Index, &IndexDesc)) -> Result<()> {
+    fn fill_for(&self, tx: &Txn, qn: &QualifiedName, (index, ix): (&Arc<dyn Index>, &IndexDesc)) -> Result<()> {
         // The table is joined first. Its engine reads only for a transaction
         // begun in it, though none of the statement's has read it.
         self.read_lock(tx, qn)?;

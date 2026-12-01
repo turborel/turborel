@@ -69,6 +69,22 @@ pub fn sorted_records(areas: &WorkAreas, area: Area, records: &mut dyn Iterator<
     Ok(Box::new(merge(runs, Some(spill))?))
 }
 
+/// \[DESIGN\] (RULES.md D1522) The records of `runs`, each sorted
+/// bytewise, merged into one order, a tie taken from the earlier run. A
+/// parallel fill of an index merges the runs its workers sorted so
+/// (`db/fill.rs`).
+///
+/// # Errors
+///
+/// The first record of a run's own.
+pub fn merged_records(runs: Vec<Records>) -> Result<Records> {
+    let mut merge = Merge { sources: runs, heads: BinaryHeap::new(), _spill: None };
+    for source in 0..merge.sources.len() {
+        merge.refill(source)?;
+    }
+    Ok(Box::new(merge))
+}
+
 /// `records`, sorted, written as a run of `spill`.
 fn written(spill: &dyn SpillArea, mut records: Vec<Vec<u8>>) -> Result<Box<dyn SpillRun>> {
     records.sort();

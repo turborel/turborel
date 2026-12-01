@@ -33,7 +33,10 @@ pub use options::{MAX_DEPTH_OPTION, PATHS_ONLY_OPTION};
 pub use terms::Shape;
 
 use super::counted::Files;
-use super::{Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, Predicate, Probe, RowIds};
+use super::{
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, Predicate, PreparedLoad, Probe, RowIds, SortedLoad, beside_only,
+    load_by_one, whole_only,
+};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -226,8 +229,19 @@ impl Index for JsonIndex {
         self.add(&key, row)?;
         Ok(false)
     }
+    /// Built whole, of its keys sorted in a spill area of `work`
+    /// (`json/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        self.load_whole(entries, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        whole_only(kind, self)
+    }
+    /// Beside writers, each document read ahead of its add (RULES.md D1528).
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        beside_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)
@@ -244,6 +258,11 @@ impl Index for JsonIndex {
     /// A descent for each term looked up, its levels the tree's.
     fn probe_pages(&self, _probe: &Probe) -> Option<f64> {
         self.tree.height().ok().map(f64::from)
+    }
+    // Every record of its tree.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        super::contents::of_tree(&self.tree)
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         search::search(&self, probe)

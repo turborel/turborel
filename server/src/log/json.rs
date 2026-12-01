@@ -68,6 +68,13 @@ fn checkpoint_taken(json: &mut Json, taken: u64, took: &CheckpointTook) {
     json.number("pages", took.pages);
 }
 
+/// A fill of an index's fields, the index and what the fill took
+/// (RULES.md D1526).
+fn index_built(json: &mut Json, index: &str, took: &[(&str, u64)]) {
+    counts(json, "index_built", took);
+    json.text("index", index);
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -98,6 +105,9 @@ fn fields(json: &mut Json, event: &Event) {
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
+        }
+        Event::IndexBuilt { index, workers, parts, entries } => {
+            index_built(json, index, &[("workers", *workers), ("parts", *parts), ("entries", *entries)]);
         }
         Event::Replica { change } => replica(json, change),
         Event::Listening { addresses } => listening(json, addresses),
