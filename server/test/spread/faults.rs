@@ -163,10 +163,13 @@ fn summer(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread:
             drop(s.rollback());
             // A view changing may refuse a read, never give another sum. A
             // database opened again from another member's state refuses its
-            // sessions begun before, so the reader connects again.
-            if let Err(e @ SqlError { code: Code::TransactionState | Code::Connection, .. }) = &got {
+            // sessions begun before, so the reader connects again. One begun
+            // as it opens, as an embedding program's session is, which no
+            // login refuses, may find its catalog not yet read, its table
+            // not yet defined.
+            if let Err(e @ SqlError { code: Code::TransactionState | Code::Connection | Code::SyntaxRule, .. }) = &got {
                 *read.refused.lock().unwrap() = Some(e.code);
-                if e.code == Code::Connection {
+                if e.code != Code::TransactionState {
                     session = None;
                 }
                 continue;
