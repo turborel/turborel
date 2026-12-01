@@ -7,7 +7,7 @@ use super::*;
 
 /// The entries of keys `from..to`, each even, in order.
 fn entries(from: u64, to: u64) -> Vec<Result<(Vec<u8>, Vec<u8>)>> {
-    (from..to).map(|i| Ok((key(i * 2).to_vec(), VALUE.to_vec()))).collect()
+    (from..to).map(|i| Ok((key(i.saturating_mul(2)).to_vec(), VALUE.to_vec()))).collect()
 }
 
 /// Every entry of `tree`, scanned forward and back, checking the two agree.
@@ -64,7 +64,7 @@ fn ranges_out_of_order_or_into_a_full_tree_are_refused() {
     let none = [empty.load_range(&mut std::iter::empty()).unwrap(), empty.load_range(&mut std::iter::empty()).unwrap()];
     empty.join(none.into_iter().collect()).unwrap();
     assert_eq!(empty.height().unwrap(), 1);
-    assert!(every(&empty).is_empty());
+    assert_eq!(every(&empty), Vec::<(Vec<u8>, Vec<u8>)>::new());
     let (full, _c) = tree("ranges-full");
     full.load(&mut entries(1, 10).into_iter()).unwrap();
     assert_eq!(full.load_range(&mut entries(20, 30).into_iter()).err().map(|e| e.code), Some(Code::Api));

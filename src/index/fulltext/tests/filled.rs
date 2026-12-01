@@ -45,11 +45,11 @@ fn made_ready(index: &FullTextIndex, entries: Vec<(Key, RowId)>) -> impl Iterato
     entries.into_iter().map(|entry| index.prepare(entry))
 }
 
-/// Pieces run on `threads` threads at once, each taking the next not
+/// Pieces run on `width` threads at once, each taking the next not
 /// taken, as a fill's workers take them.
 struct Threads<'a> {
     load: &'a FullTextIndex,
-    threads: usize,
+    width: usize,
     via: Via,
 }
 
@@ -68,12 +68,12 @@ fn sorted(load: &FullTextIndex, job: &Job, n: usize) -> Result<()> {
 
 impl Pieces for Threads<'_> {
     fn degree(&self) -> usize {
-        self.threads
+        self.width
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
         let (next, failed) = (AtomicUsize::new(0), Mutex::new(Ok(())));
         thread::scope(|scope| {
-            for _ in 0..self.threads {
+            for _ in 0..self.width {
                 scope.spawn(|| taking((self.load, self.via), (&*job, count), (&next, &failed)));
             }
         });
@@ -109,7 +109,7 @@ fn adds_beside_writers_in_pieces_equal_inserting_one_by_one() {
     alone.add_batches(&mut made_ready(&alone, documents()), &InTurn(&*alone), BATCH).unwrap();
     assert_eq!(dump(&alone), expected, "batches in turn");
     let many = index();
-    many.add_batches(&mut made_ready(&many, documents()), &Threads { load: &many, threads: 4, via: prepared }, BATCH).unwrap();
+    many.add_batches(&mut made_ready(&many, documents()), &Threads { load: &many, width: 4, via: prepared }, BATCH).unwrap();
     assert_eq!(dump(&many), expected, "batches on four threads");
     assert_eq!(many.totals().unwrap().documents, 301);
 }
@@ -204,7 +204,7 @@ fn a_whole_load_cut_into_ranges_equals_one_load() {
     let one = index();
     one.load_sorted(by_document(&one), LoadKind::Whole, (&one.spill.areas(), one.spill.area)).unwrap();
     let ranged = index();
-    let pieces = Threads { load: &ranged, threads: 4, via: sorted };
+    let pieces = Threads { load: &ranged, width: 4, via: sorted };
     ranged.load_sorted_on(by_document(&ranged), LoadKind::Whole, (&ranged.spill.areas(), ranged.spill.area), &pieces).unwrap();
     assert_eq!(dump(&ranged), dump(&one));
     assert_eq!(ranged.totals().unwrap(), one.totals().unwrap());
