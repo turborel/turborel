@@ -434,6 +434,10 @@ fn random_queries_answer_alike_with_and_without_rules() {
 /// raise of a later row is not raised. B's row 16 divides by zero, and
 /// row 1, or the row of X's K, decides each EXISTS first. A subquery no
 /// row of which decides it before the failing row still raises its error.
+/// Made a semi join on its keys, the correlated subquery judges its other
+/// conjunct of B's rows before their keys are matched, and row 16 matches
+/// no row of C, so the division is inessential there and may raise or
+/// not, by the path. Either way the rows are C's every row.
 ///
 /// Regression test (R-TEST-7). Read by batches of the column store, the
 /// whole first batch was judged and the error raised; row by row, not.
@@ -456,7 +460,10 @@ fn exists_stops_at_its_deciding_row_in_both_paths_8_8() {
             for rows in found.iter_mut().flatten() {
                 rows.sort_by_key(|k| k.parse::<i32>().unwrap());
             }
-            assert_eq!(found, [want.clone(), want.clone()], "{sql}, rules {enabled}");
+            let either = sql.contains("S.K = X.K") && enabled;
+            for got in found {
+                assert!(got == *want || either && got == Err(Code::Data), "{sql}, rules {enabled}: {got:?}");
+            }
         }
     }
 }

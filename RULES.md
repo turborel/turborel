@@ -1236,7 +1236,11 @@ Some evaluations stay whole. The SELECT list, the set functions, CHECK
 constraints, generated columns and a trigger's WHEN are evaluated of
 each row or group they cover, and no projection is moved below a filter. A FETCH FIRST over an
 input that can raise still reads it whole, and so does a cursor at OPEN.
-INTERSECT and EXCEPT keep a filter that can raise above them. A
+INTERSECT and EXCEPT keep a filter that can raise above them. A filter
+over another is of a second search condition, as a HAVING pushed below
+the grouping over the WHERE, or a query's WHERE over a view's. It is not
+evaluated at all of a row the lower one removes, which is no inessential
+part of it, so the two are not merged while the upper can raise. A
 subquery made a semi join or an antijoin directly judges its correlated
 conjuncts of the pairs its keys match, as the existence is decided by
 the first.

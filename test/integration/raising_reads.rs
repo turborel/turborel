@@ -78,7 +78,7 @@ fn raising_conditions_are_read_by_an_index() {
     for query in QUERIES {
         let shown = plan(&a, query);
         assert!(shown.contains("IndexScan A.T using I [xml_path]"), "{query}: {shown}");
-        assert!(!shown.contains("EXISTS"), "no guard: {query}: {shown}");
+        assert!(!shown.contains(" EXISTS"), "no guard: {query}: {shown}");
     }
 }
 

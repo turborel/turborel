@@ -92,7 +92,9 @@ fn geometry_outer_joins_of_every_windowed_relationship() {
 /// a value of another SRID reads every entry, so the SRID error is raised
 /// even for a point or an empty geometry no envelope is near. An empty
 /// outer operand raises nothing and a FULL join keeps every table row.
-/// Another conjunct that can raise keeps the join off the index.
+/// Another conjunct that can raise is inessential of every pair the index
+/// leaves out [ISO/IEC 9075:1992 §3.3.4.4], so the join is indexed, and
+/// each window whose pairs it is false of is kept with nulls.
 #[test]
 fn geometry_outer_joins_preserve_runtime_errors() {
     for reference in ["GEOMETRY", "GEOMETRY(0)"] {
@@ -115,8 +117,10 @@ fn geometry_outer_joins_preserve_runtime_errors() {
     with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
     let query = "SELECT P.ID FROM WINDOWS W LEFT JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0";
-    assert!(!a.physical_plan(query, &Params::new()).unwrap().contains("IndexNestedLoop"));
-    assert_eq!(rows(&a, query).unwrap_err(), Code::Data);
+    assert!(a.physical_plan(query, &Params::new()).unwrap().contains("IndexNestedLoop"));
+    let windows = rows(&a, "SELECT COUNT(*) FROM WINDOWS").unwrap();
+    let nulls = rows(&a, &format!("SELECT COUNT(*) FROM ({query}) AS Q WHERE ID IS NULL")).unwrap();
+    assert_eq!(nulls, windows, "no pair the index finds is of P.ID 101, and none raises");
 }
 
 /// Verifies: [DESIGN] D135. EXPLAIN names the outer index joins. A LEFT

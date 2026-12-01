@@ -117,11 +117,11 @@ pub const JOIN_TABLE: [Mutation; 31] = [
     Mutation {
         name: "join-filter-below-raising-projection",
         package: Package::Core,
-        breaks: "a runtime filter goes below no projection that can raise, so into no part hoisted under its guard (D15, D373)",
+        breaks: "a runtime filter goes below no projection that can raise (D15, D373)",
         file: "src/exec/batch/runtime.rs",
         original: ".filter(|_| !typed::exprs_raise(exprs, input, db)).map(|c| (c, false)),",
         replacement: ".filter(|_| !exprs.is_empty() || !typed::exprs_raise(exprs, input, db)).map(|c| (c, false)),",
-        integration: &["join_tables::a_filter_enters_no_guarded_part"],
+        integration: &["join_tables::a_filter_goes_below_no_projection_that_can_raise"],
         unit: &[],
     },
     Mutation {

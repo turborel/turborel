@@ -353,8 +353,10 @@ fn codes(s: &Session, sql: &str) -> Vec<Code> {
 /// (hash join or nested loop, by batches or row by row, the raising
 /// conjuncts moved onto their operands or not) the statement raises an
 /// error one of its conjuncts can raise. That is BIG's division by zero or
-/// SMALL's subquery of more than one row. With one of them alone, it
-/// raises that one.
+/// SMALL's subquery of more than one row. With one of them alone, of a
+/// pair the keys match, it raises that one. BIG's rows of K 0 match no row
+/// of SMALL, so a division by their K is inessential of every pair
+/// [ISO/IEC 9075:1992 §3.3.4.4], and the join gives its rows.
 /// Regression test (R-TEST-7). The hash join kept building BIG, of more
 /// rows, to raise its error first.
 #[test]
@@ -372,12 +374,15 @@ fn operands_that_can_raise_raise_one_of_their_errors() {
         }
     }
     let alone = [
-        ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V / BIG.K > 0", Code::Data),
+        ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V / (BIG.K - 1) > 0", Code::Data),
         ("SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND SMALL.W = (SELECT K FROM BIG)", Code::Cardinality),
     ];
     for (sql, expected) in alone {
         assert_eq!(codes(&s, sql), vec![expected; 2], "{sql}");
     }
+    let (batched, by_row) = both_ways(&s, "SELECT * FROM SMALL, BIG WHERE SMALL.K = BIG.K AND BIG.V / BIG.K > 0");
+    assert_eq!(batched.len(), 15, "{batched:?}");
+    assert_eq!(batched, by_row);
 }
 
 /// Verifies: [DESIGN] RULES.md D15, D35. Operands of a chain of products
@@ -471,24 +476,29 @@ fn a_right_join_is_the_left_join_swapped() {
     assert!(sorted(&s, "SELECT * FROM SMALL RIGHT JOIN BIG ON SMALL.K = BIG.K").contains(&"NULL,NULL,NULL,36".to_owned()));
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D35. A
-/// RIGHT outer join keeping an ON conjunct that can raise an error, of
-/// its preserved operand's columns alone, planned as the LEFT join of its
-/// operands swapped, raises its error though the row raising it matches
-/// nothing by its keys, by batches and row by row, and none when the
-/// other operand is empty, as the RIGHT join does.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4]; RULES.md
+/// D15, D35. A RIGHT outer join keeping an ON conjunct that can raise an
+/// error, of its preserved operand's columns alone, planned as the LEFT
+/// join of its operands swapped, raises its error of a row its keys
+/// match, by batches and row by row. Of a row that matches nothing by its
+/// keys the conjunct is inessential, so the join gives its rows, and it
+/// raises none when the other operand is empty, as the RIGHT join does.
 #[test]
 fn a_swapped_right_join_raises_as_the_right_join() {
     let db = built_operands();
     let s = db.session("J");
-    // BIG.V = 38 has a null key, so matches no row of SMALL.
+    // BIG.V = 9 has the key 1, of SMALL's rows; BIG.V = 38 has a null key.
+    let matched = "SELECT BIG.V FROM SMALL RIGHT JOIN BIG ON SMALL.K = BIG.K AND BIG.V / (BIG.V - 9) > -1";
     let sql = "SELECT BIG.V FROM SMALL RIGHT JOIN BIG ON SMALL.K = BIG.K AND BIG.V / (BIG.V - 38) > -1";
     let plan = s.physical_plan(sql, &Params::new()).unwrap();
     assert!(plan.contains("LeftOuterJoin") && !plan.contains("RightOuterJoin"), "{plan}");
     for batches in ["ON", "OFF"] {
         exec(&s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
-        assert_eq!(rows(&s, sql).err(), Some(Code::Data), "{batches}");
+        assert_eq!(rows(&s, matched).err(), Some(Code::Data), "{batches}");
     }
+    let (batched, by_row) = both_ways(&s, sql);
+    assert!(batched.contains(&"38".to_owned()), "{batched:?}");
+    assert_eq!(batched, by_row);
     s.run("DELETE FROM SMALL").unwrap();
     for batches in ["ON", "OFF"] {
         exec(&s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();

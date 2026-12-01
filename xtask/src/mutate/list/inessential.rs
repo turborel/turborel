@@ -1,12 +1,14 @@
 //! Mutations of conjuncts that can raise an error planned as any other
 //! (RULES.md R-TEST-9, D15) cover an index chosen beside one, a hash join
 //! on the equalities beside one, and a subquery of existence made a semi
-//! join though its correlated conjuncts can raise.
+//! join though its correlated conjuncts can raise. One more covers the
+//! filters of two search conditions, which stay apart while the upper can
+//! raise.
 
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const INESSENTIAL: [Mutation; 3] = [
+pub const INESSENTIAL: [Mutation; 4] = [
     Mutation {
         name: "inessential-index-refused",
         package: Package::Core,
@@ -35,6 +37,16 @@ pub const INESSENTIAL: [Mutation; 3] = [
         original: "    if !plain || raises || !pure || (direct.is_none() && pure::plan_raises(&sub.plan, ctx)) {",
         replacement: "    if !plain || raises || !pure || pure::plan_raises(&sub.plan, ctx) {",
         integration: &["inessential::existence_of_a_raising_subquery_is_a_semi_join"],
+        unit: &[],
+    },
+    Mutation {
+        name: "inessential-filters-merged",
+        package: Package::Core,
+        breaks: "a filter that can raise is merged with the filter of another search condition below it, so evaluated of rows that one removes",
+        file: "src/optimizer.rs",
+        original: "        if outer.can_raise() {\n            return None;\n        }",
+        replacement: "        if outer.can_raise() && outer.has_subquery() {\n            return None;\n        }",
+        integration: &["planning::pushed_having_is_not_evaluated_on_rows_where_removed", "planning::safe_filters_are_still_merged"],
         unit: &[],
     },
 ];

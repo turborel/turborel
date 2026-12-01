@@ -396,9 +396,12 @@ impl Rule for SimplifyConditions {
     }
 }
 
-/// Filter(a, Filter(b, x)) = Filter(b AND a, x). The merged filter may
-/// evaluate `a` on rows `b` removed, whose errors are of rows the statement
-/// leaves out (RULES.md D15).
+/// Filter(a, Filter(b, x)) = Filter(b AND a, x), when `a` cannot raise an
+/// error. Stacked filters are of two search conditions, as a WHERE and a
+/// HAVING pushed below it, or a view's WHERE and the query's. The upper
+/// one is not evaluated at all on the rows the lower removes, so its
+/// errors there are not of an inessential part, and the merged filter
+/// would evaluate it on them (RULES.md D15).
 pub struct MergeFilters;
 
 impl Rule for MergeFilters {
@@ -408,6 +411,9 @@ impl Rule for MergeFilters {
     fn apply(&self, plan: &LogicalPlan, _ctx: &RuleContext<'_>) -> Option<LogicalPlan> {
         let LogicalPlan::Filter { cond: outer, input } = plan else { return None };
         let LogicalPlan::Filter { cond: inner, input: x } = &**input else { return None };
+        if outer.can_raise() {
+            return None;
+        }
         Some(LogicalPlan::Filter { cond: Cond::And(Box::new(inner.clone()), Box::new(outer.clone())), input: x.clone() })
     }
 }

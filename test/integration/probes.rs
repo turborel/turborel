@@ -245,9 +245,10 @@ fn joined(s: &Session, query: &str, least: usize) -> String {
 /// order of the FROM clause, the rest of the condition and the table's own
 /// filter judged of the pairs found, an equality the probe does not answer
 /// among them; a null finds nothing; of a LEFT join, a row that finds none
-/// is kept with nulls. Many rows are hash joined; a conjunct that can raise
-/// an error of the table's columns keeps its every row read, and raises
-/// its error, as one of the few rows' does.
+/// is kept with nulls. Many rows are hash joined. A conjunct that can
+/// raise an error, of the table's columns or of the few rows', is judged
+/// of the pairs found, as it is inessential of the others (D15, [ISO/IEC
+/// 9075:1992 §3.3.4.4]), and raises its error of a pair found.
 #[test]
 fn few_rows_probe_an_index_of_the_other_table() {
     let db = with_few();
@@ -268,8 +269,9 @@ fn few_rows_probe_an_index_of_the_other_table() {
     assert!(plan.contains("HashJoin") && !plan.contains("IndexNestedLoop"), "many rows: {plan}");
     // A conjunct that can raise an error, of the table's columns or of E's.
     let raising = "SELECT E.K FROM E, I WHERE E.K = I.K AND 100 / (I.K - 9) > 0";
-    assert_eq!(rows(&s, raising), Err(Code::Data));
-    assert!(!s.explain(raising, &Params::new()).unwrap().contains("IndexNestedLoop"));
+    assert!(s.explain(raising, &Params::new()).unwrap().contains("IndexNestedLoop"));
+    assert_eq!(rows(&s, raising), Ok(Vec::new()), "I's row of K 9 is of no pair");
+    assert_eq!(rows(&s, "SELECT E.K FROM E, I WHERE E.K = I.K AND 100 / (I.K - 8) > 0"), Err(Code::Data));
     let of_few = "SELECT E.K FROM E, I WHERE E.K = I.K AND 100 / (E.K - 1000) < 0";
     assert!(s.explain(of_few, &Params::new()).unwrap().contains("IndexNestedLoop"));
     assert_eq!(rows(&s, of_few), Err(Code::Data));

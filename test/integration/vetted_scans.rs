@@ -207,10 +207,11 @@ fn a_filter_that_passes_over_what_the_scan_judged_gives_the_same_rows() {
 /// beside a conjunct it judges exactly, it gives more than the filter
 /// keeps, texts it did not reach among them, and fewer than the table
 /// holds. Of such a LIKE alone, of which nothing is judged exactly, and of
-/// a conjunct it does not judge, it gives every row, as of a condition that
-/// can raise an error (RULES.md D15), which is told nothing and sees every
-/// row its scan gives. A comparison of two columns is judged exactly
-/// (RULES.md D1461).
+/// a conjunct it does not judge, it gives every row. A conjunct that can
+/// raise an error is told nothing, and the conjunct beside it is told, as
+/// the first is inessential of every row the second is false of (RULES.md
+/// D15, [ISO/IEC 9075:1992 §3.3.4.4]). A comparison of two columns is
+/// judged exactly (RULES.md D1461).
 #[test]
 fn the_filter_is_given_only_the_rows_the_scan_kept() {
     let (db, _) = tables();
@@ -229,5 +230,6 @@ fn the_filter_is_given_only_the_rows_the_scan_kept() {
     assert!(kept < given && given <= not_null, "a LIKE judged in part beside a null test: {given} rows given, {kept} kept");
     assert_eq!(scanned(&a, "SELECT K, P FROM C WHERE U LIKE '%http%'"), MANY, "a LIKE judged in part alone: nothing said");
     assert_eq!(scanned(&a, "SELECT K, P FROM C WHERE N + K >= 0"), MANY, "a conjunct the scan is not told");
-    assert_eq!(scanned(&a, "SELECT K, P FROM C WHERE K / (N + 1000) >= 0 AND N < 50"), MANY, "a condition that can raise");
+    let told = rows(&a, "SELECT K FROM C WHERE N < 50").unwrap().len();
+    assert_eq!(scanned(&a, "SELECT K, P FROM C WHERE K / (N + 1000) >= 0 AND N < 50"), told, "the conjunct beside one that can raise");
 }

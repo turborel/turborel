@@ -136,19 +136,23 @@ fn with_and_without_rules(db: &Database, query: &str) -> [Result<Vec<String>, Co
     [with_rules, without_rules]
 }
 
-/// Verifies: [X3.135-1986 §5.18 GR2, §5.21 GR2, §5.23 GR2]; [DESIGN] RULES.md D15.
-/// A condition that can raise an error is evaluated on every row or group its
-/// clause applies to, whatever the plan, so the error never depends on the plan.
-///
-/// Regression test. An index probe, the
-/// product pushdown and the HAVING pushdown each skipped rows that raise.
+/// Verifies: [X3.135-1986 §5.18 GR2, §5.21 GR2, §5.23 GR2]; [ISO/IEC
+/// 9075:1992 §3.3.4.4]; [DESIGN] RULES.md D15. A conjunct that can raise an
+/// error is evaluated of every row or group the statement returns, whatever
+/// the plan, so its error of such a row never depends on the plan. Of a row
+/// or group another conjunct is false of it is inessential, and whether its
+/// error is raised there depends on the plan: an index probe, the product
+/// pushdown and the HAVING pushdown each leave such rows out.
 #[test]
-fn run_time_errors_do_not_depend_on_the_plan() {
+fn run_time_errors_of_returned_rows_do_not_depend_on_the_plan() {
     let db = big();
-    // Under an index probe, row 7 divides by zero even though only row 8 is selected.
+    // Row 7 would divide by zero, but only row 8 is selected, so the probe
+    // reads row 8 alone, and the division is inessential of row 7 (D15).
     let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 7) > 0";
-    assert!(db.session("APP").explain(probe, &Params::new()).unwrap().contains("SeqScan"));
-    assert!(db.session("APP").explain("SELECT ID FROM T WHERE ID = 8 AND NAME IS NOT NULL", &Params::new()).unwrap().contains("IndexScan"));
+    assert!(db.session("APP").explain(probe, &Params::new()).unwrap().contains("IndexScan"));
+    assert_eq!(rows(&db.session("APP"), probe), Ok(vec!["8".to_owned()]));
+    // Row 8 itself divides by zero, of the probe as of a scan.
+    let probe = "SELECT ID FROM T WHERE ID = 8 AND 100 / (ID - 8) > 0";
     // In the product, X.ID > 99 removes every X row, but the product row (1, 1) divides by zero.
     let product = "SELECT X.ID FROM T X, U Y WHERE X.ID > 99 AND 100 / (X.ID - Y.ID) > 0";
     // In HAVING, group K = 1 has one row and divides by zero, though K > 1 removes it.
@@ -160,11 +164,14 @@ fn run_time_errors_do_not_depend_on_the_plan() {
     g.commit().unwrap();
     drop(g);
     let having = "SELECT K FROM G.G GROUP BY K HAVING K > 1 AND 100 / (COUNT(*) - 1) > 0";
-    for query in [probe, product] {
-        assert_eq!(with_and_without_rules(&db, query), [Err(Code::Data), Err(Code::Data)], "{query}");
-    }
+    assert_eq!(with_and_without_rules(&db, probe), [Err(Code::Data), Err(Code::Data)], "{probe}");
+    let [with, without] = with_and_without_rules(&db, product);
+    assert_eq!(with, Ok(Vec::new()), "{product}");
+    assert!(without == with || without == Err(Code::Data), "{product}: {without:?}");
     let session = |db: &Database| db.session("G");
-    assert_eq!(rows(&session(&db), having), Err(Code::Data));
+    assert_eq!(rows(&session(&db), having), Ok(vec!["2".to_owned()]));
+    let raising = "SELECT K FROM G.G GROUP BY K HAVING K < 2 AND 100 / (COUNT(*) - 1) > 0";
+    assert_eq!(rows(&session(&db), raising), Err(Code::Data));
 }
 
 /// Verifies: [DESIGN] EXPLAIN lists the rules that fired, collapsing a rule
@@ -228,11 +235,14 @@ fn rules_rewrite_the_plan_without_changing_results() {
     }
 }
 
-/// Verifies: [DESIGN] constant folding; [X3.135-1986 §5.9 GR5, §5.21 GR2]
+/// Verifies: [DESIGN] constant folding; [X3.135-1986 §5.9 GR5, §5.21
+/// GR2]; [ISO/IEC 9075:1992 §3.3.4.4]
 ///
-/// The second query raises, though an
-/// index probe would skip every row. WHERE applies to each row of T and AND is
-/// evaluated in full (RULES.md D15), so it raises.
+/// 1/0 is not folded, so it raises at run time, of each row it is
+/// evaluated of. Beside a conjunct false of every row it is inessential,
+/// and the cheaper conjunct, judged first, leaves no row to evaluate it of
+/// (RULES.md D15). The folder does not reduce FALSE AND x to FALSE, so x
+/// is evaluated there and raises.
 #[test]
 fn folding_keeps_run_time_errors() {
     let db = setup();
@@ -240,11 +250,11 @@ fn folding_keeps_run_time_errors() {
     let s = db.session("APP");
     // 1/0 is not folded, so the error happens at run time, per row...
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = 1 / 0"), Code::Data);
-    // ...on every row, even when another conjunct is false for all of them...
-    assert_eq!(code(&s, "SELECT ID FROM T WHERE ID > 99 AND ID = 1 / 0"), Code::Data);
+    // ...but not of a row another conjunct is false of...
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID > 99 AND ID = 1 / 0"), Ok(vec![]));
     // ...and not at all when the table has no rows [X3.135-1986 §5.21 GR2].
     assert_eq!(rows(&db.session("E"), "SELECT K FROM E WHERE K = 1 / 0"), Ok(vec![]));
-    // FALSE AND (error) still raises the error.
+    // FALSE AND (error) is not folded, so the error is raised.
     assert_eq!(code(&s, "SELECT ID FROM T WHERE 1 = 2 AND ID / 0 = 1"), Code::Data);
 }
 
@@ -449,8 +459,10 @@ fn indexes_give_orders_of_several_keys() {
 /// a LEFT or RIGHT join; an ON conjunct over the operand given nulls; a
 /// WHERE conjunct not true of that operand's nulls makes the join inner, or
 /// a FULL one one-sided. A conjunct over both operands, one true of nulls,
-/// an ON conjunct over the preserved operand, and a condition that can
-/// raise an error stay. Each query gives what it gives with no rule.
+/// and an ON conjunct over the preserved operand stay. A condition that
+/// can raise an error moves as any, as it is inessential of the rows it
+/// then leaves unread (D15). Each query gives what it gives with no rule,
+/// or of the raising ones, the error of a row left out.
 #[test]
 fn conditions_move_into_outer_joins_7_5() {
     let db = setup();
@@ -496,11 +508,15 @@ fn conditions_move_into_outer_joins_7_5() {
     assert!(!moved(&cases[2].0) && !moved(&cases[3].0) && !moved(&cases[4].0) && !moved(&cases[6].0));
     let raising = format!("{lj} WHERE 1 / (T.ID - 2) > 0");
     assert_eq!(with_and_without_rules(&db, &raising), [Err(Code::Data), Err(Code::Data)]);
-    assert!(!moved(&raising), "D15");
-    // Regression test (R-TEST-7). The WHERE conjunct was moved into T, so
-    // the ON, which can raise, was not applied to T's row 2 [§7.5 GR1c].
+    assert!(moved(&raising), "D15");
+    // The WHERE conjunct moves into T, so the ON, which can raise, is not
+    // applied to T's row 2, which the WHERE leaves out: the ON is
+    // inessential of it [§7.5 GR1c, §3.3.4.4] (D15).
     let raising_on = "SELECT T.ID FROM T LEFT JOIN U ON T.ID = U.ID AND 1 / (T.ID - 2) > 0 WHERE T.ID <> 2";
-    assert_eq!(with_and_without_rules(&db, raising_on), [Err(Code::Data), Err(Code::Data)]);
+    assert!(moved(raising_on), "D15");
+    let [with, without] = with_and_without_rules(&db, raising_on);
+    assert!(with.is_ok(), "{with:?}");
+    assert!(without == with || without == Err(Code::Data), "{without:?}");
 }
 
 /// A database with S.T of `rows` rows, K a key, A and B both K mod 10, with

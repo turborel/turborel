@@ -106,9 +106,11 @@ fn a_sum_that_can_overflow_is_computed_for_the_outer_keys_alone() {
 /// RULES.md D1060, D541: IN of a subquery whose condition compares with a
 /// correlated subquery of SUM is a semi
 /// join of the subquery's rows, the SUM grouped once with no domain, as
-/// a subquery of one row at most whose sum fits raises nothing; one whose
+/// a subquery of one row at most whose sum fits raises nothing. One whose
 /// condition compares with a subquery that may give two rows, and so may
-/// raise, is not, and fails as it does run for each row.
+/// raise, is a semi join too, made directly, the subquery's rows checked
+/// to be one at most of each of its rows (RULES.md D15), and it fails as
+/// it does run for each row.
 #[test]
 fn a_subquery_holding_a_sum_s_subquery_is_a_semi_join() {
     let db = tables();
@@ -121,7 +123,7 @@ fn a_subquery_holding_a_sum_s_subquery_is_a_semi_join() {
     assert_eq!(on, Ok(want.clone()));
     assert_eq!(off, Ok(want));
     let single = "SELECT K, V FROM R WHERE K IN (SELECT S.K FROM S WHERE S.W > (SELECT X.W FROM S AS X WHERE X.K = S.K AND X.W < 3.00))";
-    assert!(by_domain(&s, single), "{}", physical(&s, single));
+    assert!(physical(&s, single).contains("SINGLE(") && physical(&s, single).contains("SemiJoin"), "{}", physical(&s, single));
     let (on, off) = both(&db, &s, single);
     assert_eq!(on, off);
     s.run("INSERT INTO S VALUES (1, 1.00, 0)").unwrap();

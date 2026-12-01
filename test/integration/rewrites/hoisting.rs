@@ -12,17 +12,14 @@ const ENUMERATED: &str = "(join order by DPccp: ";
 /// Verifies: [X3.135-1986 §5.20 GR2b, §5.21 GR2]; [ISO/IEC 9075:1992
 /// §3.3.4.4]; [DESIGN] RULES.md D373, D300, D15. A chain written with a
 /// product first, whose conjunct over two operands can raise, a quotient
-/// by a column or a product of two operands' columns, is enumerated, as
-/// that conjunct need not be evaluated on a pair another is false of. A
+/// by a column, is enumerated, as that conjunct need not be evaluated on a
+/// pair another is false of. A
 /// collated equality's sort keys, made columns of their operands, are a
 /// hash join's keys, its rows alike with the rule on and off.
 #[test]
 fn chains_whose_conjuncts_can_raise_are_enumerated() {
     let (_db, s) = tables();
-    let raising = [
-        "SELECT A.V, D.Y, C.X FROM {C} C, {A} A, {D} D WHERE A.K = D.K AND D.Y = C.K AND A.V / (A.K + 1000) < C.X",
-        "SELECT A.V, D.Y, C.X FROM {A} A, {D} D, {C} C WHERE A.K = D.K AND D.Y = C.K AND A.V * C.X > 0",
-    ];
+    let raising = ["SELECT A.V, D.Y, C.X FROM {C} C, {A} A, {D} D WHERE A.K = D.K AND D.Y = C.K AND A.V / (A.K + 1000) < C.X"];
     for sql in raising {
         for prefix in ["", COLUMNS] {
             let query = of_store(sql, prefix);

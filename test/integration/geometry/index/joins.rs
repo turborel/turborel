@@ -15,7 +15,9 @@ mod spilled;
 
 /// Verifies: [DESIGN] D85. Both join orders and function/comparison
 /// orientations use geometry candidates, then reject holes and empties.
-/// Projected columns, inner filters and other ON comparisons are retained.
+/// Projected columns, inner filters and other ON comparisons are retained,
+/// a comparison of keys making the join a range join, as the relationship
+/// it judges of the pairs it finds can raise of no other (RULES.md D15).
 /// Dropping the index gives exactly the same sorted rows for every query.
 #[test]
 fn geometry_joins_refine_candidates_and_equal_products() {
@@ -31,7 +33,8 @@ fn geometry_joins_refine_candidates_and_equal_products() {
     let mut results = Vec::new();
     for query in queries {
         let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(plan.contains("IndexNestedLoop") && plan.contains("SHAPES_G"), "{query}\n{plan}");
+        let ranged = query.contains("P.ID < W.ID") && plan.contains("RangeJoin");
+        assert!(ranged || plan.contains("IndexNestedLoop") && plan.contains("SHAPES_G"), "{query}\n{plan}");
         results.push(rows(&a, query).unwrap());
     }
     assert_eq!(results[0], ["0,10", "1,10", "2,10", "3,10", "5,11", "2002,10"]);
@@ -49,7 +52,9 @@ fn geometry_joins_refine_candidates_and_equal_products() {
 /// an empty geometry, raise even when envelopes do not meet. An outer
 /// column of another or no fixed SRID is still probed, each probe of
 /// another SRID reading every entry, so the error is raised. Another
-/// raising conjunct prevents an indexed join. Empty inputs still do not
+/// raising conjunct is inessential of every pair the index leaves out
+/// [ISO/IEC 9075:1992 §3.3.4.4], so the join is indexed, and gives the
+/// pairs it finds, of which none raises. Empty inputs still do not
 /// evaluate a relationship on a nonexistent pair.
 #[test]
 fn geometry_joins_preserve_reference_and_other_runtime_errors() {
@@ -70,13 +75,15 @@ fn geometry_joins_preserve_reference_and_other_runtime_errors() {
     let db = populated();
     with_windows(&db, "GEOMETRY(4326)");
     let a = db.session("A");
+    let matched = rows(&a, "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1").unwrap();
+    assert!(!matched.is_empty() && !matched.iter().any(|id| id == "100" || id == "101"), "{matched:?}");
     for query in [
         "SELECT P.ID FROM WINDOWS W JOIN SHAPES P ON ST_INTERSECTS(P.G, W.G) = 1 AND 1 / (P.ID - 100) > 0",
         "SELECT P.ID FROM WINDOWS W JOIN (SELECT ID, G FROM SHAPES WHERE 1 / (ID - 100) > 0) AS P ON ST_INTERSECTS(P.G, W.G) = 1",
     ] {
         let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert!(!plan.contains("IndexNestedLoop"), "{plan}");
-        assert_eq!(rows(&a, query).unwrap_err(), Code::Data);
+        assert!(plan.contains("SHAPES_G"), "{plan}");
+        assert_eq!(rows(&a, query), Ok(Vec::new()), "{query}");
     }
 }
 

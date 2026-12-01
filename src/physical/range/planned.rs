@@ -37,13 +37,17 @@ pub(in crate::physical) struct Made<'s> {
 
 impl PhysicalPlanner<'_> {
     /// `cond` over `input` as a range join, if `input` is a product,
-    /// PLANNER.RANGE_JOINS is ON, `cond` cannot raise and compares a value
-    /// of each operand by order, and it is estimated cheapest.
+    /// PLANNER.RANGE_JOINS is ON, `cond` compares a value of each operand
+    /// by order, and it is estimated cheapest. A condition of a geometry
+    /// relationship is left to the geometry join (`indexed/spatial.rs`),
+    /// which judges the comparison of the pairs it finds.
     /// Its rows keep no order, as past the work area they come a part of
     /// the sorted operand at a time (`exec/join/range.rs`).
     pub(in crate::physical) fn range_join(&self, cond: &Cond, input: &LogicalPlan) -> Option<Built> {
         let LogicalPlan::Product { left, right } = input else { return None };
-        if !self.searchable(cond, left.width()) {
+        let mut parts = Vec::new();
+        split_and(cond.clone(), &mut parts);
+        if !self.searchable(cond, left.width()) || parts.iter().any(|c| crate::physical::spatial::recognized(c).is_some()) {
             return None;
         }
         let est = self.estimating(|e| e.filter_card(cond, input)).rows;

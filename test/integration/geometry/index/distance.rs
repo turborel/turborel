@@ -92,7 +92,9 @@ fn distance_windows_bind_parameters() {
 /// distance that overflows (22003) is reached. A unit form the tree cannot
 /// bound, of a unit a system cannot convert or a geodetic one, is not
 /// probed, and its error is the scan's, here a latitude beyond a pole.
-/// Another conjunct that can raise keeps the filter off the index.
+/// Another conjunct that can raise is inessential of every row the window
+/// leaves out [ISO/IEC 9075:1992 §3.3.4.4], so the window is read, and the
+/// rows are the scan's where it raises of none of them.
 #[test]
 fn distance_windows_preserve_runtime_errors() {
     let db = populated();
@@ -122,19 +124,23 @@ fn distance_windows_preserve_runtime_errors() {
     assert_eq!(state(&a, overflow), "22003");
     let geographic = "SELECT ID FROM SHAPES WHERE ST_DISTANCE(G, ST_POINT(5, 5, 4326), 'METRE') <= 1";
     let unknown = "SELECT ID FROM FAR WHERE ST_DISTANCE(G, ST_POINT(0, 0, 0), 'FURLONG') <= 1";
-    let raising = "SELECT ID FROM SHAPES WHERE ST_DISTANCE(G, ST_POINT(5, 5, 4326)) <= 1 AND 1 / (ID - 100) > 0";
+    let raising = "SELECT ID FROM SHAPES WHERE ST_DISTANCE(G, ST_POINT(5, 5, 4326)) <= 1 AND 1 / (ID - 100) > 0 ORDER BY ID";
     let mut states = Vec::new();
-    for query in [geographic, unknown, raising] {
+    for query in [geographic, unknown] {
         assert!(!a.physical_plan(query, &Params::new()).unwrap().contains("_G "), "{query}");
         states.push(state(&a, query));
     }
+    assert!(a.physical_plan(raising, &Params::new()).unwrap().contains("SHAPES_G"), "{raising}");
+    let windowed = rows(&a, raising).unwrap();
     a.commit().unwrap();
     db.drop_index("SHAPES_G").unwrap();
     db.drop_index("FAR_G").unwrap();
     assert_eq!(state(&a, overflow), "22003");
-    for (query, expected) in [geographic, unknown, raising].into_iter().zip(states) {
+    for (query, expected) in [geographic, unknown].into_iter().zip(states) {
         assert_eq!(state(&a, query), expected, "{query}");
     }
+    let scanned = format!("{} AND ID <> 100 ORDER BY ID", raising.trim_end_matches(" ORDER BY ID"));
+    assert_eq!(rows(&a, &scanned).unwrap(), windowed);
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description

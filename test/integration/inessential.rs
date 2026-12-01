@@ -35,7 +35,7 @@ fn tables() -> (Database, Session) {
         "CREATE TABLE P0 PARTITION OF P FOR VALUES FROM (0) TO (4)",
         "CREATE TABLE P4 PARTITION OF P FOR VALUES FROM (4) TO (5)",
         "CREATE TABLE P5 PARTITION OF P FOR VALUES FROM (5) TO (100)",
-        "CREATE TABLE C (K INTEGER NOT NULL, G INTEGER NOT NULL) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = 64)",
+        "CREATE TABLE C (K INTEGER NOT NULL, G INTEGER NOT NULL) USING columnstore",
         "CREATE VIEW V AS SELECT K, G FROM T",
     ] {
         exec(&s, sql).unwrap();

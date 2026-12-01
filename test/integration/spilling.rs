@@ -205,29 +205,32 @@ fn a_distinct_told_the_keys_of_a_join_holds_their_rows_alone() {
     assert!(counted.taken() > 0, "every key of U held");
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D38.
-/// With MEMORY.WORK_BYTES at its least, an outer join on keys whose ON conjunct
-/// that can raise an error reads one operand's columns alone, its
-/// operands partitioned, judges it of every row of that operand when the
-/// other has rows. Its error is raised of a row that matches nothing by
-/// its keys, U's of a null key among them, and none when the other
-/// operand is empty.
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c, §3.3.4.4]; RULES.md
+/// D15, D38. With MEMORY.WORK_BYTES at its least, an outer join on keys
+/// whose ON conjunct that can raise an error reads one operand's columns
+/// alone, its operands partitioned, judges it of the pairs its keys match
+/// alone. A row that matches nothing by its keys, U's of a null key among
+/// them, keeps its nulls, as the conjunct is inessential of it, and the
+/// rows are those of the join in memory.
 #[test]
 fn a_partitioned_outer_join_judges_each_operands_own_condition() {
-    let db = Database::new();
+    let (db, whole) = (Database::new(), Database::new());
     filled(&db);
+    filled(&whole);
     db.set_setting("MEMORY.WORK_BYTES", &bytes(SMALL)).unwrap();
-    let s = db.session("S");
-    let cases = [
-        // U's row 2900, of a null G, divides by zero.
-        ("SELECT T.K FROM T FULL OUTER JOIN U ON T.G = U.G AND 10 / (U.K - 2900) < 1", Err(Code::Data)),
-        ("SELECT W.K FROM W LEFT OUTER JOIN T ON W.K + 5000 = T.K AND 1 / (W.K - 3) < 1", Err(Code::Data)),
-        ("SELECT E.K FROM E FULL OUTER JOIN U ON E.K = U.G AND 10 / (U.K - 2900) < 1", Ok(ROWS)),
-        ("SELECT E.K FROM U LEFT OUTER JOIN E ON E.K = U.G AND 10 / (U.K - 2900) < 1", Ok(ROWS)),
+    let (s, w) = (db.session("S"), whole.session("S"));
+    let queries = [
+        // U's row 2900, of a null G, would divide by zero.
+        "SELECT T.K FROM T FULL OUTER JOIN U ON T.G = U.G AND 10 / (U.K - 2900) < 1",
+        "SELECT W.K FROM W LEFT OUTER JOIN T ON W.K + 5000 = T.K AND 1 / (W.K - 3) < 1",
+        "SELECT E.K FROM E FULL OUTER JOIN U ON E.K = U.G AND 10 / (U.K - 2900) < 1",
+        "SELECT E.K FROM U LEFT OUTER JOIN E ON E.K = U.G AND 10 / (U.K - 2900) < 1",
     ];
-    for (query, expected) in cases {
-        assert_eq!(rows(&s, query).map(|r| r.len()), expected, "{query}");
+    for query in queries {
+        let partitioned = sorted(&s, query);
+        assert_eq!(partitioned, sorted(&w, query), "{query}");
     }
+    assert_eq!(sorted(&s, queries[3]).len(), ROWS);
 }
 
 /// Verifies: [DESIGN] RULES.md D38. A spill area is reserved of the memory
