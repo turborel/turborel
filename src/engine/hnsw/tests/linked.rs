@@ -16,7 +16,7 @@ struct Kept(Mutex<Vec<(u64, Vec<u8>)>>);
 
 impl LinkSink for Kept {
     fn take(&self, first: u64, deltas: &[u8]) -> Result<()> {
-        self.0.lock().unwrap().push((first, deltas.to_vec()));
+        crate::sync::lock_builtin(&self.0).push((first, deltas.to_vec()));
         Ok(())
     }
 }
@@ -34,7 +34,8 @@ fn empty(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, train: usize) -> (H
 fn logged(dims: usize, quantizer: Option<Arc<dyn Quantizer>>, train: usize) -> (Hnsw, Arc<Kept>) {
     let (hnsw, _) = empty(dims, quantizer, train);
     let kept = Arc::new(Kept::default());
-    hnsw.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), false).unwrap();
+    let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
+    hnsw.link_to(Some(sink), false).unwrap();
     (hnsw, kept)
 }
 
@@ -160,7 +161,8 @@ fn a_load_and_an_image_written_partway_reach_a_copy() {
     let (built, kept) = logged(dims, None, 100_000);
     let mut entries = flat.chunks_exact(dims).take(500).enumerate().map(|(i, v)| Ok((v.to_vec(), row(i))));
     built.load(&mut entries).unwrap();
-    built.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), true).unwrap();
+    let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
+    built.link_to(Some(sink), true).unwrap();
     inserted(&built, &flat, dims, (500..700, 2));
     let (copy, budget) = empty(dims, None, 100_000);
     copy.insert(flat.chunks_exact(dims).nth(899).unwrap(), row(9_999)).unwrap();
@@ -201,7 +203,7 @@ fn runs_are_applied_once_and_never_past_a_gap() {
 fn malformed_deltas_are_refused() {
     let mut graph = Graph::new(2, (4, 8), None);
     let codec_of = |_: &[u8]| -> Result<Arc<dyn Codec>> { Err(SqlError::new(Code::Corrupt, "no codec")) };
-    let corrupt = |graph: &mut Graph, delta: &[u8]| linked::apply(graph, delta, &codec_of).err().map(|e| e.code);
+    let corrupt = |g: &mut Graph, delta: &[u8]| linked::apply(g, delta, &codec_of).err().map(|e| e.code);
     assert_eq!(corrupt(&mut graph, &[9]), Some(Code::Corrupt), "no known kind");
     assert_eq!(corrupt(&mut graph, &[]), Some(Code::Corrupt), "empty");
     assert_eq!(corrupt(&mut graph, &[1, 1, 0]), Some(Code::Corrupt), "cut short");

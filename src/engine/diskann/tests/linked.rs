@@ -15,7 +15,7 @@ struct Kept(Mutex<Vec<(u64, Vec<u8>)>>);
 
 impl LinkSink for Kept {
     fn take(&self, first: u64, deltas: &[u8]) -> Result<()> {
-        self.0.lock().unwrap().push((first, deltas.to_vec()));
+        crate::sync::lock_builtin(&self.0).push((first, deltas.to_vec()));
         Ok(())
     }
 }
@@ -30,7 +30,8 @@ fn empty(dims: u32, pq: bool) -> DiskAnn {
 fn logged(dims: u32, pq: bool) -> (DiskAnn, Arc<Kept>) {
     let index = empty(dims, pq);
     let kept = Arc::new(Kept::default());
-    index.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), false).unwrap();
+    let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
+    index.link_to(Some(sink), false).unwrap();
     (index, kept)
 }
 
@@ -116,12 +117,13 @@ fn a_load_training_and_consolidation_reach_a_copy() {
     let points = clustered(900, 16, 8, 139);
     let (built, kept) = logged(16, true);
     built.load(&mut points.iter().take(600).cloned().zip(0_u64..).map(Ok)).unwrap();
-    built.link_to(Some(Arc::clone(&kept) as Arc<dyn LinkSink>), true).unwrap();
+    let sink: Arc<dyn LinkSink> = Arc::<Kept>::clone(&kept);
+    built.link_to(Some(sink), true).unwrap();
     inserted(&built, &points, (600, 4));
     for (i, p) in points.iter().enumerate().skip(1).step_by(3) {
         built.remove(p, u64::try_from(i).unwrap()).unwrap();
     }
-    for _ in 0..4 {
+    for _ in 0..4_u32 {
         built.maintain().unwrap();
     }
     assert_eq!(built.counts().dead, 0, "consolidated");
@@ -142,8 +144,8 @@ fn runs_are_applied_once_and_never_past_a_gap() {
     let runs = kept.0.lock().unwrap().clone();
     let copy = empty(4, false);
     copy.follow(true);
-    let (first, last) = runs.last().unwrap();
-    assert_eq!(copy.apply_linked(*first, last).err().map(|e| e.code), Some(Code::Corrupt), "a gap");
+    let (at, last) = runs.last().unwrap();
+    assert_eq!(copy.apply_linked(*at, last).err().map(|e| e.code), Some(Code::Corrupt), "a gap");
     for (first, run) in &runs {
         copy.apply_linked(*first, run).unwrap();
         copy.apply_linked(*first, run).unwrap();
