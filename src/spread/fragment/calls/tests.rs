@@ -11,7 +11,7 @@ use crate::db::{Database, Session};
 use crate::error::Result;
 use crate::exec::{Db, NoSubqueries};
 use crate::functions::{PerCall, ScalarRef};
-use crate::logical::Expr;
+use crate::logical::{Cond, Expr};
 use crate::physical::{PhysicalPlanner, Plan};
 use crate::value::Value;
 use crate::value::xml::XmlValue;
@@ -29,6 +29,10 @@ fn per_call_in(e: &Expr) -> Option<ScalarRef> {
     match e {
         Expr::Call(f, args) => f.0.per_call().map(|_| f.clone()).or_else(|| args.iter().find_map(per_call_in)),
         Expr::Cast(x, _) | Expr::Warned(x, _) | Expr::Domain(x, _) | Expr::SortKey(x, _) | Expr::Neg(x) => per_call_in(x),
+        Expr::Truth(c) => match &**c {
+            Cond::Value(x) => per_call_in(x),
+            _ => None,
+        },
         _ => None,
     }
 }
