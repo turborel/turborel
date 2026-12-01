@@ -160,10 +160,13 @@ impl State {
         let asked = ASKED.try_with(|a| a.borrow().clone()).ok().flatten().unwrap_or_else(|| Asked::of(self, None));
         let parts = Arc::new(Parts::of(self, ix, as_of, (asked.morsel, asked.stop.clone()))?);
         let degree = asked.degree(self, &parts);
-        // The fill sorts or batches as an operator does, so its area is a
-        // grant of MEMORY.WORK_BYTES (RULES.md D298, D1568), held to its end.
-        let grant = self.work.grant(work_bytes(self.settings.get(MEMORY_WORK_BYTES)));
-        let area = Area::new(grant.bytes(), self.load_area().batch);
+        // A whole load sorts as an operator does, so its area is a grant of
+        // MEMORY.WORK_BYTES held to its end (RULES.md D298, D1568). A fill
+        // beside writers keeps the floor, since the pages its statement
+        // writes are held in the pool until it ends.
+        let floor = self.load_area();
+        let grant = matches!(kind, LoadKind::Whole).then(|| self.work.grant(work_bytes(self.settings.get(MEMORY_WORK_BYTES))));
+        let area = grant.as_ref().map_or(floor, |held| Area::new(held.bytes(), floor.batch));
         let entries = if index.sorted_load(kind).is_some() {
             sorted::fill(self, (index, &parts), (degree, kind), area)?
         } else if index.concurrent_load(kind).is_some() {

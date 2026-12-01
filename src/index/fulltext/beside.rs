@@ -68,11 +68,11 @@ const PIECES_PER_THREAD: usize = 4;
 /// by the bytes of their text. A document of ten words, about 60 bytes,
 /// is held read as about 340 bytes of places and makes about 800 of
 /// records, three for each word, so a batch holds about twenty times its
-/// text. A sixty-fourth keeps that within a third of the area. Of the
-/// default 256 MiB a batch then holds some 70,000 such documents, so each
-/// term of a vocabulary of tens of thousands has a run of many postings
-/// in it, and its statistics, stems and blocks change once a run.
-const BATCH_SHARE: usize = 64;
+/// text. A thirty-second keeps that within two thirds of the area, the
+/// rest left to the parts the fill's readers hold. A fill beside writers
+/// holds no grant, so its area is the 4 MiB floor (RULES.md D298), and a
+/// batch then holds some two thousand such documents.
+const BATCH_SHARE: usize = 32;
 
 /// The seed of the hash choosing a record's writing piece.
 const PIECE_SEED: u64 = 0x6669_6c6c_6564_7465;
