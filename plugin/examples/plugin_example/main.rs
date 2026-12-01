@@ -45,6 +45,7 @@ fn plugin() -> Plugin {
     let plugin = shipped::with(replication::with(host_net::with(host_store::with(host_small::with(plugin)))));
     let plugin = plugin.rule("CONTRADICTION", rules::Contradiction).rule("BROKEN", rules::Broken { fails: false });
     let plugin = plugin.rule("ERRING", rules::Broken { fails: true }).procedure("SKEW", rules::Skew);
+    let plugin = plugin.rule("NESTING", rules::Nesting { past: false }).rule("TOO_DEEP", rules::Nesting { past: true });
     plugin
         .engine("FILES", files::Files::default())
         .index_method("SORTED", indexes::Sorted)

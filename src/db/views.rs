@@ -46,7 +46,11 @@ impl State {
         // [ISO/IEC 9075-2:2023 §4.35.2] The routines it invokes are noted.
         // They are its subject routines from here on.
         let (params, invoked) = (Params::new(), Invoked::default());
-        let cx = Context { schema: names, invoked: Some(&invoked), ..Context::new(self, owner_of(&*self.catalog, auth), &params) };
+        // [DESIGN] Its query is bound as it is where it is read, within
+        // itself, so one that cannot be read is not defined (RULES.md D1473).
+        let expanded = 1;
+        let cx =
+            Context { schema: names, invoked: Some(&invoked), expanded, ..Context::new(self, owner_of(&*self.catalog, auth), &params) };
         let BoundView { bound, grouped, updates, reads } = bind_view(cx, &v.query)?;
         let (columns, typed, derivational) = match &v.typed {
             Some(_) => {

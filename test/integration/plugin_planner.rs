@@ -169,3 +169,24 @@ fn a_procedure_asks_the_database() {
     assert_eq!(none.sqlstate().as_str(), "38T03", "a plan of no table breaks the protocol: {none:?}");
     assert!(none.msg.contains("there is no table U.NONE"), "{none:?}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D277, D1472, R-CF-6. A rule's plan
+/// nested as deep as a plan nests, the query within DISTINCTs, is planned
+/// and run on the stack every thread has, and gives the query's rows. One
+/// nested a node deeper, which runs first, is skipped, and the query
+/// completes with its rows and the warning 01T02.
+#[test]
+fn a_plan_nested_to_the_limit_runs() {
+    let (_scratch, db) = planner("plugin-planner-nesting", "OPTIMIZER RULE TOO_DEEP;\nOPTIMIZER RULE NESTING;\n");
+    let run = move || {
+        let s = db.session("U");
+        let query = "SELECT A FROM T WHERE A < 4";
+        assert_eq!(rows(&s, query).unwrap(), ["1", "2", "3"]);
+        let shown = explained(&s, query);
+        assert!(shown.contains("PLANNER.TOO_DEEP skipped, PLANNER.NESTING"), "{shown}");
+        assert!(shown.matches("Distinct").count() > 300, "{shown}");
+        let done = completed(&s, "SELECT COUNT(*) INTO N FROM T WHERE A > 5");
+        assert_eq!(done.sqlstate().as_str(), "01T02", "{done:?}");
+    };
+    turborel::threads::builder("plan-nesting".to_owned()).spawn(run).unwrap().join().unwrap();
+}

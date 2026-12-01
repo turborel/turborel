@@ -7,56 +7,79 @@
 //! second with a user-defined α ≥ 1" [§2.3]. It builds a whole index that
 //! fits memory, and each cluster of the merged build.
 //!
+//! The points of a pass are inserted in batches, each batch's on the
+//! threads of a `Spread` (`batched.rs`, RULES.md D1569). Each node's list
+//! has a lock of its own, so a search reads a list under its node's lock,
+//! and a back edge is added, and its list pruned, under the lock of the
+//! one node it changes.
+//!
 //! The medoid is taken as the point nearest the centroid, as the exact
 //! medoid costs a pass of n² distances.
 
+use std::sync::{Arc, Mutex, RwLock};
+
+use crate::engine::spread::Spread;
 use crate::error::Result;
+use crate::sync::{read, write};
 
 use super::Metric;
+use super::batched::{self, Points};
 use super::finite;
 use super::frontier::{Entry, Frontier, Visited};
 use super::meta::NO_NODE;
 use super::node::corrupt;
-use super::prune::{Bound, Candidate, Vectors, robust_prune};
+use super::prune::{Candidate, Vectors};
 use super::random::Random;
 
-/// An adjacency list of bounded degree, `degree` slots a node.
+/// An adjacency list of bounded degree, each node's under a lock of its
+/// own.
 pub(super) struct Graph {
     pub(super) degree: usize,
-    edges: Vec<u32>,
-    counts: Vec<usize>,
+    lists: Vec<RwLock<Vec<u32>>>,
 }
 
 impl Graph {
     /// A graph of `n` nodes and no edges.
     pub(super) fn new(n: usize, degree: usize) -> Graph {
-        Graph { degree, edges: vec![0; n.saturating_mul(degree)], counts: vec![0; n] }
+        Graph { degree, lists: (0..n).map(|_| RwLock::new(Vec::new())).collect() }
     }
 
-    /// The out-neighbours of `id`.
-    pub(super) fn neighbours(&self, id: u32) -> &[u32] {
-        let at = usize::try_from(id).unwrap_or(usize::MAX);
-        let count = self.counts.get(at).copied().unwrap_or(0);
-        let start = at.saturating_mul(self.degree);
-        self.edges.get(start..start.saturating_add(count)).unwrap_or_default()
+    /// The out-neighbours of `id`, copied into `out` under its lock.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned.
+    pub(super) fn neighbours(&self, id: u32, out: &mut Vec<u32>) -> Result<()> {
+        out.clear();
+        if let Some(list) = self.lists.get(row(id)) {
+            out.extend_from_slice(&read(list)?);
+        }
+        Ok(())
     }
 
     /// Makes `list` (at most `degree`) the out-neighbours of `id`.
-    pub(super) fn set(&mut self, id: u32, list: &[u32]) {
-        let at = usize::try_from(id).unwrap_or(usize::MAX);
-        let start = at.saturating_mul(self.degree);
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned.
+    pub(super) fn set(&self, id: u32, list: &[u32]) -> Result<()> {
         let kept = list.get(..self.degree).unwrap_or(list);
-        if let Some(slots) = self.edges.get_mut(start..start.saturating_add(kept.len())) {
-            slots.copy_from_slice(kept);
+        if let Some(slot) = self.lists.get(row(id)) {
+            let mut held = write(slot)?;
+            held.clear();
+            held.extend_from_slice(kept);
         }
-        if let Some(count) = self.counts.get_mut(at) {
-            *count = kept.len();
-        }
+        Ok(())
+    }
+
+    /// The lock of node `id`'s list, if there is such a node.
+    pub(super) fn list(&self, id: u32) -> Option<&RwLock<Vec<u32>>> {
+        self.lists.get(row(id))
     }
 
     /// The nodes.
     pub(super) fn len(&self) -> usize {
-        self.counts.len()
+        self.lists.len()
     }
 }
 
@@ -70,89 +93,69 @@ pub(super) struct Build {
     pub(super) seed: u64,
 }
 
-/// A Vamana graph of `vectors`, and its medoid (`NO_NODE` if empty).
+/// A Vamana graph of `flat`, vectors and their dimensions, and its
+/// medoid (`NO_NODE` if empty), its batches' pieces run by `spread`. The
+/// graph is the same whatever the threads `spread` has.
 ///
 /// # Errors
 ///
-/// SQLCODE -910 for a distance that is not finite.
-pub(super) fn build(vectors: Vectors<'_>, build: Build, metric: &dyn Metric) -> Result<(Graph, u32)> {
-    let n = vectors.data.len().checked_div(vectors.dims).unwrap_or(0);
-    let mut graph = Graph::new(n, build.degree);
+/// SQLCODE -910 for a distance that is not finite, and the pieces' errors.
+pub(super) fn build(
+    flat: (Arc<Vec<f32>>, usize),
+    build: Build,
+    metric: &Arc<dyn Metric>,
+    spread: &dyn Spread,
+) -> Result<(Arc<Graph>, u32)> {
+    let (data, dims) = flat;
+    let n = data.len().checked_div(dims).unwrap_or(0);
+    let graph = Arc::new(Graph::new(n, build.degree));
     if n == 0 {
         return Ok((graph, NO_NODE));
     }
-    let medoid = medoid(vectors, n, metric)?;
+    let medoid = medoid(Vectors { data: &data, dims }, n, &**metric)?;
     let mut random = Random::new(build.seed);
-    random_graph(&mut graph, &mut random);
+    random_graph(&graph, &mut random)?;
     let mut order: Vec<u32> = (0..u32::try_from(n).unwrap_or(u32::MAX)).collect();
     random.shuffle(&mut order);
     let alphas: &[f64] = if build.passes >= 2 { &[1.0, build.alpha] } else { &[build.alpha] };
-    let mut walk = Walk { visited: Visited::new(), frontier: Frontier::new(build.list), expanded: Vec::new(), batch: Vec::new() };
+    let points = Arc::new(Points { data, dims, metric: Arc::clone(metric), graph: Arc::clone(&graph), walks: Mutex::new(Vec::new()) });
     for &alpha in alphas {
-        let bound = Bound { alpha, degree: build.degree };
-        for &point in &order {
-            insert(&mut graph, point, (medoid, bound, build.list), (vectors, metric), &mut walk)?;
-        }
+        batched::pass(&points, &order, (medoid, alpha, build), spread)?;
     }
     Ok((graph, medoid))
 }
 
-/// One point's step of Algorithm 3.
-fn insert(
-    graph: &mut Graph,
-    point: u32,
-    (start, bound, list): (u32, Bound, usize),
-    (vectors, metric): (Vectors<'_>, &dyn Metric),
-    walk: &mut Walk,
-) -> Result<()> {
-    let x = vectors.row(row(point))?;
-    greedy(graph, start, x, (list, vectors, metric), walk)?;
-    let mut candidates = std::mem::take(&mut walk.expanded);
-    for &n in graph.neighbours(point) {
-        candidates.push(Candidate { distance: finite(metric.distance(x, vectors.row(row(n))?), "metric")?, id: n, row: row(n) });
-    }
-    let kept = robust_prune(point, &mut candidates, vectors, bound, metric)?;
-    graph.set(point, &kept);
-    walk.expanded = candidates;
-    for &j in &kept {
-        back_edge(graph, j, point, (vectors, bound, metric))?;
-    }
-    Ok(())
-}
-
-/// Adds the edge (j, x), pruning N_out(j) ∪ {x} if past R [Algorithm 3].
-pub(super) fn back_edge(graph: &mut Graph, j: u32, x: u32, (vectors, bound, metric): (Vectors<'_>, Bound, &dyn Metric)) -> Result<()> {
-    let list = graph.neighbours(j);
-    if list.contains(&x) {
-        return Ok(());
-    }
-    if list.len() < graph.degree {
-        let mut more = list.to_vec();
-        more.push(x);
-        graph.set(j, &more);
-        return Ok(());
-    }
-    let from = vectors.row(row(j))?;
-    let mut candidates = Vec::with_capacity(list.len().saturating_add(1));
-    for &n in list.iter().chain(std::iter::once(&x)) {
-        candidates.push(Candidate { distance: finite(metric.distance(from, vectors.row(row(n))?), "metric")?, id: n, row: row(n) });
-    }
-    let kept = robust_prune(j, &mut candidates, vectors, bound, metric)?;
-    graph.set(j, &kept);
-    Ok(())
-}
-
 /// A greedy search's reusable state.
-struct Walk {
+pub(super) struct Walk {
     visited: Visited,
     frontier: Frontier,
     /// The visited set V, with distances to the query.
-    expanded: Vec<Candidate>,
+    pub(super) expanded: Vec<Candidate>,
     batch: Vec<Entry>,
+    /// A list copied out of the graph.
+    pub(super) around: Vec<u32>,
+}
+
+impl Walk {
+    /// A walk of candidate lists of `list`.
+    pub(super) fn new(list: usize) -> Walk {
+        Walk { visited: Visited::new(), frontier: Frontier::new(list), expanded: Vec::new(), batch: Vec::new(), around: Vec::new() }
+    }
 }
 
 /// GreedySearch(s, x, 1, L) [Algorithm 1]. Fills `walk.expanded` with V.
-fn greedy(graph: &Graph, start: u32, x: &[f32], (list, vectors, metric): (usize, Vectors<'_>, &dyn Metric), walk: &mut Walk) -> Result<()> {
+///
+/// # Errors
+///
+/// SQLCODE -910 for a distance that is not finite or a list's lock
+/// poisoned.
+pub(super) fn greedy(
+    graph: &Graph,
+    start: u32,
+    x: &[f32],
+    (list, vectors, metric): (usize, Vectors<'_>, &dyn Metric),
+    walk: &mut Walk,
+) -> Result<()> {
     walk.visited.start(graph.len(), None)?;
     walk.frontier.reset(list);
     walk.expanded.clear();
@@ -162,17 +165,28 @@ fn greedy(graph: &Graph, start: u32, x: &[f32], (list, vectors, metric): (usize,
         walk.frontier.take(1, &mut walk.batch);
         let Some(&Entry { distance, id: p, .. }) = walk.batch.first() else { return Ok(()) };
         walk.expanded.push(Candidate { distance, id: p, row: row(p) });
-        if metric.batches() {
-            expand_batched((graph.neighbours(p), x), (vectors, metric), walk)?;
-            continue;
-        }
-        for &n in graph.neighbours(p) {
-            if walk.visited.visit(n) {
-                let d = finite(metric.distance(x, vectors.row(row(n))?), "metric")?;
-                walk.frontier.add(d, n);
-            }
+        let mut around = std::mem::take(&mut walk.around);
+        graph.neighbours(p, &mut around)?;
+        let expanded = if metric.batches() {
+            expand_batched((&around, x), (vectors, metric), walk)
+        } else {
+            expand((&around, x), (vectors, metric), walk)
+        };
+        walk.around = around;
+        expanded?;
+    }
+}
+
+/// Adds to the frontier the neighbours `around` not yet visited, measured
+/// from `x` one at a time.
+fn expand((around, x): (&[u32], &[f32]), (vectors, metric): (Vectors<'_>, &dyn Metric), walk: &mut Walk) -> Result<()> {
+    for &n in around {
+        if walk.visited.visit(n) {
+            let d = finite(metric.distance(x, vectors.row(row(n))?), "metric")?;
+            walk.frontier.add(d, n);
         }
     }
+    Ok(())
 }
 
 /// Adds to the frontier the neighbours `around` not yet visited, measured
@@ -189,7 +203,11 @@ fn expand_batched((around, x): (&[u32], &[f32]), (vectors, metric): (Vectors<'_>
 /// Each node's R random distinct out-neighbours, or every other node if
 /// there are no more than R others [Algorithm 3, "a random R-regular
 /// directed graph"].
-fn random_graph(graph: &mut Graph, random: &mut Random) {
+///
+/// # Errors
+///
+/// SQLCODE -910 if a list's lock is poisoned.
+fn random_graph(graph: &Graph, random: &mut Random) -> Result<()> {
     let n = graph.len();
     let mut list = Vec::with_capacity(graph.degree);
     for id in 0..n {
@@ -205,8 +223,9 @@ fn random_graph(graph: &mut Graph, random: &mut Random) {
                 }
             }
         }
-        graph.set(u32::try_from(id).unwrap_or(0), &list);
+        graph.set(u32::try_from(id).unwrap_or(0), &list)?;
     }
+    Ok(())
 }
 
 /// The point nearest the centroid of `n` vectors.
@@ -240,6 +259,6 @@ pub(super) fn centroid(data: &[f32], dims: usize) -> Vec<f32> {
 }
 
 /// The row of node `id` in a build's own vectors.
-fn row(id: u32) -> usize {
+pub(super) fn row(id: u32) -> usize {
     usize::try_from(id).unwrap_or(usize::MAX)
 }
