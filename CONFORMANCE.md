@@ -4458,14 +4458,14 @@ RESCAN BACKUP TARGET 'target'
 
 | What | Behavior |
 |---|---|
-| Online backup (D160) | A checkpoint, then the files in 64 KiB chunks and the log's records written meanwhile, while readers and writers go on. The manifest is written last, so a backup cut short is none. Also `Database::backup`. |
+| Online backup (D160) | A checkpoint, then the files in 64 KiB chunks and the log's records written meanwhile, while readers and writers go on. The image is written first, its writing the claim on the backup's id (D1594), and the manifest last, so a backup cut short is none. Also `Database::backup`. |
 | Incremental backup (D160) | The chunks whose digest differs from the parent's manifest. A restore follows the chain back to a full backup. |
 | Objects (D161) | Each a block file of format version 1, checksummed and passed through the database's encodings and keys, so an encrypted database's backup is encrypted. BACKUP.COMPRESSION puts LZ4 first. |
 | Verification (D161) | `Database::verify_backup` and `turboreld --verify-backup` read a chain, its chunks, image and records, restoring nothing. A failure is SQLSTATE TBB01. |
-| Restore (D162) | `Database::restore` and `turboreld --restore`, offline, into a staging directory renamed once whole. |
+| Restore (D162) | `Database::restore` and `turboreld --restore`, offline, into a staging directory renamed once whole. With no backup named, a restore to a point in time takes the newest backup on the timeline's path that ended before it (D1590), and reports which and why. |
 | Archive of the log (D163) | ARCHIVE.MODE, TARGET, SEGMENT_BYTES, TIMEOUT_MS and RETENTION_SECONDS. A checkpoint keeps every record not archived. |
-| Recovery to a point in time (D164) | To a time, a position, a restore point or the archive's end. A target not reached is SQLSTATE TBB02. |
-| Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. |
+| Recovery to a point in time (D164) | To a time, a position, a restore point or the archive's end. A target not reached, or reached only before the backup's own records end, or a time before the backup began, is SQLSTATE TBB02, known before any work (D1591, D1593). |
+| Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. Writing its history claims the number before the restore's work, so restores at once each take one of their own (D1592). |
 | Targets (D166) | `BackupTarget` (and `ArchiveTarget`, the same trait) and `TargetProvider`, object-safe, of strings, integers and byte chunks. The `dir` and `memory` providers are built in. |
 | History (D166) | Durable, in the database's directory. INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show it to the owner, and a non-owner sees no rows. RESCAN BACKUP TARGET rebuilds it from a target. |
 

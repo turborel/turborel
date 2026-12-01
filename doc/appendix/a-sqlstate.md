@@ -316,7 +316,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TB918 | The memory budget is spent, a buffer pool has no frame free, or a recursive query takes more iterations than EXECUTOR.MAX_ITERATIONS |
 | TB920 | The statement was canceled |
 | TBB01 | A backup or an archived segment failed its checksum or format, its object named |
-| TBB02 | A restore's recovery target is not among the records the backup and the archive hold |
+| TBB02 | A restore's recovery target is not among the records the backup and the archive hold, from the backup's end on |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, not paused in the pause a resume names, or no such breakpoint |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |
 | TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |

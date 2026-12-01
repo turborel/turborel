@@ -322,18 +322,27 @@ refused too.
 ## 8.11 Backups and the archive
 
 A backup reuses a checkpoint and the log (D160). It takes a checkpoint
-and copies its files while readers and writers go on, no later
-checkpoint freeing what it copies. Then it copies the image and the
+and copies its image, whose writing claims the backup's id, so two
+backups never share one (D1594). It copies the files while readers and
+writers go on, no later checkpoint freeing what it copies, and then the
 log's records from the image's start to the log's end, synced first.
 Restoring a backup is recovery after a crash at the moment the copy
-ended.
+ended. So a target is met only once every record the backup holds is
+replayed, and none before that moment is recovered from it (D1591). A
+restore with no backup named takes the newest that ended before its
+target, by the positions and times the backups and their history
+record (D1590).
 
 The archive is the log's durable records, read through the `Log`
 contract and written out in segments (D163). A recovery to a point in
 time is crash recovery over a seeded log, which serves the backup's
 records and then the archive's up to the target (D164). Recovery cannot
 tell it from any other log. A restore begins a timeline of its own, so
-it never writes over the archive it came from (D165).
+it never writes over the archive it came from (D165). It reads its
+records through once before any work, so it knows whether its target
+is met and where its timeline branches (D1593). Then it claims the
+timeline by writing the timeline's history, which no other restore can
+write again, so restores at once each begin their own (D1592).
 
 ## 8.12 Replicas
 
@@ -348,7 +357,8 @@ replay, and when promoted it aborts every transaction its log left open
 
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
-  D1147, D1235, D1250 and D1258 in RULES.md.
+  D1147, D1235, D1250, D1258, D1590, D1591, D1592, D1593 and D1594 in
+  RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

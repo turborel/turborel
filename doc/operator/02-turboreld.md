@@ -40,8 +40,11 @@ The commands do these things.
   ([The files' formats](07-encryption.md#the-files-formats)).
 - `--restore` restores a backup of TARGET into PATH, a directory not
   there yet. `--verify-backup` checks a backup without restoring it.
-  Either takes the newest backup or the one `--backup` names, and
-  `--archive` and an `--until` option recover it to a point in time
+  Either takes the one `--backup` names. Otherwise `--verify-backup`
+  takes the newest backup, and `--restore` the newest that ended before
+  its `--until` option's point, or the newest for none. `--archive` and
+  an `--until` option recover it to a point in time, and the line
+  printed names the backup and why it was taken
   ([Backups and Recovery](10-backups.md)).
 
 The settings `--set` sets, and those of a `--config` file, are those of

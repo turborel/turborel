@@ -1393,6 +1393,11 @@ not yet opened restores one into a directory not there yet with
 `restore`, and is closed once it is done. A program then opens the
 directory as any other
 ([Backups and Recovery](../operator/10-backups.md)).
+`RestoreOptions::backup` names the backup, or is empty for the one the
+recovery target reaches. The `RestoreReport` names the backup taken
+and, as a `Chosen`, why it was taken. A target the backup and the
+archive do not reach is refused with SQLSTATE TBB02 before anything is
+restored.
 
 A target is a `turborel::backup::BackupTarget`, a store of named
 objects, and `ArchiveTarget` is the same trait, which the archive of the
@@ -1421,7 +1426,7 @@ databases, so that the second restores the first's backup.
 use std::sync::Arc;
 
 use turborel::backup::{BackupTarget, MemoryTarget, TargetProvider};
-use turborel::db::backup::{BackupOptions, RestoreOptions};
+use turborel::db::backup::{BackupOptions, Chosen, RestoreOptions};
 use turborel::db::{Database, OpenOptions};
 use turborel::backup::seed::RecoveryTarget;
 use turborel::disk::io::{FileSystem, OsFileSystem};
@@ -1463,7 +1468,8 @@ fn main() -> Result<(), turborel::error::SqlError> {
         target: RecoveryTarget::End,
         timeline: None,
     };
-    assert_eq!(restorer.restore(&options)?.backup, taken.id);
+    let restored = restorer.restore(&options)?;
+    assert_eq!((restored.backup, restored.chosen), (taken.id, Chosen::Newest));
     let back = Database::new();
     back.open_files(&fs, &scratch.join("back"), &OpenOptions::default())?;
     let app = back.session("APP");

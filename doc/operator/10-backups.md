@@ -104,10 +104,13 @@ the next restore removes what it left.
 
 ```
 $ turboreld --dir /var/lib/turborel/main --keys /etc/turborel/keys --restore /var/backups/main
-restored B00001795057200000000-000001 into /var/lib/turborel/main, 0 records replayed through 18734, as timeline 1
+restored B00001795057200000000-000001 (the newest backup) into /var/lib/turborel/main, 0 records replayed through 18734, as timeline 2
 ```
 
-The restored database is then served as any other.
+The line names the backup restored and why it was taken. With no
+`--backup`, a restore to the end takes the newest backup, and one to a
+point in time the backup that reaches the point (below). The restored
+database is then served as any other.
 
 A restore begins a database of its own, on a new timeline. A new member
 of a replica group is instead seeded from a backup of the group and the
@@ -174,9 +177,34 @@ last. This holds across a restart, a crash and a promotion too.
 
 | Option | Stops |
 |---|---|
-| `--until-time 'YYYY-MM-DD HH:MM:SS'` | before the first commit after that time, UTC |
-| `--until-lsn N` | after the record at log position N |
+| `--until-time 'YYYY-MM-DD HH:MM:SS'` | before the first commit after that time, UTC, so the database holds every transaction committed at or before it |
+| `--until-lsn N` | after the record at log position N, or the last before it |
 | `--until-point NAME` | at the restore point NAME, made by [CREATE RESTORE POINT](../sql/statements/create-restore-point.md) |
+
+With no `--backup`, the restore takes the newest backup that ended
+before the point, as the backup history records it. That is the newest
+whose stop position is at or before the position, whose end is at or
+before the time, or whose stop is at or before the restore point. A
+restore point is found in the history the newest backup holds. One it
+does not note was made after that backup, so the newest is taken. Only
+backups of the timeline recovered along, and of the timelines it
+branched from before each branch, are taken. If no backup ended before
+the point, the earliest is taken, and the point is reached only if it
+lies at or after that backup's end.
+
+A backup holds the database as it was when it ended, so no point
+before its end can be recovered from it. With `--backup` naming one, a
+point its records pass, a time before it began, or a restore point it
+holds before its end is refused. So is a point that no backup and the
+archive reach. Each is refused with SQLSTATE TBB02, before anything is
+restored, and the program exits with a failure.
+
+```
+$ turboreld --dir /var/lib/turborel/before --restore /var/backups/main --archive /var/backups/archive --until-time '2026-12-01 04:13:24'
+restored B00001795057100000000-000000 (the newest backup that ended before the target) into /var/lib/turborel/before, 4 records replayed through 20118, as timeline 3
+$ turboreld --dir /var/lib/turborel/late --restore /var/backups/main --backup B00001795057200000000-000001 --archive /var/backups/archive --until-time '2026-12-01 04:13:24'
+turboreld: cannot restore: SQLCODE -910 (SQLSTATE TBB02): the recovery target Time(1796098404000000) is not among the records the backup and the archive hold, from the backup's end on
+```
 
 ```sql
 CREATE RESTORE POINT BEFORE_CLEANUP;
@@ -193,11 +221,8 @@ OK
 
 ```
 $ turboreld --dir /var/lib/turborel/before --restore /var/backups/main --archive /var/backups/archive --until-point BEFORE_CLEANUP
-restored B00001795057200000000-000001 into /var/lib/turborel/before, 212 records replayed through 20118, as timeline 2
+restored B00001795057200000000-000001 (the newest backup, whose history notes no restore point of the name) into /var/lib/turborel/before, 212 records replayed through 20118, as timeline 2
 ```
-
-A point the backup and the archive do not reach is refused with SQLSTATE
-TBB02, and nothing is restored.
 
 Each restore through the archive begins a new timeline, numbered past
 every timeline the archive holds, and writes its history there. The
@@ -206,6 +231,14 @@ which the first database, still running, may go on writing. A later
 restore follows the newest timeline, or the one `Database::restore`
 ([The Embedded Library](../client/06-embedding.md#backups)) is
 given, through the timelines it branched from.
+
+Several restores may run at once through one archive. Writing a
+timeline's history is the claim on its number, so a restore that finds
+the number taken by another takes the next one. Each restore claims
+its timeline before it puts any file together, once it has read its
+records through to the point, so none does its work only to fail. A
+restore that fails after its claim leaves that number unused, and no
+timeline ever takes it.
 
 ## The backup history
 

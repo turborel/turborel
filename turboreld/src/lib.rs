@@ -95,6 +95,11 @@ own time, at STORAGE.REKEY_BYTES_PER_SECOND): then the keys named before may be 
   rekey
 
 A backup of TARGET, a directory or scheme:rest, restored into a new PATH, or only checked.
+Either takes the backup --backup names. Otherwise --verify-backup takes the newest, and
+--restore the newest that ended before its --until point, or the newest for none, and says
+which and why. A point before the backup's end, or that the archive does not reach, is
+refused with SQLSTATE TBB02 and nothing is restored. Restores at once through one archive
+each begin a timeline of their own.
 
 The server's settings, beside the database's:
   SERVER.HOST            hosts or addresses, by commas, to take TCP connections at

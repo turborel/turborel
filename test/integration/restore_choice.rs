@@ -87,9 +87,41 @@ fn a_target_before_the_backup_s_records_is_refused() {
         assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "case {n}: {e}");
         assert!(!refused.exists() && !scratch.path(&format!("two{n}.restoring")).exists(), "case {n}");
     }
+    let histories = || std::fs::read_dir(scratch.path("issue").join("archive").join("archive")).unwrap().count();
+    let before = histories();
     let unreached = [RecoveryTarget::Position(Lsn(1)), RecoveryTarget::Time(SECOND), RecoveryTarget::Point("NONE".into())];
     for (n, target) in unreached.into_iter().enumerate() {
         let e = restore(&made, &scratch.path(&format!("none{n}")), ("", target), &clock).unwrap_err();
         assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "case {n}: {e}");
     }
+    assert_eq!(histories(), before, "a restore refused claims no timeline");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1596, D1590, D164. A backup taken after
+/// the clock stepped back from a commit is dated at that commit's time,
+/// not the clock's. So a restore to a time between the clock's and the
+/// commit's is refused with SQLSTATE TBB02, as the backup holds the
+/// commit, and is not restored holding it.
+///
+/// Regression test (R-TEST-7). The backup was dated by the clock alone,
+/// so it seemed to end before the time and was restored holding the
+/// later commit.
+#[test]
+fn a_backup_is_dated_at_or_after_the_commits_it_holds() {
+    let scratch = Scratch::new("restore-dated");
+    let clock = Arc::new(FixedClock::at(SECOND));
+    let root = scratch.path("db");
+    let db = crate::backups::open(&root, &clock);
+    let archive = crate::backups::dir_target(&scratch.path("archive"));
+    db.set_setting("ARCHIVE.TARGET", &turborel::value::Value::Char(archive.clone().into())).unwrap();
+    db.set_setting("ARCHIVE.MODE", &turborel::value::Value::Char("ON".into())).unwrap();
+    clock.set(5 * SECOND);
+    crate::backups::base(&db, 1);
+    clock.set(2 * SECOND);
+    let location = crate::backups::dir_target(&scratch.path("backups"));
+    db.backup(&turborel::db::backup::BackupOptions { location: location.clone(), ..Default::default() }).unwrap();
+    db.archive_now().unwrap();
+    let made = Made { location, archive, ids: [String::new(), String::new()], point: Lsn(0) };
+    let e = restore(&made, &scratch.path("back"), ("", RecoveryTarget::Time(3 * SECOND)), &clock).unwrap_err();
+    assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{e}");
 }

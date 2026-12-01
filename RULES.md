@@ -966,6 +966,13 @@ as the core of its verification approach (§8).
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1590 | A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record |
+| D1591 | A target is met only once the backup's own records are all replayed, and a time before the backup began is refused |
+| D1592 | A restore claims its timeline by writing the timeline's history, the next number past one another took, and before its work |
+| D1593 | A restore reads its records through once before its work, so it knows whether its target is met and where it branches |
+| D1594 | A backup claims its id by writing its image first, the next count past one another took |
+| D1595 | A restore point's name is claimed while the point is made, so two made at once never take one name |
+| D1596 | A backup's start and end are dated on the commits' times, never before the last commit's |
 
 ### The project
 
@@ -8940,7 +8947,8 @@ that fails, is canceled or is cut short by a crash leaves nothing a
 restore would take. One that fails or is canceled removes what it
 wrote. Cancellation is checked before each chunk and record, and once
 more before the manifest. Backups may run at once, each its own export
-and id, `B` and the start time's microseconds and a counter.
+and id, `B` and the start time's microseconds and a counter, the id
+claimed by writing its image first (D1594).
 
 #### D161. A backup's objects are block files in the database's formats, so a backup is as checked and as sealed as its files
 
@@ -8961,7 +8969,9 @@ SQLSTATE TBB01, naming the object.
 #### D162. A restore is offline, into a staging directory renamed once the database is whole
 
 `Database::restore` and `turboreld --restore` restore into a directory
-not there yet, from a database that has opened none. The chain's chunks
+not there yet, from a database that has opened none. The backup is
+chosen (D1590), and its records and the archive's read through to the
+target and the timeline claimed (D1593, D1592). Then the chain's chunks
 are assembled into `<dir>.restoring`, the backup's image recorded as the
 catalog in the formats it was written in, and the database recovered
 from the backup's records and, given an archive, its segments. A
@@ -8999,14 +9009,16 @@ the record at or before it, a restore point after its record, and the
 end after the last record there is. CREATE RESTORE
 POINT writes a record naming the point and syncs it, and recovery after
 a crash passes over it. A restore whose target the records never
-reach is refused with SQLSTATE TBB02, and nothing is left.
+reach, or reach only before the backup's own records end (D1591), is
+refused with SQLSTATE TBB02, and nothing is left.
 
 #### D165. A restore through the archive begins a timeline, and never writes over another's segments
 
 A timeline is the history of one database's records. A restore through
 the archive takes the archive's highest timeline plus one, writes its
 history there, naming its parent and where it branched, and sets the
-restored database's ARCHIVE.TIMELINE. The restored database archives
+restored database's ARCHIVE.TIMELINE. The writing is the claim on the
+number, and one another took is passed over (D1592). The restored database archives
 under its timeline, never over the old one, which the first database
 may go on writing. A later restore follows the newest timeline, or the
 one asked, through its ancestors' segments up to each branch point.
@@ -31544,6 +31556,112 @@ kept, so a server started again opens what SERVER.DATABASES lists.
 Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
+
+#### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
+
+A restore with `--backup` takes that backup, and one to the end of the
+records the newest. One to a position, a time or a restore point with
+no backup named takes the newest backup sure to reach the target, so
+that the target comes after every record the backup holds
+(`db/backup/choose.rs`). A backup is sure to reach a position if it
+stopped at or before it, and a time if it ended at or before it, as its
+manifest records. A restore point is at the position the history notes
+it at, and the newest backup's history is read from the backup to find
+it, as that history notes every point made before the backup was
+taken. A point it does not note was made after it, if at all, so the
+newest is taken. The positions and times compared are those the
+backups' manifests and the history hold, never a guess.
+
+Only backups on the path of the timeline recovered along are taken.
+That is the timeline asked for, or the newest backup's. A backup is on
+the path if it was taken on that timeline, or on an ancestor and
+stopped at or before the branch from it. If no backup on the path is
+sure to reach the target, the earliest on it is taken, as no later one
+can, and D1591 decides. If none is on the path, the newest is taken.
+The restore reports which backup it took and why (`Chosen`), and
+`turboreld --restore` writes it in its line. The decisions are
+`backup/decide.rs`'s `on_path` and `reaches`.
+
+#### D1591. A target is met only once the backup's own records are all replayed, and a time before the backup began is refused
+
+A backup's files were copied while the database served, so they are
+whole only with every record of the backup's own log replayed after
+them. Recovery from a seed (`backup/seed.rs`) so takes a target as met
+only at or after the last record of its first part, the backup's own
+log. A position or a time its records pass first, and a restore point
+among them but not their last, leave the target not met, and the
+restore is refused with SQLSTATE TBB02, nothing restored. A record past
+the target at the very start, of a backup taken after it, so never
+counts as the target met.
+
+A commit before the backup's first record may still be in its files,
+and no record of it is read. So a time before the backup began is
+refused as not reached (`decide::before_start`), as such a commit may
+come after it. A position before the first record is refused by the
+rule above. These hold for the backup `--backup` names and for the
+earliest that D1590 falls back to.
+
+#### D1592. A restore claims its timeline by writing the timeline's history, the next number past one another took, and before its work
+
+A restore through the archive begins a timeline past every one the
+archive has (D165). A target never replaces an object, so writing the
+timeline's history object is the claim on its number
+(`timeline::claim`). A restore that finds the history written by
+another meanwhile reads the archive's highest timeline again and tries
+the number past it. Each try is of a number past the last, so the
+tries end, at the highest a timeline holds, which is refused. Restores
+at once through one archive so each begin a timeline of its own, and
+each history names its own branch.
+
+The claim is made before the restore's work, once its records are read
+through (D1593), so a restore that loses a number has assembled no
+file and replayed no record. A restore that fails after its claim
+leaves its number used, its history naming a branch nothing follows.
+Numbers are never given again, so the gap is harmless. A directory
+target's uploads are numbered by each target from 0, so two targets
+over one directory in one process may make one upload's file. Making
+the file is so the claim on its name, and a number whose file is there
+is passed over.
+
+#### D1593. A restore reads its records through once before its work, so it knows whether its target is met and where it branches
+
+Before it assembles a file, a restore reads its seed's records through
+to the target once, serving none (`Seed::scan`). So a target not met,
+or met before the backup's own records end (D1591), is refused with
+nothing made, and the branch point its timeline's history names is
+known before the claim (D1592). Recovery then reads the same records.
+If it replays through another record than the one read before, the
+restore fails, as its history would name a branch it did not take. The
+records are read twice, which a restore pays for knowing its outcome
+before its work.
+
+#### D1594. A backup claims its id by writing its image first, the next count past one another took
+
+A backup's id is the microsecond it began and a count (D160). Two
+databases backing up to one target in one microsecond, or on one clock
+a test sets, may make one id. The checkpoint's image is so the first
+object a backup writes, and writing it is the claim on the id. A backup
+whose image another wrote first takes the next count. An object a
+backup writes is never replaced, so before this the second backup
+failed at its first file's object, and now it never does.
+
+#### D1595. A restore point's name is claimed while the point is made, so two made at once never take one name
+
+A restore point's name is refused if the history notes one made
+already (D164). The history notes a point once its record is synced,
+so two made at once both found none. The database keeps the names of
+the points being made, and a name being made is refused as one made
+already. The name is held from before the history is read until the
+point is noted, and no lock is held meanwhile, so none is held across
+the log's writing or a plug-in's call (R-ERR-4).
+
+#### D1596. A backup's start and end are dated on the commits' times, never before the last commit's
+
+A commit's wall time rises though the clock steps back (D164). A
+backup's start and end, in its manifest and in the history, are the
+clock's time or the last commit's, whichever is later. So every commit
+a backup holds is at or before its end, and every commit before its
+first record at or before its start, which D1590 and D1591 rely on.
 
 ## 2. Project layout
 
