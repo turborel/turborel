@@ -128,7 +128,7 @@ pub const INDEX_CUTS: [Mutation; 14] = [
         breaks: "a prepared geometry call names no function it was prepared from (D1509)",
         file: "src/geometry/prepared.rs",
         original: "        Some(ScalarRef(Arc::new(self.function)))",
-        replacement: "        None.and(Some(ScalarRef(Arc::new(self.function))))",
+        replacement: "        Some(ScalarRef(Arc::new(self.function))).filter(|_| false)",
         integration: &[],
         unit: &["spread::fragment::tests::kinds::a_spatial_probe_deciding_its_call_goes"],
     },
