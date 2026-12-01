@@ -43,8 +43,9 @@ const SEARCHES: u64 = 20;
 /// vectors are kept.
 const TABLES: [(&str, u32, i128, &str); 3] =
     [("IN_PLACE", 64, 8192, "in place"), ("IN_ROW", 768, 32_768, "in row"), ("OUT_OF_LINE", 768, 8192, "out of line")];
-/// The pool's bytes, enough to hold every table.
-const POOL: i128 = 1 << 30;
+/// The pool's bytes, enough to hold a table, a quarter of the default
+/// memory budget, so its index has room.
+const POOL: i128 = 1 << 28;
 /// The variable naming the one table to run.
 const ONLY: &str = "TURBOREL_VECTORS";
 
