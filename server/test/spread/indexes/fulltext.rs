@@ -36,9 +36,9 @@ fn a_fulltext_index_spreads_cut_by_row() {
         filled,
         counted: "SELECT COUNT(*), SUM(G) FROM F",
         queries: &[
-            "SELECT K, G FROM F WHERE TEXT_MATCHES(B, 'amber') AND MOD(K, 7) = 0",
-            "SELECT G, COUNT(*) FROM F WHERE TEXT_MATCHES(B, 'cedar delta') AND MOD(K, 3) = 1 GROUP BY G",
-            r#"SELECT K FROM F WHERE CONTAINS(B, '"ember" | "grove3"') = 1 AND MOD(K, 5) = 2"#,
+            "SELECT K, G FROM F WHERE TEXT_MATCHES(B, 'grove4') AND MOD(K, 7) = 0",
+            "SELECT G, COUNT(*) FROM F WHERE TEXT_MATCHES(B, 'grove6 cedar') AND MOD(K, 3) = 1 GROUP BY G",
+            r#"SELECT K FROM F WHERE CONTAINS(B, '"grove3" | "grove8"') = 1 AND MOD(K, 5) = 2"#,
         ],
         cut: "cut by rows of FB",
     });

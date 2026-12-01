@@ -55,10 +55,10 @@ fn table(degree: u32) -> Session {
 fn a_search_cut_by_row_gives_the_rows_it_gives_alone() {
     let (alone, parted) = (table(1), table(4));
     for sql in [
-        "SELECT K FROM T WHERE TEXT_MATCHES(B, 'amber') AND MOD(K, 3) = 1 ORDER BY K",
-        "SELECT COUNT(*), SUM(K) FROM T WHERE TEXT_MATCHES(B, 'cedar delta') AND K > 100",
-        r#"SELECT K FROM T WHERE CONTAINS(B, '"amber" & NOT "birch"') = 1 AND MOD(K, 5) = 0 ORDER BY K"#,
-        r#"SELECT COUNT(*) FROM T WHERE CONTAINS(B, '"ember" | "grove1%"') = 1 AND MOD(K, 2) = 0"#,
+        "SELECT K FROM T WHERE TEXT_MATCHES(B, 'grove7') AND MOD(K, 3) = 1 ORDER BY K",
+        "SELECT COUNT(*), SUM(K) FROM T WHERE TEXT_MATCHES(B, 'grove3 cedar') AND K > 100",
+        r#"SELECT K FROM T WHERE CONTAINS(B, '"grove5" & NOT "birch"') = 1 AND MOD(K, 5) = 0 ORDER BY K"#,
+        r#"SELECT COUNT(*) FROM T WHERE CONTAINS(B, '"grove1" | "grove2"') = 1 AND MOD(K, 2) = 0"#,
     ] {
         let shown = parted.physical_plan(sql, &Params::new()).unwrap();
         assert!(shown.contains("cut by rows of TB"), "{sql}:\n{shown}");
