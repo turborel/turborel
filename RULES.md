@@ -33705,8 +33705,10 @@ trains, repairs and consolidates nothing, and only writes its pages.
   whatever its own build made. A database recovered logs each index
   whole again, as what recovery mended was made before its log was set.
   A follower, recovery and a restore apply the records in log order and
-  pass over the deltas an index's pages already hold. A follower mends
-  no such index from the rows it replays.
+  pass over the deltas an index's pages already hold. Neither a
+  follower nor recovery mends such an index from the rows it replays,
+  and recovery builds none again of a table the replay made, as the
+  replay gave it its definition and every record of its structure.
 
 The decisions are `apply_linked`'s skip and gap, `link_to`'s whole
 run, a pruned list's three lists found, and an ask's answer and wait. So every copy's fingerprint is its primary's once it has applied

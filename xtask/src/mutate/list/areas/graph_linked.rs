@@ -39,11 +39,13 @@ const UNFOLLOWED: &str = "standby::linked::unfollowed::a_follower_that_lost_the_
 const ASKS: &str = "standby::linked::unfollowed::a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong";
 /// The server's test of when a node asks again.
 const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_a_primary_changes_and_a_wait";
+/// The test of a crash and its recovery.
+const RECOVERED: &str = "standby::linked::recovery_holds_the_graph_the_crash_left";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 20] = [
+pub const GRAPH_LINKED: [Mutation; 22] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -243,5 +245,25 @@ pub const GRAPH_LINKED: [Mutation; 20] = [
         replacement: "",
         integration: &[],
         unit: &[HNSW_LOAD, LOST],
+    },
+    Mutation {
+        name: "linked-index-mended",
+        package: Package::Core,
+        breaks: "recovery mends an index whose structure is logged, taking out the entry of a transaction left open",
+        file: "src/db/files/reopening.rs",
+        original: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix) && !linked.contains(&ix.name))?;",
+        replacement: "            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;",
+        integration: &[RECOVERED],
+        unit: &[],
+    },
+    Mutation {
+        name: "linked-index-rebuilt",
+        package: Package::Core,
+        breaks: "recovery builds again of its rows an index whose structure is logged, of a table the replay made",
+        file: "src/db/files/reopening.rs",
+        original: "(reopened.made.contains(&ix.table) && !linked.contains(&ix.name))",
+        replacement: "reopened.made.contains(&ix.table)",
+        integration: &[RECOVERED],
+        unit: &[],
     },
 ];
