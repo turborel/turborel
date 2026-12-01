@@ -12,6 +12,9 @@
 //! * `pager` is a file of fixed-size checksummed pages, updated in place.
 //! * `shadow` is a file system whose files change only a committed batch
 //!   of writes at a time. The batch waits in side files of blocks.
+//! * `store` is a file system whose files are kept in an object store,
+//!   as immutable objects, with a local cache, and which keeps the
+//!   versions checkpoints and copies read (RULES.md D1530).
 //! * `buffer` is the buffer pool. It caches the pages of pager files and
 //!   the blocks of block files in memory, under a pluggable eviction
 //!   policy.
@@ -26,3 +29,4 @@ pub mod io;
 pub mod memory;
 pub mod pager;
 pub mod shadow;
+pub mod store;

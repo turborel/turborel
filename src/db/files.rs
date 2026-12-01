@@ -55,12 +55,12 @@ use super::backup::Floor;
 use super::checkpoint::Checkpointer;
 use super::formats::{FileFormats, FileLayout};
 use super::image::Image;
-use super::recovery::{Definitions, Touched};
+use super::recovery::Definitions;
 use super::snapshot::Snapshot;
 use super::standby::Opening as FirstOpening;
 use super::stores::{CatalogStore, OpenedLog, StorePlace};
 use super::{Database, RecoveryReport, State, api};
-use crate::catalog::{IndexDesc, QualifiedName};
+use crate::catalog::QualifiedName;
 use crate::diagnostics::{Diagnostics, Event};
 use crate::disk::block::BlockOptions;
 use crate::disk::buffer::{BufferPool, FileId};
@@ -75,8 +75,6 @@ use crate::index::{
     AdjacencyMethod, BTreeMethod, FullTextMethod, HashMethod, JsonMethod, LabelsMethod, RTreeMethod, ReachabilityMethod, XmlMethod, xml,
 };
 use crate::log::{FileLogOptions, LOG_BUFFER, Log, Lsn, Records};
-use crate::storage::TableStorage;
-use crate::txn::Persistence;
 use crate::value::Value;
 
 mod reopening;
@@ -296,7 +294,10 @@ impl Database {
     /// a file is not of its kind or malformed; -915 if one cannot be read or
     /// written; the errors of recovery.
     pub fn open_files(&self, fs: &Arc<dyn FileSystem>, dir: &Path, options: &OpenOptions) -> Result<Opened> {
-        self.open_files_to(fs, dir, options, Mode::Serve)
+        // A copy on a store is recovered at its first opening (RULES.md D1539).
+        let opened = self.open_copy(fs, dir, options)?.map_or_else(|| self.open_files_to(fs, dir, options, Mode::Serve), Ok)?;
+        self.first_kept()?;
+        Ok(opened)
     }
 
     /// `open_files`, to serve or to follow as `mode` says. How it opened is
@@ -400,8 +401,8 @@ impl Database {
     ) -> Result<(Image, Opened)> {
         Ok(if let Some(image) = image {
             let clean = image.clean && image.through == log.end() && cut == 0;
-            self.attach_pager(place, Pagers::Open)?;
-            let report = self.reopen(&image, log, mode)?;
+            let undo = self.attach_pager(place, Pagers::Open)?;
+            let report = self.reopen(&image, log, (mode, &*undo))?;
             if clean { (image, Opened::Reopened) } else { (image, Opened::Recovered(RecoveryReport { cut, ..report.unwrap_or_default() })) }
         } else {
             // Made, but stopped before its first image, so made again. To
@@ -513,7 +514,7 @@ impl Database {
     /// pool, and registers the column and row stores and the index methods
     /// on it. Tables and indexes share one shadowed file, so one commit
     /// holds both. A file made replaces any there.
-    fn attach_pager(&self, place: &Place<'_>, how: Pagers) -> Result<()> {
+    fn attach_pager(&self, place: &Place<'_>, how: Pagers) -> Result<Arc<UndoStore>> {
         let (fs, path, hash) = (&*place.shadows, place.path(DATA), Arc::clone(&place.layout.formats.hash));
         let pager = match how {
             Pagers::Create => {
@@ -537,6 +538,7 @@ impl Database {
         // (RULES.md D746).
         let undo = UndoStore::batched(undo_log(place)?, place.options.undo_batch).in_budget(&st.memory)?;
         let files = TableFiles::over(Arc::clone(&pool), file, undo).shadowed(Arc::clone(&place.shadows)).segmented(segment_place(place)?);
+        let kept = Arc::clone(files.undo());
         // The column store's tables in the row store's files, which its checkpoints keep (RULES.md D31).
         self.register_engine(Box::new(RowStore::columns(files.clone(), TableOptions::default())))?;
         self.register_engine(Box::new(RowStore::new(files, TableOptions::default())))?;
@@ -551,47 +553,7 @@ impl Database {
         self.register_index_method(Box::new(ReachabilityMethod::new(Arc::clone(&pool), file)))?;
         self.register_vector_methods(&pool, file)?;
         let rankings = self.snapshot()?.rankings.closure();
-        self.register_index_method(Box::new(FullTextMethod::new(pool, file).with_rankings(rankings)))
-    }
-
-    /// Makes the definitions of `image` again, reopening its tables and
-    /// indexes; replays from `log` what the tables lack, if any lacks
-    /// something, with a report of it, and mends the indexes reopened where
-    /// it touched rows; builds the indexes not reopened.
-    fn reopen(&self, image: &Image, log: &dyn Log, mode: Mode) -> Result<Option<RecoveryReport>> {
-        let reopening = Reopening {
-            tables: image.tables.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
-            indexes: image.indexes.iter().map(|(name, generation, locator)| ((name.clone(), *generation), locator.clone())).collect(),
-            ..Reopening::default()
-        };
-        self.change(|st| {
-            st.reopening = Some(reopening);
-            st.install(&image.snapshot)
-        })?;
-        let snapshot = self.snapshot()?;
-        let logged = |s: &&Arc<dyn TableStorage>| s.capabilities().persistence == Persistence::Logged;
-        let oldest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).min().unwrap_or(image.through);
-        let (report, mut touched) = if image.clean && oldest >= log.end() {
-            self.settle_closed_loads(mode)?;
-            (None, Touched::default())
-        } else {
-            let from = oldest.min(image.start);
-            let (report, touched) = match mode {
-                Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
-                Mode::Follow => self.replay_to_image(log, from, image.through)?,
-            };
-            (Some(report), touched)
-        };
-        self.change(|st| {
-            let reopened = st.reopening.take().unwrap_or_default();
-            let rebuilt = |ix: &IndexDesc| reopened.unbuilt.contains(&ix.name) || reopened.made.contains(&ix.table);
-            // The clock goes first. Rebuilding reads versions, which are
-            // seen through the timestamps they were stamped with.
-            st.tx.advance_past(image.highest, image.wall);
-            st.mend_indexes(&mut touched, |ix| !rebuilt(ix))?;
-            st.rebuild_indexes_where(rebuilt)?;
-            Ok(())
-        })?;
-        Ok(report)
+        self.register_index_method(Box::new(FullTextMethod::new(pool, file).with_rankings(rankings)))?;
+        Ok(kept)
     }
 }

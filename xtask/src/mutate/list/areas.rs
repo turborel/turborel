@@ -115,6 +115,7 @@ mod spilled_joins;
 mod split_pairs;
 mod statistics;
 mod steady;
+mod stores;
 mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
@@ -422,8 +423,8 @@ fn grouping() -> [&'static [Mutation]; 21] {
 }
 
 /// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's, as `last` holds no more.
-fn plugins() -> [&'static [Mutation]; 10] {
+/// protocol's and the store's, as `last` holds no more.
+fn plugins() -> [&'static [Mutation]; 11] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -435,6 +436,7 @@ fn plugins() -> [&'static [Mutation]; 10] {
         &super::plugins::settings::SETTINGS_PLUGINS,
         &super::plugins::planner::PLANNER,
         &debugger_api::DEBUGGER_API,
+        &stores::STORES,
     ]
 }
 

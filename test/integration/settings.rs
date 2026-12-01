@@ -364,7 +364,7 @@ fn a_node_setting_lasts_while_the_node_runs() {
     db.close().unwrap();
     drop(db);
     for (files, what) in [("log", "the log"), ("catalog", "an image")] {
-        let bytes = crate::common::bytes_of(&dir, files);
+        let bytes = crate::common::kept_bytes_of(&dir, files);
         assert!(!crate::common::holds(&bytes, "PLUGIN.HOST"), "not in {what}");
         assert!(crate::common::holds(&bytes, "LOCKS.WAIT"), "the database's own is in {what}");
     }

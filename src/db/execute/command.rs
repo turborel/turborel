@@ -199,5 +199,7 @@ fn user_command(u: &UserStatement) -> Command {
         UserStatement::Backup { .. } => commands::BACKUP_DATABASE,
         UserStatement::RestorePoint { .. } => commands::CREATE_RESTORE_POINT,
         UserStatement::Rescan { .. } => commands::RESCAN_BACKUP_TARGET,
+        UserStatement::CreateCopy { .. } => commands::CREATE_DATABASE_COPY,
+        UserStatement::DropCopy { .. } => commands::DROP_DATABASE_COPY,
     }
 }

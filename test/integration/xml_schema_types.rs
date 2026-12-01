@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::value::DataType;
 use turborel::value::xml::{Typing, XmlType};
 
-use crate::common::{Scratch, after_crash, rows};
+use crate::common::{Scratch, after_crash, files, rows};
 use crate::xml_validate::{ORDERS, PLAIN, one, refused, registered};
 
 /// An order, as text.
@@ -198,7 +198,7 @@ fn a_parameter_of_an_xmlschema_type_is_validated_first() {
 fn typed_values_survive_reopening() {
     for checkpointed in [false, true] {
         let scratch = Scratch::new(if checkpointed { "xml-typed-checkpointed" } else { "xml-typed-failed" });
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let crashed = Database::new();
         crashed.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
         crashed.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();

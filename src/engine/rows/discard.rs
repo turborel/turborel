@@ -9,8 +9,10 @@
 //! pages, and the page its statistics are saved in (`rows/stats/saved.rs`).
 //! Last come the tree's pages and the table's meta page. A failure cannot be
 //! reported from a `drop`, so the pages are then lost to the file, which
-//! costs space only. Versions a crash left in the pages name older ones the
-//! undo store no longer has (`rows/recovery.rs`). Those are not followed.
+//! costs space only. A row's walk ends where the undo store holds no older
+//! version, one released or of an earlier life of the store (RULES.md
+//! D1546). A walk that reads more versions than the store has given
+//! positions names one twice, and is refused as damage.
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
@@ -20,7 +22,8 @@ use super::ids::row_id;
 use super::undo::Held;
 use super::version::Version;
 use crate::engine::tree::Direction;
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
+use crate::storage::RowId;
 
 impl Drop for RowTable {
     fn drop(&mut self) {
@@ -34,18 +37,10 @@ impl Drop for RowTable {
 impl RowTable {
     /// Frees every page of the table.
     fn free_all(&self) -> Result<()> {
+        let most = self.undo.given();
         for entry in self.tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward) {
             let (key, newest) = entry?;
-            let id = row_id(&key)?;
-            let mut bytes = Held::from(newest);
-            loop {
-                let version = Version::parse(&bytes)?;
-                if !version.deleted {
-                    self.free_values(id, version.record);
-                }
-                let Some(older) = version.older.and_then(|at| self.undo.read(at).ok()) else { break };
-                bytes = older;
-            }
+            self.free_versions(row_id(&key)?, Held::from(newest), most)?;
         }
         // Its groups' pages go with the last reader of them, and its
         // segments once a checkpoint without it is committed (RULES.md D1146).
@@ -60,5 +55,33 @@ impl RowTable {
         self.gathered.free_page()?;
         self.tree.free()?;
         self.counted.free_meta()
+    }
+
+    /// \[DESIGN\] Frees what each version of row `id` holds out of line,
+    /// from `newest` back to the first the undo store holds no older one
+    /// of, reading at most `most` of the store (RULES.md D1546).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if a version is malformed, or the walk reads more than
+    /// `most`, so its chain names a version twice.
+    pub(super) fn free_versions(&self, id: RowId, newest: Held, most: u64) -> Result<()> {
+        let (mut bytes, mut left) = (newest, most);
+        loop {
+            let older = {
+                let version = Version::parse(&bytes)?;
+                if !version.deleted {
+                    self.free_values(id, version.record);
+                }
+                self.undo.older(&version)
+            };
+            let Ok(Some(older)) = older else { return Ok(()) };
+            left = left.checked_sub(1).ok_or_else(|| {
+                let twice =
+                    format!("[DESIGN] RULES.md D1546: row {id}'s older versions are more than the undo store gave, so one is named twice");
+                SqlError::new(Code::Corrupt, twice)
+            })?;
+            bytes = older;
+        }
     }
 }

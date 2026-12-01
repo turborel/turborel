@@ -234,10 +234,9 @@ pub(super) fn builtin() -> Vec<Definition> {
     all
 }
 
-/// The settings of the features built after the others, each at its key's
-/// place. They follow in the order of their keys, from the vector settings
-/// to the debugger's pause timeout. Each feature's own module declares
-/// them, and a new feature's settings go at the end.
+/// The settings of the features built after the others, each at its key's place. They
+/// follow in the order of their keys, from the vector settings to the limits' and then the
+/// store's. Each feature's own module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
     let (backup, plugins) = (super::backup::definitions(), super::plugins::definitions());
@@ -255,6 +254,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain([super::joins::margin(), super::executor::dense_joins(), super::escrow::escrow(), super::executor::point_operations()])
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
         .chain(super::limits::definitions())
+        .chain(super::storage::definitions())
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the

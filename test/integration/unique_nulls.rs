@@ -8,11 +8,11 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 
 use crate::common::opened;
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, files};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
     let mut cursor = s.open_cursor(sql).unwrap();
@@ -253,7 +253,7 @@ fn null_treatment_described_11_7() {
 fn recovered() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("unique-nulls-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (A INTEGER, N INTEGER, UNIQUE NULLS NOT DISTINCT (A, N))").unwrap();
         let a = before.session("A");

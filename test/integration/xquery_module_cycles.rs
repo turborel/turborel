@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Session, Standby};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::log::{Log, Lsn, MemoryLog};
 
-use crate::common::{Scratch, after_crash, rows};
+use crate::common::{Scratch, after_crash, files, rows};
 use crate::xml_validate::refused;
 use crate::xquery_modules::{NOTES, code, completed, database, quoted, register, value};
 
@@ -153,7 +153,7 @@ fn a_cycle_is_dropped_whole() {
 fn a_cycle_survives_reopening_and_replay() {
     for checkpointed in [false, true] {
         let scratch = Scratch::new(if checkpointed { "xquery-cycle-checkpointed" } else { "xquery-cycle-failed" });
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let first = Database::new();
         first.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
         first.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();

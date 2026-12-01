@@ -206,7 +206,12 @@ impl Database {
     /// The timeline a restore begins. With an archive it is past every one
     /// the archive has, its history written there, naming `ancestry` and
     /// `timeline` as far as `branch`. With none it is past `timeline`.
-    fn next_timeline(&self, archive: Option<&Arc<dyn BackupTarget>>, (timeline, ancestry): (u32, Ancestry), branch: Lsn) -> Result<u32> {
+    pub(super) fn next_timeline(
+        &self,
+        archive: Option<&Arc<dyn BackupTarget>>,
+        (timeline, ancestry): (u32, Ancestry),
+        branch: Lsn,
+    ) -> Result<u32> {
         let Some(archive) = archive else { return Ok(timeline.saturating_add(1)) };
         let next = timeline::highest(&**archive)?.unwrap_or(timeline).max(timeline).saturating_add(1);
         let mut lineage = ancestry;
