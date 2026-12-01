@@ -99,8 +99,11 @@ pub(crate) fn compared_in(case: &Case<'_>, settings: &[&str]) {
         for sql in case.queries {
             let expected = ordered(&alone, sql);
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
-            let plan = shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
-            assert!(plan.contains(case.cut) && plan.contains("spread over up to 2 members"), "{}: {sql}:\n{plan}", case.name);
+            // An index's counts of its keys, which the planner reads, are
+            // kept as it is maintained, so the plan settles once they are.
+            let planned = || shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
+            let cut = |plan: &str| plan.contains(case.cut) && plan.contains("spread over up to 2 members");
+            assert!(eventually(|| cut(&planned())), "{} node {at}: {sql}:\n{}", case.name, planned());
             assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
             assert_eq!(ordered(&spread_out, sql), expected, "{} node {at}: {sql}", case.name);
             drop((alone.rollback(), spread_out.rollback()));
