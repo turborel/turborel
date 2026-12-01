@@ -102,6 +102,8 @@ fn a_json_read_in_parts_gives_its_rows() {
 /// Verifies: [EXTENSION] RULES.md D1575, D1508. A query through each XML
 /// index method, filtered past the index, gives alone the rows it gives in
 /// parts cut by rows, and of queries joined by AND, read of every lookup.
+/// Of `xml_value`, a lookup compared with no value reads every entry and is
+/// not cut.
 #[test]
 fn an_xml_read_in_parts_gives_its_rows() {
     let db = Database::new();
@@ -124,11 +126,18 @@ fn an_xml_read_in_parts_gives_its_rows() {
     for method in ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"] {
         exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
+        same_in_parts(&s, "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 30 ORDER BY K", "row");
         for sql in [
             "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K",
             "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K",
         ] {
-            same_in_parts(&s, sql, "row");
+            if method == "XML_VALUE" {
+                // A lookup of no value reads every entry, so it is not cut.
+                let (alone, parts, shown) = serial_then_parallel(&s, sql);
+                assert!(alone == parts && !shown.contains("cut by rows of I"), "{sql}: {shown}");
+            } else {
+                same_in_parts(&s, sql, "row");
+            }
         }
         exec(&s, "DROP INDEX I").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
