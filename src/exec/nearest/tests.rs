@@ -72,15 +72,15 @@ fn nearest_geometry_broken_plans_report_api_errors() {
     let query = read(Geometry::point(0.0, 0.0, 0).unwrap().to_value(), 1);
     let mut missing = query.clone();
     missing.table.ident = "MISSING".into();
-    assert_eq!(open(missing, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, crate::error::Code::Api);
+    assert_eq!(open(missing, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, Code::Api);
     let mut missing_index = query.clone();
     missing_index.index = "MISSING".into();
-    assert_eq!(open(missing_index, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, crate::error::Code::Api);
+    assert_eq!(open(missing_index, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, Code::Api);
     let mut unfilled = query;
     unfilled.measure = Expr::Column(0);
-    assert_eq!(open(unfilled, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, crate::error::Code::Api);
+    assert_eq!(open(unfilled, &Db::of(&state), NO_TRANSACTION).err().unwrap().code, Code::Api);
     let wrong = Plan::Values { rows: Vec::new(), detail: String::new() };
-    assert_eq!(nearest(wrong, &Db::of(&state), NO_TRANSACTION).next().unwrap().unwrap_err().code, crate::error::Code::Api);
+    assert_eq!(nearest(wrong, &Db::of(&state), NO_TRANSACTION).next().unwrap().unwrap_err().code, Code::Api);
 }
 
 /// Verifies: [DESIGN] RULES.md D1579 (MC/DC of `is_declined`). A part's
@@ -89,9 +89,9 @@ fn nearest_geometry_broken_plans_report_api_errors() {
 /// code alone, or another message alone, is not it.
 #[test]
 fn a_part_declining_is_known_by_its_code_and_message() {
-    let declined = super::part::declined();
-    assert!(super::is_declined(&declined));
-    assert!(super::is_declined(&SqlError::new(declined.code, declined.msg.clone())), "as a member sends it");
-    assert!(!super::is_declined(&SqlError::new(Code::Resources, declined.msg.clone())), "another code");
-    assert!(!super::is_declined(&SqlError::new(declined.code, "another message")), "another message");
+    let declined = part::declined();
+    assert!(is_declined(&declined));
+    assert!(is_declined(&SqlError::new(declined.code, declined.msg.clone())), "as a member sends it");
+    assert!(!is_declined(&SqlError::new(Code::Resources, declined.msg.clone())), "another code");
+    assert!(!is_declined(&SqlError::new(declined.code, "another message")), "another message");
 }
