@@ -19,3 +19,15 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
 
 /// Each built-in method that cuts its index and the order it cuts in.
 const CUT_ORDERS: [(&str, &str); 1] = [(BTREE_METHOD, "key")];
+
+/// \[DESIGN\] (RULES.md D1579) The order a built-in method cuts a nearest
+/// read's search in, as EXPLAIN names it, none of a method whose nearest
+/// reads stay whole (`Index::nearest_cuts`).
+#[must_use]
+pub fn nearest_cut_order(method: &str) -> Option<&'static str> {
+    NEAREST_CUT_ORDERS.iter().find(|(name, _)| *name == method).map(|&(_, order)| order)
+}
+
+/// Each built-in method that cuts its nearest reads and the order it cuts
+/// them in.
+const NEAREST_CUT_ORDERS: [(&str, &str); 1] = [(crate::index::sparse::SPARSE_METHOD, "row")];

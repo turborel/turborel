@@ -245,6 +245,12 @@ fn branched(
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
     }
+    // [DESIGN] (RULES.md D1579) A nearest read, the whole of its part.
+    if let Plan::Nearest(read) = plan {
+        let Some(split) = rows.nearest(db, tx, read, out.len())? else { return Ok(false) };
+        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
+        return Ok(true);
+    }
     if let Plan::Filter { cond, input, .. } = plan
         && let Plan::SeqScan { table, columns, .. } = input.bare()
     {
