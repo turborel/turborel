@@ -338,7 +338,9 @@ definitions until its group commits it. Begun as the database opened,
 that work could take the turn before the server's own changes, and the
 server would then wait for members not yet started and take no
 connection. Begun after, it waits alone, and a close ends it by stopping
-the node.
+the node. Nothing a replica's commit waits on takes that turn, neither
+the driver's stepping job nor the links, so no other change holding it
+can close such a circle, and one waiting behind it ends as it does.
 
 Closing one sets it closing before it ends its connections, and a
 connection that enters a database looks whether it is closing only once
