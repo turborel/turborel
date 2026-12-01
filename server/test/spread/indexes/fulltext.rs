@@ -4,7 +4,7 @@
 use super::{Case, compared};
 
 /// The rows of the table.
-const ROWS: usize = 3_000;
+const ROWS: usize = 20_000;
 
 /// The words a text is made of.
 const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
@@ -23,7 +23,7 @@ fn a_fulltext_index_spreads_cut_by_row() {
             let values: Vec<String> = (first..first + 500)
                 .map(|k| {
                     let words: Vec<&str> = (0..3).map(|i| WORDS[(k * 5 + i * 7) % 6]).collect();
-                    format!("({k}, {}, 'row{k} {} grove{}')", k % 13, words.join(" "), k % 11)
+                    format!("({k}, {}, 'row{k} {} grove{}')", k % 13, words.join(" "), k % 41)
                 })
                 .collect();
             format!("INSERT INTO F VALUES {}", values.join(", "))
@@ -36,9 +36,9 @@ fn a_fulltext_index_spreads_cut_by_row() {
         filled,
         counted: "SELECT COUNT(*), SUM(G) FROM F",
         queries: &[
-            "SELECT K, G FROM F WHERE TEXT_MATCHES(B, 'grove4') AND K <> 11",
-            "SELECT G, COUNT(*) FROM F WHERE TEXT_MATCHES(B, 'grove6 cedar') AND K <> 13 GROUP BY G",
-            r#"SELECT K FROM F WHERE CONTAINS(B, '"grove3" | "grove8"') = 1 AND K <> 7"#,
+            "SELECT K, G FROM F WHERE TEXT_MATCHES(B, 'grove4') AND G = 3",
+            "SELECT G, COUNT(*) FROM F WHERE TEXT_MATCHES(B, 'grove6 cedar') AND G < 3 GROUP BY G",
+            r#"SELECT K FROM F WHERE CONTAINS(B, '"grove3" | "grove8"') = 1 AND G = 5"#,
         ],
         cut: "cut by rows of FB",
     });

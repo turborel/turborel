@@ -43,7 +43,7 @@ fn numbers_hold_their_row_and_sort_by_it() {
 /// number's.
 #[test]
 fn a_row_past_what_the_index_numbers_is_refused() {
-    assert_eq!(MOST_ROW, (1_u64 << 48) - 1);
+    assert_eq!(MOST_ROW, (1_u64 << 48_u32) - 1);
     assert!(numbered(MOST_ROW, 0).is_ok());
     assert_eq!(numbered(MOST_ROW.saturating_add(1), 0).unwrap_err().code, Code::Unsupported, "a row past the last");
     assert_eq!(numbered(RowId::MAX, 0).unwrap_err().code, Code::Unsupported);

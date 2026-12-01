@@ -50,8 +50,8 @@ fn a_key_cuts_at_the_row_after_its_prefix() {
     let mut row = vec![b'D'];
     row.extend_from_slice(&0x0102_u64.to_be_bytes());
     assert_eq!(row_at(&row, b"D", 0), Some(0x0102), "a row");
-    assert_eq!(row_at(&[b'N', 1, 2], b"N", SEQUENCE_BITS), Some(0x0102_u64 << 32), "cut short");
-    assert_eq!(row_at(&[b'D', 1, 2], b"D", 0), Some(0x0102_u64 << 48), "a row cut short");
+    assert_eq!(row_at(&[b'N', 1, 2], b"N", SEQUENCE_BITS), Some(0x0102_u64 << 32_u32), "cut short");
+    assert_eq!(row_at(&[b'D', 1, 2], b"D", 0), Some(0x0102_u64 << 48_u32), "a row cut short");
     assert_eq!(row_at(b"N", b"N", SEQUENCE_BITS), Some(0));
     assert_eq!(row_at(&key, b"D", 0), None, "another prefix");
 }

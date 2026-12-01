@@ -102,7 +102,7 @@ fn probe(rng: &mut Rng) -> String {
         3 => match rng.below(3_usize) {
             0 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
             1 => format!(r#"CONTAINS(T, '"{}" & "{}"') = 1"#, rng.pick(&WORDS), rng.pick(&WORDS)),
-            _ => format!(r#"CONTAINS(T, '"{}" | "{}%"') = 1"#, rng.pick(&WORDS), &rng.pick(&WORDS)[..2]),
+            _ => format!(r#"CONTAINS(T, '"{}" | "{}%"') = 1"#, rng.pick(&WORDS), rng.pick(&WORDS).get(..2).unwrap_or_default()),
         },
         4 => {
             let (x, y) = (rng.below(30_usize), rng.below(30_usize));

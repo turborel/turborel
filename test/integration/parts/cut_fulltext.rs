@@ -12,7 +12,7 @@ use turborel::value::{Decimal, Value};
 use crate::common::rows;
 
 /// The rows of the table.
-const ROWS: u32 = 4_000;
+const ROWS: u32 = 12_000;
 
 /// The words a text is made of.
 const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
@@ -30,7 +30,7 @@ fn table(degree: u32) -> Session {
         let values: Vec<String> = (first..first + 250)
             .map(|k| {
                 let words: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 5 + i * 7) % 6).unwrap()]).collect();
-                format!("({k}, 'row{k} {} grove{}')", words.join(" "), k % 13)
+                format!("({k}, 'row{k} {} grove{}')", words.join(" "), k % 41)
             })
             .collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
@@ -75,7 +75,7 @@ fn a_search_cut_by_row_gives_the_rows_it_gives_alone() {
 #[test]
 fn ranks_best_rows_read_in_parts_are_those_read_alone() {
     let (alone, parted) = (table(1), table(4));
-    for (pattern, first) in [(r#""amber" | "fjord""#, 25), (r#""grove7""#, 40), (r#""cedar" & "delta""#, 10)] {
+    for (pattern, first) in [(r#""grove2" | "grove9""#, 25), (r#""grove7""#, 40), (r#""grove4" & "cedar""#, 10)] {
         let sql = format!("SELECT K, RANK(B, '{pattern}') FROM T ORDER BY RANK(B, '{pattern}') DESC FETCH FIRST {first} ROWS ONLY");
         let shown = parted.physical_plan(&sql, &Params::new()).unwrap();
         assert!(shown.contains("cut by rows of TB"), "{sql}:\n{shown}");
