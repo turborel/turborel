@@ -31814,8 +31814,8 @@ quantizer, which that load trains on every vector before it links any.
 A whole load so made ends by writing its image, as its own load does.
 DiskANN gives it beside writers, as its inserts search and prune with no
 latch held and write a node's edges only if they are still as read
-(`engine/diskann/fresh.rs`). Its whole load is the paper's Vamana passes
-over every vector, and is filled as D1527 says.
+(`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
+its Vamana passes run in batches on the fill's workers (D1569).
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph
@@ -31922,6 +31922,25 @@ A load cuts its pieces by its data alone, never by the threads, and
 `gather` gives their results in the order of their numbers. So a sum of
 floats is added in one order at any degree, and what is built of it is
 the same whatever the degree.
+
+A DiskANN index's whole load ran the paper's two Vamana passes, each
+point searched for and linked in turn. Its passes now insert their
+points in batches, as the published parallel builds do, in their
+deterministic form (Manohar and others, "ParlayANN", 2024). A pass's
+random order is cut into batches whose sizes double from 1 to a 50th of
+the points, the largest batch of that work. A batch's points do not see
+each other's edges, so the share bounds what a search misses, and the
+doubling keeps the first searches, over a graph still sparse, few
+(`engine/diskann/batched.rs`). Each point of a batch is
+searched for, and its edges pruned, against the graph the batches before
+it left, the points cut into pieces of 32 that the fill's workers take.
+Each point's edges are then written. The back edges the batch makes are
+grouped by the node they reach, and each group is added, and its list
+pruned again past the degree bound, under that node's lock alone, the
+groups cut into pieces too. Each node's list has a lock of its own,
+which a search reads it under. No piece reads what another piece of its
+step writes, so the graph is the one a load on one thread builds, at any
+degree. The build past the build memory builds each cluster's graph so.
 
 ## 2. Project layout
 
