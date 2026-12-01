@@ -4470,7 +4470,7 @@ RESCAN BACKUP TARGET 'target'
 | Restore (D162) | `Database::restore` and `turboreld --restore`, offline, into a staging directory renamed once whole. With no backup named, a restore to a point in time takes the newest backup on the timeline's path that ended before it (D1590), and reports which and why. |
 | Archive of the log (D163) | ARCHIVE.MODE, TARGET, SEGMENT_BYTES, TIMEOUT_MS and RETENTION_SECONDS. A checkpoint keeps every record not archived. |
 | Recovery to a point in time (D164) | To a time, a position, a restore point or the archive's end. A target not reached, or reached only before the backup's own records end, or a time before the backup began, is SQLSTATE TBB02, known before any work (D1591, D1593). |
-| Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. Writing its history claims the number before the restore's work, so restores at once each take one of their own (D1592). A database restored with no archive named, or a copy made while its parent did not archive, claims its timeline as it first archives, and archives nothing under another database's history of it, SQLSTATE TBB03 (D1597). A history names the timeline's ancestry and when it began (D1598). |
+| Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. Writing its history claims the number before the restore's work, so restores at once each take one of their own (D1592). A database restored with no archive named, or a copy made while its parent did not archive, claims its timeline as it first archives, and archives nothing under another database's history of it, SQLSTATE TBB03 (D1597). SET DATABASE refuses ARCHIVE.TIMELINE, which only a restore or a copy begins (D1597). A member promoted begins no timeline, as its log goes on with its group's, and lists the archive and claims its timeline again before it archives (D1599). A timeline taken is refused a round each, told once as an event, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS (D1615). A history names the timeline's ancestry and when it began (D1598). |
 | Targets (D166) | `BackupTarget` (and `ArchiveTarget`, the same trait) and `TargetProvider`, object-safe, of strings, integers and byte chunks. The `dir` and `memory` providers are built in. |
 | History (D166) | Durable, in the database's directory. INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show it to the owner, and a non-owner sees no rows. RESCAN BACKUP TARGET rebuilds it from a target. |
 
@@ -4588,6 +4588,7 @@ PARTITIONS and PARTITION_INDEXES are extensions
 | EXTENSIONS, EXTENSION_OBJECTS, EXTENSION_PACKAGES | The extensions created, the objects their manifests declare, and the database's lock of their packages |
 | HOST_PLUGINS | The host plug-ins the node started, each object with its license, processes and calls, to the database's owner |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | A database's backup history (RULES.md D166) |
+| ARCHIVE_STATUS | Where the archiving of the log stands, a timeline taken among it, to the owner (RULES.md D1615) |
 
 ### Plans
 

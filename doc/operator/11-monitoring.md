@@ -23,6 +23,7 @@ Each view an operator reads is told in a chapter of its own.
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
+| ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
 | HOST_PLUGINS, EXTENSION_OBJECTS | the host plug-ins running and what each installed extension declares | [Host Plug-ins](../client/12-plugins-host.md), [Plug-ins](../client/07-plugins.md) |
 
 ## Who sees what

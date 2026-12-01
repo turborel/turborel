@@ -1,6 +1,7 @@
 //! A group's primacy handed to a member by ALTER DATABASE REPLICATION
-//! PRIMARY TO (RULES.md D1490), and a new member seeded from a backup and
-//! the archive (RULES.md D1492), on nodes over TCP in the clear.
+//! PRIMARY TO (RULES.md D1490), the archive going on unbroken across it
+//! (RULES.md D1599), and a new member seeded from a backup and the archive
+//! (RULES.md D1492), on nodes over TCP in the clear.
 
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -99,6 +100,72 @@ fn the_primacy_is_handed_to_each_member_in_turn() {
             assert!(eventually(|| node.rows("SELECT K FROM T ORDER BY K") == Ok(through(k))), "{:?}", node.kept.all());
         }
     }
+    for node in nodes {
+        node.stop();
+    }
+}
+
+/// Archives now on the node serving, again until one serves through it.
+fn archive_on_primary(nodes: &[Node]) {
+    on_primary(nodes, |db| {
+        let held = |e: &turborel::error::SqlError| e.code == Code::Api && e.msg.contains("the database serves");
+        db.archive_now().map(drop).map_err(|e| if held(&e) { Code::TransactionState } else { e.code })
+    });
+}
+
+/// The first and last positions of each segment of timeline 1 in the
+/// archive kept in `dir`, in order.
+fn segments_in(dir: &std::path::Path) -> Vec<(u64, u64)> {
+    let names = std::fs::read_dir(dir.join("archive").join("00000001")).unwrap();
+    let mut found: Vec<(u64, u64)> = names
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter_map(|n| n.split_once('-').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())))
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+/// Verifies: [EXTENSION] RULES.md D1599, D1490, D163. A group of three
+/// archives the log while its primacy is handed from member 1 to 2 and
+/// back. Each member serving archives under the group's timeline 1, none
+/// beginning another, and no segment overlaps another, as a member
+/// promoted lists the archive again and goes on from the last segment
+/// another member archived. A member deposed archives nothing (SQLCODE
+/// -910).
+///
+/// Regression test (R-TEST-7). Member 1, serving again, went on from where
+/// it had stood before it was deposed, and wrote a segment over records
+/// member 2 had archived.
+#[test]
+fn a_member_promoted_archives_on_from_the_last_segment() {
+    let scratch = Scratch::new("replication-archive-hand-over");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let ports = ports(3);
+    let nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
+    owned(&nodes);
+    let archive = format!("dir:{}", scratch.path("archive").display());
+    let set = [format!("SET DATABASE ARCHIVE.TARGET = '{archive}'"), "SET DATABASE ARCHIVE.MODE = 'ON'".to_owned()];
+    for sql in &set {
+        on_primary(&nodes, |db| db.session("OWNER").run(sql).map(drop).map_err(|e| e.code));
+    }
+    for (k, to) in [(2, 2), (3, 1)] {
+        insert(&nodes, k);
+        archive_on_primary(&nodes);
+        hand_to(&nodes, to);
+        let member = nodes.iter().find(|n| me(n) == to).unwrap();
+        assert!(eventually(|| member.serves()), "member {to} serves: {:?}", member.kept.all());
+    }
+    insert(&nodes, 4);
+    archive_on_primary(&nodes);
+    let deposed = nodes.iter().find(|n| me(n) == 2).unwrap();
+    assert!(eventually(|| !deposed.serves()), "member 2 serves no more");
+    assert_eq!(deposed.db.archive_now().err().map(|e| e.code), Some(Code::Api), "a member deposed archives nothing");
+    for node in &nodes {
+        assert_eq!(node.db.setting("ARCHIVE.TIMELINE").unwrap().to_string(), "1", "the group's timeline, member {}", me(node));
+    }
+    let found = segments_in(&scratch.path("archive"));
+    assert!(found.len() >= 3, "a segment a member serving: {found:?}");
+    assert!(found.windows(2).all(|w| w[1].0 > w[0].1), "no segment overlaps another: {found:?}");
     for node in nodes {
         node.stop();
     }

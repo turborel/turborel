@@ -205,10 +205,11 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if there is no such setting, it is fixed once the
-    /// database is created, the value is not of its kind or range, or it
-    /// names an engine, index method, hash function or encodings not
-    /// registered.
+    /// database is created or is ARCHIVE.TIMELINE (RULES.md D1597), the
+    /// value is not of its kind or range, or it names an engine, index
+    /// method, hash function or encodings not registered.
     pub fn set_setting(&self, name: &str, value: &Value) -> Result<()> {
+        self.timeline_refused(name, Code::Api)?;
         self.change(|st| st.define_setting(name, Some(value)))?;
         self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: Some(value.clone()) });
         self.apply_job_policy();
@@ -349,8 +350,9 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -910 if there is no such setting, or it is fixed once the
-    /// database is created.
+    /// database is created or is ARCHIVE.TIMELINE.
     pub fn reset_setting(&self, name: &str) -> Result<()> {
+        self.timeline_refused(name, Code::Api)?;
         self.change(|st| st.define_setting(name, None))?;
         self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: None });
         self.apply_job_policy();
@@ -400,9 +402,10 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such setting, or `value` is not of its
-    /// kind.
+    /// SQLCODE -910 if there is no such setting, it is ARCHIVE.TIMELINE,
+    /// or `value` is not of its kind.
     pub fn set_setting_default(&self, name: &str, value: &Value) -> Result<()> {
+        self.timeline_refused(name, Code::Api)?;
         self.change(|st| {
             let key = st.settings.known(name)?;
             st.settings.set_default(key, value)
