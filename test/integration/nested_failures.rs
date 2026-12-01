@@ -31,7 +31,10 @@ fn a_trigger_nested_in_itself_past_the_limit_is_told_once() {
     let e = a.run("INSERT INTO CHAIN VALUES (1)").unwrap_err();
     assert_eq!((e.sqlcode(), e.sqlstate().as_str()), (-900, "09000"));
     let told = e.described();
-    assert!(told.starts_with("the triggered action of trigger A.AGAIN failed, nested in those of A.AGAIN 16 times: SQLSTATE 0A000: "), "{told}");
+    assert!(
+        told.starts_with("the triggered action of trigger A.AGAIN failed, nested in those of A.AGAIN 16 times: SQLSTATE 0A000: "),
+        "{told}"
+    );
     assert!(told.ends_with("A.AGAIN would nest deeper [ISO/IEC 9075-2:2023 §15.21 GR6m]"), "{told}");
     assert_eq!((told.matches("failed").count(), told.matches("GR6m").count()), (1, 1), "{told}");
 }
