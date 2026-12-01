@@ -263,7 +263,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	c3b55d0e8eede0b8	
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	463cfa29a40522b1	
+06-tables	chapter	-	5faef5be5ece6c0c	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -277,8 +277,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D141	bfedefa1ee83d871	
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
-06-tables	decision	D1496	ae9b75bbad4e3530	
-06-tables	decision	D1497	b122866a94b61531	
+06-tables	decision	D1496	24c903d30ac61a3a	
+06-tables	decision	D1497	397700db3dfdbae4	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D19	e3562c4d5bfc3b70	
@@ -387,7 +387,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	b122866a94b61531	D1497 gained the directories of groups and the column store table of its test; the chapter says a clean open reads a bounded amount, which stays true
+08-log	decision	D1497	397700db3dfdbae4	D1497 gained the hash index directory read a segment at a time; the chapter says a clean open reads a bounded amount, which stays true
 08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
