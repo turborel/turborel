@@ -106,18 +106,18 @@ impl Documents {
             Ok(record) => record,
             Err(e) => return Some(Err(e)),
         };
-        Some(self.document(record))
+        Some(self.document(&record))
     }
 
     /// The document whose first record is `record`.
-    fn document(&mut self, record: Vec<u8>) -> Result<Document> {
-        let (doc, kind, rest) = doc_head(&record)?;
+    fn document(&mut self, record: &[u8]) -> Result<Document> {
+        let (doc, kind, rest) = doc_head(record)?;
         if kind != OF_DOCUMENT {
             return Err(corrupt());
         }
         let (length, _) = number_at_head(rest)?;
         let mut count = 1_u32;
-        while self.records.next_if(|next| next.as_ref().is_ok_and(|n| *n == record)).is_some() {
+        while self.records.next_if(|next| next.as_ref().is_ok_and(|n| n.as_slice() == record)).is_some() {
             count = count.saturating_add(1);
         }
         let head = record.get(..DOC_BYTES).ok_or_else(corrupt)?;
@@ -199,6 +199,30 @@ fn term_cuts(records: &[Vec<u8>], pieces: usize) -> Vec<Range<usize>> {
     cuts
 }
 
+/// Writes `by_key`, the second records in key order, a batch of about
+/// `bytes` at a time cut between terms, by `pieces`.
+///
+/// # Errors
+///
+/// The records' and the tree's.
+fn write_sorted(mut by_key: Records, bytes: usize, pieces: &dyn Pieces) -> Result<()> {
+    loop {
+        let (mut batch, mut held) = (Vec::new(), 0_usize);
+        while held < bytes {
+            let Some(record) = by_key.next() else { break };
+            let record = record?;
+            held = held.saturating_add(record.len());
+            batch.push(record);
+        }
+        if batch.is_empty() {
+            return Ok(());
+        }
+        let cuts = term_cuts(&batch, pieces.degree().saturating_mul(PIECES_PER_THREAD));
+        let count = cuts.len();
+        pieces.each(Arc::new(WriteJob { records: batch, cuts }), count)?;
+    }
+}
+
 /// The error of a piece that left no outcome.
 fn unmade() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a piece of a full-text index's fill left no outcome")
@@ -231,7 +255,7 @@ impl FullTextIndex {
             }
         });
         let by_key = sorted_records(areas, sort, &mut keyed)?;
-        self.write_sorted(by_key, batch, pieces)?;
+        write_sorted(by_key, batch, pieces)?;
         self.write_languages()
     }
 
@@ -350,31 +374,6 @@ impl FullTextIndex {
             out.append(&mut term_records(kind, rest, docno)?);
         }
         Ok(true)
-    }
-
-    /// Writes `by_key`, the second records in key order, a batch of about
-    /// `bytes` at a time cut between terms, by `pieces`.
-    ///
-    /// # Errors
-    ///
-    /// The records' and the tree's.
-    fn write_sorted(&self, by_key: Records, bytes: usize, pieces: &dyn Pieces) -> Result<()> {
-        let mut records = by_key.peekable();
-        loop {
-            let (mut batch, mut held) = (Vec::new(), 0_usize);
-            while held < bytes {
-                let Some(record) = records.next() else { break };
-                let record = record?;
-                held = held.saturating_add(record.len());
-                batch.push(record);
-            }
-            if batch.is_empty() {
-                return Ok(());
-            }
-            let cuts = term_cuts(&batch, pieces.degree().saturating_mul(PIECES_PER_THREAD));
-            let count = cuts.len();
-            pieces.each(Arc::new(WriteJob { records: batch, cuts }), count)?;
-        }
     }
 
     /// Writes piece `n` of `job`, a run at a time.
