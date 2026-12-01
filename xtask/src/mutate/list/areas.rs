@@ -57,6 +57,7 @@ mod grouped_parts;
 mod hand_over;
 mod handed_runs;
 mod hot_rows;
+mod icons;
 mod implied_edges;
 mod insert_values;
 mod join_build;
@@ -414,6 +415,7 @@ fn grouping() -> [&'static [Mutation]; 19] {
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
+        &icons::ICONS,
     ]
 }
 

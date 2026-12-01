@@ -2,6 +2,8 @@
 
 [Contents](README.md)
 
+![The icon of turborel](../images/turborel-icon.svg)
+
 ## Synopsis
 
 ```

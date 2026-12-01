@@ -61,6 +61,15 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           tags: turborel:test
+      # The labels a registry shows, the logo among them (RULES.md D1603).
+      - name: Check the image's labels
+        run: |
+          labels=$(docker image inspect turborel:test --format '{{json .Config.Labels}}')
+          echo "$labels" | jq .
+          for key in title description url documentation source vendor licenses; do
+            echo "$labels" | jq -e --arg k "org.opencontainers.image.$key" '.[$k] | length > 0' >/dev/null
+          done
+          echo "$labels" | jq -e '."io.artifacthub.package.logo-url" | endswith("/artwork/turboreld-icon.svg")' >/dev/null
       # The image as the documentation runs it. The owner is made through
       # standard input, as a shell-less image allows. The server then takes
       # it over its Unix socket, which needs no TLS, and answers a query.
@@ -90,8 +99,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       # Untagged until publish has both platforms. The revision label is how
-      # publish tells an older build from a newer. The build reuses the
-      # cache of the one above.
+      # publish tells an older build from a newer. The logo is named at the
+      # commit built, so the image keeps its own. The build reuses the cache
+      # of the one above.
       - name: Name the build
         if: env.PUBLISH == 'true'
         run: echo "IMAGE_VERSION=${VERSION#v}" >> "$GITHUB_ENV"
@@ -105,6 +115,7 @@ jobs:
           labels: |
             org.opencontainers.image.revision=${{ env.SHA }}
             org.opencontainers.image.version=${{ env.IMAGE_VERSION }}
+            io.artifacthub.package.logo-url=https://raw.githubusercontent.com/${{ github.repository }}/${{ env.SHA }}/artwork/turboreld-icon.svg
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - if: env.PUBLISH == 'true'
         env:
