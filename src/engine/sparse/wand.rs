@@ -33,8 +33,12 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 
+use std::ops::Bound;
+
+use super::block::Header;
 use super::cursor::Cursor;
 use super::{SparseTree, SparseVector, keys};
+use crate::engine::tree::{Direction, scan_of};
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::storage::RowId;
@@ -94,6 +98,9 @@ pub struct Ask<'a> {
     /// The exact score of a row whose bound passes. None takes the score of
     /// the weights stored.
     pub rescore: Option<Rescore<'a>>,
+    /// \[DESIGN\] (RULES.md D1581) The rows searched, the first and the
+    /// last, or none for every row.
+    pub rows: Option<(RowId, RowId)>,
 }
 
 /// What a search keeps, and the threshold a row's bound must pass.
@@ -226,10 +233,11 @@ impl SparseTree {
 
     /// Block-Max WAND over `query`'s dimensions.
     fn search(&self, query: &SparseVector, collect: &mut dyn Collect, mut ask: Ask<'_>) -> Result<()> {
-        let mut cursors = self.cursors(query)?;
+        let (from, last) = ask.rows.unwrap_or((0, RowId::MAX));
+        let mut cursors = self.cursors(query, from)?;
         loop {
             cursors.sort_by_key(|c| (c.doc.is_none(), c.doc));
-            let Some((pivot, doc)) = pivot(&cursors, collect) else { return Ok(()) };
+            let Some((pivot, doc)) = pivot(&cursors, collect).filter(|&(_, doc)| doc <= last) else { return Ok(()) };
             let mut blocks = 0.0_f64;
             for cursor in cursors.iter_mut().take(pivot.saturating_add(1)) {
                 cursor.shallow(doc)?;
@@ -247,17 +255,39 @@ impl SparseTree {
         }
     }
 
-    /// A cursor for each dimension of `query` the index holds.
-    fn cursors(&self, query: &SparseVector) -> Result<Vec<Cursor>> {
+    /// A cursor for each dimension of `query` the index holds, at its first
+    /// row at least `from`.
+    fn cursors(&self, query: &SparseVector, from: RowId) -> Result<Vec<Cursor>> {
         let mut out = Vec::with_capacity(query.nnz());
         for (dimension, weight) in query.entries() {
             let Some(value) = self.inner.tree.get(&keys::summary_key(dimension))? else { continue };
-            let cursor = Cursor::new(&self.inner.tree, dimension, f64::from(weight), keys::bounds_of(&value)?)?;
+            let cursor = Cursor::new(&self.inner.tree, dimension, f64::from(weight), (keys::bounds_of(&value)?, from))?;
             if cursor.doc.is_some() {
                 out.push(cursor);
             }
         }
         Ok(out)
+    }
+
+    /// \[DESIGN\] (RULES.md D1581) The first and the last rows of the
+    /// postings of `query`'s dimensions, or none if it has none. They are
+    /// the first block's first row of each and its last block's last.
+    ///
+    /// # Errors
+    ///
+    /// The tree's.
+    pub fn rows_spanned(&self, query: &SparseVector) -> Result<Option<(RowId, RowId)>> {
+        let mut span: Option<(RowId, RowId)> = None;
+        for (dimension, _) in query.entries() {
+            let (lower, upper) = keys::dimension_range(dimension);
+            let ends = |direction| {
+                scan_of(&*self.inner.tree, Bound::Included(lower.as_slice()), Bound::Excluded(upper.as_slice()), direction).next()
+            };
+            let (Some(first), Some(last)) = (ends(Direction::Forward), ends(Direction::Backward)) else { continue };
+            let (first, last) = (Header::read(&first?.1)?.first, Header::read(&last?.1)?.last);
+            span = Some(span.map_or((first, last), |(a, b)| (a.min(first), b.max(last))));
+        }
+        Ok(span)
     }
 }
 

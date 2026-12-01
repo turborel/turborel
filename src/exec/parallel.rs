@@ -38,6 +38,7 @@ mod grouped;
 mod held;
 mod indexed;
 mod looped;
+mod nearest;
 mod partitioned;
 mod passes;
 mod pipeline;
@@ -178,6 +179,8 @@ pub(super) fn parallel(plan: Plan, db: &Db, tx: TxId) -> RowIter {
         partitioned::windowed
     } else if matches!(input, Plan::SetOp { .. }) {
         partitioned::set_operation
+    } else if matches!(input, Plan::Nearest(_)) {
+        nearest::run
     } else {
         streamed
     };

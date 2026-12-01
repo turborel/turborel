@@ -1,8 +1,9 @@
 //! Tests of the inverted index method's requirements. They cover counted
 //! entries under projected keys, every entry once, bulk loads, options read and changed in place,
 //! locators, refusals, top-k through the method's index, and approximate
-//! searches (`tests/nearest.rs`).
+//! searches (`tests/nearest.rs`), and searches cut by row (`tests/cut.rs`).
 
+mod cut;
 mod method;
 mod nearest;
 

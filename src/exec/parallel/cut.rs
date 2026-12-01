@@ -28,7 +28,7 @@ use super::{Held, Limit};
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::{Db, RowIter, Runner};
-use crate::physical::{NodeCount, Plan};
+use crate::physical::{NearestRead, NodeCount, Plan};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::{Conjunction, Cuts, Row, Split, TableStorage};
 use crate::txn::TxId;
@@ -76,6 +76,22 @@ impl<'c> Cutting<'c> {
         let Some(cuts) = self.cuts else { return indexed::split(db, tx, scanned, (est, self.rows)) };
         let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
         indexed::split_at(db, tx, scanned, keys.clone())
+    }
+
+    /// \[DESIGN\] (RULES.md D1579) The split of the nearest read `read`
+    /// for `tx` as branch `n`, into parts of about `rows` rows of the rows
+    /// its table held if it is not cut where told.
+    ///
+    /// # Errors
+    ///
+    /// As finding the index.
+    pub(super) fn nearest(&self, db: &Db, tx: TxId, read: &NearestRead, n: usize) -> Result<Option<Arc<dyn Split>>> {
+        let Some(cuts) = self.cuts else {
+            let most = crate::physical::parallel_rows(read.rows).div_ceil(self.rows.max(1));
+            return super::nearest::split(db, tx, read, most);
+        };
+        let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
+        Ok(super::nearest::split_at(db, tx, read, keys.clone()))
     }
 }
 

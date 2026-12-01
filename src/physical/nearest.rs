@@ -55,6 +55,9 @@ pub struct NearestRead {
     pub detail: String,
     /// The estimated access cost.
     pub cost: f64,
+    /// \[DESIGN\] (RULES.md D1579) The rows its table held as it was
+    /// planned, which the degree of a read in parts is of.
+    pub rows: f64,
     /// \[EXTENSION\] Of an approximate index's read, what it asks of it;
     /// none of a certified one (D94).
     pub approximate: Option<ApproximateRead>,
@@ -250,6 +253,7 @@ impl PhysicalPlanner<'_> {
             first,
             detail,
             cost: 0.0,
+            rows: self.table_rows(table).unwrap_or_default(),
             approximate: None,
             scale,
         };

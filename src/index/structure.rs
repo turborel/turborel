@@ -379,6 +379,31 @@ pub trait Index: Send + Sync {
     fn ranges_at(self: Arc<Self>, _probe: &Probe, _cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1579) The keys, in an order of its entries every member of a replica group shares, that cut
+    /// the candidates `nearest` or `approximate` finds of `query` into up to `most` parts searched apart. Each part's
+    /// candidates come best first under the same contract as the whole search's, so the best rows of every part hold
+    /// the best rows of the whole. By default, none, the search uncut.
+    fn nearest_cuts(&self, _query: &NearestQuery, _most: usize) -> Option<Vec<Vec<u8>>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1579) The candidates of part `n` of the search of `query` cut at `cuts`, keys
+    /// `nearest_cuts` gave of this index or of its copy on another member, as `nearest` gives them of a query
+    /// asking nothing approximate and as `approximate` gives them of one that does, `filter` asked as it asks it.
+    /// Part n holds the candidates above cut n - 1 up to cut n, including it, the last those above the last cut. A
+    /// part is never searched wider on its own. None if it cannot cut them so, as by default.
+    ///
+    /// # Errors
+    ///
+    /// As `nearest` and `approximate`.
+    fn nearest_part(
+        self: Arc<Self>,
+        _query: &NearestQuery,
+        _budget: &Arc<crate::memory::MemoryBudget>,
+        _filter: Option<&mut dyn RowFilter>,
+        _part: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        Ok(None)
+    }
     /// What finds this index again when the database is opened
     /// (`IndexMethod::open`), kept in the catalog. By default, nothing.
     fn locator(&self) -> Vec<u8> {
