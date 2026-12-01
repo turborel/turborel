@@ -25,6 +25,7 @@
 //! those objects are whole.
 
 mod index;
+pub(in crate::index) use index::cut_probe;
 mod options;
 
 use std::sync::Arc;

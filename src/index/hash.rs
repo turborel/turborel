@@ -25,6 +25,7 @@
 //! takes its own, of the keys counted (`index/stats.rs`).
 
 mod cut;
+pub(in crate::index) use cut::cut_probe;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};

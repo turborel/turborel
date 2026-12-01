@@ -25,6 +25,7 @@ mod beside;
 mod block;
 mod cursor;
 mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod document;
 mod keys;
 mod languages;

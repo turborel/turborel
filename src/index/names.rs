@@ -1,4 +1,8 @@
-//! The names of the built-in methods the rest of the database names.
+//! The names of the built-in methods the rest of the database names, and
+//! the orders each cuts its index in.
+
+use super::Probe;
+use super::xml::Method;
 
 /// The name of `BTreeMethod`, which also enforces UNIQUE constraints unless told otherwise.
 pub const BTREE_METHOD: &str = "btree";
@@ -9,28 +13,37 @@ pub const HASH_METHOD: &str = "hash";
 pub const RTREE_METHOD: &str = "rtree";
 
 /// \[DESIGN\] (RULES.md D1570) The order a built-in method's index is cut
-/// into morsels in, as EXPLAIN names it, none of a method that does not
-/// cut its index. Each is an order of its entries that every member of a
-/// replica group shares, whatever shape its copy has.
+/// into morsels in when it is asked `probe`, as EXPLAIN names it, none of
+/// a probe the method never cuts. Each order is one of its entries that
+/// every member of a replica group shares, whatever shape its copy has.
+/// It is decided by the method and the kind of probe alone, by the same
+/// test the method's `Index::cuts` and `Index::ranges_at` make, so a probe
+/// it says is cut is never refused for its kind when the read runs. A cut
+/// its index's data or a value refuses is the run's, which then reads the
+/// part whole. A plug-in's method cuts nothing.
 #[must_use]
-pub fn cut_order(method: &str) -> Option<&'static str> {
-    CUT_ORDERS.iter().find(|(name, _)| *name == method).map(|&(_, order)| order)
+pub fn scan_cut_order(method: &str, probe: &Probe) -> Option<&'static str> {
+    CUT_ORDERS.iter().find(|(name, ..)| *name == method).and_then(|&(_, order, cuts)| cuts(probe).then_some(order))
 }
 
-/// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 12] = [
-    (BTREE_METHOD, "key"),
-    (HASH_METHOD, "hash"),
-    (RTREE_METHOD, "centre"),
-    (crate::index::fulltext::FULLTEXT_METHOD, "row"),
-    (super::LABELS_METHOD, "row"),
-    (super::REACHABILITY_METHOD, "key"),
-    (super::ADJACENCY_METHOD, "key"),
-    (super::JSON_METHOD, "document"),
-    (super::XML_PATH_METHOD, "row"),
-    (super::XML_VALUE_METHOD, "row"),
-    (super::XML_PROPERTY_METHOD, "row"),
-    (super::XML_PRIMARY_METHOD, "row"),
+/// Each built-in method that cuts its index, the order it cuts in, and
+/// the test of whether it cuts a probe, its own (RULES.md D1570).
+const CUT_ORDERS: [(&str, &str, fn(&Probe) -> bool); 13] = [
+    (BTREE_METHOD, "key", super::blink::cut_probe),
+    (HASH_METHOD, "hash", super::hash::cut_probe),
+    // The planner asks an R-tree a function's call only of a geometry key
+    // (`supports_predicate`), so every call planned is a geometry index's.
+    (RTREE_METHOD, "centre", |probe| super::rtree::cut_probe(true, probe)),
+    (crate::index::fulltext::FULLTEXT_METHOD, "row", super::fulltext::cut_probe),
+    (super::LABELS_METHOD, "row", super::tree_cut::every_entry),
+    (super::REACHABILITY_METHOD, "key", super::tree_cut::every_entry),
+    (super::ADJACENCY_METHOD, "key", super::adjacency::cut_probe),
+    (super::JSON_METHOD, "document", super::json::cut_probe),
+    (super::XML_PATH_METHOD, "row", |probe| super::xml::cut_probe(Method::Path, probe)),
+    (super::XML_VALUE_METHOD, "row", |probe| super::xml::cut_probe(Method::Value, probe)),
+    (super::XML_PROPERTY_METHOD, "row", |probe| super::xml::cut_probe(Method::Property, probe)),
+    (super::XML_PRIMARY_METHOD, "row", |probe| super::xml::cut_probe(Method::Primary, probe)),
+    (super::HYBRID_METHOD, "row", super::vector::hybrid::cut_probe),
 ];
 
 /// \[DESIGN\] (RULES.md D1579) The order a built-in method cuts a nearest

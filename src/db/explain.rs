@@ -9,6 +9,8 @@
 mod analyzed;
 mod changed;
 mod injected;
+#[cfg(feature = "test-hooks")]
+mod scans;
 mod unrun;
 
 use std::sync::Arc;
@@ -23,6 +25,8 @@ use crate::params::Params;
 use crate::physical::Plan;
 use crate::value::{DataType, Value};
 pub(super) use changed::analyzing;
+#[cfg(feature = "test-hooks")]
+pub use scans::ScanCut;
 
 /// The name of EXPLAIN's one column.
 const PLAN_COLUMN: &str = "PLAN";

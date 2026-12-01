@@ -85,3 +85,29 @@ fn an_adjacency_index_cuts_its_boundaries() {
     let range = Probe::Range { equal: Vec::new(), low: Box::new((CompOp::Gt, n(1))), high: Box::new((CompOp::Lt, n(5))) };
     assert!(empty.cuts(&range, 4).is_none());
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1576. A populated adjacency index,
+/// of both directions and of reverse entries alone, cuts a probe of each
+/// kind exactly when its method says before the read that it does, every
+/// entry, comparisons of columns and equalities of first columns alone.
+#[test]
+fn an_adjacency_index_cuts_each_kind_of_probe_as_its_method_says() {
+    for kept in [Kept::Both, Kept::In] {
+        let (index, _) = copies(&method(Some(1_usize << 30_u32)), kept);
+        let probes = crate::index::cut_check::every_kind(&n(7), vec![crate::index::cut_check::any_call()]);
+        let cut = crate::index::cut_check::agrees(&index, crate::index::ADJACENCY_METHOD, &probes);
+        assert_eq!(cut, 6, "{kept:?}: every entry, two of columns, an equality and two prefixes");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md R-TEST-8, D1570, D1576. MC/DC of
+/// `cut_probe` of a comparison and of a prefix's next column, `op == Eq`.
+/// Each is cut by `=` and not by another operator, and a prefix of no
+/// next column is cut.
+#[test]
+fn an_adjacency_probe_is_cut_by_its_operator() {
+    let cut = super::super::read::cut_probe;
+    assert!(cut(&Probe::Compare { op: CompOp::Eq, value: n(1) }) && !cut(&Probe::Compare { op: CompOp::Lt, value: n(1) }));
+    let prefix = |then| Probe::Prefix { equal: vec![n(1)], then };
+    assert!(cut(&prefix(Some((CompOp::Eq, n(2))))) && !cut(&prefix(Some((CompOp::Ge, n(2))))) && cut(&prefix(None)));
+}

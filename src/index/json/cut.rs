@@ -29,16 +29,24 @@ fn call(probe: &Probe) -> bool {
     if let Probe::Predicate { predicate, .. } = probe { predicate.function.0.json_probe().is_some() } else { false }
 }
 
+/// \[DESIGN\] (RULES.md D1570, D1574) Whether a json index cuts a probe of
+/// `probe`'s kind, a read of every entry or a call it answers. It is of
+/// the probe alone, as EXPLAIN shows the cut before the read
+/// (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    matches!(probe, Probe::All) || call(probe)
+}
+
 /// Up to about `most` cuts of `probe`'s entries in `index`. Of every
 /// entry they are keys of its documents' entries. Of a call they are the
 /// hash and row of documents, its inner keys of the hashes' entries less
 /// their tag. None of any other probe.
 pub(super) fn cuts(index: &JsonIndex, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+    if !cut_probe(probe) {
+        return None;
+    }
     if matches!(probe, Probe::All) {
         return tree_cut::cuts(&index.tree, &tagged(DOCUMENT), most);
-    }
-    if !call(probe) {
-        return None;
     }
     let keys = tree_cut::cuts(&index.tree, &tagged(HASHED), most)?;
     let mut docs: Vec<Vec<u8>> = keys.into_iter().filter_map(|key| key.get(1..).map(<[u8]>::to_vec)).collect();
@@ -48,12 +56,12 @@ pub(super) fn cuts(index: &JsonIndex, probe: &Probe, most: usize) -> Option<Vec<
 
 /// `probe`'s entries in `index` cut at `cuts`, each part read apart.
 pub(super) fn ranges_at(index: &Arc<JsonIndex>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+    if !cut_probe(probe) {
+        return None;
+    }
     if matches!(probe, Probe::All) {
         let parts = tree_cut::parts(tagged(DOCUMENT), cuts)?;
         return Some(parts.into_iter().map(|part| every_within(index, part)).collect());
-    }
-    if !call(probe) {
-        return None;
     }
     let parts = tree_cut::parts((Bound::Unbounded, Bound::Unbounded), cuts)?;
     Some(parts.iter().map(|part| search_within(index, probe, Some(part))).collect())

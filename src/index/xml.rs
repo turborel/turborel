@@ -26,6 +26,7 @@
 
 mod check;
 mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod derive;
 mod dictionary;
 mod documents;

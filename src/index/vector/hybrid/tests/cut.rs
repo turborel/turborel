@@ -79,3 +79,37 @@ fn a_hybrid_index_cuts_as_its_part_does() {
     assert_eq!(nearest_cut_of(&desc(Vec::new()), VECTOR), None);
     assert_eq!(nearest_cut_of(&inverted(), TEXT), crate::index::nearest_cut_order(crate::index::FULLTEXT_METHOD));
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1582. A populated hybrid index cuts
+/// a probe of each kind exactly when its method says before the read that
+/// it does, a call of its text alone, as its full-text part cuts it, and
+/// not a call of its vector or every entry.
+#[test]
+fn a_hybrid_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let index: Arc<dyn Index> = Arc::from(in_memory().create(&columns()).unwrap());
+    for row in 0..1_500_u16 {
+        let text = format!("common word{} kind{}", row % 40, row % 7);
+        index.insert(key(Some(&text), Some(&[f64::from(row % 9), 1.0, 0.0, 0.0])), u64::from(row)).unwrap();
+    }
+    let call = |column| {
+        let function = crate::functions::ScalarRef(Arc::new(crate::fulltext::matches::TextMatches));
+        Probe::Predicate { predicate: Box::new(Predicate { function, column, argument: Some(0) }), value: Value::Char("common".into()) }
+    };
+    let probes = crate::index::cut_check::every_kind(&Value::Char("common".into()), vec![call(TEXT), call(VECTOR)]);
+    assert_eq!(crate::index::cut_check::agrees(&index, HYBRID_METHOD, &probes), 1, "a call of its text alone");
+}
+
+/// Verifies: [DESIGN] RULES.md R-TEST-8, D1570, D1582. MC/DC of
+/// `cut_probe`, `a call && of its text column`. A call of its text is
+/// cut, one of its vector is not, the column deciding, and every entry is
+/// not, the kind deciding.
+#[test]
+fn a_hybrid_probe_is_cut_by_each_condition() {
+    let call = |column| {
+        let function = crate::functions::ScalarRef(Arc::new(crate::fulltext::matches::TextMatches));
+        Probe::Predicate { predicate: Box::new(Predicate { function, column, argument: Some(0) }), value: Value::Char("x".into()) }
+    };
+    assert!(super::super::cut_probe(&call(TEXT)), "both true");
+    assert!(!super::super::cut_probe(&call(VECTOR)), "the column decides");
+    assert!(!super::super::cut_probe(&Probe::All), "the kind decides");
+}
