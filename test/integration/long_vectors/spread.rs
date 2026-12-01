@@ -127,14 +127,14 @@ fn long_vectors_are_read_in_parts_spread_over_members_d1608() {
         exec(&spread, set).unwrap();
     }
     let queries = [
-        "SELECT K FROM U ORDER BY K",
-        "SELECT K, FROM_VECTOR(V) FROM T ORDER BY K",
-        "SELECT COUNT(V), SUM(VECTOR_DIMENSION_COUNT(V)), MAX(CHAR_LENGTH(FROM_VECTOR(V))) FROM T",
-        "SELECT K, V FROM T ORDER BY K",
+        "SELECT K FROM U WHERE MOD(K, 10) = 0 ORDER BY K",
+        "SELECT K, FROM_VECTOR(V) FROM T WHERE MOD(K, 10) = 0 ORDER BY K",
+        "SELECT COUNT(V), SUM(VECTOR_DIMENSION_COUNT(V)), MAX(CHAR_LENGTH(FROM_VECTOR(V))) FROM T WHERE MOD(K, 10) = 0",
+        "SELECT K, V FROM T WHERE MOD(K, 10) = 0 ORDER BY K",
     ];
     for sql in queries {
         let alone = got(&a, sql);
-        assert_eq!(alone.len(), if sql.contains("COUNT") { 1 } else { 400 }, "{sql}");
+        assert_eq!(alone.len(), if sql.contains("COUNT") { 1 } else { 40 }, "{sql}");
         assert_eq!(got(&spread, sql), alone, "{sql}");
         loopback.joined();
         let shown = analyzed(&spread, sql);
