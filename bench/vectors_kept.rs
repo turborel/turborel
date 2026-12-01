@@ -101,7 +101,8 @@ fn filled(s: &Session, table: &str, dims: u32) {
 
 /// Vector `seed` of `dims` whole numbers from -1000 to 1000, as text.
 fn text(dims: u32, seed: u64) -> String {
-    let shown: Vec<String> = (0..u64::from(dims)).map(|d| ((xxh3_64_words(&[seed, d], 0) % 2001) as i64 - 1000).to_string()).collect();
+    let shown: Vec<String> =
+        (0..u64::from(dims)).map(|d| ((xxh3_64_words(&[seed, d], 0) % 2001).cast_signed() - 1000).to_string()).collect();
     format!("[{}]", shown.join(","))
 }
 

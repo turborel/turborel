@@ -37,7 +37,7 @@ pub fn literal(dims: u32, element: &str, seed: u64) -> String {
 
 /// The rows of `sql` in `s`, which must succeed.
 pub fn got(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|code| panic!("{}: {code:?}", &sql[..sql.len().min(200)]))
+    rows(s, sql).unwrap_or_else(|code| panic!("{}: {code:?}", sql.chars().take(200).collect::<String>()))
 }
 
 /// A database in memory of schema A, its background work run when asked.
