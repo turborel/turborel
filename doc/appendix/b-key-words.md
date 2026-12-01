@@ -78,6 +78,9 @@ statements.
 |---|---|---|
 | INDEX | none | in CREATE, ALTER and DROP INDEX |
 | PASSWORD | none | in CREATE and ALTER USER |
+| STATEMENT | none | in CREATE and ALTER USER, before LIMIT |
+| WORKER | none | in CREATE and ALTER USER, before LIMIT |
+| LIMIT | none | in CREATE and ALTER USER, after CONNECTION, STATEMENT or WORKER |
 | DATABASE | none | in ALTER DATABASE, and in SET DATABASE where a setting's name follows it |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |

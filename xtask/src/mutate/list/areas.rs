@@ -78,6 +78,7 @@ mod morsel_memory;
 mod narrow_totals;
 mod narrowed_windows;
 mod oltp;
+mod operator_bounds;
 mod order_entry;
 mod order_entry_allocs;
 mod orders;
@@ -131,7 +132,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 37] {
+pub fn core() -> [&'static [Mutation]; 38] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -170,6 +171,7 @@ pub fn core() -> [&'static [Mutation]; 37] {
         &checkpoint_cost::CHECKPOINT_COST,
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
+        &operator_bounds::OPERATOR_BOUNDS,
     ]
 }
 
@@ -179,7 +181,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 29] {
+fn first() -> [&'static [Mutation]; 30] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -210,6 +212,7 @@ fn first() -> [&'static [Mutation]; 29] {
         &super::window_distinct::WINDOW_DISTINCT,
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
+        &super::user_limits::USER_LIMITS,
     ]
 }
 
@@ -391,7 +394,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 19] {
+fn grouping() -> [&'static [Mutation]; 20] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -410,6 +413,7 @@ fn grouping() -> [&'static [Mutation]; 19] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &parallel_builds::PARALLEL_BUILDS,
+        &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
     ]

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::engine::spread::Alone;
 
 /// Squared Euclidean distance, as IVF measures by it.
 fn metric() -> Metric {
@@ -17,13 +18,13 @@ fn metric() -> Metric {
 #[test]
 fn centres_left_without_points_take_the_farthest() {
     let m = metric();
-    assert_eq!(train(&m, &[], (2, 3), 1).len(), 0);
-    let same = [1.0_f32, 2.0].repeat(5);
-    let centres = train(&m, &same, (2, 3), 1);
+    assert_eq!(train(&m, &Arc::new(Vec::new()), (2, 3), 1, &Alone).unwrap().len(), 0);
+    let same = Arc::new([1.0_f32, 2.0].repeat(5));
+    let centres = train(&m, &same, (2, 3), 1, &Alone).unwrap();
     assert_eq!(centres.len(), 6);
     assert_eq!(centres, [1.0_f32, 2.0].repeat(3));
-    let spread: Vec<f32> = (0..20_u16).flat_map(|i| [f32::from(i % 4) * 10.0, f32::from(i)]).collect();
-    let spread_centres = train(&m, &spread, (2, 4), 3);
+    let spread: Arc<Vec<f32>> = Arc::new((0..20_u16).flat_map(|i| [f32::from(i % 4) * 10.0, f32::from(i)]).collect());
+    let spread_centres = train(&m, &spread, (2, 4), 3, &Alone).unwrap();
     assert_eq!(spread_centres.len(), 8);
     assert!(spread_centres.iter().all(|x| x.is_finite()));
 }

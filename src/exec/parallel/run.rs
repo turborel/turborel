@@ -38,7 +38,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::noted;
-use crate::threads::{Pool, Task};
+use crate::threads::{Pool, Share, Task, below};
 use crate::txn::{Stop, TxId};
 
 /// \[DESIGN\] The morsels a run takes past the one its reader waits for, by
@@ -114,6 +114,10 @@ struct Run<T> {
     pool: Arc<Pool>,
     /// Its lead past the window, if its reader asked one.
     led: Option<Led<T>>,
+    /// \[EXTENSION\] The share of the workers its statement's user holds,
+    /// if the user has a WORKER LIMIT (RULES.md D1486). A worker takes a
+    /// place of it for each morsel it runs, the reader's thread none.
+    share: Option<Share>,
 }
 
 /// What a run's reader holds, the run's results, in order. Dropped, the
@@ -126,20 +130,6 @@ pub(crate) struct Morsels<T: Send + 'static> {
 /// morsel's work runs outside the lock.
 fn done_of<T>(run: &Run<T>) -> MutexGuard<'_, BTreeMap<usize, Result<T>>> {
     run.done.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Adds one to `count` if it is below `limit`, and returns what it was.
-fn below(count: &AtomicUsize, limit: usize) -> Option<usize> {
-    let mut seen = count.load(Ordering::Acquire);
-    loop {
-        if seen >= limit {
-            return None;
-        }
-        match count.compare_exchange_weak(seen, seen.saturating_add(1), Ordering::AcqRel, Ordering::Acquire) {
-            Ok(was) => return Some(was),
-            Err(now) => seen = now,
-        }
-    }
 }
 
 impl<T: Send + 'static> Run<T> {
@@ -235,6 +225,7 @@ impl<T: Send + 'static> Task for Run<T> {
         !self.ended.load(Ordering::Acquire)
             && self.running.load(Ordering::Acquire) < self.workers()
             && self.taken.load(Ordering::Acquire) < self.limit()
+            && self.share.as_ref().is_none_or(Share::room)
     }
 
     fn finished(&self) -> bool {
@@ -246,8 +237,14 @@ impl<T: Send + 'static> Task for Run<T> {
         if below(&self.running, self.workers()).is_none() {
             return;
         }
-        if let Some(m) = self.claim() {
+        // [EXTENSION] A worker serves the run only with a place of its
+        // user's share, given back once its morsel ends (RULES.md D1486).
+        let placed = self.share.as_ref().is_none_or(Share::take);
+        if placed && let Some(m) = self.claim() {
             self.run(m);
+        }
+        if placed && let Some(share) = &self.share {
+            share.give();
         }
         self.running.fetch_sub(1, Ordering::AcqRel);
     }
@@ -284,6 +281,7 @@ impl<T: Send + 'static> Morsels<T> {
             Some(notes) => Box::new(move |m| noted::within(Some(Arc::clone(&notes)), || work(m))),
             None => work,
         };
+        let share = stop.as_deref().and_then(Stop::share);
         let run = Arc::new(Run {
             work: RwLock::new(Some(work)),
             count,
@@ -299,6 +297,7 @@ impl<T: Send + 'static> Morsels<T> {
             landed: Condvar::new(),
             pool: Arc::clone(db.jobs.workers()),
             led: lead.map(|lead| Led { lead, held: AtomicUsize::new(0) }),
+            share,
         });
         if degree > 1 && count > 1 {
             let workers = crate::physical::workers_of(db);

@@ -941,7 +941,10 @@ OK
 It is written in a select list of a cursor's query, a SELECT INTO or an
 INSERT's query, in an INSERT's VALUES, or in an UPDATE's SET, and in no
 CASE, condition, set function, grouped or DISTINCT query or subquery, where
-a row might take a value it never shows.
+a row might take a value it never shows. A database made read only by
+DATABASE.READ_ONLY gives no value, SQLSTATE 25006, as taking one moves
+the generator
+([A read-only database](../operator/03-databases.md#a-read-only-database)).
 
 ## Arrays and rows
 

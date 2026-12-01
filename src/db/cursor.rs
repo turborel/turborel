@@ -463,6 +463,8 @@ impl Session {
     /// The declaration does not parse, or the cursor is already declared.
     pub fn declare_cursor(&self, sql: &str) -> Result<()> {
         let call = self.enter()?;
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
+        let _running = self.admit(&call)?;
         let d = Parser::new(sql)?.in_catalog(&call.state().catalog_name()).declare_cursor()?;
         let mut inner = self.inner.borrow_mut();
         let name = Name::plain(&d.name);

@@ -406,13 +406,15 @@ the ranges joined (D1568). A b-tree beside writers has each worker load
 its own run instead, nothing merged, as batches of sorted inserts that
 add their counts (D1566). A full-text index beside writers takes its
 documents a batch at a time in the order one thread reads them, read on
-the workers, and the workers number and write each batch in pieces cut
-by its terms, each term's postings put in the order read (D1568). A method
+the workers. Its new documents are numbered in that order, and the
+workers count and write each batch in pieces, each term's records in one
+piece, its postings put in the order read (D1568). A method
 whose structure takes inserts at once has each worker insert the
 entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written
-under its node's lock, and a DiskANN graph does so beside writers
-(D1565, D1567). Any other method is handed its entries in the order one
+under its node's lock. A DiskANN graph does so beside writers, and an
+IVF index beside writers takes each part's entries as runs of inserts,
+each run written under one hold of its lock (D1565, D1567). Any other method is handed its entries in the order one
 thread reads them, each morsel's made by a worker and held until its
 turn, and a method whose add first reads its document has that reading
 done there too (D1527, D1528). One that takes every entry before it
@@ -437,7 +439,7 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529 and D1565 to D1569 in RULES.md, and rule R-ERR-4.
+  to D1529, D1565 to D1569 in RULES.md, and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
 - The modules `src/storage`, `src/engine`, `src/engine/rows`,

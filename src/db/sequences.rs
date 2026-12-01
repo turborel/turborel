@@ -318,9 +318,11 @@ impl State {
     /// # Errors
     ///
     /// SQLSTATE 2200H if its cycle is exhausted and it is of NO CYCLE
-    /// \[GR3a\]; the database's if it takes no change, a standby's or one
-    /// whose log failed; the log's.
+    /// \[GR3a\]; the database's if it takes no change, a standby's, one
+    /// whose log failed or one read only (SQLSTATE 25006, RULES.md D1481);
+    /// the log's.
     pub(crate) fn next_value(&self, seq: &SequenceDesc) -> Result<Value> {
+        self.not_read_only()?;
         let reserve = |resume: i128| -> Result<()> {
             let Some(log) = &self.log else { return Ok(()) };
             self.tx.taking_changes()?;

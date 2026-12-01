@@ -48,6 +48,9 @@ from four contracts, each with contract tests every implementation runs.
   does no I/O, reads no clock and starts no thread. It is given inputs,
   such as a record appended, a frame arrived, a tick or a write made
   durable, and it answers outputs for its driver to carry out in order.
+  A driver may also ask it, as a primary, how far each member has
+  acknowledged the log, and measures each member's lag from that at its
+  ticks. A consensus that does not say shows no lag.
 - `Journal` keeps what the consensus has it persist, the records of its
   log and the protocol's own state. A crash keeps a prefix of its
   writes, and its state is durable before the next output is carried out.
@@ -70,6 +73,13 @@ other carries out what the database is asked (D1425, D55). A replay, a
 promotion or an opening again can take longer than the consensus may go
 quiet, and the consensus must still hear its primary and, as primary,
 send its heartbeats meanwhile.
+
+A driver also tells the other members the room its database's files
+leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
+transfer's, and gives its database the least room they told. A backup
+applies what its group commits whatever its own limit, so it is the
+primary that refuses a change a member has no room for, and a member
+gone silent is judged by the last room it told (D1483).
 
 ```text
 database --append, sync--> replicated Log --+
