@@ -6,6 +6,7 @@
 //! row the statement returns or changes.
 
 mod raising_reads;
+mod widths;
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
