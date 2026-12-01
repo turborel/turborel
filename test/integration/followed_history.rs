@@ -14,7 +14,7 @@ use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::value::types::TypeRegistry;
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, scanned};
 use crate::replicated_state::committed;
 
 /// A database logging to `log`, schema APP with T and an index on V, two
@@ -228,16 +228,24 @@ fn a_followed_write_widens_its_zone() {
     let db = Database::new();
     db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE Z (K INTEGER NOT NULL, V INTEGER)").unwrap();
-    let values: Vec<String> = (1..=2_000).map(|k| format!("({k}, {k})")).collect();
+    let values: Vec<String> = (1..=4_000).map(|k| format!("({k}, {k})")).collect();
     committed(&db, &[&format!("INSERT INTO Z VALUES {}", values.join(", "))]);
     let standby = following();
     replay(&standby, &records(&*log, Lsn(0)));
+    let high = "SELECT K FROM Z WHERE V > 3500";
     let below = |db: &Database| rows(&db.session("APP"), "SELECT K FROM Z WHERE V < 0").unwrap();
-    assert_eq!(below(&standby), Vec::<String>::new());
-    standby.maintain().unwrap();
+    for db in [&db, &standby] {
+        assert_eq!(below(db), Vec::<String>::new());
+        db.maintain().unwrap();
+    }
+    // Of four zones of a thousand and twenty four rows, the last alone may
+    // hold a value above 3500.
+    let (read, followed) = (scanned(&db.session("APP"), high), scanned(&standby.session("APP"), high));
+    assert!(read < 4_000, "the primary's scan passes zones by, reading {read}");
+    assert_eq!(followed, read, "the backup's scan passes by the zones its primary's does");
     let mark = log.end();
-    committed(&db, &["UPDATE Z SET V = -5 WHERE K = 10", "INSERT INTO Z VALUES (2001, -7)"]);
+    committed(&db, &["UPDATE Z SET V = -5 WHERE K = 10", "INSERT INTO Z VALUES (4001, -7)"]);
     replay(&standby, &records(&*log, mark));
-    assert_eq!(below(&db), ["10", "2001"]);
-    assert_eq!(below(&standby), ["10", "2001"], "the backup reads what its primary reads");
+    assert_eq!(below(&db), ["10", "4001"]);
+    assert_eq!(below(&standby), ["10", "4001"], "the backup reads what its primary reads");
 }
