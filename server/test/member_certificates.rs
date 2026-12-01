@@ -154,3 +154,44 @@ fn a_members_certificate_is_taken_again() {
         node.stop();
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D1627. A backup's owner renews its
+/// member certificate from SQL, SET DATABASE REPLICATION.TLS_CERTIFICATE
+/// and REPLICATION.TLS_KEY run at the backup, as the settings are the
+/// node's and logged nowhere. Its primary stopped and started again, the
+/// link it makes to the backup is taken with the new pair, told
+/// `tls_reloaded` of the new file, and comes up.
+#[test]
+fn a_backups_owner_renews_its_member_certificate() {
+    let scratch = Scratch::new("member-certificates-backup");
+    let (public, private) = (pki("member-certificates-backup-public"), pki("member-certificates-backup-private"));
+    let served = issued(&public, "served", Usages::Server);
+    let (runtime, ports) = (turborel_server::runtime::runtime(Some(2)).unwrap(), ports(2));
+    let set = |me: u32| presenting(&served, Some(&issued(&private, &format!("member{me}"), Usages::Both)));
+    let mut nodes: Vec<Node> = (1..=2).map(|me| node(&scratch, (me, &ports), (&private, &runtime), &set(me))).collect();
+    on_primary(&nodes, |db| {
+        db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+        db.set_owner("OWNER").map_err(|e| e.code)
+    });
+    committed(&nodes, 1);
+    assert!(held(&nodes, 1));
+    let me = nodes.iter().position(|n| !n.serves()).unwrap();
+    let backup = nodes.remove(me);
+    let renewed = issued(&private, "renewed", Usages::Both);
+    let owner = backup.db.session("OWNER");
+    for (name, file) in [(REPLICATION_TLS_CERTIFICATE, &renewed.chain), (REPLICATION_TLS_KEY, &renewed.key)] {
+        owner.run(&format!("SET DATABASE {name} = '{}'", at(file))).unwrap();
+    }
+    drop(owner);
+    let primary = nodes.remove(0);
+    let other = if me == 0 { 2 } else { 1 };
+    primary.stop();
+    let set: Vec<(&str, String)> = set(other);
+    let set: Vec<(&str, &str)> = set.iter().map(|(name, value)| (*name, value.as_str())).collect();
+    let again = start_with(&scratch, (other, &ports), (Some(&private), &runtime), (false, &set));
+    let linked = |node: &Node| node.kept.all().iter().any(|e| e.contains("Connected { member"));
+    assert!(eventually(|| linked(&again)), "{:?} {:?}", again.kept.all(), backup.kept.all());
+    assert!(backup.kept.of("TlsReloaded").iter().any(|e| e.contains("renewed.pem")), "{:?}", backup.kept.all());
+    again.stop();
+    backup.stop();
+}
