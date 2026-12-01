@@ -984,7 +984,7 @@ as the core of its verification approach (§8).
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
 | D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
 | D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
-| D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, and a release's image is signed keyless |
+| D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 
 ### The project
@@ -32135,7 +32135,7 @@ The six Azure names are repository variables, not secrets, as none of
 them grants anything alone. Signing runs when all are set, logs that the
 files are unsigned when none is, and fails when some are.
 
-#### D1613. Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, and a release's image is signed keyless
+#### D1613. Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless
 
 `SHA256SUMS` lists the SHA-256 of every file of a release, or of the
 nightly, and `actions/attest-build-provenance` attests each file and the
@@ -32144,6 +32144,22 @@ identity and names the workflow, the commit and the ref that built the
 file, so `gh attestation verify` tells a release's file from any other
 without a key of Turborel's to keep. A sum alone checks only that a
 download is whole.
+
+A release's `SHA256SUMS` is also signed by Turborel Inc.'s release key,
+an OpenPGP key, into `SHA256SUMS.asc`, as a check that needs neither
+GitHub nor Sigstore and that the tools of every system already make. The
+job imports only the key's signing subkey, into a key ring of the run's
+own that it deletes, and fails unless the key's primary fingerprint is
+the one the repository names. It signs with GnuPG in batch, then checks
+the signature in a second ring that holds only the public key, which the
+release publishes as `turborel-release-key.asc`, and the signature and
+the key are attested with the rest. The primary key never leaves the
+maintainer's own keeping, so a lost subkey is revoked and replaced
+without a new key to trust. As with the other signing, the list is
+signed when the two secrets and the fingerprint's variable are all set,
+the run logs that the checksums are unsigned when none is, and some but
+not all fail the run. The manual prints the fingerprint a user checks
+the key by.
 
 A tag's image is signed by `cosign` keyless once both platforms are
 published, its certificate naming `image.yml` at the tag, and its

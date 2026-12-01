@@ -81,6 +81,27 @@ command-line client, from release 2.49, checks it.
 A file changed after its build, or built by anything else, fails with
 the reason, and nothing is printed as verified.
 
+`SHA256SUMS` is also signed by Turborel Inc.'s release key, in
+`SHA256SUMS.asc`, and the key's public half is the release's file
+`turborel-release-key.asc`. A key taken from the release proves nothing
+by itself, so its fingerprint is checked against the one printed here,
+which this manual's history keeps.
+
+```
+Turborel Inc. Release Signing
+Fingerprint: FILL IN WHEN THE KEY IS MADE
+```
+
+The key is imported once, and the list's signature checked with it.
+GnuPG says which key made a good signature, and the fingerprint it prints
+must be the one above. A list changed after it was signed is a bad
+signature.
+
+```
+gpg --import turborel-release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+```
+
 ### Signatures on macOS and Windows
 
 The macOS programs are signed with Turborel Inc.'s Developer ID and

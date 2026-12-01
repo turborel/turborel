@@ -38,6 +38,8 @@ The container image is `ghcr.io/turborel/turborel:@VERSION@`, for Linux on x86-6
 
 ```
 sha256sum --check --ignore-missing SHA256SUMS
+gpg --import turborel-release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
 gh attestation verify turborel-@VERSION@-x86_64-unknown-linux-gnu.tar.gz --repo turborel/turborel
 cosign verify ghcr.io/turborel/turborel:@VERSION@ \
     --certificate-identity https://github.com/turborel/turborel/.github/workflows/image.yml@refs/tags/@TAG@ \

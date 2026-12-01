@@ -47,6 +47,7 @@ jobs:
       publish: ${{ steps.version.outputs.publish }}
       apple: ${{ steps.signing.outputs.apple }}
       azure: ${{ steps.signing.outputs.azure }}
+      gpg: ${{ steps.signing.outputs.gpg }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,6 +104,9 @@ jobs:
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE != '' }}
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY != '' }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE != '' }}
+          RELEASE_GPG_FINGERPRINT: ${{ vars.RELEASE_GPG_FINGERPRINT != '' }}
         run: |
           # decide OUTPUT LABEL NAME...: true when every NAME is set, false
           # when none is, and a failure naming the missing when some are.
@@ -129,6 +133,7 @@ jobs:
             APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER_ID
           decide azure Windows AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
             AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE
+          decide gpg Checksum RELEASE_GPG_PRIVATE_KEY RELEASE_GPG_PASSPHRASE RELEASE_GPG_FINGERPRINT
 
   # Each platform on a runner of its own, so nothing is cross-compiled
   # and jemalloc's configure runs for the system it builds on (D765).
@@ -567,8 +572,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Every file's SHA-256 in one list, an attestation of the build of each
-  # file and of the list (D1613), and the draft's notes.
+  # Every file's SHA-256 in one list, signed by Turborel Inc.'s release
+  # key where it is set, an attestation of the build of each file, of the
+  # list and of its signature (D1613), and the draft's notes.
   assemble:
     needs: [plan, build, macos, windows]
     runs-on: ubuntu-latest
@@ -580,6 +586,7 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       APPLE: ${{ needs.plan.outputs.apple }}
       AZURE: ${{ needs.plan.outputs.azure }}
+      GPG: ${{ needs.plan.outputs.gpg }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -596,6 +603,46 @@ jobs:
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
           cat SHA256SUMS
           [ "$(wc -l < SHA256SUMS)" -eq 9 ] || { echo "The release has not its nine files."; exit 1; }
+      - name: Say the checksums are unsigned
+        if: env.GPG != 'true'
+        run: echo "checksums unsigned. SHA256SUMS has no signature, as the repository holds no release key."
+      # The key, its subkey's secret alone, lives in a key ring of the run's
+      # own. The list is signed by it, and the signature is then checked
+      # in a second ring that holds only the public key the release
+      # publishes, so it is checked as a user checks it.
+      - name: Sign the checksums
+        if: env.GPG == 'true'
+        working-directory: dist
+        env:
+          KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+          FINGERPRINT: ${{ vars.RELEASE_GPG_FINGERPRINT }}
+        run: |
+          expected=$(printf '%s' "$FINGERPRINT" | tr -d ' ' | tr a-f A-F)
+          export GNUPGHOME=$RUNNER_TEMP/gnupg-sign
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$KEY" | gpg --batch --quiet --import
+          primary=$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          if [ "$primary" != "$expected" ]; then
+            echo "The release key's fingerprint $primary is not RELEASE_GPG_FINGERPRINT, $expected."
+            exit 1
+          fi
+          printf '%s' "$PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+            --local-user "$expected" --detach-sign --armor --output SHA256SUMS.asc SHA256SUMS
+          gpg --batch --armor --export "$expected" > turborel-release-key.asc
+          export GNUPGHOME=$RUNNER_TEMP/gnupg-check
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --import turborel-release-key.asc
+          status=$(gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>/dev/null)
+          signer=$(printf '%s\n' "$status" | awk '$2 == "VALIDSIG" { print $NF }')
+          if [ "$signer" != "$expected" ]; then
+            echo "SHA256SUMS.asc is not a good signature by the key $expected."
+            exit 1
+          fi
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+      - name: Remove the key rings
+        if: always() && env.GPG == 'true'
+        run: rm -rf "$RUNNER_TEMP/gnupg-sign" "$RUNNER_TEMP/gnupg-check"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
@@ -613,6 +660,11 @@ jobs:
             signing="$signing The Windows programs and installer are signed with Turborel Inc.'s certificate."
           else
             signing="$signing The Windows files are not signed."
+          fi
+          if [ "$GPG" = true ]; then
+            signing="$signing SHA256SUMS is signed by Turborel Inc.'s release key, in SHA256SUMS.asc, whose public key is turborel-release-key.asc."
+          else
+            signing="$signing SHA256SUMS is not signed."
           fi
           mkdir notes
           sed -e "s/@VERSION@/$VERSION/g" -e "s/@TAG@/$TAG/g" -e "s/@SIGNING@/$signing/" \
@@ -649,8 +701,18 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
+          GPG: ${{ needs.plan.outputs.gpg }}
         run: |
           sha256sum --check --strict SHA256SUMS
+          if [ "$GPG" = true ]; then
+            export GNUPGHOME=$RUNNER_TEMP/gnupg
+            mkdir -m 700 "$GNUPGHOME"
+            gpg --batch --quiet --import turborel-release-key.asc
+            gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+            rm -rf "$GNUPGHOME"
+          else
+            [ ! -e SHA256SUMS.asc ] || { echo "An unsigned run holds a signature."; exit 1; }
+          fi
           for file in *; do
             gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"

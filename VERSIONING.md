@@ -202,8 +202,13 @@ none. A platform with only some of its credentials fails the run.
 | `AZURE_SIGNING_ENDPOINT` | variable | the signing account's endpoint, the URL of its region |
 | `AZURE_SIGNING_ACCOUNT` | variable | the signing account's name |
 | `AZURE_SIGNING_PROFILE` | variable | the name of its certificate profile |
+| `RELEASE_GPG_PRIVATE_KEY` | secret | the release key's signing subkey, its secret exported in ASCII armour, the primary key's secret left out |
+| `RELEASE_GPG_PASSPHRASE` | secret | the passphrase of that exported key |
+| `RELEASE_GPG_FINGERPRINT` | variable | the fingerprint of the release key's primary key, which the manual prints |
 
-Windows signs with no secret. The workflow's OIDC token is traded for
+`SHA256SUMS` is signed by the release key into `SHA256SUMS.asc`, and the
+key's public half is published with each release as
+`turborel-release-key.asc`. Windows signs with no secret. The workflow's OIDC token is traded for
 Azure's through the app registration's federated credential, which
 names this repository and the refs that may sign. A nightly is signed by
 no certificate, and every file of a release or a nightly has its
