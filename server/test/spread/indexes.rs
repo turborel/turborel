@@ -6,6 +6,9 @@
 //! two other members, on the primary and on a backup.
 
 mod btree;
+mod graph;
+mod json;
+mod xml;
 
 use turborel::db::Database;
 use turborel_test_support::database::rows;

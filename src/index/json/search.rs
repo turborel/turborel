@@ -14,7 +14,7 @@ use super::JsonIndex;
 use super::document::{hash_in, hash_key};
 use super::keys::{
     DOC_BYTES, DOCUMENT, Doc, HASHED, count_key, count_of, document_of, hashed_doc, hashed_range, hashed_row, parts, posting_doc,
-    posting_key, posting_range, tag_range,
+    posting_key, posting_prefix, posting_range, tag_range,
 };
 use super::need::{Need, need_of};
 use super::terms::{Term, UNREAD};
@@ -52,7 +52,7 @@ fn scan(index: &Arc<JsonIndex>, (low, high): (Vec<u8>, Vec<u8>)) -> Scan<Held> {
 /// The documents posting `term` within `range`.
 fn postings(index: &Arc<JsonIndex>, term: &Term, range: &DocRange) -> Docs {
     let (low, high) = posting_range(term, None);
-    let tagged = tagged_range(&posting_key(term, &[]), range, (low, high));
+    let tagged = tagged_range(&posting_prefix(term), range, (low, high));
     let found = scan_owned(Held(Arc::clone(index)), tagged.0, tagged.1, Direction::Forward);
     Box::new(found.map(|entry| posting_doc(&entry?.0)))
 }

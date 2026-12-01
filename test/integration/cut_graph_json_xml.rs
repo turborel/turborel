@@ -1,0 +1,134 @@
+//! \[DESIGN\] Queries through an adjacency, a json and each XML index run
+//! in parts, each part a range of the index's own order (RULES.md D1574,
+//! D1575, D1576). On four threads in small morsels each gives the rows it
+//! gives on one, and EXPLAIN's part line names the order its index is cut
+//! in.
+
+use turborel::db::{Database, Session};
+
+use crate::common::{exec, serial_then_parallel};
+
+/// The next of a seeded sequence of pseudo-random numbers.
+fn next(state: &mut u64) -> u64 {
+    *state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+    *state >> 33
+}
+
+/// Asserts that `sql` gives the same rows, some, alone and in parts, and
+/// that its part's line says its index is cut by `order`s.
+fn same_in_parts(s: &Session, sql: &str, order: &str) {
+    let (alone, parts, shown) = serial_then_parallel(s, sql);
+    assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
+    assert_eq!(alone, parts, "{sql}");
+    assert!(shown.contains("Parallel  (degree=4, cut by ") && shown.contains(&format!("cut by {order}s of ")), "{sql}: {shown}");
+}
+
+/// Schema G of `edges` seeded edges among a few vertices, so each vertex's
+/// list spans many leaves, in table E of an adjacency index kept both
+/// ways and compacted.
+fn graph(edges: u64) -> (Database, Session) {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION G CREATE TABLE E (ID INTEGER NOT NULL, SRC INTEGER NOT NULL, DST INTEGER NOT NULL, AMOUNT INTEGER NOT NULL)")
+        .unwrap();
+    let s = db.session("G");
+    let mut state = 7_u64;
+    let rows: Vec<String> =
+        (0..edges).map(|id| format!("({id}, {}, {}, {})", next(&mut state) % 6, next(&mut state) % 40, next(&mut state) % 1_000)).collect();
+    for chunk in rows.chunks(500) {
+        exec(&s, &format!("INSERT INTO E VALUES {}", chunk.join(", "))).unwrap();
+    }
+    exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)").unwrap();
+    exec(&s, "COMMIT WORK").unwrap();
+    (db, s)
+}
+
+/// Verifies: [DESIGN] RULES.md D1576, D1508. Reads of an adjacency index
+/// by a vertex's source, by its prefix and by a destination's equality,
+/// each filtered past the index, give alone the rows they give in parts
+/// cut by its keys, before and after maintenance compacts it.
+#[test]
+fn an_adjacency_read_in_parts_gives_its_rows() {
+    let (db, s) = graph(12_000);
+    let queries = [
+        "SELECT ID, AMOUNT FROM E WHERE SRC = 3 AND AMOUNT > 400 ORDER BY ID",
+        "SELECT ID FROM E WHERE SRC = 2 AND DST = 9 AND ID > 100 ORDER BY ID",
+        "SELECT ID, SRC FROM E WHERE DST = 11 AND AMOUNT < 700 ORDER BY ID",
+    ];
+    for sql in queries {
+        same_in_parts(&s, sql, "key");
+    }
+    db.maintain().unwrap();
+    for sql in queries {
+        same_in_parts(&s, sql, "key");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D1574, D1508. Calls of JSON_EXISTS,
+/// JSON_VALUE compared equal and JSON_CONTAINS through a json index, a
+/// document no JSON text among them, each filtered past the index, give
+/// alone the rows they give in parts cut by documents.
+#[test]
+fn a_json_read_in_parts_gives_its_rows() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE D (ID INTEGER NOT NULL, DOC VARCHAR(200))").unwrap();
+    let s = db.session("S");
+    let rows: Vec<String> = (0..6_000_u64)
+        .map(|n| {
+            if n % 97 == 0 {
+                return format!("({n}, '{{ not json')");
+            }
+            format!(r#"({n}, '{{"kind":"k{}","n":{},"tags":["t{}"]}}')"#, n % 5, n % 13, n % 3)
+        })
+        .collect();
+    for chunk in rows.chunks(500) {
+        exec(&s, &format!("INSERT INTO D VALUES {}", chunk.join(", "))).unwrap();
+    }
+    exec(&s, "CREATE INDEX D_DOC ON D (DOC) USING json").unwrap();
+    exec(&s, "COMMIT WORK").unwrap();
+    for sql in [
+        "SELECT ID FROM D WHERE JSON_EXISTS(DOC, 'lax $.tags') AND ID > 4000 ORDER BY ID",
+        "SELECT ID FROM D WHERE JSON_VALUE(DOC, 'lax $.kind') = 'k2' AND ID < 5000 ORDER BY ID",
+    ] {
+        same_in_parts(&s, sql, "document");
+    }
+    // JSON_CONTAINS raises of a document no JSON text, alone and in parts.
+    let (alone, parts, shown) =
+        serial_then_parallel(&s, r#"SELECT ID FROM D WHERE JSON_CONTAINS(DOC, '{"kind":"k1"}') AND ID > 10 ORDER BY ID"#);
+    assert_eq!(alone, parts, "{shown}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1575, D1508. A query through each XML
+/// index method, filtered past the index, gives alone the rows it gives in
+/// parts cut by rows, and of queries joined by AND, read of every lookup.
+#[test]
+fn an_xml_read_in_parts_gives_its_rows() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML(DOCUMENT))").unwrap();
+    let s = db.session("A");
+    for first in (0..3_000_usize).step_by(300) {
+        let rows: Vec<String> = (first..first + 300)
+            .map(|k| {
+                let gift = if k % 7 == 0 { "<gift/>" } else { "" };
+                format!(
+                    "({k}, XMLPARSE(DOCUMENT '<order id=\"{k}\"><item price=\"{}\">{gift}<name>n{}</name></item></order>'))",
+                    k % 50,
+                    k % 4
+                )
+            })
+            .collect();
+        exec(&s, &format!("INSERT INTO T VALUES {}", rows.join(", "))).unwrap();
+    }
+    exec(&s, "COMMIT WORK").unwrap();
+    for method in ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMARY"] {
+        exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
+        exec(&s, "COMMIT WORK").unwrap();
+        for sql in [
+            "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K",
+            "SELECT K FROM T WHERE XMLEXISTS('//item[@price > 40]' PASSING BY REF X) AND XMLEXISTS('//item/name' PASSING BY REF X) AND K < 2900 ORDER BY K",
+        ] {
+            same_in_parts(&s, sql, "row");
+        }
+        exec(&s, "DROP INDEX I").unwrap();
+        exec(&s, "COMMIT WORK").unwrap();
+    }
+}

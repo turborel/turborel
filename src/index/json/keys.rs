@@ -124,10 +124,16 @@ pub(super) fn hashed_row(key: &[u8]) -> Result<RowId> {
 
 /// The key of `term`'s posting of `doc`.
 pub(super) fn posting_key(term: &Term, doc: &Doc) -> Vec<u8> {
+    let mut key = posting_prefix(term);
+    key.extend_from_slice(doc);
+    key
+}
+
+/// The bytes every key of `term`'s postings begins with.
+pub(super) fn posting_prefix(term: &Term) -> Vec<u8> {
     let mut key = Vec::with_capacity(1 + TERM_BYTES + DOC_BYTES);
     key.push(POSTING);
     key.extend_from_slice(term);
-    key.extend_from_slice(doc);
     key
 }
 
