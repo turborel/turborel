@@ -33257,17 +33257,20 @@ in any order, give the same rows at the same distances.
 A nearest read through an IVF index is cut by the lists it probes
 (`Ivf::part_cuts`, `Ivf::part`, `engine/ivf/parts.rs`). They are the
 NPROBE whose centroids are nearest the query, in order of distance and
-then list number, cut into runs, each cut the number of a run's last
-list and the fingerprint of the copy that cut (D1584). A member holding
-the same centroids orders the lists alike and reads the same runs. A
-part ranks its rows by distance and then row and never widens. A search
-of the k nearest widens while its filter refuses an entry of its lists
-or they hold fewer than k, so a part whose filter refused an entry
-declines and the read runs alone (D1579), and parts merging to fewer
-than asked run it alone too. A quantized index that re-ranks is not cut
-for the nearest, since what a part re-ranks of its lists is not what the
-whole re-ranks of them all. A search within a radius scans its lists and
-no more, so it is cut whatever its filter refuses.
+then list number, cut into runs. Each cut is where its run ends in that
+order, the number of the run's last list, and the fingerprint of the
+copy that cut (D1584), so the cuts ascend as their bytes do, as every
+method's must (D1570). A member holding the same centroids orders the
+lists alike, finds each cut's list where the cut ends, and reads the
+same runs. A part ranks its rows by distance and then row and never
+widens. A search of the k nearest widens while its filter refuses an
+entry of its lists or they hold fewer than k, so a part whose filter
+refused an entry declines and the read runs alone (D1579), and parts
+merging to fewer than asked run it alone too. A quantized index that
+re-ranks is not cut for the nearest, since what a part re-ranks of its
+lists is not what the whole re-ranks of them all. A search within a
+radius scans its lists and no more, so it is cut whatever its filter
+refuses.
 
 #### D1581. An inverted index's search is cut by row
 

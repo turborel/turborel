@@ -20,7 +20,7 @@ const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_s
 const CUTS: &str = "engine::ivf::tests::parts::cuts_part_the_lists_probed_in_order";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 14] = [
+pub const IVF_LOGGED: [Mutation; 15] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -116,8 +116,8 @@ pub const IVF_LOGGED: [Mutation; 14] = [
         package: Package::Core,
         breaks: "a copy of another fingerprint searches a part another copy cut",
         file: "src/engine/ivf/parts.rs",
-        original: "        if u64::from_be_bytes(<[u8; 8]>::try_from(theirs).ok()?) != print {",
-        replacement: "        if u64::from_be_bytes(<[u8; 8]>::try_from(theirs).ok()?) == !print {",
+        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
+        replacement: "        if theirs == !print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
         integration: &[],
         unit: &[CUTS, "engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
     },
@@ -126,8 +126,8 @@ pub const IVF_LOGGED: [Mutation; 14] = [
         package: Package::Core,
         breaks: "a cut repeated is taken as an empty part",
         file: "src/engine/ivf/parts.rs",
-        original: "        if ends.last().is_some_and(|last| *last >= end) {",
-        replacement: "        if ends.last().is_some_and(|last| *last > end) {",
+        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
+        replacement: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last > end) {",
         integration: &[],
         unit: &[CUTS],
     },
@@ -160,5 +160,15 @@ pub const IVF_LOGGED: [Mutation; 14] = [
         replacement: "            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()).filter(|_| false) {",
         integration: &[RECOVERED],
         unit: &[],
+    },
+    Mutation {
+        name: "ivf-part-list-unchecked",
+        package: Package::Core,
+        breaks: "a cut ending where the copy probes another list is taken",
+        file: "src/engine/ivf/parts.rs",
+        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
+        replacement: "        if theirs != print || u64::try_from(*at).ok()? == !list || ends.last().is_some_and(|last| *last >= end) {",
+        integration: &[],
+        unit: &[CUTS],
     },
 ];

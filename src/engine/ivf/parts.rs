@@ -1,9 +1,10 @@
 //! \[DESIGN\] (RULES.md D1580) An IVF search cut into parts, each part a
 //! run of the lists the search probes, searched apart. The lists probed are
 //! the NPROBE whose centroids are nearest the query, in order of distance
-//! and then of list number (`Inner::order`). A cut is the number of the last
-//! list of its part and the fingerprint of the copy that cut, each a u64
-//! big-endian. Copies of one fingerprint hold the same centroids, so they
+//! and then of list number (`Inner::order`). A cut is where its part ends
+//! in that order, the number of the part's last list, and the fingerprint
+//! of the copy that cut, each a u64 big-endian, so the cuts ascend as the
+//! parts do. Copies of one fingerprint hold the same centroids, so they
 //! order the lists alike, and the log puts each row in the same list of
 //! every copy (`logged.rs`). A copy whose fingerprint is not the cut's, as
 //! one the log has not yet brought what its primary trained, declines the
@@ -64,9 +65,12 @@ impl Ivf {
         inner.order(&state, q, &mut order);
         // Part i ends at the probed list i * probes / parts, rounded up.
         let ends = (1..parts).filter_map(|i| i.checked_mul(probes).map(|n| n.div_ceil(parts)));
-        let cuts = ends.filter_map(|end| order.get(end.checked_sub(1)?)).filter_map(|(_, at)| u64::try_from(*at).ok());
         let print = state.fingerprint.get_or_init(|| super::logged::fingerprint_of(&state)).to_be_bytes();
-        Ok(Some(cuts.map(|at| [at.to_be_bytes(), print].concat()).collect()))
+        let cut = |end: usize| {
+            let (_, at) = order.get(end.checked_sub(1)?)?;
+            Some([u64::try_from(end).ok()?.to_be_bytes(), u64::try_from(*at).ok()?.to_be_bytes(), print].concat())
+        };
+        Ok(Some(ends.filter_map(cut).collect()))
     }
 
     /// Part `n` of a search for `wanted` near `q`, cut at `cuts`, of the
@@ -134,23 +138,21 @@ impl Ivf {
     }
 }
 
-/// The bytes of a cut, a list and a fingerprint.
-const CUT_BYTES: usize = 16;
+/// The fields of a cut, its end, its last list and its fingerprint.
+const CUT_FIELDS: usize = 3;
 
 /// The lists of part `n` of `order`, the lists probed, cut at `cuts` by a
-/// copy of fingerprint `print`. None if a cut is not of `print`, is no list
-/// of `order`, or the cuts do not ascend along it, or if `n` is past the
-/// last part.
+/// copy of fingerprint `print`. None if a cut is not of `print`, ends past
+/// `order` or where `order` has another list, or the cuts do not ascend,
+/// or if `n` is past the last part.
 pub(super) fn part_lists<'a>(order: &'a [(f32, usize)], (cuts, print): (&[Vec<u8>], u64), n: usize) -> Option<&'a [(f32, usize)]> {
     let mut ends = Vec::with_capacity(cuts.len());
     for cut in cuts {
-        let (list, theirs) = cut.split_first_chunk::<8>().filter(|_| cut.len() == CUT_BYTES)?;
-        if u64::from_be_bytes(<[u8; 8]>::try_from(theirs).ok()?) != print {
-            return None;
-        }
-        let list = usize::try_from(u64::from_be_bytes(*list)).ok()?;
-        let end = order.iter().position(|(_, at)| *at == list)?.checked_add(1)?;
-        if ends.last().is_some_and(|last| *last >= end) {
+        let (words, rest) = cut.as_chunks::<8>();
+        let [end, list, theirs] = <[[u8; 8]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
+        let end = usize::try_from(end).ok()?;
+        let (_, at) = order.get(end.checked_sub(1)?)?;
+        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {
             return None;
         }
         ends.push(end);

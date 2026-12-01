@@ -43,13 +43,14 @@ fn merged(parts: &[Option<Vec<(f32, u64)>>], k: usize) -> Vec<(f32, u64)> {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D1580, D1579. The ten nearest and every row
-/// within a radius, cut into two to five parts of the lists probed, merged
-/// by distance and then row, are the serial search's rows at its distances.
-/// A copy given the rows last first, cut at the first's cuts, finds the
-/// same rows in each part. Asked more rows than its lists probed hold, the
-/// parts merge to fewer than asked, where the serial search widens, so the
-/// whole is read serially.
+/// Verifies: [DESIGN] RULES.md D1580, D1579, D1570. The ten nearest and
+/// every row within a radius, cut into two to five parts of the lists
+/// probed at cuts that ascend as their bytes do, merged by distance and
+/// then row, are the serial search's rows at its distances. A copy given
+/// the rows last first, cut at the first's cuts, finds the same rows in
+/// each part. Asked more rows than its lists probed hold, the parts merge
+/// to fewer than asked, where the serial search widens, so the whole is
+/// read serially.
 #[test]
 fn the_parts_merged_are_the_serial_search() {
     let dims = 16;
@@ -64,6 +65,7 @@ fn the_parts_merged_are_the_serial_search() {
         for most in 2..=5 {
             let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(probes)), most).unwrap().unwrap();
             assert_eq!(cuts.len(), most.checked_sub(1).unwrap(), "query {n}, {most} parts");
+            assert!(cuts.windows(2).all(|pair| pair[0] < pair[1]), "the cuts ascend, query {n}");
             let here = parts(&ivf, q, (Wanted::Nearest(10), probes), &cuts);
             assert_eq!(merged(&here, 10), serial, "query {n}, {most} parts");
             assert_eq!(here, parts(&copy, q, (Wanted::Nearest(10), probes), &cuts), "the copy's parts, query {n}");
@@ -136,17 +138,19 @@ fn a_search_is_cut_only_into_two_parts_or_more() {
     assert_eq!(merged(&parts(&plain, q, (near, 6), &cuts), 10), serial, "coded, not re-ranked");
 }
 
-/// Verifies: [DESIGN] RULES.md D1580, D1584 (`part_lists`). Cuts at lists
-/// of the order, of the copy's fingerprint, part it in order, the last
-/// part to its end. A cut of another fingerprint, of no list probed, cuts
-/// not ascending along the order or repeated, a cut not of 16 bytes, and a
+/// Verifies: [DESIGN] RULES.md D1580, D1584 (`part_lists`, MC/DC of a
+/// cut refused). Cuts at ends of the order, naming the list there, of the
+/// copy's fingerprint, part it in order, the last part to its end. Each
+/// condition alone refuses a cut: another fingerprint, another list at
+/// its end, an end not past the one before, repeated or not ascending.
+/// An end past the order or at its start, a cut not of 24 bytes, and a
 /// part past the last are refused.
 #[test]
 fn cuts_part_the_lists_probed_in_order() {
-    let order: Vec<(f32, usize)> =
-        [7_usize, 2, 9, 4, 0].iter().enumerate().map(|(i, at)| (f32::from(u8::try_from(i).unwrap()), *at)).collect();
-    let of = |list: u64, print: u64| [list.to_be_bytes(), print.to_be_bytes()].concat();
-    let cut = |list: u64| of(list, 77);
+    let listed = [7_usize, 2, 9, 4, 0];
+    let order: Vec<(f32, usize)> = listed.iter().enumerate().map(|(i, at)| (f32::from(u8::try_from(i).unwrap()), *at)).collect();
+    let of = |end: u64, list: u64, print: u64| [end.to_be_bytes(), list.to_be_bytes(), print.to_be_bytes()].concat();
+    let cut = |end: u64| of(end, u64::try_from(listed[usize::try_from(end).unwrap().checked_sub(1).unwrap()]).unwrap(), 77);
     let lists = |p: Option<&[(f32, usize)]>| p.map(|l| l.iter().map(|(_, at)| *at).collect::<Vec<_>>());
     let cuts = [cut(2), cut(4)];
     let parted = |at: &[Vec<u8>], n: usize| part_lists(&order, (at, 77), n);
@@ -154,15 +158,17 @@ fn cuts_part_the_lists_probed_in_order() {
     assert_eq!(lists(parted(&cuts, 1)), Some(vec![9, 4]));
     assert_eq!(lists(parted(&cuts, 2)), Some(vec![0]));
     assert_eq!(lists(parted(&[], 0)), Some(vec![7, 2, 9, 4, 0]), "uncut");
-    assert_eq!(lists(parted(&[cut(0)], 1)), Some(vec![]), "past the last list, none");
+    assert_eq!(lists(parted(&[cut(5)], 1)), Some(vec![]), "past the last list, none");
     assert_eq!(parted(&cuts, 3), None, "past the last part");
-    assert_eq!(parted(&[of(2, 78)], 0), None, "another fingerprint");
-    assert_eq!(parted(&[cut(2), of(4, 78)], 0), None, "another fingerprint, a later cut");
-    assert_eq!(parted(&[cut(5)], 0), None, "no list probed");
+    assert_eq!(parted(&[of(2, 2, 78)], 0), None, "another fingerprint");
+    assert_eq!(parted(&[cut(2), of(4, 4, 78)], 0), None, "another fingerprint, a later cut");
+    assert_eq!(parted(&[of(2, 9, 77)], 0), None, "another list at its end");
     assert_eq!(parted(&[cut(4), cut(2)], 0), None, "not ascending");
     assert_eq!(parted(&[cut(2), cut(2)], 0), None, "repeated");
-    assert_eq!(parted(&[2_u64.to_be_bytes().to_vec()], 0), None, "not 16 bytes");
-    assert_eq!(parted(&[[cut(2), vec![0]].concat()], 0), None, "past 16 bytes");
+    assert_eq!(parted(&[of(6, 0, 77)], 0), None, "past the order");
+    assert_eq!(parted(&[of(0, 7, 77)], 0), None, "at its start");
+    assert_eq!(parted(&[cut(2)[..16].to_vec()], 0), None, "not 24 bytes");
+    assert_eq!(parted(&[[cut(2), vec![0]].concat()], 0), None, "past 24 bytes");
 }
 
 /// Verifies: [DESIGN] RULES.md D1584. A copy that has not taken what its
