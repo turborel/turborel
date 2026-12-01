@@ -29,8 +29,14 @@ use super::{Kept, Replicas, serving_primary};
 use crate::database::rows;
 
 /// What a reader reading in parts sets, so a small table is read in many
-/// morsels on two threads.
-const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
+/// morsels on two threads, its links counted as costing nothing, so its
+/// parts spread.
+const PARTS: [&str; 4] = [
+    "SET EXECUTOR.MORSEL_ROWS = 4",
+    "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
+    "SET EXECUTOR.DEGREE = 2",
+    "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
+];
 /// The moments a reader's snapshot is held, writers acting, at most.
 const HELD_MOMENTS: u64 = 40;
 /// The moments the group moves on with no writer before the reader reads,

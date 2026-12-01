@@ -641,6 +641,62 @@ turborel: SQLCODE -900 (SQLSTATE 0A000): the adjacency index method keys an edge
 OK
 ```
 
+A query run on more threads than one reads a `hash` index's entries in
+parts, as it reads a table's rows. They are cut by their keys' hashes,
+the bits of each reversed, and then by their rows. A bucket of the
+table, however far the table has grown, is one run of that order, and
+every member of a replica group holds the same keys and rows, so a part
+a member reads of its copy is the part read here. The rows of one key
+share its hash and are cut by their rows. EXPLAIN names the cut on the
+part's line:
+
+```sql
+CREATE TABLE READINGS (ID INTEGER PRIMARY KEY, SENSOR INTEGER NOT NULL, READING INTEGER NOT NULL);
+INSERT INTO READINGS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 19999)
+    SELECT I, MOD(I, 100), MOD(I * 7, 101) FROM N;
+COMMIT;
+CREATE INDEX READINGS_SENSOR ON READINGS (SENSOR) USING HASH;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING < 50;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- physical:
+ Project COUNT(*), SUM(READINGS.READING)
+   Parallel  (degree=2, cut by hashes of READINGS_SENSOR)
+     Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+       Filter READINGS.READING < 50  (est. rows=67)
+         IndexScan ANN.READINGS using READINGS_SENSOR [hash]: READINGS.SENSOR = 3  (est. rows=200, cost=1726.0)
+(17 rows)
+OK
+OK
+```
+
 A session with a transaction open:
 
 ```sql

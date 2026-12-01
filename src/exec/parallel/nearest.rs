@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use super::Held;
 use crate::error::Result;
-use crate::exec::nearest::{is_declined, part, slotted_measure};
+use crate::exec::nearest::{cut_query, is_declined, part, slotted_measure};
 use crate::exec::{Db, RowIter, broken, execute};
 use crate::physical::{NearestRead, Plan};
 use crate::storage::{Cuts, Row, Rows, Split, row_id_of};
@@ -44,8 +44,9 @@ struct NearestSplit {
 /// As finding its index.
 pub(super) fn split(db: &Db, tx: TxId, read: &NearestRead, most: usize) -> Result<Option<Arc<dyn Split>>> {
     let index = db.index_of(&read.index)?;
-    let Some(query) = slotted_measure(read.clone(), db)?.query() else { return Ok(None) };
-    let Some(cuts) = index.nearest_cuts(&query, most.max(1)) else { return Ok(None) };
+    let slotted = slotted_measure(read.clone(), db)?;
+    let Some(query) = slotted.query() else { return Ok(None) };
+    let Some(cuts) = index.nearest_cuts(&cut_query(&slotted, query), most.max(1)) else { return Ok(None) };
     Ok(split_at(db, tx, read, cuts))
 }
 
@@ -84,14 +85,23 @@ impl Split for NearestSplit {
 
 /// \[DESIGN\] (RULES.md D1579) The rows of the nearest read `plan`, a
 /// part, its morsels taken by up to `degree` threads here and by members,
-/// in the order the read alone gives them.
+/// in the order the read alone gives them. They are put in order as the
+/// first is asked for, so what the morsels note is the asking operator's,
+/// as EXPLAIN ANALYZE shows it, the morsels members gave among them.
 ///
 /// # Errors
 ///
-/// As `ordered`, and as reading its morsels.
+/// As starting its morsels. Those of `ordered` come as its first row.
 pub(super) fn run(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
-    let Held::Kept(rows) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
-    Ok(Held::Kept(ordered(plan, rows, (db, tx))?))
+    let Held::Kept(streamed) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
+    let (plan, db) = (plan.clone(), db.clone());
+    let (mut morsels, mut given): (Option<RowIter>, Option<RowIter>) = (Some(streamed), None);
+    Ok(Held::Kept(Box::new(std::iter::from_fn(move || {
+        if let Some(read) = morsels.take() {
+            given = Some(ordered(&plan, read, (&db, tx)).unwrap_or_else(|e| Box::new(std::iter::once(Err(e)))));
+        }
+        given.as_mut()?.next()
+    }))))
 }
 
 /// \[DESIGN\] (RULES.md D1579) The rows of `rows`, the morsels' rows of the
@@ -149,3 +159,6 @@ fn by_key(&(da, ia): &(Option<f64>, u64), &(db, ib): &(Option<f64>, u64)) -> Ord
     };
     distance.then(ia.cmp(&ib))
 }
+
+#[cfg(test)]
+mod tests;

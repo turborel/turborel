@@ -22,6 +22,7 @@ mod computed_keys;
 mod conditions;
 mod copy_columns;
 mod cost_model;
+mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
 // The count's mutations, beside the areas as `list.rs` holds no more
@@ -185,7 +186,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 29] {
+fn first() -> [&'static [Mutation]; 30] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -216,6 +217,7 @@ fn first() -> [&'static [Mutation]; 29] {
         &super::window_distinct::WINDOW_DISTINCT,
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
+        &super::user_limits::USER_LIMITS,
     ]
 }
 
@@ -397,7 +399,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 22] {
+fn grouping() -> [&'static [Mutation]; 24] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -418,6 +420,8 @@ fn grouping() -> [&'static [Mutation]; 22] {
         &fragments::FRAGMENTS,
         &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
+        &cut_hash_rtree::CUT_HASH_RTREE,
+        &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,

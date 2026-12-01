@@ -7,7 +7,9 @@
 
 mod btree;
 mod graph;
+mod hash;
 mod json;
+mod rtree;
 mod sparse;
 mod xml;
 

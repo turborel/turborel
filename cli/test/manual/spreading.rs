@@ -9,7 +9,8 @@ use crate::common::Scratch;
 /// Verifies: [EXTENSION] RULES.md R-DOC-8, D1513, D1517. The examples of
 /// the chapter of spreading queries run as printed, by OWNER on member 1
 /// as it serves, its links to the others up, over a table ORDERS of 2,000
-/// rows in ten regions, and its index of the regions (RULES.md D1570).
+/// rows in ten regions, and a table READINGS the first example makes and
+/// reads through its index (RULES.md D1570).
 #[test]
 fn the_spreading_examples_run_as_printed() {
     let scratch = Scratch::new("manual-spreading");

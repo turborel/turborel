@@ -142,6 +142,12 @@ impl Seen<'_> {
     pub fn may_monitor(&self) -> bool {
         may_monitor(self.state, self.auth)
     }
+
+    /// \[EXTENSION\] The limits of the user `name`, none of each if it has
+    /// none (RULES.md D1485), as a server's CONNECTIONS shows them.
+    pub fn user_limits(&self, name: &str) -> crate::db::UserLimits {
+        self.state.users.limits_of(name)
+    }
 }
 
 /// \[DESIGN\] Whether `auth` sees what every session runs in `state`

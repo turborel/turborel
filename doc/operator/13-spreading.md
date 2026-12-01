@@ -32,8 +32,15 @@ morsel read on another member costs that member what it costs here, and
 costs this member the decoding of the rows it sends back. A part whose
 filters keep a fraction of what it reads spreads over at most as many
 members as that fraction leaves this member's threads time to decode,
-and never more than SPREAD_MEMBERS. A part that keeps every row it reads
-gains nothing and is not spread. Nor is a part of no more morsels than
+and never more than SPREAD_MEMBERS. Each morsel a member gives back
+also costs the round trips of its link, EXECUTOR.SPREAD_MORSEL_COST
+rows read, a part's opening twenty times that, so a part whose morsels
+read little, as a scan its zone maps cut short, keeps them here. The
+default fits hosts of one network. A slower network asks more, and zero
+counts none. A part that
+keeps every row it reads gains nothing and is not spread. Nor is a part
+whose threads here read less than a part costs to open on its members,
+nor a part of no more morsels than
 its own threads take, a part reading a temporary table, which no other
 member holds, nor a hash join built in passes. A part is spread over
 the members whose links are up as it runs, so a plan kept while a
@@ -79,19 +86,55 @@ reads each morsel's best 10. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part
-reads the index of the regions in morsels of 4 rows on two threads.
+reads the 200 rows of sensor 3 through an index of a table READINGS of
+20,000 rows, cut by their keys and rows, in morsels of 4 rows on two
+threads.
 
 ```sql
-CREATE INDEX ORDERS_REGION ON ORDERS (REGION);
+CREATE TABLE READINGS (ID INTEGER PRIMARY KEY, SENSOR INTEGER NOT NULL, READING INTEGER NOT NULL);
+INSERT INTO READINGS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 19999)
+    SELECT I, MOD(I, 100), MOD(I * 7, 101) FROM N;
+COMMIT;
+CREATE INDEX READINGS_SENSOR ON READINGS (SENSOR);
 SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 4;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
-EXPLAIN SELECT COUNT(*), SUM(AMOUNT) FROM ORDERS WHERE REGION = 'region 3' AND AMOUNT < 50;
+SET EXECUTOR.SPREAD_MORSEL_COST = 0;
+EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING < 50;
 ```
 
 ```
-PENDING
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan OWNER.READINGS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan OWNER.READINGS
+ -- physical:
+ Project COUNT(*), SUM(READINGS.READING)
+   Parallel  (degree=2, cut by keys of READINGS_SENSOR, spread over up to 2 members)
+     Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+       Filter READINGS.READING < 50  (est. rows=71)
+         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=214, cost=1852.4)
+(17 rows)
 ```
 
 ## A member lost
@@ -115,17 +158,20 @@ read on the query's own instead
 
 A part spread over the two other members of a group of three, its
 morsels of 256 rows read on two threads, over a table ORDERS of 2,000
-rows:
+rows, too few to spread unless the links are counted as costing
+nothing:
 
 ```sql
 SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 256;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_MORSEL_COST = 0;
 EXPLAIN SELECT REGION, SUM(AMOUNT) FROM ORDERS WHERE AMOUNT < 50 GROUP BY REGION;
 ```
 
 ```
+OK
 OK
 OK
 OK

@@ -11,6 +11,7 @@ mod approx;
 mod part;
 mod threshold;
 
+pub(in crate::exec) use approx::cut_query;
 pub(in crate::exec) use part::{is_declined, part};
 
 use std::sync::Arc;
