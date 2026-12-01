@@ -93,4 +93,5 @@ such statement.
 ## SEE ALSO
 
 [LEAVE](leave.md), [LOOP](loop.md), [WHILE](while.md),
-[REPEAT](repeat.md), [FOR](for.md), [BEGIN](begin.md)
+[REPEAT](repeat.md), [FOR](for.md), [BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

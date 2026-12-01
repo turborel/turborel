@@ -127,4 +127,5 @@ SQL-86 and SQL-92 have no such statement.
 ## SEE ALSO
 
 [SIGNAL](signal.md), [DECLARE HANDLER](declare-handler.md),
-[GET DIAGNOSTICS](get-diagnostics.md), [BEGIN](begin.md)
+[GET DIAGNOSTICS](get-diagnostics.md), [BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)
