@@ -47,7 +47,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use super::analysis::Analysis;
@@ -250,23 +250,17 @@ impl Batch {
         }
     }
 
-    /// `part` of `wanted` on each worker, a thread each, joined.
+    /// `part` of `wanted` on each worker, a thread each of the thread
+    /// manager's, the caller's own among them, joined. Each thread takes
+    /// the next part not taken.
     fn parts(&self, wanted: &[Wanted]) -> Result<Vec<(usize, Made)>> {
-        std::thread::scope(|scope| {
-            let mut handles = Vec::new();
-            for me in 0..self.threads {
-                let run = move || self.part(wanted, me);
-                let handle = crate::threads::builder(format!("turborel-mend-{me}"))
-                    .spawn_scoped(scope, run)
-                    .map_err(|e| SqlError::new(Code::Api, format!("[DESIGN] a mending worker could not be started: {e}")))?;
-                handles.push(handle);
-            }
-            let mut all = Vec::new();
-            for handle in handles {
-                all.extend(handle.join().map_err(|_| SqlError::new(Code::Api, "[DESIGN] a mending worker failed"))??);
-            }
-            Ok(all)
-        })
+        let next = AtomicUsize::new(0);
+        let run = || self.part(wanted, next.fetch_add(1, Ordering::Relaxed));
+        let mut all = Vec::new();
+        for made in crate::threads::on_threads("mend", self.threads, &run)? {
+            all.extend(made?);
+        }
+        Ok(all)
     }
 
     /// Makes what is left, then ends each concurrent load. Gives the
