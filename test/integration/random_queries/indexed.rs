@@ -33,22 +33,35 @@ fn sparse(entries: &[(u32, u32)]) -> String {
     format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV).
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, R, XD), its
+/// edge from S to R and its order XD, a gift in every seventh.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
-    format!("({k}, {}, {}, {}, {}, '{}', {document}, {vector})", k % 9, (k * 31) % 101, k % 41, (k * 13) % 37, text.join(" "))
+    let gift = if k % 7 == 0 { "<gift/>" } else { "" };
+    let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>')", k % 50);
+    let edge = format!("{}, {}", k % 13, (k * 7) % 29);
+    format!(
+        "({k}, {}, {}, {}, {}, '{}', {document}, {vector}, {edge}, {order})",
+        k % 9,
+        (k * 31) % 101,
+        k % 41,
+        (k * 13) % 37,
+        text.join(" ")
+    )
 }
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J and an inverted index of SV, in `db`, whose log a member reads.
+/// of J, an inverted index of SV, an adjacency index of (S, R) and an
+/// `xml_path` index of XD, in `db`, whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
-         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257))",
+         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), \
+         S INTEGER NOT NULL, R INTEGER NOT NULL, XD XML(DOCUMENT))",
     )
     .unwrap();
     let s = db.session("I");
@@ -64,6 +77,8 @@ fn made(db: &Database) {
         "CREATE INDEX D_T ON D (T) USING fulltext",
         "CREATE INDEX D_J ON D (J) USING json",
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
+        "CREATE INDEX D_SR ON D (S, R) USING adjacency",
+        "CREATE INDEX D_XD ON D (XD) USING xml_path",
     ] {
         exec(&s, index).unwrap();
     }
@@ -82,7 +97,7 @@ fn beyond(rng: &mut Rng) -> String {
 /// A condition read through one of D's indexes, as its probe, of the
 /// method drawn.
 fn probe(rng: &mut Rng) -> String {
-    match rng.below(5_usize) {
+    match rng.below(7_usize) {
         0 => match rng.below(3_usize) {
             0 => format!("G = {}", rng.below(9_usize)),
             1 => format!("G = {} AND N < {}", rng.below(9_usize), rng.below(101_usize)),
@@ -94,9 +109,18 @@ fn probe(rng: &mut Rng) -> String {
             format!("X BETWEEN {x} AND {} AND Y BETWEEN {y} AND {}", x + 1 + rng.below(10_usize), y + 1 + rng.below(10_usize))
         }
         3 => format!("TEXT_MATCHES(T, '{}')", rng.pick(&WORDS)),
-        _ => match rng.below(2_usize) {
+        4 => match rng.below(2_usize) {
             0 => format!("JSON_VALUE(J, 'lax $.kind') = '{}'", rng.pick(&KINDS)),
             _ => format!("JSON_EXISTS(J, 'lax $ ? (@.n == {})')", rng.below(17_usize)),
+        },
+        5 => match rng.below(3_usize) {
+            0 => format!("S = {}", rng.below(13_usize)),
+            1 => format!("S = {} AND R = {}", rng.below(13_usize), rng.below(29_usize)),
+            _ => format!("R = {}", rng.below(29_usize)),
+        },
+        _ => match rng.below(2_usize) {
+            0 => format!("XMLEXISTS('//item[@price > {}]' PASSING BY REF XD)", rng.below(50_usize)),
+            _ => "XMLEXISTS('//order[.//gift]/item' PASSING BY REF XD)".to_owned(),
         },
     }
 }
@@ -134,8 +158,9 @@ fn sessions(db: &Database) -> [Session; 3] {
 }
 
 /// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
-/// queries through a B-link, a hash, an R-tree, a full-text, a json and an
-/// inverted index, each with a filter beyond its probe, give the same
+/// queries through a B-link, a hash, an R-tree, a full-text, a json, an
+/// inverted, an adjacency and an `xml_path` index, each with a filter
+/// beyond its probe, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given
 /// by members. Each query is made from a seed of its own, and a failure
