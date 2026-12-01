@@ -194,13 +194,13 @@ fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
     uneven.extend_from_slice(&[0; 12]);
     uneven.push(0);
     assert_eq!(state_of(&uneven, dims, None).err().map(|e| e.code), Some(Code::Corrupt), "no whole centroid");
-    let coded = state_bytes(&{
+    let coded = {
         let ivf = empty(dims, Some(Arc::clone(&sq8)), false);
         for (i, v) in flat.chunks_exact(dims).enumerate() {
             ivf.insert(v, row(i)).unwrap();
         }
         ivf.maintain().unwrap();
-        ivf.snapshot().unwrap()
-    });
+        state_bytes(&ivf.snapshot().unwrap())
+    };
     assert_eq!(state_of(&coded, dims, None).err().map(|e| e.code), Some(Code::Corrupt), "a codec of no quantizer");
 }

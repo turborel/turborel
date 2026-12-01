@@ -60,6 +60,7 @@ mod hand_over;
 mod handed_runs;
 mod hot_rows;
 mod implied_edges;
+mod index_cuts;
 mod insert_values;
 mod ivf_logged;
 mod join_build;
@@ -397,7 +398,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 22] {
+fn grouping() -> [&'static [Mutation]; 23] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -416,6 +417,7 @@ fn grouping() -> [&'static [Mutation]; 22] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
+        &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
         &parallel_builds::PARALLEL_BUILDS,
         &exact_waits::EXACT_WAITS,

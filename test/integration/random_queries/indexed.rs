@@ -140,7 +140,9 @@ fn sessions(db: &Database) -> [Session; 3] {
     for (n, s) in all.iter().enumerate() {
         exec(s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
         if n > 0 {
-            PARTS.iter().for_each(|set| exec(s, set).unwrap());
+            for set in PARTS {
+                exec(s, set).unwrap();
+            }
         }
     }
     exec(&all[2], "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
