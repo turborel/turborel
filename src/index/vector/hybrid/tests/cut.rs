@@ -53,7 +53,10 @@ fn a_hybrid_index_cuts_as_its_part_does() {
     let both = [DataType::varying(100), sparse_column()];
     let index: Arc<dyn Index> = Arc::from(method.create_on(&both, (&table, &inverted())).unwrap());
     for row in 0..2_000_u16 {
-        let k = Key(vec![Value::Char(format!("text {row}").into()), sparse(&[(u32::from(row % 9), f32::from(row % 13 + 1)), (40, 1.0)])]);
+        let k = Key(vec![
+            Value::Char(format!("text {row}").into()),
+            sparse(&[(u32::from(row % 9), f32::from((row % 13).saturating_add(1))), (40, 1.0)]),
+        ]);
         index.insert(k, u64::from(row)).unwrap();
     }
     let q = NearestQuery { value: sparse(&[(4, 1.0)]), metric: Some("DOT".to_owned()), ..query(VECTOR, &ONES, 5_000) };

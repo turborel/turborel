@@ -64,6 +64,7 @@ fn made(db: &Database) {
         let values: Vec<String> = (first..first + 200).map(row).collect();
         exec(&s, &format!("INSERT INTO D VALUES {}", values.join(", "))).unwrap();
     }
+    s.commit().unwrap();
     for index in [
         "CREATE INDEX D_GN ON D (G, N)",
         "CREATE INDEX D_N ON D (N) USING hash",
