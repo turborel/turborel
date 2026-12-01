@@ -40,7 +40,7 @@ fn row(k: u32) -> String {
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
-    let gift = if k % 7 == 0 { "<gift/>" } else { "" };
+    let gift = if k.is_multiple_of(7) { "<gift/>" } else { "" };
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>')", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
@@ -150,9 +150,9 @@ fn sessions(db: &Database) -> [Session; 3] {
     for (n, s) in all.iter().enumerate() {
         exec(s, "SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
         if n > 0 {
-            PARTS.iter().for_each(|set| {
+            for set in PARTS {
                 exec(s, set).unwrap();
-            });
+            }
         }
     }
     exec(&all[2], "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
