@@ -127,6 +127,8 @@ columns. SELECT on each table the query reads.
 | 44000 | -201 | A row inserted through a view WITH CHECK OPTION is not a row of the view |
 | 22xxx | -301 | A data exception as a value is computed or assigned |
 | 25000 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
+| 53100 | -918 | The change would leave the database's files past STORAGE.MAX_BYTES ([A storage limit](../../operator/03-databases.md#a-storage-limit)) |
 | 02000 | 100 | Not an error: the query gave no row |
 
 A statement that fails inserts no row.

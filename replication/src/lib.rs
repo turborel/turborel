@@ -50,7 +50,7 @@ mod transport;
 pub mod vr;
 
 pub use consensus::{Consensus, Input, Output, Recovered};
-pub use driver::{Driver, DriverJob, GroupLog, GroupLogs, Joined, Make, Parts};
+pub use driver::{Driver, DriverJob, GroupLog, GroupLogs, Joined, Lag, Make, Parts};
 pub use journal::{Journal, LogJournal};
 pub use log::{MakeAlone, ReplicatedLog, TICKS_ALONE};
 pub use seed::{JournalSeed, seed_member};

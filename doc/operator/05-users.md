@@ -52,6 +52,67 @@ A new password ends no session. The session proved who it is as it
 signed in, and the next login takes the new password. To end a session at once,
 its operator ends its connection ([Connections](06-network.md#ending-a-connection)).
 
+## Limits of a user
+
+A user may have three limits, each set by [CREATE
+USER](../sql/statements/create-user.md) or [ALTER
+USER](../sql/statements/alter-user.md) and kept with the user. A user
+with none of a resource is bounded only by the server's own settings.
+
+| Limit | Bounds | Past it |
+|---|---|---|
+| CONNECTION LIMIT | the connections its clients hold at once | the login is refused, SQLSTATE 08004, as past SERVER.MAX_CONNECTIONS |
+| STATEMENT LIMIT | the statements its sessions run at once | the statement is refused, SQLCODE -918, as a prepared statement past SERVER.MAX_STATEMENTS |
+| WORKER LIMIT | the executor's workers serving its statements at once | the statement runs on with no more workers, never refused |
+
+A connection counts once its login is done, so a client that has not
+proved who it is holds none of its user's. A login that changes a
+connection's user counts it under the new user's limit. A statement
+counts while it runs, and a cursor while it is opened. EXECUTE, EXECUTE
+IMMEDIATE and EXECUTE GQL count once, the statements they run within
+them taking no place more, and so does each call of the program
+interface that prepares, declares, explains or defines. COMMIT,
+ROLLBACK, FETCH, CLOSE and GET DIAGNOSTICS count under no STATEMENT
+LIMIT, so a session refused can still end its transaction. A statement
+always runs on its session's own thread, which no WORKER LIMIT counts,
+so a WORKER LIMIT of 0 runs each of the user's statements on that
+thread alone. A STATEMENT LIMIT and a WORKER LIMIT count all the user's
+sessions together, those of an embedded program among them. A
+CONNECTION LIMIT counts the server's connections.
+
+A limit lowered below what its user holds takes nothing away. Its
+connections stay open, and its statements run on to their end with the
+workers they have. Each new connection or statement is refused, and
+no worker more joins its statements, until the user holds less than the
+new limit.
+To end a connection at once, its operator ends it
+([Connections](06-network.md#ending-a-connection)).
+
+Run by BOB, who owns the database since the example above:
+
+```sql
+ALTER USER CAROL CONNECTION LIMIT 4 STATEMENT LIMIT 2 WORKER LIMIT 8;
+ALTER USER CAROL NO WORKER LIMIT;
+SELECT USER_NAME, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+OK
+OK
+ USER_NAME                                                    |     CONNECTION_LIMIT |      STATEMENT_LIMIT |         WORKER_LIMIT
+--------------------------------------------------------------+----------------------+----------------------+----------------------
+ CAROL                                                        |                    4 |                    2 |                 NULL
+(1 row)
+OK
+```
+
+INFORMATION_SCHEMA.CONNECTIONS shows each connection's user's limits
+beside it, in the same three columns ([Monitoring](11-monitoring.md)).
+A login refused past its user's CONNECTION LIMIT counts in SERVER's
+REFUSED. The limits are kept in the log and the checkpoint, so a
+replica has them as the primary does, and enforces them once it serves.
+
 ## Passwords
 
 A client proves a password by one of these mechanisms, and the server

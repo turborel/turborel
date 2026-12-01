@@ -38,6 +38,14 @@ When a change takes effect depends on the setting
 
 [Appendix C](../../appendix/c-settings.md) lists every setting.
 
+A node setting, marked *node* in Appendix C, is the node's own. It is
+kept with the database but never logged, so each member of a group of
+replicas has its own value. STORAGE.MAX_BYTES, the limit of the
+database's bytes on disk, is one. DATABASE.READ_ONLY, which makes the
+database refuse every change, is the database's, and SET DATABASE still
+runs while it is ON, so it is turned off again
+([Databases](../../operator/03-databases.md#a-storage-limit)).
+
 ## RULES
 
 1. Its user is the database's owner.

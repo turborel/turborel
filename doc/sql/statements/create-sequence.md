@@ -79,6 +79,7 @@ generator, which the owner holds and GRANT gives.
 | 42000 | -104 | Its user does not own the schema, or NEXT VALUE FOR lacks USAGE |
 | 2200H | -301 | NEXT VALUE FOR of a generator of NO CYCLE that has given its last value |
 | 25000 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, of the statement or of NEXT VALUE FOR, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
 
 ## EXAMPLES
 

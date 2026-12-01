@@ -119,6 +119,7 @@ impl BackgroundJob for DriverJob {
         {
             return Ok(Some(wait));
         }
+        self.driver.share_room(db);
         let moved = self.driver.move_on();
         // Asked though the inputs failed, if it starts the driver again,
         // which has its database opened again whatever fails after
