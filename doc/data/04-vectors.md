@@ -115,6 +115,29 @@ VECTOR INDEX](../sql/statements/create-vector-index.md) has the methods
 and how they are tuned. A search by words and by vector at once is
 [Hybrid Search](../sql/15-hybrid-search.md).
 
+A large table's vector index is built on several threads, the
+database's workers, which read its rows and take their vectors. The
+graph is built of them in the order one thread reads them, so the index
+is the same on any number of threads. EXECUTOR.DEGREE, as the session
+sets it, bounds the threads
+([CREATE INDEX](../sql/statements/create-index.md)).
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 2;
+CREATE VECTOR INDEX RECIPES_V2 ON RECIPES (EMBEDDING) USING HNSW WITH (METRIC = 'COSINE');
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX RECIPES_V2;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+```
+
 ## Choosing a metric
 
 VECTOR_DISTANCE names its metric. COSINE, the default, compares the

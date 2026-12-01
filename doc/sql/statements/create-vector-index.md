@@ -112,6 +112,12 @@ LOAD takes the index's structure into memory, and UNLOAD lets it go, for
 a method that keeps it there. Each is made at once, apart from any
 transaction.
 
+The index is built from the table's rows on several threads, the
+database's workers, and REBUILD builds it so again. The vectors are read
+on the threads and the graph or the lists built of them in the order one
+thread reads them, so the index is the same on any number of threads,
+EXECUTOR.DEGREE bounding them ([CREATE INDEX](create-index.md)).
+
 ## RULES
 
 1. The session has no transaction open.

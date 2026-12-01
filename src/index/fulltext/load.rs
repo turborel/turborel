@@ -10,9 +10,12 @@
 //!   each version, so those alike are adjacent and counted;
 //! * a chunk of a term's places past its block, followed by 1, the term,
 //!   its end, the chunk's number and its bytes;
-//! * a term's posting, followed by 2, the term, its end, its frequency in
-//!   four bytes, and then 1 and its places if they follow, or 0 if they
-//!   are past its block.
+//! * a term's posting, followed by 2, the term, its end, its stem, its
+//!   end, its frequency in four bytes, and then 1 and its places if they
+//!   follow, or 0 if they are past its block.
+//!
+//! The stem is made with the record, by the thread reading the document,
+//! so the thread loading the tree stems nothing (RULES.md D1528).
 //!
 //! Read in order, versions alike are kept once, and each document is
 //! numbered as it comes, so documents are numbered in row order. Each
@@ -37,9 +40,10 @@ use super::keys::{
     stem_key,
 };
 use super::postings::{Event, read};
+use super::write::Ready;
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::Key;
+use crate::index::{Key, LoadKind, Prepared, PreparedLoad, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
@@ -82,8 +86,13 @@ fn doc_record(doc: Doc, kind: u8) -> Vec<u8> {
 }
 
 impl FullTextIndex {
-    /// The first record of one event of `doc`'s runs.
-    fn event_record(doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
+    /// The first record of one event of `doc`'s runs. A posting's holds
+    /// its term's stem, the one its runs give or else `stem_of`'s.
+    ///
+    /// # Errors
+    ///
+    /// The runs'; `stem_of`'s.
+    fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
         Ok(match event? {
             Event::Overflow(term, chunk, bytes) => {
                 let mut record = doc_record(doc, OF_CHUNK);
@@ -93,9 +102,12 @@ impl FullTextIndex {
                 record.extend_from_slice(&bytes);
                 record
             }
-            Event::End(term, frequency, inline, _) => {
+            Event::End(term, frequency, inline, stem) => {
+                let stem = stem.map_or_else(|| self.stem_of(&term), Ok)?;
                 let mut record = doc_record(doc, OF_POSTING);
                 record.extend_from_slice(&term);
+                record.push(0);
+                record.extend_from_slice(&stem);
                 record.push(0);
                 record.extend_from_slice(&frequency.to_be_bytes());
                 record.push(u8::from(inline.is_some()));
@@ -108,14 +120,14 @@ impl FullTextIndex {
     /// The first records of `entry`, as its document's runs are read. The
     /// document's comes first, then its runs'. A null document has none.
     /// Its places are sorted in an area of `work`.
-    fn records<'a>(&'a self, entry: Result<(Key, RowId)>, work: (&WorkAreas, Area)) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
-        let made = entry.and_then(|(key, row)| {
-            let value = single(&key)?;
+    fn first_records<'a>(&'a self, entry: (&Key, RowId), work: (&WorkAreas, Area)) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
+        let (key, row) = entry;
+        let made = single(key).and_then(|value| {
             self.note_language_in_memory(value)?;
-            Ok(read(value, &self.reading, self.most_term, work)?.map(|r| (row, r)))
+            read(value, &self.reading, self.most_term, work)
         });
         let (head, runs) = match made {
-            Ok(Some((row, read))) => {
+            Ok(Some(read)) => {
                 let doc = Doc { row, hash: read.hash };
                 let mut document = doc_record(doc, OF_DOCUMENT);
                 document.extend_from_slice(&read.length.to_be_bytes());
@@ -124,27 +136,27 @@ impl FullTextIndex {
             Ok(None) => (None, None),
             Err(e) => (Some(Err(e)), None),
         };
-        let runs = runs.into_iter().flat_map(|(doc, runs)| runs.map(move |event| Self::event_record(doc, event)));
+        let runs = runs.into_iter().flat_map(move |(doc, runs)| runs.map(move |event| self.event_record(doc, event)));
         head.into_iter().chain(runs)
     }
+}
 
-    /// `load`. Every entry's records are sorted by document, numbered, and
-    /// sorted again by key. The tree is then loaded from them, and the
-    /// totals are written.
-    ///
-    /// # Errors
-    ///
-    /// As reading the entries and their documents; the spill area's; the
-    /// tree's.
-    pub(super) fn load_whole(
-        &self,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        (areas, area): (&WorkAreas, Area),
-    ) -> Result<()> {
-        let mut records = entries.flat_map(|entry| self.records(entry, (areas, area)));
-        let by_document = sorted_records(areas, area, &mut records)?;
-        let mut numbered =
-            Numbered { index: self, records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at the first sort. Each
+/// entry's first records are made by any thread, its places sorted in an
+/// area of its own, and the numbering, the second sort and the tree's load
+/// follow from them in order.
+impl SortedLoad for FullTextIndex {
+    fn records(&self, (key, row): (&Key, RowId), work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
+        for record in self.first_records((key, row), work) {
+            out.push(record?);
+        }
+        Ok(())
+    }
+
+    /// The first records are numbered and sorted again by key. The tree is
+    /// then loaded from them, and the totals are written.
+    fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
+        let mut numbered = Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
         let by_key = sorted_records(areas, area, &mut keyed)?;
         let counts = numbered.counts;
@@ -160,8 +172,7 @@ impl FullTextIndex {
 
 /// The first records read in order, versions alike kept once and each
 /// document numbered, making the second's.
-struct Numbered<'a> {
-    index: &'a FullTextIndex,
+struct Numbered {
     records: Peekable<Records>,
     /// The record before, so one alike is passed over.
     last: Vec<u8>,
@@ -171,7 +182,7 @@ struct Numbered<'a> {
     counts: Counts,
 }
 
-impl Numbered<'_> {
+impl Numbered {
     /// The second records of the next first record, none past the last.
     fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
         loop {
@@ -206,14 +217,15 @@ impl Numbered<'_> {
             out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_be_bytes());
             return Ok(vec![Ok(out)]);
         }
+        let (stem, rest) = term_at(rest)?;
         let mut posting = block_key(term, docno);
         posting.extend_from_slice(rest);
         let mut statistic = statistic_key(term);
         statistic.extend_from_slice(&docno.to_be_bytes());
         statistic.extend_from_slice(rest.get(..FOUR).ok_or_else(corrupt)?);
-        let mut stem = stem_key(&self.index.stem_of(term)?, term);
-        stem.extend_from_slice(&docno.to_be_bytes());
-        Ok(vec![Ok(posting), Ok(statistic), Ok(stem)])
+        let mut stemmed = stem_key(stem, term);
+        stemmed.extend_from_slice(&docno.to_be_bytes());
+        Ok(vec![Ok(posting), Ok(statistic), Ok(stemmed)])
     }
 
     /// The second records of a document of `doc` whose first record is
@@ -348,5 +360,19 @@ impl Iterator for Merged<'_> {
 
     fn next(&mut self) -> Option<Result<(Vec<u8>, Vec<u8>)>> {
         Some(self.pull()?.and_then(|first| self.entry(first)))
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1528) Its add beside writers split in two. Its
+/// document is read into its places ahead (`FullTextIndex::ready`), and
+/// added in turn.
+impl PreparedLoad for FullTextIndex {
+    fn prepare(&self, (key, row): (Key, RowId)) -> Result<Prepared> {
+        let bytes = crate::spill::row_bytes(&key.0);
+        Ok(Prepared::new(self.ready(key, row)?, bytes))
+    }
+
+    fn add_prepared(&self, prepared: Prepared) -> Result<()> {
+        self.add_ready(prepared.work::<Ready>()?)
     }
 }

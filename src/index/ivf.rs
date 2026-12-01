@@ -26,6 +26,7 @@ use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
 use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -161,11 +162,18 @@ impl Engine for IvfEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ivf.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        // Its load is cut into no pieces yet (RULES.md D1569).
+        let _ = spread;
         self.ivf.load(entries)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ivf.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let (lists, _) = self.ivf.shape()?;

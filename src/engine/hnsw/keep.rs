@@ -130,6 +130,11 @@ impl Hnsw {
         t.rerank.store(config.rerank, Relaxed);
     }
 
+    /// Whether it has a quantizer, which a load trains first.
+    pub fn has_quantizer(&self) -> bool {
+        self.inner.quantizer.is_some()
+    }
+
     /// Adds every entry of `entries` to the index, empty, which nothing
     /// else reads or writes meanwhile. It trains its quantizer first if
     /// there are enough entries, and then writes its image.

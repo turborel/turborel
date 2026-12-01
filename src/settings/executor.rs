@@ -63,17 +63,17 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.DEGREE", at_least(0), count(0)),
             SESSION,
-            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way.",
+            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way. It bounds an index's build the same way, which makes the same index on any number of threads.",
         ),
         defined(
             ("EXECUTOR.MORSEL_ROWS", at_least(1), count(DEFAULT_MORSEL_ROWS)),
             SESSION,
-            "The rows of a table, about, that a worker of a parallel query reads at a time, a morsel.",
+            "The rows of a table, about, that a worker of a parallel query or of an index's build reads at a time, a morsel.",
         ),
         defined(
             ("EXECUTOR.PARALLEL_MIN_ROWS", at_least(0), count(DEFAULT_PARALLEL_MIN_ROWS)),
             SESSION,
-            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. 0 for any table.",
+            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. An index's build of a table of fewer rows than this is made by one thread. 0 for any table.",
         ),
         defined(
             ("EXECUTOR.KERNELS", Kind::Text { max: KERNELS_NAME_MAX }, text("")),

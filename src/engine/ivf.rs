@@ -21,6 +21,8 @@
 //! centroid nearest its stored vector, a code decoded for a quantized
 //! index, so the same vector always finds the same list.
 
+#[cfg(any(test, feature = "test-hooks"))]
+mod held;
 mod kmeans;
 mod lists;
 mod open;

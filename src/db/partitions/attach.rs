@@ -137,7 +137,7 @@ impl State {
             } else {
                 let (structure, reopened) = self.derived_structure(&ix, &desc)?;
                 if !reopened {
-                    self.load_index(&*structure, &ix, Timestamp::MAX)?;
+                    self.load_index(&structure, &ix, Timestamp::MAX)?;
                 }
                 structure
             };

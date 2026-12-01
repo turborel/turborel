@@ -181,6 +181,24 @@ transactions go on reading and writing the table. It is then kept up to
 date with each change. It is made at once, apart from any transaction,
 so no ROLLBACK undoes it.
 
+The rows are read on several threads at once, the database's workers,
+as a query reading many rows is. The table's rows are cut into morsels
+of about EXECUTOR.MORSEL_ROWS rows, and each thread takes the next
+morsel left and makes the entries of its rows. Of a `btree`, `fulltext`,
+`json`, `inverted` or `adjacency` index each thread sorts its entries,
+and the sorted runs are merged. Of any other method the entries are
+added in the order the rows are read. A `fulltext` or `json` index reads
+each document into its terms on the threads, and adds them in that
+order. Either way the index is the one a build on one thread makes. The
+build takes at most EXECUTOR.DEGREE threads, as the session sets it, and
+a table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is read by the
+session's thread alone. Its work area is MEMORY.WORK_BYTES, shared among
+the threads, and what passes it spills. A cancel of the session stops
+the build, and the index is not made. Each build is told as the event
+`index_built`, with the threads it took, the parts the rows were cut
+into and the entries it made (see the
+[Operator's Guide](../../operator/08-diagnostics.md)).
+
 An index's name is an identifier, not of a schema, so no two indexes of
 the database have one name. The options WITH sets are those the method
 declares and those plug-ins declare for every index. Of the built-in
@@ -638,6 +656,25 @@ turborel: SQLCODE -900 (SQLSTATE 0A000): the adjacency index method keys an edge
            20 |          500
            30 |           75
 (2 rows)
+OK
+```
+
+An index built on up to four threads, the session's setting, is the one
+built on one:
+
+```sql
+COMMIT;
+SET EXECUTOR.DEGREE = 4;
+CREATE INDEX STAFF_NAME_ID ON STAFF (NAME, ID);
+SET EXECUTOR.DEGREE TO DEFAULT;
+DROP INDEX STAFF_NAME_ID;
+```
+
+```
+OK
+OK
+OK
+OK
 OK
 ```
 
