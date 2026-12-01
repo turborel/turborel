@@ -42,6 +42,23 @@ jobs:
         timeout-minutes: 150
         run: cargo xtask verify
 
+  # The suites that crash and reopen a database, run again with its files in
+  # a store in memory, each opening a process of its own over it (RULES.md
+  # D1544).
+  store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: The suites over a store
+        timeout-minutes: 90
+        env:
+          TURBOREL_TEST_STORE: memory
+        run: >-
+          cargo test --workspace --features turborel-test-support/replication --test integration --
+          durability:: faults:: fenced:: damage:: log_durability:: recovery:: checkpoints:: store::
+
   coverage:
     runs-on: ubuntu-latest
     steps:

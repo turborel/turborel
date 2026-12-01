@@ -73,7 +73,7 @@ fn log_durability_takes_the_durabilities_words() {
 fn a_file_log_syncs_as_its_durability_says_now() {
     let scratch = Scratch::new("log-durability-file");
     let dir = scratch.path("log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let log = FileLog::create(Arc::clone(&fs), &dir, crc32c(), small_segments()).unwrap();
     log.sync(log.append(&record(0)).unwrap()).unwrap();
     assert_eq!(synced_with(&faults).last(), Some(&Durability::Data));
@@ -118,7 +118,7 @@ fn a_file_log_syncs_as_its_durability_says_now() {
 #[test]
 fn a_raised_durability_syncs_the_directory_first() {
     let scratch = Scratch::new("log-durability-directory");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let unsynced = FileLogOptions { durability: Durability::None, ..small_segments() };
     let made_none = FileLog::create(Arc::clone(&fs), &scratch.path("none"), crc32c(), unsynced.clone()).unwrap();
     let made_data = FileLog::create(Arc::clone(&fs), &scratch.path("data"), crc32c(), small_segments()).unwrap();
@@ -243,7 +243,7 @@ fn a_log_plug_in_is_told_the_durability() {
 fn a_truncation_syncs_the_directory_only_for_removals_not_yet_synced() {
     let scratch = Scratch::new("log-truncation-syncs");
     let dir = scratch.path("log");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let log = FileLog::create(Arc::clone(&fs), &dir, crc32c(), small_segments()).unwrap();
     let last = appended(&log, 0, 60);
     log.sync(last).unwrap();

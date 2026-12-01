@@ -73,4 +73,5 @@ ISO/IEC 9075-4:2006 draft §11.2. SQL-86 and SQL-92 have no RETURN.
 
 ## SEE ALSO
 
-[CREATE FUNCTION](create-function.md), [BEGIN](begin.md)
+[CREATE FUNCTION](create-function.md), [BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

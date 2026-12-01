@@ -740,6 +740,7 @@ dependencies = [
  "turborel",
  "turborel-aes",
  "turborel-client",
+ "turborel-icon",
  "turborel-lz4",
  "turborel-server",
  "turborel-test-support",
@@ -754,6 +755,10 @@ dependencies = [
  "turborel",
  "turborel-protocol",
 ]
+
+[[package]]
+name = "turborel-icon"
+version = "0.1.0"
 
 [[package]]
 name = "turborel-jemalloc"
@@ -837,6 +842,7 @@ dependencies = [
  "turborel",
  "turborel-aes",
  "turborel-client",
+ "turborel-icon",
  "turborel-jemalloc",
  "turborel-lz4",
  "turborel-server",

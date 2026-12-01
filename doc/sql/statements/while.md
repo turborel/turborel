@@ -120,4 +120,5 @@ no such statement.
 ## SEE ALSO
 
 [LOOP](loop.md), [REPEAT](repeat.md), [FOR](for.md),
-[LEAVE](leave.md), [ITERATE](iterate.md), [BEGIN](begin.md)
+[LEAVE](leave.md), [ITERATE](iterate.md), [BEGIN](begin.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

@@ -39,7 +39,7 @@ const WHOLE: &str = "narrowed_windows::a_narrowed_window_gives_the_rows_of_the_w
 const RAISED: &str = "narrowed_windows::a_call_read_by_none_still_raises_and_an_order_asked_is_kept";
 
 /// The test of windows split by row past the grant.
-const SPILLED: &str = "spilled_windows::partitions_past_the_grant_give_their_results_in_order";
+const SPILLED: &str = "parts::spilled_windows::partitions_past_the_grant_give_their_results_in_order";
 
 /// Mechanisms whose removal must fail the requirements of a window pruned
 /// and narrowed.

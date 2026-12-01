@@ -11,6 +11,8 @@ keywords = ["database", "sql", "cli", "shell", "turborel"]
 categories = ["command-line-utilities", "database"]
 # The test target is declared below, in `test/`.
 autotests = false
+# Links the program's icon into it on Windows (RULES.md D1601).
+build = "build.rs"
 
 [dependencies]
 turborel = { version = "0.1.0", path = ".." }
@@ -21,6 +23,11 @@ tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sign
 # A password typed at a terminal without its echo (RULES.md D46).
 rpassword = "=7.5.4"
 
+# The program's icon, which the build script writes as an object file
+# and links into `turborel.exe` (RULES.md D1601).
+[build-dependencies]
+turborel-icon = { version = "0.1.0", path = "../icon" }
+
 [dev-dependencies]
 turborel-test-support = { path = "../support", features = ["tls"] }
 turborel-server = { version = "0.1.0", path = "../server" }
@@ -28,6 +35,10 @@ turborel-server = { version = "0.1.0", path = "../server" }
 # runs (RULES.md D26, D48).
 turborel-aes = { version = "0.1.0", path = "../aes" }
 turborel-lz4 = { version = "0.1.0", path = "../lz4" }
+
+# The icon read back from `turborel.exe` by its test (RULES.md D1602).
+[target.'cfg(windows)'.dev-dependencies]
+turborel-icon = { path = "../icon" }
 
 [lints]
 workspace = true

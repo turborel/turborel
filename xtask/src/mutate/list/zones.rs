@@ -299,7 +299,7 @@ pub const ZONES: [Mutation; 31] = [
         file: "src/exec/parallel/held.rs",
         original: "Ok(Read::Past(gathered, more)) => read_on((gathered, more)),",
         replacement: "Ok(Read::Past(_, more)) => more,",
-        integration: &["left_read_once::a_left_past_the_work_area_is_read_once"],
+        integration: &["parts::left_read_once::a_left_past_the_work_area_is_read_once"],
         unit: &[],
     },
     Mutation {
@@ -309,7 +309,7 @@ pub const ZONES: [Mutation; 31] = [
         file: "src/exec/parallel/partitioned.rs",
         original: "gathered.into_iter().map(Ok).chain(rest)",
         replacement: "rest",
-        integration: &["spilled_windows::partitions_past_the_grant_give_their_results_in_order"],
+        integration: &["parts::spilled_windows::partitions_past_the_grant_give_their_results_in_order"],
         unit: &[],
     },
     Mutation {

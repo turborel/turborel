@@ -106,7 +106,35 @@ EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING
 ```
 
 ```
-PENDING
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan OWNER.READINGS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan OWNER.READINGS
+ -- physical:
+ Project COUNT(*), SUM(READINGS.READING)
+   Parallel  (degree=2, cut by keys of READINGS_SENSOR, spread over up to 2 members)
+     Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+       Filter READINGS.READING < 50  (est. rows=71)
+         IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=214, cost=1852.4)
+(17 rows)
 ```
 
 ## A member lost

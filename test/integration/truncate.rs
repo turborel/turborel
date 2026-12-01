@@ -7,13 +7,13 @@
 use std::sync::Arc;
 
 use turborel::db::{Completion, Database, Direct, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlError};
 use turborel::params::Params;
 use turborel::value::{DataType, Value};
 
 use crate::common::opened;
-use crate::common::{Scratch, after_crash};
+use crate::common::{Scratch, after_crash, files};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
     let mut cursor = s.open_cursor(sql).unwrap();
@@ -352,7 +352,7 @@ fn temporary_14_10() {
 fn recovered() {
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("truncate-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before
             .schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER GENERATED ALWAYS AS IDENTITY, V CHAR(1) NOT NULL UNIQUE)")

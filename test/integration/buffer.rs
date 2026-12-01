@@ -366,7 +366,7 @@ fn block_files_are_cached_for_reading() {
 fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     let scratch = Scratch::new("buffer-failures");
     let path = scratch.path("p");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &path);
     let pool = pool(1);
     let file = pool.add_pager(Arc::clone(&pager));
@@ -436,7 +436,7 @@ fn threads_share_a_small_pool() {
 #[test]
 fn a_page_being_written_back_is_waited_for() {
     let scratch = Scratch::new("buffer-write-back-race");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pool = Arc::new(pool(3));
     let file = pool.add_pager(pager(&*fs, &scratch.path("p")));
     let (p, q, s) = (put(&pool, file, b"old"), put(&pool, file, b"q"), put(&pool, file, b"s"));
@@ -466,7 +466,7 @@ fn a_page_being_written_back_is_waited_for() {
 #[test]
 fn flush_waits_for_write_backs_under_way() {
     let scratch = Scratch::new("buffer-flush-race");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = pager(&*fs, &scratch.path("p"));
     let pool = Arc::new(pool(1));
     let file = pool.add_pager(Arc::clone(&pager));

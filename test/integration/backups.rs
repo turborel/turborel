@@ -12,16 +12,22 @@ use turborel::backup::seed::RecoveryTarget;
 use turborel::clock::FixedClock;
 use turborel::db::backup::{BackupOptions, RestoreOptions};
 use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::FileSystem;
 use turborel::error::{Code, SqlState};
 
 use crate::common::{Scratch, number, os, rows};
 
 /// A database kept in `dir`, its clock `clock`.
 pub(crate) fn open(dir: &Path, clock: &Arc<FixedClock>) -> Database {
+    open_on(&os(), dir, clock)
+}
+
+/// A database kept in `dir` of file system `fs`, its clock `clock`.
+pub(crate) fn open_on(fs: &Arc<dyn FileSystem>, dir: &Path, clock: &Arc<FixedClock>) -> Database {
     let db = Database::new();
     db.set_clock(Arc::clone(clock) as Arc<dyn turborel::clock::Clock>).unwrap();
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
-    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
+    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
     db
 }
 

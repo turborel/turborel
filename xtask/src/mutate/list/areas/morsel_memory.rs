@@ -8,7 +8,7 @@
 use super::super::{Mutation, Package};
 
 /// The test of joins past their grant run in parallel.
-const PAST: &str = "fan_out::a_join_past_its_grant_answers_as_alone";
+const PAST: &str = "parts::fan_out::a_join_past_its_grant_answers_as_alone";
 
 /// Mechanisms whose removal must fail the requirements of a morsel's memory.
 pub const MORSEL_MEMORY: [Mutation; 9] = [

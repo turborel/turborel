@@ -110,7 +110,7 @@ fn geometry_checks_hold_after_reopen_and_recovery_with_calls_off() {
     db.close().unwrap();
     drop(db);
     // Made again, then crashed before any checkpoint, so replayed.
-    std::fs::remove_dir_all(&dir).unwrap();
+    after_crash().remove_tree(&dir).unwrap();
     let db = open(&dir);
     define(&db);
     drop(db);

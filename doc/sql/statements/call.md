@@ -237,4 +237,5 @@ Feature S097. SQL-86 and SQL-92 have no CALL.
 ## SEE ALSO
 
 [CREATE PROCEDURE](create-procedure.md), [GRANT](grant.md),
-[GET DIAGNOSTICS](get-diagnostics.md), [CREATE TRIGGER](create-trigger.md)
+[GET DIAGNOSTICS](get-diagnostics.md), [CREATE TRIGGER](create-trigger.md),
+[SQL-Invoked Routines and Persistent Stored Modules](../26-routines.md)

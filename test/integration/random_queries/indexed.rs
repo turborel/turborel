@@ -33,22 +33,26 @@ fn sparse(entries: &[(u32, u32)]) -> String {
     format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV).
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S), its shape a
+/// point at (X, Y) or, of every third row, a short line from it.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
-    format!("({k}, {}, {}, {}, {}, '{}', {document}, {vector})", k % 9, (k * 31) % 101, k % 41, (k * 13) % 37, text.join(" "))
+    let (x, y) = (k % 41, (k * 13) % 37);
+    let shape = if k.is_multiple_of(3) { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
+    format!("({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0))", k % 9, (k * 31) % 101, text.join(" "))
 }
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J and an inverted index of SV, in `db`, whose log a member reads.
+/// of J, an inverted index of SV and an R-tree of the geometries S, in
+/// `db`, whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
-         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257))",
+         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0))",
     )
     .unwrap();
     let s = db.session("I");
@@ -65,6 +69,7 @@ fn made(db: &Database) {
         "CREATE INDEX D_T ON D (T) USING fulltext",
         "CREATE INDEX D_J ON D (J) USING json",
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
+        "CREATE INDEX D_S ON D (S) USING rtree",
     ] {
         exec(&s, index).unwrap();
     }
@@ -83,7 +88,7 @@ fn beyond(rng: &mut Rng) -> String {
 /// A condition read through one of D's indexes, as its probe, of the
 /// method drawn.
 fn probe(rng: &mut Rng) -> String {
-    match rng.below(5_usize) {
+    match rng.below(6_usize) {
         0 => match rng.below(3_usize) {
             0 => format!("G = {}", rng.below(9_usize)),
             1 => format!("G = {} AND N < {}", rng.below(9_usize), rng.below(101_usize)),
@@ -99,6 +104,16 @@ fn probe(rng: &mut Rng) -> String {
             1 => format!(r#"CONTAINS(T, '"{}" & "{}"') = 1"#, rng.pick(&WORDS), rng.pick(&WORDS)),
             _ => format!(r#"CONTAINS(T, '"{}" | "{}%"') = 1"#, rng.pick(&WORDS), &rng.pick(&WORDS)[..2]),
         },
+        4 => {
+            let (x, y) = (rng.below(30_usize), rng.below(30_usize));
+            if rng.chance(50) {
+                let (w, h) = (x + 2 + rng.below(10_usize), y + 2 + rng.below(10_usize));
+                let window = format!("POLYGON (({x} {y}, {w} {y}, {w} {h}, {x} {h}, {x} {y}))");
+                format!("ST_INTERSECTS(S, ST_GEOMFROMTEXT('{window}', 0)) = 1")
+            } else {
+                format!("ST_DISTANCE(S, ST_GEOMFROMTEXT('POINT ({x} {y})', 0)) <= {}", 1 + rng.below(8_usize))
+            }
+        }
         _ => match rng.below(2_usize) {
             0 => format!("JSON_VALUE(J, 'lax $.kind') = '{}'", rng.pick(&KINDS)),
             _ => format!("JSON_EXISTS(J, 'lax $ ? (@.n == {})')", rng.below(17_usize)),
@@ -106,13 +121,14 @@ fn probe(rng: &mut Rng) -> String {
     }
 }
 
-/// A query of D read through one of its indexes: rows in order, a count
-/// by group, the nearest rows of the inverted index by DOT, or the best
-/// ranked of the full-text index, with a condition or none.
+/// A query of D read through one of its indexes: rows in order with
+/// their shapes, a count by group, the nearest rows of the inverted index
+/// by DOT, or the best ranked of the full-text index, with a condition or
+/// none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
     match rng.below(5_usize) {
-        0 => format!("SELECT K, G, N FROM D WHERE {cond} AND {other} ORDER BY K"),
+        0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
         3 => {
@@ -148,7 +164,8 @@ fn sessions(db: &Database) -> [Session; 3] {
 
 /// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
 /// queries through a B-link, a hash, an R-tree, a full-text, a json and an
-/// inverted index, each with a filter beyond its probe, give the same
+/// inverted index, and an R-tree of geometries deciding a window's or a
+/// distance's call, each with a filter beyond its probe, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given
 /// by members. Each query is made from a seed of its own, and a failure

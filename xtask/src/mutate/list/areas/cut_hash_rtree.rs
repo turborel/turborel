@@ -19,7 +19,7 @@ const STRIPES: &str = "engine::rtree::stripe::tests::stripes_hold_and_meet_mcdc"
 /// The R-tree index's test of copies cut alike.
 const RTREE_ALIKE: &str = "index::rtree::tests::cut::numeric_keys_are_cut_alike_on_copies_split_otherwise";
 /// The test of both read in morsels against them read whole.
-const MORSELS: &str = "cut_hash_rtree::hash_and_rtree_reads_in_morsels_give_the_rows_read_whole";
+const MORSELS: &str = "parts::cut_hash_rtree::hash_and_rtree_reads_in_morsels_give_the_rows_read_whole";
 
 /// Each mechanism of the two cuts taken away, which its test must then fail.
 pub const CUT_HASH_RTREE: [Mutation; 11] = [

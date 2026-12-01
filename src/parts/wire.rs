@@ -3,7 +3,9 @@
 //! of the replication link's protocol. Each is a kind, then its body.
 //! Integers are little-endian. Strings and bytes are a length u32, then
 //! them. Rows and values are as `value/codec.rs` writes them, each large
-//! object held whole in its row, as no member reads another's stores.
+//! object held whole in its row, as no member reads another's stores. A
+//! value of a kind beyond the standard is read among the kinds built in,
+//! as a part's are (RULES.md D1509).
 //!
 //! ```text
 //! to the member:
@@ -133,7 +135,9 @@ impl Message {
     ///
     /// SQLCODE -919 if they are malformed.
     pub fn decode(bytes: &[u8]) -> Result<Message> {
-        let mut r = Reader::received(bytes, WHAT);
+        // A row a member gives may hold a value of a kind built in, as a
+        // geometry or a vector, read among the kinds a part's are.
+        let mut r = Reader::received(bytes, WHAT).with_types(crate::spread::fragment::built_in_kinds());
         let message = match r.u8()? {
             OPEN => Message::Open(open(&mut r)?),
             RELEASE => Message::Release(r.u32()?),
@@ -218,7 +222,10 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     let (state, rule, msg) = (r.str()?, r.str()?, r.str()?);
     let state = if state.is_empty() { None } else { Some(SqlState::parse(&state).ok_or_else(|| r.corrupt("a malformed SQLSTATE"))?) };
     let rule = Some(rule).filter(|t| !t.is_empty());
-    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None }))
+    // A part only reads, and invokes no routine and no sequence, as its
+    // fragment refuses them (`spread/fragment/expr.rs`), so no trigger
+    // fires in it and its error names no triggered action.
+    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None, triggered: None }))
 }
 
 /// The code of SQLCODE `sqlcode`, if one is.

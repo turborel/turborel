@@ -248,8 +248,8 @@ fn sendable(v: &Value, depth: usize) -> bool {
 
 /// The kinds built in, which every member holds as this one does
 /// (`TypeRegistry::builtin`), and among which a part's values and types
-/// are read.
-pub(super) fn built_in_kinds() -> &'static TypeRegistry {
+/// are read, and the rows a member gives of one (`parts::wire`).
+pub(crate) fn built_in_kinds() -> &'static TypeRegistry {
     static KINDS: OnceLock<TypeRegistry> = OnceLock::new();
     KINDS.get_or_init(TypeRegistry::builtin)
 }

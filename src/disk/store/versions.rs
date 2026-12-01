@@ -1,0 +1,386 @@
+//! \[DESIGN\] The versions a store keeps of a database's files (RULES.md
+//! D1537 to D1542). Each checkpoint is written as an immutable object
+//! naming the manifest of the files as they stood once it was recorded,
+//! and its image. A file's chunks, leaves and roots never change, so that
+//! manifest reads every page as the checkpoint left it, the page version
+//! the checkpoint's log position names. A checkpoint is kept while it is
+//! the newest, while it is younger than STORAGE.RETAIN_SECONDS, or while a
+//! copy branched from it.
+//!
+//! A copy is a space whose first manifest names the files of a kept
+//! checkpoint of its parent, the log aside, so it shares every object of
+//! theirs and writes only its own (RULES.md D1540). Its descriptor names
+//! the parent, the checkpoint, the branch point and the object of the
+//! parent's records it is recovered with. The parent's manifest pins the
+//! checkpoint for it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use super::collect::sweep;
+use super::keys::{self, DESCRIPTOR, SETTLED};
+use super::manifest::{CheckpointObject, Descriptor, Kept, Manifest, Pin};
+use super::space::{Space, failed, newest};
+use super::{StoreFileSystem, get, get_if, list, put_new, space_of};
+use crate::backup::target::BackupTarget;
+use crate::disk::io::DiskFile;
+use crate::error::Result;
+use crate::sync::lock;
+
+/// \[DESIGN\] A checkpoint recorded, as the database tells it.
+#[derive(Debug, Clone)]
+pub struct Checkpointed {
+    /// The log position it holds every change before.
+    pub through: u64,
+    /// Where recovery from it reads the log from.
+    pub start: u64,
+    /// The wall time of its last commit, in microseconds from 1970.
+    pub wall: i64,
+    /// The highest transaction id or timestamp it had given.
+    pub highest: u64,
+    /// Its image (`db/image.rs`).
+    pub image: Vec<u8>,
+    /// How long a checkpoint is kept, in microseconds (STORAGE.RETAIN_SECONDS).
+    pub retain: i64,
+    /// The wall time now.
+    pub now: i64,
+}
+
+/// \[DESIGN\] A copy to make of a database (RULES.md D1539).
+#[derive(Debug, Clone)]
+pub struct Branch {
+    /// The copy's directory.
+    pub to: PathBuf,
+    /// What it branched from.
+    pub descriptor: Descriptor,
+}
+
+/// \[DESIGN\] What a copy is of, and whether it was opened once whole.
+#[derive(Debug, Clone)]
+pub struct CopyOf {
+    /// What it branched from.
+    pub descriptor: Descriptor,
+    /// Whether its first opening finished.
+    pub settled: bool,
+}
+
+/// \[DESIGN\] A checkpoint a store keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptCheckpoint {
+    /// The log position it holds every change before.
+    pub through: u64,
+    /// Where recovery from it reads the log from.
+    pub start: u64,
+    /// The wall time of its last commit.
+    pub wall: i64,
+}
+
+/// \[DESIGN\] A file system that keeps versions of a database's files, an
+/// extension point (RULES.md D1537, R-SAFE-3), a capability a file system
+/// may offer (`FileSystem::versions`). `StoreFileSystem` is the built-in
+/// one. Paths name the database's directory. Its contract follows.
+/// * `checkpointed` returns once the checkpoint is an object of its own,
+///   kept as the module says.
+/// * `branch` leaves a copy whole or, if it fails or is cut short, none
+///   but a pin `drop_copy` removes.
+/// * A copy never writes an object of its parent, and its parent's later
+///   writes never reach it.
+/// * Every failure is an error, never a panic.
+pub trait Versions: Send + Sync {
+    /// Records `checkpointed` as an object, keeps the checkpoints as the
+    /// module says, sweeps what nothing names, and gives the first log
+    /// position a kept checkpoint still needs.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn checkpointed(&self, dir: &Path, checkpointed: &Checkpointed) -> Result<Option<u64>>;
+    /// The checkpoints kept, oldest first, each with an object.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    fn checkpoints(&self, dir: &Path) -> Result<Vec<KeptCheckpoint>>;
+    /// The store its objects are in, where a branch's records go.
+    fn store(&self) -> Arc<dyn BackupTarget>;
+    /// The name a copy at `to` keeps the parent's records under.
+    fn branch_log(&self, to: &Path) -> String;
+    /// Makes a copy of `dir` as `branch` says, its records' object put
+    /// already.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the checkpoint is not kept or something is at the
+    /// copy's directory; -915 if the store cannot be written.
+    fn branch(&self, dir: &Path, branch: &Branch) -> Result<()>;
+    /// What `dir` is a copy of, if it is one.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read, -916 if the descriptor is
+    /// damaged.
+    fn copy_of(&self, dir: &Path) -> Result<Option<CopyOf>>;
+    /// Puts copy `dir`, not settled, back as it was made, if a first
+    /// opening was cut short, before it is opened again.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn unsettle(&self, dir: &Path) -> Result<()>;
+    /// Marks copy `dir` settled.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be written.
+    fn settle(&self, dir: &Path) -> Result<()>;
+    /// The copies branched from `dir`, each with its checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `dir` is not open.
+    fn copies(&self, dir: &Path) -> Result<Vec<(PathBuf, u64)>>;
+    /// Drops copy `copy` of `dir`, every object of its own and its pin.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it is no copy of `dir`, has copies of its own, or is
+    /// open here; -915 if the store cannot be written.
+    fn drop_copy(&self, dir: &Path, copy: &Path) -> Result<()>;
+    /// File `path` of `dir` as it stood at kept checkpoint `through`, to
+    /// read.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the checkpoint is not kept or the file was not
+    /// there; -915 if the store cannot be read.
+    fn open_as_of(&self, dir: &Path, through: u64, path: &Path) -> Result<Box<dyn DiskFile>>;
+}
+
+/// The refusal of `why`, a misuse of the API.
+fn refused(why: &str) -> crate::error::SqlError {
+    crate::error::SqlError::new(crate::error::Code::Api, format!("[DESIGN] RULES.md D1539: {why}"))
+}
+
+impl StoreFileSystem {
+    /// The space locked at `dir`.
+    fn locked_space(&self, dir: &Path) -> Result<Arc<Space>> {
+        let found = space_of(&self.shared, dir)?.filter(|(_, rel)| rel.as_os_str().is_empty());
+        found.map(|(space, _)| space).ok_or_else(|| refused(&format!("{} is not a database open on the store", dir.display())))
+    }
+
+    /// Drops what a making of copy `copy` of `dir` cut short before its pin
+    /// left: its records, its descriptor naming `dir`, and no manifest.
+    fn drop_unmade(&self, dir: &Path, copy: &Path) -> Result<()> {
+        let name = keys::space_name(copy);
+        let ours = match get_if(&self.shared, &keys::marked(&name, DESCRIPTOR))? {
+            Some(bytes) => Descriptor::decode(&keys::marked(&name, DESCRIPTOR), &bytes)?.parent == dir,
+            None => true,
+        };
+        let objects = list(&self.shared, &format!("{name}/-"))?;
+        if !ours || objects.is_empty() || !list(&self.shared, &keys::manifests(&name))?.is_empty() {
+            return Err(refused(&format!("{} is no copy of this database", copy.display())));
+        }
+        super::moved::remove_space(&self.shared, &name)
+    }
+
+    /// The manifest of kept checkpoint `through` of `space`, whose object
+    /// must name it.
+    fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
+        let Some(seq) = space.live()?.kept.iter().find(|k| k.through == through).map(|k| k.seq) else {
+            return Err(refused(&format!("checkpoint {through} of {} is not kept", space.dir.display())));
+        };
+        let object = keys::checkpoint(&space.name, through, seq);
+        if CheckpointObject::decode(&object, &get(&self.shared, &object)?)?.seq != seq {
+            return Err(refused(&format!("checkpoint {through} of {} names another manifest", space.dir.display())));
+        }
+        let name = keys::manifest(&space.name, seq);
+        Manifest::decode(&name, &get(&self.shared, &name)?)
+    }
+}
+
+impl Versions for StoreFileSystem {
+    fn checkpointed(&self, dir: &Path, checkpointed: &Checkpointed) -> Result<Option<u64>> {
+        let space = self.locked_space(dir)?;
+        let seq = space.commit_keeping(&self.shared, checkpointed)?;
+        let object = CheckpointObject {
+            seq,
+            start: checkpointed.start,
+            wall: checkpointed.wall,
+            highest: checkpointed.highest,
+            image: checkpointed.image.clone(),
+        };
+        put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through, seq), &object.encode())?;
+        sweep(&self.shared, &space)?;
+        let since = checkpointed.now.saturating_sub(checkpointed.retain);
+        let live = space.live()?;
+        Ok(live.kept.iter().filter(|k| k.taken >= since && checkpointed.retain > 0).map(|k| k.start).min())
+    }
+
+    fn checkpoints(&self, dir: &Path) -> Result<Vec<KeptCheckpoint>> {
+        let space = self.locked_space(dir)?;
+        let made: Vec<String> = list(&self.shared, &format!("{}/{}/", space.name, keys::CHECKPOINTS))?;
+        let kept = space.live()?.kept.clone();
+        Ok(kept
+            .iter()
+            .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through, k.seq)))
+            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall })
+            .collect())
+    }
+
+    fn store(&self) -> Arc<dyn BackupTarget> {
+        Arc::clone(&self.shared.store)
+    }
+
+    fn branch_log(&self, to: &Path) -> String {
+        keys::marked(&keys::space_name(to), keys::BRANCH_LOG)
+    }
+
+    fn branch(&self, dir: &Path, branch: &Branch) -> Result<()> {
+        let space = self.locked_space(dir)?;
+        let to = keys::space_name(&branch.to);
+        if !apart(dir, &branch.to) {
+            return Err(refused(&format!("a copy's directory {} must lie apart from its parent's", branch.to.display())));
+        }
+        if !list(&self.shared, &keys::manifests(&to))?.is_empty() || space_of(&self.shared, &branch.to)?.is_some() {
+            return Err(refused(&format!("something is at {} already", branch.to.display())));
+        }
+        let parent = self.kept_manifest(&space, branch.descriptor.checkpoint)?;
+        space.pin(&self.shared, Pin { copy: branch.to.clone(), through: branch.descriptor.checkpoint })?;
+        // A descriptor with no manifest is a branch's cut short, put again.
+        let descriptor = keys::marked(&to, DESCRIPTOR);
+        if get_if(&self.shared, &descriptor)?.is_some() {
+            self.shared.store.remove(&descriptor)?;
+        }
+        put_new(&self.shared, &descriptor, &branch.descriptor.encode())?;
+        let first = first_manifest(parent);
+        if !put_new(&self.shared, &keys::manifest(&to, first.seq), &first.encode())? {
+            return Err(refused(&format!("something is at {} already", branch.to.display())));
+        }
+        Ok(())
+    }
+
+    fn copy_of(&self, dir: &Path) -> Result<Option<CopyOf>> {
+        let name = keys::space_name(dir);
+        let Some(bytes) = get_if(&self.shared, &keys::marked(&name, DESCRIPTOR))? else { return Ok(None) };
+        let descriptor = Descriptor::decode(&keys::marked(&name, DESCRIPTOR), &bytes)?;
+        let settled = get_if(&self.shared, &keys::marked(&name, SETTLED))?.is_some();
+        Ok(Some(CopyOf { descriptor, settled }))
+    }
+
+    fn unsettle(&self, dir: &Path) -> Result<()> {
+        let name = keys::space_name(dir);
+        let Some(last) = newest(&self.shared, &name)? else { return Ok(()) };
+        if last.seq <= FIRST_SEQ {
+            return Ok(());
+        }
+        let first_name = keys::manifest(&name, FIRST_SEQ);
+        let first = Manifest::decode(&first_name, &get(&self.shared, &first_name)?)?;
+        let reset = Manifest { seq: last.seq.saturating_add(1), epoch: last.epoch, ..first };
+        if put_new(&self.shared, &keys::manifest(&name, reset.seq), &reset.encode())? { Ok(()) } else { Err(crate::disk::io::locked(dir)) }
+    }
+
+    fn settle(&self, dir: &Path) -> Result<()> {
+        // A mark put twice is one mark, so a settled copy that settles
+        // again after a crash finds it there and is settled.
+        put_new(&self.shared, &keys::marked(&keys::space_name(dir), SETTLED), &[]).map(|_| ())
+    }
+
+    fn copies(&self, dir: &Path) -> Result<Vec<(PathBuf, u64)>> {
+        Ok(self.locked_space(dir)?.live()?.pins.iter().map(|p| (p.copy.clone(), p.through)).collect())
+    }
+
+    fn drop_copy(&self, dir: &Path, copy: &Path) -> Result<()> {
+        let space = self.locked_space(dir)?;
+        if !space.live()?.pins.iter().any(|p| p.copy == copy) {
+            return self.drop_unmade(dir, copy);
+        }
+        if lock(&self.shared.spaces)?.contains_key(copy) {
+            return Err(refused(&format!("{} is open", copy.display())));
+        }
+        let name = keys::space_name(copy);
+        if newest(&self.shared, &name)?.is_some_and(|m| !m.pins.is_empty()) {
+            return Err(refused(&format!("{} has copies of its own, dropped first", copy.display())));
+        }
+        super::moved::remove_space(&self.shared, &name)?;
+        space.unpin(&self.shared, copy)
+    }
+
+    fn open_as_of(&self, dir: &Path, through: u64, path: &Path) -> Result<Box<dyn DiskFile>> {
+        let space = self.locked_space(dir)?;
+        let manifest = self.kept_manifest(&space, through)?;
+        let rel = path.strip_prefix(dir).map_err(|_| refused(&format!("{} is not in {}", path.display(), dir.display())))?;
+        let entry = manifest.files.get(rel).ok_or_else(|| failed("open", path, "it was not there at the checkpoint"))?;
+        let leaves = super::space::leaves_of(&self.shared, &entry.leaves)?;
+        let origin = Arc::new(keys::Origin { space: space.name.clone(), file: entry.id });
+        let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, leaves));
+        Ok(super::handle::read_only(file, space, Arc::clone(&self.shared), path))
+    }
+}
+
+/// The number of a copy's first manifest, which its sweep keeps until it
+/// is settled, as an opening cut short puts the copy back by it.
+pub(super) const FIRST_SEQ: u64 = 1;
+
+/// The first manifest of a copy of the checkpoint whose manifest is
+/// `parent`. It names the parent's files but its log, which the copy
+/// makes anew, and nothing of its pins or checkpoints.
+fn first_manifest(parent: Manifest) -> Manifest {
+    let log = Path::new(crate::db::LOG_DIR);
+    let files = parent.files.into_iter().filter(|(p, _)| !p.starts_with(log)).collect();
+    Manifest { seq: FIRST_SEQ, epoch: 1, next_file: parent.next_file, dirs: parent.dirs, files, pins: Vec::new(), kept: Vec::new() }
+}
+
+/// Keeps what `kept` says should stay, of `checkpointed`: the newest, those
+/// taken within the retention, and those pinned.
+pub(crate) fn retained(kept: &mut Vec<Kept>, pins: &[Pin], checkpointed: &Checkpointed) {
+    let since = checkpointed.now.saturating_sub(checkpointed.retain);
+    let newest = kept.iter().map(|k| k.through).max();
+    kept.retain(|k| {
+        Some(k.through) == newest || (checkpointed.retain > 0 && k.taken >= since) || pins.iter().any(|p| p.through == k.through)
+    });
+}
+
+/// A copy's directory must not lie within its parent's or hold it.
+fn apart(parent: &Path, copy: &Path) -> bool {
+    !parent.starts_with(copy) && !copy.starts_with(parent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The throughs `retained` keeps of checkpoints at 10, taken at
+    /// `taken`, and 20, the newest, with retention `retain` at time 100 and
+    /// the copies pinned to `pinned`.
+    fn kept_of(taken: i64, retain: i64, pinned: &[u64]) -> Vec<u64> {
+        let mut kept =
+            vec![Kept { through: 10, start: 5, seq: 2, wall: 0, taken }, Kept { through: 20, start: 15, seq: 3, wall: 100, taken: 100 }];
+        let pins: Vec<Pin> = pinned.iter().map(|&through| Pin { copy: PathBuf::from("/c"), through }).collect();
+        let checkpointed = Checkpointed { through: 20, start: 15, wall: 100, highest: 0, image: Vec::new(), retain, now: 100 };
+        retained(&mut kept, &pins, &checkpointed);
+        kept.iter().map(|k| k.through).collect()
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1541, D1542, R-TEST-8. A checkpoint is
+    /// kept while it is the newest, younger than the retention, or pinned,
+    /// shown to MC/DC. The newest, against the older of no condition. The
+    /// retention on, against off, its checkpoint young. Young, against
+    /// old, the retention on. Pinned, against not, the retention off.
+    #[test]
+    fn checkpoints_are_kept_while_newest_young_or_pinned() {
+        assert_eq!(kept_of(0, 0, &[]), [20], "the newest alone");
+        assert_eq!(kept_of(90, 50, &[]), [10, 20], "young, the retention on");
+        assert_eq!(kept_of(90, 0, &[]), [20], "young, the retention off");
+        assert_eq!(kept_of(10, 50, &[]), [20], "old, the retention on");
+        assert_eq!(kept_of(0, 0, &[10]), [10, 20], "pinned");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1539. A copy's directory lies apart
+    /// from its parent's, neither within the other.
+    #[test]
+    fn a_copy_lies_apart_from_its_parent() {
+        assert!(apart(Path::new("/s/main"), Path::new("/s/copy")));
+        assert!(!apart(Path::new("/s/main"), Path::new("/s/main/copy")));
+        assert!(!apart(Path::new("/s/main/x"), Path::new("/s/main")));
+    }
+}
