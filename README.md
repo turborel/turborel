@@ -59,6 +59,10 @@ command-line client.
 - Files kept in an [object store](doc/operator/12-stores.md), with
   copies of a database as of any point that share its files.
 - Compression and encryption at rest, and roles with privileges.
+- Limits per user on connections, statements and workers, a
+  [storage limit](doc/operator/03-databases.md#a-storage-limit) held
+  across a replica group, and a
+  [read-only switch](doc/operator/03-databases.md#a-read-only-database).
 - External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as
   processes of their own and installed from signed packages.

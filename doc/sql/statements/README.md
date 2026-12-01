@@ -16,7 +16,7 @@ One reference page for each statement, in alphabetical order.
 - [ALTER TABLE](alter-table.md): change a base table
 - [ALTER TRANSFORM](alter-transform.md): add or drop the functions of a transform group
 - [ALTER TYPE](alter-type.md): add or drop a structured type's attributes and methods
-- [ALTER USER](alter-user.md): give a user a new password, or allow it to create roles *(extension)*
+- [ALTER USER](alter-user.md): give a user a new password or new limits, or allow it to create roles *(extension)*
 - [ALTER XQUERY MODULE](alter-xquery-module.md): replace a registered XQuery module's text *(extension)*
 - [BACKUP DATABASE](backup-database.md): take a backup of the database while it serves *(extension)*
 - [BEGIN](begin.md): group statements with their own variables, conditions, cursors and handlers

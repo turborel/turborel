@@ -9,16 +9,17 @@
 //! The primary's database takes SQL at random, and its transactions span
 //! moments. So a backup is given records that end inside transactions, a
 //! view change leaves some open, and a commit waits on the group. The
-//! databases take checkpoints at random. The primary's database is asked
-//! reconfigurations (`Database::reconfigure`), and hand-overs of the
-//! primacy (`databases/handing.rs`). At the end every backup must
+//! databases take checkpoints at random, and a user's limits are set at
+//! random. The primary's database is asked reconfigurations
+//! (`Database::reconfigure`), and hand-overs of the primacy
+//! (`databases/handing.rs`). At the end every backup must
 //! hold the primary's rows and catalog, and every database whose replica
 //! left the group must be retired.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, OpenOptions, Session, Standby};
+use turborel::db::{Database, OpenOptions, Session, Standby, UserLimits};
 use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::log::Lsn;
@@ -29,20 +30,24 @@ mod actions;
 mod appends;
 mod handing;
 mod report;
+mod settled;
 
 pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
 
 use actions::{Action, pick};
+use settled::held;
 
 use super::super::group::Make;
 use super::{Host, Plan, Plug, Rng, Runner, Violation, serving_primary};
-use crate::database::{contents, number, rows};
+use crate::database::{number, rows};
 use crate::full::FullDisk;
 use crate::volatile::VolatileFileSystem;
 
 /// The users whose sessions a database's contents are read through.
 const READERS: [&str; 1] = ["APP"];
+/// The user whose limits the primary's database sets at random.
+const LIMITED: &str = "LIMITED";
 /// The directory of each replica's database.
 const DIR: &str = "/db";
 /// The schema the primary's database defines first.
@@ -391,6 +396,12 @@ impl Replicas {
         let Some((index, _)) = serving_primary(&self.runner) else { return Ok(()) };
         let Some(db) = self.database(index) else { return Ok(()) };
         if rows(&db.session("APP"), "SELECT COUNT(*) FROM T").is_err() {
+            // LIMITED is a user whose limits change at random, a
+            // definition each replica keeps (RULES.md D1485). No session
+            // is its, so none ends as its database is opened again. A
+            // change refused, as by a primary no longer serving, is in no
+            // log, and the end compares what the log holds.
+            let _ = db.create_user(LIMITED, b"limited");
             let _ = db.schema(SCHEMA);
             return self.runner.world().check();
         }
@@ -404,6 +415,13 @@ impl Replicas {
             }
             Action::Setting => {
                 let _ = db.set_setting("OPTIMIZER.MAX_PASSES", &number(key % 5 + 1));
+            }
+            Action::Limits => {
+                // From 1 to 3, so each change is seen, 0 among none. One
+                // refused is in no log, as a user not yet made is not.
+                let most = u32::try_from(key % 3).unwrap() + 1;
+                let limits = UserLimits { connections: Some(most), statements: Some(most), workers: key.is_multiple_of(2).then_some(most) };
+                let _ = db.set_user_limits(LIMITED, limits);
             }
             Action::Insert | Action::Update | Action::Delete | Action::Undone | Action::Table => {
                 let sql = self.statement(action, key);
@@ -427,7 +445,7 @@ impl Replicas {
             Action::Delete => vec![format!("DELETE FROM T WHERE K = {some}")],
             Action::Undone => vec![format!("INSERT INTO T VALUES ({some}, 0)")],
             Action::Table => vec![format!("CREATE TABLE U{key} (K INTEGER)"), format!("INSERT INTO U{key} VALUES ({key})")],
-            Action::Commit | Action::Rollback | Action::Index | Action::Setting => Vec::new(),
+            Action::Commit | Action::Rollback | Action::Index | Action::Setting | Action::Limits => Vec::new(),
         }
     }
 
@@ -466,7 +484,7 @@ impl Replicas {
             Standby::replay(&db, &mut records.into_iter().filter(|&(at, _)| at > holds).map(Ok))
         })();
         made.map_err(|e| format!("a database made from the committed log: {e}"))?;
-        let canonical = contents(&db, &READERS);
+        let canonical = held(&db);
         if expected != canonical {
             let of_primary: Vec<&String> = expected.iter().filter(|line| !canonical.contains(line)).collect();
             let of_log: Vec<&String> = canonical.iter().filter(|line| !expected.contains(line)).collect();
@@ -479,7 +497,8 @@ impl Replicas {
         Ok(())
     }
 
-    /// The end. The primary's open transaction is rolled back. Every backup
+    /// The end, once its primary's reads are confirmed (`settle_reads`).
+    /// The primary's open transaction is rolled back. Every backup
     /// must hold the committed log and what the primary holds, its rows and
     /// its catalog. Both must hold what a database made from the committed
     /// log alone holds. Every database whose replica left the group must be
@@ -490,6 +509,7 @@ impl Replicas {
     ///
     /// The first violation found.
     pub fn compare(&mut self) -> Result<DatabaseReport, Violation> {
+        self.settle_reads()?;
         let Some(primary) = self.primary() else {
             let standings = self.standings();
             return Err(self.runner.world().fail(&format!("no database serves after the calm; the replicas: {standings}")));
@@ -498,7 +518,7 @@ impl Replicas {
             let _ = session.rollback();
         }
         self.end_reads(u64::MAX);
-        let expected = contents(&self.database(primary).unwrap(), &READERS);
+        let expected = held(&self.database(primary).unwrap());
         self.checked_against_committed_log(primary, &expected)?;
         let committed = u64::try_from(self.runner.world().committed_log().len()).unwrap();
         for index in (0..self.replicas()).filter(|&i| i != primary && self.runner.world().joined(i)) {
@@ -516,7 +536,7 @@ impl Replicas {
                 let why = format!("replica {} holds {holds} records of {committed}; its replica: {standing}", index + 1);
                 return Err(self.runner.world().fail(&why));
             }
-            let found = contents(&self.database(index).unwrap(), &READERS);
+            let found = held(&self.database(index).unwrap());
             if found != expected {
                 let of_replica: Vec<&String> = found.iter().filter(|line| !expected.contains(line)).collect();
                 let of_primary: Vec<&String> = expected.iter().filter(|line| !found.contains(line)).collect();

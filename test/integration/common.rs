@@ -6,6 +6,7 @@ mod dynamic;
 mod encodings;
 mod fixtures;
 pub mod held_log;
+mod limited;
 pub mod made;
 pub mod measured;
 pub mod refusing;
@@ -35,6 +36,7 @@ pub use altered::{alter_failed, committed_each, query, reopened_after_crash, sch
 pub use dynamic::{code_with, dynamic_host, run_with, set_text};
 pub use encodings::{RunLength, Scramble};
 pub use fixtures::{prices, recognized, staff, state};
+pub use limited::{bob_waits, limited_owned, waited_for};
 pub use settings::{Noted, whole};
 pub use shared::{code_of, opened, serial_then_parallel, settle, stripped, trimmed};
 

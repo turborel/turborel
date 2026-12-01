@@ -28,6 +28,7 @@ use turborel::value::types::TypeRegistry;
 use turborel_protocol::compress::{COMPRESSED, compress_frames, decompress};
 use turborel_protocol::{Failure, HEADER, Reply, Request, broken};
 
+use crate::shown::Traffic;
 use crate::transport::Transport;
 use waits::{Budget, again};
 
@@ -62,6 +63,9 @@ pub(super) struct Wire {
     /// Whether the inbox holds what the client sent and is not taken yet,
     /// as the connection's watch is told (`transport/watch.rs`).
     ahead: Arc<AtomicBool>,
+    /// \[EXTENSION\] The bytes it received and sent, as CONNECTIONS shows
+    /// them (RULES.md D1488).
+    traffic: Arc<Traffic>,
 }
 
 /// A whole request in the inbox, as `Wire::arrived` finds it.
@@ -141,7 +145,14 @@ impl Wire {
     pub(super) fn new(transport: Box<dyn Transport>, max_body: u32, types: TypeRegistry) -> Wire {
         let (out, compress, diagnostics) = (Vec::new(), None, false);
         let ahead = Arc::new(AtomicBool::new(false));
-        Wire { transport, inbox: vec![0; INBOX], start: 0, end: 0, max_body, types, out, sent: 0, compress, diagnostics, ahead }
+        let traffic = Arc::default();
+        Wire { transport, inbox: vec![0; INBOX], start: 0, end: 0, max_body, types, out, sent: 0, compress, diagnostics, ahead, traffic }
+    }
+
+    /// \[EXTENSION\] Counts its bytes from now on in `traffic`, its
+    /// connection's (RULES.md D1488).
+    pub(super) fn counted(&mut self, traffic: Arc<Traffic>) {
+        self.traffic = traffic;
     }
 
     /// Compresses each frame sent of at least `threshold` bytes from now
@@ -283,6 +294,7 @@ impl Wire {
     /// Takes the next request's `len` bytes. The inbox, once emptied,
     /// shrinks back to `INBOX`.
     fn consume(&mut self, len: usize) {
+        self.traffic.received(len);
         self.start = self.start.saturating_add(len);
         self.note_ahead();
         if self.start == self.end {
@@ -329,6 +341,7 @@ impl Wire {
             self.out.clear();
             self.sent = 0;
         }
+        let queued = self.out.len();
         let mut plain = Vec::new();
         let into = if self.compress.is_some() { &mut plain } else { &mut self.out };
         for reply in replies {
@@ -337,6 +350,7 @@ impl Wire {
         if let Some(threshold) = self.compress {
             compress_frames(&mut self.out, &plain, threshold);
         }
+        self.traffic.sent(self.out.len().saturating_sub(queued));
     }
 
     /// The bytes queued and not yet sent.
@@ -470,7 +484,7 @@ impl Wire {
 
 mod waits;
 
-// Unit tests of the wire (RULES.md R-TEST-1).
+// Unit tests of the wire's framing and queueing (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
 

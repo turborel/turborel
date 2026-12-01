@@ -129,6 +129,11 @@ impl Floor {
         let _ = self.0.compare_exchange(FREE, 0, Ordering::AcqRel, Ordering::Acquire);
     }
 
+    /// Whether it holds anything back, as it does while archiving is on.
+    pub(crate) fn holds(&self) -> bool {
+        self.0.load(Ordering::Acquire) != FREE
+    }
+
     /// Holds back the records from `first` on, the last archived.
     pub(crate) fn hold_from(&self, first: Lsn) {
         self.0.store(first.0, Ordering::Release);

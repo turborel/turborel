@@ -509,6 +509,11 @@ impl SqlState {
     pub const API: SqlState = SqlState(*b"TB910");
     /// \[DESIGN\] The memory budget is spent (SQLCODE -918).
     pub const RESOURCES: SqlState = SqlState(*b"TB918");
+    /// \[DESIGN\] Insufficient resources: disk full. A change would pass
+    /// STORAGE.MAX_BYTES (SQLCODE -918, RULES.md D1482). Class 53 begins with
+    /// a digit the standard leaves to the implementation [ISO/IEC
+    /// 9075-2:2023 §24.1, IC018].
+    pub const DISK_FULL: SqlState = SqlState(*b"53100");
     /// \[DESIGN\] The statement was canceled (SQLCODE -920).
     pub const CANCELLED: SqlState = SqlState(*b"TB920");
     /// \[EXTENSION\] A backup or archived object failed its checksum or

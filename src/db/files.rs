@@ -308,6 +308,8 @@ impl Database {
         let state = self.snapshot()?;
         let registry = Arc::clone(&state.files);
         registry.telling(self.events());
+        // Its bytes on disk counted of the file system it was given (RULES.md D1480).
+        registry.count_in(fs, dir);
         let managed: Arc<dyn FileSystem> = Arc::new(FileManager::over(Arc::clone(fs), registry));
         self.keep_opening(FirstOpening { fs: Arc::clone(&managed), dir: dir.to_path_buf(), options: options.clone(), state })?;
         self.open_managed(&managed, dir, options, mode)
@@ -339,6 +341,8 @@ impl Database {
         fs.create_dir_durably(dir)?;
         // Before anything is cleared or opened, so no other has it open.
         let held = Arc::new(fs.lock(&dir.join(LOCK))?);
+        // [DESIGN] RULES.md D1480. Its files counted by one walk, the lock held.
+        snapshot.files.count_files();
         snapshot.keep_in(fs, dir)?;
         // Its settings given before it opened, of those it reads as it opens.
         let started = snapshot.settings.started();
