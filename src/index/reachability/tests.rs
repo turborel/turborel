@@ -219,5 +219,5 @@ fn a_read_of_every_edge_is_cut_into_the_same_parts_on_either_copy() {
         crate::index::cut_check::alike(&first, &second, &Probe::All, most);
     }
     assert!(crate::index::cut_check::alike(&first, &second, &Probe::All, 16) > 4, "many parts");
-    assert!(first.cuts(&Probe::Compare { op: crate::value::CompOp::Eq, value: n(1) }, 4).is_none());
+    assert!(first.cuts(&Probe::Compare { op: CompOp::Eq, value: n(1) }, 4).is_none());
 }
