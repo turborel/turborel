@@ -20,7 +20,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 35] = [
+pub const PARALLEL_BUILDS: [Mutation; 36] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -379,5 +379,15 @@ pub const PARALLEL_BUILDS: [Mutation; 35] = [
         replacement: "size = size.saturating_mul(2);",
         integration: &[],
         unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
+    },
+    Mutation {
+        name: "parallel-builds-vector-run-counted",
+        package: Package::Core,
+        breaks: "a run of a vector index's inserts beside writers is not counted, so its fill tells fewer entries than it made (D1565)",
+        file: "src/index/vector/index.rs",
+        original: "*added = added.saturating_add(std::mem::take(&mut taken));",
+        replacement: "taken = 0;",
+        integration: &[],
+        unit: &["index::vector::tests::a_parts_entries_are_inserted_in_runs"],
     },
 ];
