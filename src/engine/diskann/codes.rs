@@ -147,6 +147,35 @@ impl DiskAnn {
             return Ok(());
         }
         let codes = quantizer.train(sample, self.inner.shape.dims, self.inner.seed)?;
+        // Each copy codes its nodes by the codebook trained here (RULES.md
+        // D1584).
+        self.push(&super::linked::book(&codes.write()));
+        self.adopt(codes)
+    }
+
+    /// Takes the codebook of `bytes` another copy trained, unless it is
+    /// the one held.
+    ///
+    /// # Errors
+    ///
+    /// As `adopt`, and SQLCODE -916 for an index with no quantizer.
+    pub(super) fn adopt_book(&self, bytes: &[u8]) -> Result<()> {
+        let Some(quantizer) = self.inner.plugins.quantizer.clone() else {
+            return Err(corrupt("a codebook is logged for an index with no quantizer"));
+        };
+        if read(&self.inner.book)?.codes.as_ref().is_some_and(|held| held.write() == bytes) {
+            return Ok(());
+        }
+        self.adopt(quantizer.read(bytes)?)
+    }
+
+    /// Codes every node by `codes`, keeps them and the codebook in pages,
+    /// and writes the meta page.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the codes cannot be reserved, and the buffer pool's.
+    fn adopt(&self, codes: Arc<dyn Codes>) -> Result<()> {
         let width = codes.code_bytes();
         let per = self.codes_per_page(width)?;
         let next = lock_next(self);

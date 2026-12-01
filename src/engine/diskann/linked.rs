@@ -1,0 +1,313 @@
+//! \[DESIGN\] (RULES.md D1584) A DiskANN graph's changes as deltas, so a
+//! copy that applies them holds the graph that made them and recomputes
+//! nothing. Every write of a node is one record's write under its page's
+//! latch (`store.rs`), and its delta is pushed under that latch. So each
+//! node's deltas are pushed in the order its record was written. A node's
+//! whole record is pushed as its vector is written, and its flags, row,
+//! count and edges alone as they change. The row map's keys are pushed as
+//! they are put and taken, and the meta page's allocation, medoid and
+//! counts as it is written, under the allocation lock. The codebook is
+//! pushed once trained, and each copy codes its nodes by it.
+//!
+//! Each delta states what its part now holds, so one applied twice, or
+//! over pages written while it was made, holds what it would once. A whole
+//! load pushes the deltas of the graph it wrote once it is written, not as
+//! it writes, so its pages are written as fast as before.
+//!
+//! A copy following another's deltas pushes none of its own, and its
+//! maintenance consolidates and trains nothing.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering::{AcqRel, Acquire, Release};
+
+use super::node::Node;
+use super::{Alloc, DiskAnn};
+use crate::engine::linked::{Bytes, LinkSink, corrupt, put_varint, step, stepped};
+use crate::error::Result;
+use crate::sync::{lock_builtin, read};
+
+/// A node's whole record: its id and the record's bytes.
+const NODE: u8 = 1;
+/// A node's flags, row, count and edges: its id, then each, the edges as
+/// their count and steps.
+const LINKS: u8 = 2;
+/// A row map key put: the key's bytes and its node.
+const MAP: u8 = 3;
+/// A row map key taken: the key's bytes and its node.
+const UNMAP: u8 = 4;
+/// The meta page's next node, free list head, medoid, and live and dead
+/// counts.
+const META: u8 = 5;
+/// The codebook trained: its bytes.
+const BOOK: u8 = 6;
+
+/// The bytes of a row map key.
+const KEY: usize = 16;
+
+/// The delta of node `id`'s whole record, `record`.
+pub(super) fn node(id: u32, record: &[u8]) -> Vec<u8> {
+    let mut d = vec![NODE];
+    put_varint(&mut d, u64::from(id));
+    d.extend_from_slice(record);
+    d
+}
+
+/// The delta of node `id`'s flags, row, count and edges, as `n` holds.
+pub(super) fn links(id: u32, n: &Node) -> Vec<u8> {
+    let mut d = vec![LINKS];
+    put_varint(&mut d, u64::from(id));
+    d.push(n.flags);
+    put_varint(&mut d, n.row);
+    put_varint(&mut d, u64::from(n.count));
+    put_varint(&mut d, u64::try_from(n.neighbours.len()).unwrap_or(0));
+    let mut before = 0_u32;
+    for &e in &n.neighbours {
+        put_varint(&mut d, step(before, e));
+        before = e;
+    }
+    d
+}
+
+/// The delta of key `k` put for node `id` if `put`, else taken.
+pub(super) fn keyed(k: &[u8; KEY], id: u32, put: bool) -> Vec<u8> {
+    let mut d = vec![if put { MAP } else { UNMAP }];
+    d.extend_from_slice(k);
+    put_varint(&mut d, u64::from(id));
+    d
+}
+
+/// The delta of the meta page's allocation `alloc`, and the medoid and
+/// counts now.
+pub(super) fn meta(index: &DiskAnn, alloc: Alloc) -> Vec<u8> {
+    let i = &index.inner;
+    let mut d = vec![META];
+    for value in
+        [u64::from(alloc.next), u64::from(alloc.free), u64::from(i.medoid.load(Acquire)), i.live.load(Acquire), i.dead.load(Acquire)]
+    {
+        put_varint(&mut d, value);
+    }
+    d
+}
+
+/// The delta of the codebook of `bytes`.
+pub(super) fn book(bytes: &[u8]) -> Vec<u8> {
+    let mut d = vec![BOOK];
+    d.extend_from_slice(bytes);
+    d
+}
+
+/// The next varint of `b` as a `u32`.
+fn word(b: &mut Bytes<'_>) -> Result<u32> {
+    u32::try_from(b.varint()?).map_err(|_| corrupt("a DiskANN delta's number is out of range"))
+}
+
+impl DiskAnn {
+    /// Whether the index pushes deltas of its changes: it follows no other
+    /// copy and is not in a whole load.
+    pub(super) fn pushes(&self) -> bool {
+        let i = &self.inner;
+        !(i.following.load(Acquire) || i.loading.load(Acquire) || i.applying.load(Acquire))
+    }
+
+    /// Pushes `delta`, if the index pushes deltas.
+    pub(super) fn push(&self, delta: &[u8]) {
+        if self.pushes() {
+            self.inner.pending.push(delta);
+        }
+    }
+
+    /// Hands the deltas pushed to the sink, numbered on from the last. The
+    /// logging lock is held throughout, so runs go in the queue's order.
+    ///
+    /// # Errors
+    ///
+    /// The sink's. The changes are made, so the database stops taking
+    /// changes.
+    pub(super) fn log_pending(&self) -> Result<()> {
+        let inner = &*self.inner;
+        let _logging = lock_builtin(&inner.logging);
+        let (n, run) = inner.pending.take();
+        if n == 0 {
+            return Ok(());
+        }
+        let first = inner.seq.fetch_add(n, AcqRel).saturating_add(1);
+        let sink = read(&inner.sink)?.clone();
+        sink.map_or(Ok(()), |sink| sink.take(first, &run))
+    }
+
+    /// Gives the index `sink`, which takes its deltas from now on, or none.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    pub fn link_to(&self, sink: Option<Arc<dyn LinkSink>>) -> Result<()> {
+        *crate::sync::write(&self.inner.sink)? = sink;
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Makes the index follow another copy's
+    /// deltas, or stop.
+    pub fn follow(&self, following: bool) {
+        self.inner.following.store(following, Release);
+    }
+
+    /// Whether the index follows another copy's deltas.
+    pub fn following(&self) -> bool {
+        self.inner.following.load(Acquire)
+    }
+
+    /// Pushes the deltas of each node, key and the meta page a whole load
+    /// wrote, and stops passing over its changes.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's.
+    pub(super) fn loaded_whole(&self, keys: &[([u8; KEY], u32)]) -> Result<()> {
+        self.inner.loading.store(false, Release);
+        if !self.pushes() {
+            return Ok(());
+        }
+        let alloc = *lock_builtin(&self.inner.alloc);
+        let mut record = Vec::new();
+        for id in 0..alloc.next {
+            self.record_bytes(id, &mut record)?;
+            self.inner.pending.push(&node(id, &record));
+        }
+        keys.iter().for_each(|(k, id)| self.inner.pending.push(&keyed(k, *id, true)));
+        self.inner.pending.push(&meta(self, alloc));
+        Ok(())
+    }
+
+    /// Node `id`'s record as its page holds it, into `out`.
+    pub(super) fn record_bytes(&self, id: u32, out: &mut Vec<u8>) -> Result<()> {
+        let (page, offset) = self.locate(id)?;
+        let content = self.inner.pool.read(self.inner.file, page)?;
+        let end = offset.saturating_add(self.inner.shape.record);
+        out.clear();
+        out.extend_from_slice(content.get(offset..end).ok_or_else(|| corrupt("a DiskANN node is past its page"))?);
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Applies the run `deltas`, numbered from
+    /// `first`, as another copy logged them. Those it holds already, by its
+    /// sequence, are passed over. The meta page keeps the sequence.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 for a malformed run, or one past a gap in the
+    /// sequence. The quantizer's, reading a codebook, and the buffer
+    /// pool's.
+    pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
+        let inner = &*self.inner;
+        let _logging = lock_builtin(&inner.logging);
+        let seq = inner.seq.load(Acquire);
+        if first > seq.saturating_add(1) {
+            return Err(corrupt("a graph's deltas skip some of its sequence"));
+        }
+        // What it applies it pushes none of, as it is another copy's.
+        inner.applying.store(true, Release);
+        let applied = self.apply_from(deltas, (first, seq));
+        let kept = self.flush_meta();
+        inner.applying.store(false, Release);
+        applied.and(kept)
+    }
+
+    /// Applies each delta of `deltas`, numbered from `first`, past `seq`.
+    fn apply_from(&self, deltas: &[u8], (first, seq): (u64, u64)) -> Result<()> {
+        let mut b = Bytes::new(deltas);
+        let mut at = first;
+        while !b.is_empty() {
+            let delta = b.delta()?;
+            if at > seq {
+                self.apply(delta)?;
+                self.inner.seq.store(at, Release);
+            }
+            at = at.saturating_add(1);
+        }
+        Ok(())
+    }
+
+    /// Applies one delta.
+    fn apply(&self, delta: &[u8]) -> Result<()> {
+        let mut b = Bytes::new(delta);
+        match b.u8()? {
+            NODE => {
+                let id = word(&mut b)?;
+                let mut node = Node::default();
+                self.inner.shape.decode(b.take(self.inner.shape.record)?, &mut node)?;
+                self.ensure_chunk(id)?;
+                let vector = (!node.free()).then(|| node.vector.clone());
+                self.modify(id, |n| {
+                    *n = node;
+                    Ok(true)
+                })?;
+                if let Some(vector) = vector {
+                    self.set_code(id, &vector)?;
+                }
+            }
+            LINKS => self.apply_links(&mut b)?,
+            kind @ (MAP | UNMAP) => {
+                let k: [u8; KEY] = b.take(KEY)?.try_into().map_err(|_| corrupt("a row map key is cut short"))?;
+                let id = word(&mut b)?;
+                if kind == MAP {
+                    self.map(&k, id)?
+                } else {
+                    self.unmap(&k, id)?
+                };
+            }
+            META => self.apply_meta(&mut b)?,
+            BOOK => {
+                let bytes = b.take(delta.len().saturating_sub(1))?;
+                self.adopt_book(bytes)?;
+            }
+            _ => return Err(corrupt("a DiskANN delta is of no known kind")),
+        }
+        if b.is_empty() { Ok(()) } else { Err(corrupt("a DiskANN delta is longer than its kind")) }
+    }
+
+    /// Applies the flags, row, count and edges `b` holds.
+    fn apply_links(&self, b: &mut Bytes<'_>) -> Result<()> {
+        let id = word(b)?;
+        let flags = b.u8()?;
+        let row = b.varint()?;
+        let count = word(b)?;
+        let n = usize::try_from(b.varint()?)
+            .ok()
+            .filter(|n| *n <= self.inner.shape.degree)
+            .ok_or_else(|| corrupt("a DiskANN list is too long"))?;
+        let mut edges = Vec::with_capacity(n);
+        let mut before = 0_u32;
+        for _ in 0..n {
+            before = stepped(before, b.varint()?).ok_or_else(|| corrupt("a DiskANN edge names no node"))?;
+            edges.push(before);
+        }
+        self.ensure_chunk(id)?;
+        self.modify(id, |node| {
+            (node.flags, node.row, node.count, node.neighbours) = (flags, row, count, edges);
+            Ok(true)
+        })?;
+        Ok(())
+    }
+
+    /// Applies the meta page's allocation, medoid and counts `b` holds.
+    fn apply_meta(&self, b: &mut Bytes<'_>) -> Result<()> {
+        let (next, free, medoid) = (word(b)?, word(b)?, word(b)?);
+        let (live, dead) = (b.varint()?, b.varint()?);
+        if let Some(last) = next.checked_sub(1) {
+            self.ensure_chunk(last)?;
+        }
+        let mut alloc = lock_builtin(&self.inner.alloc);
+        (alloc.next, alloc.free) = (next, free);
+        drop(alloc);
+        self.inner.medoid.store(medoid, Release);
+        self.inner.live.store(live, Release);
+        self.inner.dead.store(dead, Release);
+        Ok(())
+    }
+
+    /// Writes the meta page, keeping the sequence, with no delta pushed.
+    fn flush_meta(&self) -> Result<()> {
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc)
+    }
+}

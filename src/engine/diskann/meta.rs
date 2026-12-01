@@ -3,7 +3,8 @@
 //! holds the medoid that searches start from [DiskANN, NeurIPS 2019
 //! §2.3], the node counter and the free list, and the live and dead counts
 //! that make consolidation due. It holds the heads of the node and code
-//! chunk directories, of the codebook chain and of the row map. Another
+//! chunk directories, of the codebook chain and of the row map, and the
+//! sequence of the last delta of its graph logged or applied. Another
 //! format version is refused, never guessed.
 
 use crate::bytes::{Put, Reader};
@@ -41,6 +42,9 @@ pub(super) struct Meta {
     /// Bytes of a node's code, 0 until trained.
     pub(super) code_width: u32,
     pub(super) rowmap: PageId,
+    /// The sequence of the last delta it logged or applied (RULES.md
+    /// D1584).
+    pub(super) seq: u64,
 }
 
 impl Meta {
@@ -61,6 +65,7 @@ impl Meta {
         b.put_u64(self.book);
         b.put_u32(self.code_width);
         b.put_u64(self.rowmap.0);
+        b.put_u64(self.seq);
         b
     }
 
@@ -91,6 +96,7 @@ impl Meta {
             book: r.u64()?,
             code_width: r.u32()?,
             rowmap: PageId(r.u64()?),
+            seq: r.u64()?,
         };
         r.finish()?;
         Ok(meta)

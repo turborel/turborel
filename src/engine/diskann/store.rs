@@ -11,7 +11,7 @@ use crate::sync::{lock_builtin, read, write};
 
 use super::meta::NO_NODE;
 use super::node::{FREE, Node, corrupt};
-use super::{Alloc, DiskAnn};
+use super::{Alloc, DiskAnn, linked};
 
 impl DiskAnn {
     /// The page and offset of node `id`'s record.
@@ -40,6 +40,13 @@ impl DiskAnn {
     ///
     /// `change`'s and the buffer pool's.
     pub(super) fn modify(&self, id: u32, change: impl FnOnce(&mut Node) -> Result<bool>) -> Result<bool> {
+        self.modify_as(id, change, false)
+    }
+
+    /// `modify`, its delta pushed under the page's latch (RULES.md D1584):
+    /// the whole record if `whole`, as its vector is written, else its
+    /// flags, row, count and edges.
+    fn modify_as(&self, id: u32, change: impl FnOnce(&mut Node) -> Result<bool>, whole: bool) -> Result<bool> {
         let (page, offset) = self.locate(id)?;
         let shape = self.inner.shape;
         let mut node = Node::default();
@@ -53,6 +60,10 @@ impl DiskAnn {
             return Ok(false);
         }
         shape.encode(&node, record)?;
+        if self.pushes() {
+            let delta = if whole { linked::node(id, record.get(..shape.record).unwrap_or_default()) } else { linked::links(id, &node) };
+            self.inner.pending.push(&delta);
+        }
         drop(content);
         self.recache(id, &node)?;
         Ok(true)
@@ -60,10 +71,14 @@ impl DiskAnn {
 
     /// Writes `node` as node `id`, whatever was there.
     pub(super) fn put(&self, id: u32, node: &Node) -> Result<()> {
-        self.modify(id, |n| {
-            *n = node.clone();
-            Ok(true)
-        })?;
+        self.modify_as(
+            id,
+            |n| {
+                *n = node.clone();
+                Ok(true)
+            },
+            true,
+        )?;
         Ok(())
     }
 
@@ -132,8 +147,10 @@ impl DiskAnn {
 
     /// Writes the meta page now.
     pub(super) fn note(&self) -> Result<()> {
-        let alloc: Alloc = *lock_builtin(&self.inner.alloc);
-        self.write_meta(alloc)
+        // Held as the page is written, so meta writes and their deltas are
+        // in order.
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc)
     }
 
     /// Moves `n` nodes from live to dead (or back, if `n` is negative).

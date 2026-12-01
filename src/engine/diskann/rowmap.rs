@@ -119,12 +119,20 @@ impl DiskAnn {
 
     /// Records node `node` under key `k`. Gives whether the key was absent.
     pub(super) fn map(&self, k: &[u8; KEY], node: u32) -> Result<bool> {
-        self.inner.rowmap.insert(k, &node.to_le_bytes())
+        let put = self.inner.rowmap.insert(k, &node.to_le_bytes())?;
+        if put {
+            self.push(&super::linked::keyed(k, node, true));
+        }
+        Ok(put)
     }
 
     /// Takes key `k` out if it still names node `node`.
     pub(super) fn unmap(&self, k: &[u8; KEY], node: u32) -> Result<bool> {
-        self.inner.rowmap.delete_if(k, &node.to_le_bytes())
+        let taken = self.inner.rowmap.delete_if(k, &node.to_le_bytes())?;
+        if taken {
+            self.push(&super::linked::keyed(k, node, false));
+        }
+        Ok(taken)
     }
 
     /// The row map key of node `node` holding `stored` for `row`, by

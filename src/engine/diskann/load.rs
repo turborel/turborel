@@ -78,6 +78,17 @@ impl DiskAnn {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
         }
+        // Its pages are written with no delta pushed, and the whole graph's
+        // deltas pushed once written (RULES.md D1584).
+        self.inner.loading.store(true, Ordering::Release);
+        let loaded = self.load_whole(entries, spread);
+        self.inner.loading.store(false, Ordering::Release);
+        let logged = self.log_pending();
+        loaded.and(logged)
+    }
+
+    /// `load_on`'s work, the index empty.
+    fn load_whole(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         let tuning = self.tuning()?;
         let mut loaded = Loaded {
             vectors: Some(Vec::new()),
@@ -104,8 +115,9 @@ impl DiskAnn {
         };
         self.inner.medoid.store(medoid, Ordering::Release);
         self.inner.live.store(u64::try_from(n).unwrap_or(u64::MAX), Ordering::Release);
-        self.load_rowmap(&loaded)?;
+        let keys = self.load_rowmap(&loaded)?;
         drop(loaded);
+        self.loaded_whole(&keys)?;
         self.note()?;
         let sample = self.sample(SAMPLE)?;
         self.train(&sample)?;
@@ -266,11 +278,12 @@ impl DiskAnn {
         Ok(medoid)
     }
 
-    /// The row map, loaded in key order.
-    fn load_rowmap(&self, loaded: &Loaded) -> Result<()> {
+    /// The row map, loaded in key order. Gives its keys and their nodes.
+    fn load_rowmap(&self, loaded: &Loaded) -> Result<Vec<([u8; 16], u32)>> {
         let mut keys: Vec<([u8; 16], u32)> = loaded.keys.iter().map(|(&(hash, row), &id)| (key(hash, row), id)).collect();
         keys.sort_unstable();
-        let mut entries = keys.into_iter().map(|(k, id)| Ok((k.to_vec(), id.to_le_bytes().to_vec())));
-        self.inner.rowmap.load(&mut entries)
+        let mut entries = keys.iter().map(|(k, id)| Ok((k.to_vec(), id.to_le_bytes().to_vec())));
+        self.inner.rowmap.load(&mut entries)?;
+        Ok(keys)
     }
 }

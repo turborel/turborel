@@ -37,6 +37,7 @@ mod frontier;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
 mod kmeans;
+mod linked;
 mod load;
 mod merged;
 mod meta;
@@ -47,11 +48,12 @@ mod rowmap;
 mod store;
 mod vamana;
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
+use crate::engine::linked::{LinkSink, Pending};
 use crate::engine::locks::Locks;
 use crate::engine::tree::BLinkTree;
 use crate::error::{Code, Result, SqlError};
@@ -306,6 +308,18 @@ struct Inner {
     /// The sequence of the last change of the graph logged or applied
     /// (RULES.md D1584).
     seq: AtomicU64,
+    /// The graph's deltas made and not yet logged (`linked.rs`).
+    pending: Pending,
+    /// Where its deltas go once logged, if anywhere.
+    sink: RwLock<Option<Arc<dyn LinkSink>>>,
+    /// Held as deltas are handed on or applied, so runs keep their order.
+    logging: Mutex<()>,
+    /// Whether it follows another copy's deltas.
+    following: AtomicBool,
+    /// Whether a whole load is writing it, whose deltas come at its end.
+    loading: AtomicBool,
+    /// Whether another copy's deltas are being applied.
+    applying: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -372,6 +386,7 @@ impl DiskAnn {
             book: NO_PAGE,
             code_width: 0,
             rowmap: rowmap.meta(),
+            seq: 0,
         };
         *pool.write(file, meta)? = state.bytes();
         let book = Book::empty(codes);
@@ -437,7 +452,13 @@ impl DiskAnn {
                 visits: Mutex::new(Vec::new()),
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),
-                seq: AtomicU64::new(0),
+                seq: AtomicU64::new(state.seq),
+                pending: Pending::default(),
+                sink: RwLock::new(None),
+                logging: Mutex::new(()),
+                following: AtomicBool::new(false),
+                loading: AtomicBool::new(false),
+                applying: AtomicBool::new(false),
             }),
         }
     }
@@ -509,9 +530,11 @@ impl DiskAnn {
             book: book.chain.first().map_or(NO_PAGE, |p| p.0),
             code_width: u32::try_from(book.width).unwrap_or(0),
             rowmap: i.rowmap.meta(),
+            seq: i.seq.load(Ordering::Acquire),
         };
         drop(book);
         *i.pool.write(i.file, i.meta)? = state.bytes();
+        self.push(&linked::meta(self, alloc));
         Ok(())
     }
 
@@ -521,8 +544,10 @@ impl DiskAnn {
     ///
     /// The buffer pool's.
     pub fn flush(&self) -> Result<()> {
-        let alloc = *lock_builtin(&self.inner.alloc);
-        self.write_meta(alloc)
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc)?;
+        drop(alloc);
+        self.log_pending()
     }
 
     /// Frees every page of a discarded index. Nothing may use it again.
