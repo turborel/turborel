@@ -153,7 +153,7 @@ Pick the area where most of the change is.
 | `value` | `value/`, `functions/`, `hash/` |
 | `settings` | `settings/`, `memory.rs`, `diagnostics.rs` |
 | `regex`, `json`, `xml`, `fulltext`, `spatial`, `vector`, `graph`, `backup`, `plugin` | the module of that name and its folder |
-| `protocol`, `client`, `server`, `turboreld`, `cli`, `lz4`, `aes`, `simd`, `jemalloc`, `replication` | their crates |
+| `protocol`, `client`, `server`, `turboreld`, `cli`, `lz4`, `aes`, `simd`, `jemalloc`, `icon`, `replication` | their crates |
 | `xtask`, `bench`, `test`, `support` | the tools, benchmarks and shared test fixtures |
 | `doc` | `doc/`, README.md, RULES.md, CONFORMANCE.md, AGENTS.md, CLAUDE.md, this file |
 | `treewide` | a mechanical change across many areas |
