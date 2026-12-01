@@ -18,7 +18,12 @@
 //! written to new pages and the meta page last, so a checkpoint captured
 //! meanwhile holds the old image or the new, never part of one.
 //!
-//! Writers take the graph exclusively, and readers share it. Removes leave
+//! Readers and writers share the graph (RULES.md D1567). A search reads its
+//! nodes' arrays with no lock. A writer appends a node under the lock of
+//! the vector hashes and writes a list under its node's lock, so inserts
+//! on many threads at once link their nodes beside one another. The
+//! graph's write lock is taken only to widen the arrays, to set a new top
+//! layer, and to swap in a graph maintenance made. Removes leave
 //! tombstones. Maintenance repairs and drops them once they exceed a fifth
 //! of the nodes (R10.10). A quantizer, if named, is trained once enough
 //! rows are in. The nodes then keep codes, decoded as they are measured.
@@ -26,16 +31,21 @@
 mod chain;
 mod fence;
 mod graph;
+#[cfg(any(test, feature = "test-hooks"))]
+mod held;
 mod image;
 mod insert;
 mod keep;
+mod lists;
 mod log;
 pub mod measure;
+mod nodes;
 mod query;
 pub mod random;
 mod repair;
 pub mod scratch;
 mod search;
+mod stripe;
 mod view;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
@@ -44,7 +54,9 @@ use std::sync::{Arc, Mutex, RwLock};
 pub use chain::{
     HEADER as CHAIN_HEADER, NO_PAGE, Reader as ChainReader, Tail, Writer as ChainWriter, corrupt, free_pages, put_floats, put_varint,
 };
-use graph::{Graph, Store};
+use graph::Graph;
+#[cfg(any(test, feature = "test-hooks"))]
+pub use held::Held;
 pub use keep::{SAMPLE_MOST, sample};
 pub use log::grow;
 pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
@@ -124,6 +136,8 @@ struct Inner {
     /// The image's first page; taken after the log.
     image: Mutex<PageId>,
     scratch: scratch::Pool,
+    /// The locks of the nodes' lists (`stripe.rs`).
+    stripes: stripe::Stripes,
     /// The graph's reservation and the bytes of it used.
     memory: Mutex<(Reservation, usize)>,
     /// The budget it is reserved of.
@@ -151,7 +165,7 @@ impl Hnsw {
     ) -> Result<Hnsw> {
         validate(config)?;
         let memory = (budget.reserve(0, "an HNSW index's graph")?, 0);
-        let graph = Graph::new(config.dims, (config.m, config.m.saturating_mul(2)), Store::Full(Vec::new()));
+        let graph = Graph::new(config.dims, (config.m, config.m.saturating_mul(2)), None);
         let mut image = ChainWriter::new(&pool, file)?;
         if let Err(error) = image::write(&graph, &[], &mut image) {
             // Unpublished pages have no readers, so a failed free leaks pages only.
@@ -212,6 +226,7 @@ impl Hnsw {
                 log: Mutex::new((p.log, 0)),
                 image: Mutex::new(p.image),
                 scratch: scratch::Pool::default(),
+                stripes: stripe::Stripes::default(),
                 memory: Mutex::new(p.memory),
                 budget: p.budget,
                 fence: fence::Fence::default(),

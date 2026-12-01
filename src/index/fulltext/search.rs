@@ -12,12 +12,14 @@ use std::sync::Arc;
 
 use super::FullTextIndex;
 use super::cursor::{Cursor, Numbers, intersect};
+use super::cut::{Span, WHOLE};
 use super::document::{hash_in, hash_key, term_of};
 use super::keys::{
-    COUNTS_KEY, Counts, DOCUMENT, Doc, DocumentValue, TermStatistics, Totals, document_key, document_of, hashed_range, hashed_row,
-    number_doc, number_key, statistic_key, tag_range,
+    COUNTS_KEY, Counts, DOCUMENT, Doc, DocNo, DocumentValue, TermStatistics, Totals, document_key, document_of, hashed_range, hashed_row,
+    number_doc, number_key, row_range, statistic_key, tag_range,
 };
 use super::near::stream;
+use super::numbers::row_of;
 use super::plan::{Plan, or};
 use super::postings::Position;
 use crate::engine::tree::{BLinkTree, Direction, Scan, scan_of};
@@ -44,9 +46,12 @@ fn scan(index: &Arc<FullTextIndex>, (lower, upper): (Vec<u8>, Vec<u8>)) -> Scan<
     scan_of(Held(Arc::clone(index)), Bound::Included(&lower), Bound::Excluded(&upper), Direction::Forward)
 }
 
-/// The documents of `index`, each once, in row order.
-fn documents(index: &Arc<FullTextIndex>) -> impl Iterator<Item = Result<Doc>> + Send + use<> {
-    scan(index, tag_range(DOCUMENT)).map(|entry| document_of(&entry?.0))
+/// The documents of `index` within `span`, each once, in row order. Its
+/// numbers are of whole rows, so it holds the document keys from its
+/// first number's row to past its last's.
+fn documents(index: &Arc<FullTextIndex>, (first, last): Span) -> impl Iterator<Item = Result<Doc>> + Send + use<> {
+    let range = if (first, last) == WHOLE { tag_range(DOCUMENT) } else { (row_range(row_of(first)).0, row_range(row_of(last)).1) };
+    scan(index, range).map(|entry| document_of(&entry?.0))
 }
 
 /// The entry of `doc`, the key it is counted under and its row.
@@ -63,11 +68,19 @@ fn refused() -> SqlError {
 /// it gives those holding every term of its words, every document if they
 /// have none that is not a stop word, and none if they are null.
 pub(super) fn search(index: &Arc<FullTextIndex>, probe: &Probe) -> Entries {
+    search_within(index, probe, WHOLE)
+}
+
+/// `search` of the documents within `span` alone, a part's (RULES.md
+/// D1578). TEXT_MATCHES's cursors and CONTAINS's streams are asked first
+/// for its first number, so they seek past the blocks before it, and end
+/// past its last.
+pub(super) fn search_within(index: &Arc<FullTextIndex>, probe: &Probe, span: Span) -> Entries {
     let words = match probe {
-        Probe::All => return Box::new(documents(index).map(entry)),
+        Probe::All => return Box::new(documents(index, span).map(entry)),
         Probe::Predicate { predicate, value } => {
             if predicate.function.0.name() == CONTAINS {
-                return contains(index, value);
+                return contains(index, value, span);
             }
             value
         }
@@ -81,11 +94,11 @@ pub(super) fn search(index: &Arc<FullTextIndex>, probe: &Probe) -> Entries {
         Err(e) => return Box::new(std::iter::once(Err(e))),
     };
     if terms.is_empty() {
-        return Box::new(documents(index).map(entry));
+        return Box::new(documents(index, span).map(entry));
     }
     let cursors = terms.into_iter().map(|term| Cursor::new(index, term)).collect();
     let held = Arc::clone(index);
-    Box::new(intersect(cursors).filter_map(move |docno| held.numbered(docno).transpose()).map(entry))
+    Box::new(intersect(cursors, span).filter_map(move |docno| held.numbered(docno).transpose()).map(entry))
 }
 
 /// The plan of CONTAINS's pattern `value` [ISO/IEC 13249-2:2002 (CD,
@@ -96,7 +109,7 @@ pub(super) fn search(index: &Arc<FullTextIndex>, probe: &Probe) -> Entries {
 /// would. A pattern's words
 /// are of its document's language where they name none, so its plan is
 /// the union of its plans in each language its documents are in.
-fn pattern_plan(index: &FullTextIndex, value: &Value) -> Result<Option<Plan>> {
+pub(super) fn pattern_plan(index: &FullTextIndex, value: &Value) -> Result<Option<Plan>> {
     if value.is_null() {
         return Ok(None);
     }
@@ -115,16 +128,17 @@ fn pattern_plan(index: &FullTextIndex, value: &Value) -> Result<Option<Plan>> {
     Ok(Some(or(plans)))
 }
 
-/// `search` for CONTAINS of the pattern `value`. It gives the documents its
-/// plan finds, a superset of those it holds, as they are read.
-fn contains(index: &Arc<FullTextIndex>, value: &Value) -> Entries {
+/// `search` for CONTAINS of the pattern `value` within `span`. It gives
+/// the documents its plan finds, a superset of those it holds, as they
+/// are read.
+fn contains(index: &Arc<FullTextIndex>, value: &Value, span: Span) -> Entries {
     let plan = match pattern_plan(index, value) {
         Ok(Some(plan)) => plan,
         Ok(None) => return Box::new(std::iter::empty()),
         Err(e) => return Box::new(std::iter::once(Err(e))),
     };
     let held = Arc::clone(index);
-    Box::new(Numbers::new(stream(index, plan)).filter_map(move |docno| held.numbered(docno).transpose()).map(entry))
+    Box::new(Numbers::between(stream(index, plan), span).filter_map(move |docno| held.numbered(docno).transpose()).map(entry))
 }
 
 /// `key_rows`, the rows of `key`'s document, read as they are taken.
@@ -197,7 +211,7 @@ impl FullTextIndex {
     pub fn postings(&self, word: &str, key: &Key, row: RowId) -> Result<Option<(u32, Vec<Position>)>> {
         let Some(hash) = hash_in(key, &self.reading)? else { return Ok(None) };
         let Some(value) = self.tree.get(&document_key(Doc { row, hash }))? else { return Ok(None) };
-        let docno = DocumentValue::decode(&value)?.docno;
+        let docno = DocumentValue::decode(&value, row)?.docno;
         let term = term_of(word, self.most_term);
         let Some(posting) = self.posting(term, docno)? else { return Ok(None) };
         let places = self.places(term, docno)?;
@@ -209,7 +223,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if its entry is malformed.
-    pub(super) fn numbered(&self, docno: Result<u64>) -> Result<Option<Doc>> {
+    pub(super) fn numbered(&self, docno: Result<DocNo>) -> Result<Option<Doc>> {
         Ok(self.numbered_with_length(docno?)?.map(|(doc, _)| doc))
     }
 
@@ -219,7 +233,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `numbered`.
-    pub(super) fn numbered_with_length(&self, docno: u64) -> Result<Option<(Doc, u32)>> {
+    pub(super) fn numbered_with_length(&self, docno: DocNo) -> Result<Option<(Doc, u32)>> {
         self.tree.get(&number_key(docno))?.map(|value| number_doc(&value)).transpose()
     }
 

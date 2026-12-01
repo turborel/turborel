@@ -39,6 +39,16 @@ impl Database {
         sinks.iter().all(|sink| sink.flush(within))
     }
 
+    /// Tells `Event::IndexBuilt` of each fill this thread made since it last
+    /// told, if `made`, or forgets them (RULES.md D1526).
+    pub(crate) fn tell_built(&self, made: bool) {
+        for built in super::super::fill::built().into_iter().filter(|_| made) {
+            let wide = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+            let (workers, parts) = (wide(built.workers), wide(built.parts));
+            self.emit(&Event::IndexBuilt { index: built.index, workers, parts, entries: built.entries });
+        }
+    }
+
     /// `result`, its failure given to the sink first if an operator must
     /// know of it (`Event::of`).
     pub(crate) fn noted<T>(&self, result: Result<T>) -> Result<T> {

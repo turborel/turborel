@@ -19,13 +19,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
 use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
 use crate::storage::TableOption;
@@ -155,17 +156,43 @@ impl Engine for IvfEngine {
     fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.insert(vector, row)
     }
+    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.ivf.insert_run(run)
+    }
     fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.remove(vector, row)
     }
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ivf.rows(vector)
     }
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
-        self.ivf.load(entries)
+    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.ivf.load(entries, spread)
+    }
+    // Beside writers it inserts each entry as a writer does, into its one
+    // untrained list, so the fill's workers insert at once, each placing
+    // its entry with no lock held (RULES.md D1565). A whole load trains
+    // first, so it takes every entry before it writes any.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::BesideWriters => true,
+            LoadKind::Whole => false,
+        }
+    }
+    // A whole load's distances are measured on the fill's workers (RULES.md
+    // D1569).
+    fn spreads(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::Whole => true,
+            LoadKind::BesideWriters => false,
+        }
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(&self) -> Result<crate::index::Contents> {
+        let (held, broken) = self.ivf.held()?;
+        Ok(crate::index::contents::of_vectors(held, broken))
     }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let (lists, _) = self.ivf.shape()?;

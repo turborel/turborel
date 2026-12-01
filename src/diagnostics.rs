@@ -5,11 +5,11 @@
 //! a test gives one that keeps them.
 //!
 //! Events are what an operator must know of the database's life and
-//! failures. They tell of opening and closing, of checkpoints taken, and of
-//! checkpoints overdue while the log grows (RULES.md D25). They tell of
-//! changes of settings, plug-ins registered, and users and the owner
-//! changed. They tell of the threads of background work started, stopped
-//! or failing (RULES.md D55). They tell of failures beyond a statement's
+//! failures. They tell of opening and closing, of checkpoints taken, of
+//! checkpoints overdue while the log grows (RULES.md D25), and of indexes
+//! built (RULES.md D1526). They tell of changes of settings, plug-ins
+//! registered, and users and the owner changed. They tell of the threads
+//! of background work started, stopped or failing (RULES.md D55). They tell of failures beyond a statement's
 //! own making, such as a damaged table, corrupt data, an I/O error, a
 //! commit that failed, or memory refused. And they tell of statements
 //! slower than DIAGNOSTICS.SLOW_STATEMENT_MS.
@@ -28,6 +28,10 @@
 //! events below it are dropped before any sink sees them.
 
 use std::time::Duration;
+
+mod replica;
+
+pub use replica::ReplicaChange;
 
 use crate::db::Opened;
 use crate::error::{Code, SqlError};
@@ -230,6 +234,20 @@ pub enum Event {
         /// with, and empty for a function not keyed.
         checksum_key: String,
     },
+    /// \[DESIGN\] An index was filled from its table's versions, as CREATE
+    /// INDEX builds one, an index is built again, or recovery rebuilds one
+    /// as the database is opened, its parts read on up to `workers` threads
+    /// (RULES.md D1526, `db/fill.rs`).
+    IndexBuilt {
+        /// The index.
+        index: String,
+        /// The threads it took at most, its own among them.
+        workers: u64,
+        /// The parts its table's versions were cut into.
+        parts: u64,
+        /// The entries it made.
+        entries: u64,
+    },
     /// \[EXTENSION\] The database's replica, of a group keeping its log
     /// (RULES.md D57), changed. It tells what its consensus reports, and
     /// what its transport does.
@@ -340,106 +358,6 @@ impl DatabaseChange {
     }
 }
 
-/// \[EXTENSION\] What a replica of a group reports (`Event::Replica`,
-/// RULES.md D57). It reports its consensus's view changes and refusals,
-/// its database serving or stopped, and its transport's links to the other
-/// members.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReplicaChange {
-    /// The replica entered `view`, in which `primary` orders records.
-    ViewChanged {
-        /// The view.
-        view: u64,
-        /// The member that is its primary.
-        primary: u32,
-    },
-    /// The database serves as primary of `view`.
-    Serving {
-        /// The view.
-        view: u64,
-    },
-    /// The database stopped serving. It was deposed, and opened again in
-    /// place.
-    Stopped,
-    /// A frame was refused unread, as malformed or from no member.
-    FrameRefused {
-        /// The member the transport says sent it.
-        from: u32,
-        /// Why.
-        why: String,
-    },
-    /// A record was appended while the replica serves as no primary.
-    AppendRefused,
-    /// The replica's journal held no state, lost or never written. It
-    /// recovers from the group before it takes part, and tells the view it
-    /// then enters.
-    Recovering,
-    /// The replica recovered. It is normal in `view`, and holds the log of
-    /// its primary `from`, or of its own database as the group's one member.
-    Recovered {
-        /// The view.
-        view: u64,
-        /// The member whose log it holds.
-        from: u32,
-    },
-    /// The replica entered `epoch`, whose members are `members`. It enters
-    /// one as it opens, and at each reconfiguration committed.
-    EpochEntered {
-        /// The epoch.
-        epoch: u64,
-        /// Its members, `number=host:port`, by commas.
-        members: String,
-    },
-    /// The replica is no member of the epoch entered, and the new members
-    /// hold the state. It takes no further part, and its database serves
-    /// nothing until the server is stopped.
-    Removed,
-    /// The transport's link to a member is up, so frames reach it.
-    Connected {
-        /// The member.
-        member: u32,
-    },
-    /// The transport's link to a member went down, or could not be made.
-    /// It is tried again.
-    Disconnected {
-        /// The member.
-        member: u32,
-        /// Why.
-        why: String,
-    },
-    /// A connection to the transport's listener was not taken. Its TLS
-    /// failed, it began with no hello, or it named no other member.
-    ConnectionRefused {
-        /// Where it came from.
-        peer: String,
-        /// Why.
-        why: String,
-    },
-    /// The database installed a state transfer of the primary's, behind
-    /// what the others retain of the log, and holds the log through
-    /// `position`.
-    StateInstalled {
-        /// The position.
-        position: u64,
-    },
-    /// \[EXTENSION\] The node's directory was seeded from `backup` and the
-    /// archive before its replica joined, its database holding the log
-    /// through `position` (RULES.md D1492).
-    Seeded {
-        /// The backup's id.
-        backup: String,
-        /// The position.
-        position: u64,
-    },
-    /// \[EXTENSION\] The replica was refused, as its database holds a
-    /// record committed at `position` that the group's log holds otherwise.
-    /// Its database serves nothing (RULES.md D1493).
-    Foreign {
-        /// The position.
-        position: u64,
-    },
-}
-
 /// \[DESIGN\] What a checkpoint took (`Event::CheckpointTaken`, RULES.md
 /// D810), in microseconds. It tells the whole, and the steps writers feel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -516,6 +434,7 @@ impl Event {
             | Event::Closed
             | Event::CheckpointTaken { .. }
             | Event::FormatsSettled { .. }
+            | Event::IndexBuilt { .. }
             | Event::SettingChanged { .. }
             | Event::UserChanged { .. }
             | Event::OwnerChanged { .. }

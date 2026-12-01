@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
-use std::thread::{self, ThreadId};
+use std::thread::ThreadId;
 
 mod admitted;
 mod counts;
@@ -22,7 +22,6 @@ pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
 pub(super) use published::Own;
-use turn::Turn;
 
 use super::background::Background;
 use super::files::DatabaseFiles;
@@ -248,6 +247,15 @@ impl Database {
     /// if a lock is poisoned. SQLCODE -919 if its call's database was or is
     /// being opened again since the call began.
     pub(super) fn change<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+        let out = self.changed(change);
+        // [DESIGN] The indexes it filled are told once its turn is given
+        // back, and those of a change not made never (RULES.md D1526).
+        self.tell_built(out.is_ok());
+        out
+    }
+
+    /// `change`'s work, with the turn taken.
+    fn changed<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         #[cfg(feature = "test-hooks")]
         admitted::paused();
         let _turn = self.take_turn()?;
@@ -259,29 +267,6 @@ impl Database {
         self.publish(next)?;
         Ok(out)
     }
-
-    /// Waits until no other thread is changing the definitions, then takes
-    /// the turn.
-    fn take_turn(&self) -> Result<Turn<'_>> {
-        let me = thread::current().id();
-        let mut changing = lock(&self.0.changing)?;
-        while let Some(owner) = *changing {
-            if owner == me {
-                return fail(
-                    Code::Api,
-                    "[DESIGN] the definitions are already being changed on this thread: a plug-in or closure called back (RULES.md R-ERR-4)",
-                );
-            }
-            changing = self.0.turn_ended.wait(changing).map_err(|_| poisoned_turn())?;
-        }
-        *changing = Some(me);
-        Ok(Turn { shared: &self.0 })
-    }
-}
-
-/// The error for a turn whose lock a panicking thread poisoned.
-fn poisoned_turn() -> SqlError {
-    SqlError::new(Code::Api, "[DESIGN] a thread panicked while changing the definitions (RULES.md D27)")
 }
 
 impl Database {

@@ -82,6 +82,12 @@ impl Session {
     /// its option's kind. Those of `Database::create_index` and
     /// `drop_index`.
     pub(super) fn index_statement(&self, st: &Arc<State>, stmt: &IndexStatement) -> Result<Completion> {
+        // [DESIGN] Its fills take the session's settings and its cancel (RULES.md D1523).
+        super::fill::asking(super::fill::Asked::of(st, Some(self.canceller())), || self.index_statement_run(st, stmt))
+    }
+
+    /// `index_statement`'s work.
+    fn index_statement_run(&self, st: &Arc<State>, stmt: &IndexStatement) -> Result<Completion> {
         self.outside_transaction()?;
         match stmt {
             IndexStatement::Create { name: (name, name_at), table, columns, expressions, storage } => {

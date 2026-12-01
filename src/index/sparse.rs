@@ -30,7 +30,8 @@ pub use options::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, VECTOR_TYPE};
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, NearestQuery, NearestSupport, NeighbourEntries, Probe, RowFilter, RowIds,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Probe, RowFilter,
+    RowIds, SortedLoad, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -39,6 +40,7 @@ use crate::engine::sparse::{HASH_BYTES, Layout, SparseTree, SparseVector};
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::{Host, MemoryBudget};
+use crate::spill::Records;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::{RowId, TableOption};
 use crate::value::{CompOp, DataType, Value};
@@ -246,9 +248,15 @@ impl Index for SparseIndex {
         // No UNIQUE index is made of this method.
         Ok(false)
     }
+    /// Built whole, of its records sorted in a spill area of `work`
+    /// (`engine/sparse/load.rs`).
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, work: (&WorkAreas, Area)) -> Result<()> {
-        let mut vectors = entries.map(|entry| entry.and_then(|(key, row)| Ok((vector_of(&key)?, row))));
-        self.tree.load(&mut vectors, work)
+        load_by_one(self, entries, (LoadKind::Whole, work))
+    }
+    /// Of a whole load only, as its tree is loaded in order only while it
+    /// is empty (`BLinkTree::load`).
+    fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        whole_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.tree.remove(&vector_of(key)?, row)
@@ -290,6 +298,13 @@ impl Index for SparseIndex {
     fn maintain(&self) -> Result<bool> {
         self.tree.maintain()
     }
+    // Each row and its vector's hash, which stands for the vector, as its
+    // blocks may differ by the order rows came in.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        let held = self.tree.entries().map(|e| e.map(|(hash, row)| format!("{} {row:?}", super::contents::hex(&hash))));
+        Ok(super::Contents::of(held.collect::<Result<_>>()?, Vec::new()))
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
             Probe::All => {
@@ -327,6 +342,19 @@ impl Index for SparseIndex {
         if let Ok(layout) = options::layout_of(on.1) {
             self.tree.set_layout(layout);
         }
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1521) Its whole load cut at its sort
+/// (`engine/sparse/load.rs`).
+impl SortedLoad for SparseIndex {
+    fn records(&self, (key, row): (&Key, RowId), _work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()> {
+        SparseTree::records(&vector_of(key)?, row, out);
+        Ok(())
+    }
+
+    fn load_sorted(&self, sorted: Records, _kind: LoadKind, _work: (&WorkAreas, Area)) -> Result<()> {
+        self.tree.load_sorted(sorted)
     }
 }
 

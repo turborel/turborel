@@ -185,6 +185,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1514	bef1799c1589e00c	
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
+04-execution	decision	D1520	fbe5b3f4c09b9ed6	
+04-execution	decision	D1565	c3b46e491169b656	
+04-execution	decision	D1567	58f3599b5b88ae62	
+04-execution	decision	D1568		
+04-execution	decision	D1569	aa99080617f3ff63	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -285,6 +290,21 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D15	523b7f4100a7ad72	
 06-tables	decision	D150	79c0248e6d49a430	
+06-tables	decision	D1520	fbe5b3f4c09b9ed6	
+06-tables	decision	D1521	4139af22d91c6b42	
+06-tables	decision	D1522	21c6d93438f81549	
+06-tables	decision	D1523	5777d51ab2bb9725	
+06-tables	decision	D1524	51c6ae035047ca11	D1524 gained a sentence on its second test; what the chapter says of the global index fill stays true
+06-tables	decision	D1525	8fea670a386b704e	
+06-tables	decision	D1526	cca973b856076a7c	
+06-tables	decision	D1527	cd3a31d53b3da613	
+06-tables	decision	D1528	400494879a9e5c70	
+06-tables	decision	D1529	2f0ec15fdd90aae4	
+06-tables	decision	D1565	c3b46e491169b656	
+06-tables	decision	D1566	a2966926f20f347d	
+06-tables	decision	D1567	58f3599b5b88ae62	
+06-tables	decision	D1568		
+06-tables	decision	D1569	aa99080617f3ff63	
 06-tables	decision	D1570	678845a52292bdcd	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
@@ -327,7 +347,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 06-tables	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	tree	src/engine	67e13ef37fa54643	
+06-tables	tree	src/engine	483dbe298f8ba83e	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	a unit test of the zones a replay widens; the row store does as the chapter says
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
