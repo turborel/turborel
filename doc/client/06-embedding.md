@@ -717,7 +717,7 @@ files, so the definitions that name one find it.
 | `register_quantizer` | a quantizer of vectors, `turborel::vector::quantizer::Quantizer`, named by a vector index, and named as a metric is, without the period |
 | `register_embedder` | an embedding model's plug-in, `turborel::vector::embed::Embedder`, shared as an `Arc`, named by a model's option TYPE and by EMBED and CHUNK_TEXT ([CREATE EMBEDDING MODEL](../sql/statements/create-embedding-model.md)). Its name is in upper case and not registered, or it fails with SQLCODE -301. Once it is registered, the vectors waiting for it are given |
 | `set_diagnostics` | where the database's events go, `Diagnostics` ([Diagnostics](../operator/08-diagnostics.md)). `tell` gives it one of the program's own, as a server's, and those below DIAGNOSTICS.LEVEL are dropped |
-| `set_spreader` | *(extension)* the members of its replica group its queries' parallel parts may spread to, `turborel::parts::Spreader`, which names the members linked and opens a link to one, `PartLink`. A server registers its own as the node starts ([Spreading Queries](../operator/12-spreading.md)). `serve_part` serves a part another member asks over such a link, as the session that asked it |
+| `set_spreader` | *(extension)* the members of its replica group its queries' parallel parts may spread to, `turborel::parts::Spreader`, which names the members linked and opens a link to one, `PartLink`. A server registers its own as the node starts ([Spreading Queries](../operator/13-spreading.md)). `serve_part` serves a part another member asks over such a link, as the session that asked it |
 
 A plug-in of any kind above may declare settings of the database's,
 under its own name. So may a catalog's or a log's storage, the
@@ -1485,7 +1485,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
 ## Spreading parts *(extension)*
 
 A database kept by a replica group may read parts of its queries on the
-other members ([Spreading Queries](../operator/12-spreading.md)). The
+other members ([Spreading Queries](../operator/13-spreading.md)). The
 library knows no network, so the program gives it the members. A
 `turborel::parts::Spreader`, registered by `set_spreader`, names the
 members linked now (`members`) and opens a link to one (`open`), a

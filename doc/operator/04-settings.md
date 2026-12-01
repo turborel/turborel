@@ -245,7 +245,7 @@ by a key, stays on its own thread.
 
 On a member of a replica group, a part may run some of its morsels on
 the other members too, as EXECUTOR.SPREAD_MEMBERS asks
-([Spreading Queries](12-spreading.md)).
+([Spreading Queries](13-spreading.md)).
 
 A grouping or DISTINCT may make so many groups, as the optimizer
 estimates them, that each morsel holds nearly as many groups as rows.

@@ -58,7 +58,7 @@ other members too, and its line adds the most it may spread over, as
 `Parallel  (degree=2, spread over up to 2 members)`. EXPLAIN ANALYZE
 notes of such a part `morsels on members`, the morsels the members gave,
 and `rerun here`, those placed on a member that read here in its place
-([Spreading Queries](../../operator/12-spreading.md)).
+([Spreading Queries](../../operator/13-spreading.md)).
 
 A query that only counts a table's rows, `SELECT COUNT(*) FROM T` with
 no WHERE clause or grouping, may be answered by the table's storage

@@ -30,6 +30,9 @@ command-line client.
   execution within one memory budget, spilling to disk past it, with
   [EXPLAIN ANALYZE](doc/sql/statements/explain.md#explain-analyze) showing
   what each operator did.
+- Queries whose parallel parts [spread](doc/operator/13-spreading.md)
+  over the members of a replica group, a part lost with its member read
+  again here.
 - Indexes by B-link trees and hash tables, over expressions too,
   R-trees over coordinates and geometries, and indexes of words, JSON
   and XML documents, vectors and graphs.
@@ -54,11 +57,8 @@ command-line client.
 - Stored procedures and functions in SQL/PSM, triggers, and
   [a routine debugger](doc/user/11-debugging.md).
 - [Replication](doc/operator/09-replication.md) over mutual TLS, its
-  primary moved on demand, new members seeded from backups and queries
-  [spread](doc/operator/12-spreading.md) over the members, online
-  [backups](doc/operator/10-backups.md) and recovery to a point in time,
-  a [storage limit](doc/operator/03-databases.md#a-storage-limit) and a
-  [read-only switch](doc/operator/03-databases.md#a-read-only-database).
+  primary moved on demand and new members seeded from backups, online
+  [backups](doc/operator/10-backups.md) and recovery to a point in time.
 - Compression and encryption at rest, and roles with privileges.
 - External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as

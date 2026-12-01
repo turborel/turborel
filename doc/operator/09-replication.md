@@ -364,5 +364,5 @@ then removed and the node started again with the right backup.
 - [ALTER DATABASE](../sql/statements/alter-database.md)
 - [Replication and Archive Plug-ins](../client/13-plugins-replication.md)
 - [Backups and Recovery](10-backups.md)
-- [Spreading Queries](12-spreading.md)
+- [Spreading Queries](13-spreading.md)
 - [Appendix C: Settings](../appendix/c-settings.md)

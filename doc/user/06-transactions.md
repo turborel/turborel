@@ -170,7 +170,7 @@ returned may have committed or not, and is looked for once connected
 again. The client connects again and finds the new primary.
 
 A query may read parts of its tables on the other members of the group
-as well ([Spreading Queries](../operator/12-spreading.md)). Each member
+as well ([Spreading Queries](../operator/13-spreading.md)). Each member
 reads them at the query's own snapshot, so the query sees what it would
 see read on its own node alone, and nothing its transaction does not.
 

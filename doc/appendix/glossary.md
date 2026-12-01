@@ -62,7 +62,7 @@
 | session | A connection's, or a program's, run of statements, of an authorization identifier, a default schema, a time zone and settings of its own. |
 | setting *(extension)* | A named value that changes how the database or a session works. [Settings](c-settings.md). |
 | signs in | Of a user, proves its name to a server and begins a session. |
-| spread part *(extension)* | A query's parallel part some of whose morsels other members of its replica group read, each at the query's snapshot. [Spreading Queries](../operator/12-spreading.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
+| spread part *(extension)* | A query's parallel part some of whose morsels other members of its replica group read, each at the query's snapshot. [Spreading Queries](../operator/13-spreading.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
 | storage limit *(extension)* | STORAGE.MAX_BYTES, the most bytes a database's files may hold on disk, past which a change is refused, SQLSTATE 53100. [A storage limit](../operator/03-databases.md#a-storage-limit). |

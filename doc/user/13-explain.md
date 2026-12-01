@@ -190,7 +190,7 @@ it does for these examples.
 
 A query on a member of a replica group may have parts of it read on the
 other members as well, when its session asks it
-([Spreading Queries](../operator/12-spreading.md)). EXPLAIN shows over
+([Spreading Queries](../operator/13-spreading.md)). EXPLAIN shows over
 how many members such a part may spread, and EXPLAIN ANALYZE how many of
 its morsels they gave. Its rows are the same wherever it is read.
 

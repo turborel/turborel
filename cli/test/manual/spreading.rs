@@ -32,7 +32,7 @@ fn the_spreading_examples_run_as_printed() {
     s.commit().unwrap();
     drop(s);
     let mut owner = Client::of(&first.db, "OWNER");
-    let page = "operator/12-spreading.md";
+    let page = "operator/13-spreading.md";
     let all = examples(page);
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: printed } = example else { continue };
