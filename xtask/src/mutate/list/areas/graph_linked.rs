@@ -51,6 +51,8 @@ const TEXT_PART: &str = "index::vector::hybrid::tests::linked::the_part_taking_t
 const REBUILT: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 /// The HNSW test of a whole run cut and one ended.
 const HNSW_CUT: &str = "engine::hnsw::tests::linked::a_copy_tells_a_whole_run_cut_from_one_ended";
+/// The test of when recovery builds a linked index of its rows.
+const RUN_CUT_RULE: &str = "db::files::reopened::tests::an_index_is_built_of_its_rows_when_its_whole_run_was_cut";
 /// The test of a run of a whole graph a crash cut.
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of what a deferred engine keeps until it opens.
@@ -59,7 +61,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 34] = [
+pub const GRAPH_LINKED: [Mutation; 35] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -335,20 +337,20 @@ pub const GRAPH_LINKED: [Mutation; 34] = [
         package: Package::Core,
         breaks: "recovery leaves empty a graph index a replayed definition made whose records a crash cut",
         file: "src/db/files/reopened.rs",
-        original: "            None => reopened.replayed.contains(n),",
-        replacement: "            None => false,",
+        original: "        None => replayed,",
+        replacement: "        None => false,",
         integration: &[REBUILT],
-        unit: &[],
+        unit: &[RUN_CUT_RULE],
     },
     Mutation {
         name: "linked-index-run-cut",
         package: Package::Core,
         breaks: "recovery keeps the part of a graph index whose run of its whole a crash cut",
         file: "src/db/files/reopened.rs",
-        original: "            Some(ended) => serve && !ended,",
-        replacement: "            Some(_) => false,",
+        original: "        Some(ended) => serve && !ended,",
+        replacement: "        Some(_) => false,",
         integration: &[CUT_RUN],
-        unit: &[],
+        unit: &[RUN_CUT_RULE],
     },
     Mutation {
         name: "deferred-sink-dropped",
@@ -399,5 +401,15 @@ pub const GRAPH_LINKED: [Mutation; 34] = [
         replacement: "",
         integration: &[],
         unit: &[DISKANN_LOAD],
+    },
+    Mutation {
+        name: "follower-collects-graph",
+        package: Package::Core,
+        breaks: "a follower's collection takes old versions' entries out of a graph the log holds, ahead of its primary",
+        file: "src/db/linked.rs",
+        original: "if self.tx.follows() { self.mended_part(name).ok().flatten() }",
+        replacement: "if self.tx.follows() && name.is_empty() { self.mended_part(name).ok().flatten() }",
+        integration: &[HYBRID_FOLLOWERS],
+        unit: &[],
     },
 ];

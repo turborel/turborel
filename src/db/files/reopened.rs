@@ -115,10 +115,7 @@ impl State {
         // the replay gave no whole run, is built of its rows. Its run of
         // the whole as the database opens links it again. A copy that will
         // follow keeps a run cut, as the stream brings the rest.
-        let cut = |n: &String, i: &Arc<dyn Index>| match i.whole_run() {
-            Some(ended) => serve && !ended,
-            None => reopened.replayed.contains(n),
-        };
+        let cut = |n: &String, i: &Arc<dyn Index>| built_of_rows(i.whole_run(), reopened.replayed.contains(n), serve);
         let (mut linked, mut torn) = (Vec::new(), Vec::new());
         for (n, i) in self.indexes.iter().filter(|(_, i)| i.logs_structure()) {
             if cut(n, i) { torn.push(n.clone()) } else { linked.push(n.clone()) }
@@ -131,6 +128,20 @@ impl State {
         self.rebuild_indexes_where(rebuilt)?;
         self.fill_unlogged_parts(&reopened.replayed, &|ix| reopened.whole(ix, logs(ix)))?;
         Ok((building.duration_since(mending), building.elapsed(), methods))
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1584) Whether recovery builds of its rows an
+/// index whose structure the log holds. `run` is none if the replay gave
+/// it no run of its whole, else whether that run ended. `replayed` is
+/// whether a replayed definition made it, and `serve` whether the database
+/// opens to serve. A run a crash cut is built of its rows to serve, and
+/// kept to follow, as the stream brings the rest. An index a replayed
+/// definition made with no run is built of its rows.
+fn built_of_rows(run: Option<bool>, replayed: bool, serve: bool) -> bool {
+    match run {
+        Some(ended) => serve && !ended,
+        None => replayed,
     }
 }
 
@@ -163,5 +174,23 @@ impl Opened {
             }
             Opened::Created | Opened::Reopened => self,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::built_of_rows;
+
+    /// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `built_of_rows`). A run
+    /// cut is built of its rows to serve and kept to follow, a run ended is
+    /// kept, and with no run an index a replayed definition made is built
+    /// and one reopened is kept.
+    #[test]
+    fn an_index_is_built_of_its_rows_when_its_whole_run_was_cut() {
+        assert!(built_of_rows(Some(false), false, true), "cut, to serve");
+        assert!(!built_of_rows(Some(false), false, false), "cut, to follow");
+        assert!(!built_of_rows(Some(true), true, true), "ended");
+        assert!(built_of_rows(None, true, true), "no run, replayed");
+        assert!(!built_of_rows(None, false, true), "no run, reopened");
     }
 }

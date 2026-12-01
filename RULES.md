@@ -34153,8 +34153,10 @@ trains, repairs and consolidates nothing, and only writes its pages.
   rows if a crash cut that run, its first records synced and its last
   not, or if a replayed definition made it and the replay gave it no
   such run. A copy that will follow keeps a run cut, as the stream
-  brings the rest. An entry a checkpoint saw stale is taken back only
-  from the part of an index the rows mend.
+  brings the rest. An entry a checkpoint saw stale, and an entry of a
+  version a follower collects, is taken back only from the part of an
+  index the rows mend (`State::collected_part`), as the primary's
+  records take back the rest.
 - A hybrid index's vector part of either method is logged so, and its
   fingerprint is that part's. Its text part takes its entries from the
   rows, as no record holds them (`Index::unlogged_part`,
