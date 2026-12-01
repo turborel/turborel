@@ -2,10 +2,10 @@
 //! groups its second records into runs and sends them to pieces.
 
 use super::*;
-use crate::index::fulltext::keys::{block_key, statistic_key, stem_key};
+use crate::index::fulltext::keys::{DocNo, block_key, statistic_key, stem_key};
 
 /// A second posting record of `term` in document `docno`.
-fn posting(term: &[u8], docno: u64) -> Vec<u8> {
+fn posting(term: &[u8], docno: DocNo) -> Vec<u8> {
     let mut record = block_key(term, docno);
     record.extend_from_slice(&1_u32.to_be_bytes());
     record.push(0);
@@ -14,7 +14,7 @@ fn posting(term: &[u8], docno: u64) -> Vec<u8> {
 
 /// A second statistic record of `term` in document `docno`, `frequency`
 /// times.
-fn statistic(term: &[u8], docno: u64, frequency: u32) -> Vec<u8> {
+fn statistic(term: &[u8], docno: DocNo, frequency: u32) -> Vec<u8> {
     let mut record = statistic_key(term);
     record.extend_from_slice(&docno.to_be_bytes());
     record.extend_from_slice(&frequency.to_be_bytes());
@@ -22,7 +22,7 @@ fn statistic(term: &[u8], docno: u64, frequency: u32) -> Vec<u8> {
 }
 
 /// A second stem record of `term` under `stem` in document `docno`.
-fn stem(stem: &[u8], term: &[u8], docno: u64) -> Vec<u8> {
+fn stem(stem: &[u8], term: &[u8], docno: DocNo) -> Vec<u8> {
     let mut record = stem_key(stem, term);
     record.extend_from_slice(&docno.to_be_bytes());
     record
@@ -39,10 +39,24 @@ fn plain(cuts: Vec<Mutex<Vec<u32>>>) -> Vec<Vec<u32>> {
 #[test]
 fn a_batch_is_cut_into_even_runs_none_empty() {
     let items: Vec<u32> = (0..10).collect();
-    assert_eq!(plain(cut(items.clone(), 4)), vec![vec![0, 1, 2], vec![3, 4, 5], vec![6, 7, 8], vec![9]]);
-    assert_eq!(plain(cut(vec![7_u32, 8, 9], 8)), vec![vec![7], vec![8], vec![9]], "no more runs than items");
-    assert_eq!(plain(cut(items.clone(), 0)), vec![items], "one run at least");
-    assert_eq!(plain(cut(Vec::new(), 4)), Vec::<Vec<u32>>::new(), "no items, no run");
+    let alone = |n: &u32| *n;
+    assert_eq!(plain(cut(items.clone(), 4, alone)), vec![vec![0, 1, 2], vec![3, 4, 5], vec![6, 7, 8], vec![9]]);
+    assert_eq!(plain(cut(vec![7_u32, 8, 9], 8, alone)), vec![vec![7], vec![8], vec![9]], "no more runs than items");
+    assert_eq!(plain(cut(items.clone(), 0, alone)), vec![items], "one run at least");
+    assert_eq!(plain(cut(Vec::new(), 4, alone)), Vec::<Vec<u32>>::new(), "no items, no run");
+}
+
+/// Verifies: [DESIGN] RULES.md D1568, D1577. A run ends at a row's end, so
+/// a row's documents are numbered in one piece, in their hashes' order.
+/// The boundary: a run's last item and the next of one row are kept
+/// together, and of two rows are not.
+#[test]
+fn a_batch_is_cut_at_rows_ends() {
+    let items: Vec<u32> = (0..10).collect();
+    let pairs = plain(cut(items, 4, |n: &u32| n / 2));
+    assert_eq!(pairs, vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7], vec![8, 9]]);
+    let one_row = plain(cut(vec![5_u32; 6], 3, |_: &u32| 0));
+    assert_eq!(one_row, vec![vec![5; 6]], "one row is one run, however many pieces");
 }
 
 /// Verifies: [DESIGN] RULES.md D1568. Records are of one run if both are

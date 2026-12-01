@@ -18,7 +18,9 @@
 //! so the thread loading the tree stems nothing (RULES.md D1528).
 //!
 //! Read in order, versions alike are kept once, and each document is
-//! numbered as it comes, so documents are numbered in row order. Each
+//! numbered by its row as it comes, a row's documents in their hashes'
+//! order from sequence 0, as writers adding them in that order number
+//! them (`numbers.rs`, RULES.md D1577). Each
 //! record then makes records of the tree's own keys, which the second sort
 //! orders. A document makes its document, hashed and number entries. A
 //! chunk makes its entry with its bytes' length at the end in four bytes.
@@ -38,10 +40,11 @@ use super::FullTextIndex;
 use super::block::{Builder, Places, Posting, encode};
 use super::document::single;
 use super::keys::{
-    COUNTS_KEY, Counts, DOCNO_BYTES, DOCUMENT, DOCUMENT_KEY, Doc, DocumentValue, HASH_BYTES, HASHED, NUMBER, OVERFLOW, POSTING, STATISTIC,
-    STEM, TermStatistics, block_key, corrupt, count_value, document_key, hashed_key, number_key, number_value, overflow_key, statistic_key,
-    stem_key,
+    COUNTS_KEY, Counts, DOCNO_BYTES, DOCUMENT, DOCUMENT_KEY, Doc, DocNo, DocumentValue, HASH_BYTES, HASHED, NUMBER, OVERFLOW, POSTING,
+    STATISTIC, STEM, TermStatistics, block_key, corrupt, count_value, document_key, hashed_key, number_key, number_value, overflow_key,
+    statistic_key, stem_key,
 };
+use super::numbers::{docno_bytes, docno_from, numbered, sequence_of};
 use super::postings::{Event, read};
 use crate::engine::tree::Update;
 use crate::error::Result;
@@ -194,7 +197,7 @@ pub(super) fn doc_head(record: &[u8]) -> Result<(Doc, u8, &[u8])> {
 /// # Errors
 ///
 /// SQLCODE -916 if it is malformed.
-pub(super) fn term_records(kind: u8, rest: &[u8], docno: u64) -> Result<Vec<Vec<u8>>> {
+pub(super) fn term_records(kind: u8, rest: &[u8], docno: DocNo) -> Result<Vec<Vec<u8>>> {
     let (term, rest) = term_at(rest)?;
     if kind == OF_CHUNK {
         let (chunk, bytes) = rest.split_at_checked(2).ok_or_else(corrupt)?;
@@ -207,10 +210,10 @@ pub(super) fn term_records(kind: u8, rest: &[u8], docno: u64) -> Result<Vec<Vec<
     let mut posting = block_key(term, docno);
     posting.extend_from_slice(rest);
     let mut statistic = statistic_key(term);
-    statistic.extend_from_slice(&docno.to_be_bytes());
+    statistic.extend_from_slice(&docno_bytes(docno));
     statistic.extend_from_slice(rest.get(..FOUR).ok_or_else(corrupt)?);
     let mut stemmed = stem_key(stem, term);
-    stemmed.extend_from_slice(&docno.to_be_bytes());
+    stemmed.extend_from_slice(&docno_bytes(docno));
     Ok(vec![posting, statistic, stemmed])
 }
 
@@ -221,8 +224,8 @@ struct Numbered {
     /// The record before, so one alike is passed over.
     last: Vec<u8>,
     /// The document being read, and its number.
-    doc: Option<(Doc, u64)>,
-    /// The totals, and the next number.
+    doc: Option<(Doc, DocNo)>,
+    /// The totals.
     counts: Counts,
 }
 
@@ -262,8 +265,10 @@ impl Numbered {
             count = count.saturating_add(1);
         }
         let (length, _) = number_at_head(rest)?;
-        let docno = self.counts.next;
-        self.counts.next = docno.saturating_add(1);
+        let docno = match self.doc {
+            Some((before, number)) if before.row == doc.row => numbered(doc.row, sequence_of(number).saturating_add(1)),
+            Some(_) | None => numbered(doc.row, 0),
+        };
         self.counts.totals.documents = self.counts.totals.documents.saturating_add(1);
         self.counts.totals.length = self.counts.totals.length.saturating_add(u64::from(length));
         self.doc = Some((doc, docno));
@@ -292,7 +297,7 @@ pub(super) fn posting_of(record: &[u8]) -> Result<(&[u8], Posting)> {
     let (frequency, rest) = number_at_head(rest)?;
     let (&flag, places) = rest.split_first().ok_or_else(corrupt)?;
     let places = if flag == INLINE { Places::Inline(places.to_vec()) } else { Places::Overflow };
-    Ok((term, Posting { docno: u64::from_be_bytes(docno.try_into().map_err(|_| corrupt())?), frequency, places }))
+    Ok((term, Posting { docno: docno_from(docno)?, frequency, places }))
 }
 
 impl Merged<'_> {

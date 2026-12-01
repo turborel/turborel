@@ -103,8 +103,8 @@ fn adds_beside_writers_in_pieces_equal_inserting_one_by_one() {
 /// Verifies: [DESIGN] RULES.md D1568, D29. A document a writer added before
 /// the fill reached it has the fill's versions added to its count, is not
 /// numbered or posted again, and the index answers it once. One whose
-/// versions fall in two batches is counted once for each, its number of
-/// the second left unused.
+/// versions fall in two batches is counted once for each, and numbered
+/// once, by its row.
 #[test]
 fn adds_beside_writers_add_to_a_document_there() {
     let index = index();
@@ -116,7 +116,7 @@ fn adds_beside_writers_add_to_a_document_there() {
     let hash = document::hash_in(&key, &english()).unwrap().unwrap();
     let value = index.tree.get(&document_key(Doc { row, hash })).unwrap().unwrap();
     let found = DocumentValue::decode(&value).unwrap();
-    assert_eq!((found.count, found.docno), (3, 0), "counted three times, numbered by the writer");
+    assert_eq!((found.count, found.docno), (3, numbers::first_of(row)), "counted three times, numbered by its row");
     assert_eq!(index.totals().unwrap(), inserted().totals().unwrap());
     assert_eq!(index.rows_of(&key).unwrap(), vec![row], "its rows once");
 }

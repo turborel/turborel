@@ -1,0 +1,183 @@
+//! Unit tests of a full-text index's searches cut into parts by row. Each
+//! probe's parts hold what its search finds, each document once, and a
+//! copy of the same documents added in another order, or filled beside a
+//! writer, holds the same parts cut where the first was (RULES.md D1578,
+//! D1508, R-TEST-1, R-TEST-2).
+
+use super::*;
+use crate::fulltext::matches::TextMatches;
+use crate::fulltext::types::Contains;
+use crate::functions::ScalarRef;
+use crate::index::InTurn;
+use crate::index::cut_check::{alike, covering, sorted};
+
+/// The probe of TEXT_MATCHES(column, `words`).
+fn matching(words: &str) -> Probe {
+    let function = ScalarRef(Arc::new(TextMatches));
+    Probe::Predicate { predicate: Box::new(Predicate { function, column: 0, argument: Some(0) }), value: Value::Char(words.into()) }
+}
+
+/// The probe of CONTAINS(column, `pattern`).
+fn containing(pattern: &str) -> Probe {
+    let function = ScalarRef(Arc::new(Contains));
+    Probe::Predicate { predicate: Box::new(Predicate { function, column: 0, argument: Some(0) }), value: Value::Char(pattern.into()) }
+}
+
+/// The rows a test's index holds documents of.
+const ROWS: u64 = 3_000;
+
+/// The document of `row`: a word of its own, one of a few, a common
+/// word, a rare one in every hundredth row, and a second version of every
+/// seventh row.
+fn documents() -> Vec<(Key, RowId)> {
+    let mut out = Vec::new();
+    for row in 0..ROWS {
+        let rare = if row % 100 == 37 { " rare" } else { "" };
+        let text = format!("own{row} kind{} common the words{rare}", row % 11);
+        out.push((doc(&text), row));
+        if row % 7 == 0 {
+            out.push((doc(&text), row));
+        }
+    }
+    out
+}
+
+/// An index of `entries` inserted in their order.
+fn inserted(entries: Vec<(Key, RowId)>) -> Arc<FullTextIndex> {
+    let index = index();
+    for (key, row) in entries {
+        index.insert(key, row).unwrap();
+    }
+    index
+}
+
+/// The probes a test cuts, of every kind the index answers.
+fn probes() -> Vec<Probe> {
+    vec![
+        Probe::All,
+        matching("common"),
+        matching("kind3 common"),
+        matching("common words"),
+        matching("rare common"),
+        matching("the"),
+        containing(r#""common" & "kind4""#),
+        containing(r#""common the words""#),
+        containing(r#""rare" | "kind9""#),
+        containing(r#"("common") NEAR ("words") WITHIN 2 WORDS"#),
+        containing(r#""common" & NOT "kind2""#),
+    ]
+}
+
+/// As `Arc<dyn Index>`.
+fn dynamic(index: &Arc<FullTextIndex>) -> Arc<dyn Index> {
+    Arc::<FullTextIndex>::clone(index)
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, D297. Every probe the index answers
+/// is cut into parts that together hold what its search finds, each
+/// document once, no more cuts than asked, and more than one part holds
+/// some wherever it is cut. Every document, a common word and CONTAINS
+/// are cut; a rare word's few blocks may be one part.
+#[test]
+fn every_probe_is_cut_into_parts_holding_its_documents() {
+    let index = inserted(documents());
+    for probe in probes() {
+        for most in [2, 4, 16] {
+            let (cuts, parts) = covering(&dynamic(&index), &probe, most);
+            assert!(cuts.len() <= most, "{probe:?} {most}: {} cuts", cuts.len());
+            let holding = parts.iter().filter(|part| !part.is_empty()).count();
+            assert!(holding > 1 || cuts.is_empty(), "{probe:?} {most}: {holding} parts hold some");
+        }
+    }
+    for probe in [Probe::All, matching("common"), matching("common words"), containing(r#""common" & "kind4""#)] {
+        assert!(!index.cut_rows(&probe, 8).unwrap().is_empty(), "{probe:?} is cut");
+    }
+}
+
+/// Whether `index` cuts `probe` into 8 parts at all.
+fn cut(index: &Arc<dyn Index>, probe: &Probe) -> bool {
+    !index.cuts(probe, 8).unwrap().is_empty()
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, D1577, D1508. A copy of the same
+/// documents added against row order, and one filled beside writers in
+/// pieces, numbered alike by their rows, cut at the first's cuts, holds
+/// the same documents part by part, though their blocks split elsewhere.
+#[test]
+fn copies_added_in_other_orders_hold_the_same_parts() {
+    let index = dynamic(&inserted(documents()));
+    let against = dynamic(&inserted(documents().into_iter().rev().collect()));
+    let filled = super::index();
+    filled.add_batches(&mut documents().into_iter().map(|entry| filled.prepare(entry)), &InTurn(&*filled), 4_000).unwrap();
+    let filled = dynamic(&filled);
+    for probe in probes() {
+        assert!(alike(&index, &against, &probe, 8) > 1 || !cut(&index, &probe), "{probe:?}");
+        assert!(alike(&index, &filled, &probe, 8) > 1 || !cut(&index, &probe), "{probe:?} filled");
+        assert!(alike(&against, &index, &probe, 8) > 1 || !cut(&against, &probe), "{probe:?} cut on the other");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, the boundaries. An empty index cuts
+/// into one part holding nothing; one document is in one part; documents
+/// all alike are cut like any; asked for one part, a probe is in one or
+/// few; a part past a cut of the last row holds nothing; null words and a
+/// probe it does not answer are not cut, or nothing.
+#[test]
+fn cuts_at_the_boundaries() {
+    let empty = dynamic(&super::index());
+    for probe in probes() {
+        let (cuts, parts) = covering(&empty, &probe, 4);
+        assert!(cuts.is_empty() && parts.iter().all(Vec::is_empty), "{probe:?}");
+    }
+    let one = dynamic(&inserted(vec![(doc("common alone"), 42)]));
+    let (_, parts) = covering(&one, &matching("common"), 4);
+    assert_eq!(parts.iter().flatten().count(), 1);
+    let same = dynamic(&inserted((0..ROWS).map(|row| (doc("common words"), row)).collect()));
+    assert!(alike(&same, &dynamic(&inserted((0..ROWS).rev().map(|row| (doc("common words"), row)).collect())), &Probe::All, 4) > 1);
+    let index = dynamic(&inserted(documents()));
+    for probe in probes() {
+        covering(&index, &probe, 1);
+    }
+    let last = Arc::clone(&index).ranges_at(&Probe::All, &[(ROWS / 2).to_be_bytes().to_vec(), RowId::MAX.to_be_bytes().to_vec()]).unwrap();
+    let counts: Vec<usize> = last.into_iter().map(|part| sorted(part).len()).collect();
+    assert_eq!(counts.len(), 3);
+    assert_eq!(counts[2], 0, "no row past the last");
+    assert_eq!(counts[0] + counts[1], usize::try_from(ROWS).unwrap());
+    let null = Probe::Predicate {
+        predicate: Box::new(Predicate { function: ScalarRef(Arc::new(TextMatches)), column: 0, argument: Some(0) }),
+        value: Value::Null,
+    };
+    let (_, parts) = covering(&index, &null, 4);
+    assert!(parts.iter().all(Vec::is_empty), "null words find nothing in any part");
+    assert_eq!(index.cuts(&Probe::Columns(Vec::new()), 4), None);
+    assert!(Arc::clone(&index).ranges_at(&Probe::Columns(Vec::new()), &[]).is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1578, R-ERR-2. Cuts that do not ascend, or
+/// that are not rows, cut nothing.
+#[test]
+fn cuts_not_ascending_are_refused() {
+    let index = dynamic(&inserted(documents()));
+    let (four, five) = (4_u64.to_be_bytes().to_vec(), 5_u64.to_be_bytes().to_vec());
+    assert!(Arc::clone(&index).ranges_at(&Probe::All, &[five.clone(), four.clone()]).is_none());
+    assert!(Arc::clone(&index).ranges_at(&Probe::All, &[four.clone(), four]).is_none());
+    assert!(Arc::clone(&index).ranges_at(&matching("common"), &[vec![1, 2, 3]]).is_none());
+    assert!(Arc::clone(&index).ranges_at(&Probe::All, &[five]).is_some());
+}
+
+/// Verifies: [DESIGN] RULES.md D1578. The cuts of TEXT_MATCHES are those
+/// of its term of fewest documents, so a rare word's search is cut into
+/// parts of its documents, each holding about as many.
+///
+/// MC/DC of `cut_range`'s choice of the term, whether one has fewer
+/// documents than the fewest yet: "rare common" and "common rare" choose
+/// alike, the first condition met once and passed over once.
+#[test]
+fn text_matches_is_cut_by_its_rarest_term() {
+    let index = inserted(documents());
+    let rare = index.cut_rows(&matching("rare"), 64).unwrap();
+    assert_eq!(index.cut_rows(&matching("rare common"), 64).unwrap(), rare);
+    assert_eq!(index.cut_rows(&matching("common rare"), 64).unwrap(), rare);
+    let common = index.cut_rows(&matching("common"), 64).unwrap();
+    assert!(common.len() > rare.len(), "{} cuts of the common word, {} of the rare", common.len(), rare.len());
+}

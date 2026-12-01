@@ -11,9 +11,10 @@
 //! undo reads no document. It takes back the terms the insert kept as it
 //! counted them, with their stems, in a list that spills to the work area.
 //!
-//! A document is numbered when first counted, from the totals entry's
-//! next number, which is never given again (`keys.rs`), and its postings
-//! go in each term's blocks under that number (`block.rs`).
+//! A document is numbered by its row when first counted, under the row's
+//! stripe lock, the least sequence the row's other documents leave free
+//! (`numbers.rs`, RULES.md D1577). Its postings go in each term's blocks
+//! under that number (`block.rs`), so they are in row order.
 //!
 //! A row's count and what is written or taken back with it change under
 //! the row's stripe lock (`FullTextIndex::row_lock`), so an insert never
@@ -35,9 +36,10 @@ use super::FullTextIndex;
 use super::block::{Places, Posting};
 use super::document::{hash_of, single};
 use super::keys::{
-    COUNTS_KEY, Counts, Doc, DocumentValue, TermStatistics, corrupt, count_of, count_value, document_key, hashed_key, number_key,
+    COUNTS_KEY, Counts, Doc, DocNo, DocumentValue, TermStatistics, corrupt, count_of, count_value, document_key, hashed_key, number_key,
     number_value, overflow_key, put_varint, statistic_key, stem_key, take_varint,
 };
+use super::numbers::Found;
 use super::postings::{Event, Read, Runs, read, stemmed};
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
@@ -236,36 +238,22 @@ impl FullTextIndex {
     fn add_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
         let _row = self.row_lock(doc.row)?;
         let entry = document_key(doc);
-        if let Some(old) = self.tree.get(&entry)? {
-            let found = DocumentValue::decode(&old)?;
-            self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: found.count.saturating_add(1), ..found }.encode())))?;
-            return Ok(true);
-        }
+        let docno = match self.found(doc)? {
+            Found::Counted(found) => {
+                self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: found.count.saturating_add(1), ..found }.encode())))?;
+                return Ok(true);
+            }
+            Found::Fresh(docno) => docno,
+        };
         let Some(read) = read else { return Ok(false) };
-        let docno = self.next_docno()?;
         self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: 1, docno, length: 0 }.encode())))?;
         let posted = self.post((doc, docno), read);
         if posted.is_err() {
             // Taken back as far as storage lets it; the error given is the
-            // write's, which says why. Its number is not given again.
+            // write's, which says why.
             let _ = self.tree.delete(&entry);
         }
         posted.map(|()| true)
-    }
-
-    /// The next document number, taken from the totals entry.
-    ///
-    /// # Errors
-    ///
-    /// The tree's; SQLCODE -916 if the entry is malformed.
-    fn next_docno(&self) -> Result<u64> {
-        let given = Cell::new(0_u64);
-        self.tree.update(&COUNTS_KEY, |old| {
-            let found = old.map(Counts::decode).transpose()?.unwrap_or_default();
-            given.set(found.next);
-            Ok(Update::Put(Counts { next: found.next.saturating_add(1), ..found }.encode()))
-        })?;
-        Ok(given.get())
     }
 
     /// Writes the entries of `read` as `doc`'s, numbered `docno`. It takes
@@ -274,7 +262,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As reading the document's runs; the tree's.
-    fn post(&self, (doc, docno): (Doc, u64), read: Read) -> Result<()> {
+    fn post(&self, (doc, docno): (Doc, DocNo), read: Read) -> Result<()> {
         let length = read.length;
         let space = ListSpace {
             limit: self.spill.area.bytes,
@@ -294,7 +282,7 @@ impl FullTextIndex {
 
     /// Writes each run of `read`, its chunks past its block and then its
     /// posting in its term's blocks, counted. It keeps `progress`.
-    fn post_runs(&self, read: Read, docno: u64, progress: &mut Progress) -> Result<()> {
+    fn post_runs(&self, read: Read, docno: DocNo, progress: &mut Progress) -> Result<()> {
         for event in self.runs(read) {
             let event = event?;
             let begun = match &event {
@@ -332,7 +320,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The first of the tree's and the work area's.
-    fn undo(&self, docno: u64, progress: Progress) -> Result<()> {
+    fn undo(&self, docno: DocNo, progress: Progress) -> Result<()> {
         let Progress { term: last, counted, done } = progress;
         let mut first = Ok(());
         for segment in done.into_segments(false, &counted_of) {
@@ -358,7 +346,7 @@ impl FullTextIndex {
 
     /// Takes the posting of `term` numbered `docno` out of its blocks, and
     /// its places past them.
-    fn unpost(&self, term: &[u8], docno: u64) -> Result<()> {
+    fn unpost(&self, term: &[u8], docno: DocNo) -> Result<()> {
         {
             let _term = self.term_lock(term)?;
             self.take_posting(term, docno)?;
@@ -368,7 +356,7 @@ impl FullTextIndex {
 
     /// Adds `doc` to the totals, its length to its entry, and its hashed
     /// and number entries. It takes back the totals if what follows fails.
-    fn post_document(&self, doc: Doc, docno: u64, length: u32) -> Result<()> {
+    fn post_document(&self, doc: Doc, docno: DocNo, length: u32) -> Result<()> {
         self.count_totals(Step::Up, length)?;
         let rest = self
             .tree
@@ -424,7 +412,7 @@ impl FullTextIndex {
                 Step::Up => totals.length.saturating_add(u64::from(length)),
                 Step::Down => totals.length.saturating_sub(u64::from(length)),
             };
-            Ok(Update::Put(Counts { totals, ..found }.encode()))
+            Ok(Update::Put(Counts { totals }.encode()))
         })
     }
 
@@ -493,7 +481,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The first of reading the runs and the tree's.
-    fn retract(&self, read: Read, docno: u64) -> Result<()> {
+    fn retract(&self, read: Read, docno: DocNo) -> Result<()> {
         let mut first = Ok(());
         for event in self.runs(read) {
             let taken = match event? {

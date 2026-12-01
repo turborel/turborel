@@ -11,8 +11,9 @@
 //! object, so readers recheck each row's document by its hash. The tree's
 //! layout is in `keys.rs` and a document's postings in `postings.rs`.
 //! Entries are written and taken back in `write.rs`, read in `search.rs`,
-//! and built whole in `load.rs`. Its options and locator are in
-//! `options.rs`.
+//! and built whole in `load.rs`. Documents are numbered by their rows
+//! (`numbers.rs`), and its searches cut into parts by row (`cut.rs`). Its
+//! options and locator are in `options.rs`.
 //!
 //! A document's entries are written once, by the insert that finds no
 //! entry of its row and hash, and taken back by the remove that takes its
@@ -23,12 +24,14 @@
 mod beside;
 mod block;
 mod cursor;
+mod cut;
 mod document;
 mod keys;
 mod languages;
 mod load;
 mod matcher;
 mod near;
+mod numbers;
 pub(super) mod options;
 mod plan;
 mod postings;
@@ -494,6 +497,19 @@ impl Index for FullTextIndex {
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         search::search(&self, probe)
+    }
+    /// Rows its probe's documents are cut at (`cut.rs`, RULES.md D1578).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut_rows(probe, most)
+    }
+    /// Each part's documents, those of its rows, searched as `search`
+    /// searches them.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_range(probe)?;
+        let parts = cut::spans(cuts)?
+            .into_iter()
+            .map(|span| -> Entries { span.map_or_else(|| Box::new(std::iter::empty()), |span| search::search_within(&self, probe, span)) });
+        Some(parts.collect())
     }
     /// The format, its tree's meta page, its language and stop words.
     fn locator(&self) -> Vec<u8> {

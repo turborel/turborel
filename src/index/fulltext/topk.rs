@@ -31,7 +31,7 @@ use std::sync::Arc;
 use super::FullTextIndex;
 use super::cursor::{Cursor, Docs, Every, Terms};
 use super::document::hash_key;
-use super::keys::Doc;
+use super::keys::{Doc, DocNo};
 use super::matcher::{Matcher, positive_matchers};
 use super::rank::{broken, weighed};
 use crate::error::Result;
@@ -64,7 +64,7 @@ struct Feature {
 #[derive(Debug, Clone, Copy)]
 struct Ranked {
     rank: f64,
-    docno: u64,
+    docno: DocNo,
     doc: Doc,
 }
 
@@ -96,7 +96,7 @@ struct Pass<'a> {
     ranking: &'a dyn Ranking,
     corpus: Corpus,
     /// The last document given. Those of a batch come after it.
-    after: Option<(f64, u64)>,
+    after: Option<(f64, DocNo)>,
 }
 
 impl Pass<'_> {
@@ -107,7 +107,7 @@ impl Pass<'_> {
         let bounds: Vec<f64> = self.features.iter().scan(0.0_f64, |sum, f| Some(*sum + f.most).inspect(|s| *sum = *s)).collect();
         let mut held: BinaryHeap<Ranked> = BinaryHeap::with_capacity(k.saturating_add(1));
         let mut essential = 0_usize;
-        let mut next = 0_u64;
+        let mut next = 0;
         while let Some(docno) = least_head(cursors.get_mut(essential..).unwrap_or_default(), next)? {
             next = docno.saturating_add(1);
             let Some((doc, length)) = self.index.numbered_with_length(docno)? else { continue };
@@ -140,7 +140,7 @@ impl Pass<'_> {
     fn rank(
         &self,
         cursors: &mut [Cursor],
-        (docno, length): (u64, u32),
+        (docno, length): (DocNo, u32),
         (essential, bounds, threshold): (usize, &[f64], f64),
     ) -> Result<f64> {
         let mut weights: Vec<(usize, f64)> = Vec::new();
@@ -170,7 +170,7 @@ impl Pass<'_> {
 }
 
 /// Whether `ranked` comes after the document given last, `after`.
-fn ranked_after(ranked: &Ranked, after: (f64, u64)) -> bool {
+fn ranked_after(ranked: &Ranked, after: (f64, DocNo)) -> bool {
     match ranked.rank.total_cmp(&after.0) {
         Ordering::Less => true,
         Ordering::Greater => false,
@@ -179,8 +179,8 @@ fn ranked_after(ranked: &Ranked, after: (f64, u64)) -> bool {
 }
 
 /// The least number at or past `docno` any of `cursors` holds.
-fn least_head(cursors: &mut [Cursor], docno: u64) -> Result<Option<u64>> {
-    let mut least: Option<u64> = None;
+fn least_head(cursors: &mut [Cursor], docno: DocNo) -> Result<Option<DocNo>> {
+    let mut least: Option<DocNo> = None;
     for cursor in cursors {
         if let Some(found) = cursor.advance_to(docno)? {
             least = Some(least.map_or(found, |l| l.min(found)));
@@ -204,7 +204,7 @@ enum Phase {
 struct Rest {
     every: Every,
     holding: Option<Terms>,
-    next: u64,
+    next: DocNo,
 }
 
 impl Rest {
@@ -215,7 +215,7 @@ impl Rest {
     }
 
     /// The next document number holding no term.
-    fn next(&mut self) -> Result<Option<u64>> {
+    fn next(&mut self) -> Result<Option<DocNo>> {
         loop {
             let Some(docno) = self.every.advance_to(self.next)? else { return Ok(None) };
             self.next = docno.saturating_add(1);
@@ -237,7 +237,7 @@ struct TopRanked {
     ranking: Arc<dyn Ranking>,
     corpus: Corpus,
     ready: VecDeque<Ranked>,
-    after: Option<(f64, u64)>,
+    after: Option<(f64, DocNo)>,
     phase: Phase,
     reservation: Reservation,
 }
