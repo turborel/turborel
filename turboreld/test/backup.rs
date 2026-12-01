@@ -1,16 +1,20 @@
 //! The program's backups (RULES.md D160, D161, D164). An encrypted
 //! database served is backed up by its owner in SQL, the backup's objects
 //! encrypted too; `--verify-backup` checks it; `--restore` restores it
-//! into a new directory, which the program then serves.
+//! into a new directory, which the program then serves. A restore to a
+//! target takes the backup that reaches it, and says which and why
+//! (D1590, D1591).
 
 use std::io::Cursor;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
+use turborel::clock::FixedClock;
 use turborel_client::connection::{self, Trust};
 use turborel_test_support::Scratch;
 use turborel_test_support::client::{done, rows};
+use turborel_test_support::restores::{SECOND, held, made};
 use turboreld::{BackupCommand, Command, Config, UserCommand};
 
 /// The command line `line`, its words split at spaces.
@@ -124,4 +128,56 @@ fn a_restore_s_command_line_names_where_it_stops() {
     assert!(parsed("--dir d --restore t --until-point p").unwrap_err().contains("--archive"));
     assert!(parsed("--verify-backup t --archive a").unwrap_err().contains("not an option"));
     assert!(parsed("--dir d --restore").unwrap_err().contains("needs a backup target"));
+}
+
+/// `turboreld --dir DIR --restore BACKUPS --archive ARCHIVE`, with
+/// `--backup` if `backup` names one, and the two words of `target`. The
+/// line it writes, or why it failed.
+fn restore_line(dir: &Path, (backups, archive): (&str, &str), backup: Option<&String>, target: [&str; 2]) -> Result<String, String> {
+    let mut words =
+        vec!["--dir".to_owned(), dir.display().to_string(), "--restore".into(), backups.into(), "--archive".into(), archive.into()];
+    if let Some(id) = backup {
+        words.extend(["--backup".to_owned(), id.clone()]);
+    }
+    words.extend(target.map(str::to_owned));
+    let Command::Backup(config, command) = turboreld::parse(&words)? else { panic!("a restore") };
+    let mut out = Vec::new();
+    turboreld::run_backup(&config, &command, &mut out)?;
+    Ok(String::from_utf8(out).unwrap())
+}
+
+/// Verifies: [EXTENSION] RULES.md D1590, D1591, D164. `turboreld
+/// --restore` of GitHub issue 79's sequence with no `--backup`, to restore
+/// point P's position, to the time between P and row 2, and to P, restores
+/// backup one, the newest that ended before each, saying so, and holds
+/// row 1 alone. With `--backup` naming one it does too, saying it was
+/// named. Naming two, which holds row 2, each is refused with SQLSTATE
+/// TBB02, and nothing is restored.
+///
+/// Regression test (R-TEST-7). The newest backup was restored whatever the
+/// target, so the position and the time held row 2, and the program
+/// exited 0.
+#[test]
+fn the_program_restores_the_backup_its_target_reaches() {
+    let scratch = Scratch::new("turboreld-choice");
+    let clock = Arc::new(FixedClock::at(SECOND));
+    let made = made(&scratch.path("issue"), &clock);
+    let (backups, archive) = (made.location.trim_start_matches("dir:"), made.archive.trim_start_matches("dir:"));
+    let point = made.point.0.to_string();
+    let targets = [["--until-lsn", point.as_str()], ["--until-time", "1970-01-01 00:00:05"], ["--until-point", "P"]];
+    let [one, two] = &made.ids;
+    for (n, target) in targets.into_iter().enumerate() {
+        for (k, (backup, said)) in
+            [(None, "the newest backup that ended before the target"), (Some(one), "the backup named")].into_iter().enumerate()
+        {
+            let dir = scratch.path(&format!("back{n}-{k}"));
+            let line = restore_line(&dir, (backups, archive), backup, target).unwrap();
+            assert!(line.starts_with(&format!("restored {one} ({said}) into ")), "{line}");
+            assert_eq!(held(&dir, &clock), ["1"], "{line}");
+        }
+        let dir = scratch.path(&format!("two{n}"));
+        let refused = restore_line(&dir, (backups, archive), Some(two), target).unwrap_err();
+        assert!(refused.contains("TBB02"), "{refused}");
+        assert!(!dir.exists());
+    }
 }

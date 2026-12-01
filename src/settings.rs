@@ -51,7 +51,6 @@ pub use builtin::{
     STATEMENT_TIMEOUT_MS, SWITCHES, SYSTEM_CACHE_BYTES, TABLES_ENGINE, TABLES_UNIQUE_INDEX_METHOD, TRANSACTION_ISOLATION,
     TRANSACTION_STRICT, XQUERY_STATIC_TYPING,
 };
-use builtin::{builtin, whole};
 pub use configurable::Configurable;
 pub use debugger::DEBUGGER_PAUSE_TIMEOUT_MS;
 pub use executor::{
@@ -240,7 +239,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             if n < *min || n > *max {
                 return Err(refused());
             }
-            Ok(whole(n))
+            Ok(builtin::whole(n))
         }
         // A character string is no number, so `as_f64` gives it none.
         Kind::Number { min, max } => {
@@ -296,7 +295,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let definitions = builtin();
+        let definitions = builtin::builtin();
         let values = vec![None; definitions.len()];
         let places = definitions.iter().enumerate().map(|(at, d)| (d.name.clone(), at)).collect();
         Settings {

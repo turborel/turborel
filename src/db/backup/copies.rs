@@ -25,7 +25,7 @@ use crate::backup::history::Entry;
 use crate::backup::object::{ObjectOut, Writing};
 use crate::backup::seed::{RecoveryTarget, Seed, SeedPart, Step, step};
 use crate::backup::seeded::SeededLogs;
-use crate::backup::timeline;
+use crate::backup::timeline::Lineage;
 use crate::backup::{BackupTarget, POSITION_BYTES};
 use crate::bytes::Put;
 use crate::db::files::{DatabaseFiles, Mode};
@@ -115,7 +115,7 @@ fn checkpoint_for(kept: &[KeptCheckpoint], target: &RecoveryTarget, point: Optio
 fn point_of(history: &[Entry], name: &str) -> Option<Lsn> {
     history.iter().find_map(|entry| match entry {
         Entry::Point { name: made, position, .. } => (made == name).then_some(*position),
-        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => None,
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } | Entry::Began { .. } => None,
     })
 }
 
@@ -213,7 +213,7 @@ impl Database {
         let k = self.copy_checkpoint(&kept, &options.target)?;
         let st = self.snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
-        let (writing, reading) = self.backup_formats()?;
+        let (writing, _) = self.backup_formats()?;
         let to = beside(dir, &options.dir);
         let (store, name) = (versions.store(), versions.branch_log(&to));
         // The records of a making cut short, of a copy never made, go.
@@ -226,11 +226,13 @@ impl Database {
         }
         let branch = taken.last.unwrap_or(Lsn(k.through));
         let parent_timeline = u32::try_from(st.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
-        let archive = self.copy_archive()?;
-        let ancestry = archive.as_ref().map(|a| timeline::ancestry(a, parent_timeline, &reading)).transpose()?.unwrap_or_default();
-        let next = self.next_timeline(archive.as_ref(), (parent_timeline, ancestry), branch)?;
-        let descriptor =
-            Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall: st.clock.now(), log: name };
+        // The lineage is the one the copy's first opening records, of the
+        // history the two share, so the copy claims as its own the history
+        // written here (RULES.md D1598).
+        let wall = st.clock.now();
+        let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, branch), wall);
+        let next = self.next_timeline(self.copy_archive()?.as_ref(), (parent_timeline, &lineage))?;
+        let descriptor = Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall, log: name };
         versions.branch(dir, &Branch { to, descriptor })?;
         Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
     }
@@ -321,10 +323,22 @@ impl Database {
         if !seed.reached()?.met {
             return Err(not_reached(&RecoveryTarget::End));
         }
-        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(of.descriptor.timeline), 0)))?;
+        self.copy_began(&of.descriptor)?;
         self.checkpoint()?;
         versions.settle(dir)?;
         Ok(Some(opened))
+    }
+
+    /// Begins the timeline of the copy `descriptor` describes, opened the
+    /// first time. It follows its parent's, which the copy's settings still
+    /// name, and its lineage is recorded as its making claimed it (RULES.md
+    /// D1598).
+    fn copy_began(&self, descriptor: &Descriptor) -> Result<()> {
+        let parent_timeline = u32::try_from(self.snapshot()?.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
+        let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, Lsn(descriptor.branch)), descriptor.wall);
+        let timeline = descriptor.timeline;
+        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
+        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))
     }
 }
 

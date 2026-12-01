@@ -25,7 +25,9 @@ Recovery after a crash passes over it.
 The name is an identifier, folded to upper case unless delimited. Each
 restore point the database made is in INFORMATION_SCHEMA.RESTORE_POINTS,
 with its position in the log and the time it was made, and no two have
-one name.
+one name, though two sessions make them at once. A restore to the point
+with no backup named takes the newest backup taken before it, as the
+backup history notes the point's position.
 
 CREATE RESTORE POINT is made at once, apart from any transaction, so no
 ROLLBACK undoes it.
@@ -35,7 +37,8 @@ ROLLBACK undoes it.
 1. The session has no transaction open.
 2. Its user is the database's owner.
 3. The database has a log.
-4. No restore point of the database has the name.
+4. No restore point of the database has the name, or is being made
+   under it.
 
 ## PRIVILEGES
 
@@ -47,7 +50,7 @@ The database's owner alone.
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -104 | Its user is not the database's owner |
-| TB910 | -910 | The database has no log, or a restore point has the name |
+| TB910 | -910 | The database has no log, or a restore point has the name or is being made under it |
 | TB915 | -915 | The record cannot be written or synced |
 
 ## EXAMPLES
