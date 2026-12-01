@@ -56,6 +56,7 @@ mod imports;
 mod json;
 mod lobs;
 mod logins;
+mod member_certificates;
 mod modes;
 mod negotiated;
 mod numbers;
