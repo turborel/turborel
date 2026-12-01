@@ -63,10 +63,6 @@ pub(crate) struct Extra<'a> {
     /// The index whose stamps, its graph's sequence and fingerprint, every
     /// member must hold alike before the queries are asked.
     pub(crate) stamped: Option<&'a str>,
-    /// Whether the members' stamps may differ from the primary's, as a
-    /// graph each copy links on its own may, the members then declining
-    /// their parts.
-    pub(crate) may_differ: bool,
 }
 
 /// Makes `case`'s owner and tables on the primary of `group`, fills them,
@@ -120,7 +116,6 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     made(&group, case);
     // Each member takes the index from the log after its rows, so each is
     // waited for until its graph is the primary's.
-    let mut alike = true;
     if let Some(index) = extra.stamped {
         let at_primary = group.nodes[group.primary()].db.index_stamp(index).unwrap();
         assert!(at_primary.1.is_some(), "{}: the primary's graph has a fingerprint", case.name);
