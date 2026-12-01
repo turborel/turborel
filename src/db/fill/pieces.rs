@@ -72,7 +72,7 @@ impl Pieces for FillPieces<'_> {
         let (index, load) = (Arc::clone(&self.index), (self.kind, self.via));
         let work: Work<()> = Box::new(move |n| run(&*index, load, &*job, n));
         let Workers { st, stop, .. } = &self.workers;
-        let lead = Lead::unmetered(count.max(1));
-        Ok(Begun::of(Box::new(Morsels::stopped(st, stop.clone(), (count, self.workers.degree()), work, Some(lead)))))
+        let ahead = Lead::unmetered(count.max(1));
+        Ok(Begun::of(Box::new(Morsels::stopped(st, stop.clone(), (count, self.workers.degree()), work, Some(ahead)))))
     }
 }
