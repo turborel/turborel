@@ -51,7 +51,6 @@ pub use builtin::{
     STATEMENT_TIMEOUT_MS, SWITCHES, SYSTEM_CACHE_BYTES, TABLES_ENGINE, TABLES_UNIQUE_INDEX_METHOD, TRANSACTION_ISOLATION,
     TRANSACTION_STRICT, XQUERY_STATIC_TYPING,
 };
-use builtin::{builtin, whole};
 pub use configurable::Configurable;
 pub use debugger::DEBUGGER_PAUSE_TIMEOUT_MS;
 pub use executor::{
@@ -71,7 +70,6 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
-use started::OPENED;
 pub use started::Started;
 pub use storage::{STORAGE_CACHE_BYTES, STORAGE_RETAIN_SECONDS, STORAGE_STORE};
 pub use vector::{
@@ -159,7 +157,7 @@ pub struct Listed {
 /// for its first files, and one opened for what it writes from then on
 /// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
 pub fn read_as_opened(definition: &Definition) -> bool {
-    matches!(definition.effect, Effect::Creation | Effect::Start) || OPENED.contains(&definition.name.as_str())
+    matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }
 
 /// The bytes a value of MEMORY.BUDGET_BYTES says.
@@ -242,7 +240,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             if n < *min || n > *max {
                 return Err(refused());
             }
-            Ok(whole(n))
+            Ok(builtin::whole(n))
         }
         // A character string is no number, so `as_f64` gives it none.
         Kind::Number { min, max } => {
@@ -298,7 +296,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let definitions = builtin();
+        let definitions = builtin::builtin();
         let values = vec![None; definitions.len()];
         let places = definitions.iter().enumerate().map(|(at, d)| (d.name.clone(), at)).collect();
         Settings {
