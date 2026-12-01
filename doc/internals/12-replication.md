@@ -423,8 +423,10 @@ parts' links and lets the parts it serves roll back before its database
 closes (D1515). Whatever a member does, declining, failing, cut off or
 stopped, its morsels not given back whole are read here, so the
 statement's rows and errors are those it gives alone (D1519). The planner
-spreads a part only where the rows it reads outweigh those sent back,
-and only as far as EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
+spreads a part only where the rows it reads, zones passed by left out,
+outweigh those sent back and each morsel's round trips, where its
+threads here read more than a part costs to open, and only as far as
+EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
 EXPLAIN shows where its morsels ran (D1513).
 
 ## See also

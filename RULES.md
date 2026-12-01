@@ -32131,7 +32131,10 @@ lost too. So a member partitioned away is found lost within the time the
 group takes to find it. A node stopping ends its parts' links and waits,
 up to a view timeout, for the parts it serves to end and their reads to
 roll back, as its database closes only with no transaction open
-(`replication/parts.rs`). Unit tests check that
+(`replication/parts.rs`). Every replication connection, made or
+accepted, sends each frame at once, with no wait to gather it with the
+next, as a client's connection does, since a part's messages are small
+and each is waited for. Unit tests check that
 every message reads back as written and that a malformed one is
 refused (SQLCODE -919).
 
@@ -32173,11 +32176,23 @@ given back costs a row read, the cost model's unit (`ROW_RETURNED`).
 With d threads here and w on each member, a morsel costing c here and
 r to take back, this node takes what k members give while k·w/c ≤ d/r,
 so the most worth asking is ⌊d·c/(w·r)⌋. The planner takes c as the
-rows the part's tables hold, the part's own estimate (D291), and r as
-the rows its pipeline gives, as estimated. A part whose rows given back
-are as many as it reads gains nothing and is not spread. Nor is one of
-no more morsels than its threads here, and no member is asked more
-threads than leave each a morsel. Every member holds every partition,
+cost of the part's scans as it priced them, the zones and frozen chunks
+they pass by left out (D31), or the rows its tables hold where a scan
+is not a table's, the part's own estimate (D291). It takes r as the
+rows its pipeline gives, as estimated, and for each morsel the round
+trips of its link that start, end and release it, as many rows read as
+EXECUTOR.SPREAD_MORSEL_COST says. A part's opening, its fragment sent
+and every member's answer waited for, costs twenty times that
+(`OPENED_MORSELS`). A sweep of morsel sizes over a part reading no row,
+its time spread less its time alone being the links' alone, found the
+links' cost in a straight line with the morsels given, about seven
+hundred rows read each between hosts of one network, the setting's
+default, and the opening about twenty times that. The setting is one
+because the cost is the network's, and zero counts none, as of links in
+memory. A part whose morsels cost as much to take back as to read gains
+nothing and is not spread. Nor is one whose threads here each read no
+more than a part costs to open, nor one of no more morsels than its threads here,
+and no member is asked more threads than leave each a morsel. Every member holds every partition,
 so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it

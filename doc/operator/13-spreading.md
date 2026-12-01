@@ -32,8 +32,15 @@ morsel read on another member costs that member what it costs here, and
 costs this member the decoding of the rows it sends back. A part whose
 filters keep a fraction of what it reads spreads over at most as many
 members as that fraction leaves this member's threads time to decode,
-and never more than SPREAD_MEMBERS. A part that keeps every row it reads
-gains nothing and is not spread. Nor is a part of no more morsels than
+and never more than SPREAD_MEMBERS. Each morsel a member gives back
+also costs the round trips of its link, EXECUTOR.SPREAD_MORSEL_COST
+rows read, a part's opening twenty times that, so a part whose morsels
+read little, as a scan its zone maps cut short, keeps them here. The
+default fits hosts of one network. A slower network asks more, and zero
+counts none. A part that
+keeps every row it reads gains nothing and is not spread. Nor is a part
+whose threads here read less than a part costs to open on its members,
+nor a part of no more morsels than
 its own threads take, a part reading a temporary table, which no other
 member holds, nor a hash join built in passes. A part is spread over
 the members whose links are up as it runs, so a plan kept while a
@@ -87,6 +94,7 @@ SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 4;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_MORSEL_COST = 0;
 EXPLAIN SELECT COUNT(*), SUM(AMOUNT) FROM ORDERS WHERE REGION = 'region 3' AND AMOUNT < 50;
 ```
 
@@ -115,17 +123,20 @@ read on the query's own instead
 
 A part spread over the two other members of a group of three, its
 morsels of 256 rows read on two threads, over a table ORDERS of 2,000
-rows:
+rows, too few to spread unless the links are counted as costing
+nothing:
 
 ```sql
 SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 256;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SET EXECUTOR.SPREAD_MEMBERS = 2;
+SET EXECUTOR.SPREAD_MORSEL_COST = 0;
 EXPLAIN SELECT REGION, SUM(AMOUNT) FROM ORDERS WHERE AMOUNT < 50 GROUP BY REGION;
 ```
 
 ```
+OK
 OK
 OK
 OK
