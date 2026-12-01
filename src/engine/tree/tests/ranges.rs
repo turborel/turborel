@@ -31,9 +31,10 @@ fn ranges_loaded_apart_and_joined_hold_every_entry_in_order() {
     one.load(&mut entries(1, 6_000).into_iter()).unwrap();
     let (joined, _b) = tree("ranges-joined");
     let cuts = [(1, 1), (1, 1_500), (1_500, 1_501), (1_501, 1_501), (1_501, 4_000), (4_000, 6_000), (6_000, 6_000)];
+    let shared = &joined;
     let made: Vec<Leaves> = thread::scope(|s| {
         let handles: Vec<_> =
-            cuts.iter().map(|&(from, to)| s.spawn(|| joined.load_range(&mut entries(from, to).into_iter()).unwrap())).collect();
+            cuts.iter().map(|&(from, to)| s.spawn(move || shared.load_range(&mut entries(from, to).into_iter()).unwrap())).collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
     joined.join(made).unwrap();
