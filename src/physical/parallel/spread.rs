@@ -69,7 +69,7 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     // [DESIGN] (RULES.md D1584) A read every part of which walks its
     // index's graph whole shares only what the walk gives.
     if let Plan::Nearest(read) = stream
-        && let Some(walk) = walked::walk_of(db, read)
+        && let Some(walk) = walk_of(db, read)
     {
         let morsel_rows = db.settings.count(EXECUTOR_MORSEL_ROWS);
         return walked::members(db, (read, walk), (asked, morsel_rows, trips), (degree, workers));
