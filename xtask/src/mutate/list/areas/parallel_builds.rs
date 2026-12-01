@@ -18,7 +18,7 @@ const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_paralle
 const RECOVERED: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 24] = [
+pub const PARALLEL_BUILDS: [Mutation; 25] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -264,5 +264,15 @@ pub const PARALLEL_BUILDS: [Mutation; 24] = [
         replacement: "documents: found.documents.saturating_add(1)",
         integration: &[],
         unit: &["index::fulltext::tests::filled::adds_beside_writers_in_pieces_equal_inserting_one_by_one"],
+    },
+    Mutation {
+        name: "parallel-builds-fulltext-read-order",
+        package: Package::Core,
+        breaks: "a full-text fill puts a term's postings of a batch in the order of their numbers, not as read, so its blocks split apart from a fill on one thread's (D1568)",
+        file: "src/index/fulltext/beside.rs",
+        original: "records.sort_by(|a, b| group_of(a).unwrap_or(a).cmp(group_of(b).unwrap_or(b)));",
+        replacement: "records.sort_unstable();",
+        integration: &[],
+        unit: &["index::fulltext::beside::tests::a_pieces_records_keep_each_runs_order_as_read"],
     },
 ];

@@ -31879,13 +31879,16 @@ load makes them (D1521). Each record goes to the piece of the third pass
 that its term's hash chooses, so all of a term's records of the batch go
 to one piece, in the order of their numbers.
 
-The third pass sorts each piece's records in memory and writes them. A
-term's postings are put in its blocks in the order of their numbers under
-its stripe lock, as a writer puts its own, so a writer's postings and the
-build's meet in any order. A term's statistics and its stem counts take
+The third pass sorts each piece's records in memory by their runs alone,
+each run's records kept in the order they came, and writes them. A
+term's postings are put in its blocks in the order their documents were
+read under its stripe lock, as a writer puts its own, so a writer's
+postings and the build's meet in any order. A block splits by the order
+its postings come in, so the order read, which a fill on one thread
+puts them in, is kept whatever their numbers. A term's statistics and its stem counts take
 one change of their entry for each run of records of them, and the counts
 add to a writer's. The batches end one after another, so a term's
-postings are put in the order of their numbers across them too. No record
+postings are put in the order read across them too. No record
 depends on which thread runs which piece or on how many pieces there
 are, and with no writer every document is numbered in the order it is
 read, so the tree's records are those of a fill on one thread, byte for

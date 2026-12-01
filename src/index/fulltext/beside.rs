@@ -19,9 +19,10 @@
 //! term's hash chooses, so all of a term's records of the batch go to one
 //! piece, in the order of their numbers.
 //!
-//! The second sorts each piece's records in memory and writes them. Each
-//! term's postings are put in its blocks in the order of their numbers
-//! under its stripe lock, as writers put theirs (`block.rs`). Each term's
+//! The second sorts each piece's records in memory by their runs and
+//! writes them. Each term's postings are put in its blocks in the order
+//! the documents were read under its stripe lock, as writers put theirs
+//! (`block.rs`), as a block splits by the order its postings come in. Each term's
 //! statistics and stem counts take one change of their entry for each run
 //! of records of them. The batches end one after another, so a term's
 //! postings of all of them are put in the order of their numbers too.
@@ -126,6 +127,14 @@ fn group_of(record: &[u8]) -> Option<&[u8]> {
         Some(_) | None => return None,
     };
     record.get(..record.len().checked_sub(tail)?)
+}
+
+/// \[DESIGN\] (RULES.md D1568) Sorts `records` by their runs, each run's
+/// records kept in the order they came, so a term's postings are put in
+/// the order the documents were read, as a fill on one thread puts them,
+/// whatever their numbers.
+fn in_runs(records: &mut [Vec<u8>]) {
+    records.sort_by(|a, b| group_of(a).unwrap_or(a).cmp(group_of(b).unwrap_or(b)));
 }
 
 /// Whether `a` and `b`, one after the other, are of one run.
@@ -394,7 +403,7 @@ impl FullTextIndex {
     /// As `write_run`, and SQLCODE -910 for a piece it has not.
     fn write_piece(&self, job: &WriteJob, n: usize) -> Result<()> {
         let mut records = std::mem::take(&mut *lock(job.pieces.get(n).ok_or_else(unmade)?)?);
-        records.sort_unstable();
+        in_runs(&mut records);
         let mut at = 0_usize;
         while at < records.len() {
             let end = run_end(&records, at);
