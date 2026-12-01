@@ -230,7 +230,8 @@ impl Database {
 
     /// Gives the settings as they are now published to what reads them
     /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
-    /// limit, and the log LOG.DURABILITY (`Log::set_durability`). The pages
+    /// limits and the room's reserve's parts (RULES.md D1482), and the log
+    /// LOG.DURABILITY (`Log::set_durability`). The pages
     /// of a database in memory take STORAGE.POOL_BYTES as their pool's
     /// size, and once the pool is made, its size is recorded as the one
     /// started with. Each extension and plug-in is told the database's
@@ -243,6 +244,9 @@ impl Database {
         let st = self.snapshot()?;
         st.memory.set_limit(settings::budget_bytes(st.settings.get(settings::MEMORY_BUDGET_BYTES)));
         st.files.set_limit(usize::try_from(st.settings.integer(settings::FILES_MAX_OPEN)).unwrap_or(usize::MAX));
+        let bytes = |key| u64::try_from(st.settings.integer(key)).unwrap_or(u64::MAX);
+        let pool = u64::try_from(settings::pool_bytes(st.settings.get(settings::POOL_BYTES))).unwrap_or(u64::MAX);
+        st.files.set_room(bytes(settings::STORAGE_MAX_BYTES), pool, bytes(settings::LOG_SEGMENT_BYTES));
         self.tell_durability()?;
         self.tell_formats()?;
         // A database in memory makes its pool so, if it has not yet.

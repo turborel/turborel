@@ -1,10 +1,8 @@
 //! Integration tests. They see the library from outside, through its public
 //! API only. One test binary, one module per area (see RULES.md, "Project
-//! layout"). Every test traces to its requirements with a
-//! `/// Verifies:` line.
-//!
-//! A panic is how a test reports failure, so test code may unwrap, index and
-//! panic (RULES.md R-ERR-1 applies to production code only).
+//! layout"). Every test traces to its requirements with a `/// Verifies:`
+//! line. A panic is how a test reports failure, so test code may unwrap,
+//! index and panic (RULES.md R-ERR-1 applies to production code only).
 
 #![allow(
     clippy::unwrap_used,
@@ -22,8 +20,8 @@
     clippy::shadow_unrelated,
     clippy::wildcard_enum_match_arm,
     clippy::cognitive_complexity,
-    reason = "test code: a panic is a test failure, and literal fixtures, rebinding a session after drop, plug-in fixtures \
-              that handle one variant, and flat lists of assertions (RULES.md R-TEST-4)"
+    reason = "test code: a panic is a test failure, with literal fixtures, rebinding a session after drop, \
+              plug-in fixtures that handle one variant, and flat lists of assertions (RULES.md R-TEST-4)"
 )]
 
 mod adjacency_index;
@@ -48,8 +46,7 @@ mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
-/// The fixtures over a database, written once in `support/` for the tests
-/// of the replicated log too (RULES.md R-TEST-10).
+/// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
 /// The plug-in type of the tests, written once in `support/` (RULES.md
@@ -61,8 +58,7 @@ mod ident;
 /// in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
 #[path = "../../support/src/kernels.rs"]
 mod kernel_contract;
-/// The suites every log passes, written once in `support/` for the tests
-/// of the replicated log too (RULES.md R-TEST-10).
+/// The suites every log passes, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
 
@@ -115,6 +111,7 @@ mod creation;
 mod crossed_parts;
 mod cursors;
 mod damage;
+mod database_counts;
 mod datetimes;
 mod ddl;
 mod dead_entries;
@@ -359,6 +356,7 @@ mod range_joins;
 mod range_reads;
 mod read_ahead;
 mod read_committed_waits;
+mod read_only_database;
 mod recovery;
 mod referenceable_views;
 mod refusals;
@@ -474,6 +472,7 @@ mod statistics_kept;
 mod statistics_small;
 mod statistics_stamped;
 mod storage_defaults;
+mod storage_limit;
 mod stored_function_calls;
 mod stores;
 mod streamed_grouping;
@@ -533,6 +532,8 @@ mod unique_nulls;
 mod unnest;
 mod unpadded_collations;
 mod user_casts;
+mod user_limits;
+mod user_limits_paths;
 mod users;
 mod uuids;
 mod varying;

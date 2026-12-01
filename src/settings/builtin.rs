@@ -254,6 +254,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain(super::joins::streamed())
         .chain([super::joins::margin(), super::executor::dense_joins(), super::escrow::escrow(), super::executor::point_operations()])
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
+        .chain(super::limits::definitions())
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the

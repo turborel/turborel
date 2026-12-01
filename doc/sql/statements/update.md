@@ -129,6 +129,8 @@ privilege beyond UPDATE.
 | 2201H | -301 | A row of a system-time period begins after the transaction timestamp: another transaction changed it later (rule 9) |
 | TB911 | -911 | A row was written by another transaction, not committed under LOCKS.WAIT OFF, or committed after this one's snapshot at REPEATABLE READ or SERIALIZABLE; or a wait for it would deadlock or passed LOCKS.TIMEOUT_MS: the statement is undone, and may be run again |
 | 25000 | -917 | The transaction is READ ONLY |
+| 25006 | -917 | The database is read only, as DATABASE.READ_ONLY is ON ([A read-only database](../../operator/03-databases.md#a-read-only-database)) |
+| 53100 | -918 | The change would leave the database's files past STORAGE.MAX_BYTES ([A storage limit](../../operator/03-databases.md#a-storage-limit)) |
 | 02000 | 100 | Not an error: no row was changed |
 
 A statement that fails changes no row.

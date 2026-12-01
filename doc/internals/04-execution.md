@@ -161,7 +161,10 @@ one atomic step. No statement waits for a worker. If every worker is
 busy, the statement's thread does the work itself, so a full pool slows
 a query without stopping it, and a part started inside a morsel cannot
 wait on itself. Workers serve the statements a morsel at a time, so
-several queries share them.
+several queries share them. A user's WORKER LIMIT bounds the workers
+serving all its statements at once (D1486). A worker that finds the
+user's share full takes no morsel of it, and the statement's thread
+takes the rest.
 
 ```text
 morsels   0   1   2   3   4   5  ...   each the next number taken
@@ -314,8 +317,8 @@ run to be shown pays for counting and a plan run to be used does not
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1520, D1565 and D1569, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and
-  R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 and D1569, and the rules R-CF-6,
+  R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.
