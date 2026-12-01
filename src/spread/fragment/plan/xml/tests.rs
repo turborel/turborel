@@ -78,7 +78,7 @@ fn malformed_xml_probe_bytes_are_refused() {
     for end in 0..bytes.len() {
         assert!(xml(&mut Reader::new(&bytes[..end], "a part")).is_err(), "cut at {end}");
     }
-    let refused = |bytes: &[u8]| xml(&mut Reader::new(bytes, "a part")).unwrap_err().code;
+    let refused = |given: &[u8]| xml(&mut Reader::new(given, "a part")).unwrap_err().code;
     let code = crate::error::Code::Corrupt;
     assert_eq!(refused(&[2, 0, 0, 0, 0, 0]), code, "a flag of 2");
     let lookups = u32::try_from(MAX_LOOKUPS + 1).unwrap().to_le_bytes();
