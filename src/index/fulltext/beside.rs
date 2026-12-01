@@ -3,29 +3,30 @@
 //! each document on the fill's workers into its places and stems, made
 //! ready, and the thread filling the index takes them in the order one
 //! thread reads them (`db/fill/ordered.rs`), a batch at a time. Each batch
-//! is written to the tree the writers change in two passes, each cut into
-//! pieces the fill's workers run at once (`PreparedLoad::add_all`).
+//! is written to the tree the writers change in three passes, each cut
+//! into pieces the fill's workers run at once (`PreparedLoad::add_all`).
 //!
 //! A batch holds each document once, of as many versions as it holds of
 //! it. Its documents are first looked for in pieces, and it takes as many
 //! numbers from the totals entry at once as it holds documents not there,
-//! given out to them in order. The first pass counts each document under
-//! its row's stripe lock. One there, a writer's or one of an earlier
+//! given out to them in order. The counting pass counts each document
+//! under its row's stripe lock. One there, a writer's or one of an earlier
 //! batch, has the batch's versions added to its count. One a writer added
 //! since it was looked for does too, and its number goes unused, as a
 //! number is never given again. Any other has its entry written, and makes
 //! the records of its hashed and number entries and of each of its terms,
-//! as the whole load makes them (`load.rs`). Each record goes to the piece of the second pass its
-//! term's hash chooses, so all of a term's records of the batch go to one
-//! piece, in the order of their numbers.
+//! as the whole load makes them (`load.rs`). Each counting piece keeps its
+//! records apart for each writing piece, the one its term's hash chooses,
+//! so all of a term's records of the batch go to one writing piece.
 //!
-//! The second sorts each piece's records in memory by their runs and
-//! writes them. Each term's postings are put in its blocks in the order
-//! the documents were read under its stripe lock, as writers put theirs
-//! (`block.rs`), as a block splits by the order its postings come in. Each term's
-//! statistics and stem counts take one change of their entry for each run
-//! of records of them. The batches end one after another, so a term's
-//! postings of all of them are put in the order of their numbers too.
+//! A writing piece takes its records of each counting piece in their
+//! order, so no thread gathers them, and sorts them in memory by their
+//! runs. Each term's postings are put in its blocks in the order the
+//! documents were read, under its stripe lock as writers put theirs
+//! (`block.rs`), since a block splits by the order its postings come in.
+//! Each term's statistics and stem counts take one change of their entry
+//! for each run of records of them. The batches end one after another, so
+//! a term's postings of all of them are put in the order read too.
 //! Nothing depends on which thread runs which piece, or how many there
 //! are, so the tree's records are those a fill on one thread makes, and
 //! with no writer those of the documents added one by one in turn.
@@ -69,7 +70,7 @@ const PIECES_PER_THREAD: usize = 4;
 /// text. A sixty-fourth keeps that within a third of the area.
 const BATCH_SHARE: usize = 64;
 
-/// The seed of the hash choosing a record's piece of the second pass.
+/// The seed of the hash choosing a record's writing piece.
 const PIECE_SEED: u64 = 0x6669_6c6c_6564_7465;
 
 /// A document of a batch, the versions of it the batch holds, its
@@ -81,9 +82,9 @@ struct Document {
     docno: Option<u64>,
 }
 
-/// What a piece of a batch of documents gave: the second records of
-/// those not there before, by the piece of the second pass each goes to,
-/// how many they are, and their lengths summed.
+/// What a counting piece of a batch gave: the second records of the
+/// documents not there before, by the writing piece each goes to, how many
+/// they are, and their lengths summed.
 struct Numbered {
     records: Vec<Vec<Vec<u8>>>,
     documents: u64,
@@ -91,20 +92,20 @@ struct Numbered {
 }
 
 /// \[DESIGN\] A batch of documents to count and number, in pieces, each
-/// piece's outcome in its slot, its second records for `writes` pieces.
+/// piece's outcome in its own slot, its second records for `writes`
+/// pieces.
 struct NumberJob {
     pieces: Vec<Mutex<Vec<Document>>>,
     writes: usize,
-    out: Mutex<Vec<Option<Numbered>>>,
+    out: Vec<Mutex<Numbered>>,
 }
 
 /// \[DESIGN\] A batch of documents to look for before they are numbered.
 struct LookJob(Arc<NumberJob>);
 
-/// \[DESIGN\] A batch's second records, by the piece that writes them.
-struct WriteJob {
-    pieces: Vec<Mutex<Vec<Vec<u8>>>>,
-}
+/// \[DESIGN\] A batch's second records, written by pieces each taking its
+/// own of every piece that counted them, in their order.
+struct WriteJob(Arc<NumberJob>);
 
 /// `items` cut into `pieces` runs as even as they come, none empty.
 fn cut<T>(items: Vec<T>, pieces: usize) -> Vec<Mutex<Vec<T>>> {
@@ -119,7 +120,7 @@ fn cut<T>(items: Vec<T>, pieces: usize) -> Vec<Mutex<Vec<T>>> {
 /// The records of a run whose changes go together, if `record` is of
 /// one: a term's postings, which its blocks take in order, or one
 /// entry's statistics or stem counts, which add. Any other is alone.
-fn group_of(record: &[u8]) -> Option<&[u8]> {
+pub(super) fn group_of(record: &[u8]) -> Option<&[u8]> {
     let tail = match record.first().copied() {
         Some(POSTING) => return term_at(record.get(1..)?).ok().and_then(|(term, _)| record.get(..term.len().saturating_add(2))),
         Some(STATISTIC) => DOCNO_BYTES.saturating_add(FOUR),
@@ -241,23 +242,19 @@ impl FullTextIndex {
         let writes = pieces.degree().saturating_mul(PIECES_PER_THREAD);
         let cuts = cut(batch, writes);
         let count = cuts.len();
-        let job = Arc::new(NumberJob { pieces: cuts, writes, out: Mutex::new((0..count).map(|_| None).collect()) });
+        let out = (0..count).map(|_| Mutex::new(Numbered { records: Vec::new(), documents: 0, length: 0 })).collect();
+        let job = Arc::new(NumberJob { pieces: cuts, writes, out });
         pieces.each(Arc::new(LookJob(Arc::clone(&job))), count)?;
         self.number_fresh(&job)?;
         pieces.each(Arc::<NumberJob>::clone(&job), count)?;
-        let outcomes = std::mem::take(&mut *lock(&job.out)?);
-        let mut records: Vec<Vec<Vec<u8>>> = (0..writes).map(|_| Vec::new()).collect();
         let (mut numbered, mut length) = (0_u64, 0_u64);
-        for outcome in outcomes {
-            let outcome = outcome.ok_or_else(unmade)?;
-            for (into, mut from) in records.iter_mut().zip(outcome.records) {
-                into.append(&mut from);
-            }
+        for outcome in &job.out {
+            let outcome = lock(outcome)?;
             numbered = numbered.saturating_add(outcome.documents);
             length = length.saturating_add(outcome.length);
         }
         self.count_numbered(numbered, length)?;
-        pieces.each(Arc::new(WriteJob { pieces: records.into_iter().map(Mutex::new).collect() }), writes)
+        pieces.each(Arc::new(WriteJob(job)), writes)
     }
 
     /// Looks for each document of piece `n` of `job`, marking those not
@@ -346,9 +343,7 @@ impl FullTextIndex {
                 made.length = made.length.saturating_add(u64::from(length));
             }
         }
-        if let Some(slot) = lock(&job.out)?.get_mut(n) {
-            *slot = Some(made);
-        }
+        *lock(job.out.get(n).ok_or_else(unmade)?)? = made;
         Ok(())
     }
 
@@ -395,14 +390,17 @@ impl FullTextIndex {
         Ok(true)
     }
 
-    /// Writes piece `n` of `job`, its records sorted by key, a run at a
-    /// time.
+    /// Writes piece `n` of `job`, its records taken from each counting
+    /// piece in turn and sorted by their runs, a run at a time.
     ///
     /// # Errors
     ///
     /// As `write_run`, and SQLCODE -910 for a piece it has not.
-    fn write_piece(&self, job: &WriteJob, n: usize) -> Result<()> {
-        let mut records = std::mem::take(&mut *lock(job.pieces.get(n).ok_or_else(unmade)?)?);
+    fn write_piece(&self, WriteJob(job): &WriteJob, n: usize) -> Result<()> {
+        let mut records = Vec::new();
+        for counted in &job.out {
+            records.append(lock(counted)?.records.get_mut(n).ok_or_else(unmade)?);
+        }
         in_runs(&mut records);
         let mut at = 0_usize;
         while at < records.len() {
@@ -454,20 +452,17 @@ impl FullTextIndex {
         }
     }
 
-    /// Puts `run`, one term's postings in the order of their numbers, in
-    /// its blocks, under its stripe lock.
+    /// Puts `run`, one term's postings in the order they were read, in its
+    /// blocks, under its stripe lock (`put_postings`).
     ///
     /// # Errors
     ///
     /// As `put_posting`.
     fn put_run(&self, run: &[Vec<u8>]) -> Result<()> {
         let (term, _) = posting_of(run.first().ok_or_else(corrupt)?)?;
+        let postings = run.iter().map(|record| posting_of(record).map(|(_, posting)| posting)).collect::<Result<Vec<_>>>()?;
         let _term = self.term_lock(term)?;
-        for record in run {
-            let (_, posting) = posting_of(record)?;
-            self.put_posting(term, posting)?;
-        }
-        Ok(())
+        self.put_postings(term, postings)
     }
 
     /// \[DESIGN\] (RULES.md D1568) Runs piece `n` of `job`, a batch of either

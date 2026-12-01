@@ -28,6 +28,9 @@ use std::sync::{Arc, Mutex};
 
 use super::State;
 use super::parts::Parts;
+use super::pieces::{FillPieces, Via};
+use super::ranged::{boundaries, merged_ranges, run_ranged};
+use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work};
 use crate::index::{Index, Key, LoadKind, SortedLoad};
@@ -38,7 +41,7 @@ use crate::sync::lock_builtin;
 /// The parts a fill's runs share: the next one to take, and the first that
 /// failed.
 #[derive(Default)]
-struct Shared {
+pub(super) struct Shared {
     next: AtomicUsize,
     failed: Failed,
 }
@@ -107,19 +110,24 @@ pub(super) fn fill(
     let load = index.sorted_load(kind).ok_or_else(not_sorted)?;
     let shared = Arc::new(Shared::default());
     let share = Area::new(area.bytes.checked_div(degree).unwrap_or(area.bytes), area.batch);
-    let work: Work<(Option<Records>, u64)> = {
+    let cut = load.cut(kind).filter(|_| degree > 1);
+    let bounds = Arc::new(cut.map_or(Ok(Vec::new()), |cut| boundaries(load, cut, parts, (&st.work, share), degree))?);
+    let work: Work<(Vec<Records>, u64)> = {
         let (index, parts, shared, areas) = (Arc::clone(index), Arc::clone(parts), Arc::clone(&shared), Arc::clone(&st.work));
         Box::new(move |_| {
             let own = index.sorted_load(kind).ok_or_else(not_sorted)?;
+            if let Some(cut) = cut {
+                return run_ranged(own, (cut, &bounds), (&parts, &shared), (&areas, share));
+            }
             let (records, made) = run(own, &parts, &shared, (&areas, share))?;
             if !own.loads_runs(kind) {
-                return Ok((Some(records), made));
+                return Ok((vec![records], made));
             }
             // [DESIGN] RULES.md D1566. Its own run loaded by each worker.
             if !shared.failed.any() {
                 own.load_sorted(checked(&parts, records), kind, (&areas, share))?;
             }
-            Ok((None, made))
+            Ok((Vec::new(), made))
         })
     };
     let mut runs = Vec::new();
@@ -127,20 +135,27 @@ pub(super) fn fill(
     for done in Morsels::stopped(st, parts.stop.clone(), (degree, degree), work, None) {
         // A run's own failure, as of its spill area, comes after a part's.
         let (records, made) = done.map_err(|e| shared.failed.first().unwrap_or(e))?;
-        runs.extend(records);
+        runs.push(records);
         entries = entries.saturating_add(made);
     }
     if let Some(e) = shared.failed.first() {
         return Err(e);
     }
-    if !load.loads_runs(kind) {
-        load.load_sorted(checked(parts, merged_records(runs)?), kind, (&st.work, area))?;
+    if load.loads_runs(kind) {
+        return Ok(entries);
+    }
+    let pieces = FillPieces { workers: Workers { st, stop: parts.stop.clone(), degree }, index: Arc::clone(index), kind, via: Via::Sorted };
+    let work = (st.work.as_ref(), area);
+    if cut.is_some() {
+        load.load_ranges(merged_ranges(parts, runs)?, kind, work, &pieces)?;
+    } else {
+        load.load_sorted_on(checked(parts, merged_records(runs.into_iter().flatten().collect())?), kind, work, &pieces)?;
     }
     Ok(entries)
 }
 
 /// `records`, each looking first at the stop of `parts`, if any.
-fn checked(parts: &Arc<Parts>, records: Records) -> Records {
+pub(super) fn checked(parts: &Arc<Parts>, records: Records) -> Records {
     let parts = Arc::clone(parts);
     Box::new(records.map(move |record| parts.checked().and(record)))
 }
@@ -153,9 +168,21 @@ fn checked(parts: &Arc<Parts>, records: Records) -> Records {
 /// The work area's. A part's failure is noted in `shared`, and ends the run.
 fn run(load: &dyn SortedLoad, parts: &Parts, shared: &Shared, (areas, share): (&WorkAreas, Area)) -> Result<(Records, u64)> {
     let made = Cell::new(0_u64);
+    let sorted = sorted_records(areas, share, &mut part_records(load, (parts, shared), (areas, share), &made))?;
+    Ok((sorted, made.get()))
+}
+
+/// The records of each part the run takes, as it takes them, counting
+/// each entry in `made`.
+pub(super) fn part_records<'a>(
+    load: &'a dyn SortedLoad,
+    (parts, shared): (&'a Parts, &'a Shared),
+    (areas, share): (&'a WorkAreas, Area),
+    made: &'a Cell<u64>,
+) -> impl Iterator<Item = Result<Vec<u8>>> + 'a {
     let mut part: Option<(usize, PartEntries<'_>)> = None;
     let mut held = Vec::new().into_iter();
-    let mut records = std::iter::from_fn(|| {
+    std::iter::from_fn(move || {
         loop {
             if let Some(record) = held.next() {
                 return Some(Ok(record));
@@ -184,7 +211,5 @@ fn run(load: &dyn SortedLoad, parts: &Parts, shared: &Shared, (areas, share): (&
             made.set(made.get().saturating_add(1));
             held = out.into_iter();
         }
-    });
-    let sorted = sorted_records(areas, share, &mut records)?;
-    Ok((sorted, made.get()))
+    })
 }

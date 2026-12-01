@@ -107,7 +107,8 @@ fn a_fills_workers_run_a_jobs_pieces_through_its_index() {
     let st = db.snapshot().unwrap();
     let index = Arc::clone(st.index_of("T_K").unwrap());
     let kind = LoadKind::BesideWriters;
-    let pieces = pieces::FillPieces { workers: spread::Workers { st: &st, stop: None, degree: 4 }, index, kind };
+    let pieces =
+        pieces::FillPieces { workers: spread::Workers { st: &st, stop: None, degree: 4 }, index, kind, via: pieces::Via::Prepared };
     assert_eq!(pieces.degree(), 4);
     assert_eq!(pieces.each(Arc::new(Stray), 3).unwrap_err().sqlcode(), -910_i32);
     assert!(pieces.each(Arc::new(Stray), 0).is_ok(), "no piece runs none");

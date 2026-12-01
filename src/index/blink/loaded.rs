@@ -5,19 +5,22 @@
 //! order, the records alike, of versions of one row under one key, make one
 //! entry counting them.
 //!
-//! An empty index is loaded from them in order (`BLinkTree::load`). One that
+//! An empty index is loaded from them in order (`BLinkTree::load`), or from
+//! ranges of them each on a thread of its own, joined after (RULES.md
+//! D1568). One that
 //! writers change meanwhile takes them as a run of sorted inserts, so many
 //! at a time as a batch of the work area holds, each leaf locked once for
 //! the run it covers (`BLinkTree::update_sorted`, RULES.md D1235). Each adds
 //! its count to what the writers left, so none of theirs is lost.
 
 use std::iter::Peekable;
+use std::sync::Arc;
 
 use super::value::{HINT, count_of, hint_for, hint_of, put_value_of, value_of};
 use super::{BLinkIndex, ROW_ID};
 use crate::engine::tree::hints::NO_LEAF;
-use crate::error::Result;
-use crate::index::{Key, LoadKind, SortedLoad};
+use crate::error::{Code, Result, SqlError};
+use crate::index::{Cut, Job, Key, LoadKind, Pieces, RangeJob, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas};
 use crate::storage::RowId;
 
@@ -120,6 +123,31 @@ impl SortedLoad for BLinkIndex {
     /// sorted inserts adds its counts to those there (RULES.md D1566).
     fn loads_runs(&self, kind: LoadKind) -> bool {
         kind == LoadKind::BesideWriters
+    }
+
+    /// A whole load's records are cut by their tree keys, so the versions
+    /// of one entry fall in one range (RULES.md D1568).
+    fn cut(&self, kind: LoadKind) -> Option<Cut> {
+        let cut: Cut = key_of;
+        (kind == LoadKind::Whole).then_some(cut)
+    }
+
+    /// Each range is loaded into leaves of its own on any of the fill's
+    /// workers, and they are joined (RULES.md D1568).
+    fn load_ranges(&self, ranges: Vec<Records>, kind: LoadKind, work: (&WorkAreas, Area), pieces: &dyn Pieces) -> Result<()> {
+        if kind != LoadKind::Whole {
+            return self.load_sorted(Box::new(ranges.into_iter().flatten()), kind, work);
+        }
+        RangeJob::joined(Arc::new(RangeJob::new(ranges)), pieces, &self.tree)
+    }
+
+    fn piece(&self, job: &Job, n: usize) -> Result<()> {
+        let job =
+            job.downcast_ref::<RangeJob>().ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a b-tree ran a piece of a job not its own"))?;
+        job.run(n, |sorted| {
+            let counting = Counting { index: self, sorted: sorted.peekable() };
+            self.tree.load_range(&mut counting.map(|entry| entry.map(|(key, count, hint)| (key, value_of(count, hint)))))
+        })
     }
 }
 

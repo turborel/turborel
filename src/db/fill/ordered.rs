@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use super::State;
 use super::parts::Parts;
-use super::pieces::FillPieces;
+use super::pieces::{FillPieces, Via};
 use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work, morsel_window};
@@ -190,7 +190,12 @@ pub(super) fn fill(
     let mut items = InOrder { morsels, current: Box::new(std::iter::empty()), parts: Arc::clone(parts), types: st.types.clone(), made: 0 };
     match (index.prepared_load(kind), index.spread_load(kind)) {
         (Some(ready), _) => {
-            let pieces = FillPieces { workers: Workers { st, stop: parts.stop.clone(), degree }, index: Arc::clone(index), kind };
+            let pieces = FillPieces {
+                workers: Workers { st, stop: parts.stop.clone(), degree },
+                index: Arc::clone(index),
+                kind,
+                via: Via::Prepared,
+            };
             add_each(ready, &mut items, &pieces)?;
         }
         (None, Some(spread)) => {
