@@ -27,6 +27,10 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Pki, Scratch, secured};
 use crate::replication::{eventually, ports};
 
+/// The tries `Group::on_primary` gives its work, each cut short by a view
+/// change at most.
+const TRIES: usize = 8;
+
 /// How often a relay's threads look whether it was closed.
 const LOOK: Duration = Duration::from_millis(20);
 
@@ -276,21 +280,24 @@ impl Group {
     }
 
     /// Does `work` on the member serving as primary until it is done, on
-    /// the one serving next if a view change deposed it meanwhile.
+    /// the one serving next if a view change deposed it meanwhile. Each try
+    /// waits up to `PATIENCE` for a member to serve, so a setup of many
+    /// seconds that a view change cuts short is tried again whole, up to
+    /// `TRIES` times, and not cut off by one wait over all its tries.
     pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
         let (began, mut tries) = (std::time::Instant::now(), Vec::new());
-        let done = eventually(|| {
-            let Some(at) = self.nodes.iter().position(Node::serves) else { return false };
+        for _ in 0..TRIES {
+            let at = self.primary();
             let outcome = work(&self.nodes[at].db);
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
             match outcome {
-                Ok(()) => true,
-                Err(Code::TransactionState | Code::Conflict | Code::Connection) => false,
+                Ok(()) => return,
+                Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
                 Err(e) => panic!("{e:?} after {tries:?}"),
             }
-        });
+        }
         let changes: Vec<Vec<String>> = self.nodes.iter().map(|n| n.kept.of("Replica")).collect();
-        assert!(done, "the work is not done on a primary: tries {tries:?}, changes {changes:?}");
+        panic!("the work is not done on a primary: tries {tries:?}, changes {changes:?}");
     }
 
     /// Drops schema Y on `db` when an earlier try of a setup left it, in
