@@ -260,8 +260,10 @@ table (D19). Index entries are not logged, save the stale ones a
 checkpoint lists (8.2, 8.8). In a database kept in a directory a
 built-in index keeps its pages in the data file beside the tables, and a
 checkpoint commits tables and indexes together. After a crash, recovery
-mends each reopened index for the rows it touched, and builds again any
-index its method could not reopen (D25, 8.9).
+mends each reopened index for the rows it touched, asking it whether a
+row has an entry under a key (`Index::holds`), which a method that keeps
+its entries by key and row id answers by one look up, and builds again
+any index its method could not reopen (D25, D1497, 8.9).
 
 This rules out per-entry visibility in an index, physical log records
 of index pages, and recovery code in each method. It is why a method
