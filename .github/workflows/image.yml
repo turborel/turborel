@@ -1,7 +1,8 @@
 # The server's image (RULES.md D241). It is built once verify has passed on
 # main, each platform on a runner of its own architecture, and published to
 # ghcr.io as nightly and by commit. A pushed tag vX.Y.Z is published as
-# X.Y.Z and as latest. Every build is started and queried before anything
+# X.Y.Z and as latest, signed by cosign with the run's own identity and
+# attested (D1610). Every build is started and queried before anything
 # is pushed. A pull request that touches the image, or a run started by
 # hand on a branch other than main, builds and tests it and publishes
 # nothing.
@@ -49,7 +50,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHA }}
           persist-credentials: false
@@ -123,7 +124,7 @@ jobs:
         run: |
           mkdir -p digests
           touch "digests/${DIGEST#sha256:}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PUBLISH == 'true'
         with:
           name: digest-${{ matrix.arch }}
@@ -139,7 +140,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: digests
           pattern: digest-*
@@ -176,3 +177,44 @@ jobs:
           done
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.revision=$SHA" "$@"
+
+  # A release's image, signed with no key of its own. Sigstore's
+  # certificate names this workflow at the tag, from the run's OIDC token,
+  # and the signature and the attestation of its build are pushed beside
+  # the image (doc/operator/01-installing.md).
+  sign:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Find the release's digest
+        id: digest
+        run: |
+          digest=$(docker buildx imagetools inspect "$IMAGE:${VERSION#v}" --format '{{json .Manifest}}' | jq -r .digest)
+          case "$digest" in sha256:*) ;; *) echo "No digest for $IMAGE:${VERSION#v}."; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/image.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          push-to-registry: true

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The macOS package's description, read by productbuild (RULES.md D1610).
+  release.yml puts the release's number, the architecture and the oldest
+  system the programs run on where the @...@ words stand. The package
+  installs turboreld and turborel in /usr/local/bin, on the system's disk
+  alone, and shows the server's icon in the installer's window.
+-->
+<installer-gui-script minSpecVersion="2">
+    <title>Turborel @VERSION@</title>
+    <background file="turboreld.png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="turboreld.png" alignment="bottomleft" scaling="none"/>
+    <license file="LICENSE.txt"/>
+    <options customize="never" require-scripts="false" hostArchitectures="@ARCH@"/>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MINOS@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="com.turborel.programs"/>
+    </choices-outline>
+    <choice id="com.turborel.programs" title="Turborel @VERSION@" visible="false">
+        <pkg-ref id="com.turborel.programs"/>
+    </choice>
+    <pkg-ref id="com.turborel.programs" version="@VERSION@" onConclusion="none">programs.pkg</pkg-ref>
+</installer-gui-script>
