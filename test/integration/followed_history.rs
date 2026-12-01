@@ -233,7 +233,7 @@ fn a_followed_write_widens_its_zone() {
     let standby = following();
     replay(&standby, &records(&*log, Lsn(0)));
     let below = |db: &Database| rows(&db.session("APP"), "SELECT K FROM Z WHERE V < 0").unwrap();
-    assert!(below(&standby).is_empty());
+    assert_eq!(below(&standby), Vec::<String>::new());
     standby.maintain().unwrap();
     let mark = log.end();
     committed(&db, &["UPDATE Z SET V = -5 WHERE K = 10", "INSERT INTO Z VALUES (2001, -7)"]);
