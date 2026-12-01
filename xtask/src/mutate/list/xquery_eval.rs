@@ -12,7 +12,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const XQUERY_EVAL: [Mutation; 40] = [
+pub const XQUERY_EVAL: [Mutation; 39] = [
     Mutation {
         name: "xquery-depth-bound",
         package: Package::Core,
@@ -244,16 +244,6 @@ pub const XQUERY_EVAL: [Mutation; 40] = [
         original: "        Some(Probe::Xml(asked)) => !asked.answered,",
         replacement: "        Some(Probe::Xml(_)) => false,",
         integration: &["xml_index_plans::each_index_gives_the_rows_of_a_full_read"],
-        unit: &[],
-    },
-    Mutation {
-        name: "xml-index-raising-conjunct",
-        package: Package::Core,
-        breaks: "an XML index is read beside a conjunct that can raise an error",
-        file: "src/physical/access/xml.rs",
-        original: "used.contains(&Some(j)) || raises_none(c));",
-        replacement: "used.contains(&Some(j)) || true);",
-        integration: &["xml_index_plans::errors_are_raised_as_by_a_full_read"],
         unit: &[],
     },
     Mutation {

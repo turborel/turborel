@@ -20,21 +20,24 @@ would need such a protocol. So under the strict policy a transaction
 that writes a table of an engine whose durability is its own, outside
 the log, writes no other table. It is kept by 7.3, 8.1, 8.5 and 13.4, and by D470.
 
-## 2.2 No plan changes which errors a query raises
+## 2.2 No plan changes the rows, nor the errors of the rows given
 
-A condition of WHERE, HAVING or ON that can raise an error is judged on
-every row or group its clause covers, whatever the access path, the
-rewrite or the number of threads (D15). Where several rows would raise,
-any one may come first, but one is raised under every plan.
+A conjunct of WHERE, HAVING or ON that can raise an error is evaluated
+on every row or group the statement returns or changes, whatever the
+access path, the rewrite or the number of threads (D15). On a row an
+index, a pruned partition or a skipped block never reads, or that
+another conjunct is false of, it is inessential, and ISO/IEC 9075:1992
+§3.3.4.4 leaves it implementation-dependent whether its error is raised.
+So a statement none of whose rows raise gives the same rows under every
+plan, and only whether an error of a row left out is raised depends on
+the plan. Where several rows would raise, any one may come first.
 
 The standard defines results, not plans, so any plan with the same rows
-and the same errors is the optimizer's to choose. The second half is
-what keeps that freedom honest. A rewrite that skipped a raising row
-would make an error appear or vanish with an index or a statistic. It is
-kept by the rewrite rules (3.4), the batch path's fall back to rows
-(4.2), morsels that report the first error in row order (D296, 4.5), the
-planner's refusal to probe an index by a raising conjunct (6.10), and
-the optimizer rules of plug-ins (13.5).
+is the optimizer's to choose. The rule is kept by the rewrite rules
+(3.4), the batch path's fall back to rows (4.2), morsels that report the
+first error in row order (D296, 4.5), filters that still judge every row
+a scan or an index gives (6.7, 6.10), and the optimizer rules of plug-ins
+(13.5).
 
 ## 2.3 Every index answer is rechecked
 

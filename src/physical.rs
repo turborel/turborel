@@ -83,7 +83,6 @@ pub(crate) use kept::{Kept, filled_plan_as_is, keepable, placed, prepared_plan, 
 pub use kept::{Place, ProbeSlot};
 use std::sync::Arc;
 
-pub use built::Own;
 use built::{Built, of_left};
 use cardinality::Estimates;
 
@@ -270,14 +269,6 @@ pub enum Plan {
         keys: Vec<JoinKey>,
         /// The rest of the `<join condition>`, over the pair's columns.
         cond: Option<Cond>,
-        /// Its conjuncts that can raise an error over the columns of one
-        /// operand alone, the left's and the right's, each over that
-        /// operand's own columns. Each is evaluated on every row of its
-        /// operand when the other has a row, as on every row of their
-        /// product [ISO/IEC 9075:1992 §7.5 GR1c]. A row it is not true of
-        /// matches none (RULES.md D15). They are boxed, because few joins
-        /// have them and every frame that holds a plan holds its largest variant.
-        own: Own,
         /// The degrees of `left` and `right`, the widths of the nulls.
         widths: (usize, usize),
         /// The condition, as text.

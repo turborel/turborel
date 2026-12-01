@@ -1,7 +1,8 @@
 //! \[DESIGN\] Inner joins through independent index-coordinate bounds.
 //! Each outer row supplies comparisons to the index; the complete join
-//! condition still checks each visible candidate. A raising condition or
-//! inner filter cannot take this path (RULES.md D15, D35).
+//! condition still checks each visible candidate. A conjunct or an inner
+//! filter that can raise is judged of the candidates alone, as a pair the
+//! bounds leave out need not have it evaluated (RULES.md D15, D35).
 
 use super::probed::{Choice, planned};
 use super::{Read, alike, read_table};

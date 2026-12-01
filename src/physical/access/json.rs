@@ -7,8 +7,9 @@
 //! Such a call raises of a document only where the index finds the row
 //! anyway. It raises nothing of a document it reads with NULL ON ERROR,
 //! and a document the index cannot read it finds by every probe. So with
-//! the WHERE check of each row found, a probe raises what a scan would
-//! (D15), and such a conjunct is no reason not to probe the index.
+//! the WHERE check of each row found, a probe leaves out no row its own
+//! conjunct raises of, and the other conjuncts need not be evaluated on a
+//! row it leaves out (D15).
 
 use super::{Candidate, predicate};
 use crate::catalog::IndexDesc;
@@ -55,18 +56,11 @@ fn lookup(c: &Cond) -> Option<(usize, &ScalarRef, Vec<&Expr>)> {
     (safe && fields.iter().all(|e| constant(e))).then_some((*column, function, fields))
 }
 
-/// Whether `c` is a lookup of index `ix` whose errors its probe raises as
-/// a scan would (module comment), as of a json index on its column.
-pub(super) fn rechecked(c: &Cond, ix: &IndexDesc) -> bool {
-    ix.method == JSON_METHOD && lookup(c).is_some_and(|(column, _, _)| ix.columns == [column])
-}
-
-/// The lookups of json index `ix` answering conjuncts of `conds`. There
-/// are none if a conjunct can raise where a probe would not (RULES.md D15), unless
-/// a probe raises what a scan would of it, as of a call it rechecks.
+/// The lookups of json index `ix` answering conjuncts of `conds`. Another
+/// conjunct that can raise is no reason not to probe, as it need not be
+/// evaluated on a row the probe leaves out (RULES.md D15).
 pub(super) fn candidates(conds: &[Cond], ix: &IndexDesc, types: &[DataType], values: Option<&[Value]>, all: f64) -> Vec<Candidate> {
-    let unanswerable = conds.iter().any(|c| c.can_raise() && !predicate::rechecked_lookup(c) && !rechecked(c, ix));
-    if ix.method != JSON_METHOD || !one_text_column(types) || unanswerable {
+    if ix.method != JSON_METHOD || !one_text_column(types) {
         return Vec::new();
     }
     conds

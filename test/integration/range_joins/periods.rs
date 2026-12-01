@@ -62,7 +62,7 @@ fn each_period_predicate_joins_as_the_nested_loop_8_20() {
         let joined = agree(&s, &sql, ranged);
         assert!(!joined.is_empty(), "{sql}");
         if !ranged {
-            assert!(physical(&s, &sql).contains("HashJoin"), "{sql}");
+            assert!(physical(&s, &sql).contains("HashJoin"), "{sql}\n{}", physical(&s, &sql));
         }
     }
 }

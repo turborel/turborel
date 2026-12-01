@@ -1,6 +1,8 @@
 //! Refine a spatial candidate using borrowed input values. The same
 //! binding serves index probes and adaptive scans. Every remaining ON
-//! conjunct is retained for the ordinary row evaluator (D15, D85).
+//! conjunct is retained for the ordinary row evaluator, which judges it of
+//! the pairs that intersect alone, a conjunct that can raise too (D15,
+//! D85).
 
 use std::sync::Arc;
 
@@ -17,7 +19,7 @@ use crate::value::lob::TempLobs;
 use crate::value::{CompOp, Decimal, Value};
 
 /// The two source columns and argument order of the one spatial
-/// conjunct. Other conjuncts cannot raise or have side effects (D15).
+/// conjunct, and the other conjuncts.
 pub(super) struct Binding {
     pub(super) outer: usize,
     pub(super) inner: usize,
@@ -46,8 +48,6 @@ impl Binding {
                     return None;
                 }
                 found = true;
-            } else if term.can_raise() {
-                return None;
             } else {
                 rest.push(term);
             }
