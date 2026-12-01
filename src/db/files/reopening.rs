@@ -156,8 +156,8 @@ impl Database {
         let (encodings, types) = self.openers()?;
         let mut stamped = image.stamped;
         for read in log.read_from(image.through) {
-            let (at, bytes) = read?;
-            if at >= through {
+            let (position, bytes) = read?;
+            if position >= through {
                 break;
             }
             if let Change::Commit { at, .. } = sealed::open(&bytes, &encodings, &types)?.change {

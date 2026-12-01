@@ -13,7 +13,9 @@
 //! who they are by the mechanisms the default's do, over its own users.
 //! A replica's database in a directory of none yet is of a new group if
 //! the program was given `--owner`, which makes that owner once it serves,
-//! as it does for the default.
+//! as it does for the default. That and the settings of its file it logs
+//! wait until the server serves it (`Opener::served`, RULES.md D1619), as
+//! the default's wait until the server is made.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,6 +52,9 @@ pub(crate) struct Opening {
     runtime: Handle,
     /// The node of each database opened as a replica.
     nodes: Mutex<BTreeMap<String, Replication>>,
+    /// The settings of its file each replica opened sets once it serves,
+    /// kept until the server serves it (RULES.md D1619).
+    settling: Mutex<BTreeMap<String, Vec<Given>>>,
     /// Its sinks' reopeners, shared with SIGHUP.
     reopeners: Reopeners,
     /// The owner `--owner` names, which tells that a replica's group is
@@ -69,7 +74,7 @@ impl Opening {
     pub(crate) fn new(config: &Config, runtime: Handle, reopeners: Reopeners) -> Opening {
         let owner = config.owner.clone();
         let config = Config { settings: Vec::new(), file: None, owner: None, password_file: None, ..config.clone() };
-        Opening { config, runtime, nodes: Mutex::default(), reopeners, owner }
+        Opening { config, runtime, nodes: Mutex::default(), settling: Mutex::default(), reopeners, owner }
     }
 
     /// A sink of the database `name`'s events, to where the default's go,
@@ -115,9 +120,9 @@ impl Opening {
 
     /// Opens `db`, the database `name`, from `dir`, as the replica its
     /// settings name if they name one (RULES.md D57), its node started on
-    /// the runtime, then sets `late`. A replica sets them, and makes the
-    /// owner `--owner` names unless it has one, once it serves as primary.
-    fn opened(&self, name: &str, db: &Database, dir: &str, late: Vec<Given>) -> Result<Option<Replication>> {
+    /// the runtime, then sets `late`. A replica gives its node and `late`
+    /// instead, set once the server serves it (`served`).
+    fn opened(&self, name: &str, db: &Database, dir: &str, late: Vec<Given>) -> Result<Option<(Replication, Vec<Given>)>> {
         let dir = PathBuf::from(dir);
         let fs = db.file_system()?;
         let Some(prepared) = replication::prepare(db, &dir, self.owner.is_some())? else {
@@ -127,17 +132,7 @@ impl Opening {
         };
         let holds = db.open_following(&fs, &dir, &OpenOptions::default())?;
         let node = prepared.start(db, &self.runtime, holds)?;
-        let owner = self.owner.clone();
-        users::once_serving(
-            db,
-            &node,
-            &self.runtime,
-            ("the settings of its configuration file", move |primary| {
-                late.iter().try_for_each(|g| g.set(primary))?;
-                owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(primary, owner))
-            }),
-        );
-        Ok(Some(node))
+        Ok(Some((node, late)))
     }
 }
 
@@ -147,8 +142,9 @@ impl Opener for Opening {
     fn open(&self, name: &str, directory: &str) -> Result<Opened> {
         let db = Database::new();
         let opened = self.prepared(name, &db, directory).map_err(refused(name)).and_then(|late| {
-            if let Some(node) = self.opened(name, &db, directory, late)? {
+            if let Some((node, late)) = self.opened(name, &db, directory, late)? {
                 self.nodes.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), node);
+                self.settling.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), late);
             }
             mechanisms(&db).map_err(refused(name))
         });
@@ -163,10 +159,35 @@ impl Opener for Opening {
         }
     }
 
+    /// A replica's settings of its file are set, and the owner `--owner`
+    /// names is made unless it has one, once it serves as primary. Both
+    /// are logged, and wait for the group to commit them, so they begin
+    /// only now that the server has made its share of the database
+    /// (RULES.md D1619). One closed meanwhile has nothing to begin.
+    fn served(&self, name: &str, db: &Database) {
+        let Some(late) = self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name) else { return };
+        let nodes = self.nodes.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(node) = nodes.get(name) else { return };
+        let owner = self.owner.clone();
+        users::once_serving(
+            db,
+            node,
+            &self.runtime,
+            ("the settings of its configuration file", move |primary| {
+                late.iter().try_for_each(|g| g.set(primary))?;
+                owner.as_ref().map_or(Ok(()), |owner| users::make_owner_unless_owned(primary, owner))
+            }),
+        );
+    }
+
     fn close(&self, name: &str, db: &Database) -> Result<()> {
         self.reopeners.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
+        self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let node = self.nodes.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let stopped = node.map_or(Ok(()), |node| node.stop(db));
         stopped.and(db.close())
     }
 }
+
+#[cfg(test)]
+mod tests;
