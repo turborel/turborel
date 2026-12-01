@@ -33659,8 +33659,31 @@ trains, repairs and consolidates nothing, and only writes its pages.
   A DiskANN delta is a node's record, its links, flags, row and count,
   a key of the row map put or taken, the meta page, or the codebook.
   So a delta applied twice, or over pages written while it was made,
-  leaves what it would once. A list pruned, repaired or fostered is
-  logged whole for that reason.
+  leaves what it would once. A list repaired or fostered is logged
+  whole for that reason.
+- A list pruned by a back edge, its kept ids in the order it held them,
+  is logged as what changed (`engine/hnsw/pruned.rs`). A bitmap names
+  the ids kept of the list before, and each id taken in comes with its
+  place. Checks of the list before and after, the low half of the XXH3
+  of each, say which list it applies to. A copy holding the list after
+  passes over it, one holding the list before applies it, and one
+  holding neither has lost the stream. A list whose kept ids changed
+  their order is logged whole. An image is written with the queue held
+  from the deltas it counts until it ends, so it holds at most the one
+  change of a list whose delta waits, the list after.
+- A copy that lost the stream, as damaged pages would leave it, is not
+  stopped. Recovery and a follower tell it as a warning naming the
+  index and the log position (`index_unfollowed`), build the index again
+  of its rows and go on. The index passes over every record until a run
+  of its whole graph, and its fingerprint is its graph's complement, so
+  members decline its parts. A follower's node asks the primary of the
+  view it knows for a run, in a frame of its own beside the consensus's
+  (`replication/wholes.rs`), at once, as the primary changes, and again
+  after a view timeout, each wait doubling up to eight of it. The
+  primary logs a run as a build does, and takes an ask made before its
+  last run as answered, so repeated asks make one run. A database
+  recovered logs each index whole as it opens, which takes the place of
+  an ask.
 - Each delta is pushed onto the index's queue as its change is made,
   under the lock of what it changed (D1567), so the deltas of a node
   come in the order its changes were made. A node is appended with the
@@ -33685,8 +33708,8 @@ trains, repairs and consolidates nothing, and only writes its pages.
   pass over the deltas an index's pages already hold. A follower mends
   no such index from the rows it replays.
 
-The decisions are `apply_linked`'s skip and gap and `link_to`'s whole
-run. So every copy's fingerprint is its primary's once it has applied
+The decisions are `apply_linked`'s skip and gap, `link_to`'s whole
+run, a pruned list's three lists found, and an ask's answer and wait. So every copy's fingerprint is its primary's once it has applied
 the same records.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost

@@ -127,7 +127,10 @@ graph makes, as a build ends and as each statement inserts or deletes,
 and every other member applies them and links nothing of its own. So
 each member holds the primary's graph link for link, whatever order its
 writers ran in, and so does a database recovered after a crash or
-restored from a backup.
+restored from a backup. A member whose graph damage has parted from
+the primary's tells it as the warning `index_unfollowed`, builds the
+index again, and asks the primary for its whole graph, which it holds
+once the primary's answer is replayed.
 
 ```sql
 COMMIT;

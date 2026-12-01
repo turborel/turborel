@@ -102,7 +102,12 @@ queue is drained into a LINKED record outside any transaction as the
 change ends. The record is appended unsynced, and the commit after it
 syncs it. Each delta states what its part of the graph now holds, so a
 delta applied twice, or over pages written while it was made, leaves
-what it would once. The deltas are numbered, the index's pages keep the
+what it would once. A list a back edge pruned in its order is logged
+as the ids it kept and those it took in, with checks of the list before
+and after. A copy holding the list after passes over it, and one
+holding neither has lost the stream. That copy warns, builds the index
+again of its rows, and waits for a run of the whole graph, which a
+follower's node asks the primary for. The deltas are numbered, the index's pages keep the
 number of the last, and a copy passes over those it holds and refuses
 a gap. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
