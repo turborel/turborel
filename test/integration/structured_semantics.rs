@@ -9,13 +9,13 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::{Decimal, Value};
 
 use crate::common::opened;
-use crate::common::{Counted, Scratch, after_crash, committed_each, exec, query};
+use crate::common::{Counted, Scratch, after_crash, committed_each, exec, files, query};
 
 /// Schema A holds PT of X and Y with two methods M, of an INTEGER and of a
 /// CHARACTER VARYING, and N of a SMALLINT; BOX of a PT and W; table T of
@@ -291,7 +291,7 @@ fn state_orderings_have_specific_names_11_65() {
 fn structured_and_reference_columns_are_kept_4_9_3() {
     for (case, closed) in [("closed", true), ("crashed", false)] {
         let scratch = Scratch::new(&format!("structured-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
         committed_each(

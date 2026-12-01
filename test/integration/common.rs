@@ -29,7 +29,7 @@ use turborel::value::Value;
 
 // Written once in `support/`, for the suites every log passes too.
 pub use crate::database::{
-    LOCKING, LockingEngine, MemoryTable, after_crash, contents, count, crc32c, number, os, rows, setup, small_pool, sorted,
+    LOCKING, LockingEngine, MemoryTable, after_crash, contents, count, crc32c, files, listed, number, os, rows, setup, small_pool, sorted,
 };
 pub use crate::logs::Watched;
 pub use altered::{alter_failed, committed_each, query, reopened_after_crash, schema_a};
@@ -176,6 +176,30 @@ pub fn bytes_of(dir: &std::path::Path, prefix: &str) -> Vec<u8> {
             all.extend(std::fs::read(&path).unwrap());
         }
     }
+    all
+}
+
+/// `bytes_of` the database in `dir` a test opened through `after_crash`,
+/// read as a process opening it after a crash reads them: in the tests'
+/// store when there is one, else on the disk. A path that cannot be read
+/// as a directory is a file.
+pub fn kept_bytes_of(dir: &std::path::Path, prefix: &str) -> Vec<u8> {
+    let (fs, held) = crate::database::files_at(dir);
+    let (mut all, mut left) = (Vec::new(), vec![(dir.to_path_buf(), false)]);
+    while let Some((path, within)) = left.pop() {
+        let named = within || path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(prefix));
+        if let Ok(entries) = fs.read_dir(&path) {
+            left.extend(entries.into_iter().map(|e| (e, named && path != dir)));
+        } else if named {
+            let file = fs.open(&path, turborel::disk::io::OpenMode::ReadOnly).unwrap();
+            let mut bytes = vec![0; usize::try_from(file.size().unwrap()).unwrap()];
+            if !bytes.is_empty() {
+                file.read_exact_at(&mut bytes, 0).unwrap();
+            }
+            all.extend(bytes);
+        }
+    }
+    drop(held);
     all
 }
 

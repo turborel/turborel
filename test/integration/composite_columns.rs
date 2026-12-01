@@ -7,13 +7,13 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::params::Params;
 use turborel::value::types::Field;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
-use crate::common::{Scratch, after_crash, failure, opened, rows, sorted};
+use crate::common::{Scratch, after_crash, failure, files, opened, rows, sorted};
 
 /// INTEGER.
 fn integer() -> DataType {
@@ -47,7 +47,7 @@ fn kept_after_reopening() {
     ];
     for (case, checkpoint, closed) in [("closed", false, true), ("crashed", false, false), ("checkpointed", true, false)] {
         let scratch = Scratch::new(&format!("composite-{case}"));
-        let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+        let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
         let before = opened(&fs, &dir);
         before.schema(table).unwrap();
         let a = before.session("A");
