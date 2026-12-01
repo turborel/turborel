@@ -12,13 +12,13 @@ use super::{analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The queries, each over A LEFT JOIN C, its right empty as no N passes 9,
-/// read above by a mark join. The left keeps the rows of one N, so a part
-/// gives back far fewer rows than it reads and spreads. The last keeps no
+/// read above by a mark join. The left, a table expression, keeps the rows
+/// of one N, so a part gives back far fewer rows than it reads and spreads. The last keeps no
 /// row of the left, so each member's morsels give none.
 const QUERIES: [&str; 3] = [
-    "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N = 3 AND (X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N)))",
-    "SELECT Y.G FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N = 3 AND ((Y.V NOT BETWEEN 13 AND 2 AND X.S LIKE '%B%') OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N AND S.G < 4)))",
-    "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.N > 9 AND (X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N)))",
+    "SELECT X.K, Y.N FROM (SELECT * FROM A WHERE N = 3) X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N))",
+    "SELECT Y.G FROM (SELECT * FROM A WHERE N = 3) X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE (Y.V NOT BETWEEN 13 AND 2 AND X.S LIKE '%B%') OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N AND S.G < 4))",
+    "SELECT X.K, Y.N FROM (SELECT * FROM A WHERE N > 9) X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N))",
 ];
 
 /// The rows of A, many morsels of them.
