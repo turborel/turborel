@@ -1,0 +1,17 @@
+[package]
+name = "turborel-icon"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The icons of turborel's programs, linked into them on Windows by their build scripts, and read back from a program to check it."
+license = "BSD-2-Clause-Patent"
+repository = "https://github.com/turborel/turborel"
+readme = "../README.md"
+keywords = ["icon", "windows", "resource", "turborel"]
+categories = ["development-tools::build-utils"]
+
+# Nothing beyond the standard library (RULES.md D1601). The programs'
+# build scripts depend on it, so it is built for the host on every build.
+
+[lints]
+workspace = true

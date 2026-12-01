@@ -47,6 +47,8 @@ for Linux on x86-64 and arm64. The tag `latest` names the newest release,
 and `nightly` the newest nightly build. The image holds `turboreld`,
 `turborel` and the license, and nothing else. It runs as user 65532.
 The data lives in `/var/lib/turborel`, which should be kept on a volume.
+Its labels give its title, version, source, documentation and license,
+and its logo is the server's icon.
 
 A new database has no users, so its owner is made first. The image has
 no shell. The password is given on standard input, which `docker run -i`
@@ -121,11 +123,17 @@ Two programs are built, in `target/release`.
 
 | Program | What it is |
 |---|---|
-| `turboreld` | the server, which serves a database to many clients at once and manages its users |
-| `turborel` | the command-line client |
+| ![](../images/turboreld-icon.svg) `turboreld` | the server, which serves a database to many clients at once and manages its users |
+| ![](../images/turborel-icon.svg) `turborel` | the command-line client |
 
 Each is one file, with nothing else to install. Copy them where programs
 are kept, as `/usr/local/bin`. Each prints its release.
+
+On Windows each program carries its icon, shown beside its name above,
+so Explorer and the taskbar show `turboreld.exe` and `turborel.exe` by
+it. A build from source for Windows carries it too. On Linux and macOS
+a program is a bare file, which shows no icon, and the archives install
+nothing beside the programs.
 
 ```
 $ turboreld --version
