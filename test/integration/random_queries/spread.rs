@@ -1,0 +1,220 @@
+//! Random queries spread over members [EXTENSION] (RULES.md D1511 to
+//! D1519, R-TEST-11). The generator's queries, and queries of the shapes
+//! whose parts the costing spreads, are run alone, in parts on two
+//! threads, and in parts spread over two members, the outcomes compared.
+//! A member here is the database itself, serving each part on a thread of
+//! its own over a link in memory (`Loopback`). So every part spread is cut,
+//! written as a fragment, read back, read at the asking statement's
+//! snapshot and gathered as over a group's links, the network aside. From
+//! each query's seed a member is cut off, declines the part, fails a
+//! morsel or is lost midway, and the morsels it held are read here.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use turborel::db::{Database, Direct, Session};
+use turborel::error::{Code, Result, SqlError};
+use turborel::log::MemoryLog;
+use turborel::parts::wire::Message;
+use turborel::parts::{Member, PartLink, Spreader};
+
+use super::{Outcome, Scope, agree, condition, filled, plan, query};
+use crate::common::{Rng, exec, rows};
+
+/// What a session reading in parts sets, so the small tables are read in
+/// many morsels on two threads.
+const PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
+
+/// Of ten links a member opens, how many are cut off, declined, lost
+/// midway and given a failed morsel. The rest serve.
+const CUT: usize = 1;
+const DECLINED: usize = 1;
+const LOST: usize = 1;
+const FAILED: usize = 1;
+
+/// One end of a link in memory. A member's end may be lost after so many
+/// messages it sent, or fail the first morsel it ends.
+struct End {
+    out: Sender<Vec<u8>>,
+    from: Mutex<Receiver<Vec<u8>>>,
+    lost_after: Option<usize>,
+    sent: AtomicUsize,
+    fail: AtomicBool,
+}
+
+/// The error of a link lost.
+fn lost() -> SqlError {
+    SqlError::new(Code::Connection, "[TOOL] the link in memory is lost")
+}
+
+impl PartLink for End {
+    fn send(&self, message: Vec<u8>) -> Result<()> {
+        if self.lost_after.is_some_and(|k| self.sent.fetch_add(1, Ordering::AcqRel) >= k) {
+            return Err(lost());
+        }
+        let message = match Message::decode(&message) {
+            Ok(Message::Done(m, counts, None)) if self.fail.swap(false, Ordering::AcqRel) => {
+                Message::Done(m, counts, Some(SqlError::new(Code::Io, "[TOOL] a member failed a morsel"))).encode()
+            }
+            _ => message,
+        };
+        self.out.send(message).map_err(|_| lost())
+    }
+
+    fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
+        match self.from.lock().unwrap().recv_timeout(wait) {
+            Ok(message) => Ok(Some(message)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(lost()),
+        }
+    }
+}
+
+/// Two members that are the database itself, each part served on a
+/// thread of its own, a member's faults drawn from the query's seed.
+struct Loopback {
+    db: Mutex<Option<Database>>,
+    rng: Mutex<Rng>,
+    served: Mutex<Vec<JoinHandle<()>>>,
+}
+
+impl Loopback {
+    /// Waits for every part served to end.
+    fn joined(&self) {
+        for served in std::mem::take(&mut *self.served.lock().unwrap()) {
+            served.join().unwrap();
+        }
+    }
+}
+
+impl Spreader for Loopback {
+    fn members(&self) -> Vec<Member> {
+        vec![Member { id: 1 }, Member { id: 2 }]
+    }
+
+    fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {
+        let (fault, after) = {
+            let mut rng = self.rng.lock().unwrap();
+            (rng.below(10_usize), rng.below(8_usize))
+        };
+        if fault < CUT {
+            return Err(SqlError::new(Code::Connection, "[TOOL] the member is cut off"));
+        }
+        let declines = fault < CUT + DECLINED;
+        let lost_after = (fault >= CUT + DECLINED && fault < CUT + DECLINED + LOST).then_some(after);
+        let fail = fault >= CUT + DECLINED + LOST && fault < CUT + DECLINED + LOST + FAILED;
+        let ((to_member, at_member), (to_here, here)) = (mpsc::channel(), mpsc::channel());
+        let asking =
+            End { out: to_member, from: Mutex::new(here), lost_after: None, sent: AtomicUsize::new(0), fail: AtomicBool::new(false) };
+        let serving: Arc<dyn PartLink> =
+            Arc::new(End { out: to_here, from: Mutex::new(at_member), lost_after, sent: AtomicUsize::new(0), fail: AtomicBool::new(fail) });
+        let db = self.db.lock().unwrap().clone().ok_or_else(lost)?;
+        let served = std::thread::Builder::new()
+            .name(format!("loopback-member-{}", member.id))
+            .spawn(move || {
+                if declines {
+                    if serving.recv(Duration::from_secs(10)).is_ok_and(|m| m.is_some()) {
+                        drop(serving.send(Message::Declined("[TOOL] the member declines".into()).encode()));
+                    }
+                } else if let Err(e) = db.serve_part(&serving, Duration::ZERO) {
+                    // A link lost, here or as the asking part ends, ends the
+                    // part served with it.
+                    assert_eq!(e.code, Code::Connection, "{e:?}");
+                }
+            })
+            .map_err(|_| lost())?;
+        self.served.lock().unwrap().push(served);
+        Ok(Box::new(asking))
+    }
+}
+
+/// A query of a shape whose part the costing spreads, over one table of
+/// either store, its condition of no subquery: a grouping, set functions,
+/// DISTINCT, an ordered scan, a window, or UNION ALL or EXCEPT of two.
+fn spreadable(rng: &mut Rng) -> String {
+    let scope = Scope { names: vec!["X".to_owned()], depth: 1 };
+    let (t, u) = (rng.pick(&["A", "B", "C"]), rng.pick(&["A", "B"]));
+    let (cond, other) = (condition(rng, &scope, 2), condition(rng, &scope, 1));
+    let n = scope.number(rng);
+    match rng.below(6_usize) {
+        0 => format!("SELECT X.G, COUNT(*), SUM({n}) FROM {t} X WHERE {cond} GROUP BY X.G"),
+        1 => format!("SELECT COUNT(*), MAX({n}), MIN(X.S) FROM {t} X WHERE {cond}"),
+        2 => format!("SELECT DISTINCT X.G FROM {t} X WHERE {cond}"),
+        3 => format!("SELECT X.K, {n} FROM {t} X WHERE {cond} ORDER BY 1"),
+        4 => format!("SELECT X.K, SUM({n}) OVER (PARTITION BY X.G ORDER BY X.K) FROM {t} X WHERE {cond} ORDER BY 1"),
+        _ => format!("SELECT X.K FROM {t} X WHERE {cond} {} SELECT X.K FROM {u} X WHERE {other}", rng.pick(&["UNION ALL", "EXCEPT"])),
+    }
+}
+
+/// The text EXPLAIN `sql` gives in `s`, as a direct statement, or none.
+fn explained(s: &Session, sql: &str) -> String {
+    let text = match s.direct(sql) {
+        Ok(Direct::Rows(mut c)) => {
+            let mut lines = Vec::new();
+            while let Ok(Some(r)) = c.fetch() {
+                lines.push(r.iter().map(ToString::to_string).collect::<String>());
+            }
+            lines.join("\n")
+        }
+        _ => String::new(),
+    };
+    drop(s.rollback());
+    text
+}
+
+/// Verifies: [EXTENSION] RULES.md D1511, D1514, D1518, D1519; R-TEST-11.
+/// Random queries, half of the generator's and half of the shapes whose
+/// parts the costing spreads, give the same outcome alone, in parts on two
+/// threads, and spread over two members cut off, declining, failing a
+/// morsel or lost midway at random. At least half of the spreadable ones
+/// are planned to spread, and members give morsels of some and have
+/// morsels read here of others, so both ways are taken. Each query is made
+/// from a seed of its own, and a failure prints it and the SQL.
+#[test]
+fn random_queries_answer_alike_spread_over_members() {
+    let db = Database::new();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    let db = filled(db);
+    let loopback = Arc::new(Loopback { db: Mutex::new(Some(db.clone())), rng: Mutex::new(Rng::new(0)), served: Mutex::default() });
+    db.set_spreader(Some(Arc::clone(&loopback) as Arc<dyn Spreader>)).unwrap();
+    let (seed, count) = plan();
+    let mut seeds = Rng::new(seed ^ 0x5EED_0000_1511);
+    let alone = db.session("Q");
+    let (parts, spread) = (db.session("Q"), db.session("Q"));
+    for set in PARTS {
+        exec(&parts, set).unwrap();
+        exec(&spread, set).unwrap();
+    }
+    exec(&spread, "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
+    let (mut spreadable_count, mut planned, mut given, mut reread) = (0_usize, 0_usize, 0_usize, 0_usize);
+    for i in 0_u64..count {
+        let own = seeds.next();
+        let shaped = i % 2 == 1;
+        let sql = if shaped { spreadable(&mut Rng::new(own)) } else { query(&mut Rng::new(own)) };
+        *loopback.rng.lock().unwrap() = Rng::new(own);
+        let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
+        loopback.joined();
+        assert!(
+            outcomes.iter().all(|o| agree(&sql, &outcomes[0], o)),
+            "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}",
+            outcomes[0],
+            outcomes[1],
+            outcomes[2]
+        );
+        if shaped {
+            spreadable_count += 1;
+            planned += usize::from(explained(&spread, &format!("EXPLAIN {sql}")).contains("spread over up to"));
+            let analyzed = explained(&spread, &format!("EXPLAIN ANALYZE {sql}"));
+            loopback.joined();
+            given += usize::from(analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"));
+            reread += usize::from(analyzed.contains("rerun here=") && !analyzed.contains("rerun here=0"));
+        }
+    }
+    db.set_spreader(None).unwrap();
+    *loopback.db.lock().unwrap() = None;
+    assert!(planned * 2 >= spreadable_count, "{planned} of {spreadable_count} spreadable queries planned to spread");
+    assert!(given > 0 && reread > 0, "members gave morsels of {given} queries, and had them read here of {reread}");
+}

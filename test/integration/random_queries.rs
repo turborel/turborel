@@ -19,6 +19,8 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{Rng, exec, rows, set_all_rules};
 
+mod spread;
+
 /// The seed of a run when `SEED_VAR` gives none.
 pub(super) const DEFAULT_SEED: u64 = 0x5EED_1992_0000_0001;
 /// The environment variable that gives another seed.
@@ -43,7 +45,11 @@ const STRING_VALUES: [&str; 5] = ["'A'", "'AB'", "'BA'", "'B'", "'ABC'"];
 /// Database with schema Q, its tables A, B and C of `TABLES`, K a key, G a
 /// few groups, N signed, S short strings, V decimals; nulls in all but K.
 pub(super) fn schema() -> Database {
-    let db = Database::new();
+    filled(Database::new())
+}
+
+/// `db` made as `schema` says.
+fn filled(db: Database) -> Database {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION Q
