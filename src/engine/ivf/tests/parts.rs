@@ -135,25 +135,54 @@ fn a_search_is_cut_only_into_two_parts_or_more() {
     assert_eq!(merged(&parts(&plain, q, (near, 6), &cuts), 10), serial, "coded, not re-ranked");
 }
 
-/// Verifies: [DESIGN] RULES.md D1580 (`part_lists`). Cuts at lists of the
-/// order part it in order, the last part to its end. A cut of no list
-/// probed, cuts not ascending along the order or repeated, a cut not of 8
-/// bytes, and a part past the last are refused.
+/// Verifies: [DESIGN] RULES.md D1580, D1584 (`part_lists`). Cuts at lists
+/// of the order, of the copy's fingerprint, part it in order, the last
+/// part to its end. A cut of another fingerprint, of no list probed, cuts
+/// not ascending along the order or repeated, a cut not of 16 bytes, and a
+/// part past the last are refused.
 #[test]
 fn cuts_part_the_lists_probed_in_order() {
     let order: Vec<(f32, usize)> =
         [7_usize, 2, 9, 4, 0].iter().enumerate().map(|(i, at)| (f32::from(u8::try_from(i).unwrap()), *at)).collect();
-    let cut = |list: u64| list.to_be_bytes().to_vec();
+    let of = |list: u64, print: u64| [list.to_be_bytes(), print.to_be_bytes()].concat();
+    let cut = |list: u64| of(list, 77);
     let lists = |p: Option<&[(f32, usize)]>| p.map(|l| l.iter().map(|(_, at)| *at).collect::<Vec<_>>());
     let cuts = [cut(2), cut(4)];
-    assert_eq!(lists(part_lists(&order, &cuts, 0)), Some(vec![7, 2]));
-    assert_eq!(lists(part_lists(&order, &cuts, 1)), Some(vec![9, 4]));
-    assert_eq!(lists(part_lists(&order, &cuts, 2)), Some(vec![0]));
-    assert_eq!(lists(part_lists(&order, &[], 0)), Some(vec![7, 2, 9, 4, 0]), "uncut");
-    assert_eq!(lists(part_lists(&order, &[cut(0)], 1)), Some(vec![]), "past the last list, none");
-    assert_eq!(part_lists(&order, &cuts, 3), None, "past the last part");
-    assert_eq!(part_lists(&order, &[cut(5)], 0), None, "no list probed");
-    assert_eq!(part_lists(&order, &[cut(4), cut(2)], 0), None, "not ascending");
-    assert_eq!(part_lists(&order, &[cut(2), cut(2)], 0), None, "repeated");
-    assert_eq!(part_lists(&order, &[vec![0, 2]], 0), None, "not 8 bytes");
+    let parted = |cuts: &[Vec<u8>], n: usize| part_lists(&order, (cuts, 77), n);
+    assert_eq!(lists(parted(&cuts, 0)), Some(vec![7, 2]));
+    assert_eq!(lists(parted(&cuts, 1)), Some(vec![9, 4]));
+    assert_eq!(lists(parted(&cuts, 2)), Some(vec![0]));
+    assert_eq!(lists(parted(&[], 0)), Some(vec![7, 2, 9, 4, 0]), "uncut");
+    assert_eq!(lists(parted(&[cut(0)], 1)), Some(vec![]), "past the last list, none");
+    assert_eq!(parted(&cuts, 3), None, "past the last part");
+    assert_eq!(parted(&[of(2, 78)], 0), None, "another fingerprint");
+    assert_eq!(parted(&[cut(2), of(4, 78)], 0), None, "another fingerprint, a later cut");
+    assert_eq!(parted(&[cut(5)], 0), None, "no list probed");
+    assert_eq!(parted(&[cut(4), cut(2)], 0), None, "not ascending");
+    assert_eq!(parted(&[cut(2), cut(2)], 0), None, "repeated");
+    assert_eq!(parted(&[2_u64.to_be_bytes().to_vec()], 0), None, "not 16 bytes");
+    assert_eq!(parted(&[[cut(2), vec![0]].concat()], 0), None, "past 16 bytes");
+}
+
+/// Verifies: [DESIGN] RULES.md D1584. A copy that has not taken what its
+/// primary trained, so holds other lists, declines every part the primary
+/// cut, and takes them once it has.
+#[test]
+fn a_copy_of_another_fingerprint_declines_the_parts() {
+    let dims = 8;
+    let flat = clustered(3_000, dims, 20, 107);
+    let (ivf, copy) = pair(&flat, dims, None, true);
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let behind = Ivf::create(pool, file, &config(dims), (euclidean(), None), &budget).unwrap();
+    behind.follow(true);
+    for (i, v) in flat.chunks_exact(dims).enumerate() {
+        behind.insert(v, row(i)).unwrap();
+    }
+    let q = &flat[..dims];
+    let cuts = ivf.part_cuts(q, (Wanted::Nearest(10), Some(6)), 3).unwrap().unwrap();
+    assert!(parts(&behind, q, (Wanted::Nearest(10), 6), &cuts).iter().all(Option::is_none), "behind");
+    assert!(parts(&copy, q, (Wanted::Nearest(10), 6), &cuts).iter().all(Option::is_some), "caught up");
+    behind.train_as(&ivf.trained().unwrap().1).unwrap();
+    assert_eq!(parts(&behind, q, (Wanted::Nearest(10), 6), &cuts), parts(&ivf, q, (Wanted::Nearest(10), 6), &cuts));
 }

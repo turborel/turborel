@@ -33,22 +33,29 @@ fn sparse(entries: &[(u32, u32)]) -> String {
     format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
-/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV).
+/// A vector of 4 dimensions of FLOAT32 of `parts`.
+fn dense(parts: [u32; 4]) -> String {
+    format!("TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32')", parts[0], parts[1], parts[2], parts[3])
+}
+
+/// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, DV).
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
-    format!("({k}, {}, {}, {}, {}, '{}', {document}, {vector})", k % 9, (k * 31) % 101, k % 41, (k * 13) % 37, text.join(" "))
+    let dense = dense([k % 7, k % 11, k % 13, k % 17]);
+    format!("({k}, {}, {}, {}, {}, '{}', {document}, {vector}, {dense})", k % 9, (k * 31) % 101, k % 41, (k * 13) % 37, text.join(" "))
 }
 
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
-/// of J and an inverted index of SV, in `db`, whose log a member reads.
+/// of J, an inverted index of SV and an IVF index of DV, in `db`, whose
+/// log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
-         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257))",
+         X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), DV VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -64,6 +71,7 @@ fn made(db: &Database) {
         "CREATE INDEX D_T ON D (T) USING fulltext",
         "CREATE INDEX D_J ON D (J) USING json",
         "CREATE VECTOR INDEX D_SV ON D (SV) ORGANIZATION INVERTED",
+        "CREATE INDEX D_DV ON D (DV) USING ivf WITH (IVF.METRIC = EUCLIDEAN)",
     ] {
         exec(&s, index).unwrap();
     }
@@ -102,14 +110,20 @@ fn probe(rng: &mut Rng) -> String {
 }
 
 /// A query of D read through one of its indexes: rows in order, a count
-/// by group, or the nearest rows of the inverted index by DOT, with a
-/// condition or none.
+/// by group, or the nearest rows of the inverted index by DOT or of the
+/// IVF index by EUCLIDEAN, with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(4_usize) {
+    match rng.below(5_usize) {
         0 => format!("SELECT K, G, N FROM D WHERE {cond} AND {other} ORDER BY K"),
         1 => format!("SELECT G, COUNT(*), SUM(N) FROM D WHERE {cond} AND {other} GROUP BY G"),
         2 => format!("SELECT COUNT(*), MAX(K) FROM D WHERE {cond} AND {other}"),
+        3 => {
+            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
+            let first = 1 + rng.below(12_usize);
+            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
+        }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
@@ -133,9 +147,9 @@ fn sessions(db: &Database) -> [Session; 3] {
     all
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1583; R-TEST-11. Random
-/// queries through a B-link, a hash, an R-tree, a full-text, a json and an
-/// inverted index, each with a filter beyond its probe, give the same
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583; R-TEST-11. Random
+/// queries through a B-link, a hash, an R-tree, a full-text, a json, an
+/// inverted and an IVF index, each with a filter beyond its probe, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given
 /// by members. Each query is made from a seed of its own, and a failure

@@ -1007,9 +1007,11 @@ as the core of its verification approach (§8).
 | D1570 | Every method's index is cut in an order every member shares, and EXPLAIN names it |
 | D1571 | A part's fragment carries a call's probe and the conjunct its scan decides |
 | D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
+| D1580 | An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe |
 | D1581 | An inverted index's search is cut by row |
 | D1582 | A hybrid index is cut as its parts cut theirs |
 | D1583 | Each method's cut is tested alike, alone, in parts and spread |
+| D1584 | A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own |
 
 ### The project
 
@@ -32590,6 +32592,66 @@ member's statistics of its index's terms need not be those its
 statement saw. Of a partitioned table each partition's read is its own
 part.
 
+#### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe
+
+An IVF index trains by seeded k-means on a sample of its live entries,
+and trains again as it grows fourfold, passes a fifth of tombstones or
+is set another count of lists. The k-means gives the same centroids bit
+for bit at any degree (D1569), but the sample does not. A load samples
+its entries in the order they reach it, and maintenance samples in the
+order the lists hold them, which follows the order the entries came in.
+The copies of one index on the members of a replica group take their
+entries in orders of their own, a build's workers among them (D1565),
+so they would train apart, and their lists would hold other rows.
+
+So only the copy of a database taking changes trains. What it trains,
+its centroids and its quantizer's codec if it has one, is logged as a
+record of its own (`Change::Trained`, kind 28), outside any transaction,
+in the index method's format, opaque to the log (`engine/ivf/logged.rs`).
+Maintenance logs it and syncs it under the gate, so no checkpoint holds
+the state before the log does, and a build logs it after the index's
+own record. A state not yet logged keeps its index's maintenance due.
+Logging it fails only where the database takes no change, and the state
+waits then, its table noted for maintenance. A database with no log
+counts it logged at once.
+
+A database following a log trains nothing of its own. Each index is
+told so as it is made, and every index whenever the database begins or
+stops following (`Index::follow`). A load of a copy following inserts
+each entry into its one untrained list, and its maintenance writes its
+lists again of the centroids it has, only past a fifth of tombstones,
+with nothing to log. The copy takes each trained record in log order
+(`Index::train_as`) and writes its lists anew of its live entries, each
+in the list of the logged centroid nearest its stored vector. An entry
+whose codec bytes are the copy's own keeps its code. That list is the
+one an insert chooses (`Shape::assign`). So whatever order a copy's
+rows came in, and whenever the record reaches it, the copy then holds
+in each list the rows its primary holds, and every later insert is
+placed alike. Recovery replays the record as a copy following does. A
+database promoted trains again as its maintenance finds it due. The
+lists are not made byte for byte alike, and the order inside a list is
+the copy's own.
+
+A search's rows do not depend on the order inside a list. The candidates
+are kept by distance and then row in a bounded heap, and its widening
+counts whole lists. So two copies holding the same rows in each list,
+in any order, give the same rows at the same distances.
+
+A nearest read through an IVF index is cut by the lists it probes
+(`Ivf::part_cuts`, `Ivf::part`, `engine/ivf/parts.rs`). They are the
+NPROBE whose centroids are nearest the query, in order of distance and
+then list number, cut into runs, each cut the number of a run's last
+list and the fingerprint of the copy that cut (D1584). A member holding
+the same centroids orders the lists alike and reads the same runs. A
+part ranks its rows by distance and then row and never widens. A search
+of the k nearest widens while its filter refuses an entry of its lists
+or they hold fewer than k, so a part whose filter refused an entry
+declines and the read runs alone (D1579), and parts merging to fewer
+than asked run it alone too. A quantized index that re-ranks is not cut
+for the nearest, since what a part re-ranks of its lists is not what the
+whole re-ranks of them all. A search within a radius scans its lists and
+no more, so it is cut whatever its filter refuses.
+
 #### D1581. An inverted index's search is cut by row
 
 The inverted index keeps its postings by dimension and then row, and
@@ -32627,6 +32689,33 @@ random queries read a table with an index of each method, each query a
 random probe and a filter beyond it, alone, in parts and spread over
 members faulted at random, and compare the outcomes
 (`test/integration/random_queries/indexed.rs`, R-TEST-11).
+
+#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, and a member searches a part only of its own
+
+A member cutting its copy of an index where another member cut finds
+the same rows only if what decides each part's rows, beyond the rows
+the log gives, is the same on both. `Index::fingerprint` is the XXH3 of
+it. An IVF index's is that of its trained state as the log holds it
+(D1580). An HNSW or DiskANN index's is that of its graph in an order of
+its nodes named by their rows and vector hashes, never by the ids its
+copy gave them. Each node's count, layer, vector or code, and its
+neighbours' names in order of names are written, then the entry or
+medoid and the codebook. A method of nothing beyond its rows has none.
+An IVF index's cuts carry it, each cut its list and the fingerprint of
+the copy that cut, so a member whose copy's differs, as one the log has
+not yet brought what its primary trained, declines the part, and the
+read runs alone (D1579). A cut of another method would carry it alike.
+
+Graphs replayed from the log are not the same on every member. The
+levels are seeded by row and vector, but a node's links follow the
+nodes there when it was inserted. The primary inserts as statements run,
+beside one another and a build's workers (D1565), and inserts and then
+removes the rows of a transaction rolled back. A copy following inserts
+a transaction's rows as it commits, and never those rolled back. Repair
+and consolidation run as each copy's own tombstones say, and renumber
+or reuse its nodes, and a quantizer trains on what each copy holds
+then. So HNSW and DiskANN reads are not cut, and the fingerprint is
+what a cut of theirs would be checked by.
 
 ## 2. Project layout
 

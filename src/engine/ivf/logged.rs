@@ -102,8 +102,13 @@ impl Ivf {
     /// A poisoned lock.
     pub fn fingerprint(&self) -> Result<u64> {
         let shape = self.snapshot()?;
-        Ok(*shape.fingerprint.get_or_init(|| xxh3_64(&state_bytes(&shape))))
+        Ok(*shape.fingerprint.get_or_init(|| fingerprint_of(&shape)))
     }
+}
+
+/// The XXH3 of `shape`'s trained state.
+pub(super) fn fingerprint_of(shape: &Shape) -> u64 {
+    xxh3_64(&state_bytes(shape))
 }
 
 /// The codec `logged`, or `old`'s if the two write the same bytes, so the

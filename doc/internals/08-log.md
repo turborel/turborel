@@ -54,7 +54,7 @@ definitions       a schema, a statement that defined or dropped,
                   an altered table, an index made, altered or dropped,
                   a spatial reference system or geometry column
 outside any txn   a setting, a user, an owner, a user's leave to create
-                  roles, a sequence's resume point
+                  roles, a sequence's resume point, what an index trained
 ends and marks    commit, abort, a statement undone
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
@@ -77,6 +77,18 @@ as it likes and change that layout, and the log does not notice.
 The log holds no index entries. Its index records are definitions only,
 and after a crash the indexes are mended or rebuilt from the rows (8.9).
 The one exception is a checkpoint's list of stale entries (8.8).
+
+What an index trains is logged too, as an IVF index's centroids and its
+quantizer's codec (D1580). Training samples the entries in the order
+they reached the index, so the copies of one index on the members of a
+replica group would train apart. The primary logs what its copy trained,
+outside any transaction, under the gate maintenance holds, and after the
+index's own record when a build trains it. A database following the log
+trains nothing of its own. Its copy takes each such record in log
+order and writes its lists anew of its live entries, each in the list
+of the nearest logged centroid, which is the list an insert chooses. So
+every copy holds the same rows in each list, and recovery replays the
+record alike. The state is the index method's, opaque to the log.
 
 A record of a table with encodings, compression or encryption, is
 sealed whole through them, as the table's pages are (D48). Replay

@@ -47,8 +47,8 @@ impl DiskAnn {
                 nodes.push((id, node));
             }
         }
-        let names: Vec<(u32, Name)> = nodes.iter().map(|(id, node)| (*id, name(node))).collect();
-        let named = |id: u32| names.binary_search_by_key(&id, |(at, _)| *at).ok().and_then(|at| names.get(at)).map(|(_, n)| *n);
+        let ids: Vec<(u32, Name)> = nodes.iter().map(|(id, node)| (*id, name(node))).collect();
+        let named = |id: u32| ids.binary_search_by_key(&id, |(at, _)| *at).ok().and_then(|at| ids.get(at)).map(|(_, n)| *n);
         let mut h = Xxh3Hasher::with_seed(0);
         let mut order: Vec<&(u32, Node)> = nodes.iter().collect();
         order.sort_by_key(|(id, node)| (name(node), *id));

@@ -485,10 +485,7 @@ impl Record {
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
-            Change::Trained { index, state } => {
-                out.put_str(index);
-                out.put_bytes(state);
-            }
+            Change::Trained { index, state } => definitions::put_trained(out, index, state),
         }
     }
 
