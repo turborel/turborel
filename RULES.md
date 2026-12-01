@@ -32268,7 +32268,12 @@ node, keyed by row, read only their part's keys. A part of `xml_path`,
 the rows of its part, so d parts read the lookup's entries d times. They
 are read in parallel, so a part takes as long to read them as the whole
 search, and what each row then costs, fetched and checked by its query,
-is read once over the parts. A probe the index answers of its entries
+is read once over the parts. That was measured. A lookup of `xml_path`
+reads the entries of its paths alone, few beside the rows it checks, and
+its parts took no longer than the search alone. A lookup of `xml_value`
+compared with no value reads every entry of the index, and its parts,
+each reading them again, took longer than the search alone. So an
+`xml_value` probe of such a lookup is not cut. A probe the index answers of its entries
 alone stays serial (D1570), as its rows are not checked.
 
 A part reading through an XML index goes to members. Its probe is

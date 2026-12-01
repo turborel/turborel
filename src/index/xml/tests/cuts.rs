@@ -54,12 +54,19 @@ fn probes() -> Vec<Probe> {
 /// into up to 1, 4 and 16 parts, give their search's rows each once, and a
 /// copy filled in the reverse order, its paths numbered otherwise, cut
 /// where the first was gives the same rows part by part. A read of every
-/// entry and a probe are cut into several parts.
+/// entry and a probe are cut into several parts. Of `xml_value`, a probe
+/// of a lookup compared with no value, which reads every entry, is not
+/// cut, and one of values is.
 #[test]
 fn an_xml_search_is_cut_by_row_into_the_same_parts_on_either_copy() {
     for method in [Method::Path, Method::Value, Method::Property, Method::Primary] {
         let (first, second) = copies(method);
         for probe in probes() {
+            let Probe::Xml(asked) = &probe else { continue };
+            let whole = method == Method::Value && asked.lookups.iter().any(|l| l.comparisons.is_empty());
+            assert_eq!(first.cuts(&probe, 4).is_none(), whole, "{method:?}: a lookup reading every entry is not cut");
+        }
+        for probe in probes().into_iter().filter(|p| first.cuts(p, 4).is_some()) {
             for most in [1, 4, 16] {
                 alike(&first, &second, &probe, most);
             }

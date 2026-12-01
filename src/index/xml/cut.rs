@@ -9,7 +9,8 @@
 //! read only their part's keys. A part of another method reads each
 //! lookup's entries whole and keeps its part's rows, so its entries cost a
 //! part what they cost the whole search, and the rows read and checked,
-//! which cost more, are its own.
+//! which cost more, are its own. An `xml_value` lookup compared with no
+//! value reads every entry, so a probe of one is not cut.
 
 use std::ops::Bound;
 use std::sync::Arc;
@@ -97,7 +98,7 @@ impl XmlIndex {
     /// among its marks, sorted. The marks are in order of value, so those
     /// rows are a sample of the rows held, spread over them.
     pub(super) fn row_cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        if !cut_probe(probe) {
+        if !cut_probe(probe) || self.reads_whole(probe) {
             return None;
         }
         let marks = (Bound::Included(vec![MARKS]), Bound::Excluded(vec![DOCUMENTS]));
@@ -113,6 +114,15 @@ impl XmlIndex {
         rows.sort_unstable();
         rows.dedup();
         Some(rows.into_iter().map(|r| r.to_be_bytes().to_vec()).collect())
+    }
+
+    /// \[DESIGN\] (RULES.md D1575) Whether a part of `probe` would read
+    /// every entry of the index, so it is not cut. An `xml_value` index
+    /// keys a value before its path, and its lookup of a path compared
+    /// with no value reads every entry, which each part would read again.
+    pub(super) fn reads_whole(&self, probe: &Probe) -> bool {
+        let Probe::Xml(asked) = probe else { return false };
+        self.method == super::Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())
     }
 
     /// Its search of `probe` cut at `cuts`, each part the rows of its span.

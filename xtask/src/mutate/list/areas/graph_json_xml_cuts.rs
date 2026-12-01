@@ -4,7 +4,8 @@
 //! read their ranges alone, and an adjacency read cuts a vertex's forward
 //! list. A json call's part reads only its documents of each posting
 //! list, those it cannot read too. An XML part is a span of rows, each
-//! row in one, keeping its rows alone, and its probe goes in a part,
+//! row in one, keeping its rows alone, an xml_value lookup of no value
+//! not cut, and its probe goes in a part,
 //! refused of a pattern of no step.
 
 use super::super::{Mutation, Package};
@@ -15,7 +16,7 @@ const JSON: &str = "index::json::tests::cut::a_json_search_is_cut_into_the_same_
 const XML: &str = "index::xml::tests::cuts::an_xml_search_is_cut_by_row_into_the_same_parts_on_either_copy";
 
 /// Each mechanism of a cut taken away, which its test must then fail.
-pub const GRAPH_JSON_XML_CUTS: [Mutation; 12] = [
+pub const GRAPH_JSON_XML_CUTS: [Mutation; 13] = [
     Mutation {
         name: "cut-part-excludes-cut",
         package: Package::Core,
@@ -113,6 +114,16 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 12] = [
         file: "src/index/xml/search.rs",
         original: "let kept = rows.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row)));",
         replacement: "let kept = rows.filter(move |row| row.as_ref().ok().is_none_or(|row| span.holds(*row) || true));",
+        integration: &[],
+        unit: &[XML],
+    },
+    Mutation {
+        name: "xml-value-whole-any",
+        package: Package::Core,
+        breaks: "every method declines to cut a probe of a lookup compared with no value, as only xml_value reads every entry of",
+        file: "src/index/xml/cut.rs",
+        original: "self.method == super::Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())",
+        replacement: "asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())",
         integration: &[],
         unit: &[XML],
     },
