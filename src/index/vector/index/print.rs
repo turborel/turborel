@@ -19,6 +19,9 @@ use crate::sync::lock_builtin;
 #[derive(Default)]
 pub(crate) struct KeptPrint {
     kept: Mutex<Option<(u64, u64)>>,
+    /// What a test added to every fingerprint it gives.
+    #[cfg(any(test, feature = "test-hooks"))]
+    skewed: std::sync::atomic::AtomicU64,
 }
 
 impl KeptPrint {
@@ -26,6 +29,22 @@ impl KeptPrint {
     /// it is the one kept, else made by `make` and kept if the sequence
     /// did not move meanwhile. None if `make` gives none.
     pub(crate) fn of(&self, seq: &dyn Fn() -> Option<u64>, make: &dyn Fn() -> Option<u64>) -> Option<u64> {
+        #[cfg(any(test, feature = "test-hooks"))]
+        let skewed = self.skewed.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(any(test, feature = "test-hooks")))]
+        let skewed = 0_u64;
+        self.kept(seq, make).map(|print| print.wrapping_add(skewed))
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Adds `by` to every fingerprint it gives
+    /// from now on, for a test.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub(crate) fn skew(&self, by: u64) {
+        self.skewed.fetch_add(by, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The fingerprint `of` gives, as its graph has it.
+    fn kept(&self, seq: &dyn Fn() -> Option<u64>, make: &dyn Fn() -> Option<u64>) -> Option<u64> {
         let before = seq().filter(|s| *s > 0);
         if let Some(at) = before
             && let Some((kept_at, print)) = *lock_builtin(&self.kept)

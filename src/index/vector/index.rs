@@ -223,6 +223,10 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn fingerprint(&self) -> Option<u64> {
         self.print.of(&|| self.engine().structure_seq(), &|| self.engine().fingerprint())
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, by: u64) {
+        self.print.skew(by);
+    }
     fn structure_seq(&self) -> Option<u64> {
         self.engine().structure_seq()
     }

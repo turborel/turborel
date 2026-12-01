@@ -6,13 +6,17 @@
 //! two other members, on the primary and on a backup.
 
 mod btree;
+mod diskann;
 mod fulltext;
 mod hash;
+mod hnsw;
 mod ivf;
 mod rtree;
 mod sparse;
+mod walked;
 
 use turborel::db::Database;
+use turborel::value::{Decimal, Value};
 use turborel_test_support::database::rows;
 
 use super::group::Group;
@@ -42,6 +46,19 @@ pub(crate) struct Case<'a> {
     pub(crate) queries: &'a [&'a str],
     /// What EXPLAIN of each query shows of its index's cut.
     pub(crate) cut: &'a str,
+}
+
+/// What a case asks beyond its tables and queries.
+#[derive(Default)]
+pub(crate) struct Extra<'a> {
+    /// The settings each member's database takes before the tables are
+    /// made, each a name and a number.
+    pub(crate) members: &'a [(&'a str, i128)],
+    /// The statements each reading session runs before its queries.
+    pub(crate) sessions: &'a [&'a str],
+    /// The index whose stamps, its graph's sequence and fingerprint, every
+    /// member must hold alike before the queries are asked.
+    pub(crate) stamped: Option<&'a str>,
 }
 
 /// Makes `case`'s owner and tables on the primary of `group`, fills them,
@@ -75,12 +92,30 @@ fn made(group: &Group, case: &Case<'_>) {
 /// backup, that EXPLAIN shows its index's cut and EXPLAIN ANALYZE that
 /// members gave morsels.
 pub(crate) fn compared(case: &Case<'_>) {
+    compared_with(case, &Extra::default()).stop_all();
+}
+
+/// As `compared`, `extra` asked too, the group kept for more.
+pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     let group = Group::new(case.name, 3);
+    for node in &group.nodes {
+        for (name, value) in extra.members {
+            node.db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).unwrap();
+        }
+    }
     made(&group, case);
+    if let Some(index) = extra.stamped {
+        let stamps: Vec<_> = group.nodes.iter().map(|n| n.db.index_stamp(index).unwrap()).collect();
+        assert!(stamps.iter().all(|s| *s == stamps[0] && s.1.is_some()), "{}: the members' graphs are alike: {stamps:?}", case.name);
+    }
     let primary = group.primary();
     for at in [primary, (primary + 1) % 3] {
         let db = &group.nodes[at].db;
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
+        for set in extra.sessions {
+            alone.run(set).unwrap();
+            spread_out.run(set).unwrap();
+        }
         for sql in case.queries {
             let expected = ordered(&alone, sql);
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
@@ -91,5 +126,5 @@ pub(crate) fn compared(case: &Case<'_>) {
             drop((alone.rollback(), spread_out.rollback()));
         }
     }
-    group.stop_all();
+    group
 }

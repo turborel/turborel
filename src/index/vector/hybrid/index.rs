@@ -269,6 +269,10 @@ impl Index for HybridIndex {
     fn structure_seq(&self) -> Option<u64> {
         self.vector.structure_seq()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, by: u64) {
+        self.vector.skew_fingerprint(by);
+    }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.vector.trained()
     }

@@ -473,6 +473,11 @@ pub trait Index: Send + Sync {
     fn listed(&self) -> Result<Option<super::Listed>> {
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D1584) Adds `by` to every fingerprint it gives
+    /// from now on, so a test may make a copy differ from the others. By
+    /// default, nothing.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, _by: u64) {}
     /// What finds this index again when the database is opened
     /// (`IndexMethod::open`), kept in the catalog. By default, nothing.
     fn locator(&self) -> Vec<u8> {

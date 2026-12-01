@@ -43,13 +43,14 @@ pub(in crate::exec) struct Walked {
 }
 
 impl Walked {
-    /// The shares of `read` through `index` cut at `cuts`. The outer none
-    /// if the index does not walk the read, the inner none if it does and
-    /// `cuts` are not its shares.
-    pub(in crate::exec) fn of(index: &dyn Index, read: &NearestRead, cuts: &[Vec<u8>]) -> Option<Option<Walked>> {
-        let approximation = read.cut_approximation()?;
-        index.nearest_walk(read.position, &approximation)?;
-        Some(Shares::of(cuts).map(|shares| Walked { shares, found: OnceLock::new() }))
+    /// Whether `index` cuts `read` into shares of one whole walk.
+    pub(in crate::exec) fn walks(index: &dyn Index, read: &NearestRead) -> bool {
+        read.cut_approximation().and_then(|approximation| index.nearest_walk(read.position, &approximation)).is_some()
+    }
+
+    /// The shares `cuts` make of a whole walk, none if they are not shares.
+    pub(in crate::exec) fn of(cuts: &[Vec<u8>]) -> Option<Walked> {
+        Shares::of(cuts).map(|shares| Walked { shares, found: OnceLock::new() })
     }
 
     /// The candidates of share `n` of the walk `walk` makes, made once of

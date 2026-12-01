@@ -61,10 +61,7 @@ pub(super) fn split_at(db: &Db, tx: TxId, read: &NearestRead, cuts: Vec<Vec<u8>>
         return None;
     }
     let index = db.index_of(&read.index).ok()?;
-    let walked = match Walked::of(&**index, read, &cuts) {
-        Some(shares) => Some(shares?),
-        None => None,
-    };
+    let walked = if Walked::walks(&**index, read) { Some(Walked::of(&cuts)?) } else { None };
     Some(Arc::new(NearestSplit { read: read.clone(), db: db.clone(), tx, cuts, walked }))
 }
 
