@@ -44,7 +44,8 @@ pub struct Made {
 /// `clock`, checkpointed only when asked.
 pub fn opened(dir: &Path, clock: &Arc<FixedClock>) -> Database {
     let db = Database::new();
-    db.set_clock(Arc::clone(clock) as Arc<dyn Clock>).unwrap();
+    let shared: Arc<dyn Clock> = Arc::<FixedClock>::clone(clock);
+    db.set_clock(shared).unwrap();
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &Value::Exact(Decimal::new(i128::from(i64::MAX), 0))).unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     db.open_files(&fs, dir, &OpenOptions::default()).unwrap();
