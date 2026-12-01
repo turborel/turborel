@@ -48,7 +48,7 @@ fn a_target_before_the_newest_backup_takes_the_backup_before_it() {
         (RecoveryTarget::Position(made.point), &one, Chosen::Before, vec!["1"]),
         (RecoveryTarget::Time(BETWEEN), &one, Chosen::Before, vec!["1"]),
         (RecoveryTarget::Point("P".into()), &one, Chosen::Before, vec!["1"]),
-        (RecoveryTarget::Time(6 * SECOND + SECOND / 2), &one, Chosen::Before, vec!["1", "2"]),
+        (RecoveryTarget::Time(6 * SECOND + 500_000), &one, Chosen::Before, vec!["1", "2"]),
         (RecoveryTarget::Time(9 * SECOND), &two, Chosen::Before, vec!["1", "2", "3"]),
         (RecoveryTarget::End, &two, Chosen::Newest, vec!["1", "2", "3"]),
     ];

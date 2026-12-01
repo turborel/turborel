@@ -68,7 +68,7 @@ impl BackupTarget for Rival {
 struct Rivals(Arc<Rival>);
 
 impl TargetProvider for Rivals {
-    fn scheme(&self) -> &str {
+    fn scheme(&self) -> &'static str {
         "rival"
     }
     fn open(&self, _location: &str) -> Result<Arc<dyn BackupTarget>> {
