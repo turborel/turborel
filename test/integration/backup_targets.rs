@@ -3,7 +3,8 @@
 //! finished, and never before. It is never replaced, is read in ranges,
 //! is listed by prefix, sorted, without uploads, and is removed, or not
 //! there. Names are checked. A database opens targets by their
-//! locations' schemes, a provider registered among them.
+//! locations' schemes, a provider registered among them. Two targets
+//! over one directory upload one name each.
 
 use std::sync::Arc;
 
@@ -78,6 +79,27 @@ fn a_directory_object_is_never_replaced_by_a_second_upload() {
     target.finish(first).unwrap();
     assert_eq!(target.finish(second).unwrap_err().code, Code::Api);
     assert_eq!(target.read("a/b", 0, 100).unwrap(), b"first");
+    assert_eq!(walk(&scratch.path("t")), ["b"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D1592, D166. Two directory targets over
+/// one directory in one process, as two restores at once open, each
+/// begin an upload of one name. Both begin, the second's upload file
+/// another than the first's, and the first to finish makes the object.
+///
+/// Regression test (R-TEST-7). Each target numbered its uploads from 0,
+/// so the second's upload file was the first's, and its beginning failed.
+#[test]
+fn two_directory_targets_over_one_directory_upload_one_name() {
+    let scratch = Scratch::new("target-dir-two");
+    let one = DirectoryTarget::new("dir:t", &scratch.path("t")).unwrap();
+    let two = DirectoryTarget::new("dir:t", &scratch.path("t")).unwrap();
+    let (first, second) = (one.begin("a/b").unwrap(), two.begin("a/b").unwrap());
+    one.write(first, b"first").unwrap();
+    two.write(second, b"second").unwrap();
+    one.finish(first).unwrap();
+    assert_eq!(two.finish(second).unwrap_err().code, Code::Api);
+    assert_eq!(one.read("a/b", 0, 100).unwrap(), b"first");
     assert_eq!(walk(&scratch.path("t")), ["b"]);
 }
 
