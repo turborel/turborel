@@ -151,6 +151,8 @@ impl State {
             let ids = rows.iter().map(|row| self.insert_row_in(tx, &writing, row)).collect::<Result<Vec<_>>>()?;
             return Ok(Gone { alone: vec![false; ids.len()], ids });
         }
+        // [DESIGN] RULES.md D1482. A batch is admitted before its rows go to the table.
+        self.admit_written(tx, rows.iter().map(|row| u64::try_from(row_bytes(row)).unwrap_or(u64::MAX)).fold(0, u64::saturating_add))?;
         self.prepare_write(tx, table)?;
         // This comes after any wait for a lock, so a checkpoint never waits on a waiter.
         let _gate = self.tx.gate.enter();

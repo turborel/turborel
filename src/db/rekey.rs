@@ -110,7 +110,7 @@ impl Rekey {
     }
 
     /// The data file, if the database is opened from its files.
-    fn data(&self) -> Option<(Arc<BufferPool>, FileId)> {
+    pub(in crate::db) fn data(&self) -> Option<(Arc<BufferPool>, FileId)> {
         lock_builtin(&self.data).clone()
     }
 

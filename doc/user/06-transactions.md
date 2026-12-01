@@ -184,6 +184,14 @@ OK
 turborel: SQLCODE -917 (SQLSTATE 25000): the transaction is READ ONLY [ISO/IEC 9075:1992 §13.10 GR1]
 ```
 
+The database's operator may make the whole database read only for a
+while, by DATABASE.READ_ONLY. Every change is then refused, with SQLSTATE
+25006, queries go on, and each session's status SERVER_READ_ONLY is YES
+until the operator turns it off
+([A read-only database](../operator/03-databases.md#a-read-only-database)).
+A transaction that changed the database before is refused at its COMMIT,
+and rolled back.
+
 ## See also
 
 [COMMIT](../sql/statements/commit.md),

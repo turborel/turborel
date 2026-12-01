@@ -3,7 +3,9 @@
 //! before the row is, a chunk at a time (`TableStorage::keep_lobs`). Each
 //! object is kept and logged in one section of the checkpoint gate. So a
 //! checkpoint holds both or neither, and never waits for more than one
-//! object. Its record comes before the row change naming it.
+//! object. Its record comes before the row change naming it. A chunk of a
+//! transaction noted growing is admitted by STORAGE.MAX_BYTES before it is
+//! written (RULES.md D1482).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -32,6 +34,8 @@ impl State {
         let generation = self.generation_of(table);
         let seal = self.seal_of(table)?;
         let mut log = |id: u64, body: &[u8], put: &mut dyn FnMut() -> Result<()>| -> Result<()> {
+            // [DESIGN] RULES.md D1482. A chunk is admitted before it is written.
+            self.admit_written(tx, u64::try_from(body.len()).unwrap_or(u64::MAX))?;
             let _gate = self.tx.gate.enter();
             put()?;
             if logs {
