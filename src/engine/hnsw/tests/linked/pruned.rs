@@ -76,7 +76,7 @@ fn a_pruned_list_applies_once_over_the_list_before() {
     let mut other = graph(6, &[2, 1]);
     assert_eq!(apply_to(&mut other, &d), Ok(Found::Neither));
     assert!(other.links(0, 0).eq([2, 1]), "left as it is");
-    let whole = |list: &[u32], before: &[u32]| pruned::pruned(&graph(6, list), (0, 0), before).first().copied();
+    let whole = |list: &[u32], was: &[u32]| pruned::pruned(&graph(6, list), (0, 0), was).first().copied();
     assert_eq!(whole(&[3, 1], &[1, 3]), Some(3), "out of order");
     assert_eq!(whole(&[1], &[]), Some(3), "none before");
 }

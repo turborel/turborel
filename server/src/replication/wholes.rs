@@ -158,23 +158,28 @@ mod tests {
         let first = Duration::from_secs(1);
         let (a, b) = (Some(ReplicaId(1)), Some(ReplicaId(2)));
         let t = Instant::now();
-        let at = |secs: u64| t.checked_add(Duration::from_secs(secs)).unwrap();
         let mut asks = Asks::new(first);
-        assert!(!asks.due(t, a, false), "nothing waits");
-        assert!(!asks.due(t, None, true), "no primary");
-        assert!(asks.due(t, a, true), "an index begins to wait");
-        assert!(!asks.due(t, a, true), "its wait not over");
-        assert!(asks.due(at(1), a, true), "its wait over");
-        assert!(!asks.due(at(2), a, true), "the wait doubled");
-        assert!(asks.due(at(3), a, true));
-        assert!(asks.due(at(7), a, true));
-        assert!(!asks.due(at(14), a, true));
-        assert!(asks.due(at(15), a, true), "eight of the first at most");
-        assert!(!asks.due(at(22), a, true));
-        assert!(asks.due(at(23), a, true), "still eight");
-        assert!(asks.due(at(23), b, true), "the primary changed");
-        assert!(!asks.due(at(23), b, true));
-        assert!(!asks.due(at(23), b, false), "the run came");
-        assert!(asks.due(at(23), b, true), "another begins to wait");
+        let steps = [
+            (0, a, false, false, "nothing waits"),
+            (0, None, true, false, "no primary"),
+            (0, a, true, true, "an index begins to wait"),
+            (0, a, true, false, "its wait not over"),
+            (1, a, true, true, "its wait over"),
+            (2, a, true, false, "the wait doubled"),
+            (3, a, true, true, "two"),
+            (7, a, true, true, "four"),
+            (14, a, true, false, "eight"),
+            (15, a, true, true, "eight of the first at most"),
+            (22, a, true, false, "still eight"),
+            (23, a, true, true, "eight again"),
+            (23, b, true, true, "the primary changed"),
+            (23, b, true, false, "its wait begun"),
+            (23, b, false, false, "the run came"),
+            (23, b, true, true, "another begins to wait"),
+        ];
+        for (secs, primary, waiting, asked, why) in steps {
+            let now = t.checked_add(Duration::from_secs(secs)).unwrap();
+            assert_eq!(asks.due(now, primary, waiting), asked, "{why}");
+        }
     }
 }
