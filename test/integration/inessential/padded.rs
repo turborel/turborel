@@ -3,6 +3,7 @@
 //! columns (RULES.md D15, D643, D1075, D1076). The padded rows have the
 //! columns their layout says, though the right operand gives no row, and
 //! a null they hold matches no row [ISO/IEC 9075:1992 §7.5 GR5b, §8.4].
+//! So do the rows of a grouping, a union, a window or a sort of no row.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -16,8 +17,10 @@ use crate::common::{exec, rows};
 const IN_PARTS: [&str; 3] = ["SET EXECUTOR.MORSEL_ROWS = 4", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0", "SET EXECUTOR.DEGREE = 2"];
 
 /// The queries, each over A LEFT JOIN C, its right empty where Y.N > 9,
-/// as no N passes 8, and not empty where Y.N > 0.
-const QUERIES: [&str; 8] = [
+/// as no N passes 8, and not empty where Y.N > 0, or over A joined to a
+/// table expression of no row, read above by a mark join, so a column a
+/// batch of nulls lacked would move the mark.
+const QUERIES: [&str; 15] = [
     // A NOT IN correlated by a padded column, a mark join over the join.
     "SELECT Y.G FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE ((Y.V NOT BETWEEN 13 AND 2 AND X.S LIKE '%B%') OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N AND S.G < 4)))",
     "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = Y.N))",
@@ -32,6 +35,20 @@ const QUERIES: [&str; 8] = [
     "SELECT X.K, Y.N FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 WHERE X.S LIKE '%B%' OR NOT (X.N IN (SELECT S.N FROM C S))",
     // Every column of the padded rows.
     "SELECT X.K, X.G, X.N, X.S, X.V, Y.K, Y.G, Y.N, Y.S, Y.V FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9",
+    // A grouping of no row, the right operand.
+    "SELECT X.K, D.C FROM A X LEFT JOIN (SELECT G, COUNT(*) AS C, MAX(V) AS M FROM A WHERE N > 9 GROUP BY G) D ON X.G = D.G WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = D.M))",
+    // A grouping of no group, one row of its counts.
+    "SELECT X.K, D.C, D.M FROM A X CROSS JOIN (SELECT COUNT(*) AS C, MAX(V) AS M FROM A WHERE N > 9) D WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = D.M))",
+    // A union of no row, the right operand.
+    "SELECT X.K, D.V FROM A X LEFT JOIN (SELECT K, V FROM A WHERE N > 9 UNION ALL SELECT K, V FROM C WHERE N > 9) D ON X.K = D.K WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = D.V))",
+    // A window of no row, the right operand.
+    "SELECT X.K, D.R FROM A X LEFT JOIN (SELECT K, G, ROW_NUMBER() OVER (PARTITION BY G ORDER BY K) AS R FROM A WHERE N > 9) D ON X.K = D.K WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = D.R))",
+    // A sort of no row, its first rows, the right operand.
+    "SELECT X.K, D.V FROM A X LEFT JOIN (SELECT K, V FROM A WHERE N > 9 ORDER BY K FETCH FIRST 5 ROWS ONLY) D ON X.K = D.K WHERE X.S LIKE '%B%' OR NOT (X.K IN (SELECT S.V FROM C S WHERE S.V = D.V))",
+    // The left of no row, a grouping of the join counting it.
+    "SELECT COUNT(*), COUNT(Y.K), MAX(X.V) FROM A X LEFT JOIN C Y ON X.G = Y.G WHERE X.N > 9",
+    // A sort, a grouping and a window of the padded rows.
+    "SELECT X.K, Y.N, COUNT(*) OVER (PARTITION BY Y.N) FROM A X LEFT JOIN C Y ON X.G = Y.G AND Y.N > 9 ORDER BY X.K",
 ];
 
 /// Schema Q. Tables A, of 60 rows, and C, of 8, each (K, G, N, S, V), the
@@ -81,7 +98,10 @@ fn outcome(s: &Session, sql: &str) -> Result<Vec<String>, Code> {
 /// join whose right operand gives no row, or some, read above by a mark
 /// join of a NOT IN or an IN correlated by its padded columns, by an
 /// antijoin of a NOT EXISTS, a semi join of an EXISTS, or a NOT IN of a
-/// subquery giving nulls, gives the rows it gives run alone. Regression
+/// subquery giving nulls, gives the rows it gives run alone. So does a
+/// join whose right operand is a grouping, a union, a window or a sort of
+/// no row, or a grouping of no group, a mark join read above it, and a
+/// grouping, a window and a sort of the padded rows. Regression
 /// test (R-TEST-7). The built right operand of no row held no vectors, so
 /// the rows of nulls a batch gave lacked the right's columns, the mark
 /// added after them was read in another column's place, and the NOT IN
