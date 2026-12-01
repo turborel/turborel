@@ -1,7 +1,7 @@
 //! Unit tests of the settings registry, its kinds and scopes, and the
 //! built-in keys (RULES.md D36, R-TEST-1).
 
-use super::builtin::{LOG_DURABILITY, text};
+use super::builtin::{LOG_DURABILITY, text, whole};
 use super::executor::COMPILED_PROCEDURES;
 use super::*;
 use crate::txn::LockWait;
