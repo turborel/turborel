@@ -150,8 +150,9 @@ fn maintenance_reaches_a_copy_as_deltas() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1584. A whole load reaches a copy as the
-/// deltas of the whole graph, and a copy opened from an image it wrote
-/// partway passes over the runs it holds and applies the rest.
+/// run of the whole graph logged once it is built, taken over whatever the
+/// copy held, and a copy opened from an image it wrote partway passes over
+/// the runs it holds and applies the rest.
 #[test]
 fn a_load_and_an_image_written_partway_reach_a_copy() {
     let dims = 8;
@@ -159,8 +160,10 @@ fn a_load_and_an_image_written_partway_reach_a_copy() {
     let (built, kept) = logged(dims, None, 100_000);
     let mut entries = flat.chunks_exact(dims).take(500).enumerate().map(|(i, v)| Ok((v.to_vec(), row(i))));
     built.load(&mut entries).unwrap();
+    built.log_whole().unwrap();
     inserted(&built, &flat, dims, (500..700, 2));
     let (copy, budget) = empty(dims, None, 100_000);
+    copy.insert(flat.chunks_exact(dims).nth(899).unwrap(), row(9_999)).unwrap();
     applied(&copy, &kept);
     copy.save().unwrap();
     inserted(&built, &flat, dims, (700..900, 2));

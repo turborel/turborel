@@ -49,6 +49,8 @@ const ENTRY: u8 = 5;
 const CODEC: u8 = 6;
 /// The graph compacted (`Graph::compacted`).
 const COMPACT: u8 = 7;
+/// The graph emptied, as a run of the whole graph begins.
+pub(crate) const RESET: u8 = 8;
 
 /// Node `id` of `graph` as it is now, its vector read into `buf`.
 pub fn node(graph: &Graph, id: u32, buf: &mut [f32]) -> Vec<u8> {
@@ -184,6 +186,12 @@ pub fn apply(graph: &mut Graph, delta: &[u8], codec_of: CodecOf<'_>) -> Result<(
             let compacted = graph.compacted();
             *graph = compacted;
         }
+        RESET => {
+            let mut empty = Graph::new(graph.dims, (graph.m, graph.m0), None);
+            empty.epoch = graph.epoch.wrapping_add(1);
+            graph.nodes().retire();
+            *graph = empty;
+        }
         _ => return Err(corrupt("a graph delta is of no known kind")),
     }
     graph.changed();
@@ -279,11 +287,30 @@ pub fn apply_run(graph: &mut Graph, deltas: &[u8], codec_of: CodecOf<'_>) -> Res
 }
 
 impl Hnsw {
-    /// Pushes the deltas of the whole of `graph`, as a load made it, its
-    /// codec's bytes `book` if it keeps codes: the codec, each node and its
-    /// lists, and the entry. The graph's write lock is held.
-    pub(super) fn whole(&self, graph: &Graph, book: Option<&[u8]>) {
+    /// \[DESIGN\] (RULES.md D1584) Logs the whole graph as one run that
+    /// begins by emptying it, so a copy that applies it holds this graph
+    /// whatever it held. An index is logged so once built, as the deltas of
+    /// its build are logged before the index is. Writers go on beside it.
+    /// The queue is held as the graph is read, so a change made meanwhile
+    /// is pushed after, and applied again over the run, which changes
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// As `flush`.
+    pub fn log_whole(&self) -> Result<()> {
+        let (graph, book) = self.codec_bytes()?;
+        self.whole(&graph, graph.codec().is_some().then_some(book.as_slice()));
+        drop(graph);
+        self.flush()
+    }
+
+    /// Pushes the deltas of the whole of `graph`, its codec's bytes `book`
+    /// if it keeps codes: the graph emptied, the codec, each node and its
+    /// lists, and the entry.
+    fn whole(&self, graph: &Graph, book: Option<&[u8]>) {
         let mut pending = self.inner.pending.hold();
+        pending.push(&[RESET]);
         if let Some(book) = book {
             pending.push(&codec(book));
         }
@@ -369,7 +396,9 @@ impl Hnsw {
         // The graph before the log, as `save` takes them.
         let mut graph = crate::sync::write(&inner.graph)?;
         let mut log = lock(&inner.log)?;
-        let seq = inner.seq.load(Acquire);
+        // A run of the whole graph is taken whatever the copy held.
+        let whole = Bytes::new(deltas).delta().ok().and_then(|d| d.first().copied()) == Some(RESET);
+        let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
         if first > seq.saturating_add(1) {
             return Err(corrupt("a graph's deltas skip some of its sequence"));
         }

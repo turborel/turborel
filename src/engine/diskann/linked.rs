@@ -20,9 +20,13 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Release};
 
+use std::ops::Bound::Unbounded;
+
 use super::node::Node;
 use super::{Alloc, DiskAnn};
+use crate::disk::pager::PageId;
 use crate::engine::linked::{Bytes, LinkSink, corrupt, put_varint, step, stepped};
+use crate::engine::tree::Direction;
 use crate::error::Result;
 use crate::sync::{lock_builtin, read};
 
@@ -40,6 +44,8 @@ const UNMAP: u8 = 4;
 const META: u8 = 5;
 /// The codebook trained: its bytes.
 const BOOK: u8 = 6;
+/// The graph emptied, as a run of the whole graph begins.
+const RESET: u8 = 7;
 
 /// The bytes of a row map key.
 const KEY: usize = 16;
@@ -156,28 +162,6 @@ impl DiskAnn {
         self.inner.following.load(Acquire)
     }
 
-    /// Pushes the deltas of each node, key and the meta page a whole load
-    /// wrote, and stops passing over its changes.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's.
-    pub(super) fn loaded_whole(&self, keys: &[([u8; KEY], u32)]) -> Result<()> {
-        self.inner.loading.store(false, Release);
-        if !self.pushes() {
-            return Ok(());
-        }
-        let alloc = *lock_builtin(&self.inner.alloc);
-        let mut record = Vec::new();
-        for id in 0..alloc.next {
-            self.record_bytes(id, &mut record)?;
-            self.inner.pending.push(&node(id, &record));
-        }
-        keys.iter().for_each(|(k, id)| self.inner.pending.push(&keyed(k, *id, true)));
-        self.inner.pending.push(&meta(self, alloc));
-        Ok(())
-    }
-
     /// Node `id`'s record as its page holds it, into `out`.
     pub(super) fn record_bytes(&self, id: u32, out: &mut Vec<u8>) -> Result<()> {
         let (page, offset) = self.locate(id)?;
@@ -200,7 +184,9 @@ impl DiskAnn {
     pub fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<()> {
         let inner = &*self.inner;
         let _logging = lock_builtin(&inner.logging);
-        let seq = inner.seq.load(Acquire);
+        // A run of the whole graph is taken whatever the copy held.
+        let whole = Bytes::new(deltas).delta().ok().and_then(|d| d.first().copied()) == Some(RESET);
+        let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
         if first > seq.saturating_add(1) {
             return Err(corrupt("a graph's deltas skip some of its sequence"));
         }
@@ -260,6 +246,7 @@ impl DiskAnn {
                 let bytes = b.take(delta.len().saturating_sub(1))?;
                 self.adopt_book(bytes)?;
             }
+            RESET => self.emptied()?,
             _ => return Err(corrupt("a DiskANN delta is of no known kind")),
         }
         if b.is_empty() { Ok(()) } else { Err(corrupt("a DiskANN delta is longer than its kind")) }
@@ -302,6 +289,71 @@ impl DiskAnn {
         self.inner.medoid.store(medoid, Release);
         self.inner.live.store(live, Release);
         self.inner.dead.store(dead, Release);
+        Ok(())
+    }
+
+    /// Empties the graph, as a run of the whole graph another copy holds
+    /// begins: no node allocated, no medoid, no codebook. The pages of its
+    /// nodes and keys are written over as the run fills them, and a key
+    /// left of a node it no longer holds finds no row, as `rows` reads the
+    /// node's own row and vector.
+    fn emptied(&self) -> Result<()> {
+        let mut alloc = lock_builtin(&self.inner.alloc);
+        (alloc.next, alloc.free) = (0, super::meta::NO_NODE);
+        drop(alloc);
+        self.inner.medoid.store(super::meta::NO_NODE, Release);
+        self.inner.live.store(0, Release);
+        self.inner.dead.store(0, Release);
+        let mut book = crate::sync::write(&self.inner.book)?;
+        (book.codes, book.width) = (None, 0);
+        book.bytes.clear();
+        Ok(())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Logs the whole graph as one run that
+    /// begins by emptying it, so a copy that applies it holds this graph
+    /// whatever it held. An index is logged so once built, as the deltas of
+    /// its build are logged before the index is. Writers go on beside it.
+    /// Each record is read and pushed under its page's latch, and the keys
+    /// with the queue held, as writers push theirs, so a change made
+    /// meanwhile is pushed after what it changed.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's, and the sink's.
+    pub fn log_whole(&self) -> Result<()> {
+        if self.pushes() {
+            self.push_whole()?;
+        }
+        self.log_pending()
+    }
+
+    /// Pushes `log_whole`'s run.
+    fn push_whole(&self) -> Result<()> {
+        let inner = &*self.inner;
+        inner.pending.push(&[RESET]);
+        let codes = read(&inner.book)?.codes.clone();
+        if let Some(codes) = codes {
+            inner.pending.push(&book(&codes.write()));
+        }
+        let next = lock_builtin(&inner.alloc).next;
+        for id in 0..next {
+            let (page, offset) = self.locate(id)?;
+            let content = inner.pool.write(inner.file, PageId(page))?;
+            let record = content.get(offset..offset.saturating_add(inner.shape.record)).unwrap_or_default();
+            inner.pending.push(&node(id, record));
+        }
+        {
+            let mut pending = inner.pending.hold();
+            for entry in inner.rowmap.scan(Unbounded, Unbounded, Direction::Forward) {
+                let (k, id) = entry?;
+                let k: [u8; KEY] = k.try_into().map_err(|_| corrupt("a row map key is not a key"))?;
+                let id = id.try_into().map(u32::from_le_bytes).map_err(|_| corrupt("a row map entry is not a node"))?;
+                pending.push(&keyed(&k, id, true));
+            }
+        }
+        let alloc = lock_builtin(&inner.alloc);
+        inner.pending.push(&meta(self, *alloc));
         Ok(())
     }
 

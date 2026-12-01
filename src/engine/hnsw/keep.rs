@@ -91,7 +91,7 @@ impl Hnsw {
     /// The graph, read, and its codec's bytes, written by the codec with
     /// no lock held (R-ERR-4). The graph is read again if maintenance
     /// changed the codec meanwhile.
-    fn codec_bytes(&self) -> Result<(RwLockReadGuard<'_, Graph>, Vec<u8>)> {
+    pub(super) fn codec_bytes(&self) -> Result<(RwLockReadGuard<'_, Graph>, Vec<u8>)> {
         let inner = &*self.inner;
         for _ in 0..TRIES {
             let codec = read(&inner.graph)?.codec().cloned();
@@ -169,7 +169,6 @@ impl Hnsw {
         if rows.len() >= inner.train_rows {
             self.train(&mut graph, &flat)?;
         }
-        let book = book_of(&graph);
         for (vector, row) in flat.chunks_exact(inner.dims).zip(rows) {
             if let Some(bytes) = inner.insert_owned(&mut graph, (vector, vector_hash(vector), row)) {
                 grow(&mut *lock(&inner.memory)?, bytes)?;
@@ -185,7 +184,6 @@ impl Hnsw {
             now.nodes().retire();
             *now = graph;
             settle(&mut *lock(&inner.memory)?, &now);
-            self.whole(&now, book.as_deref());
         }
         drop(held);
         self.save()

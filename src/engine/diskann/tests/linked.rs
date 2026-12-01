@@ -107,7 +107,7 @@ fn a_copy_applying_the_runs_holds_the_graph_of_four_threads() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1584. A whole load reaches a copy as the
-/// deltas of the graph it wrote, and the codebook trained and a
+/// run of the whole graph logged once it is built, and the codebook trained and a
 /// consolidation after inserts and removes reach it as deltas too. The
 /// copy applying them holds the same graph and codes, and its own
 /// maintenance changes none of it.
@@ -116,6 +116,7 @@ fn a_load_training_and_consolidation_reach_a_copy() {
     let points = clustered(900, 16, 8, 139);
     let (built, kept) = logged(16, true);
     built.load(&mut points.iter().take(600).cloned().zip(0_u64..).map(Ok)).unwrap();
+    built.log_whole().unwrap();
     inserted(&built, &points, (600, 4));
     for (i, p) in points.iter().enumerate().skip(1).step_by(3) {
         built.remove(p, u64::try_from(i).unwrap()).unwrap();

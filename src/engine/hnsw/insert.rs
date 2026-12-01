@@ -211,10 +211,11 @@ impl Graph {
             for &e in ids {
                 let _theirs = stripes.and_then(|l| l.of(e));
                 let pushed = self.push_link(e, *at, id);
-                match pending {
-                    Some(p) if pushed => p.push(&linked::added((e, *at, id))),
-                    Some(_) | None if !pushed => s.over.push((e, *at)),
-                    Some(_) | None => {}
+                if let (true, Some(p)) = (pushed, pending) {
+                    p.push(&linked::added((e, *at, id)));
+                }
+                if !pushed {
+                    s.over.push((e, *at));
                 }
             }
         }
