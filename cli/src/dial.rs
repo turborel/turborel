@@ -110,7 +110,8 @@ fn dialed(
     typed: impl FnOnce() -> std::io::Result<String>,
 ) -> turborel_client::connection::Result<Connected> {
     let mut mechanism = mechanism(&options.credentials, typed).map_err(|why| unreachable(&why))?;
-    reach(server, (user.unwrap_or(&options.user), mechanism.as_mut()), options.timeouts).map_err(|unreached| match unreached {
+    let database = options.database.as_deref();
+    reach(server, (user.unwrap_or(&options.user), mechanism.as_mut()), (options.timeouts, database)).map_err(|unreached| match unreached {
         Unreached::Address(why) => unreachable(&why),
         Unreached::Refused(failure) => failure,
     })

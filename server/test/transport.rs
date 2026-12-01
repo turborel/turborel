@@ -44,6 +44,7 @@ impl<S: Read + Write> Hand<S> {
             initial: vec![],
             capabilities,
             attributes: Vec::new(),
+            database: None,
         };
         hand.send(&[hello]);
         assert!(matches!(hand.receive(), Some(Reply::Ready { .. })));
@@ -416,6 +417,7 @@ fn a_statement_after_a_login_tells_only_what_it_changed() {
         initial: vec![],
         capabilities,
         attributes: Vec::new(),
+        database: None,
     };
     hand.send(&[hello]);
     assert!(statuses_until(&mut hand, |r| matches!(r, Reply::Ready { .. })) >= 7, "every status at login");

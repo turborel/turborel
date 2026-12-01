@@ -7,13 +7,23 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, Event, Level, Overdue, ReplicaChange};
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange};
 use turborel::error::SqlError;
 use turborel::threads::ThreadChange;
 
 /// `event`, taken at `at`, as a line of JSON.
 pub fn line(at: SystemTime, event: &Event) -> String {
+    line_of(at, event, None)
+}
+
+/// `event`, taken at `at`, as a line of JSON, naming after its level the
+/// database it is of, if a sink of one of a server's databases told it
+/// (RULES.md D1551).
+pub fn line_of(at: SystemTime, event: &Event, database: Option<&str>) -> String {
     let mut json = Json::begun(at, event.level());
+    if let Some(name) = database {
+        json.text("database", name);
+    }
     fields(&mut json, event);
     json.done()
 }
@@ -108,8 +118,23 @@ fn fields(json: &mut Json, event: &Event) {
             json.texts(&[("event", "login_failed"), ("user", user), ("peer", peer), ("mechanism", mechanism), ("message", message)]);
         }
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
+        Event::Database { name, change } => database(json, name, change),
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
+    }
+}
+
+/// \[EXTENSION\] What became of the database `name`, served beside the
+/// default (RULES.md D1551), and why it failed if it did.
+fn database(json: &mut Json, name: &str, change: &DatabaseChange) {
+    let (event, why) = match change {
+        DatabaseChange::Opened => ("database_opened", None),
+        DatabaseChange::Closed => ("database_closed", None),
+        DatabaseChange::Failed(why) => ("database_failed", Some(why.as_str())),
+    };
+    json.texts(&[("event", event), ("name", name)]);
+    if let Some(why) = why {
+        json.text("message", why);
     }
 }
 

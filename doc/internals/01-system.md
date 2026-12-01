@@ -14,8 +14,9 @@ writes the log and recovers from it. A program that links it has a
 database with nothing else running.
 
 The same core runs in three modes (D42). A program may embed it and open
-its databases directly. The server program, `turboreld`, opens a database
-and serves it to clients over a network. A program may also do both,
+its databases directly. The server program, `turboreld`, opens a database,
+and the others its settings list, and serves them to clients over a
+network, each a database of its own (11.9). A program may also do both,
 serving the database it embeds beside its own sessions. There is one
 core, so the embedded database and the served database are the same
 database, with the same plans, the same files and the same errors.
@@ -218,8 +219,8 @@ graph and vector indexes of the specialized data models (6.11).
 ## 1.8 The server, replication and plug-ins
 
 The server is a guest of the database (11.1). The core fills no network
-role. The server crate serves a database through contracts the core
-declares, runs network I/O on asynchronous tasks that never run a
+role. The server crate serves each of its databases through contracts
+the core declares, runs network I/O on asynchronous tasks that never run a
 statement, and runs statements on blocking workers (11.2). Every
 connection is bounded in time and memory whatever its client does
 (11.5), and the native protocol grows by capabilities while its version

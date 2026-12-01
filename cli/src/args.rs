@@ -20,6 +20,9 @@ pub const DEFAULT_HOST: &str = turborel_client::settings::DEFAULT_HOST;
 pub use turborel_client::settings::DEFAULT_PORT;
 /// The environment variable a password may be given in.
 pub const PASSWORD_VARIABLE: &str = "TURBOREL_PASSWORD";
+/// \[EXTENSION\] The environment variable that may name the database, of
+/// those the server serves (RULES.md D1550).
+pub const DATABASE_VARIABLE: &str = "TURBOREL_DATABASE";
 
 /// The word that begins the administrative commands (RULES.md D218).
 const ADMIN: &str = "admin";
@@ -109,6 +112,9 @@ pub struct Options {
     pub server: Server,
     /// Who connects.
     pub user: String,
+    /// \[EXTENSION\] The database, of those the server serves, its sessions
+    /// are of; none for its default (RULES.md D1550).
+    pub database: Option<String>,
     /// How they prove it.
     pub credentials: Credentials,
     /// What to run.
@@ -165,6 +171,7 @@ struct Named {
     port: Option<u16>,
     socket: Option<PathBuf>,
     user: Option<String>,
+    database: Option<String>,
     ask: bool,
     roots: Option<PathBuf>,
     system: bool,
@@ -247,6 +254,7 @@ fn named(args: &[String], words: bool) -> Result<(Named, Vec<String>), String> {
             "-p" | "--port" => named.port = Some(port(&value()?)?),
             "--socket" => named.socket = Some(PathBuf::from(value()?)),
             "-U" | "--user" => named.user = Some(value()?),
+            "-d" | "--database" => named.database = Some(value()?),
             "-W" | "--password" => named.ask = true,
             "--tls" => named.roots = Some(PathBuf::from(value()?)),
             "--tls-system-roots" => named.system = true,
@@ -361,7 +369,8 @@ fn options(named: Named, env: &dyn Fn(&str) -> Option<String>) -> Result<Options
     let mut settings = named.settings;
     settings.environment = Environment::of(env);
     settings.layout.null.clone_from(&null);
-    Ok(Options { server, user, credentials, inputs, stop_on_error, null, timeouts, import, settings })
+    let database = named.database.or_else(|| env(DATABASE_VARIABLE)).filter(|name| !name.is_empty());
+    Ok(Options { server, user, database, credentials, inputs, stop_on_error, null, timeouts, import, settings })
 }
 
 /// Where the server is. It is at the Unix socket or named pipe `socket`,

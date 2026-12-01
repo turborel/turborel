@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn alone_of_no_piece_gathers_nothing() {
         let got: Vec<usize> = gather(&Alone, 0, Ok).expect("gathered");
-        assert!(got.is_empty());
+        assert_eq!(got, Vec::<usize>::new());
         assert_eq!(Alone.degree(), 1);
     }
 
@@ -115,7 +115,7 @@ mod tests {
             seen.lock().expect("ran").push(n);
             if n >= 2 { Err(SqlError::new(Code::Api, format!("[DESIGN] {n}"))) } else { Ok(n) }
         });
-        assert!(got.expect_err("failed").to_string().contains("[DESIGN] 2"));
+        assert_eq!(got.expect_err("failed").msg, "2");
         assert_eq!(*ran.lock().expect("ran"), vec![0, 1, 2]);
     }
 
@@ -136,6 +136,6 @@ mod tests {
     #[test]
     fn a_piece_that_gave_no_result_is_an_internal_error() {
         let got = gather(&Idle, 2, Ok);
-        assert_eq!(got.expect_err("unmade").sqlcode(), -910);
+        assert_eq!(got.expect_err("unmade").sqlcode(), -910_i32);
     }
 }

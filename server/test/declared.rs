@@ -66,8 +66,15 @@ fn decoded(bytes: &[u8]) -> Reply {
 fn described(server: &Running, capabilities: &[&str], sql: &str) -> (Vec<u8>, Vec<u8>) {
     let mut raw = server.raw();
     let capabilities = capabilities.iter().map(|c| (*c).to_owned()).collect();
-    let hello =
-        Request::Hello { version: 1, user: "Z".into(), mechanism: "trust".into(), initial: vec![], capabilities, attributes: vec![] };
+    let hello = Request::Hello {
+        version: 1,
+        user: "Z".into(),
+        mechanism: "trust".into(),
+        initial: vec![],
+        capabilities,
+        attributes: vec![],
+        database: None,
+    };
     raw.send(&hello);
     assert!(matches!(raw.receive(), Some(Reply::Ready { .. })));
     raw.send(&Request::Query { sql: sql.into(), ends: true, attributes: vec![], multi: false });

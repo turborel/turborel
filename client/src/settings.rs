@@ -19,7 +19,7 @@ use turborel::error::{Code, SqlError, SqlState};
 use turborel_protocol::Failure;
 
 pub use options::{
-    APPLICATION_NAME, CHANNEL_BINDING, CONNECT_TIMEOUT, ENVIRONMENT, HOST, KEYS, LOAD_BALANCE, Options, PASSFILE, PASSWORD, PORT,
+    APPLICATION_NAME, CHANNEL_BINDING, CONNECT_TIMEOUT, DATABASE, ENVIRONMENT, HOST, KEYS, LOAD_BALANCE, Options, PASSFILE, PASSWORD, PORT,
     SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_MODE, TLS_ROOTS, TLS_SYSTEM_ROOTS, USER,
 };
 pub use uri::SCHEME;
@@ -98,6 +98,10 @@ pub struct Settings {
     pub load_balance: LoadBalance,
     /// The files TLS is made of.
     pub tls: TlsFiles,
+    /// \[EXTENSION\] The database the session is of, among those the
+    /// server serves, as its Hello names it; none for the server's default
+    /// (RULES.md D1550).
+    pub database: Option<String>,
     /// The SCRAM keys of its connections, so a reconnection skips their
     /// derivation. Its clones share it.
     #[cfg(feature = "scram")]
@@ -111,6 +115,7 @@ impl std::fmt::Debug for Settings {
             .field("hosts", &self.hosts)
             .field("user", &self.user)
             .field("tls_mode", &self.tls_mode)
+            .field("database", &self.database)
             .field("target", &self.target)
             .finish_non_exhaustive()
     }
@@ -244,6 +249,7 @@ impl Settings {
                 key: path(options, TLS_KEY),
                 server_name: options.get(SERVER_NAME).map(str::to_owned),
             },
+            database: options.get(DATABASE).map(str::to_owned),
             #[cfg(feature = "scram")]
             key_cache: crate::scram::KeyCache::new(),
         })

@@ -32,7 +32,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
-pub use json::line;
+pub use json::{line, line_of};
 use turborel::diagnostics::{Diagnostics, Event};
 use turborel::files::Noted;
 
@@ -67,6 +67,9 @@ pub struct Lines {
     queue: SyncSender<Message>,
     shared: Arc<Shared>,
     writer: Option<JoinHandle<()>>,
+    /// \[EXTENSION\] The database whose events it takes, named in each line,
+    /// if it is one a server serves beside its default (RULES.md D1551).
+    database: Option<String>,
 }
 
 /// \[DESIGN\] What asks a sink to open its file again, from any thread.
@@ -108,6 +111,14 @@ impl Lines {
         self
     }
 
+    /// \[EXTENSION\] The lines, each naming the database `name`, as a sink of
+    /// one a server serves beside its default does (RULES.md D1551).
+    #[must_use]
+    pub fn naming(mut self, name: &str) -> Lines {
+        self.database = Some(name.to_owned());
+        self
+    }
+
     /// Lines written to standard error.
     ///
     /// # Errors
@@ -138,13 +149,13 @@ impl Lines {
         let shared = Arc::new(Shared::default());
         let writer = Writer { target, noted: None, shared: Arc::clone(&shared) };
         let thread = crate::runtime::writer(move || writer.run(&taken))?;
-        Ok(Lines { queue, shared, writer: Some(thread) })
+        Ok(Lines { queue, shared, writer: Some(thread), database: None })
     }
 }
 
 impl Diagnostics for Lines {
     fn event(&self, event: &Event) {
-        match self.queue.try_send(Message::Line(line(SystemTime::now(), event))) {
+        match self.queue.try_send(Message::Line(line_of(SystemTime::now(), event, self.database.as_deref()))) {
             Ok(()) | Err(TrySendError::Disconnected(_)) => {}
             Err(TrySendError::Full(_)) => {
                 self.shared.dropped.fetch_add(1, Ordering::Relaxed);

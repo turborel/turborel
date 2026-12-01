@@ -204,7 +204,9 @@ turboreld: cannot open /var/lib/turborel/main: SQLCODE -915 (SQLSTATE TB915): /v
 Ctrl-C, or SIGTERM on Unix, stops the server. It takes no new
 connections. Each connection finishes the statement it runs, and its
 transaction is rolled back. The database is then closed cleanly, which
-the event log tells as `stopping`, then `closed`. The replies of the
+the event log tells as `stopping`, then `closed`. Each database the
+server serves beside its default is closed too, after its connections
+([Several databases in one server](03-databases.md#several-databases-in-one-server)). The replies of the
 request a connection runs are sent whole before it closes. A request its
 client sent behind that one is not run, and the client is told so.
 
@@ -228,9 +230,9 @@ turboreld: listening at 127.0.0.1:7422
 A server killed without closing, as by SIGKILL or a crash, loses no
 committed transaction. The database is recovered as it is next opened.
 
-SIGHUP, on Unix, opens the `--log` file again. A log rotation moves the
-file away, then sends SIGHUP, and the lines after go to a new file at the
-same path, readable by the server's user alone
+SIGHUP, on Unix, opens the `--log` file again, for the default and for
+each database served beside it. A log rotation moves the file away, then
+sends SIGHUP, and the lines after go to a new file at the same path, readable by the server's user alone
 ([Diagnostics](08-diagnostics.md#rotating-the-event-log)). SIGHUP also takes
 TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after

@@ -64,6 +64,8 @@ command-line client.
   sockets or Windows named pipes, and a
   [client library](doc/client/04-library-connections.md) that pools
   connections and chooses among several servers.
+- [Several databases](doc/operator/03-databases.md#several-databases-in-one-server)
+  in one server, each its own, opened and closed while the rest serve.
 - [Monitoring](doc/operator/11-monitoring.md) of connections, statements,
   tables and indexes.
 
