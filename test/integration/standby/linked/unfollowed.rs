@@ -96,8 +96,8 @@ fn a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong() {
     assert!(!follower.whole_wanted("T_V", Lsn(u64::MAX)).unwrap(), "it follows");
     assert!(!primary.whole_wanted("T_NONE", Lsn(u64::MAX)).unwrap(), "no such index");
     assert!(!primary.whole_wanted("T_N", Lsn(u64::MAX)).unwrap(), "its structure not logged");
-    assert!(!primary.whole_wanted("T_V", Lsn(0)).unwrap(), "a run logged after the ask");
     assert!(primary.whole_wanted("T_V", log.end()).unwrap(), "each condition false");
+    assert!(!primary.whole_wanted("T_V", Lsn(0)).unwrap(), "a run logged after the ask");
 }
 
 /// Verifies: [DESIGN] RULES.md D1584, D25. Recovery whose replay meets a

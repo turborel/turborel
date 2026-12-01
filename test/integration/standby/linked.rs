@@ -211,6 +211,8 @@ fn recovery_holds_the_graph_the_crash_left() {
         insert(&crashed.session("S"), (5_000, 5_500));
         let open_tx = crashed.session("S");
         open_tx.run(&format!("INSERT INTO T VALUES (9999, {})", vector(3))).unwrap();
+        // A commit after syncs the log through the insert's changes.
+        insert(&crashed.session("S"), (6_000, 6_001));
         let (stamp, found) = (crashed.linked_stamp("T_V").unwrap(), answers(&crashed));
         let (db, opened) = open(&dir);
         assert!(matches!(opened, Opened::Recovered(_)), "{method}: {opened:?}");
