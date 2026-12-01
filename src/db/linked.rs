@@ -233,9 +233,9 @@ impl Database {
     ///
     /// A database closed. As `State::rebuild_indexes_where`.
     pub(super) fn build_cut_runs(&self) -> Result<Vec<String>> {
-        let st = self.snapshot()?;
-        let cut: Vec<String> = st.indexes.iter().filter(|(_, i)| i.whole_run() == Some(false)).map(|(n, _)| n.clone()).collect();
-        drop(st);
+        let now = self.snapshot()?;
+        let cut: Vec<String> = now.indexes.iter().filter(|(_, i)| i.whole_run() == Some(false)).map(|(n, _)| n.clone()).collect();
+        drop(now);
         if !cut.is_empty() {
             self.change(|st| st.rebuild_indexes_where(|ix| cut.contains(&ix.name)))?;
         }
