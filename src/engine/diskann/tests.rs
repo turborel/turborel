@@ -200,7 +200,7 @@ fn a_load_codes_each_node_by_its_own_vector_at_any_degree() {
     let book = read(&many.inner.book).unwrap();
     let codes = book.codes.clone().unwrap();
     let (mut node, mut code) = (node::Node::default(), vec![0_u8; book.width]);
-    let next = crate::sync::lock_builtin(&many.inner.alloc).next;
+    let next = lock_builtin(&many.inner.alloc).next;
     assert_eq!(next, 1500);
     for id in 0..next {
         many.read_node(id, &mut node).unwrap();
