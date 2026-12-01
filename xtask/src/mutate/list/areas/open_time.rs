@@ -21,7 +21,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 20] = [
+pub const OPEN_TIME: [Mutation; 21] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -224,5 +224,15 @@ pub const OPEN_TIME: [Mutation; 20] = [
         replacement: "lsn < at",
         integration: &["checkpoint_phases::crash_loop::every_index_holds_its_tables_rows_after_a_crash_at_random"],
         unit: &["db::recovery::tests::indexes_reopened_hold_only_changes_before_their_capture"],
+    },
+    Mutation {
+        name: "take-back-removed-on-workers",
+        package: Package::Core,
+        breaks: "the workers take back the entries they look up, so the pages a B-link tree frees hang on how the threads met",
+        file: "src/db/recovery/mend.rs",
+        original: "return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));",
+        replacement: "return take_back(&**index, &w.key, w.row).map(|()| None);",
+        integration: &[],
+        unit: &["db::recovery::mend::tests::entries_held_are_taken_back_on_the_mending_thread_in_order"],
     },
 ];
