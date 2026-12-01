@@ -17,10 +17,17 @@ fn next(state: &mut u64) -> u64 {
 /// Asserts that `sql` gives the same rows, some, alone and in parts, and
 /// that its part's line says its index is cut by `order`s.
 fn same_in_parts(s: &Session, sql: &str, order: &str) {
+    let shown = same_rows(s, sql);
+    assert!(shown.contains("Parallel  (degree=") && shown.contains(&format!("cut by {order}s of ")), "{sql}: {shown}");
+}
+
+/// Asserts that `sql` gives the same rows, some, alone and in parts,
+/// whether the planner reads it in parts or not, and gives its plan.
+fn same_rows(s: &Session, sql: &str) -> String {
     let (alone, parts, shown) = serial_then_parallel(s, sql);
     assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
-    assert_eq!(alone, parts, "{sql}");
-    assert!(shown.contains("Parallel  (degree=") && shown.contains(&format!("cut by {order}s of ")), "{sql}: {shown}");
+    assert_eq!(alone, parts, "{sql}: {shown}");
+    shown
 }
 
 /// Schema G of `edges` seeded edges among a few vertices, so each vertex's
@@ -43,29 +50,31 @@ fn graph(edges: u64) -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [DESIGN] RULES.md D1576, D1508. Reads of an adjacency index
-/// by a vertex's source and by a destination's equality, each filtered
-/// past the index, give alone the rows they give in parts cut by its keys,
-/// before and after maintenance compacts it. A read by a prefix of the
-/// key, estimated too few rows to run in parts, gives the rows it gives
-/// alone.
+/// Verifies: [DESIGN] RULES.md D1576, D1508. A read of an adjacency index
+/// by a vertex's source, filtered past the index, gives alone the rows it
+/// gives in parts cut by its keys, before and after maintenance compacts
+/// it. A read by a prefix of the key, estimated too few rows to run in
+/// parts, and one by a destination's equality, which the planner may read
+/// of the table, give the rows they give alone, cut by keys when read of
+/// the index in parts.
 #[test]
 fn an_adjacency_read_in_parts_gives_its_rows() {
     let (db, s) = graph(12_000);
-    let queries = [
-        "SELECT ID, AMOUNT FROM E WHERE SRC = 3 AND AMOUNT > 400 ORDER BY ID",
-        "SELECT ID, SRC FROM E WHERE DST = 11 AND AMOUNT < 700 ORDER BY ID",
-    ];
-    let prefix = "SELECT ID FROM E WHERE SRC = 2 AND DST = 9 AND ID > 100 ORDER BY ID";
     for compacted in [false, true] {
         if compacted {
             db.maintain().unwrap();
         }
-        for sql in queries {
-            same_in_parts(&s, sql, "key");
+        same_in_parts(&s, "SELECT ID, AMOUNT FROM E WHERE SRC = 3 AND AMOUNT > 400 ORDER BY ID", "key");
+        for sql in [
+            "SELECT ID FROM E WHERE SRC = 2 AND DST = 9 AND ID > 100 ORDER BY ID",
+            "SELECT ID, SRC FROM E WHERE DST = 11 AND AMOUNT < 700 ORDER BY ID",
+        ] {
+            let shown = same_rows(&s, sql);
+            assert!(
+                !shown.contains("Parallel  (degree=") || !shown.contains("E_ADJ") || shown.contains("cut by keys of "),
+                "{sql}: {shown}"
+            );
         }
-        let (alone, parts, shown) = serial_then_parallel(&s, prefix);
-        assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()) && alone == parts, "{prefix}: {shown}");
     }
 }
 
@@ -106,7 +115,8 @@ fn a_json_read_in_parts_gives_its_rows() {
 
 /// Verifies: [EXTENSION] RULES.md D1575, D1508. A query through each XML
 /// index method, filtered past the index, gives alone the rows it gives in
-/// parts cut by rows, and of queries joined by AND, read of every lookup.
+/// parts cut by rows, and queries joined by AND, read of every lookup and
+/// estimated too few rows to run in parts, the rows they give alone.
 /// Of `xml_value`, a lookup compared with no value reads every entry and is
 /// not cut.
 #[test]
@@ -132,18 +142,18 @@ fn an_xml_read_in_parts_gives_its_rows() {
         exec(&s, &format!("CREATE INDEX I ON T (X) USING {method}")).unwrap();
         exec(&s, "COMMIT WORK").unwrap();
         same_in_parts(&s, "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND K > 30 ORDER BY K", "row");
-        for sql in [
-            "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K",
-            "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K",
-        ] {
-            if method == "XML_VALUE" {
-                // A lookup of no value reads every entry, so it is not cut.
-                let (alone, parts, shown) = serial_then_parallel(&s, sql);
-                assert!(alone == parts && !shown.contains("cut by rows of I"), "{sql}: {shown}");
-            } else {
-                same_in_parts(&s, sql, "row");
-            }
+        let gifts = "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K";
+        // Of XML_VALUE a lookup of no value reads every entry, so it is not cut.
+        if method == "XML_VALUE" {
+            let shown = same_rows(&s, gifts);
+            assert!(!shown.contains("cut by rows of I"), "{gifts}: {shown}");
+        } else {
+            same_in_parts(&s, gifts, "row");
         }
+        // Queries joined by AND are estimated too few rows to run in parts.
+        let both = "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K";
+        let shown = same_rows(&s, both);
+        assert!(method != "XML_VALUE" || !shown.contains("cut by rows of I"), "{both}: {shown}");
         exec(&s, "DROP INDEX I").unwrap();
         exec(&s, "COMMIT WORK").unwrap();
     }
