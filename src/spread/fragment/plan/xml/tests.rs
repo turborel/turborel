@@ -4,9 +4,9 @@
 use super::*;
 
 /// A name of `local`, of a namespace and prefix if `spaced`.
-fn named(local: &str, spaced: bool) -> Option<QName> {
+fn named(local: &str, spaced: bool) -> QName {
     let (prefix, uri) = if spaced { (Some("p".into()), Some("urn:n".into())) } else { (None, None) };
-    Some(QName { prefix, uri, local: local.into() })
+    QName { prefix, uri, local: local.into() }
 }
 
 /// A probe of every kind of its parts: both axes and targets, a name of a
@@ -14,7 +14,7 @@ fn named(local: &str, spaced: bool) -> Option<QName> {
 /// asked, a filter and a relation.
 fn probe() -> XmlProbe {
     let pattern = PathPattern {
-        steps: vec![Step { axis: Axis::Child, name: named("BOOK", true) }, Step { axis: Axis::Descendant, name: None }],
+        steps: vec![Step { axis: Axis::Child, name: Some(named("BOOK", true)) }, Step { axis: Axis::Descendant, name: None }],
         target: Target::Attribute,
     };
     let comparisons = vec![
@@ -24,12 +24,12 @@ fn probe() -> XmlProbe {
     ];
     let lookup = XmlLookup { pattern: pattern.clone(), comparisons: comparisons.clone(), row: Some(u64::MAX) };
     let plain = XmlLookup {
-        pattern: PathPattern { steps: vec![Step { axis: Axis::Child, name: named("A", false) }], target: Target::Element },
+        pattern: PathPattern { steps: vec![Step { axis: Axis::Child, name: Some(named("A", false)) }], target: Target::Element },
         comparisons: Vec::new(),
         row: None,
     };
     let filter = XmlFilter { at: 1, pattern, comparisons };
-    let related = XmlRelated { relation: Relation::PrecedingSibling, name: named("S", false) };
+    let related = XmlRelated { relation: Relation::PrecedingSibling, name: Some(named("S", false)) };
     XmlProbe {
         queries: vec![XmlQuery { lookup: lookup.clone(), filters: vec![filter], related: Some(related) }, XmlQuery::of(plain.clone())],
         answered: false,
@@ -60,12 +60,12 @@ fn an_xml_probe_is_read_back_as_it_was() {
         if let Some(q) = one.queries.first_mut() {
             q.related = Some(XmlRelated { relation, name: None });
         }
-        let bytes = written(&one);
-        assert_eq!(format!("{:?}", xml(&mut Reader::new(&bytes, "a part")).unwrap()), format!("{one:?}"));
+        let each = written(&one);
+        assert_eq!(format!("{:?}", xml(&mut Reader::new(&each, "a part")).unwrap()), format!("{one:?}"));
     }
     let empty = XmlProbe { queries: Vec::new(), answered: true, lookups: Vec::new(), any: false };
-    let bytes = written(&empty);
-    assert_eq!(format!("{:?}", xml(&mut Reader::new(&bytes, "a part")).unwrap()), format!("{empty:?}"));
+    let none = written(&empty);
+    assert_eq!(format!("{:?}", xml(&mut Reader::new(&none, "a part")).unwrap()), format!("{empty:?}"));
 }
 
 /// Verifies: [DESIGN] RULES.md D1575. Bytes cut short at every length, a
@@ -76,7 +76,7 @@ fn an_xml_probe_is_read_back_as_it_was() {
 fn malformed_xml_probe_bytes_are_refused() {
     let bytes = written(&probe());
     for end in 0..bytes.len() {
-        assert!(xml(&mut Reader::new(bytes.get(..end).unwrap(), "a part")).is_err(), "cut at {end}");
+        assert!(xml(&mut Reader::new(&bytes[..end], "a part")).is_err(), "cut at {end}");
     }
     let refused = |bytes: &[u8]| xml(&mut Reader::new(bytes, "a part")).unwrap_err().code;
     let code = crate::error::Code::Corrupt;

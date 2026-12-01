@@ -10,7 +10,7 @@ use crate::index::xml::XmlProbe;
 /// The document of row `n`, of an element named by its row among three,
 /// so the order rows come in orders the paths' ids.
 fn order(n: u64) -> String {
-    let gift = if n % 7 == 0 { "<gift/>" } else { "" };
+    let gift = if n.is_multiple_of(7) { "<gift/>" } else { "" };
     format!(r#"<order id="{n}"><item{} price="{}">{gift}<name>n{}</name></item{}></order>"#, n % 3, n % 50, n % 4, n % 3)
 }
 
@@ -26,8 +26,8 @@ fn copies(method: Method) -> (Arc<dyn Index>, Arc<dyn Index>) {
         second.insert(key(&order(n)), n).unwrap();
         if n % 11 == 0 {
             let other = key(&format!("<other{n}><name>x</name></other{n}>"));
-            second.insert(other.clone(), 90_000 + n).unwrap();
-            second.remove(&other, 90_000 + n).unwrap();
+            second.insert(other.clone(), n.saturating_add(90_000)).unwrap();
+            second.remove(&other, n.saturating_add(90_000)).unwrap();
         }
     }
     let (first, second): (Arc<dyn Index>, Arc<dyn Index>) = (first, second);

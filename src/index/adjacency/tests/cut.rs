@@ -14,7 +14,7 @@ use crate::value::CompOp;
 fn copies(method: &AdjacencyMethod, kept: Kept) -> (Arc<dyn Index>, Arc<dyn Index>) {
     let (first, second) = (index(method, kept), index(method, kept));
     let mut state = 11_u64;
-    let edges: Vec<_> = (0..3_000).map(|_| random_edge(&mut state, 80, 5_000)).collect();
+    let edges: Vec<_> = (0..3_000_u32).map(|_| random_edge(&mut state, 80, 5_000)).collect();
     let (mut a, mut b) = (Model::default(), Model::default());
     for e in &edges {
         a.insert(&first, *e);
@@ -78,8 +78,8 @@ fn an_adjacency_index_cuts_its_boundaries() {
     let empty: Arc<dyn Index> = index(&method, Kept::Both);
     let (cuts, parts) = covering(&empty, &Probe::All, 4);
     assert!(cuts.is_empty() && parts == vec![Vec::new()], "{cuts:?} {parts:?}");
-    let (_, parts) = covering(&empty, &Probe::Compare { op: CompOp::Eq, value: Value::Null }, 4);
-    assert_eq!(parts, vec![Vec::new()]);
+    let (_, none) = covering(&empty, &Probe::Compare { op: CompOp::Eq, value: Value::Null }, 4);
+    assert_eq!(none, vec![Vec::new()]);
     let backwards = vec![vec![2_u8], vec![1_u8]];
     assert!(Arc::clone(&empty).ranges_at(&Probe::All, &backwards).is_none());
     let range = Probe::Range { equal: Vec::new(), low: Box::new((CompOp::Gt, n(1))), high: Box::new((CompOp::Lt, n(5))) };
