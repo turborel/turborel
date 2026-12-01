@@ -209,6 +209,19 @@ fn a_copy_tells_a_whole_run_cut_from_one_ended() {
     assert_eq!(part.whole_run(), Some(false), "cut");
 }
 
+/// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `past_gap`). A run from the
+/// copy's next delta or before it is applied, one past a gap after a run
+/// of the whole cut has lost the stream, and one past a gap after a run
+/// ended, or with none, is refused.
+#[test]
+fn a_gap_after_a_whole_run_cut_loses_the_stream() {
+    use crate::engine::linked::past_gap;
+    assert_eq!(past_gap(3, 2, Some(false)).unwrap(), None, "no gap");
+    assert_eq!(past_gap(5, 2, Some(false)).unwrap(), Some(Applied::Lost), "a gap after a run cut");
+    assert_eq!(past_gap(5, 2, Some(true)).err().map(|e| e.code), Some(Code::Corrupt), "a gap after a run ended");
+    assert_eq!(past_gap(5, 2, None).err().map(|e| e.code), Some(Code::Corrupt), "a gap with no run");
+}
+
 /// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `apply_linked`'s skip). A
 /// run that begins past the copy's next delta is refused, one it holds in
 /// whole is passed over, and one it holds in part applies its rest.

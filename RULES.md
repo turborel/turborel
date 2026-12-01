@@ -34160,7 +34160,12 @@ trains, repairs and consolidates nothing, and only writes its pages.
   rows if a crash cut that run, its first records synced and its last
   not, or if a replayed definition made it and the replay gave it no
   such run. A copy that will follow keeps a run cut, as the stream
-  brings the rest. An entry a checkpoint saw stale, and an entry of a
+  brings the rest. Promoted, it builds that index of its rows before it
+  serves and logs a run of its whole. Given a log that goes on past a
+  gap instead, another primary's or another timeline's, it has lost the
+  stream (`past_gap`). It builds the index of its rows and waits for a
+  run of the whole as a copy holding neither list does, DiskANN too,
+  and any other gap is refused. An entry a checkpoint saw stale, and an entry of a
   version a follower collects, is taken back only from the part of an
   index the rows mend (`State::collected_part`), as the primary's
   records take back the rest.
@@ -34176,7 +34181,8 @@ trains, repairs and consolidates nothing, and only writes its pages.
 
 The decisions are `apply_linked`'s skip and gap, `link_to`'s whole run,
 a pruned list's three lists found, an ask's answer and wait, the part
-of an index mended, and whether a run of the whole was cut. So every copy's fingerprint is its primary's
+of an index mended, whether a run of the whole was cut, and a gap
+after a cut run. So every copy's fingerprint is its primary's
 once it has applied the same records.
 
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost

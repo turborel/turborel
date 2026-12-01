@@ -24,7 +24,7 @@ use std::ops::Bound::Unbounded;
 
 use super::node::Node;
 use super::{Alloc, DiskAnn};
-use crate::engine::linked::{Applied, Bytes, LinkSink, corrupt, put_varint, step, stepped};
+use crate::engine::linked::{Applied, Bytes, LinkSink, corrupt, past_gap, put_varint, step, stepped};
 use crate::engine::tree::Direction;
 use crate::error::Result;
 use crate::sync::{lock_builtin, read};
@@ -163,6 +163,17 @@ impl DiskAnn {
         if whole { self.log_whole() } else { Ok(()) }
     }
 
+    /// \[DESIGN\] (RULES.md D1584) Has the copy, built again of its rows
+    /// once it lost the stream, pass over every run until one of the whole.
+    pub fn await_whole(&self) {
+        self.inner.lost.store(true, Release);
+    }
+
+    /// Whether the copy waits for a run of the whole (`await_whole`).
+    pub fn awaits_whole(&self) -> bool {
+        self.inner.lost.load(Acquire)
+    }
+
     /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
     /// graph, else whether the last it began ended (`WholeRun`).
     pub fn whole_run(&self) -> Option<bool> {
@@ -205,15 +216,23 @@ impl DiskAnn {
         let _logging = lock_builtin(&inner.logging);
         // A run of the whole graph is taken whatever the copy held.
         let whole = Bytes::new(deltas).delta().ok().and_then(|d| d.first().copied()) == Some(RESET);
+        // One that lost the stream passes over every run but one of the whole.
+        if !whole && inner.lost.load(Acquire) {
+            return Ok(Applied::Taken);
+        }
         let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
-        if first > seq.saturating_add(1) {
-            return Err(corrupt("a graph's deltas skip some of its sequence"));
+        if let Some(lost) = past_gap(first, seq, inner.run.state())? {
+            inner.lost.store(true, Release);
+            return Ok(lost);
         }
         // What it applies it pushes none of, as it is another copy's.
         inner.applying.store(true, Release);
         let applied = self.apply_from(deltas, (first, seq));
         let kept = self.flush_meta();
         inner.applying.store(false, Release);
+        if whole && applied.is_ok() {
+            inner.lost.store(false, Release);
+        }
         applied.and(kept).map(|()| Applied::Taken)
     }
 

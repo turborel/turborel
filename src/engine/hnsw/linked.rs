@@ -30,7 +30,7 @@ use super::chain::{Tail, corrupt, put_floats, put_varint};
 use super::graph::{Graph, NONE};
 use super::measure::Codec;
 use super::pruned::{Found, PRUNED};
-use crate::engine::linked::{Applied, Bytes, Held, WholeRun, step, stepped};
+use crate::engine::linked::{Applied, Bytes, Held, WholeRun, past_gap, step, stepped};
 pub use crate::engine::linked::{LinkSink, Pending};
 use crate::error::Result;
 use crate::sync::{lock, read};
@@ -462,8 +462,9 @@ impl Hnsw {
             return Ok(Applied::Taken);
         }
         let seq = if whole { first.saturating_sub(1) } else { inner.seq.load(Acquire) };
-        if first > seq.saturating_add(1) {
-            return Err(corrupt("a graph's deltas skip some of its sequence"));
+        if let Some(lost) = past_gap(first, seq, inner.run.state())? {
+            inner.unfollowed.store(true, Release);
+            return Ok(lost);
         }
         let mut b = Bytes::new(deltas);
         for _ in first..=seq {

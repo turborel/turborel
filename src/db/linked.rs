@@ -224,6 +224,38 @@ impl Database {
         })
     }
 
+    /// \[DESIGN\] (RULES.md D1584) Builds again of its rows each index
+    /// holding a run of its whole a crash cut, as a database following
+    /// that is promoted serves, and no log brings the rest of that run.
+    /// Gives their names, for `log_wholes`.
+    ///
+    /// # Errors
+    ///
+    /// A database closed. As `State::rebuild_indexes_where`.
+    pub(super) fn build_cut_runs(&self) -> Result<Vec<String>> {
+        let st = self.snapshot()?;
+        let cut: Vec<String> = st.indexes.iter().filter(|(_, i)| i.whole_run() == Some(false)).map(|(n, _)| n.clone()).collect();
+        drop(st);
+        if !cut.is_empty() {
+            self.change(|st| st.rebuild_indexes_where(|ix| cut.contains(&ix.name)))?;
+        }
+        Ok(cut)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Logs a run of the whole of each index
+    /// `names` names, so the members following hold what it was built of.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index. The index's, and the log's.
+    pub(super) fn log_wholes(&self, names: &[String]) -> Result<()> {
+        let st = self.snapshot()?;
+        for name in names {
+            st.link_index(name, &**st.index_of(name)?, true)?;
+        }
+        Ok(())
+    }
+
     /// \[DESIGN\] (RULES.md D1584) The number of the last change of index
     /// `name`'s structure logged or applied, and its fingerprint, for a
     /// test to compare across copies.

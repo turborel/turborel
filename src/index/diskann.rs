@@ -351,6 +351,12 @@ impl Engine for DiskEngine {
     fn whole_run(&self) -> Option<bool> {
         self.ann.whole_run()
     }
+    fn await_whole(&self) {
+        self.ann.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.ann.awaits_whole()
+    }
 }
 
 #[cfg(test)]

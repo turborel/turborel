@@ -334,6 +334,8 @@ struct Inner {
     applying: AtomicBool,
     /// How far it applied the last run of its whole graph.
     run: crate::engine::linked::WholeRun,
+    /// Whether it lost the stream and waits for a run of the whole.
+    lost: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -474,6 +476,7 @@ impl DiskAnn {
                 loading: AtomicBool::new(false),
                 applying: AtomicBool::new(false),
                 run: crate::engine::linked::WholeRun::default(),
+                lost: AtomicBool::new(false),
             }),
         }
     }

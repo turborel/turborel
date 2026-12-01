@@ -53,6 +53,12 @@ const REBUILT: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_
 const HNSW_CUT: &str = "engine::hnsw::tests::linked::a_copy_tells_a_whole_run_cut_from_one_ended";
 /// The test of when recovery builds a linked index of its rows.
 const RUN_CUT_RULE: &str = "db::files::reopened::tests::an_index_is_built_of_its_rows_when_its_whole_run_was_cut";
+/// The test of a gap after a whole run cut.
+const GAP_RULE: &str = "engine::hnsw::tests::linked::a_gap_after_a_whole_run_cut_loses_the_stream";
+/// The test of a follower promoted holding a whole run cut.
+const CUT_PROMOTED: &str = "standby::linked::cut::a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows";
+/// The test of a follower past a gap after a whole run cut.
+const CUT_GAP: &str = "standby::linked::cut::a_follower_past_a_gap_after_a_whole_run_cut_asks_for_the_graph";
 /// The test of a run of a whole graph a crash cut.
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of what a deferred engine keeps until it opens.
@@ -61,7 +67,7 @@ const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 35] = [
+pub const GRAPH_LINKED: [Mutation; 39] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -410,6 +416,46 @@ pub const GRAPH_LINKED: [Mutation; 35] = [
         original: "if self.tx.follows() { self.mended_part(name).ok().flatten() }",
         replacement: "if self.tx.follows() && name.is_empty() { self.mended_part(name).ok().flatten() }",
         integration: &[HYBRID_FOLLOWERS],
+        unit: &[],
+    },
+    Mutation {
+        name: "gap-after-cut-refused",
+        package: Package::Core,
+        breaks: "a follower past a gap after a whole run cut refuses the log, as no log brings the run's rest",
+        file: "src/engine/linked.rs",
+        original: "    if run == Some(false) { Ok(Some(Applied::Lost)) }",
+        replacement: "    if run.is_none() { Ok(Some(Applied::Lost)) }",
+        integration: &[CUT_GAP],
+        unit: &[GAP_RULE],
+    },
+    Mutation {
+        name: "diskann-lost-unawaited",
+        package: Package::Core,
+        breaks: "a DiskANN copy that lost the stream past a gap applies the runs after it",
+        file: "src/engine/diskann/linked.rs",
+        original: "            inner.lost.store(true, Release);\n            return Ok(lost);",
+        replacement: "            return Ok(lost);",
+        integration: &[CUT_GAP],
+        unit: &[],
+    },
+    Mutation {
+        name: "diskann-lost-kept",
+        package: Package::Core,
+        breaks: "a DiskANN copy given a run of the whole still passes over the runs after it",
+        file: "src/engine/diskann/linked.rs",
+        original: "        if whole && applied.is_ok() {",
+        replacement: "        if whole && applied.is_err() {",
+        integration: &[CUT_GAP],
+        unit: &[],
+    },
+    Mutation {
+        name: "promoted-cut-kept",
+        package: Package::Core,
+        breaks: "a follower promoted serves a graph of which a crash cut the run of the whole",
+        file: "src/db/linked.rs",
+        original: "i.whole_run() == Some(false)).map(",
+        replacement: "i.whole_run() == Some(true)).map(",
+        integration: &[CUT_PROMOTED],
         unit: &[],
     },
 ];

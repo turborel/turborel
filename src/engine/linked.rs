@@ -67,6 +67,24 @@ impl WholeRun {
     }
 }
 
+/// \[DESIGN\] (RULES.md D1584) What a copy at sequence `seq` makes of a
+/// run from `first`, its last run of the whole as `run` says
+/// (`WholeRun::state`). None if the run goes on from its sequence, to be
+/// applied. Past a gap it has lost the stream if its last run of the whole
+/// was cut, as after a crash the log it follows now, another primary's or
+/// another timeline's, holds none of that run's rest. So it is built again
+/// of its rows and waits for a run of the whole.
+///
+/// # Errors
+///
+/// SQLCODE -916 for any other gap.
+pub fn past_gap(first: u64, seq: u64, run: Option<bool>) -> Result<Option<Applied>> {
+    if first <= seq.saturating_add(1) {
+        return Ok(None);
+    }
+    if run == Some(false) { Ok(Some(Applied::Lost)) } else { Err(corrupt("a graph's deltas skip some of its sequence")) }
+}
+
 /// An index's deltas made and not yet drained, their count and bytes.
 #[derive(Default)]
 pub struct Pending {

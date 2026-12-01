@@ -116,6 +116,9 @@ empties a copy first, and so is each index of a database recovered,
 since recovery mended it before its log was set. The run ends with a
 delta of its own, so recovery tells a run a crash cut from one applied
 whole, and builds an index whose run was cut again of its rows. A
+follower keeps a cut run, as its stream brings the rest, but builds the
+index of its rows when it is promoted, or when the log it follows goes
+on past a gap after the run, and then waits for a run of the whole. A
 follower, recovery and a restore apply the records in log order, and a
 follower mends no such index from its rows. A hybrid index's vector part is logged so,
 and its text part, which the log does not hold, is mended from the
