@@ -156,7 +156,7 @@ pub const INDEX_CUTS: [Mutation; 14] = [
         name: "deciding-probe-filter-capped",
         package: Package::Core,
         breaks: "a filter over a spatial probe deciding its call is estimated at the probe's rows, not a share of them (D137)",
-        file: "src/physical/access/guarded.rs",
+        file: "src/physical/access/read.rs",
         original: "let decided = probed.decided.as_ref().is_some_and(|d| d.cond.is_some());",
         replacement: "let decided = probed.decided.as_ref().is_some_and(|d| d.cond.is_some()) && false;",
         integration: &["geometry::index::estimates::a_filter_over_a_deciding_spatial_probe_keeps_a_share_of_its_rows"],

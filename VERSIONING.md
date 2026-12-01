@@ -7,7 +7,8 @@ have version numbers of their own, and this file lists them.
 [Release numbers](#release-numbers) · [Before 1.0.0](#before-100) ·
 [Compatibility](#compatibility) · [Codenames](#codenames) ·
 [Format and protocol versions](#format-and-protocol-versions) ·
-[Where the version is](#where-the-version-is) · [Publishing](#publishing)
+[Where the version is](#where-the-version-is) · [Cutting a release](#cutting-a-release) ·
+[Signing](#signing) · [Publishing](#publishing)
 
 ---
 
@@ -146,6 +147,77 @@ Hello of a protocol version it does not speak, saying which it does
 - `turborel::VERSION` is the number, and `turborel::product()` the
   product with it, as `turborel 0.1.0`. From 1.0.0 the product names the
   codename too, as `turborel 1.0.0 (Sprout)`.
+
+## Cutting a release
+
+A release is cut from main by a maintainer, in these steps.
+
+1. Every change of the release is on main, and main passes
+   `cargo xtask verify --coverage` on every platform.
+2. Each crate's `Cargo.toml` gives the release's number, as do the
+   dependencies of one crate on another, and the change is pushed to main.
+3. A dry run builds every file of the release from main, signs it where
+   the credentials are set, checks it and keeps it as the run's
+   artifacts, publishing nothing. Each job must pass, and its log must
+   say that signing is on for macOS and for Windows.
+
+   ```
+   gh workflow run release.yml --ref main -f dry_run=true
+   gh run watch
+   ```
+
+4. The release's tag is made on that commit and pushed. Only a pushed tag
+   `vX.Y.Z` publishes anything, and its number must be the crates'.
+
+   ```
+   git tag -a v0.1.0 -m "Turborel 0.1.0"
+   git push origin v0.1.0
+   ```
+
+5. The tag starts `release.yml`, which builds, signs and checks the files
+   again and makes the release as a draft, and `image.yml`, which
+   publishes the image as `X.Y.Z` and `latest`, signed and attested.
+6. The maintainer fills in the draft's notes, where its comments say,
+   reads its files, and publishes it by hand. The documentation's site is
+   built again once it is published.
+7. The crates are published, as [Publishing](#publishing) says.
+
+A draft can be deleted and the tag moved only until the release is
+published. After that a fix is a new release.
+
+## Signing
+
+Each release's files are signed where the repository holds the
+credentials, and left unsigned, as the run's log says, where it holds
+none. A platform with only some of its credentials fails the run.
+
+| Name | Kind | What it holds |
+|---|---|---|
+| `APPLE_APPLICATION_CERTIFICATE` | secret | the Developer ID Application certificate and its key, a `.p12` file in base64 |
+| `APPLE_APPLICATION_CERTIFICATE_PASSWORD` | secret | the password of that `.p12` |
+| `APPLE_INSTALLER_CERTIFICATE` | secret | the Developer ID Installer certificate and its key, a `.p12` file in base64 |
+| `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | secret | the password of that `.p12` |
+| `APPLE_API_KEY` | secret | the text of an App Store Connect API key's `.p8` file, for notarization |
+| `APPLE_API_KEY_ID` | secret | that key's ID |
+| `APPLE_API_ISSUER_ID` | secret | the issuer ID of the account's API keys |
+| `AZURE_CLIENT_ID` | variable | the application (client) ID of the app registration that signs |
+| `AZURE_TENANT_ID` | variable | the directory (tenant) ID it is in |
+| `AZURE_SUBSCRIPTION_ID` | variable | the subscription that holds the signing account |
+| `AZURE_SIGNING_ENDPOINT` | variable | the signing account's endpoint, the URL of its region |
+| `AZURE_SIGNING_ACCOUNT` | variable | the signing account's name |
+| `AZURE_SIGNING_PROFILE` | variable | the name of its certificate profile |
+| `RELEASE_GPG_PRIVATE_KEY` | secret | the release key's signing subkey, its secret exported in ASCII armour, the primary key's secret left out |
+| `RELEASE_GPG_PASSPHRASE` | secret | the passphrase of that exported key |
+| `RELEASE_GPG_FINGERPRINT` | variable | the fingerprint of the release key's primary key, which the manual prints |
+
+`SHA256SUMS` is signed by the release key into `SHA256SUMS.asc`, and the
+key's public half is published with each release as
+`turborel-release-key.asc`. Windows signs with no secret. The workflow's OIDC token is traded for
+Azure's through the app registration's federated credential, which
+names this repository and the refs that may sign. A nightly is signed by
+no certificate, and every file of a release or a nightly has its
+SHA-256 in `SHA256SUMS` and an attestation of its build
+(RULES.md D1610).
 
 ## Publishing
 

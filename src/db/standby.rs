@@ -94,7 +94,9 @@ pub trait Standby: Send + Sync {
     /// Serves as primary, writing to `log` from the next transaction on, so
     /// it takes changes again. Each transaction of the log it followed
     /// that is not ended is first rolled back, its abort record appended
-    /// to `log` and synced.
+    /// to `log` and synced. It begins no timeline, as `log` goes on with
+    /// the one it followed, and archives again once it has listed the
+    /// archive and claimed its timeline there (RULES.md D1599).
     ///
     /// # Errors
     ///
@@ -294,13 +296,15 @@ impl Standby for Database {
         // [DESIGN] RULES.md D1503. Its commits from now are past every
         // timestamp it was given, and what it applied is read.
         tx.unfollow();
+        // Where its archive stood is relisted and claimed (RULES.md D1599).
+        self.archive_forgotten()?;
         tx.hold(None);
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
         self.snapshot()?.note_due_maintenance();
         self.maintain_if_due();
-        Ok(())
+        self.archive_settings_applied()
     }
 
     fn depose(&self) -> Result<()> {

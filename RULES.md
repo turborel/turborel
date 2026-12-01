@@ -1050,11 +1050,19 @@ as the core of its verification approach (§8).
 | D1596 | A backup's start and end are dated on the commits' times, never before the last commit's |
 | D1597 | A database claims its timeline in an archive as it first archives there, and archives nothing under another database's claim |
 | D1598 | A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history |
+| D1599 | A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives |
 | D1600 | Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses |
 | D1601 | A program's icon is linked into it on Windows as an object file its build script writes, with no resource compiler and no third-party crate |
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
+| D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
+| D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
+| D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
+| D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
+| D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
+| D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 
 ### The project
 
@@ -1261,7 +1269,8 @@ non-root user, for Linux x86-64 and arm64. CI (`image.yml`) builds it once
 a push to main has passed `verify`, each platform on a runner of its own
 architecture. It publishes the image to ghcr.io as `nightly` and by
 commit, as the archives are. A pushed tag `vX.Y.Z` publishes it as
-`X.Y.Z` and `latest`, and `nightly.yml` publishes that release's archives.
+`X.Y.Z` and `latest`, signed and attested (D1613), and `release.yml`
+makes that release's files (D1610).
 A pull request that touches the Dockerfile builds the image and publishes
 nothing.
 
@@ -32821,13 +32830,15 @@ rows' newest versions as the life before left them, each naming where
 its older version was in that life's store. The same position of the new
 life holds another version, or none. A walk that followed it would read
 a version of another row, or the walk's own, and might never end, as a
-dropped table's freeing did. So the store's life begins at the commit
-timestamp past every one its database's files hold, once the clock is
-moved past them as the database is opened (D25). A version committed
-before it names no version of the store. A walk of a row's versions ends
-there. A reader that needs a version before it, as no reader of this
-life does, is told the version is not in the store, with SQLCODE -916, as
-of one released too soon (D1321).
+dropped table's freeing did. So the store's life begins past the
+highest commit timestamp a version its database's files hold may carry
+(D1607). A version committed before it names no version of the store. A
+walk of a row's versions ends there. A reader that needs a version
+before it is told the version is not in the store, with SQLCODE -916, as
+of one released too soon (D1321). No reader of a primary's new life
+does. A reader of a following database opened again does only if its
+snapshot is before a commit its files held, whose older versions the
+last life's store took with it (D1607).
 
 Every walk back from a version takes this one check, the readers', a
 writer's validation, an index's fill, the telling of a version lost, and
@@ -33826,8 +33837,18 @@ the archive and the timeline and saying what to do, to restore the
 backup again through that archive, which takes a timeline free there.
 The log is meanwhile held from truncation, as every refusal of the
 archiver holds it (D163). The first timeline has no history and is not
-claimed, and neither is a timeline the database's history never saw
-begin, as one set by hand.
+claimed.
+
+Only a restore or a copy begins a timeline, as only they record the
+lineage it is claimed by (`begin_timeline`). A timeline set by hand
+would have no lineage of the database's to claim it by, and one set
+back to a number archived under before would write after another
+database's records. So ARCHIVE.TIMELINE set, reset or given a default
+by hand is refused, by SET DATABASE with SQLCODE -103 and by the
+program's calls with SQLCODE -910, and the message names a restore as
+the way to a new timeline (`timeline_refused`). Claiming the number as
+the setting changed was the other way, and was not taken, as the claim
+would be made by a lineage made up for it.
 
 #### D1598. A timeline's lineage is its ancestry and when it began, and the database that begins it records it in its history
 
@@ -33845,6 +33866,41 @@ along, and a copy follows the one its parent's history records, both
 at its making and at its first opening, so the copy's claim and its
 record match. The history object's layout and the backup history's
 entries stay of format 1, changed in place.
+
+#### D1599. A member promoted begins no timeline, and lists the archive and claims its timeline again before it archives
+
+The backup history is a durable file of the database's (D166). It is
+not logged, so it does not reach a group's members by the log. It
+reaches them with a state transfer, whose export carries the durable
+files, and with a seed, whose backup carries it (D1492). So a member
+holds the history of the primary it took its state from, and with it
+the lineage its group's timeline began with.
+
+A member promoted (`Standby::promote`) goes on with its group's log,
+numbered as the group numbers it, so it begins no timeline. A timeline
+begun at each view change would cut the archive at each hand-over, and
+a restore or a seed would have to follow every one. Only the member
+serving archives, as one following or deposed is held (D163). It
+archives only records its group committed, as the archiver syncs
+through a segment's last record before it writes it, and on a member
+that waits for the group's commit. So two members never archive
+records that differ under one timeline.
+
+What a promotion did not do was forget where the archive stood. A
+member that served, was deposed and serves again kept the last record
+archived of its earlier term, though another member archived since.
+Its next segment then began after that record, over records the other
+had archived, and the archive held two segments of the same positions.
+So a promotion forgets where the archive stood (`archive_forgotten`).
+The member's first round lists the archive again and claims its
+timeline there (D1597), and goes on after the last segment any member
+archived. The round is asked for at once, as the promotion applies the
+archive's settings.
+
+The test hands a group's primacy from member 1 to 2 and back while each
+archives. Every segment of timeline 1 begins after the one before,
+every member is on timeline 1, and the member deposed archives nothing.
+A mutation keeps the archiver's place across the promotion.
 
 #### D1600. Each program has an icon of its own, from one vector source in `artwork/`, and the repository keeps only the files a release uses
 
@@ -33955,10 +34011,11 @@ built with.
 
 #### D1604. Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own
 
-A release's installers show each program by its icon, the macOS
+A release's installers show Turborel by the server's icon, the macOS
 package by an icon of Apple's format and the Windows installer by an
-icon file. Their workflow is built apart from this decision, so the
-icons are kept where it can name them, a path that does not move.
+icon file (D1611, D1612). Their workflow is built apart from this
+decision, so the icons are kept where it can name them, a path that does
+not move.
 
 - `artwork/turboreld.icns` is the kit's `icon.icns` of the server
   unchanged, 16 to 1024 pixels as Apple's tool lays them out. It was
@@ -33973,6 +34030,210 @@ icons are kept where it can name them, a path that does not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
+
+A following database's replay stamps each version with the timestamp
+its primary committed it at (D1502), while its own clock gives
+transaction ids to its readers. Opened again, its clock was moved past
+the highest id or timestamp its image names (D164), and its undo store's
+life began there (D1546), past ids the primary's timestamps had not
+reached. Each version its replay then wrote was judged of an earlier
+life, and a reader or an index's fill that walked back from one was
+refused with SQLCODE -916.
+
+So the life begins past the highest commit timestamp a version its files
+hold, or its recovery writes, may carry, not past its ids. Each image
+names that timestamp (`stamped`, `db/image.rs`), a primary's latest
+commit and a following database's highest timestamp a followed log
+named. At open it is the image's, or a commit's the log names after the
+image. Recovery writes the log to its end, so the log is read to there.
+A following database's files hold no change past where its newest table
+is durable (`TableStorage::durable_through`), so the log is read to
+there. The clock then holds the timestamp as named, so the next image
+names none lower.
+
+A version stamped at or before it is of the last life, or one this
+life's replay wrote again of a commit the files held. Either names no
+older version this life gives, and a walk back from it ends there. A
+reader needs one only if its snapshot is before that commit, whose older
+versions went with the last life's store, so it is refused as D1546
+says. A version stamped later is this life's, whatever ids the database
+gave. The positions are not marked with their life, as the version
+format stays as it is (D1546).
+
+#### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
+
+`release.yml` makes a release's files. A pushed tag `vX.Y.Z` starts it,
+and it fails unless every published crate gives the number `X.Y.Z`. It
+builds `turboreld` and `turborel` as `nightly.yml` does, for Linux on
+x86-64 and arm64, macOS on Apple silicon and Intel, and Windows on
+x86-64. Each target builds on a runner of its own architecture, so
+nothing is cross-compiled and jemalloc's configure runs on the system it
+is built for (D765). A build checks that the runner's compiler targets
+it, that each program prints the release's number, and that the server
+holds jemalloc where D765 says it does.
+
+Each target's archive, `turborel-X.Y.Z-TARGET`, a `.tar.gz` or on
+Windows a `.zip`, holds the two programs, `LICENSE` and `README.md`,
+which is all the README's quick start needs. macOS has a package and
+Windows an installer besides (D1611, D1612). The files are checked as a
+user would check them, their sums, their attestations and each archive's
+contents, before anything is published.
+
+A tag's run ends by making the release as a draft, with notes from
+`.github/release/notes.md` for the maintainer to fill in. Nothing is
+public until the maintainer publishes the draft by hand, so a release's
+words are a person's and a fault the checks missed can still be mended.
+A run started by hand is a dry run. It does all of that but the draft
+and keeps the files as the run's artifacts, so each step, signing
+included, is proved on a branch before a tag exists. A run by hand that
+asks to publish fails, and one may be asked to sign nothing, so the
+unsigned path is proved while the credentials are set. No pull request starts the workflow.
+
+`nightly.yml` no longer builds a tag. It publishes from main alone, and
+a run by hand on another branch builds its archives and publishes
+nothing.
+
+#### D1611. The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set
+
+Gatekeeper runs a downloaded program without a warning only when it is
+signed by a Developer ID and notarized by Apple. The macOS job imports
+the Developer ID Application and Developer ID Installer identities into
+a keychain of the run's own, which it deletes at the end. It signs both
+programs of each target with the hardened runtime and a secure
+timestamp, which notarization requires, and checks each signature
+strictly.
+
+The package of each architecture is built by `pkgbuild` and
+`productbuild` from `.github/release/distribution.xml`. It installs both
+programs in `/usr/local/bin`, which every shell's path holds, accepts
+only its own architecture, and shows the license and the server's icon
+from `artwork/turboreld.icns` in its window (D1604). It is signed by
+`productsign`. One package per architecture keeps each program the very
+file of its archive, which a universal program would not be.
+
+The programs, then each package, are sent to Apple's notary service by
+`notarytool` with an App Store Connect API key. A key can be revoked
+alone and asks for no person's password or second factor. Each package
+is stapled, so it installs with no network. A bare program cannot hold a
+ticket, so Gatekeeper looks its notarization up online. `spctl` and
+`pkgutil --check-signature` then check every file as Gatekeeper would.
+
+Signing runs when all seven Apple secrets are set, and the run logs that
+the files are unsigned when none is. Some but not all fail the run, so a
+mistyped name never ships unsigned files unnoticed. An unsigned run
+still builds and checks the packages, installing one on the runner,
+and a dry run then imports a throwaway pair of identities, made in the
+same form as the real ones, and deletes it unused, so the import is
+proved before the credentials exist. Each `.p12` holds the leaf, its key
+and Apple's Developer ID G2 intermediate, in the legacy encryption the
+system's import reads, and an identity is found by its certificate's
+common name and named by its SHA-1, never by a friendly name.
+
+#### D1612. The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set
+
+The Windows job signs through Azure's Trusted Signing, whose
+certificates are short-lived and kept by Azure, so no key is ever in the
+repository. `azure/login` trades the run's OIDC token for Azure's
+through an app registration's federated credential, which names the
+repository and the refs allowed to sign. There is no client secret to
+leak or renew. The signing action takes that login alone, every other
+credential of Azure's library turned off. It signs both programs, then
+the installer, with SHA-256 and an RFC 3161 timestamp, so a signature
+outlives its certificate, and each signature is checked to be valid and
+timestamped.
+
+The installer is an MSI built from `.github/release/turborel.wxs` by
+WiX 5, which the runner installs as a .NET tool, so the build needs
+nothing of Rust's or of the repository's dependencies. WiX 5 is under an
+open license that asks nothing of its users. The MSI installs both
+programs in `Program Files\Turborel\bin`, adds that folder to the
+system's `PATH`, and shows the server's icon, `artwork/turboreld.ico`,
+among installed apps (D1604). Its upgrade code never changes, so a later
+release replaces the one installed and an earlier one refuses to. The
+run reads the MSI's tables back, then installs it, runs both programs
+from the new path, and removes it.
+
+The six Azure names are repository variables, not secrets, as none of
+them grants anything alone. Signing runs when all are set, logs that the
+files are unsigned when none is, and fails when some are.
+
+#### D1613. Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless
+
+`SHA256SUMS` lists the SHA-256 of every file of a release, or of the
+nightly, and `actions/attest-build-provenance` attests each file and the
+list. An attestation is signed through Sigstore with the run's own
+identity and names the workflow, the commit and the ref that built the
+file, so `gh attestation verify` tells a release's file from any other
+without a key of Turborel's to keep. A sum alone checks only that a
+download is whole.
+
+A release's `SHA256SUMS` is also signed by Turborel Inc.'s release key,
+an OpenPGP key, into `SHA256SUMS.asc`, as a check that needs neither
+GitHub nor Sigstore and that the tools of every system already make. The
+job imports only the key's signing subkey, into a key ring of the run's
+own that it deletes, and fails unless the key's primary fingerprint is
+the one the repository names. It signs with GnuPG in batch, then checks
+the signature in a second ring that holds only the public key, which the
+release publishes as `turborel-release-key.asc`, and the signature and
+the key are attested with the rest. The primary key never leaves the
+maintainer's own keeping, so a lost subkey is revoked and replaced
+without a new key to trust. As with the other signing, the list is
+signed when the two secrets and the fingerprint's variable are all set,
+the run logs that the checksums are unsigned when none is, and some but
+not all fail the run. The manual prints the fingerprint a user checks
+the key by.
+
+A tag's image is signed by `cosign` keyless once both platforms are
+published, its certificate naming `image.yml` at the tag, and its
+build's attestation is pushed beside it. The nightly image is neither,
+as it is replaced at each build. A nightly is signed by no certificate,
+as only a release is meant to be installed for good.
+
+#### D1614. The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone
+
+A tag of an action can be moved to other code, and a commit cannot, so
+`release.yml`, `nightly.yml` and `image.yml` name every action by its
+full commit, with its version in a comment. Each workflow's token has no
+rights by default. A job is given what it uses, as `id-token: write` to
+the jobs that sign or attest and `contents: write` to the one that makes
+the draft. The builds hold no credential. The secrets and variables are
+read only by the steps that sign, a step's script sees only whether a
+credential is set, never its value, and a password made for a run is
+masked in its log. A run in a fork, or of a repository other than
+Turborel's, signs nothing.
+
+#### D1615. A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS
+
+The archive job retries a round refused as its timeline is another
+database's (D1597), as it retries every refusal, so an operator who
+resolves it is answered at once. Each failure of a job is told as an
+event (D55), so the server log took the same refusal each round while
+it lasted, and an operator found the state only by reading those
+lines.
+
+So the refusal is kept apart from the job's failures (`archive_told`).
+The archiver keeps the timeline its last round was refused, and a
+refusal is told as an event, a warning, only as that changes. That is
+the first round refused, or a round refused under another timeline. A
+round not refused clears it, so a refusal after is told again. A job's
+round so refused is no failure of the job's, and is not told as one.
+`archive_now` still returns the refusal to its caller each time.
+
+INFORMATION_SCHEMA.ARCHIVE_STATUS shows it, one row to the owner and
+none to another user. Its columns are TARGET, TIMELINE, STATE and
+LAST_ARCHIVED. STATE is OFF while ARCHIVE.MODE is OFF, HELD while the
+database follows its group or was deposed, TIMELINE TAKEN while the
+last round was refused under the timeline the settings name, and
+ARCHIVING otherwise. LAST_ARCHIVED is the last record archived once
+the archiver listed the archive, and NULL before.
+
+The test refuses a restored database's timeline by `archive_now` and
+three rounds of the job. The refusal is told once, no round fails the
+job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
+and a record once the database archives into a target of its own.
+Mutations tell each round, fail the job, and show neither state.
 
 ## 2. Project layout
 
@@ -33999,7 +34260,8 @@ SECURITY.md             how to report a vulnerability
 AGENTS.md               the guide for coding agents
 CLAUDE.md               points Claude Code to AGENTS.md
 artwork/                the logos, and the programs' icons (D1600)
-.github/                CI (workflows/), issue forms, labels, the pull
+.github/                CI (workflows/), the release's packaging
+                        (release/, D1610), issue forms, labels, the pull
                         request template
 src/                    the library (lib.rs), one concept per module
 protocol/src/           the native wire protocol, its messages and

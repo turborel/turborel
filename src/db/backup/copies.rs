@@ -35,7 +35,6 @@ use crate::disk::store::{Branch, Descriptor, KeptCheckpoint};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::log::{FileLogOptions, Log, Lsn};
 use crate::settings::{ARCHIVE_MODE, ARCHIVE_TARGET, ARCHIVE_TIMELINE};
-use crate::value::{Decimal, Value};
 
 /// \[EXTENSION\] A copy of a database to make (RULES.md D1543).
 #[derive(Debug, Clone)]
@@ -336,9 +335,7 @@ impl Database {
     fn copy_began(&self, descriptor: &Descriptor) -> Result<()> {
         let parent_timeline = u32::try_from(self.snapshot()?.settings.integer(ARCHIVE_TIMELINE)).unwrap_or(1);
         let lineage = Lineage::after(self.own_ancestry(parent_timeline)?, (parent_timeline, Lsn(descriptor.branch)), descriptor.wall);
-        let timeline = descriptor.timeline;
-        self.record_history(Entry::Began { timeline, ancestors: lineage.ancestors, wall: lineage.began })?;
-        self.set_setting("ARCHIVE.TIMELINE", &Value::Exact(Decimal::new(i128::from(timeline), 0)))
+        self.begin_timeline(descriptor.timeline, lineage)
     }
 }
 
