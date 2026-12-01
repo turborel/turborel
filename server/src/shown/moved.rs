@@ -19,7 +19,7 @@ impl Present {
         let taken = self.shown.locked().remove(&self.id);
         // Its bytes go with it, and none is added to those of the
         // connections closed where it was (RULES.md D1488).
-        let (peer, secure, traffic) = taken.map_or((String::new(), false, Arc::default()), |e| (e.peer, e.secure, e.traffic));
+        let (peer, secure, carried) = taken.map_or((String::new(), false, Arc::default()), |e| (e.peer, e.secure, e.traffic));
         let id = to.next.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         let (end, ended) = watch::channel(false);
         let entry = Entry {
@@ -31,7 +31,7 @@ impl Present {
             stop: None,
             attributes: Arc::default(),
             queued: Arc::default(),
-            traffic,
+            traffic: carried,
         };
         let (queued, state, traffic) = (Arc::clone(&entry.queued), Arc::clone(&entry.state), Arc::clone(&entry.traffic));
         to.locked().insert(id, entry);

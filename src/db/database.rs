@@ -14,6 +14,7 @@ mod handles;
 mod published;
 mod seed;
 mod service;
+mod slots;
 mod turn;
 
 pub(super) use admitted::Admitted;
@@ -319,27 +320,6 @@ impl Database {
         self.declare_plugin(spill.name(), spill.configurable())?;
         self.snapshot()?.work.set_spill(Arc::clone(&spill));
         self.tell_plugin(spill.configurable())
-    }
-
-    /// Where it keeps its catalog and its log (`db/stores.rs`).
-    pub(super) fn storages(&self) -> &Storages {
-        &self.0.storages
-    }
-
-    /// Where what makes users' verifiers is kept (`db/users.rs`).
-    pub(super) fn credentials_slot(&self) -> &RwLock<Option<Arc<dyn Credentials>>> {
-        &self.0.credentials
-    }
-
-    /// Where what ends a serving server's connections is kept (`served.rs`).
-    pub(super) fn served_slot(&self) -> &RwLock<Option<Arc<dyn ServedConnections>>> {
-        &self.0.served
-    }
-
-    /// Where what opens and closes the databases served beside it is kept
-    /// (`served/databases.rs`).
-    pub(super) fn served_databases_slot(&self) -> &RwLock<Option<Arc<dyn ServedDatabases>>> {
-        &self.0.served_databases
     }
 
     /// What it provides the plug-ins registered with it.
