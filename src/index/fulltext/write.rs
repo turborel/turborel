@@ -237,7 +237,7 @@ impl FullTextIndex {
     /// As `post`; the tree's; SQLCODE -900, having changed nothing, if the
     /// row is past what the index numbers (`numbers::numbered`).
     fn add_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
-        let _row = self.row_lock(doc.row)?;
+        let mut row = self.row_lock(doc.row)?;
         let entry = document_key(doc);
         let docno = match self.found(doc)? {
             Found::Counted(found) => {
@@ -247,6 +247,8 @@ impl FullTextIndex {
             Found::Fresh(docno) => docno,
         };
         let Some(read) = read else { return Ok(false) };
+        // Seen by a fill beside writers that looked at the row before.
+        *row = row.wrapping_add(1);
         self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: 1, docno, length: 0 }.encode())))?;
         let posted = self.post((doc, docno), read);
         if posted.is_err() {
