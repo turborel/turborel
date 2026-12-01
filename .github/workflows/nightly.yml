@@ -21,9 +21,10 @@ on:
 # Builds run one at a time. A build that has started always finishes, so
 # frequent merges cannot cancel each one before it publishes. Of the
 # builds waiting, only the newest is kept. A release is a group of its
-# own, so a nightly never displaces it.
+# own, so a nightly never displaces it, and so is a branch's run by hand,
+# which never displaces main's.
 concurrency:
-  group: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
+  group: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) && github.ref_name || 'nightly' }}
   cancel-in-progress: false
 
 # No token rights unless a job names them. The builds only read the tree,
