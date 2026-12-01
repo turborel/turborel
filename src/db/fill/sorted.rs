@@ -145,11 +145,11 @@ pub(super) fn fill(
         return Ok(entries);
     }
     let pieces = FillPieces { workers: Workers { st, stop: parts.stop.clone(), degree }, index: Arc::clone(index), kind, via: Via::Sorted };
-    let work = (st.work.as_ref(), area);
+    let whole = (st.work.as_ref(), area);
     if cut.is_some() {
-        load.load_ranges(merged_ranges(parts, runs)?, kind, work, &pieces)?;
+        load.load_ranges(merged_ranges(parts, runs)?, kind, whole, &pieces)?;
     } else {
-        load.load_sorted_on(checked(parts, merged_records(runs.into_iter().flatten().collect())?), kind, work, &pieces)?;
+        load.load_sorted_on(checked(parts, merged_records(runs.into_iter().flatten().collect())?), kind, whole, &pieces)?;
     }
     Ok(entries)
 }

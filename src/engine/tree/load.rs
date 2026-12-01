@@ -37,6 +37,10 @@ struct Filling {
     bytes: usize,
 }
 
+/// A range's first leaf, its entries and its high key and right page if
+/// another follows it.
+type Head = (Entries, Option<(Vec<u8>, PageId)>);
+
 /// \[DESIGN\] (RULES.md D1568) The leaves of one range of keys loaded
 /// apart, to be joined to the ranges around it (`BLinkTree::join`). Its
 /// first and last leaves are held unwritten, as their links to the ranges
@@ -44,7 +48,7 @@ struct Filling {
 pub struct Leaves {
     /// The first leaf's entries, and its high key and right page if
     /// another leaf follows it. None if the range has no entries.
-    head: Option<(Entries, Option<(Vec<u8>, PageId)>)>,
+    head: Option<Head>,
     /// The pages of the leaves after the first, in order.
     children: Vec<PageId>,
     /// The separator parting each leaf from the next, within the range.

@@ -979,7 +979,7 @@ as the core of its verification approach (§8).
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 | D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
-| D1568 | A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers |
+| D1568 | A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
 
 ### The project
@@ -31895,14 +31895,17 @@ that move to new ones, and inserts on four threads at once, and the
 integration tests of D1529 compare an index built on four threads with
 one built on one.
 
-#### D1568. A full-text index's adds beside writers are written a batch at a time in pieces on the fill's workers
+#### D1568. A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers
 
 A full-text index's fill beside writers added each document as a writer
 adds one, on the one thread filling it, in the order one thread reads
 them (D1528). Each add took its document's number from the totals entry,
 then wrote its postings, statistics and stems one by one. Those writes
 were nearly all of a CREATE INDEX build once the reading was shared, so
-the build took about as long on four threads as on one.
+the build took about as long on four threads as on one. A whole load cut
+at its sort (D1521) merged its runs and loaded its tree on that one
+thread too, which was most of a recovery's rebuild once the runs were
+sorted apart.
 
 The workers still read each document into its places and stems as they
 read its part, and the thread filling the index still takes the
@@ -31923,26 +31926,31 @@ has the batch's versions added to its count. One a writer added since it
 was looked for does too, and its number goes unused, as a number is
 never given again. Any other has its entry written, and makes the
 records of its hashed and number entries and of its terms, as the whole
-load makes them (D1521). Each record goes to the piece of the third pass
-that its term's hash chooses, so all of a term's records of the batch go
-to one piece, in the order of their numbers.
+load makes them (D1521). Each counting piece keeps its records apart for
+each piece of the third pass, the one its term's hash chooses, so all of
+a term's records of the batch go to one piece.
 
-The third pass sorts each piece's records in memory by their runs alone,
-each run's records kept in the order they came, and writes them. A
-term's postings are put in its blocks in the order their documents were
-read under its stripe lock, as a writer puts its own, so a writer's
-postings and the build's meet in any order. A block splits by the order
-its postings come in, so the order read, which a fill on one thread
-puts them in, is kept whatever their numbers. A term's statistics and its stem counts take
-one change of their entry for each run of records of them, and the counts
-add to a writer's. The batches end one after another, so a term's
-postings are put in the order read across them too. No record
-depends on which thread runs which piece or on how many pieces there
-are, and with no writer every document is numbered in the order it is
-read, so the tree's records are those of a fill on one thread, byte for
-byte. They are also those of the documents added one by one in that
-order. A batch is held in memory, its text a sixty-fourth of the index's
-work area, so it needs no spill area.
+Each piece of the third pass takes its records of each counting piece
+in their order, so no one thread gathers them, sorts them in memory by
+their runs alone, each run's records kept in the order they came, and
+writes them. A term's postings are put in its blocks in the order their
+documents were read under its stripe lock, as a writer puts its own, so
+a writer's postings and the build's meet in any order. A block splits by
+the order its postings come in, so the order read, which a fill on one
+thread puts them in, is kept whatever their numbers. A term's run of
+postings is put in its last block in memory while each is past that
+block's last document, and each block it fills is written once, as the
+blocks the postings put one by one leave. Any other posting is put as a
+writer puts one. A term's statistics and its stem counts take one change
+of their entry for each run of records of them, and the counts add to a
+writer's. The batches end one after another, so a term's postings are
+put in the order read across them too. No record depends on which thread
+runs which piece or on how many pieces there are, and with no writer
+every document is numbered in the order it is read, so the tree's
+records are those of a fill on one thread, byte for byte. They are also
+those of the documents added one by one in that order. A batch is held
+in memory, its text a sixty-fourth of the index's work area, so it needs
+no spill area.
 
 A document is counted before its terms are written. A writer taking back
 its last count meanwhile would take back terms that are not there yet,
@@ -31951,9 +31959,29 @@ from the index waits for a fill beside writers to end
 (`FullTextIndex::building`). A remove holds no lock the fill waits for,
 so neither waits on the other in a cycle. Adds go on beside the fill.
 
-The whole load in recovery is not changed. It merges the first sort's
-runs, numbers the documents, sorts its records again by key and loads
-the empty tree bottom up in order, each on one thread.
+A whole load cut at its sort may now be cut into ranges of its keys,
+four for each thread of the fill. A tree is loaded a range at a time on
+any thread into leaves of its own (`BLinkTree::load_range`), filled as
+one load fills them. The ranges are then joined (`BLinkTree::join`), each
+range's last leaf linked to the next range's first and parted from it by
+the shortest key between, and the levels above are made over all the
+leaves. One load is one range so joined. A b-tree's records are cut by
+their tree keys (`SortedLoad::cut`). The fill reads 16 entries of each
+of up to 256 parts spread over the table, and keys evenly spaced among
+theirs bound the ranges. Each run sorts each range's records apart, and
+each range's runs are merged and loaded on a worker of their own
+(`fill/ranged.rs`, `SortedLoad::load_ranges`). A full-text index's first
+records are sorted by document and numbered in order on the thread
+filling it, as before. Its second records are cut by the run of records
+each changes together with, a term's postings, statistics or stems, the
+first 65,536 of them bounding the ranges, and each goes to its range's
+sorting. Once those held fill the work area, the fill's workers write
+each range's as a run, and once all are numbered each range is merged
+and loaded on a worker (`fulltext/ranged.rs`). Every record alike in its
+cut falls in one range, in the order one merge of them all gives, so each
+range makes the entries one load makes of them. The tree holds the
+entries of one load whatever the bounds or the degree. Only where the
+leaves end at a range's end may differ.
 
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 

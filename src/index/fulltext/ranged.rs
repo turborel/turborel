@@ -81,7 +81,7 @@ impl FullTextIndex {
             }
         }
         let sortings = lock_all(&spilling)?;
-        RangeJob::joined(Arc::new(RangeJob::new(sortings)), pieces, &self.tree)?;
+        RangeJob::joined(&Arc::new(RangeJob::new(sortings)), pieces, &self.tree)?;
         self.loaded(&numbered.counts)
     }
 

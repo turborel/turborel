@@ -362,7 +362,7 @@ impl FullTextIndex {
         let room = self.room(term);
         let mut last = self.last_block(term)?;
         for posting in postings {
-            if !last.as_ref().is_none_or(|held| held.postings.last().is_none_or(|p| p.docno < posting.docno)) {
+            if last.as_ref().is_some_and(|held| held.postings.last().is_some_and(|p| p.docno >= posting.docno)) {
                 self.written(term, last.take())?;
                 self.put_posting(term, posting)?;
                 last = self.last_block(term)?;

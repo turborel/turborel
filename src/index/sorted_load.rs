@@ -155,9 +155,9 @@ impl<S: Send + 'static> RangeJob<S> {
     ///
     /// The pieces' and the tree's, and SQLCODE -910 for a piece that made
     /// no leaves.
-    pub fn joined(job: Arc<RangeJob<S>>, pieces: &dyn Pieces, tree: &BLinkTree) -> Result<()> {
+    pub fn joined(job: &Arc<RangeJob<S>>, pieces: &dyn Pieces, tree: &BLinkTree) -> Result<()> {
         let count = job.records.len();
-        pieces.each(Arc::<RangeJob<S>>::clone(&job), count)?;
+        pieces.each(Arc::<RangeJob<S>>::clone(job), count)?;
         let made = job.leaves.iter().map(|leaves| lock(leaves)?.take().ok_or_else(unmade)).collect::<Result<Vec<Leaves>>>()?;
         tree.join(made)
     }

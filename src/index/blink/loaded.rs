@@ -138,7 +138,7 @@ impl SortedLoad for BLinkIndex {
         if kind != LoadKind::Whole {
             return self.load_sorted(Box::new(ranges.into_iter().flatten()), kind, work);
         }
-        RangeJob::joined(Arc::new(RangeJob::new(ranges)), pieces, &self.tree)
+        RangeJob::joined(&Arc::new(RangeJob::new(ranges)), pieces, &self.tree)
     }
 
     fn piece(&self, job: &Job, n: usize) -> Result<()> {
