@@ -6,6 +6,7 @@
 mod spatial;
 mod state;
 mod subject;
+mod triggered;
 mod warnings;
 
 use std::fmt;
@@ -13,6 +14,7 @@ use std::fmt;
 pub use spatial::SPATIAL_STATES;
 pub use state::SqlState;
 pub use subject::{RoutineSubject, Signalled, Subject};
+pub use triggered::Triggered;
 pub use warnings::Warnings;
 
 /// The kinds of error, each with its negative SQLCODE as its discriminant.
@@ -130,13 +132,18 @@ pub struct SqlError {
     /// constraint, table, column or cursor GET DIAGNOSTICS gives [ISO/IEC
     /// 9075:1992 §18.1].
     pub subject: Option<Box<Subject>>,
+    /// [ISO/IEC 9075-2:2023 §15.21 GR6m] Of a triggered action exception,
+    /// the triggers whose actions failed and the condition that failed the
+    /// innermost, so an action that nests it tells them once (RULES.md
+    /// D1585).
+    pub triggered: Option<Box<Triggered>>,
 }
 
 impl SqlError {
     /// An error with no position in the statement.
     pub fn new(code: Code, msg: impl Into<String>) -> Self {
         let (rule, msg) = cited(&msg.into());
-        SqlError { code, msg, rule, pos: None, state: None, subject: None }
+        SqlError { code, msg, rule, pos: None, state: None, subject: None, triggered: None }
     }
     /// An error at character `pos` of the statement.
     pub fn at(code: Code, pos: usize, msg: impl Into<String>) -> Self {

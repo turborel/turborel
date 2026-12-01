@@ -966,6 +966,7 @@ as the core of its verification approach (§8).
 | D1550 | A Hello names the database its connection is of, as a tail field and a capability of version 1 |
 | D1551 | A server serves databases beside its default, each its own, sharing nothing with another |
 | D1552 | OPEN DATABASE and CLOSE DATABASE open and close a database the default's configuration lists, run by the default's owner |
+| D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
 
 ### The project
 
@@ -1742,7 +1743,8 @@ Nesting is bounded by `MAX_NESTING` (16), so the deepest chain runs on
 half the default stack (`db/nested.rs`). Triggered actions and the
 procedures that CALL runs (D73) count against the one bound. Each is a
 context pushed with its owner, schema and diagnostics area. A deeper one
-fails with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action.
+fails with SQLCODE -900, raised as SQLSTATE 09000 of a trigger's action,
+which is told once however deep the chain (D1585).
 A trigger that writes its own table recurses until its WHEN condition
 stops it or the bound does.
 
@@ -31544,6 +31546,28 @@ kept, so a server started again opens what SERVER.DATABASES lists.
 Their COMMAND_FUNCTION_CODE values are -41 and -42. `turborel admin
 databases`, `open-database` and
 `close-database` run them (D218).
+
+#### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
+
+A triggered action that fails raises the triggered action exception,
+SQLSTATE 09000, for the condition that failed it [ISO/IEC 9075-2:2023
+§15.21 GR6m]. An action nested in another fails that one too, and so on
+out to the statement, so a trigger that fires itself until the bound of
+nesting (D71) stops it fails each of its levels in turn. Told as each
+level wraps the message of the one within it, the trigger's name and
+the rule were repeated at every level, a message of the bound's depth.
+
+The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
+the triggers whose actions failed and the condition that failed the
+innermost. An action whose failure is such an exception adds its own
+trigger to that list and does not tell the inner message again. The
+message names the innermost trigger, then the triggers it was nested
+in, a run of one trigger by its name and a count, then the SQLSTATE and
+message of the condition, each rule cited once. Its SQLCODE is the
+condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
+gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
+own as it fails, so a chain of procedures tells its failure as it
+was raised, and function bodies nest only as they are bound (D1473).
 
 ## 2. Project layout
 

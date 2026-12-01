@@ -1169,7 +1169,8 @@ limits, the 64 SQL descriptor areas a session holds among them. A
 trigger whose action fires it again nests until its WHEN condition
 stops it, or until the limit does. Past the limit the statement that
 fired the trigger fails with SQLSTATE 09000 and SQLCODE -900, which a
-handler may take.
+handler may take. Its message is told once, naming the trigger and how
+many times it nested in itself.
 
 ```sql
 CREATE TABLE CHAIN (N INTEGER);

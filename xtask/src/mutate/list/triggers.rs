@@ -8,8 +8,9 @@
 //! through a view that has an INSTEAD OF trigger, its privileges kept after
 //! the trigger is dropped, triggers kept past the drop of a column they use
 //! or of a table they name, a BEFORE trigger reading a generated column,
-//! the TRIGGER privilege unchecked and a triggered action exception told
-//! with no condition left out. Of the INSTEAD OF triggers that take a
+//! the TRIGGER privilege unchecked, a triggered action exception told
+//! with no condition left out, and the exception of nested actions told
+//! again at each level or its runs of one trigger left uncounted. Of the INSTEAD OF triggers that take a
 //! change of a view, a MERGE's clauses routed to none, a clause they take
 //! written, its insert's values lost, its generated columns computed, a
 //! view's rows of one row id, a view not updatable read through a base
@@ -32,6 +33,8 @@ use super::{Mutation, Package};
 const FIRE: &str = "src/db/triggers/fire.rs";
 /// The file of a triggered action, executed.
 const RUN: &str = "src/db/triggers/run.rs";
+/// The file of the triggered action exception of nested actions.
+const TRIGGERED: &str = "src/error/triggered.rs";
 /// The file of CREATE TRIGGER and DROP TRIGGER.
 const DEFINE: &str = "src/db/triggers/define.rs";
 /// The file of the objects dropped with what a trigger uses.
@@ -460,5 +463,28 @@ pub const TRIGGERS: [Mutation; 40] = [
         replacement: "Some((condition, String::new()))",
         integration: &["trigger_views::triggers_are_described_5_69"],
         unit: &["parser::triggers::tests::the_when_condition_is_kept_as_written"],
+    },
+    Mutation {
+        name: "trigger-nested-exception-told-again",
+        package: Package::Core,
+        breaks: "a triggered action exception wraps the exception of the action nested in it, so each level tells the chain again",
+        file: TRIGGERED,
+        original: "let mut chain = match cause.triggered.take() {",
+        replacement: "let mut chain = match None::<Box<Triggered>> {",
+        integration: &[
+            "nested_failures::a_trigger_nested_in_itself_past_the_limit_is_told_once",
+            "nested_failures::a_failure_in_triggers_fired_in_turn_is_told_once",
+        ],
+        unit: &["error::triggered::tests::nested_actions_are_told_once"],
+    },
+    Mutation {
+        name: "trigger-nested-runs-uncounted",
+        package: Package::Core,
+        breaks: "a run of one trigger nested in itself is told as one trigger, not with its count",
+        file: TRIGGERED,
+        original: "Some((_, count)) => *count = count.saturating_add(1),",
+        replacement: "Some((_, count)) => *count = *count,",
+        integration: &["nested_failures::a_trigger_nested_in_itself_past_the_limit_is_told_once"],
+        unit: &["error::triggered::tests::nested_actions_are_told_once"],
     },
 ];
