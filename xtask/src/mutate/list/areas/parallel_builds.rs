@@ -23,7 +23,7 @@ const BESIDE: &str = "parallel::builds::beside::writers_beside_a_build_in_parall
 const RECOVERED: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 51] = [
+pub const PARALLEL_BUILDS: [Mutation; 52] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -542,5 +542,15 @@ pub const PARALLEL_BUILDS: [Mutation; 51] = [
         replacement: "Ok(made.into_iter().rev().flatten().collect())",
         integration: &[],
         unit: &["engine::diskann::tests::a_load_codes_each_node_by_its_own_vector_at_any_degree"],
+    },
+    Mutation {
+        name: "parallel-builds-deferred-run",
+        package: Package::Core,
+        breaks: "a vector engine opened on first use takes a run of inserts one at a time, each under its own hold of the index's lock (D1565)",
+        file: "src/index/vector/deferred.rs",
+        original: "self.engine()?.insert_run(run)",
+        replacement: "run.iter().try_for_each(|(vector, row)| self.insert(vector, *row))",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::a_deferred_engine_answers_every_default_as_its_engine"],
     },
 ];
