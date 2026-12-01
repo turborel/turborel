@@ -31997,6 +31997,11 @@ owner sees the rows and any other user none. A copy is opened as any
 database is, by `Database::open_files` or by `turboreld` with
 STORAGE.STORE set, its directory the copy's.
 
+Both are the operator's statements of the database, so they run while
+DATABASE.READ_ONLY is ON and STORAGE.MAX_BYTES refuses neither (D1481,
+D1482). A copy is a database of its own, and its making writes nothing
+of its parent's files.
+
 #### D1544. The suites run over a store when TURBOREL_TEST_STORE says, and a fault store kills a process at each change
 
 `after_crash()` of the test support gives a store's file system when
