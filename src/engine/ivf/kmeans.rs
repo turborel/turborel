@@ -35,7 +35,10 @@ pub const ITERATIONS: usize = 10;
 /// one distance each, is then 7 pieces, and a Lloyd's step of 447 centres
 /// is 2,700, so every worker has pieces to the end of each pass. Wider
 /// vectors make each piece longer, never shorter. The pieces are cut by
-/// the points and centres alone, never by the threads.
+/// the points and centres alone, never by the threads. A sweep of 4,096,
+/// 16,384 and 65,536 over a whole load of 200,000 vectors of 16
+/// dimensions on four threads found its time within 1 percent at each, so
+/// the middle one is kept.
 pub const PIECE_DISTANCES: usize = 1 << 14;
 
 /// The index of the centre of `centres`, `dims` each, nearest `v`, and

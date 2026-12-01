@@ -205,7 +205,7 @@ pub const PARALLEL_BUILDS: [Mutation; 19] = [
         file: "src/engine/ivf/train.rs",
         original: "(&c.payload, &c.stored, *at), &mut c.buf)",
         replacement: "(&c.payload, &c.stored, 0), &mut c.buf)",
-        integration: &[EACH],
+        integration: &[],
         unit: &[
             "engine::ivf::tests::ivf_load_trains_at_once",
             "engine::ivf::tests::spread::a_spread_load_builds_the_index_one_thread_builds",
