@@ -14,17 +14,17 @@
 use super::super::{Mutation, Package};
 
 /// The test of every operator run in parallel against it alone.
-const SAME_ROWS: &str = "parallel::parallel_parts_give_the_rows_alone_gives";
+const SAME_ROWS: &str = "parts::parallel::parallel_parts_give_the_rows_alone_gives";
 /// The test of the planner's choice.
-const PLANNER: &str = "parallel::the_planner_marks_only_large_parts";
+const PLANNER: &str = "parts::parallel::the_planner_marks_only_large_parts";
 /// The test of index ranges split.
-const INDEX_RANGES: &str = "parallel::index_ranges_split_into_morsels";
+const INDEX_RANGES: &str = "parts::parallel::index_ranges_split_into_morsels";
 /// The unit test of work grants.
 const GRANTS: &str = "spill::grant::tests::grants_halve_the_free_budget";
 /// The unit test of a hash join's operand built by batch.
 const BUILT: &str = "exec::parallel::probe::tests::an_operand_that_gives_batches_is_built_of_its_vectors";
 /// The test of hash joins' built operands of the column store.
-const BUILDS: &str = "parallel::joins_build_by_batch";
+const BUILDS: &str = "parts::parallel::joins_build_by_batch";
 /// The unit test of vectors of words joined.
 const JOINED: &str = "storage::batch::joined::tests::datetimes_and_truth_values_stay_vectors_of_words";
 /// The unit test of grants inside a statement's grant.
@@ -33,7 +33,7 @@ const COVERED: &str = "spill::grant::tests::covered_grants_reserve_nothing";
 /// that spilled.
 const MERGED: &str = "exec::parallel::partitioned::merged::tests::lists_spilled_are_merged_as_read_back";
 /// The test of windows and set operations at the smallest grant.
-const SPILLED_WINDOWS: &str = "spilled_windows::partitions_past_the_grant_give_their_results_in_order";
+const SPILLED_WINDOWS: &str = "parts::spilled_windows::partitions_past_the_grant_give_their_results_in_order";
 
 /// Mechanisms of parallel queries and grants whose removal must fail their tests.
 pub const PARALLEL: [Mutation; 27] = [
@@ -244,7 +244,7 @@ pub const PARALLEL: [Mutation; 27] = [
         file: "src/exec/parallel/looped.rs",
         original: "return self.failed.take().map(Err);",
         replacement: "return None;",
-        integration: &["looped_parts::an_index_join_over_a_part_raises_as_alone"],
+        integration: &["parts::looped_parts::an_index_join_over_a_part_raises_as_alone"],
         unit: &[],
     },
     Mutation {
@@ -254,7 +254,7 @@ pub const PARALLEL: [Mutation; 27] = [
         file: "src/exec/parallel/held.rs",
         original: "        parts.push(batch);\n        bytes = bytes.saturating_add(held);",
         replacement: "        parts.insert(0, batch);\n        bytes = bytes.saturating_add(held);",
-        integration: &["held_left::a_left_held_by_its_parts_gives_its_rows_in_order"],
+        integration: &["parts::held_left::a_left_held_by_its_parts_gives_its_rows_in_order"],
         unit: &[],
     },
     Mutation {
@@ -264,7 +264,7 @@ pub const PARALLEL: [Mutation; 27] = [
         file: "src/exec/parallel/held.rs",
         original: "Box::new(given.into_iter().chain(past).chain(left))",
         replacement: "Box::new(given.into_iter().take(0).chain(past).chain(left))",
-        integration: &["held_left::a_left_held_by_its_parts_past_the_work_area_is_read_once"],
+        integration: &["parts::held_left::a_left_held_by_its_parts_past_the_work_area_is_read_once"],
         unit: &[],
     },
     Mutation {
@@ -274,7 +274,7 @@ pub const PARALLEL: [Mutation; 27] = [
         file: "src/exec/parallel/held.rs",
         original: "            Ok(Read::Past(gathered, more)) => read_on((gathered, more)),\n            Err(e) => Box::new(std::iter::once(Err(e))),",
         replacement: "            Ok(Read::Past(gathered, more)) => read_on((gathered, more)),\n            Err(_) => Box::new(std::iter::empty()),",
-        integration: &["held_left::a_left_held_by_its_parts_raises_as_alone"],
+        integration: &["parts::held_left::a_left_held_by_its_parts_raises_as_alone"],
         unit: &[],
     },
     Mutation {
@@ -284,7 +284,7 @@ pub const PARALLEL: [Mutation; 27] = [
         file: "src/exec/parallel/held.rs",
         original: "Ok(Read::Past(gathered, more)) => read_on((gathered, more)),",
         replacement: "Ok(Read::Past(..)) => Box::new(std::iter::empty()),",
-        integration: &["held_left::a_left_held_by_its_parts_past_the_work_area_is_read_once"],
+        integration: &["parts::held_left::a_left_held_by_its_parts_past_the_work_area_is_read_once"],
         unit: &[],
     },
     Mutation {

@@ -46,7 +46,7 @@ fn row(k: u32) -> String {
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
     let (x, y) = (k % 41, (k * 13) % 37);
-    let shape = if k % 3 == 0 { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
+    let shape = if k.is_multiple_of(3) { format!("LINESTRING ({x} {y}, {} {})", x + 2, y + 1) } else { format!("POINT ({x} {y})") };
     let dense = dense([k % 7, k % 11, k % 13, k % 17]);
     format!(
         "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense})",

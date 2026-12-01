@@ -51,7 +51,7 @@ const SPILLED: &str =
     "exec::table::states::typed::written::tests::exact_totals_are_written_alike_in_either_form_and_read_back_narrow_where_they_fit";
 
 /// Groupings whose sums leave 64 bits, in parallel against alone.
-const ALONE: &str = "spilled_groups::sums_that_leave_64_bits_come_as_alone_in_memory_and_spilled";
+const ALONE: &str = "parts::spilled_groups::sums_that_leave_64_bits_come_as_alone_in_memory_and_spilled";
 
 /// Mechanisms whose removal must fail the requirements of the two forms.
 pub const NARROW_TOTALS: [Mutation; 13] = [
