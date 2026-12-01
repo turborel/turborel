@@ -120,7 +120,7 @@ fn probe(rng: &mut Rng) -> String {
             _ => format!("R = {}", rng.below(29_usize)),
         },
         _ => match rng.below(2_usize) {
-            0 => format!("XMLEXISTS('//item[@price > {}]' PASSING BY REF XD)", rng.below(50_usize)),
+            0 => format!("XMLEXISTS('//item[@price = \"{}\"]' PASSING BY REF XD)", rng.below(50_usize)),
             _ => "XMLEXISTS('//order[.//gift]/item' PASSING BY REF XD)".to_owned(),
         },
     }

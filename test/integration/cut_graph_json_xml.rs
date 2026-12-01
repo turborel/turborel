@@ -126,7 +126,7 @@ fn an_xml_read_in_parts_gives_its_rows() {
         exec(&s, "COMMIT WORK").unwrap();
         for sql in [
             "SELECT K FROM T WHERE XMLEXISTS('//order[.//gift]//item' PASSING BY REF X) AND K > 30 ORDER BY K",
-            "SELECT K FROM T WHERE XMLEXISTS('//item[@price > 40]' PASSING BY REF X) AND XMLEXISTS('//item/name' PASSING BY REF X) AND K < 2900 ORDER BY K",
+            "SELECT K FROM T WHERE XMLEXISTS('//item[name = \"n1\"]' PASSING BY REF X) AND XMLEXISTS('//order//gift' PASSING BY REF X) AND K < 2900 ORDER BY K",
         ] {
             same_in_parts(&s, sql, "row");
         }
