@@ -28,7 +28,9 @@ pub const OPERATOR_BOUNDS: [Mutation; 18] = [
         file: "src/files/meter.rs",
         original: "                dirs.push(entry);",
         replacement: "                drop(entry);",
-        integration: &["storage_limit::the_bytes_on_disk_are_the_files_after_a_crash_and_recovery"],
+        // A file the walk misses is counted once the manager opens it, so
+        // only the walk's own test sees it.
+        integration: &[],
         unit: &["files::meter::tests::a_walk_finds_the_files_as_they_are_and_keeps_open_ones_counted"],
     },
     Mutation {

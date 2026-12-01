@@ -381,8 +381,7 @@ A change that would leave the files past the limit is refused with
 SQLSTATE 53100, before the disk fills. An INSERT, an UPDATE, a MERGE, a
 definition, each record of a long transaction as it is held and each
 chunk of a large object are refused so, and so is a commit whose records
-would pass it. Queries go
-on. A DELETE, TRUNCATE TABLE and a DROP are taken, and the room they free
+would pass it. Queries go on. A DELETE, TRUNCATE TABLE and a DROP are taken, and the room they free
 comes back once a checkpoint has taken them, as the data file's free
 pages are filled before it grows and the log behind the checkpoint is
 removed. The database's own statements are taken too, SET DATABASE,
@@ -401,9 +400,9 @@ room refuses every change that adds.
 That room also bounds how far one statement can write past the limit
 between two of its checks, as its records, its batches of rows and its
 large objects are checked before they are written and only pages
-written back from the buffer pool are not. Those are at most the pool and the pages of one row, so while
-the pool holds a row's pages, as a pool of any use does, no statement
-takes the files past the limit.
+written back from the buffer pool are not. Those are at most the pool
+and the pages of one row, so while the pool holds a row's pages, as a
+pool of any use does, no statement takes the files past the limit.
 
 In a group of replicas each member tells the others the room its own
 limit leaves, and the primary refuses with the same SQLSTATE 53100 a
@@ -442,8 +441,9 @@ OK
 
 Each member of a group of replicas has its own limit, as each has its
 own disk. A backup applies every change its group commits, whatever its
-own limit, as the members must hold the same rows. So set the same limit
-on every member. A backup promoted refuses changes past its own
+own limit, as the members must hold the same rows, so it is the primary
+that refuses a change a member has no room for, as above. A backup
+promoted also refuses changes past its own
 ([Replication](09-replication.md)).
 
 ## A read-only database
