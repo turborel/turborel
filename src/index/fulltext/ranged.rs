@@ -177,7 +177,9 @@ impl FullTextIndex {
             let made = next.len();
             routing = pieces.begin(Arc::new(Routing { chunks: next, ranges: Arc::clone(&ranges) }), made)?;
         }
-        let sortings = lock_all(&ranges)?;
+        // The ranges are merged a thread's at a time, each in its share.
+        let merging = Area::new(area.bytes.checked_div(pieces.degree()).unwrap_or(area.bytes), area.batch);
+        let sortings = lock_all(&ranges, merging)?;
         RangeJob::joined(&Arc::new(RangeJob::new(sortings)), pieces, &self.tree)?;
         self.loaded(&chunks.counts)
     }
@@ -226,13 +228,14 @@ impl FullTextIndex {
     }
 }
 
-/// Every sorting of `ranges` taken, each with its share of the area.
+/// Every sorting of `ranges` taken, each with the area `merging` it is
+/// merged in.
 ///
 /// # Errors
 ///
 /// SQLCODE -910 if a sorting's lock is poisoned.
-fn lock_all(ranges: &Ranges) -> Result<Vec<(Sorting, Area)>> {
-    ranges.sortings.iter().map(|sorting| Ok((std::mem::take(&mut *lock(sorting)?), ranges.area))).collect()
+fn lock_all(ranges: &Ranges, merging: Area) -> Result<Vec<(Sorting, Area)>> {
+    ranges.sortings.iter().map(|sorting| Ok((std::mem::take(&mut *lock(sorting)?), merging))).collect()
 }
 
 /// The error of a record past every range.

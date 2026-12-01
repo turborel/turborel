@@ -87,7 +87,7 @@ pub(super) fn run_ranged(
             sorting.spill(areas, own)?;
         }
     }
-    let ranges = sortings.into_iter().map(|sorting| sorting.sorted(own)).collect::<Result<Vec<Records>>>()?;
+    let ranges = sortings.into_iter().map(|sorting| sorting.sorted_in(share, own)).collect::<Result<Vec<Records>>>()?;
     Ok((ranges, made.get()))
 }
 

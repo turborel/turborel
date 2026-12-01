@@ -32338,7 +32338,11 @@ their tree keys (`SortedLoad::cut`). The fill reads 16 entries of each
 of up to 256 parts spread over the table, and keys evenly spaced among
 theirs bound the ranges. Each run sorts each range's records apart, and
 each range's runs are merged and loaded on a worker of their own
-(`fill/ranged.rs`, `SortedLoad::load_ranges`). A full-text index's first
+(`fill/ranged.rs`, `SortedLoad::load_ranges`). A range's runs are merged
+in passes in the whole of the thread's share of the work area, and only
+the last merge of each is left open in the range's own part of it, since
+merges as narrow as that part read took several passes more than one
+sort of all the records (`Sorting::sorted_in`). A full-text index's first
 records are sorted by document. The thread filling it reads them and
 cuts them into chunks of whole documents, counting the documents, so it
 knows the number of each chunk's first, and the fill's workers number
@@ -32348,8 +32352,8 @@ records it changes together with, a term's postings, statistics or
 stems. The second records of the first chunk bound the ranges, and each
 record goes to its range's sorting, which the worker that fills it
 writes as a run once it outgrows its share of the work area. Once all
-are made, each range is merged and loaded on a worker
-(`fulltext/ranged.rs`). A record's bytes are its own whatever thread
+are made, each range is merged and loaded on a worker, in that worker's
+share of the work area (`fulltext/ranged.rs`). A record's bytes are its own whatever thread
 makes it, and each range is sorted by them. Every record alike in its
 cut falls in one range, in the order one merge of them all gives, so each
 range makes the entries one load makes of them. The tree holds the

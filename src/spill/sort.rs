@@ -87,6 +87,19 @@ impl Sorting {
     ///
     /// The spill area's.
     pub fn sorted(self, area: Area) -> Result<Records> {
+        self.sorted_in(area, area)
+    }
+
+    /// As `sorted`, the runs merged in passes as many at once as `area`
+    /// reads until no more are left than `open` reads, which the merge
+    /// given then reads. A sorting of many kept apart, as a fill's ranges
+    /// are, merges each in the whole area while the merges given are left
+    /// open together in their shares of it.
+    ///
+    /// # Errors
+    ///
+    /// The spill area's.
+    pub fn sorted_in(self, area: Area, open: Area) -> Result<Records> {
         let Sorting { mut held, mut runs, spill, .. } = self;
         let Some(spill) = spill else {
             held.sort();
@@ -99,7 +112,8 @@ impl Sorting {
         // records. So the area reads as many runs at once as it holds two
         // batches.
         let width = area.bytes.checked_div(area.batch.saturating_mul(2)).unwrap_or_default().max(2);
-        while runs.len() > width {
+        let last = open.bytes.checked_div(open.batch.saturating_mul(2)).unwrap_or_default().max(2);
+        while runs.len() > last.min(width) {
             let (mut merged, mut rest) = (Vec::new(), runs.into_iter());
             loop {
                 let group: Vec<Box<dyn SpillRun>> = rest.by_ref().take(width).collect();
