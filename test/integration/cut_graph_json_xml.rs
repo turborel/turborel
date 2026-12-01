@@ -37,6 +37,7 @@ fn graph(edges: u64) -> (Database, Session) {
     for chunk in rows.chunks(500) {
         exec(&s, &format!("INSERT INTO E VALUES {}", chunk.join(", "))).unwrap();
     }
+    exec(&s, "COMMIT WORK").unwrap();
     exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)").unwrap();
     exec(&s, "COMMIT WORK").unwrap();
     (db, s)
@@ -83,6 +84,7 @@ fn a_json_read_in_parts_gives_its_rows() {
     for chunk in rows.chunks(500) {
         exec(&s, &format!("INSERT INTO D VALUES {}", chunk.join(", "))).unwrap();
     }
+    exec(&s, "COMMIT WORK").unwrap();
     exec(&s, "CREATE INDEX D_DOC ON D (DOC) USING json").unwrap();
     exec(&s, "COMMIT WORK").unwrap();
     for sql in [
@@ -110,7 +112,7 @@ fn an_xml_read_in_parts_gives_its_rows() {
             .map(|k| {
                 let gift = if k % 7 == 0 { "<gift/>" } else { "" };
                 format!(
-                    "({k}, XMLPARSE(DOCUMENT '<order id=\"{k}\"><item price=\"{}\">{gift}<name>n{}</name></item></order>'))",
+                    "({k}, XMLPARSE(DOCUMENT '<order id=\"{k}\"><item price=\"{}\">{gift}<name>n{}</name></item></order>' STRIP WHITESPACE))",
                     k % 50,
                     k % 4
                 )

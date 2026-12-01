@@ -14,7 +14,7 @@ fn filled(index: &str, method: &str) -> Vec<String> {
                 .map(|k| {
                     let gift = if k % 7 == 0 { "<gift/>" } else { "" };
                     let item = format!("<item price=\"{}\">{gift}<name>n{}</name></item>", k % 50, k % 4);
-                    format!("({k}, XMLPARSE(DOCUMENT '<order id=\"{k}\">{item}</order>'))")
+                    format!("({k}, XMLPARSE(DOCUMENT '<order id=\"{k}\">{item}</order>' STRIP WHITESPACE))")
                 })
                 .collect();
             format!("INSERT INTO T VALUES {}", values.join(", "))

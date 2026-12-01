@@ -41,7 +41,7 @@ fn row(k: u32) -> String {
     let document = format!(r#"'{{"kind":"{kind}","n":{},"tags":["t{}"]}}'"#, k % 17, k % 5);
     let vector = sparse(&[(k % 23, k % 89), (k % 7 + 40, 5)]);
     let gift = if k.is_multiple_of(7) { "<gift/>" } else { "" };
-    let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>')", k % 50);
+    let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
         "({k}, {}, {}, {}, {}, '{}', {document}, {vector}, {edge}, {order})",
