@@ -100,7 +100,8 @@ fn a_hot_key_moves_to_its_tree_and_back() {
 /// Verifies: [DESIGN] RULES.md D2751, `hash/scan.rs`. A scan gives every
 /// entry of a key's tree in its bucket, as many as the table counts, and
 /// `keys` gives the key once for each of its rows. A pair added twice to a
-/// key in a tree is two entries, and a remove takes back one.
+/// key in a tree is two entries, and a remove takes back one, and of a pair
+/// added 2,001 times, 1,000 removes leave 1,001.
 #[test]
 fn scans_and_keys_give_a_trees_entries() {
     let (pool, file) = pool(32);
@@ -115,6 +116,10 @@ fn scans_and_keys_give_a_trees_entries() {
         table.insert(HOT, &row(7)).unwrap();
     }
     assert_eq!(table.values(HOT).filter(|v| *v.as_ref().unwrap() == row(7)).count(), 2_001, "counted in the tree");
+    for _ in 0..1_000 {
+        assert!(table.remove(HOT, &row(7)).unwrap());
+    }
+    assert_eq!(table.values(HOT).filter(|v| *v.as_ref().unwrap() == row(7)).count(), 1_001, "taken from the tree one at a time");
     assert!(table.remove(HOT, &row(5)).unwrap());
     assert_eq!(table.get(HOT).unwrap().iter().filter(|v| **v == row(5)).count(), 1);
 }
