@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::super::ask::Ask;
+use super::EngineRounds;
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
 use crate::engine::spread::Spread;
@@ -120,6 +121,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     ) -> Result<Option<Vec<(f32, u64)>>> {
         let _ = (query, ask, filter, part);
         Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
+    /// if it searches so (`rounds.rs`). By default none.
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
+        None
     }
     /// \[DESIGN\] (RULES.md D1584) Whether its nearest reads are cut into
     /// shares of one whole walk (`index/shares.rs`). By default not.
