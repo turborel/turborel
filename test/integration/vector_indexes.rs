@@ -216,7 +216,7 @@ fn a_select_list_of_the_vector_and_its_distance_reads_the_index_d94() {
         s.run(&create(method, "EUCLIDEAN")).unwrap();
         s.commit().unwrap();
         let alone = keys(&nearest_sql("L2_DISTANCE", 0, ("APPROX", "")));
-        for list in ["ID, V, L2_DISTANCE(V, {q})", "ID, V", "*, L2_DISTANCE(V, {q})"] {
+        for list in ["ID, V, L2_DISTANCE(V, {q})", "ID, V", "T.*, L2_DISTANCE(V, {q})"] {
             let list = list.replace("{q}", &query);
             let sql = format!("SELECT {list} FROM T ORDER BY L2_DISTANCE(V, {query}) FETCH APPROX FIRST {K} ROWS ONLY");
             let shown = plan(&s, &sql);
