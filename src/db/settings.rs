@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::{Database, Session, State};
 
+mod live;
 mod options;
 mod own;
 use crate::ast::IsolationLevel;
@@ -76,6 +77,7 @@ impl State {
         if let Some(v) = &value {
             let given = settings::accepted(&canonical, &definition.kind, v)?;
             self.key_taken(key, &given)?;
+            self.room_taken(key, &given)?;
             let missing = match (&definition.kind, &given) {
                 (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
                 (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),
@@ -232,10 +234,9 @@ impl Database {
     /// Gives the settings as they are now published to what reads them
     /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
     /// limits and the room's reserve's parts (RULES.md D1482), and the log
-    /// LOG.DURABILITY (`Log::set_durability`). The pages
-    /// of a database in memory take STORAGE.POOL_BYTES as their pool's
-    /// size, and once the pool is made, its size is recorded as the one
-    /// started with. Each extension and plug-in is told the database's
+    /// LOG.DURABILITY (`Log::set_durability`). The processors are counted
+    /// again, and the pools and a store's cache take their sizes
+    /// (`live.rs`). Each extension and plug-in is told the database's
     /// values (`configure_plugins`).
     ///
     /// # Errors
@@ -250,14 +251,7 @@ impl Database {
         st.files.set_room(bytes(settings::STORAGE_MAX_BYTES), pool, bytes(settings::LOG_SEGMENT_BYTES));
         self.tell_durability()?;
         self.tell_formats()?;
-        // A database in memory makes its pool so, if it has not yet.
-        st.pages.resize(settings::pool_bytes(st.settings.get(settings::POOL_BYTES)));
-        if let Some(made) = st.pages.made_bytes() {
-            st.settings.mark_started(
-                settings::POOL_BYTES,
-                Some(Value::Exact(crate::value::Decimal::new(i128::try_from(made).unwrap_or(i128::MAX), 0))),
-            );
-        }
+        self.apply_live(&st)?;
         self.tell_extensions()?;
         self.archive_settings_applied()?;
         self.configure_plugins()

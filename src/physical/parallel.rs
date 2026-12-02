@@ -61,7 +61,7 @@ use crate::value::Value;
 use crate::value::collation::CollationRef;
 
 pub use self::spread::Spread;
-pub(crate) use self::threads::{system_threads, workers_of};
+pub(crate) use self::threads::workers_of;
 
 /// \[DESIGN\] How deep a plan is walked for its parts (RULES.md R-CF-6). It
 /// is deeper than any plan the binder makes nests.

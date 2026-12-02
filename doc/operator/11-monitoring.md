@@ -7,8 +7,8 @@ have done, in views of the Information Schema. A server's connections are in
 CONNECTIONS, and the statements run since the database was opened are in
 STATEMENT_STATISTICS. What each table holds and takes is in
 TABLE_STATISTICS, what is done to it in TABLE_ACTIVITY, and how each
-index is used in INDEX_STATISTICS. All five are this implementation's
-own
+index is used in INDEX_STATISTICS. What it keeps of its history is in
+RETAINED_HISTORY. All six are this implementation's own
 ([The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension)).
 
 Each view an operator reads is told in a chapter of its own.
@@ -17,7 +17,7 @@ Each view an operator reads is told in a chapter of its own.
 |---|---|---|
 | SETTINGS | each setting's value, where it comes from and when a change takes effect | [Settings](04-settings.md#reading-settings) |
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
-| STATEMENT_STATISTICS | the statements run since the database was opened | [Statement statistics](#statement-statistics) |
+| STATEMENT_STATISTICS, STATEMENT_LATENCY | the statements run since the database was opened, and their calls by latency | [Statement statistics](#statement-statistics) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | TABLE_ACTIVITY | the scans of each table, the rows they read and the rows written | [Table activity](#table-activity) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
@@ -26,6 +26,7 @@ Each view an operator reads is told in a chapter of its own.
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
+| RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
 | HOST_PLUGINS, EXTENSION_OBJECTS | the host plug-ins running and what each installed extension declares | [Host Plug-ins](../client/12-plugins-host.md), [Plug-ins](../client/07-plugins.md) |
 
 ## Who sees what
@@ -45,12 +46,31 @@ OK
 OK
 ```
 
-REVOKE MONITOR FROM BOB takes it back. A role named MONITOR that another
-user created gives nothing. Any other user sees their own connections in
-CONNECTIONS, and in STATEMENT_STATISTICS every statement, other users'
+REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
+user created gives nothing. A holder of USER_ADMIN sees in CONNECTIONS
+its own connections and those of the users it manages ([Managing users
+without the owner](05-users.md#managing-users-without-the-owner)). Any
+other user sees their own connections in CONNECTIONS, and in
+STATEMENT_STATISTICS every statement, other users'
 texts shown as NULL. In TABLE_STATISTICS, TABLE_ACTIVITY and
 INDEX_STATISTICS they see the tables on which they hold a privilege, and
 those tables' indexes.
+
+A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
+MEMORY_RESERVATIONS and REPLICAS, which other users see empty. What
+would tell how the node is laid out, or how to reach it, stays the
+owner's. A monitor sees in FILES.PATH a file's name with no directory, in
+JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
+and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
+user granted MONITOR with no session, creating the role as the owner if
+it is not there ([Users](05-users.md#managing-users-from-turboreld)).
+
+A holder of MONITOR may also see the plan of any statement by
+[EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege
+on. The plan is made as if it held them, and every literal in it is
+shown as `?`, the statement's and those of a view's text or a column's
+default, so it tells no value the monitor could not read. EXPLAIN
+ANALYZE runs its statement, so it needs the privileges as for any user.
 
 ## What each session does
 
@@ -101,9 +121,32 @@ statement's runs of the same text.
 | ROWS_READ | the rows their scans read from tables and indexes |
 | BYTES_SPILLED | the bytes their sorts, groupings and joins spilled past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
+| CPU_MICROS | an estimate of the CPU time of all the calls, the time of those that read the thread's CPU clock times CALLS over CPU_CALLS, or NULL if none did |
+| CPU_CALLS | the calls that read it, on Linux alone, about one statement a second of each session, chosen at random |
+| BYTES_READ, BYTES_WRITTEN | the bytes their threads read from the database's files and wrote to them, the log's among them |
+| POOL_HITS, POOL_MISSES | the pages their reads found in a buffer pool, and those it read in |
+| LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
+| IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
+| WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
+| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
+| COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
-fetch, not the time between, which is its client's.
+fetch, not the time between, which is its client's. Its counts are of
+the threads that did its work, its parallel workers' among them, but
+for CPU_MICROS, which is of the thread that read its results. Each
+read of the CPU clock is a system call, so a session reads it for
+about one statement a second. The statement read is chosen by a random
+count of statements, its mean from the session's rate over the last
+16 seconds, so every statement is as likely to be read and an idle
+spell does not change which. CPU_MICROS scales the time read to every
+call. It is an estimate, within a quarter of the CPU run over a mixed
+workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
+mean. PLAN_ID of a statement whose plan is not kept is that of its
+last call read, and of a prepared statement that of its plan. A changed PLAN_ID
+tells that the planner chose another plan, after new statistics or an
+index made. Every user reads these columns of every row, as they read
+CALLS.
 
 ```sql
 CREATE TABLE T (K INTEGER);
@@ -132,11 +175,43 @@ OK
 (3 rows)
 ```
 
+STATEMENT_LATENCY counts each statement's calls by the time each took,
+in 27 buckets whose bounds double. A row is a statement's bucket that
+has calls. Every user reads it, as they read STATEMENT_STATISTICS.
+
+| Column | |
+|---|---|
+| USER_NAME, STATEMENT_ID | the statement, as STATEMENT_STATISTICS has it |
+| BUCKET | the bucket, 0 to 26 |
+| LOWER_MICROS, UPPER_MICROS | its bounds, a call of at least LOWER_MICROS and under UPPER_MICROS microseconds; bucket 0 is from 0 to 1, bucket 26 from 33554432 with UPPER_MICROS NULL |
+| CALLS | the calls in it |
+
+The bounds are fixed, so the rows of two reads differ bucket by bucket,
+and those of several servers sum by grouping on LOWER_MICROS. A bucket's
+CALLS sum to the statement's.
+
+```sql
+SELECT S.CALLS,
+       (SELECT SUM(L.CALLS) FROM INFORMATION_SCHEMA.STATEMENT_LATENCY L
+            WHERE L.STATEMENT_ID = S.STATEMENT_ID AND L.USER_NAME = S.USER_NAME) AS IN_BUCKETS,
+       S.COUNTING_SINCE
+    FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS S
+    WHERE S.STATEMENT_TEXT = 'INSERT INTO T VALUES (?)';
+```
+
+```
+                CALLS |                               IN_BUCKETS | COUNTING_SINCE
+----------------------+------------------------------------------+----------------------------------
+                    2 |                                        2 | 2026-11-20 12:00:00.000000+00:00
+(1 row)
+```
+
 STATEMENTS.KEPT bounds how many statements are kept, 1000 unless set
 otherwise ([Appendix C](../appendix/c-settings.md)). Past it, a new
 statement takes the place of the one called least. Setting it to 0 keeps
-none and forgets them all, which is how the statistics are reset. SET
-DATABASE runs outside a transaction, so the one open is ended first.
+none and forgets them all, which is how the statistics are reset, and
+their COUNTING_SINCE begins again as it is set back. SET DATABASE runs
+outside a transaction, so the one open is ended first.
 
 ```sql
 COMMIT;
@@ -170,11 +245,16 @@ summed as SERVER is read, so no statement waits on another to count.
 | ARCHIVE_PENDING_BYTES | the bytes of the log's records not yet archived, or NULL while ARCHIVE.MODE is OFF or before the archiver has found how far the archive goes ([Backups](10-backups.md)) |
 | BYTES_ON_DISK | the bytes the database's files hold, the count STORAGE.MAX_BYTES admits a change against ([A storage limit](03-databases.md#a-storage-limit)), or NULL of a database kept in memory |
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
+| COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
+| SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
-COMMITTED and ROLLED_BACK do. The bytes of the connections begin at 0 as
-the server starts. None is kept in the database's files, and none is
+COMMITTED and ROLLED_BACK do, and COUNTING_SINCE with them. The bytes of
+the connections, the workers' and the connections' counts begin at 0 as
+the server starts, at SERVER_COUNTING_SINCE. A reader who sees a count
+lower than before, or one that has not moved, tells a restart from a
+quiet spell by these two. They are read by those who read SERVER. None is kept in the database's files, and none is
 reset otherwise. A database kept in memory has no data file and no log,
 and counts none of their pages and bytes. The statements above inserted
 two rows, and the clock stands at noon.
@@ -213,6 +293,7 @@ STATEMENT_STATISTICS are.
 | BYTES_ESTIMATED | YES if some of BYTES is estimated, else NO |
 | LAST_CHANGED | when a transaction that wrote it last committed, or NULL if none has since the database was opened |
 | LAST_COMPACTED | when its engine's maintenance last did some work on it, or NULL |
+| COUNTING_SINCE | when the database's counts began, which LAST_CHANGED and LAST_COMPACTED are kept from |
 
 The built-in engines count the pages a table takes, those of its tree
 and of a column store's frozen groups, with no statistics gathered.
@@ -227,6 +308,9 @@ Reading TABLE_STATISTICS asks for none.
 | HEIGHT | the levels of its tree, 1 while the root is a leaf, or NULL of a method keeping none |
 | BYTES | its bytes, or NULL if its method does not know them |
 | DISTINCT_KEYS | the distinct keys it counts, which the planner estimates an equality on all its columns by, or NULL while it has not counted them |
+| COUNTING_SINCE | when SEARCHES and ENTRIES_READ began, as the index was made or the database was, by the database's clock |
+
+Each COUNTING_SINCE is read by the users who see its row.
 
 An index whose SEARCHES stays 0 under a workload costs its writes and
 helps no read.
@@ -274,6 +358,44 @@ A user sees there the columns on which they hold a privilege. How the
 statistics are gathered is told in
 [Background work](03-databases.md#background-work).
 
+## History kept
+
+RETAINED_HISTORY has one row of the bytes the database keeps so a
+point-in-time restore or a copy can reach back, by part and in all. The
+owner sees it, and so does a user granted MONITOR.
+
+| Column | |
+|---|---|
+| ARCHIVE_BYTES | the bytes of the archive's segments not removed ([Backups and Recovery](10-backups.md)) |
+| BACKUP_BYTES | the bytes the backups completed wrote, a backup counted once it completes, and no longer once a rescan finds it gone |
+| CHECKPOINT_BYTES | of a database kept in a store, the bytes of the checkpoints it keeps but the newest, as STORAGE.RETAIN_SECONDS and its copies keep them ([Stores and Copies](12-stores.md)), or NULL of a database in no store |
+| PAGE_VERSION_BYTES | of a database kept in a store, the bytes of the page versions only those checkpoints read, or NULL |
+| TOTAL_BYTES | the sum of the parts counted |
+| COUNTED | YES once every part is counted, NO while a store's are not yet |
+
+Each part is counted as what it counts is added and removed, a backup
+or a segment as the backup history records it, and a store's as each
+checkpoint is kept. So reading it walks neither the history nor the
+store, and it may be read as often as a meter asks. A store's parts are
+first counted by the job `turborel-history`, which walks the store once
+in the background after the database opens. Until it ends they are
+NULL, COUNTED is NO and TOTAL_BYTES sums the archive and the backups
+alone. A reader never waits for the walk. The database here is kept in
+memory, so it has no history, is in no store, and has nothing left to
+count.
+
+```sql
+SELECT ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, TOTAL_BYTES, COUNTED
+    FROM INFORMATION_SCHEMA.RETAINED_HISTORY;
+```
+
+```
+        ARCHIVE_BYTES |         BACKUP_BYTES |     CHECKPOINT_BYTES |          TOTAL_BYTES | COUNTED
+----------------------+----------------------+----------------------+----------------------+---------
+                    0 |                    0 |                 NULL |                    0 | YES
+(1 row)
+```
+
 ## Table activity
 
 TABLE_ACTIVITY has a row for each base table, of what is done to it,
@@ -294,6 +416,7 @@ done to each table in that second.
 | GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
 | GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
 | ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
+| COUNTING_SINCE | when the counts began, the later of when the database was opened and when the table was made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
 
 A row found through an index is counted in the index's SEARCHES and
 ENTRIES_READ, not here, so a table read only through its indexes shows
@@ -324,7 +447,7 @@ delete of the least, each found by a scan of T's eight rows.
 UPDATE T SET K = K + 10 WHERE K > 6;
 DELETE FROM T WHERE K = 1;
 COMMIT;
-SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
+SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED, COUNTING_SINCE
     FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_SCHEMA = 'ANN';
 ```
 
@@ -332,15 +455,16 @@ SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
 OK
 OK
 OK
- TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED
---------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------
- T                                                            |                    6 |                   32 |                    8 |                    2 |                    1
+ TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED | COUNTING_SINCE
+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------+----------------------------------
+ T                                                            |                    6 |                   32 |                    8 |                    2 |                    1 | 2026-11-20 12:00:00.000000+00:00
 (1 row)
 ```
 
 T was scanned six times. The first two scans read its two rows, the
 third its four and the last three its eight, 32 rows in all. Of the
-eight rows inserted, two were updated and one deleted.
+eight rows inserted, two were updated and one deleted, all counted
+since T was made.
 
 ## See also
 

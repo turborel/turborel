@@ -251,6 +251,25 @@ impl Databases {
         }
     }
 
+    /// \[DESIGN\] Has the default database and each served beside it count
+    /// the processors the process may run on again, so the defaults that
+    /// follow them, as SERVER.WORKERS's, follow a changed allowance
+    /// (RULES.md D2520). A database that cannot count, as one closing, is
+    /// passed by.
+    pub fn reread_processors(&self) {
+        let served: Vec<Database> = self
+            .entries()
+            .values()
+            .filter_map(|e| match &e.state {
+                State::Open(served) => Some(served.db.clone()),
+                State::Closed | State::Failed(_) | State::Busy(_) => None,
+            })
+            .collect();
+        for db in std::iter::once(&self.0.home).chain(&served) {
+            drop(db.reread_processors());
+        }
+    }
+
     /// The names of the databases served, in order.
     pub fn names(&self) -> Vec<String> {
         let entries = self.entries();

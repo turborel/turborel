@@ -44,7 +44,7 @@ fn made(db: &Database, credentials: &Pbkdf2) {
 /// `pki`'s authority, taking `password`, `scram-sha-256` (in the clear
 /// too, so a test speaks it by hand), `scram-sha-256-plus` and
 /// `certificate`, each failure unslowed.
-fn served(db: &Database, pki: &Pki) -> Running {
+pub(crate) fn served(db: &Database, pki: &Pki) -> Running {
     secured(db, pki, "ON");
     set(db, PASSWORD_ITERATIONS, i128::from(FEW_ITERATIONS.get()));
     db.set_setting(TLS_CLIENT_CA, &Value::Char(pki.authority.display().to_string().into())).unwrap();
@@ -77,7 +77,7 @@ fn told(e: &Failure) -> String {
 /// The outcome of a login as `user` by the certificate of the common name
 /// `name` `pki`'s authority issued: the user it signed in as, or the
 /// refusal whole, as the client reads it.
-fn by_certificate(server: &Running, pki: &Pki, (name, user): (&str, &str)) -> Result<String, String> {
+pub(crate) fn by_certificate(server: &Running, pki: &Pki, (name, user): (&str, &str)) -> Result<String, String> {
     let identity = client_certificate(pki, name);
     let config = tls::presenting(&pki.authority, (&identity.chain, &identity.key)).unwrap();
     let signed = tls::connect(server.address, ("localhost", &config), user, &mut Certificate);

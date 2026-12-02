@@ -6,13 +6,17 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::Key;
+use super::grown::Grown;
 
 /// \[DESIGN\] An eviction policy, an extension point (RULES.md D30).
 ///
 /// Its contract follows (RULES.md R-SAFE-3). Its unit tests and
 /// `test/integration/buffer.rs` check it for `Clock`.
 /// * It is made for a pool of a given number of frames, and only ever
-///   proposes one of them.
+///   proposes one of them, or of those `resized` told it of since. A
+///   policy that keeps nothing by frame may ignore `resized`. One that is
+///   not resized proposes no frame a pool grew by, which is then filled
+///   once and kept (RULES.md D2521).
 /// * `victim` proposes only frames `evictable` accepts, and `None` when it
 ///   finds none it would evict now (CLOCK spares frames used again while
 ///   it sweeps). Its proposal may be stale by the time the pool acts on
@@ -36,6 +40,10 @@ pub trait Eviction: Send + Sync {
     /// lock held. A policy weighing pages by their file needs this (RULES.md
     /// D283). By default it does nothing.
     fn placed(&self, _frame: usize, _key: Key) {}
+    /// The pool now has `frames` frames, more than before, as it grew in
+    /// place (`pool/resize.rs`, RULES.md D2521). It is told with no lock
+    /// held. By default it does nothing.
+    fn resized(&self, _frames: usize) {}
 }
 
 /// \[DESIGN\] CLOCK (Corbató, 1968), an approximation of least recently
@@ -43,14 +51,17 @@ pub trait Eviction: Send + Sync {
 /// the frames, clears set bits, and evicts the first frame whose bit is
 /// already clear. It is lock-free, as a bit and the hand are atomics.
 pub struct Clock {
-    referenced: Vec<AtomicBool>,
+    /// A bit for each frame, grown as the pool grows (`grown.rs`).
+    referenced: Grown<AtomicBool>,
+    /// The frames it sweeps.
+    frames: AtomicUsize,
     hand: AtomicUsize,
 }
 
 impl Clock {
     /// The policy for a pool of `frames` frames.
     pub fn new(frames: usize) -> Clock {
-        Clock { referenced: (0..frames).map(|_| AtomicBool::new(false)).collect(), hand: AtomicUsize::new(0) }
+        Clock { referenced: Grown::new(frames, |_| AtomicBool::new(false)), frames: AtomicUsize::new(frames), hand: AtomicUsize::new(0) }
     }
 }
 
@@ -66,7 +77,7 @@ impl Eviction for Clock {
         }
     }
     fn victim(&self, evictable: &dyn Fn(usize) -> bool) -> Option<usize> {
-        let frames = self.referenced.len();
+        let frames = self.frames.load(Ordering::Acquire);
         // Two sweeps, as the first may only clear bits.
         for _ in 0..frames.saturating_mul(2) {
             let frame = self.hand.fetch_add(1, Ordering::Relaxed).checked_rem(frames)?;
@@ -76,6 +87,10 @@ impl Eviction for Clock {
             }
         }
         None
+    }
+    fn resized(&self, frames: usize) {
+        let made = self.referenced.grow_to(frames, |_| AtomicBool::new(false));
+        self.frames.fetch_max(made.min(frames), Ordering::AcqRel);
     }
 }
 
@@ -101,5 +116,16 @@ mod tests {
         assert_eq!(clock.victim(&|_| false), None);
         assert_eq!(Clock::new(0).victim(&|_| true), None);
         assert_eq!(clock.name(), "clock");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2521. A clock told its pool grew
+    /// sweeps the frames grown by too, and one told of fewer keeps them.
+    #[test]
+    fn clock_sweeps_the_frames_a_pool_grew_by() {
+        let clock = Clock::new(2);
+        clock.resized(5);
+        assert_eq!(clock.victim(&|f| f == 4), Some(4), "a frame grown by is proposed");
+        clock.resized(3);
+        assert_eq!(clock.victim(&|f| f == 4), Some(4), "kept as it was told");
     }
 }

@@ -224,6 +224,9 @@ is told as the event `index_built`, with its threads and parts
 3. EXPLAIN and EXPLAIN ANALYZE take a query, an INSERT, a searched or
    positioned UPDATE or DELETE, or a MERGE.
 4. A positioned UPDATE or DELETE names a cursor the session declared.
+5. EXPLAIN is direct SQL. It is run directly, never prepared, and a
+   client that prepares it is refused with SQLSTATE 42000, told that
+   EXPLAIN is direct SQL and is not prepared.
 
 ## PRIVILEGES
 
@@ -236,12 +239,21 @@ and SELECT on those it reads. It is shown in a READ ONLY transaction
 too, where the change itself may not run. EXPLAIN ANALYZE needs those
 running the statement needs.
 
+A user granted the role MONITOR the owner created may EXPLAIN a
+statement without the privileges binding it needs. Its plan is made as
+if the user held them, and every literal in it, the statement's and
+those of a view's text and a column's default, is shown as `?`. A
+monitor that holds the privileges sees the plan whole. EXPLAIN ANALYZE
+runs its statement, so a monitor needs the privileges for it as any user
+does ([Monitoring](../../operator/11-monitoring.md#who-sees-what)).
+
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -103 | The query or data change refers to a table, column or cursor that does not exist, or is otherwise invalid |
-| 42000 | -104 | Its user lacks a privilege the query, or preparing the data change, needs |
+| 42000 | -104 | Its user lacks a privilege the query, or preparing the data change, needs, and holds no MONITOR, or it is EXPLAIN ANALYZE |
+| 42000 | -103 | It was sent to be prepared, which EXPLAIN never is |
 | any | any | EXPLAIN ANALYZE raises any exception the query or data change raises as it runs |
 
 ## EXAMPLES

@@ -230,3 +230,16 @@ fn the_command_line_wins_over_the_file() {
     let core = read(&format!("{own} = 1")).unwrap();
     assert_eq!(given(&db, &config("f.toml", &[]), core).unwrap().len(), 1_usize, "the database's own");
 }
+
+/// Verifies: [EXTENSION] RULES.md D2489. DATABASE.HOLD is given after its
+/// message and after every other setting, wherever the file or `--set`
+/// names it, so the database is never held REFUSED without the message.
+/// The others keep their order.
+#[test]
+fn the_hold_is_given_after_its_message() {
+    let db = Database::new();
+    let text = "[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = 'moved'\n[SERVER]\nPORT = 1\n";
+    let kept = given(&db, &config("f.toml", &[(&format!(" {WORKERS} "), 3_i128)]), read(text).unwrap()).unwrap();
+    let names: Vec<&str> = kept.iter().map(|g| g.name.trim()).collect();
+    assert_eq!(names, ["DATABASE.HOLD_MESSAGE", PORT, WORKERS, "DATABASE.HOLD"]);
+}

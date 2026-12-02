@@ -232,7 +232,9 @@ SELECT MEMBER, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED
 
 REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
-null of the node itself.
+null of the node itself. A holder of MONITOR sees every row and column
+of REPLICAS, but ADDRESS, which is NULL to it
+([Monitoring](11-monitoring.md#who-sees-what)).
 
 On the primary REPLICAS shows how far each member lags it. LAG_LSN is
 the positions of the log the member lacks of those the primary holds, as

@@ -488,7 +488,7 @@ as the core of its verification approach (§8).
 | D644 | A mark join is not reordered with the joins around it, and its rows are estimated as its left's |
 | D650 | A filter judges its conjuncts in ascending order of rank, and the planner's weights are measured |
 | D675 | A correlated subquery learns its plan with its outer references as slots, keeps it once its runs agree, and fills it at each later run |
-| D682 | The system's threads are asked once, by the thread starting the first database |
+| D682 | The system's threads are the process's, not the asking thread's |
 | D683 | Work grants share half of what the buffer pools leave of the budget |
 | D651 | Costs count what an operator spills past its grant, at its rows' width |
 | D652 | A join's method is chosen seeing the degree its part will run at |
@@ -944,7 +944,7 @@ as the core of its verification approach (§8).
 | D1450 | FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written |
 | D1451 | ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction |
 | D1452 | A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them |
-| D1453 | The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins |
+| D1453 | The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins |
 | D1454 | CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts |
 | D1455 | `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
@@ -1107,6 +1107,32 @@ as the core of its verification approach (§8).
 | D1887 | Version orders come from list reads, from what a store tells, and from a register read before its write |
 | D1888 | Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly |
 | D1889 | Turborel's own histories are checked at every isolation level |
+| D2480 | A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL |
+| D2481 | The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else |
+| D2482 | MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back |
+| D2483 | A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark |
+| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing |
+| D2485 | The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it |
+| D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
+| D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
+| D2488 | SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it |
+| D2489 | The hold's message is set before the hold and put back after it, so no client is refused without it |
+| D2520 | The processors are counted again as the settings change and on SIGHUP, and what follows them follows |
+| D2521 | The buffer pool and a store's cache grow and shrink in place as their settings change |
+| D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
+| D2531 | The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to |
+| D2532 | A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept |
+| D2533 | A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it |
+| D2540 | A statement's tally keeps what its calls spent beside their time, each count kept where its work is |
+| D2541 | A thread counts its file bytes and pool pages in cells of its own |
+| D2542 | A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count |
+| D2543 | A session times its waits for a lock and for I/O, and the server tells it its wait for a worker |
+| D2544 | STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double |
+| D2545 | A plan's identifier is the XXH3-64 of its canonical shape |
+| D2546 | The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate |
+| D2547 | CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS |
+| D2550 | Each statistics view tells when its counts began |
+| D2551 | SERVER tells when the database's counts and the server's own began |
 | D2560 | A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown |
 | D2561 | A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired |
 | D2562 | Credentials held in memory are shared by their clones and replaced for the connections made after |
@@ -1124,6 +1150,16 @@ as the core of its verification approach (§8).
 | D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 | D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
+| D2740 | USER_ADMIN is a predefined role of every database, an extension, which no one creates or drops and no user is named |
+| D2741 | Only the owner grants and revokes USER_ADMIN, to users alone and without the admin option, logged and kept as every role authorization |
+| D2742 | A holder is a user USER_ADMIN is granted to, read from the grants at each statement, so a revoke takes the power from its next statement |
+| D2743 | A holder runs CREATE, ALTER and DROP USER of each user but the owner, the holders and itself, checked in the change that makes it |
+| D2744 | A holder makes no user of a name the database knows as an authorization identifier, so a new user inherits nothing |
+| D2745 | A holder gives no more than it has, the right to create roles only if it has it and a default role only of a role the user holds |
+| D2746 | A holder ends and cancels the connections of the users it manages, whose users a server's `ServedConnections` tells |
+| D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
+| D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
+| D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
 
 ### The project
 
@@ -13786,8 +13822,9 @@ by both columns, as it would by any other equality of theirs.
 
 Planning a statement sizes parallel parts by how many threads the
 system runs (D291). Asking the system opens and reads its files, about
-a dozen calls each time. So it is asked once, as the system's threads
-do not change while the database runs (`SYSTEM_THREADS`,
+a dozen calls each time. So it is asked as the database starts and
+again only as its settings change or a program asks (D2520), and a
+statement reads the count kept (`threads/processors.rs`,
 `physical/parallel.rs`).
 
 The catalog's lists sorted by name are read at each statement's end to
@@ -16243,16 +16280,17 @@ statement, and waiting for decorrelation costs nothing.
 EXECUTOR.KEEP_SUBQUERY_PLANS, ON by default and of a session's scope,
 turns it off, so the two can be compared.
 
-#### D682. The system's threads are asked once, by the thread starting the first database
+#### D682. The system's threads are the process's, not the asking thread's
 
 EXECUTOR.WORKERS of 0 sizes the workers and every parallel part's
-degree by the threads the system runs at once (D290, D291), asked once
-(D405). A thread held to fewer processors than its process, as a
-session's thread may be, sees only those. Were the system asked by the
-thread planning the first statement, every part after could be planned
-for those few. So it is asked as the first database starts
-(`Database::over`, `db/database.rs`), by the thread starting it, and
-kept for every statement after (`physical::system_threads`).
+degree by the threads the system runs at once (D290, D291), asked
+outside any statement (D405). A thread held to fewer processors than
+its process, as a session's thread may be, sees only those. Were the
+system asked by such a thread, every part after could be planned for
+those few. So on Linux the count is the process's, read of its first
+thread's affinity and its control groups' quotas whatever thread asks,
+and elsewhere it is asked as the database starts, by the thread
+starting it (D2520, `threads/processors.rs`).
 
 #### D683. Work grants share half of what the buffer pools leave of the budget
 
@@ -30996,12 +31034,14 @@ back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
 log is told of both, at most once a minute (`told.rs`).
 
-#### D1453. The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins
+#### D1453. The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins
 
 The server's tasks only move requests and replies, and statements run
 on blocking threads (D42). So the runtime has one I/O thread for every
-two processors, rounded up, and leaves the processors to the workers
-(`server/src/runtime.rs`). A program that makes the runtime may name
+two processors of the machine online, rounded up, and leaves the
+processors to the workers (`server/src/runtime.rs`). They are the
+machine's, not those the process is allowed now, because the runtime
+cannot change them once made (D2520). A program that makes the runtime may name
 another count, as the tests do. Its blocking pool may grow to twice
 MAX_WORKERS, 1,024, with MOST_LOGINS, 64, for the checks of logins, and
 4 spare threads for the steps of a session that are neither, such as its
@@ -33064,7 +33104,7 @@ on one store, in one process or two, is so kept by one.
 
 What is read of the store, chunks and leaves, is kept in a cache of
 STORAGE.CACHE_BYTES, reserved of MEMORY.BUDGET_BYTES as the database is
-opened (D38). Entries are named by their object, never by a file's
+opened (D38), and moved with it while the database runs (D2521). Entries are named by their object, never by a file's
 place, so an entry is never stale. They are let go by CLOCK, the entry
 used since the hand last passed kept once more. The bytes written and
 not yet synced count against the bound, and past it a writer puts its
@@ -36243,6 +36283,589 @@ nothing their levels exclude. A run under contention, more sessions than
 keys, checks REPEATABLE READ and SERIALIZABLE again. A finding is a
 defect of Turborel's isolation.
 
+#### D2480. A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL
+
+EXPLAIN is a statement of direct SQL alone, run by `Session::direct` and
+by a server's request to run a text. A prepared statement is one the
+standard's rules name, and EXPLAIN is none of them. A client that
+prepared it was refused as the parser read a table's name at its first
+word, so the message spoke of a name and not of the statement.
+
+So `kind_of` (`db/prepared.rs`) asks first whether the text is an
+EXPLAIN, by the same reading of its first words that direct SQL uses
+(`parser::explained`), and refuses it with SQLSTATE 42000 and the message
+"EXPLAIN is direct SQL and is not prepared, so run it directly". EXPLAIN
+ANALYZE is refused so too. A table named EXPLAIN is still prepared, as
+the words that follow tell it from the statement.
+
+#### D2481. The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else
+
+A backup is an operator's daily work, and one who takes it need not
+hold the database. Before, the owner alone took one. Now a user for whom
+the role BACKUP is applicable, if the owner created that role, takes it
+too, as MONITOR is given (D520). The owner creates it and grants it with
+the standard's statements, and REVOKE takes it back. A role of that name
+another user created gives nothing. No catalog change is made, as a role
+and its grants are kept already.
+
+The role allows BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
+TARGET (`db/backup/statements.rs`, `as_backer`), and the rows of
+INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS and
+RESTORE_POINTS (`system/backups.rs`, `system/archive.rs`). It allows
+nothing else. A copy of the database, SET DATABASE, a table's rows and a
+monitor's views stay the owner's, as the copy is a database of its own
+and the settings change what the database does. `system::holds_well_known`
+answers for both roles, the owner holding each.
+
+#### D2482. MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back
+
+A monitoring tool needs the server's counts and the database's files,
+jobs and memory, and a group's members, not only the sessions. Before,
+the owner alone saw those views. Now a user granted MONITOR sees their
+rows too (`Seen::may_monitor`). What would tell the node's layout, or
+how to reach it, is held back from a monitor and shown to the owner
+alone. FILES.PATH is the file's name, with no directory.
+JOBS.LAST_ERROR is the error's SQLCODE and SQLSTATE, as its message may
+name a path or an address. REPLICAS.ADDRESS is null, so the column is
+nullable. SERVER and MEMORY_RESERVATIONS hold counts and users' names
+alone, and are shown whole.
+
+#### D2483. A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark
+
+A monitor sees a slow statement's text and needs its plan, but holds no
+privilege on its tables. The privileges are checked across the binder,
+not in one place, so lending them is the narrow way. When a plan is
+refused for a privilege and the session may monitor, it is bound again
+against a copy of the catalog in which every schema's owner is a role
+granted to the monitor (`db/explain/overseen.rs`, `widened`). Nothing is
+kept, and the copy goes with the plan.
+
+A plan so made shows each literal as `?`, a view's and a default's as
+well as the statement's, so it tells no value the monitor could not
+read. The text is read once, after it is made. A quoted string and a
+number that begins where no name goes on are hidden, and a delimited
+name is kept whole (`redacted`). Estimates, which are the planner's own,
+stay. A monitor that holds the privileges sees the plan as any user
+does. EXPLAIN ANALYZE runs its statement, so a monitor is refused it as
+any user lacking the privileges is.
+
+#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing
+
+An operator who sets a node up has no session yet. `turboreld user add
+NAME --monitor` adds a user and grants it MONITOR, and `turboreld user
+grant NAME ROLE` grants MONITOR or BACKUP to a user there. Each opens
+the database as the other user commands do and runs, as the owner,
+CREATE ROLE if no role of that name the owner created is there, then
+GRANT, and commits (`turboreld/src/users.rs`, `granted`). So the right
+is the one the owner gives in SQL, kept and revoked so. A database with
+no owner, or another role, is refused, saying why.
+
+#### D2485. The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it
+
+The operator of a node may need to stop a database's changes whatever
+its owner wants, as a host whose tenant is past its bill, or a disk to
+be moved. DATABASE.READ_ONLY is the owner's, logged and kept, so it
+cannot serve. DATABASE.HOLD is the node's, OFF, READ_ONLY or REFUSED,
+given by `--set` or the configuration file and kept nowhere (D57). It is
+among the settings SQL may not set (`HOST_ONLY`), so the owner it holds
+cannot lift it.
+
+READ_ONLY and REFUSED hold the database read only as DATABASE.READ_ONLY
+ON does (D1481), with SQLSTATE 25006. The two combine as an OR. Either
+refuses a change, and the hold is named first, its message naming
+DATABASE.HOLD and saying the change is refused whatever DATABASE.READ_ONLY
+says (`State::refused_change`). So the owner who turns its switch off
+learns why a change is still refused. The hold changes nothing logged,
+so a replica applies the group's log as before, and each member holds
+what its own operator set. A backup promoted is held by its own node's
+setting, not the old primary's.
+
+#### D2486. DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's
+
+REFUSED turns the database's clients away. A refusal of class 08 a
+client may retry, as 08004 past SERVER.MAX_CONNECTIONS is, and one that
+fails over tries the next host. A hold is no reason to try again, so its
+refusal has a state of its own, 08T01, of the class's subclasses the
+standard leaves to an implementation [ISO/IEC 9075-2:2023 §24.1]. Its
+message is DATABASE.HOLD_MESSAGE as the operator wrote it, or that the
+database is held if it is empty (`Session::held_out`).
+
+A login is refused once its credentials are proved, after the user is
+known and before Ready. A refusal before would tell any client the
+operator's message, and refusing some names and challenging others would
+tell which hold BACKUP. A session already open is ended at its next
+request, as a dropped user's is (D43), its transaction rolled back, so
+REFUSED holds every client out at once and not as their connections
+end. A user for whom the owner's BACKUP is applicable is not refused,
+so backups go on under the hold, and their statements are the
+database's own, which a read-only database takes. The owner is refused,
+though it holds the role it created by the system's grant, as the hold
+is put on it above all. A replica's links are not logins and are not
+held. A replica sets its hold before it opens, so a backup refuses its
+clients as the primary does (`before_open`, `turboreld/src/lib.rs`).
+
+#### D2487. A client reads a refusal written before its Hello was read, and tries no other host after 08T01
+
+A server may write its refusal as a connection is made, before it reads
+the Hello, and close (D1452). A client whose Hello then fails to send
+would report a broken pipe and lose the reason. So `send_hello`
+(`client/src/frames.rs`) reads one frame when the send fails, and gives
+the Error it finds, or the send's failure if none waits. Protocol 1
+carries this as it is, its version staying 1.
+
+A connection over several hosts tries the next after a failure (D201).
+After 08T01 it stops and gives the refusal as the server told it
+(`failover::not_retried`), as does a pool, which makes one connection
+for each request. The program `turborel` gives a refusal as it is told
+and tries no other address after any refusal. The embedded CONNECT
+keeps the standard's 08004 for a server's refusal [ISO/IEC 9075:1992
+§15.1 GR11], its message the server's.
+
+#### D2488. SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it
+
+A hold is put on and lifted while the node runs, and a node setting is
+kept nowhere, so its file is where the operator writes it. The program
+already takes TLS's files again on SIGHUP, so the same signal reads each
+database's configuration file again for DATABASE.HOLD and
+DATABASE.HOLD_MESSAGE (`turboreld/src/held.rs`, `Held::retake`), the
+default's `--config` and the `turboreld.toml` of each database served
+beside it. It is one reload, with the TLS taken again, not a handler of
+its own. On the blocking thread that takes the members' TLS again, the
+hold is taken after the TLS's files (`signals.rs`). Windows has no
+SIGHUP, and there a hold is changed by a restart.
+
+A value `--set` gave stays, as the command line wins at the start too. A
+setting the file no longer names goes back to its default, so taking the
+line out lifts the hold, as a restart without it would. A file that
+cannot be read, or a value its setting refuses, changes that setting not
+at all and is told on the database's sink as a failure, so a mistyped
+file never lifts or puts on a hold by accident.
+
+#### D2489. The hold's message is set before the hold and put back after it, so no client is refused without it
+
+DATABASE.HOLD and DATABASE.HOLD_MESSAGE are two settings, each set on
+its own. Set in the wrong order, a client that logs in between is
+refused REFUSED with the default text, and a client never retries
+08T01, so it keeps that text. A 20-run loop of the SIGHUP test showed
+it once.
+
+So the program sets the message first. As it starts, DATABASE.HOLD is
+given after every other setting, wherever the file or `--set` names it
+(`config_file::given`). On SIGHUP, `Held::retake` sets what the file
+names, the message before the hold, then puts back what it no longer
+names, the hold before the message, so a hold lifted is lifted before
+its message goes. Both take the order from one rule,
+`settings::set_last`, so it lives in one place. SQL sets neither (D2485), so no statement opens the
+window, and one SET for both is not needed. A program that embeds the
+database and sets both sets the message first, as Appendix C and the
+Operator's Guide say, as its API sets one setting a call.
+
+Each SIGHUP retakes the holds on a thread of its own, and every
+program in a process hears every SIGHUP, so two retakes may run at
+once. Interleaved, one that read the file before it changed may set
+the hold after the other put the message back, and the client is told
+the default text all the same. So `held::retake_all` takes every
+database's hold again under a lock of its own, the file read and the
+settings set under it, and the later retake reads the file last and
+wins. The holds are locked only to be listed, never while a file is
+read, so a slow disk stalls nothing else that lists them. The
+SIGHUP test, beside a test of another program that signals the same
+process, showed it.
+
+#### D2520. The processors are counted again as the settings change and on SIGHUP, and what follows them follows
+
+A server in a container, or held by an operator to some processors,
+may be given more or fewer while it runs, as its quota or affinity
+changes. A count asked once as it starts (D405) would size its workers
+for an allowance gone. Asking as each statement is planned costs the
+reads of a few files each time, which D405 refused.
+
+So the count is kept with the database and asked again as any of its
+settings changes and as a program asks, as `turboreld` does on SIGHUP
+(`threads/processors.rs`, `db/settings/live.rs`,
+`Database::reread_processors`). On Linux it is the process's, whatever thread asks
+(D682). That is the processors its first thread may run on, which
+`taskset -p` sets (`Cpus_allowed_list` of `/proc/self/status`), no more
+than the least quota of its control group and each parent's, rounded
+up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
+`cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
+files cannot be read, it is the standard library's count. A test may
+give a count in place of the system's (`Database::simulate_processors`,
+behind `test-hooks`), so what a changed allowance does is tested where
+no affinity can be changed.
+
+What is sized by the count follows it. EXECUTOR.WORKERS of 0 reads the
+count as each statement is planned (`physical::workers_of`), so the
+next statements use the count changed. A setting whose default is a
+multiple of the count is named by the program that declares it
+(`Database::follow_processors`), and its default is set again as the
+count changes. A server names SERVER.WORKERS, four for each processor
+up to MAX_WORKERS (D1453), so a value set stands over it and the
+permits taken next follow the new default. The blocking pool's threads
+are made as statements need them and let go when idle, so with
+SERVER.WORKERS it grows and shrinks as the count does.
+
+The runtime's I/O threads cannot be added or dropped once it is made,
+and each connection stays with the reactor it was taken on, so a
+runtime made anew could not take them over. So they are made for the
+machine's processors online, the most the process could be allowed
+(`threads::online`, D1453). An allowance that grows has them, and with
+one that shrinks those past it park on their reactor, costing no
+processor. That is the smallest mechanism that serves both directions;
+a pool of I/O threads that grows and shrinks would need a reactor that
+moves connections, which the runtime does not have. On SIGHUP the
+server has each database it serves count again, on a blocking thread
+beside the one that takes TLS's files again (`turboreld/src/signals.rs`,
+`Databases::reread_processors`).
+
+#### D2521. The buffer pool and a store's cache grow and shrink in place as their settings change
+
+STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES took effect at the next
+start (D36), so an operator giving a server more memory or taking some
+back had to restart it. They now take effect at once, as statements
+run, and nothing waits for a restart.
+
+The pool's frames are read by index on every hit, without a lock, and a
+frame is never moved while a thread holds it. So the pool keeps them in
+a list that grows in place (`disk/buffer/grown.rs`): the frames it was
+made with in one slice, and each growth in a segment of its own,
+doubling, never moved or freed while the pool lives. The eviction
+policies' marks by frame and the hints of where a page is grow with it
+(`Eviction::resized`, `hits.rs`). A growth reserves its bytes of the
+memory budget first (D38), so one the budget cannot grant is refused,
+SQLCODE -918, before the setting changes, and leaves the setting and the
+pool as they were. The frames it adds are empty and taken first.
+
+A shrink lowers the pool's bound at once and gives its bytes back to
+the budget. A frame past the bound is let go only when nothing holds
+it, clean, unpinned and unlatched, and is otherwise left for a claim or
+the next flush to let go. A dirty one is written back first by the
+flush or evicted as any other. So a shrink never takes a page a
+statement holds, and never loses one. A claim that finds every frame
+below the bound held takes back a frame let go, rather than refuse the
+page a running statement needs, and that frame is let go again as it is
+next free. A pool never shrunk refuses as before (D38).
+
+A store's cache bound is read on each put (D1535), so it moves at once.
+Its opener makes it of the value as the database opens, so the value
+first applied is taken as it is, and each change after moves it.
+Lowered, it lets go of what it read past the bound. Raised, its
+reservation grows first, refused as the pool's is. A database kept in
+memory moves its pool once made, and sizes it so when it makes it.
+
+#### D2530. INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR
+
+An operator running many databases unattended meters what each keeps
+of its past, so a point-in-time restore or a copy can reach back. Those
+bytes lie in the archive, in the backups' targets, and for a database
+kept in a store in the checkpoints it keeps and the page versions behind
+them. BACKUPS and ARCHIVED_SEGMENTS give parts, to the owner alone, and
+the store's checkpoints were counted nowhere. So one view gives them
+(`system/retained.rs`). Its name says what its row counts, the history
+retained, as ARCHIVE_STATUS and DATABASE_COPIES name theirs.
+
+It has one row. ARCHIVE_BYTES is the bytes of the archive's segments
+not removed and BACKUP_BYTES those of the backups completed (D2531).
+CHECKPOINT_BYTES is the bytes of the checkpoints a store keeps but the
+newest, their objects and manifests, and PAGE_VERSION_BYTES those of
+the page versions only they read (D2532). Both are null of a database
+in no store, and while a store's walk after opening has not ended
+(D2533), and every column is null past a BIGINT's range (D1165).
+TOTAL_BYTES is the sum of those not null, so of the parts counted.
+COUNTED, YES or NO as the Information Schema says whether one is, is
+NO while the store's parts are not yet counted, and YES once they are
+and of a database in no store, which has nothing to count. The owner and a user granted
+the role MONITOR the owner created see the row, as `Seen::may_monitor`
+says (D520), and any other user none. It is the database's own, so a
+program embedding the library reads it too, and who may read a
+server's SERVER bears on it not at all.
+
+Each part is kept as what it counts is added and removed, so a read is
+a lock and a copy of each, and never a walk of the history or the
+store.
+
+#### D2531. The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to
+
+The backup history (D166) records each backup's states and each
+segment archived and removed. It is read once and then appended to, so
+its entries are folded into two sums as it is read and as each is
+appended (`db/backup/history/held.rs`). A backup counts the bytes it
+wrote once its latest entry says it completed. One running counts none
+until then, as its bytes are not known whole, and one failed,
+cancelled or found gone by a rescan counts none, as it leaves none the
+target still holds. A segment counts its bytes from its archiving to
+its removal past ARCHIVE.RETENTION_SECONDS. Each backup's and segment's
+bytes are kept by their keys, so an entry that changes one moves the
+sums by its difference. The history kept in the database's files, the
+sums are the same after a restart as before, made again as it is read.
+
+#### D2532. A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept
+
+A store keeps each checkpoint while it is the newest, younger than
+STORAGE.RETAIN_SECONDS, or pinned by a copy (D1541, D1542). The newest
+is what recovery reads, so the history is the rest. Their checkpoint
+objects and manifests count as CHECKPOINT_BYTES, and the chunks, leaves,
+roots and nodes, at every level of a root (D1631), of the space's own
+that they read and neither the newest
+checkpoint nor the space's last manifest reads count as
+PAGE_VERSION_BYTES (`disk/store/history.rs`). A version is never
+written again, so one an older checkpoint and the last manifest both
+read is read by the newest checkpoint too. The set therefore changes
+only as the checkpoints kept change, as a checkpoint is recorded. The
+count is made then, of the objects the sweep walks past and keeps
+(D2533). A count that fails leaves none, and fails no checkpoint. A
+read is a lock and a copy.
+
+Listing names no sizes, so `BackupTarget::size` gives an object's. Its
+default reads the object, so a plug-in's target needs no change of the
+protocol, and the built-in targets say it without reading. Each size is
+asked once, as its object becomes history, and kept while it stays.
+`Versions::history` gives the count, and by default says the file
+system keeps no versions apart.
+
+#### D2533. A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it
+
+A space claimed has no count until a sweep or a walk makes one. A
+walk of a store a petabyte large takes long, and a reader that made it
+would wait that long, so no reader walks. The database's job
+`turborel-history` (D55), run as JOBS.POLICY says through the thread
+manager (R-SAFE-5), walks the space once after it opens
+(`Versions::count_history`). It finds the objects of the history as a
+sweep does but takes nothing, and holds no lock as it walks or asks the
+sizes, so a reader meanwhile reads at once that the store's parts are
+not counted (D2530). Only a database on a store asks for it, and one
+holding no claim, a standby's, counts nothing.
+
+A checkpoint's sweep may run while the walk is under way. Its count is
+made of a newer set of checkpoints, so it stands. Each count a sweep
+makes or fails is numbered, and a walk keeps its sums only if none was
+made since it began and none is kept. Else it is dropped whole, its
+error too, so no count is ever half one walk's and half a sweep's. A
+walk that fails otherwise leaves none, and the job tries again after
+a second. A sweep that fails leaves none, and the next checkpoint's
+sweep makes one.
+
+The count after a checkpoint takes no walk of its own. The sweep lists
+the space's tree objects and asks of each whether a kept manifest reads
+it, which it must to take the rest. Of each it keeps, it asks too
+whether the newest checkpoint or the last manifest reads it, and notes
+it as history if not (`collect.rs`). That is one more look in a set
+already made in memory for each object kept, and no listing or read of
+an object more. With no checkpoint kept but the newest there is no
+history, and the sweep asks nothing more. The sizes are then asked as
+D2532 says, of the objects newly history alone, outside the lock a
+reader takes.
+
+#### D2540. A statement's tally keeps what its calls spent beside their time, each count kept where its work is
+
+A statement that runs slowly may be waiting, reading from disk, or
+burning CPU, and its time alone does not say which. So a statement's
+tally in STATEMENT_STATISTICS (D521) keeps, beside its calls, rows and
+times, what its calls spent. CPU_MICROS is an estimate of their CPU
+time from the calls that read the thread's clock (D2542, D2547), and
+CPU_CALLS how many did.
+BYTES_READ and BYTES_WRITTEN are the bytes its threads read from files
+and wrote to them, POOL_HITS and POOL_MISSES the pages its reads found
+in a buffer pool and had read in (D2541). LOCK_WAIT_MICROS,
+IO_WAIT_MICROS and WORKER_WAIT_MICROS are its waits by kind (D2543).
+PLAN_ID is the identifier of the plan its last call read rows by
+(D2545). Each sums its calls, so two reads of the view differ by what
+ran between them, and the rows of several servers sum.
+
+No count of these is kept where every session writes. The thread's
+cells, the session's activity and the statement's run are each written
+by one thread at a time, and the tally is folded as a statement ends,
+as its time is (D521, D1487). A statement's spent is made in `Timed`
+(`db/slow.rs`) from the meter read as each span of its work begins and
+pauses, so a cursor fetched on one worker and then another counts each
+span on the thread that ran it.
+
+#### D2541. A thread counts its file bytes and pool pages in cells of its own
+
+The file manager counts the bytes each read and write moves, and the
+buffer pool each page a read found and each it read in, on a cell of
+the thread that did it (`threads/meter.rs`). The cells are thread
+locals with no destructor, added to with no atomic, so no other thread
+writes their cache line and the count costs an add. A statement reads
+them as its work begins and as it pauses or ends, and keeps the
+difference.
+
+A parallel part's workers run on other threads. Each worker reads its
+own cells around each morsel and adds what they grew by to the part's
+total, under the part's lock it already takes for each morsel, and the
+reader that takes the part's results adds that total to its own thread
+(`exec/parallel/run.rs`). A part dropped before it is read gives its
+total as it is dropped. So a statement counts its workers' pages and
+bytes as its own. The bytes a group commit's leader writes to the log
+for others are its own statement's, since they are written on its
+thread.
+
+#### D2542. A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count
+
+The CPU time a thread ran is read on Linux from the first number of
+`/proc/thread-self/schedstat`, which the scheduler keeps in
+nanoseconds. Each thread opens the file once and reads it from its
+start, with no unsafe code and no library. The count is behind by less
+than a scheduler tick, so the time of one short statement is coarse,
+and the sum over many is right. Elsewhere no clock is read and
+CPU_MICROS stays the null value. A system call that reads the clock in
+place of the file would need unsafe code or a library, and would still
+cost a query of one row a fifth of its time if read at each span, so it
+is not taken.
+
+A read is a system call and the kernel's formatting of the scheduler's
+line. Profiled on a query of one row by its key, it took about 5
+microseconds, and a statement reads it at each span of its work, about
+six times for such a query. Read at each pause of every statement, as
+an argument evaluated eagerly once made it, it took a large share of
+the query's throughput. So a session reads it for
+about one statement in each CPU_EVERY, one second, whatever its rate
+(`txn/stop/activity/sampling.rs`, D2546). That costs a busy session
+about 30 microseconds a second, 0.003% of its thread, below any
+benchmark's spread, and its cost is bounded by time and not by
+statements. CPU_CALLS counts the calls read. The CPU of a parallel
+part's workers is not counted, since each morsel would read the clock
+twice. A statement's CPU is then its reader's alone, as the column's
+documentation says. A run not sampled never asks for the clock, and a
+test counts the asks (`db/slow.rs`). A run's metering takes the meters'
+readings from its sums as each part begins and adds the later ones as
+it pauses, wrapping, so it keeps no reading and is held in its cursor
+with no allocation.
+
+#### D2543. A session times its waits for a lock and for I/O, and the server tells it its wait for a worker
+
+A session already marks when it waits for a lock and for I/O, for
+SESSIONS (D1487). The thread that waits notes when the wait began, and
+as it wakes the time is added to the session's total for that kind,
+one writer, relaxed. A statement keeps what the totals grew by between
+its beginning and its end. A wait the thread did not begin, or began
+twice, is counted once, from its last mark.
+
+A server's statement may wait for a permit of SERVER.WORKERS before it
+runs (`limit.rs`). The permit times its take, the first and each again
+as a request resumes, and the connection's loan tells the session as
+it runs the request (`Session::waited_for_worker`). The wait is a
+store, taken by the statement or the fetch whose work begins next, so
+it is counted once, and a wait told and not taken is replaced by the
+next. A library's statements never wait for a worker and count 0.
+
+#### D2544. STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double
+
+A mean hides a statement's slow calls, and a percentile cannot be
+summed. So each statement's tally counts its calls by the bucket of
+their time, in a companion view, INFORMATION_SCHEMA.STATEMENT_LATENCY,
+one row per bucket with calls. Bucket 0 holds calls under 1
+microsecond, bucket b from 1 to 25 those of 2^(b-1) microseconds up to
+2^b, and bucket 26 those of 2^25 microseconds, about 33.5 seconds, or
+more, its upper bound null. The bounds are fixed and shown in each
+row, so two reads of a server differ bucket by bucket, and the rows of
+several servers sum by grouping on the bounds.
+
+A view rather than 27 columns of STATEMENT_STATISTICS, since a reader
+asks for a statement's distribution apart from its totals, a column
+per bucket would make every reader of the totals read them, and rows
+let a reader sum and difference with plain GROUP BY. The bucket is
+found by the count of leading zeros of the time, with no loop.
+
+#### D2545. A plan's identifier is the XXH3-64 of its canonical shape
+
+PLAN_ID tells a reader the plan a statement read rows by, so a plan
+changed by new statistics or an index made shows as a new identifier.
+It is the XXH3-64 (D460) of the plan's operators in preorder, each by
+its name, the table and index it reads, and the number of its inputs
+(`physical/fingerprint.rs`). Constants, estimates, costs and a
+parallel part's degree are left out, since they change from run to run
+of one plan. So the same plan has the same identifier on every run and
+every server of a version, shown as 16 hexadecimal digits.
+
+A statement notes the identifier of the first plan it runs, its query
+or the rows its UPDATE or DELETE finds, and one that runs none, a SET
+or a DDL statement, has none, the null value. A kept plan makes its
+identifier once, so an execution of a prepared statement notes it for
+a load. A plan not kept is hashed only for a statement that reads the
+CPU clock (D2546), so no other statement hashes its plan, and PLAN_ID
+of such a statement is that of its last run read. An identifier of 0
+is taken as 1, since 0 means none.
+
+#### D2546. The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate
+
+Reading the clock for the first statement after a second has passed
+would favour statements that follow an idle spell, which are often of
+another kind than those of a busy one, and CPU_MICROS would be biased
+toward them. So the statement read is chosen by a countdown of the
+session's statements, not by the clock. Each countdown is drawn
+uniform from 1 to twice its mean less 1, by SplitMix64
+(`vector/random.rs`), seeded by the time of the session's first
+statement. Its mean is the statements the session runs in a CPU_EVERY
+by its rate averaged over the last 16 seconds, and at most twice the
+last mean and 1 more, so a new session's first reads come quickly and
+its rate is learnt in a few. The rate is computed as each countdown is
+drawn (`Sampling::averaged`), each span between reads weighing by its
+time and at most the whole window, so a burst of one second moves it by
+a sixteenth of its difference and a session that slows for good is
+learnt within the window. A countdown counts statements and not time,
+so an idle spell cannot change which statement after it is read, and a
+burst after it changes only the mean of the next countdown, by its
+share of the window. Every statement is then as likely to be read as
+the one before it, whatever came before it, and a session reads about
+one a second. Each call that is tallied counts one in the countdown, in
+CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
+the shares are of the same calls. A session's first two statements are read, as its rate is
+not yet known. A library's test sets the interval shorter
+(`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
+since the interval follows from the read's cost and not from a
+workload.
+
+#### D2547. CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS
+
+Only the calls chosen by D2546 read the clock, so the time of those
+calls alone would be a small share of the statement's CPU, and two
+statements read in different shares could not be compared. So
+CPU_MICROS is the CPU time of the calls read times CALLS over
+CPU_CALLS, an estimate of every call's, and null while no call read the
+clock. The tally keeps the time read and CPU_CALLS, and the view
+scales them as it is read, so two tallies merged scale as one. Since
+each call is as likely to be read, the estimate is unbiased, and its
+error falls as the calls read grow. A test runs a workload alternating
+a query of one row with a query of every row of a table for 4 seconds,
+reading the clock about once each 5 milliseconds, and checks that at
+least 400 calls were read and fewer than half, about 800 as a rule,
+half of them long, and that the sum of the estimates is within 25% of
+the CPU the thread ran (`statement_metering`). The bound rests on those
+400 calls at the least. The run is timed, so the calls read follow from
+its time and not from the speed of the build.
+The documentation of the column says that it is an estimate and how it
+is sampled.
+
+#### D2550. Each statistics view tells when its counts began
+
+A count that is lower on a second read was reset, but one that has not
+moved may have been reset and run nothing since, or run nothing at
+all. So STATEMENT_STATISTICS, TABLE_STATISTICS, INDEX_STATISTICS and
+TABLE_ACTIVITY each show COUNTING_SINCE, when the counts of the row
+began, by the database's clock (D54). The statements' tallies begin as
+the database is made, and again as STATEMENTS.KEPT goes to 0 or from
+it, which drops them. A table's times begin as the database's counts
+do. An index's searches begin as it is made or the database is. A
+table's activity (D2680) begins as the table is made or the database
+is opened, from its files or again in place, since its counts are kept
+in memory alone and begin again then. It goes with the table as it is
+renamed and not as ALTER TABLE copies its rows (D2683), and a
+partitioned table's is the earliest of its partitions'. A clock given to the database begins each of them by it,
+so a test's fixed clock gives fixed times. All are kept with what ran (`system::Ran`)
+and the index's counts, so a database opened again in place keeps
+them, as it keeps the counts.
+
+#### D2551. SERVER tells when the database's counts and the server's own began
+
+SERVER's counts are of two kinds. The database's, COMMITTED to
+BYTES_ON_DISK, go on as it is opened again in place (D1487). The
+server's own, WORKERS_BUSY to CLOSED_UNTOLD and the bytes of its
+connections, begin as it starts. So SERVER shows COUNTING_SINCE, when
+the database's began (D2550), and SERVER_COUNTING_SINCE, when the
+server's did, by the system's clock. The row is read by those who may
+read SERVER, so the columns need no rule of their own.
+
 #### D2560. A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown
 
 A program may hold its certificate and key in memory, read from the
@@ -36498,7 +37121,8 @@ ROWS_UPDATED and ROWS_DELETED are the rows written, those of triggers
 and referential actions too. A partition has a row of its own counts,
 and a partitioned table's row sums its partitions'. A user sees the
 rows of the tables TABLE_STATISTICS shows it (D522). A count past what
-a column of counts holds is null.
+a column of counts holds is null. COUNTING_SINCE is when the row's
+counts began (D2550).
 
 #### D2681. A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done
 
@@ -36743,6 +37367,164 @@ later change of the way would bring back a password no one chose for
 it. So each is refused for such a user (SQLCODE -103), and a password is
 given only with the way that takes it. A user of PASSWORD OR
 CERTIFICATE takes a new password as a user of PASSWORD does.
+
+#### D2740. USER_ADMIN is a predefined role of every database, an extension, which no one creates or drops and no user is named
+
+A tool that keeps a database's users in step with a directory outside
+it, as an identity provider or a hosting service, would otherwise hold
+the owner's password, since the owner alone ran CREATE, ALTER and DROP
+USER (D43). Every routine sign-in would then be the owner's, and a new
+password of the owner's would stop the tool and with it the revocations
+it enforces. So the owner grants the power to manage users as a role,
+by the standard's own GRANT and REVOKE of roles.
+
+The role is USER_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format.
+`Roles::is_role` knows the name, so CREATE ROLE USER_ADMIN and CREATE
+USER USER_ADMIN are refused as any name of a role is (§12.4 SR1), and
+DROP ROLE USER_ADMIN is refused (SQLCODE -103). The Definition Schema's
+USERS lists it among the authorization identifiers. A predefined role is
+an extension. The standard's roles are each created by a `<role
+definition>`. MONITOR (D520) is a role the owner creates, and a role of
+that name another user created gives nothing. USER_ADMIN needs no such
+check, since no one creates it.
+
+#### D2741. Only the owner grants and revokes USER_ADMIN, to users alone and without the admin option, logged and kept as every role authorization
+
+A GRANT or REVOKE naming USER_ADMIN is checked as the statement runs to
+have the owner's user identifier as its grantor (`role_access`), as a
+rule that reads the users is (D75). A GRANT by another is refused as the
+standard refuses a grantor that does not hold the role WITH ADMIN OPTION
+(§12.5 GR1), SQLCODE -104 and SQLSTATE 0P000, and a REVOKE by another as
+§12.7 AR1b refuses one, SQLCODE -104. So a holder that creates a user
+cannot make it a holder, and no holder escalates past another.
+
+The grant is to users alone. WITH ADMIN OPTION, PUBLIC and a role as the
+grantee are refused (SQLCODE -103), checked against the catalog so a
+replay checks them again. Without the admin option no one but the owner
+could pass it on, and with no role or PUBLIC between, a holder is
+exactly a user it is granted to. A role granted USER_ADMIN that a holder
+administered would otherwise let the holder make holders.
+
+The owner changes by ALTER DATABASE OWNER TO, so a grant made by one
+owner is revoked by the next. A REVOKE of USER_ADMIN identifies its
+authorizations to the grantees named whichever grantor made them, an
+extension of §12.7 GR1b, which identifies those of the grantor alone.
+Since none is grantable, none depends on another and none is abandoned.
+
+Each grant is a role authorization descriptor, made by a role statement
+in a transaction, logged with the statement's text and replayed as every
+statement of roles is. So it needs no record kind of its own, a
+checkpoint's image keeps it among the role authorizations, and every
+replica, standby, backup and restore has it. The record kinds 29 to 32
+stay as they were.
+
+#### D2742. A holder is a user USER_ADMIN is granted to, read from the grants at each statement, so a revoke takes the power from its next statement
+
+`State::user_admin` is whether a name is a user and has an authorization
+of USER_ADMIN to it. Each statement reads it from the definitions it
+runs against, as MONITOR's power is read (D520), so the role need not be
+set. SET ROLE USER_ADMIN is taken, as of any role granted, and adds
+nothing.
+
+A revoke committed takes the power at the holder's next statement, even
+where its session set USER_ADMIN as its role. That differs from D2607,
+by which a role revoked stays an open session's current role with its
+privileges. Those privileges are on objects and follow the standard's
+model, while managing users is a power over who may sign in, which the
+owner revokes to stop it at once. The owner's own password changes
+nothing of a holder, which signs in by its own.
+
+#### D2743. A holder runs CREATE, ALTER and DROP USER of each user but the owner, the holders and itself, checked in the change that makes it
+
+A holder runs every form of CREATE, ALTER and DROP USER, a password, a
+way of signing in (D2730), limits (D1485), a default role (D2601) and
+the right to create roles among them, for each user it manages. It
+manages every user but the owner, a holder of USER_ADMIN, and itself. So
+it takes over neither the owner nor another administrator, and raises
+neither its own limits nor its own rights. ALTER DATABASE stays the
+owner's (D43), as do backups by their own rules. The host program's API
+manages users unrestricted, as before.
+
+`State::may_manage` checks a statement's user and its target in the same
+change of the definitions that makes it (`Database::change`), after a
+first check against a snapshot so no verifier is made for a statement
+refused. A REVOKE of USER_ADMIN is a role statement whose change is
+published as it commits. So CREATE USER racing a revoke is ordered. A
+revoke committed first refuses it, and one not yet committed finds it
+made, which a test shows by interleaving the two.
+
+#### D2744. A holder makes no user of a name the database knows as an authorization identifier, so a new user inherits nothing
+
+A user dropped leaves what its authorization identifier owns and holds
+(D43). A holder that made a user of that name again, with a password it
+chose, would take over what the old user owned and was granted. That
+includes a dropped holder's grant of USER_ADMIN. So a holder makes a
+user only of a name the database knows nothing of, no schema's owner,
+no grantor or grantee of a privilege or role, and no role (§12.4 SR1's
+list, `known_identifier`). The owner makes a user of any name, as
+before. A holder may drop a user that owns objects. They stay, and only
+the owner can make the user again.
+
+#### D2745. A holder gives no more than it has, the right to create roles only if it has it and a default role only of a role the user holds
+
+Who may create roles is implementation-defined (§12.4, IW141), and is
+the owner and each user it allows (D43, `creators`). USER_ADMIN adds no
+one to them. A holder creates roles only if the owner allowed it, and
+gives a user it manages ALTER USER ... CREATE ROLE only then (SQLCODE
+-104). It may take the right away. It grants and revokes a role only as
+the standard lets any grantor, by the admin option (§12.5 GR1), so a
+role whose privileges it lacks reaches no user through it.
+
+A default role a holder sets must be granted to the user or to PUBLIC,
+as a session would begin with it (D2603), else it is refused (SQLCODE
+-103). USER_ADMIN is no default role a holder sets (SQLCODE -104), and
+since no session's role gives the power (D2742) it would give nothing.
+The owner sets any role, as D2601 says.
+
+#### D2746. A holder ends and cancels the connections of the users it manages, whose users a server's `ServedConnections` tells
+
+END CONNECTION and CANCEL CONNECTION (D42) are run by the owner, and by
+a holder for a connection whose user it manages. `ServedConnections`
+gains `user_of`, which tells a connection's user as a `ConnectionUser`,
+untold, still logging in, or a user. The server tells it from its
+CONNECTIONS rows (`Operator`). A holder is refused a connection still
+logging in or of a user it does not manage (SQLSTATE 42T01), and asks no
+connection whose user is not told, which it is told is not served
+(SQLSTATE 08003). By default an extension's `ServedConnections` tells
+none, so a holder ends nothing through it until it tells.
+
+#### D2747. A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages
+
+INFORMATION_SCHEMA.USERS shows the owner every user and any other user
+itself (D43). A holder sees itself and each user it manages, so a tool
+reads back what it keeps. CONNECTIONS shows a holder its own
+connections and those of the users it manages, as the owner and MONITOR
+see every one (D520). The owner's rows and other holders' stay hidden
+from it. CONNECTION_ATTRIBUTES and SERVER stay the owner's.
+
+#### D2748. A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had
+
+A refusal of a privilege is SQLCODE -104 in class 42, access rule
+violation. A tool keeping users in step needs to tell a target the
+owner protects from a power it lacks, so a holder refused the owner, a
+holder, itself, a connection of one, or a new user's name the database
+knows, fails with 42T01, a subclass of Turborel's own in the standard's
+class (§24.1). Where a refusal has a code already it keeps it. A GRANT
+of USER_ADMIN by other than the owner is 0P000 as §12.5 GR1's refusal,
+ALTER DATABASE and a user statement by a user that holds nothing are
+-104 with 42000, and a rule of the grant's form is -103.
+
+#### D2749. A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach
+
+A holder sets the password of each user it manages, so it may sign in
+as any of them and use their privileges. That is the power a directory
+holds over its people, and no rule here hides it. The manual says so,
+so the owner grants USER_ADMIN only to whom it would trust with those
+users' privileges. What a holder cannot reach is the owner, its
+password, its sessions and the right to grant USER_ADMIN, and the other
+holders. A holder refused none of these escalates no further than the
+users it manages.
 
 ## 2. Project layout
 

@@ -78,7 +78,14 @@ pool slows a query without stopping it (D1246). A user's WORKER LIMIT is a
 share of the pool for all its statements, a count alone on its cache
 lines, which slows them and never refuses one (D1486). The pool knows nothing of
 sockets or memory nodes, because the core reads no system's topology
-(D3). The rest is told in 4.5.
+(D3). EXECUTOR.WORKERS of 0 means the processors the process may run
+on. They are counted as the database starts and again as any setting
+changes or a program asks, as `turboreld` does on SIGHUP, never as a
+statement is planned (D405). On Linux the count is the process's
+affinity and its control group's quota, whatever thread asks, since a
+session's thread may be held to fewer (D682, D2520). A setting a
+program names, as the server names SERVER.WORKERS, has a default that
+follows the count (`threads/processors.rs`). The rest is told in 4.5.
 
 A few kinds of work are scoped to the call that needs them, the graph
 algorithms and parallel path search among them. Their threads are named,
@@ -196,6 +203,24 @@ making, and statements slower than DIAGNOSTICS.SLOW_STATEMENT_MS. A
 server tells its own through the database it serves. A failure of a
 statement's own SQL belongs to its client and is no event. What is
 counted stays in counters and is read when wanted.
+
+A statement's own counts are kept where its work is (D2540). Each thread
+counts the bytes it reads and writes through the file manager and the
+pages it finds in a pool or has read in, in cells of its own that no
+other thread writes (D2541). A statement reads them as each span of its
+work begins and ends, so a cursor fetched on several threads is counted
+on each, and a parallel part hands its workers' counts to the thread
+that reads its results. The thread's CPU time is read from the
+scheduler's own count for about one statement a second of a session,
+since each read is a system call and the kernel's formatting (D2542).
+A random countdown of statements chooses which, its mean from the
+session's rate averaged over a window, so the time read,
+scaled to every call, estimates the statement's CPU without bias
+(D2546, D2547). A session times its waits for locks and
+for the log's sync as it wakes, and a server tells it how long its
+request waited for a worker (D2543). The tally keeps each statement's
+calls in fixed buckets of latency, and the identifier of its plan, a
+hash of the plan's shape (D2544, D2545).
 
 Events carry no wall-clock time, since the sink stamps them as it takes
 them. They carry no row data except a slow statement's text, and not

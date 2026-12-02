@@ -61,6 +61,9 @@ pub(crate) struct Opening {
     /// Its replicas' transports, shared with SIGHUP, which takes their TLS
     /// again (RULES.md D1627).
     members: Members,
+    /// The databases whose hold SIGHUP takes again (RULES.md D2488).
+    #[cfg(unix)]
+    retaken: Retaken,
     /// The owner `--owner` names, which tells that a replica's group is
     /// new where its directory holds no database yet.
     owner: Option<Owner>,
@@ -79,7 +82,17 @@ impl Opening {
         let owner = config.owner.clone();
         let config = Config { settings: Vec::new(), file: None, owner: None, password_file: None, ..config.clone() };
         let (reopeners, members) = (Arc::clone(&retaken.reopeners), Arc::clone(&retaken.members));
-        Opening { config, runtime, nodes: Mutex::default(), settling: Mutex::default(), reopeners, members, owner }
+        Opening {
+            config,
+            runtime,
+            nodes: Mutex::default(),
+            settling: Mutex::default(),
+            reopeners,
+            members,
+            #[cfg(unix)]
+            retaken: retaken.clone(),
+            owner,
+        }
     }
 
     /// A sink of the database `name`'s events, to where the default's go,
@@ -103,6 +116,9 @@ impl Opening {
         let config = Config { store: Store::Dir(PathBuf::from(dir)), file, ..self.config.clone() };
         // Read first, so a file that is wrong touches nothing.
         let entries = config_file::entries(&config)?;
+        // Its hold is taken again from its own file on SIGHUP (RULES.md D2488).
+        #[cfg(unix)]
+        self.retaken.hold(name.to_owned(), crate::held::Held::new(db.clone(), config.file.clone(), &[]));
         let sink = self.sink(name, db)?;
         let reopener = sink.reopener();
         db.set_diagnostics(Box::new(sink)).map_err(|e| e.to_string())?;
@@ -118,7 +134,7 @@ impl Opening {
         // The files a replica presents are read before it opens, and set
         // again after with the others.
         if replication::replicated(db) {
-            late.iter().filter(|g| replication::read_before_open(&g.name)).try_for_each(|g| g.set(db))?;
+            late.iter().filter(|g| crate::before_open(&g.name)).try_for_each(|g| g.set(db))?;
         }
         Ok(late)
     }
@@ -189,6 +205,8 @@ impl Opener for Opening {
     fn close(&self, name: &str, db: &Database) -> Result<()> {
         self.reopeners.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         self.members.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
+        #[cfg(unix)]
+        self.retaken.holds.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let node = self.nodes.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let stopped = node.map_or(Ok(()), |node| node.stop(db));

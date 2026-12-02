@@ -127,7 +127,7 @@ mod tests {
         for &id in &ids[1..] {
             drop(pool.read(file, id).unwrap());
         }
-        let stale = copied.frame().and_then(|index| pool.frames[index].key());
+        let stale = copied.frame().and_then(|index| pool.frames.get(index).and_then(crate::disk::buffer::Frame::key));
         assert_ne!(stale, Some(Key { file, id: ids[0] }), "its frame holds another page");
         let read = pool.read_noted(file, ids[0], &copied).unwrap();
         assert_eq!((word(&read), copied.frame()), (ids[0], Some(read.frame.index)), "the page asked for, noted again");

@@ -1,13 +1,10 @@
 //! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and the values set, the database's and a session's own. Each setting
 //! is declared once, with its kind, its default, whether a session may set it for itself, and when a change takes effect.
 //!
-//! The built-in settings are declared here, and a plug-in declares its own
-//! (`Configurable`). A database's value of a setting is a definition,
-//! logged and replayed with the others (RULES.md D25). A node's setting is
-//! the exception (`Definition::node`, D57), never logged nor in an image.
-//! A value replayed before the plug-in that declares its setting is kept
-//! until then. A session's values end with it. A name is an upper case
-//! `<identifier>`, its parts joined by periods.
+//! The built-in settings are declared here, and a plug-in declares its own (`Configurable`). A database's value of a setting is a
+//! definition, logged and replayed with the others (RULES.md D25). A node's setting is the exception (`Definition::node`, D57), never
+//! logged nor in an image. A value replayed before the plug-in that declares its setting is kept until then. A session's values end with
+//! it. A name is an upper case `<identifier>`, its parts joined by periods.
 
 mod backup;
 mod builtin;
@@ -17,6 +14,7 @@ pub(crate) mod escrow;
 pub(crate) mod executor;
 mod extension;
 mod graph;
+mod hold;
 mod hosted;
 mod joins;
 mod kind;
@@ -61,6 +59,7 @@ pub use graph::{
     DEFAULT_MAX_SEARCH_STATES, GRAPH_DETERMINISTIC_PATHS, GRAPH_MAX_PATH_LENGTH, GRAPH_MAX_PATHS_PER_PARTITION, GRAPH_MAX_SEARCH_STATES,
     GRAPH_ON_LIMIT, GRAPH_PARALLEL_MIN_STATES, TRUNCATE,
 };
+pub use hold::{DATABASE_HOLD, DATABASE_HOLD_MESSAGE, HOLD_READ_ONLY, HOLD_REFUSED, is_hold, set_last};
 pub use hosted::PLUGINS_HOST;
 pub use joins::{DP_BUDGET, ESTIMATE_MARGIN, JOIN_ENUMERATION, LINEARIZED_RELATIONS, PREDICATE_TRANSFER, RANGE_JOINS, STREAMED_GROUPING};
 pub use kind::{Kind, column_list, column_names};
@@ -154,7 +153,8 @@ pub struct Listed {
 /// fixed at creation or taken at the next start, and the formats of its
 /// files. A database made takes STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY
 /// for its first files, and one opened for what it writes from then on
-/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
+/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES, and it and
+/// a store's cache are made of their sizes (D2521).
 pub fn read_as_opened(definition: &Definition) -> bool {
     matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }

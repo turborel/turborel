@@ -19,13 +19,15 @@
 //! (RULES.md D56). Files are 0600 and directories 0700, less what the
 //! process's umask takes away. On Windows they take what their directory gives.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self as stdio, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::error::{Code, Result, SqlError};
+use owners::{owners, owners_directories, sync_directory};
 
+mod owners;
 mod walk;
 
 pub(crate) use walk::walk;
@@ -194,6 +196,16 @@ pub trait FileSystem: Send + Sync {
     /// keeps none.
     fn versions(&self) -> Option<&dyn crate::disk::store::Versions> {
         None
+    }
+    /// \[DESIGN\] Says whether it keeps a cache of what it read, as a
+    /// store's does, and makes it hold `bytes` at most if some (RULES.md
+    /// D2521). By default it keeps none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget refuses a growth, which leaves it as it was.
+    fn resize_cache(&self, _bytes: Option<usize>) -> Result<bool> {
+        Ok(false)
     }
 }
 
@@ -451,53 +463,6 @@ impl Drop for OsLock {
         // go once the file is closed everywhere.
         let _ = self.0.unlock();
     }
-}
-
-/// Options that make a file its user's alone, as 0600.
-#[cfg(unix)]
-fn owners() -> OpenOptions {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut options = OpenOptions::new();
-    options.mode(0o600);
-    options
-}
-
-/// On Windows a file takes what its directory gives.
-#[cfg(windows)]
-fn owners() -> OpenOptions {
-    OpenOptions::new()
-}
-
-/// A maker of directories, and of those they are in, each its user's
-/// alone, as 0700. A directory that exists is left as it is.
-#[cfg(unix)]
-fn owners_directories() -> fs::DirBuilder {
-    use std::os::unix::fs::DirBuilderExt;
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true).mode(0o700);
-    builder
-}
-
-/// On Windows a directory takes what its parent gives.
-#[cfg(windows)]
-fn owners_directories() -> fs::DirBuilder {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    builder
-}
-
-/// On Unix a directory is synced like a file.
-#[cfg(unix)]
-fn sync_directory(path: &Path) -> Result<()> {
-    let dir = File::open(path).map_err(|e| not_opened(path, &e))?;
-    dir.sync_all().map_err(|e| failed("sync the directory", path, &e))
-}
-
-/// On Windows std cannot open a directory to sync it; NTFS journals the
-/// metadata of creating and removing files instead. The directory must exist.
-#[cfg(windows)]
-fn sync_directory(path: &Path) -> Result<()> {
-    fs::metadata(path).map(|_| ()).map_err(|e| failed("sync the directory", path, &e))
 }
 
 /// A file of `OsFileSystem`, and its path, for messages.

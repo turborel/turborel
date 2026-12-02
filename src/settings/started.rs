@@ -13,10 +13,15 @@ pub(crate) const ENCODINGS_NAME: &str = "STORAGE.ENCODINGS";
 pub(crate) const CHECKSUM_KEY_NAME: &str = "STORAGE.CHECKSUM_KEY";
 /// The name of MEMORY.BUDGET_BYTES, the memory budget.
 pub(crate) const BUDGET_BYTES_NAME: &str = "MEMORY.BUDGET_BYTES";
+/// The name of STORAGE.POOL_BYTES, the buffer pool's size, made of it as
+/// the database opens and moved with it after (RULES.md D2521).
+const POOL_BYTES_NAME: &str = "STORAGE.POOL_BYTES";
+/// The name of STORAGE.CACHE_BYTES, a store's cache's size, as the pool's.
+const CACHE_BYTES_NAME: &str = "STORAGE.CACHE_BYTES";
 
 /// The settings read as a database is made or opened that are neither
 /// fixed at creation nor taken at a start (`read_as_opened`).
-pub(super) const OPENED: [&str; 3] = [ENCODINGS_NAME, CHECKSUM_KEY_NAME, BUDGET_BYTES_NAME];
+pub(super) const OPENED: [&str; 5] = [ENCODINGS_NAME, CHECKSUM_KEY_NAME, BUDGET_BYTES_NAME, POOL_BYTES_NAME, CACHE_BYTES_NAME];
 
 /// The values settings had as what reads them started, by name. A
 /// database's snapshots of its definitions share them, because what

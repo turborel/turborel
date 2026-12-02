@@ -119,9 +119,21 @@ impl MemoryPages {
         Arc::clone(&lock_builtin(&self.budget))
     }
 
-    /// Makes their pool of `bytes`, if made after.
-    pub(crate) fn resize(&self, bytes: usize) {
+    /// Makes their pool of `bytes`, made or when it is, the pool made
+    /// grown or shrunk in place (RULES.md D2521).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget cannot grant a growth of the pool made,
+    /// which leaves it as it was.
+    pub(crate) fn resize(&self, bytes: usize) -> Result<(), SqlError> {
+        let mut made = lock_builtin(&self.made);
+        if let Some((pool, _, size)) = made.as_mut().filter(|m| m.2 != bytes) {
+            pool.resize(bytes)?;
+            *size = bytes;
+        }
         self.bytes.store(bytes, Ordering::Release);
+        Ok(())
     }
 
     /// Has their pool read `pages` ahead at once, made or when it is.
