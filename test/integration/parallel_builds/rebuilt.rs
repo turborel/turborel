@@ -175,7 +175,7 @@ fn answers(case: &Case, db: &Database) -> Vec<String> {
     }
     let s = db.session("S");
     let ranked = |term: &str| -> Vec<String> {
-        let sql = format!("SELECT N, RANK(BODY, '{term}') FROM {} WHERE TEXT_MATCHES(BODY, '{term}') ORDER BY N", case.table);
+        let sql = format!("SELECT N, RANK(BODY, '\"{term}\"') FROM {} WHERE CONTAINS(BODY, '\"{term}\"') = 1 ORDER BY N", case.table);
         let found = rows(&s, &sql).unwrap_or_else(|e| panic!("{}: {sql}: {e:?}", case.method));
         found.into_iter().map(|row| format!("{term} {row}")).collect()
     };
