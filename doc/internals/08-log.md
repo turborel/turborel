@@ -94,14 +94,14 @@ record alike. An index recovery rebuilds of its rows takes the state the
 log held of the one it replaces. The state is the index method's, opaque to the log.
 
 The links of an HNSW or DiskANN graph are logged as well (D1584). A
-node's links follow the nodes there when it was inserted, and writers
+node's links follow the nodes there as it is inserted, and writers
 insert beside one another, so a copy inserting apart would link apart.
 Each change the primary's copy makes of its graph is pushed as a delta
 onto the index's queue, under the lock of what it changed, and the
 queue is drained into a LINKED record outside any transaction as the
 change ends. The record is appended unsynced, and the commit after it
-syncs it. Each delta states what its part of the graph now holds, so a
-delta applied twice, or over pages written while it was made, leaves
+syncs it. Each delta states what its part of the graph holds after it, so a
+delta applied twice, or over pages written while it is made, leaves
 what it would once. A list a back edge pruned in its order is logged
 as the ids it kept and those it took in, with checks of the list before
 and after. A copy holding the list after passes over it, and one
@@ -113,9 +113,9 @@ those it holds and refuses
 a gap. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
 empties a copy first, and so is each index of a database recovered,
-since recovery mended it before its log was set. The run ends with a
+since recovery mended it before its log is set. The run ends with a
 delta of its own, so recovery tells a run a crash cut from one applied
-whole, and builds an index whose run was cut again of its rows. A
+whole, and builds an index whose run a crash cut again of its rows. A
 follower keeps a cut run, as its stream brings the rest, but builds the
 index of its rows when it is promoted, or when the log it follows goes
 on past a gap after the run, and then waits for a run of the whole. A

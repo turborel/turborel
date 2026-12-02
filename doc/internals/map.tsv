@@ -311,6 +311,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1570	678845a52292bdcd	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
+06-tables	decision	D1574		
+06-tables	decision	D1575		
+06-tables	decision	D1576		
+06-tables	decision	D1577		
+06-tables	decision	D1578		
+06-tables	decision	D1580		
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
 06-tables	decision	D19	e3562c4d5bfc3b70	
@@ -434,6 +440,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
+08-log	decision	D1580		
+08-log	decision	D1584		
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	

@@ -5,8 +5,9 @@
 
 use super::{Case, compared};
 
-/// The rows of the table.
-const ROWS: u32 = 3_000;
+/// The rows of the table, as many as the full-text case's, so its text
+/// part's rows read fill the morsels a spread over two members asks.
+const ROWS: u32 = 20_000;
 
 /// The words a text is made of.
 const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
@@ -30,9 +31,9 @@ fn text(k: u32) -> String {
 #[test]
 fn a_hybrid_index_spreads_its_text_searches_cut_by_row() {
     let filled = (0..ROWS)
-        .step_by(250)
+        .step_by(500)
         .map(|first| {
-            let values: Vec<String> = (first..first + 250).map(|k| format!("({k}, '{}', {}, {})", text(k), dense(k), k % 13)).collect();
+            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, '{}', {}, {})", text(k), dense(k), k % 13)).collect();
             format!("INSERT INTO T VALUES {}", values.join(", "))
         })
         .chain(["CREATE HYBRID VECTOR INDEX TH ON T (B, V)".to_owned()])
