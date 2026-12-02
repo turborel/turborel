@@ -192,10 +192,10 @@ mod tests {
         assert_eq!(watching.rows(), TOLD_EVERY + 1, "a batch gathered");
         telling.add(5);
         drop(telling);
+        assert_eq!(watching.rows(), TOLD_EVERY + 6, "the rest as it is dropped");
         let mut batched = Telling::to(Some(Arc::clone(&watching)));
         batched.batch(10);
         assert_eq!(watching.rows(), TOLD_EVERY + 16, "a batch told at once");
-        assert_eq!(watching.rows(), TOLD_EVERY + 6, "the rest as it is dropped");
         Telling::of(&Watch::default()).add(TOLD_EVERY);
     }
 }
