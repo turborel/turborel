@@ -271,6 +271,9 @@ impl Engine for HnswEngine {
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.hnsw.apply_linked(first, deltas)
     }
+    fn begin_run(&self) {
+        self.hnsw.begin_run();
+    }
     fn await_whole(&self) {
         self.hnsw.await_whole();
     }

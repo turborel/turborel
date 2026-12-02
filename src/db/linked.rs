@@ -19,6 +19,7 @@
 
 use std::sync::Arc;
 
+use super::indexes::IndexSpec;
 use super::{Database, State};
 use crate::catalog::IndexDesc;
 use crate::diagnostics::Event;
@@ -27,7 +28,7 @@ use crate::error::Result;
 use crate::index::Index;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn};
-use crate::txn::{HELD_BYTES, NO_TRANSACTION, Transactions};
+use crate::txn::{HELD_BYTES, NO_TRANSACTION, Timestamp, Transactions};
 
 mod wholes;
 #[cfg(feature = "test-hooks")]
@@ -182,7 +183,7 @@ impl State {
         for name in names {
             let Some(ix) = self.catalog.index(name).cloned().filter(|ix| whole(ix)) else { continue };
             let Some(part) = self.mended_part(name)? else { continue };
-            self.load_index(&part, &ix, crate::txn::Timestamp::MAX)?;
+            self.load_index(&part, &ix, Timestamp::MAX)?;
         }
         Ok(())
     }
@@ -191,6 +192,34 @@ impl State {
     /// index `ix`.
     pub(super) fn logs(&self, ix: &IndexDesc) -> bool {
         self.index_of(&ix.name).is_ok_and(|i| i.logs_structure())
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) The index `spec` describes, made again
+    /// as its definition is replayed. One whose structure the log holds is
+    /// followed in the log by a run of its whole, which empties a copy
+    /// first, so it is not built of its rows. Only its part the log does
+    /// not hold is, and it holds a run begun until that run ends, so it is
+    /// read by no search and built of its rows to serve if the run never
+    /// comes. Any other is built of its rows (`State::create_index`).
+    ///
+    /// # Errors
+    ///
+    /// As `State::create_index`.
+    pub(super) fn replay_index(&mut self, spec: &IndexSpec) -> Result<()> {
+        if self.catalog.partitioning().is_partitioned(&spec.table) {
+            return self.create_index(spec);
+        }
+        let (index, ix, built) = self.define_index(spec)?;
+        if built {
+            return Ok(());
+        }
+        let part = if index.logs_structure() {
+            index.begin_run();
+            Arc::clone(&index).unlogged_part()
+        } else {
+            Some(index)
+        };
+        part.map_or(Ok(()), |part| self.load_index(&part, &ix, Timestamp::MAX))
     }
 
     /// Links index `name` to the log once built, as `link_index`.

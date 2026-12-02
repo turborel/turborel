@@ -12,7 +12,7 @@
 //! was opened from holds.
 
 use super::super::files::DatabaseFiles;
-use super::super::{Database, api};
+use super::super::{Database, State, api};
 use crate::error::{Code, Result, SqlError};
 use crate::log::Lsn;
 use crate::sync::lock_builtin;
@@ -26,7 +26,8 @@ impl Database {
     ///
     /// SQLCODE -910 before it replayed again what the checkpoint it was
     /// opened from holds. SQLCODE -911 while a reader holds a version
-    /// awaiting collection, and -914 while a table is damaged. Else as an
+    /// awaiting collection, or an index holds a run of its whole begun and
+    /// not ended, and -914 while a table is damaged. Else as an
     /// engine or the catalog fails.
     pub(super) fn take_following_checkpoint(&self, files: &DatabaseFiles) -> Result<()> {
         let current = self.snapshot()?;
@@ -39,6 +40,7 @@ impl Database {
                 "[DESIGN] RULES.md D57: a following database takes no checkpoint until it replays again what it was opened from",
             ));
         }
+        runs_ended(&st)?;
         // [DESIGN] RULES.md D1503. A commit applied past the covered
         // timestamp reads through versions in the undo store, which its
         // files would not hold.
@@ -82,4 +84,23 @@ impl Database {
         let log = st.file_log()?;
         log.truncate_before(image.start)
     }
+}
+
+/// \[DESIGN\] (RULES.md D1584) Refuses a following checkpoint while an
+/// index holds a run of its whole structure begun and not ended. Its
+/// files would hold part of the structure and lose that the run was
+/// begun, so opened again it would serve that part. Recovering from the
+/// checkpoint before, it replays the run's start again.
+///
+/// # Errors
+///
+/// SQLCODE -911 naming the index.
+fn runs_ended(st: &State) -> Result<()> {
+    let Some((name, _)) = st.indexes.iter().find(|(_, index)| index.whole_run() == Some(false)) else { return Ok(()) };
+    Err(SqlError::new(
+        Code::Conflict,
+        format!(
+            "[DESIGN] RULES.md D1584: index {name} holds a run of its whole begun and not ended: a following database's checkpoint waits for it"
+        ),
+    ))
 }

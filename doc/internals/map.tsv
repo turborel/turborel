@@ -419,7 +419,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	1354198bc3161218	
+08-log	chapter	-	82b41e9507467722	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -441,7 +441,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1580	1ee7ec0123ebb4ab	
-08-log	decision	D1584	4dc5c00389784caf	
+08-log	decision	D1584	60ad129ab686c995	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -632,7 +632,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5a78241ab878e32f	
+12-replication	chapter	-	2bf19f48cfc1459a	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -670,7 +670,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	678845a52292bdcd	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	8240a61fb58278e7	
-12-replication	decision	D1584	4dc5c00389784caf	what changed is when a graph run is synced, which the log chapter states; promotion and a gap read as they did
+12-replication	decision	D1584	60ad129ab686c995	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
@@ -695,7 +695,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src/driver	168b27e0ffe76947	
 12-replication	tree	replication/src/vr	3ecd49d7323ebfd3	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
-12-replication	tree	src/parts	128c3293d94ea397	
+12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	3044ba8b2ee0f32e	
 13-plugins	decision	D101	0aebf6c26c89d427	
