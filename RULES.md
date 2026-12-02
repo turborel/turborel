@@ -34068,19 +34068,24 @@ entries of the least XXH3 of their row and vector hash, the same of any
 order of its entries. It finds each query's ten true nearest among the
 other entries, never the query's own entry, and ranks the lists by
 their centroids' distance from the query as a search does. A neighbour
-is found by as many probes as its list's rank and one. For each
-accuracy from 1 to 100 it keeps the least probes that find that share
-and two points more of the 870 neighbours, at most all, the share
-rounded up. Each neighbour is a trial
-of whether a count of probes finds it. By the binomial bound a recall
-near 0.9 known within 0.02 either way at 95% confidence asks n ≥ 1.96²
-× 0.9 × 0.1 / 0.02² = 865 trials, and 87 queries of ten neighbours are
-the least that give as many. The two points asked past the accuracy are
-that margin, so the true recall falls short of the accuracy only as
-rarely as the measure errs past it. The neighbours of one query are not
-independent trials, so the bound sets the least sample and promises no
-more. Every list probed finds every neighbour, so no count passes the
-lists and no accuracy goes unmet. A search asked an accuracy, its own
+is found by as many probes as its list's rank and one, and a query's
+recall at a count of probes is the share of its neighbours found. For
+each accuracy from 1 to 100 it keeps the least probes whose queries'
+mean recall, less 1.96 standard errors of it, reaches that accuracy.
+The trials are the queries, each query's recall one trial, since the
+ten neighbours of one query lie in the same few lists and are found
+together or missed together. Their spread is measured of the queries
+themselves, so that correlation widens the margin as much as it widens
+the recalls' spread. The margin is two-sided at 95%, so the true recall
+falls short of the accuracy about 2.5% of the time. The sample size
+comes from the binomial bound. A recall near 0.9 known within 0.02
+either way at 95% confidence asks n ≥ 1.96² × 0.9 × 0.1 / 0.02² = 865
+trials, and 87 queries of ten neighbours are the least that could give
+as many were the neighbours independent. So 87 is the least sample for
+that margin, and the margin kept is the one measured, two points or
+more. Every list probed finds every neighbour of every query, a recall
+of 1 with no spread, so no count passes the lists and no accuracy goes
+unmet. A search asked an accuracy, its own
 or the index's TARGET_ACCURACY, probes the count kept for it, and
 every list of an index that kept none. The counts are part of the
 trained state the record logs, so every copy probes alike. Maintenance

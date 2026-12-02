@@ -4,37 +4,44 @@
 //! the measured probes reach on queries it never saw, and probes measured
 //! again each time it trains anew.
 
-use super::calibrate::{MARGIN, NEAREST, QUERIES, table};
+use super::calibrate::{NEAREST, QUERIES, Z, table};
 use super::*;
 use crate::sync::read;
 
 /// Verifies: [DESIGN] RULES.md D1580, the stop rule. For each accuracy
-/// the least probes kept are those that find at least that share and the
-/// margin's two points more of the neighbours, at most all, each found by
-/// the probes it needs or more: the share is rounded up, so a neighbour
-/// short of it asks one more; one neighbour is enough for the least
-/// accuracy; no count is more than the lists or less than one; and no
-/// neighbours measure nothing.
+/// the least probes kept are those whose queries' mean recall, less 1.96
+/// standard errors, reaches it. Queries of one recall have no spread, so
+/// their mean is kept as it is, a recall of exactly the accuracy enough.
+/// Queries of the same mean but spread apart, as a query's neighbours
+/// share lists, ask more probes. One query's recall stands alone; no
+/// count is more than the lists or less than one; and no neighbours
+/// measure nothing.
 #[test]
 fn the_least_probes_that_meet_each_accuracy_are_kept() {
-    let mut needs = vec![3, 1, 2, 2, 5, 1, 4, 2, 3, 1];
-    let kept = table(&mut needs, 6);
+    let alike = vec![(1..=10).collect::<Vec<usize>>(); 4];
+    let kept = table(&alike, 12);
     assert_eq!(kept.len(), 100);
-    let at = |accuracy: usize| kept[accuracy - 1];
-    assert_eq!([at(1), at(10), at(28)], [1, 1, 1], "three of ten need one probe");
-    assert_eq!([at(29), at(58)], [2, 2], "past 30% with the margin, a fourth neighbour asks two");
-    assert_eq!([at(59), at(78), at(79)], [3, 3, 4]);
-    assert_eq!([at(88), at(89), at(98), at(100)], [4, 5, 5, 5], "the last neighbour asks five");
+    let at = |kept: &[u32], accuracy: usize| kept[accuracy - 1];
+    assert_eq!([at(&kept, 1), at(&kept, 10), at(&kept, 11)], [1, 1, 2], "a tenth found by each probe");
+    assert_eq!([at(&kept, 90), at(&kept, 91), at(&kept, 100)], [9, 10, 10], "exactly 90% is enough");
     assert!(kept.windows(2).all(|w| w[0] <= w[1]), "more accuracy never fewer probes");
-    assert_eq!(table(&mut [5, 5], 3), vec![3; 100], "no more than the lists");
-    assert_eq!(table(&mut [1], 0), vec![1; 100], "no fewer than one");
-    assert!(table(&mut [], 6).is_empty(), "no neighbours, nothing measured");
+    let half = [vec![1; 5], vec![10; 5]].concat();
+    let spread = vec![vec![1; 10], vec![1; 10], half.clone(), half];
+    let kept = table(&spread, 12);
+    assert_eq!(at(&kept, 46), 1, "a mean of 0.75 less 1.96 × 0.144 is 0.467");
+    assert_eq!([at(&kept, 47), at(&kept, 75)], [10, 10], "the spread asks every probe past it");
+    assert_eq!(table(&[vec![1, 2]], 4)[50 - 1], 1, "one query's recall alone");
+    assert_eq!(table(&[vec![1, 2]], 4)[51 - 1], 2);
+    assert_eq!(table(&[vec![2]], 1), vec![1; 100], "no more than the lists");
+    assert_eq!(table(&[vec![1]], 0), vec![1; 100], "no fewer than one");
+    assert!(table(&[], 6).is_empty() && table(&[Vec::new()], 6).is_empty(), "no neighbours, nothing measured");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, the sample's size. `QUERIES` of
 /// `NEAREST` neighbours each are the least that give the trials the
 /// binomial bound asks to know a recall near 0.9 within 0.02 either way
-/// at 95% confidence, and one query fewer gives too few.
+/// at 95% confidence, of the quantile the stop rule keeps, were they
+/// independent, and one query fewer gives too few.
 #[test]
 fn the_queries_are_the_least_the_binomial_bound_asks() {
     let trials = (1.96_f64 * 1.96_f64 * 0.9_f64 * 0.1_f64 / (0.02_f64 * 0.02_f64)).ceil();
@@ -42,7 +49,7 @@ fn the_queries_are_the_least_the_binomial_bound_asks() {
     let given = |queries: usize| float(queries * NEAREST);
     assert!(given(QUERIES) >= trials, "{QUERIES} queries are enough");
     assert!(given(QUERIES - 1) < trials, "one fewer is not");
-    assert_eq!(MARGIN, 2, "the half width of 0.02 in points");
+    assert!((Z * Z * 0.9_f64 * 0.1_f64 / (0.02_f64 * 0.02_f64)).ceil() <= given(QUERIES), "of the quantile kept");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, the queries and their neighbours.

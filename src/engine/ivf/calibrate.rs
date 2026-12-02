@@ -8,11 +8,13 @@
 //! query's own, and ranks the lists by their centroids' distance from the
 //! query, as a search orders the lists it probes. A true neighbour is
 //! found by a search that probes as many lists as its own list's rank
-//! and one. The least count of probes whose share of every query's
-//! neighbours found reaches an accuracy and the measure's margin is kept
-//! for each accuracy from 1 to 100, in the state the log holds, so every copy probes alike. All
-//! lists probed find every neighbour, so every accuracy is reached by at
-//! most every list. The scan of the lists runs a list a piece on the
+//! and one. A query's recall at a count of probes is the share of its
+//! neighbours found, and the least count whose mean recall, less its
+//! margin at 95% confidence, reaches an accuracy is kept for each
+//! accuracy from 1 to 100, in the state the log holds, so every copy
+//! probes alike. All lists probed find every neighbour of every query, a
+//! recall of 1 with no margin, so every accuracy is reached by at most
+//! every list. The scan of the lists runs a list a piece on the
 //! threads of a `Spread`.
 
 use std::cmp::Ordering;
@@ -32,20 +34,27 @@ use crate::sync::read;
 /// recall at 10 the accuracy report measures (RULES.md D1580).
 pub(super) const NEAREST: usize = 10;
 
-/// \[DESIGN\] The entries taken as queries. Each query's `NEAREST`
-/// neighbours are each a trial of whether a count of probes finds it, so
-/// 87 queries are 870 trials. A recall near 0.9 known within 0.02 either
-/// way at 95% confidence asks n ≥ 1.96² × 0.9 × 0.1 / 0.02² = 865 trials
-/// by the binomial bound, and 87 is the least count of queries that gives
-/// as many.
+/// \[DESIGN\] The entries taken as queries. Were each query's `NEAREST`
+/// neighbours independent trials of whether a count of probes finds
+/// them, a recall near 0.9 known within 0.02 either way at 95% confidence
+/// would ask n ≥ 1.96² × 0.9 × 0.1 / 0.02² = 865 trials by the binomial
+/// bound, and 87 queries of ten are the least that give as many. The
+/// neighbours of one query are not independent, as they lie in the same
+/// few lists, so 87 is the least sample that could give that margin, and
+/// the margin kept is measured of the queries' own recalls (`Z`).
 pub(super) const QUERIES: usize = 87;
 
-/// \[DESIGN\] The points of recall a measure of `QUERIES` may err by
-/// either way at 95% confidence, the 0.02 they are derived from. The
-/// probes kept for an accuracy find this much more than it of the
-/// neighbours, at most all, so the true recall falls short of the
-/// accuracy only as rarely as the measure errs past its margin.
-pub(super) const MARGIN: usize = 2;
+/// \[DESIGN\] The normal quantile of 97.5%. A count of probes is kept
+/// for an accuracy when the mean recall of the queries, less `Z` times
+/// its standard error, reaches it. Each query's recall is one trial, so
+/// the neighbours' correlation widens the margin as it widens the
+/// recalls' spread. The two-sided interval at 95% falls short on one side
+/// 2.5% of the time, so the true recall misses the accuracy no more often
+/// than that.
+pub(super) const Z: f64 = 1.96;
+
+/// A share's slack for the rounding of the sums of recalls.
+const SLACK: f64 = 1e-9;
 
 /// The accuracies a table holds, 1 to 100 percent.
 pub(super) const ACCURACIES: usize = 100;
@@ -85,12 +94,12 @@ impl Ivf {
             return Ok(Vec::new());
         }
         let lists = shape.heads.len();
-        let mut needs = Vec::with_capacity(QUERIES.saturating_mul(NEAREST));
+        let mut needs = Vec::with_capacity(QUERIES);
         for (query, best) in self.neighbours(state, spread)? {
             let ranks = ranks(&inner.metric, (&shape.centroids, inner.dims), &query.vector);
-            needs.extend(best.iter().map(|(_, _, list)| ranks.get(*list).map_or(lists, |r| r.saturating_add(1))));
+            needs.push(best.iter().map(|(_, _, list)| ranks.get(*list).map_or(lists, |r| r.saturating_add(1))).collect());
         }
-        Ok(table(&mut needs, lists))
+        Ok(table(&needs, lists))
     }
 
     /// Each query of `state`'s lists and its `NEAREST` nearest live
@@ -220,26 +229,51 @@ fn ranks(metric: &Metric, (centroids, dims): (&[f32], usize), query: &[f32]) -> 
     ranks
 }
 
-/// For each accuracy from 1 to 100, the least probes, of `lists`, that
-/// find that share of the neighbours, each of which `needs` the probes it
-/// holds. A neighbour found by `p` probes is found by more. None of no
-/// neighbours.
-pub(super) fn table(needs: &mut [usize], lists: usize) -> Vec<u32> {
-    needs.sort_unstable();
-    let trials = needs.len();
-    if trials == 0 {
+/// For each accuracy from 1 to 100, the least probes, of `lists`, whose
+/// queries' mean recall less `Z` standard errors reaches it, each query's
+/// neighbours needing the probes `needs` holds for it. A neighbour found
+/// by `p` probes is found by more. None of no neighbours.
+pub(super) fn table(needs: &[Vec<usize>], lists: usize) -> Vec<u32> {
+    let asked: Vec<&[usize]> = needs.iter().map(Vec::as_slice).filter(|n| !n.is_empty()).collect();
+    if asked.is_empty() {
         return Vec::new();
+    }
+    let most = lists.max(1);
+    // The least recall each count of probes is known to reach, up to the
+    // first that finds every neighbour.
+    let mut known = Vec::new();
+    for probes in 1..=most {
+        let least = least_recall(&asked, probes);
+        known.push(least);
+        if least >= 1.0 {
+            break;
+        }
     }
     (1..=ACCURACIES)
         .map(|accuracy| {
-            // The least count found, of trials, that reaches the accuracy.
-            // The share asked is the accuracy and the measure's margin, so
-            // the recall it measured is short of the accuracy only past
-            // the margin's 95% confidence.
-            let share = accuracy.saturating_add(MARGIN).min(ACCURACIES);
-            let enough = share.saturating_mul(trials).div_ceil(ACCURACIES).max(1);
-            let probes = needs.get(enough.saturating_sub(1)).copied().unwrap_or(lists).clamp(1, lists.max(1));
+            let goal = share(accuracy, ACCURACIES);
+            let probes = known.iter().position(|least| least + SLACK >= goal).map_or(most, |at| at.saturating_add(1));
             u32::try_from(probes).unwrap_or(u32::MAX)
         })
         .collect()
+}
+
+/// The mean recall of the queries `asked` at `probes`, less `Z` standard
+/// errors, each query's recall the share of its neighbours that need no
+/// more probes. Of one query, whose spread is unknown, its recall.
+fn least_recall(asked: &[&[usize]], probes: usize) -> f64 {
+    let recalls: Vec<f64> = asked.iter().map(|n| share(n.iter().filter(|p| **p <= probes).count(), n.len())).collect();
+    let count = share(recalls.len(), 1);
+    let mean = recalls.iter().sum::<f64>() / count;
+    if recalls.len() < 2 {
+        return mean;
+    }
+    let spread = recalls.iter().map(|r| (r - mean) * (r - mean)).sum::<f64>() / (count - 1.0);
+    mean - Z * (spread / count).sqrt()
+}
+
+/// `part` of `whole` as a share, 0 of none.
+fn share(part: usize, whole: usize) -> f64 {
+    let float = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
+    if whole == 0 { 0.0 } else { float(part) / float(whole) }
 }
