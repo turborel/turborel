@@ -245,7 +245,7 @@ pub(super) fn table(needs: &[Vec<usize>], lists: usize) -> Vec<u32> {
     for probes in 1..=most {
         let least = least_recall(&asked, probes);
         known.push(least);
-        if least >= 1.0 {
+        if least >= 1.0_f64 {
             break;
         }
     }
@@ -268,12 +268,12 @@ fn least_recall(asked: &[&[usize]], probes: usize) -> f64 {
     if recalls.len() < 2 {
         return mean;
     }
-    let spread = recalls.iter().map(|r| (r - mean) * (r - mean)).sum::<f64>() / (count - 1.0);
+    let spread = recalls.iter().map(|r| (r - mean) * (r - mean)).sum::<f64>() / (count - 1.0_f64);
     mean - Z * (spread / count).sqrt()
 }
 
 /// `part` of `whole` as a share, 0 of none.
 fn share(part: usize, whole: usize) -> f64 {
     let float = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
-    if whole == 0 { 0.0 } else { float(part) / float(whole) }
+    if whole == 0 { 0.0_f64 } else { float(part) / float(whole) }
 }

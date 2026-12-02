@@ -79,6 +79,7 @@ fn create_vector_index_makes_each_method_10_2() {
 fn every_list_probed(db: &turborel::db::Database, s: &turborel::db::Session) {
     let lists = db.index_lists("T_V").unwrap().unwrap().1.len();
     assert!(lists > 1, "trained in its build");
+    s.commit().unwrap();
     s.run(&format!("ALTER INDEX T_V SET (IVF.PROBES = {lists})")).unwrap();
     s.commit().unwrap();
     for n in 0..fixture::QUERIES as u64 {
