@@ -333,6 +333,11 @@ impl<E: Engine> Engine for Deferred<E> {
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<Applied> {
         self.engine()?.apply_linked(first, deltas)
     }
+    fn begin_run(&self) {
+        if let Ok(engine) = self.engine() {
+            engine.begin_run();
+        }
+    }
     fn await_whole(&self) {
         if let Ok(engine) = self.engine() {
             engine.await_whole();

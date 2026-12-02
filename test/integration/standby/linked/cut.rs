@@ -15,6 +15,7 @@ use turborel::db::{Database, OpenOptions, Opened, Standby, cut_next_run};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
+use super::begun::nearest;
 use super::{METHODS, answers, filled, insert, open, replayed};
 use crate::common::{Scratch, after_crash};
 
@@ -80,7 +81,8 @@ fn crashed_follower(dir: &Path, log: &MemoryLog) -> (Database, Lsn) {
 /// Verifies: [DESIGN] RULES.md D1584, D57. For each graph method, a
 /// database following that crashed holding a run of the whole graph cut
 /// short, recovered and given the log again, holds the run cut, as no log
-/// brings its rest. Promoted, it builds the index of its rows before it
+/// brings its rest, and a nearest search through it declines, so it reads
+/// the table and gives the exact rows. Promoted, it builds the index of its rows before it
 /// serves: every entry, and the answers of the primary.
 #[test]
 fn a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows() {
@@ -91,6 +93,7 @@ fn a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows() {
         let (first, _) = crashed_follower(&scratch.path("follower"), &log);
         drop(first);
         let (follower, _) = crashed_follower(&scratch.path("follower"), &log);
+        assert_eq!(nearest(&follower, "APPROX"), nearest(&follower, ""), "{method}: a run cut, the table read");
         follower.promote(Arc::new(MemoryLog::new())).unwrap();
         assert_eq!(follower.index_entries("T_CUT").unwrap(), 1_000, "{method}");
         assert_eq!(answers(&follower), answers(&primary), "{method}");

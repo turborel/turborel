@@ -65,13 +65,15 @@ const MENDED: &str = "parallel::builds::mended::recovery_mends_each_index_on_man
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of a graph changed outside a transaction, synced.
 const SYNCED: &str = "standby::linked::synced::a_graph_changed_outside_a_transaction_is_synced";
+/// The test of a graph's definition replayed before its run.
+const BEGUN: &str = "standby::linked::begun::a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it";
 /// The test of what a deferred engine keeps until it opens.
 const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_what_it_is_told_until_it_opens";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 40] = [
+pub const GRAPH_LINKED: [Mutation; 44] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -470,6 +472,46 @@ pub const GRAPH_LINKED: [Mutation; 40] = [
         original: "        let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());",
         replacement: "        let from = self.log.as_ref().filter(|_| !logged).map(|log| log.end());",
         integration: &[SYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "replayed-graph-built",
+        package: Package::Core,
+        breaks: "a copy replaying a graph index's definition builds the graph of its rows that the run after it empties",
+        file: "src/db/linked.rs",
+        original: "        let part = if index.logs_structure() {",
+        replacement: "        let part = if !index.logs_structure() {",
+        integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "replayed-run-unbegun",
+        package: Package::Core,
+        breaks: "a graph index whose definition was replayed holds no run begun, so its checkpoint and promotion take it as whole",
+        file: "src/db/linked.rs",
+        original: "            index.begin_run();\n",
+        replacement: "",
+        integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "begun-run-searched",
+        package: Package::Core,
+        breaks: "a graph holding a run begun and not ended answers approximate searches of the part it holds",
+        file: "src/index/vector/index/parts.rs",
+        original: "        if self.engine().whole_run() == Some(false) {",
+        replacement: "        if self.engine().whole_run() == Some(true) {",
+        integration: &[CUT_PROMOTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "begun-run-checkpointed",
+        package: Package::Core,
+        breaks: "a following checkpoint is taken while an index holds a run begun, and its files lose that it was begun",
+        file: "src/db/checkpoint/following.rs",
+        original: "index.whole_run() == Some(false)) else",
+        replacement: "index.whole_run() == Some(true)) else",
+        integration: &[BEGUN],
         unit: &[],
     },
 ];

@@ -21,6 +21,7 @@ use turborel::value::{Decimal, Value};
 use crate::backups::{dir_target, options, restored};
 use crate::common::{Scratch, after_crash, rows};
 
+mod begun;
 mod cut;
 mod hybrid;
 mod loaded;
