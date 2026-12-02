@@ -18,6 +18,7 @@
 
 mod common;
 
+mod asking;
 mod contract;
 mod databases;
 mod disk_full;
@@ -38,6 +39,7 @@ mod restart;
 mod retention;
 mod seeded;
 mod simulation;
+mod stalls;
 mod transfer;
 mod transfer_frames;
 mod view_change;

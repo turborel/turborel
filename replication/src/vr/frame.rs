@@ -39,6 +39,10 @@ const NEED_STATE: u8 = 9;
 const RECOVERY: u8 = 10;
 const RECOVERY_RESPONSE: u8 = 11;
 const EPOCH_STARTED: u8 = 12;
+/// \[DESIGN\] ASKCHANGE and CHANGEANSWER ask the others before a view
+/// change, and answer (RULES.md D1620).
+const ASK_CHANGE: u8 = 13;
+const CHANGE_ANSWER: u8 = 14;
 
 /// The reconfigurations marked in a log, by position.
 pub(crate) type Marks = BTreeMap<u64, Mark>;
@@ -207,6 +211,27 @@ pub(crate) struct EpochStarted {
     pub(crate) commit: u64,
 }
 
+/// \[DESIGN\] ⟨ASKCHANGE v, i⟩. Replica i, its primary not heard within a
+/// view timeout, asks whether the others would change to view v
+/// (RULES.md D1620).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AskChange {
+    pub(crate) view: u64,
+    pub(crate) replica: ReplicaId,
+}
+
+/// \[DESIGN\] ⟨CHANGEANSWER v, i, w, c, s⟩, replica i's answer to an
+/// ASKCHANGE for view v. It would change if `willing`. It is in view
+/// `current`, in normal status if `normal` (RULES.md D1620).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ChangeAnswer {
+    pub(crate) view: u64,
+    pub(crate) replica: ReplicaId,
+    pub(crate) willing: bool,
+    pub(crate) current: u64,
+    pub(crate) normal: bool,
+}
+
 /// \[EXTENSION\] A message between replicas, as [VRR §4] names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Message {
@@ -234,6 +259,10 @@ pub(crate) enum Message {
     RecoveryResponse(RecoveryResponse),
     /// EPOCHSTARTED.
     EpochStarted(EpochStarted),
+    /// ASKCHANGE.
+    AskChange(AskChange),
+    /// CHANGEANSWER.
+    ChangeAnswer(ChangeAnswer),
 }
 
 impl Message {
@@ -252,6 +281,8 @@ impl Message {
             Message::Recovery(_) => "RECOVERY",
             Message::RecoveryResponse(_) => "RECOVERYRESPONSE",
             Message::EpochStarted(_) => "EPOCHSTARTED",
+            Message::AskChange(_) => "ASKCHANGE",
+            Message::ChangeAnswer(_) => "CHANGEANSWER",
         }
     }
 
@@ -270,20 +301,14 @@ impl Message {
                 out.put_u64(m.beat);
             }
             Message::Commit(m) => put_u64s(&mut out, COMMIT, epoch, &[m.view, m.number, m.beat]),
-            Message::StartViewChange(m) => {
-                put_u64s(&mut out, START_VIEW_CHANGE, epoch, &[m.view]);
-                out.put_u32(m.replica.0);
-            }
+            Message::StartViewChange(m) => put_from(&mut out, (START_VIEW_CHANGE, epoch), &[m.view], m.replica),
             Message::DoViewChange(m) => put_do_view_change(&mut out, epoch, m),
             Message::StartView(m) => {
                 put_u64s(&mut out, START_VIEW, epoch, &[m.view, m.after, m.op, m.commit, m.began]);
                 put_log(&mut out, &m.log, &m.marks);
                 put_configuration(&mut out, &m.configuration);
             }
-            Message::GetState(m) => {
-                put_u64s(&mut out, GET_STATE, epoch, &[m.view, m.op]);
-                out.put_u32(m.replica.0);
-            }
+            Message::GetState(m) => put_from(&mut out, (GET_STATE, epoch), &[m.view, m.op], m.replica),
             Message::NewState(m) => {
                 put_u64s(&mut out, NEW_STATE, epoch, &[m.view, m.after, m.op, m.commit, m.began]);
                 put_log(&mut out, &m.log, &m.marks);
@@ -295,15 +320,19 @@ impl Message {
                 put_configuration(&mut out, &m.configuration);
                 out.put_u32(m.highest);
             }
-            Message::Recovery(m) => {
-                put_u64s(&mut out, RECOVERY, epoch, &[m.nonce]);
-                out.put_u32(m.replica.0);
-            }
+            Message::Recovery(m) => put_from(&mut out, (RECOVERY, epoch), &[m.nonce], m.replica),
             Message::RecoveryResponse(m) => put_recovery_response(&mut out, epoch, m),
             Message::EpochStarted(m) => {
                 put_u64s(&mut out, EPOCH_STARTED, epoch, &[m.commit]);
                 out.put_u32(m.replica.0);
                 put_configuration(&mut out, &m.configuration);
+            }
+            Message::AskChange(m) => put_from(&mut out, (ASK_CHANGE, epoch), &[m.view], m.replica),
+            Message::ChangeAnswer(m) => {
+                put_u64s(&mut out, CHANGE_ANSWER, epoch, &[m.view, m.current]);
+                out.put_u32(m.replica.0);
+                out.put_u8(u8::from(m.willing));
+                out.put_u8(u8::from(m.normal));
             }
         }
         out
@@ -351,6 +380,11 @@ impl Message {
             EPOCH_STARTED => {
                 let (commit, replica) = (r.u64()?, ReplicaId(r.u32()?));
                 Message::EpochStarted(EpochStarted { replica, configuration: read_configuration(&mut r)?, commit })
+            }
+            ASK_CHANGE => Message::AskChange(AskChange { view: r.u64()?, replica: ReplicaId(r.u32()?) }),
+            CHANGE_ANSWER => {
+                let (view, current, replica) = (r.u64()?, r.u64()?, ReplicaId(r.u32()?));
+                Message::ChangeAnswer(ChangeAnswer { view, replica, willing: flag(&mut r)?, current, normal: flag(&mut r)? })
             }
             other => return Err(r.corrupt(&format!("{other} is the tag of no message"))),
         };
@@ -425,6 +459,13 @@ fn put_u64s(out: &mut Vec<u8>, tag: u8, epoch: u64, values: &[u64]) {
     for value in values {
         out.put_u64(*value);
     }
+}
+
+/// The tag, the epoch and `values`, as `put_u64s` writes them, then
+/// `replica`, the member a message is from.
+fn put_from(out: &mut Vec<u8>, (tag, epoch): (u8, u64), values: &[u64], replica: ReplicaId) {
+    put_u64s(out, tag, epoch, values);
+    out.put_u32(replica.0);
 }
 
 /// A DOVIEWCHANGE, as the tag, the epoch, its numbers, the replica and its

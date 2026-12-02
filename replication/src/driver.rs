@@ -61,6 +61,7 @@ use self::held::position;
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
 pub use self::lags::Lag;
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
+pub use self::reads::CONFIRM_TICKS;
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};

@@ -253,7 +253,7 @@ pub fn replication() -> [Definition; 5] {
             TICK_MS,
             Kind::Integer { min: MIN_TICK_MS, max: MOST_TICK_MS },
             whole(DEFAULT_TICK_MS),
-            "The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.",
+            "The milliseconds between the ticks of the replica's consensus, in which its heartbeats, the timeouts of its view changes and the silence after which a link between members is dropped count.",
         ),
         node(
             RETAIN_BYTES,
