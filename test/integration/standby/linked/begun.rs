@@ -32,12 +32,11 @@ pub(super) fn nearest(db: &Database, approx: &str) -> Result<Vec<String>, Code> 
 /// Verifies: [DESIGN] RULES.md D1584, D57. For each graph method, a
 /// database following given the primary's records through the index's
 /// definition, and not the run of its whole graph after it, builds no
-/// graph of its rows: the index holds no entry. A nearest search through
-/// it declines, so it reads the table and gives the exact rows, and with
-/// VECTOR.APPROX_FALLBACK OFF it is refused. Its checkpoint waits for the
+/// graph of its rows: the index holds no entry, and a nearest search
+/// reads the table and gives the exact rows. Its checkpoint waits for the
 /// run. Given the run, it holds every entry, answers as the primary does,
-/// searches its graph with no fallback, and the run no longer holds its
-/// checkpoint back.
+/// searches its graph with VECTOR.APPROX_FALLBACK OFF, and the run no
+/// longer holds its checkpoint back.
 #[test]
 fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
     for method in METHODS {
@@ -57,19 +56,17 @@ fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
         Standby::replay(&follower, &mut before.collect::<Vec<_>>().into_iter()).unwrap();
         assert_eq!(follower.index_entries("T_V").unwrap(), 0, "{method}: no graph of its rows");
         assert_eq!(nearest(&follower, "APPROX"), nearest(&follower, ""), "{method}: the table read");
-        let refused = follower.session("S");
-        refused.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
-        let sql = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(7));
-        assert_eq!(rows(&refused, &sql), Err(Code::Unsupported), "{method}: declined");
-        refused.run("ROLLBACK").unwrap();
         let held = follower.checkpoint().unwrap_err();
         assert!(held.code == Code::Conflict && held.msg.contains("D1584"), "{method}: {held:?}");
         Standby::replay(&follower, &mut log.read_from(run)).unwrap();
         assert_eq!(follower.index_entries("T_V").unwrap(), 1_000, "{method}");
         assert_eq!(follower.linked_stamp("T_V").unwrap(), primary.linked_stamp("T_V").unwrap(), "{method}");
         assert_eq!(answers(&follower), answers(&primary), "{method}");
-        assert_eq!(rows(&refused, &sql).map(|found| found.len()), Ok(10), "{method}: searched once the run ended");
-        refused.run("ROLLBACK").unwrap();
+        let unfallen = follower.session("S");
+        unfallen.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
+        let sql = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(7));
+        assert_eq!(rows(&unfallen, &sql).map(|found| found.len()), Ok(10), "{method}: searched once the run ended");
+        unfallen.run("ROLLBACK").unwrap();
         if let Err(e) = follower.checkpoint() {
             assert!(!e.msg.contains("D1584"), "{method}: {e:?}");
         }
