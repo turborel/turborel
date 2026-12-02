@@ -23,7 +23,7 @@ fn runtime() -> tokio::runtime::Runtime {
 fn met(maker: Offer, taker: Offer) -> (Result<Capabilities, String>, Result<Capabilities, String>) {
     runtime().block_on(async {
         let (mut made, mut taken) = tokio::io::duplex(1024);
-        made.write_all(&hello(TBREPL, ReplicaId(1))).await.unwrap();
+        made.write_all(&hello(*TBREPL, ReplicaId(1))).await.unwrap();
         write_frame(&mut made, &maker.frame()).await.unwrap();
         let mut bytes = [0_u8; LEN];
         taken.read_exact(&mut bytes).await.unwrap();

@@ -415,14 +415,14 @@ impl TcpTransport {
     }
 
     /// A connection to `member` at `address`, secured if the links are, its
-    /// hello named `name` written and, if `offering`, its offer, with the set
-    /// both have, none if it does not offer (RULES.md D1680). Its name is
-    /// resolved now, and its TLS handshake and the answer to its offer are
-    /// each given the time of an attempt too.
+    /// hello named `protocol` written and, if `offering`, its offer, with
+    /// the set both have, none if it does not offer (RULES.md D1680). Its
+    /// name is resolved now, and its TLS handshake and the answer to its
+    /// offer are each given the time of an attempt too.
     async fn connect(
         &self,
         (address, member): (&str, ReplicaId),
-        (name, offering): (&[u8; 8], bool),
+        (protocol, offering): (&[u8; 8], bool),
     ) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
         let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
@@ -435,7 +435,7 @@ impl TcpTransport {
             }
             None => Box::new(stream),
         };
-        stream.write_all(&hello::hello(name, self.me)).await.map_err(|e| format!("{address}: {e}"))?;
+        stream.write_all(&hello::hello(*protocol, self.me)).await.map_err(|e| format!("{address}: {e}"))?;
         if !offering {
             return Ok((stream, Capabilities::NONE));
         }

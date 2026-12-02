@@ -90,7 +90,7 @@ impl Offer {
 }
 
 /// The hello's bytes, the protocol's `name` and member `from`.
-pub(in crate::replication) fn hello(name: &[u8; NAME], from: ReplicaId) -> Vec<u8> {
+pub(in crate::replication) fn hello(name: [u8; NAME], from: ReplicaId) -> Vec<u8> {
     let mut out = name.to_vec();
     out.extend_from_slice(&from.0.to_le_bytes());
     out
