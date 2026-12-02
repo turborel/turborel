@@ -93,6 +93,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1473	fba01e1ecde1d237	D1473 now says why the limit is 16 and how the privileges memo is tested; views and routine bodies are still bounded together as the chapter says
 03-statements	decision	D15	8de599b9a4a0325a	
 03-statements	decision	D152	7e02c256688be81a	
+03-statements	decision	D1605	0000000000000000	
 03-statements	decision	D18	9acd445dbd8aa2fe	
 03-statements	decision	D24	601314ecef598e47	
 03-statements	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -190,6 +191,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1567	58f3599b5b88ae62	
 04-execution	decision	D1568	2b1b49db9240d4a6	
 04-execution	decision	D1569	94f0ff3e1b11059a	
+04-execution	decision	D1605	0000000000000000	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
