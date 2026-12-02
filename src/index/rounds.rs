@@ -15,6 +15,18 @@ use crate::error::Result;
 use crate::memory::MemoryBudget;
 use crate::storage::Tally;
 
+/// \[DESIGN\] (RULES.md D1580, D1518) What the first round of a search in
+/// rounds reads, as the costing weighs its parts
+/// (`physical/parallel/rounds.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Round {
+    /// The lists it reads, a part each.
+    pub lists: usize,
+    /// The live entries those lists hold, about, each measured and, of an
+    /// in-filter, its row fetched and checked.
+    pub entries: usize,
+}
+
 /// \[DESIGN\] (RULES.md D1580) An index's search of the k nearest in
 /// rounds, as the module says.
 pub trait NearestRounds: Send + Sync {

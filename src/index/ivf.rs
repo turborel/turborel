@@ -22,7 +22,7 @@ use super::vector::{
     Ask, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
     serves,
 };
-use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Round};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -296,6 +296,18 @@ impl Engine for IvfEngine {
     }
     fn rounds(&self) -> Option<&dyn EngineRounds> {
         Some(self)
+    }
+    // The lists probed and their live entries, about as many in each, of a
+    // search of the k nearest of a trained index (RULES.md D1580, D1518).
+    fn round(&self, ask: &Ask) -> Option<Round> {
+        let (lists, _) = self.ivf.shape().ok()?;
+        if ask.radius.is_some() || lists < 2 {
+            return None;
+        }
+        let probed = self.probed(ask).ok()?;
+        let (live, _) = self.ivf.counts().ok()?;
+        let entries = usize::try_from(live).ok()?.saturating_mul(probed).div_euclid(lists);
+        Some(Round { lists: probed, entries })
     }
     fn fingerprint(&self) -> Option<u64> {
         self.ivf.fingerprint().ok()

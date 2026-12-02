@@ -12,7 +12,7 @@ use crate::error::{Code, Result};
 use crate::index::vector::ask::Ask;
 use crate::index::vector::column::entry_key;
 use crate::index::vector::options::serves;
-use crate::index::{Approximation, Index, NearestQuery, NeighbourEntries, RowFilter, Shares, Walk, share_cuts, walks_alike};
+use crate::index::{Approximation, Index, NearestQuery, NeighbourEntries, Round, RowFilter, Shares, Walk, share_cuts, walks_alike};
 use crate::memory::MemoryBudget;
 
 /// An engine's search of a query's vector and request, its filter given.
@@ -44,6 +44,13 @@ impl<E: Engine> VectorIndex<E> {
     /// `approximation` expands and gives, if it walks.
     pub(super) fn walk_of(&self, approximation: &Approximation) -> Option<Walk> {
         self.engine().walk(&self.ask_of(approximation))
+    }
+
+    /// \[DESIGN\] (RULES.md D1580, D1518) What the first round of its
+    /// engine's search in rounds for `approximation` reads, if it searches
+    /// so.
+    pub(super) fn round_of(&self, approximation: &Approximation) -> Option<Round> {
+        self.engine().round(&self.ask_of(approximation))
     }
 
     /// \[DESIGN\] (RULES.md D1584) The cuts of `query`'s whole walk into

@@ -441,6 +441,13 @@ pub trait Index: Send + Sync {
     fn nearest_holds(&self, _column: usize, _cuts: &[Vec<u8>]) -> bool {
         true
     }
+    /// \[DESIGN\] (RULES.md D1580, D1518) Of an index that searches the k
+    /// nearest in rounds, what the first round of `approximation` of its
+    /// key's column `column` reads, as the costing weighs its parts. By
+    /// default none.
+    fn nearest_round(&self, _column: usize, _approximation: &Approximation) -> Option<super::Round> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
     /// if it searches `query` so (`index/rounds.rs`). By default none.
     fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn super::NearestRounds>> {

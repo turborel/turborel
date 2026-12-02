@@ -41,9 +41,11 @@
 //! The operand a part's hash join builds is a part by its rows alone, of
 //! either store, as its morsels are gathered by batch (RULES.md D1051).
 
+mod degree;
 mod exchange;
 mod inputs;
 pub(crate) mod lateral;
+mod rounds;
 pub(super) mod sides;
 mod single;
 mod spread;
@@ -112,25 +114,6 @@ impl<'a> Asked<'a> {
         };
         let (morsel, least) = (db.settings.count(EXECUTOR_MORSEL_ROWS).max(1), db.settings.count(EXECUTOR_PARALLEL_MIN_ROWS));
         Asked { db, seen, most, morsel, least, first: false }
-    }
-
-    /// The degree of the part `plan` reading `rows` rows. It is 1 to run it
-    /// alone, as of one a serial scan by batch serves better. \[DESIGN\]
-    /// (RULES.md D1241) A sort asked for its first rows alone is a part
-    /// whatever it reads. Its morsels are read and sorted by batch, share
-    /// the bound of its first key and make only the rows they keep.
-    fn degree(self, plan: &Plan, rows: usize) -> usize {
-        if self.batch_serves(plan) {
-            return 1;
-        }
-        self.by_rows(rows)
-    }
-
-    /// Whether a serial scan by batch serves the part `plan` better than
-    /// its threads would, as `degree` says.
-    fn batch_serves(self, plan: &Plan) -> bool {
-        let topped = self.first && matches!(plan, Plan::Sort { .. });
-        crate::exec::batched(self.db) && !topped && by_batch(self.db, plan)
     }
 
     /// It, as the inputs of `plan` are walked. They are asked for their

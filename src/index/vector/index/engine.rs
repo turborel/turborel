@@ -126,6 +126,12 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn rounds(&self) -> Option<&dyn super::EngineRounds> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1580, D1518) As `Index::nearest_round`, of
+    /// `ask`. By default none.
+    fn round(&self, ask: &Ask) -> Option<crate::index::Round> {
+        let _ = ask;
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) Whether its nearest reads are cut into
     /// shares of one whole walk (`index/shares.rs`). By default not.
     const WALKS: bool = false;

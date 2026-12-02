@@ -180,6 +180,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn nearest_holds(&self, column: usize, cuts: &[Vec<u8>]) -> bool {
         !E::WALKS || column != 0 || self.holds(cuts)
     }
+    fn nearest_round(&self, column: usize, approximation: &Approximation) -> Option<crate::index::Round> {
+        (column == 0).then(|| self.round_of(approximation)).flatten()
+    }
     fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn crate::index::NearestRounds>> {
         self.rounded(query)
     }
