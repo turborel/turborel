@@ -87,7 +87,7 @@ fn kinds() -> Vec<Kind> {
             define: "CREATE TABLE T (N INTEGER, X XML(DOCUMENT))",
             create: owned(&["CREATE INDEX T_X ON T (X) USING XML_VALUE"]),
             table: "T",
-            row: |n, one| format!("({n}, XMLPARSE(DOCUMENT '<a>{}</a>'))", if one { 1 } else { n }),
+            row: |n, one| format!("({n}, XMLPARSE(DOCUMENT '<a>{}</a>' STRIP WHITESPACE))", if one { 1 } else { n }),
         },
         Kind {
             method: "inverted",
