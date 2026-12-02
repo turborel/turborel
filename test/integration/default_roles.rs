@@ -133,10 +133,14 @@ fn a_default_role_revoked_or_dropped_is_passed_over_and_told() {
     assert_eq!(who(&db.session("B")), "B,R", "made again and granted");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2601, D2603. A user altered while its
-/// sessions are open changes none of them; a session begun after takes the
-/// new default; one begun after its default is taken away begins with
-/// none.
+/// Verifies: [EXTENSION] RULES.md D2601, D2603, D2607. A user altered
+/// while its sessions are open changes none of them; a session begun after
+/// takes the new default; one begun after its default is taken away begins
+/// with none. [ISO/IEC 9075-2:2023 §4.42.4, §12.7 GR] A role revoked from
+/// the user stays the current role of a session that began with it, and
+/// so enabled with its privileges, while a session begun after does not
+/// set it; the role dropped, its privileges are gone from the open session
+/// at once.
 #[test]
 fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
     let db = defaulted();
@@ -149,6 +153,14 @@ fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
     exec(&db.session("OWNER"), "ALTER USER B NO DEFAULT ROLE").unwrap();
     assert_eq!(who(&db.session("B")), "B,NULL");
     assert_eq!(who(&open), "B,R", "nor does NO DEFAULT ROLE change it");
+    committed(&db, "OWNER", &["REVOKE R FROM B CASCADE"]);
+    assert_eq!(rows(&open, "SELECT K FROM A.T"), Ok(vec!["1".to_owned()]), "§4.42.4: R is still the current role");
+    open.commit().unwrap();
+    exec(&db.session("OWNER"), "ALTER USER B DEFAULT ROLE R").unwrap();
+    assert_eq!(who(&db.session("B")), "B,NULL", "a new session sets it no more");
+    committed(&db, "OWNER", &["DROP ROLE R CASCADE"]);
+    assert_eq!(rows(&open, "SELECT K FROM A.T"), Err(Code::Privilege), "its privileges destroyed with it");
+    open.rollback().unwrap();
 }
 
 /// Verifies: [EXTENSION] RULES.md D2603; [DESIGN] D520. The owner's

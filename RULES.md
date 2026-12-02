@@ -1072,6 +1072,7 @@ as the core of its verification approach (§8).
 | D2604 | INFORMATION_SCHEMA.USERS shows the default role, and one passed over is told to the diagnostics and to the client as warning 01T03 |
 | D2605 | A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000 |
 | D2606 | ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again |
+| D2607 | A role revoked from a user stays the current role of its open sessions, as the standard's security model says, and a role dropped takes its privileges from them at once |
 
 ### The project
 
@@ -34440,6 +34441,38 @@ name a role of its own in a tail 22 after its first bytes, under the
 same capability, set as a Hello's is and refused with 0P000 as a
 Hello's is, which ends the connection. Reset after a ChangeUser sets the
 role the ChangeUser named. A client's `change_user_as` names it.
+
+#### D2607. A role revoked from a user stays the current role of its open sessions, as the standard's security model says, and a role dropped takes its privileges from them at once
+
+A default role makes a question sharper that SET ROLE already asked.
+When a role is revoked from a user, does a session that set it, or began
+with it, keep its privileges? ISO/IEC 9075-2:2023 answers it, so it is
+no choice of this implementation. An authorization identifier is
+enabled if it is the current user identifier, the current role name, or
+a role applicable for the current role name, and a privilege is current
+if it is applicable for an enabled one (§4.42.4). Only SET ROLE and SET
+SESSION AUTHORIZATION change the current role name (§4.42.1.2), and
+SET ROLE checks that the role is granted only as it runs (§19.3 GR3c).
+REVOKE of a role destroys role authorization descriptors and what they
+abandon (§12.7 GR), and touches no SQL-session context. "Applicable
+for" is a relationship between persistent objects that in no way
+depends on a session (§4.42.4 NOTE 95). So the role stays the session's
+current role, its own privileges and those of the roles applicable for
+it current, until the session sets another role, sets none, changes its
+authorization or ends. Turborel keeps exactly that, whether the role
+was set by SET ROLE, by a connection's `role` or by the default role,
+on the primary and on every replica alike, as a session's role is the
+session's alone and no record carries it.
+
+What a revocation takes away still takes effect at once. A privilege
+revoked from the role, or the role dropped, which destroys its
+privilege descriptors (§12.6), leaves the open session without them
+from its next statement. A session begun after the revocation passes the
+default role over (D2603), and a Reset sets the connection's named role
+again and is refused if it is granted no more (D2605). An operator who
+must end a user's use of a role at once drops the role, revokes its
+privileges from it, or ends the user's connections
+([Connections](doc/operator/06-network.md#ending-a-connection)).
 
 Tests parse and refuse each form, show the role, begin sessions with
 it, pass over one revoked or dropped and tell it, keep a session's role

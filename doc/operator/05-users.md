@@ -160,6 +160,16 @@ and the client is told a warning, SQLSTATE 01T03, as it signs in. The
 name stays with the user, so the role granted again, or made again and
 granted, is set once more.
 
+A role revoked from a user stays the current role of a session that
+began with it or set it, with its privileges, until the session sets
+another role or ends. That is the standard's rule, by which only SET
+ROLE and SET SESSION AUTHORIZATION change a session's role. What the
+role holds still changes at once, so a privilege revoked from the role,
+or the role dropped, leaves the session without it from its next
+statement. To end a user's use of a role at once, drop the role, revoke
+its privileges, or end the user's connections
+([Connections](06-network.md#ending-a-connection)).
+
 A change of a user's default role changes no session already begun.
 Each keeps the role it has, and the next session of the user begins
 with the new one. A login that changes a connection's user begins with
