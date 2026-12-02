@@ -333,7 +333,7 @@ fn planner() -> [&'static [Mutation]; 18] {
 
 /// The areas run after the planner's, in order. JSON's, full text's and
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
-/// `last`, `closing` and `grouping`.
+/// `last`, `closing`, `grouping` and `newest`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
     let json: [&'static [Mutation]; 18] = [
         &super::projection::PROJECTION,
@@ -374,7 +374,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping())
+    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping()).chain(newest())
 }
 
 /// The areas run after `last`, in order, in a list of their own as `last`
@@ -429,9 +429,9 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newest areas, in order, in a list of their own as `closing` holds
+/// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 49] {
+fn grouping() -> [&'static [Mutation]; 40] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -473,6 +473,13 @@ fn grouping() -> [&'static [Mutation]; 49] {
         &histories::HISTORIES,
         &histories::CLUSTER,
         &stalls::STALLS,
+    ]
+}
+
+/// The newest areas, in order, in a list of their own as `grouping`
+/// holds no more.
+fn newest() -> [&'static [Mutation]; 9] {
+    [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
         &capabilities::CAPABILITIES,
