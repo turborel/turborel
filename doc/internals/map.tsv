@@ -288,7 +288,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	bc3723c03ec9a322	the decision of the open time now holds each index's change of shape back while recovery takes back its entries on every worker, which the tables chapter does not describe, so it stays true
+06-tables	decision	D1497	76b1a544374c1e34	the decision of the open time now holds each index's change of shape back while recovery takes back its entries on every worker, which the tables chapter does not describe, so it stays true
 06-tables	decision	D15	8de599b9a4a0325a	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -408,7 +408,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	d1bce198547f388c	
+08-log	chapter	-	a3e47489f4be29cc	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -417,7 +417,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	bc3723c03ec9a322	
+08-log	decision	D1497	76b1a544374c1e34	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
