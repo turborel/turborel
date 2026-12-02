@@ -476,7 +476,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	d402d081b1d77c78	
+09-storage	chapter	-	1cd0ccd26e0dfaa9	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -509,6 +509,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D251	b2a767308dfceb02	
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D2720	eb35eb5eea47ca67	
+09-storage	decision	D2721	4dfc1d9d15d843a6	
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
 09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
