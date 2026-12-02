@@ -326,6 +326,10 @@ impl HashTable {
     pub(super) fn collapse(&self, (b, head): (u64, PageId), key: &[u8], (meta, kept): (PageId, u64)) -> Result<i64> {
         let (fewest, tree) = (self.fewest(key), self.tree(meta)?);
         let (mut values, mut n) = (Vec::new(), kept);
+        // The chain alone may hold enough, and the tree none.
+        if n >= fewest {
+            return Ok(0);
+        }
         for found in tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward) {
             let (value, added) = found?;
             let added = times(&added)?;

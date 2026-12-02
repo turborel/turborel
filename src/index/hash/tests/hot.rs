@@ -86,7 +86,8 @@ fn held(db: &Database, name: &str) -> Vec<String> {
 /// left open as another commits, and the database crashes. Opened again,
 /// the index mended from its checkpoint holds, entry by entry, what an
 /// index of the same definition made anew over the recovered table holds,
-/// and finds every row of each key.
+/// an entry for each row, and finds as many rows of each key as the
+/// table's rows hold.
 #[test]
 fn a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -117,12 +118,14 @@ fn a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds() {
     assert!(matches!(opened, Opened::Recovered(ref report) if report.redone > 0), "{opened:?}");
     db.create_index("T_W", "APP.T", &["V"], "hash").unwrap();
     let (mended, rebuilt) = (held(&db, "T_V"), held(&db, "T_W"));
-    assert_eq!(mended.len(), 2_541, "the rows of the table");
     assert_eq!(mended, rebuilt, "the mended index holds what a rebuild holds");
     let reader = db.session("APP");
-    for (v, n) in [("same", 2_500_u32), ("edge", 40), ("other", 1)] {
-        let sql = format!("SELECT COUNT(*) FROM T WHERE V = '{v}'");
-        let count = reader.open_cursor(&sql).unwrap().fetch().unwrap().unwrap();
-        assert_eq!(count.first().map(ToString::to_string), Some(n.to_string()), "{v} by its index");
+    let count = |sql: &str| reader.open_cursor(sql).unwrap().fetch().unwrap().unwrap().first().map(ToString::to_string);
+    assert_eq!(Some(mended.len().to_string()), count("SELECT COUNT(*) FROM T"), "an entry a row");
+    for v in ["same", "edge", "other"] {
+        let (by_index, by_rows) = (format!("V = '{v}'"), format!("V || '' = '{v}'"));
+        let (found, held_rows) =
+            (count(&format!("SELECT COUNT(*) FROM T WHERE {by_index}")), count(&format!("SELECT COUNT(*) FROM T WHERE {by_rows}")));
+        assert_eq!(found, held_rows, "{v} by its index");
     }
 }

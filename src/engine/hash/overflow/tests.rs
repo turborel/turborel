@@ -90,15 +90,8 @@ fn a_hot_key_moves_back_below_half_a_page() {
     let (pool, file) = pool(32);
     let table = filled(&pool, file, 2_000);
     let fewest = table.fewest(HOT);
-    let mut last = String::new();
     for n in 1..=2_000 - fewest {
         assert!(table.remove(HOT, &row(n)).unwrap(), "row {n}");
-        let chain_hot: usize = (0..table.buckets()).map(|b| table.chain(table.head(b).unwrap()).unwrap().1.iter().filter(|(_, (k, v))| k == HOT && table.marked(v).is_none()).count()).sum();
-        let metas: Vec<u64> = (0..table.buckets()).flat_map(|b| table.chain(table.head(b).unwrap()).unwrap().1.into_iter().filter_map(|(_, (_, v))| table.marked(&v)).map(|p| p.0).collect::<Vec<_>>()).collect();
-        let in_tree: usize = metas.iter().map(|m| table.tree(PageId(*m)).unwrap().scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward).count()).sum();
-        let state = format!("row {n}: chain {chain_hot}, trees {metas:?} holding {in_tree}, buckets {}", table.buckets());
-        assert_eq!(metas.len(), 1, "DEBUG {state} before {last}");
-        last = state;
     }
     assert_eq!(markers(&table), 1, "the key keeps its tree at {fewest} rows");
     assert!(table.remove(HOT, &row(2_000 - fewest + 1)).unwrap());
@@ -167,11 +160,16 @@ fn splits_and_merges_keep_a_key_in_its_tree() {
 /// Verifies: [DESIGN] RULES.md D2751, D1497. A table opened again reads no
 /// tree as it opens, and finds a key's tree from its bucket as the key is
 /// first asked for. Freeing it frees the tree's pages with the rest, so
-/// every page it took is taken again before the file grows.
+/// the file holds as many pages in use as before the table was made.
 #[test]
 fn a_reopened_table_finds_a_tree_from_its_bucket() {
-    let (pool, file) = pool(32);
-    let first = pool.new_page(file).unwrap().0;
+    let pager = Arc::new(
+        Pager::create(&MemoryFileSystem::new(), Path::new("/t"), Arc::new(Crc::new(CRC32_ISCSI).unwrap()), Pipeline::none(), 4096).unwrap(),
+    );
+    let pool = Arc::new(BufferPool::new(32, Box::new(Clock::new(32))).unwrap());
+    let file = pool.add_pager(Arc::clone(&pager));
+    let in_use = || pager.page_count().saturating_sub(pager.free_pages());
+    let before = in_use();
     let table = filled(&pool, file, 3_000);
     table.persist().unwrap();
     let again = HashTable::open(Arc::clone(&pool), file, table.meta()).unwrap().of_rows();
@@ -180,12 +178,9 @@ fn a_reopened_table_finds_a_tree_from_its_bucket() {
     assert_eq!(again.len(), 3_600);
     assert!(again.contains(HOT, &row(1)).unwrap().0);
     assert_eq!(lock_builtin(&again.trees).len(), 1);
-    let top = pool.new_page(file).unwrap().0;
+    assert!(in_use() > before.saturating_add(16), "the table and its tree take pages");
     again.free().unwrap();
-    for _ in first.0 + 1..top.0 {
-        let (id, _) = pool.new_page(file).unwrap();
-        assert!(id < top, "page {} is past {}, so a page was not freed", id.0, top.0);
-    }
+    assert_eq!(in_use(), before, "every page of the table and its tree is freed");
 }
 
 /// The entries `contains` and `remove` compare for `HOT` in a table of
