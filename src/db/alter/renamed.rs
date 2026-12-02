@@ -119,7 +119,12 @@ impl State {
         if let Some(engine) = self.placement.remove(qn) {
             self.placement.insert(new.clone(), engine);
         }
-        self.locks.insert(new.clone(), self.tx.name_lock(&new));
+        let lock = self.tx.name_lock(&new);
+        // [EXTENSION] Its counts go with it to its new name (RULES.md D2683).
+        if let Ok(old) = self.lock_of(qn) {
+            lock.activity.carry(&old.activity);
+        }
+        self.locks.insert(new.clone(), lock);
         let storage = if let Some(storage) = made.and_then(|m| m.storage.clone()) {
             storage
         } else {

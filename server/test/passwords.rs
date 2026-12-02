@@ -72,6 +72,7 @@ fn a_user_proves_itself_by_its_password() {
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     });
     assert_eq!(state(&raw.refusal()).0, "28000", "not an identifier");
     #[cfg(any(unix, windows))]

@@ -6,7 +6,7 @@
 //!                 cursor u32
 //! 'G' ping
 //! 'W' reset
-//! 'U' change user: user, mechanism, initial bytes
+//! 'U' change user: user, mechanism, initial bytes, tail 22 its role
 //! 'I' copy in:    table, columns (strings), ends u8
 //! 'J' copy data:  each row's values
 //! 'N' copy end:   abandon u8
@@ -22,6 +22,7 @@ use super::{Described, Request};
 use crate::DebugRequest;
 use crate::fields::{counted, flag, put_count, put_flag, put_row, put_strs, row, strs};
 use crate::frame;
+use crate::tail::{ROLE, Tail, put_text};
 
 const DESCRIBE: u8 = b'Y';
 const PING: u8 = b'G';
@@ -52,10 +53,11 @@ impl Request {
             }),
             Request::Ping => frame(out, PING, |_| ()),
             Request::Reset => frame(out, RESET, |_| ()),
-            Request::ChangeUser { user, mechanism, initial } => frame(out, CHANGE_USER, |b| {
+            Request::ChangeUser { user, mechanism, initial, role } => frame(out, CHANGE_USER, |b| {
                 b.put_str(user);
                 b.put_str(mechanism);
                 b.put_bytes(initial);
+                put_text(b, ROLE, role.as_deref());
             }),
             Request::CopyIn { table, columns, ends } => frame(out, COPY_IN, |b| {
                 b.put_str(table);
@@ -108,7 +110,7 @@ pub(super) fn decode(kind: u8, r: &mut Reader<'_>) -> Result<Option<Request>> {
         }
         PING => Request::Ping,
         RESET => Request::Reset,
-        CHANGE_USER => Request::ChangeUser { user: r.str()?, mechanism: r.str()?, initial: r.bytes()?.to_vec() },
+        CHANGE_USER => change_user(r)?,
         COPY_IN => Request::CopyIn { table: r.str()?, columns: strs(r)?, ends: flag(r)? },
         COPY_DATA => Request::CopyData(counted(r, row)?),
         COPY_COLUMNS => Request::CopyColumns(columns::read(r)?),
@@ -116,4 +118,11 @@ pub(super) fn decode(kind: u8, r: &mut Reader<'_>) -> Result<Option<Request>> {
         DEBUG => Request::Debug(DebugRequest::read(r)?),
         _ => return Ok(None),
     }))
+}
+
+/// A ChangeUser, the role it names in its tail (RULES.md D2606).
+fn change_user(r: &mut Reader<'_>) -> Result<Request> {
+    let (user, mechanism, initial) = (r.str()?, r.str()?, r.bytes()?.to_vec());
+    let role = if Tail::new().next(r, &[ROLE])?.is_some() { Some(r.str()?) } else { None };
+    Ok(Request::ChangeUser { user, mechanism, initial, role })
 }

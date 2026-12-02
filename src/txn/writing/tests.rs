@@ -175,10 +175,10 @@ fn an_update_reads_the_columns_set_and_the_keys_they_meet() {
     assert_eq!(Columns::of(0b1010 | (1 << 63)).to_vec(), [1, 3, 63]);
     assert!(Columns::of(0).is_empty() && Columns::of(u64::MAX).len() == 64, "none, and every one");
     let (st, _tx, name) = database_of(&["K", "A", "B", "C"]);
+    // As of an index on (K, A) and one on C, made before what borrows it.
+    let index = index_of(&name);
     let mut writing = st.writing(&name).unwrap();
     assert!(writing.sparse().is_none() && writing.set_columns().is_none(), "nothing said");
-    // As of an index on (K, A) and one on C.
-    let index = index_of(&name);
     writing.indexes =
         vec![Entries { columns: 0b0011, ..Entries::of(&index, None) }, Entries { columns: 0b1000, ..Entries::of(&index, None) }];
     let set = writing.setting(0b0110);

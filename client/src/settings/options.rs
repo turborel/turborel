@@ -50,9 +50,12 @@ pub const SERVER_NAME: &str = "server_name";
 /// See `HOST`. \[EXTENSION\] The database the session is of, among those
 /// the server serves, or none for its default (RULES.md D1550).
 pub const DATABASE: &str = "database";
+/// See `HOST`. \[EXTENSION\] The role the session sets as it signs in, as
+/// SET ROLE of it would, or none (RULES.md D2605).
+pub const ROLE: &str = "role";
 
 /// Every setting's name.
-pub const KEYS: [&str; 19] = [
+pub const KEYS: [&str; 20] = [
     HOST,
     PORT,
     USER,
@@ -72,10 +75,11 @@ pub const KEYS: [&str; 19] = [
     TLS_KEY,
     SERVER_NAME,
     DATABASE,
+    ROLE,
 ];
 
 /// The environment's variables, each the setting it gives.
-pub const ENVIRONMENT: [(&str, &str); 11] = [
+pub const ENVIRONMENT: [(&str, &str); 12] = [
     ("TURBOREL_HOST", HOST),
     ("TURBOREL_PORT", PORT),
     ("TURBOREL_USER", USER),
@@ -87,6 +91,7 @@ pub const ENVIRONMENT: [(&str, &str); 11] = [
     ("TURBOREL_SERVICE_FILE", SERVICE_FILE),
     ("TURBOREL_PASSFILE", PASSFILE),
     ("TURBOREL_DATABASE", DATABASE),
+    ("TURBOREL_ROLE", ROLE),
 ];
 
 /// A layer of connection settings, each by its name.

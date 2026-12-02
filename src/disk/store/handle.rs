@@ -61,10 +61,13 @@ impl StoreFileSystem {
         Ok(!list(&self.shared, &keys::manifests(&keys::space_name(path)))?.is_empty())
     }
 
-    /// Counts the unsynced chunks of `files`, gone, as no longer held.
+    /// Lets go of the unsynced chunks of `files`, gone, and takes them off
+    /// the cache's count under the same lock, so a handle still open on one
+    /// never puts and cleans them again (RULES.md D2720).
     fn gone(&self, files: &[Arc<StoredFile>]) -> Result<()> {
         for file in files {
-            let held = file.state()?.dirty.len();
+            let mut st = file.state()?;
+            let held = std::mem::take(&mut st.dirty).len();
             self.shared.cache.cleaned(chunk_bytes(held));
         }
         Ok(())
@@ -214,22 +217,17 @@ impl StoreFile {
         if self.writable { Ok(()) } else { Err(failed("write", &self.path, "it is open for reading only")) }
     }
 
-    /// Counts `made` chunks more held unsynced and `let_go` fewer. Past the
-    /// cache's bound, the file's unsynced chunks are put at once, unless a
-    /// sync of it is putting them already.
-    fn held(&self, made: usize, let_go: usize) -> Result<()> {
-        self.shared.cache.cleaned(chunk_bytes(let_go));
-        if made == 0 {
-            return Ok(());
-        }
-        let past = self.shared.cache.dirtied(chunk_bytes(made));
+    /// Once a write is `past` the cache's bound, the file's unsynced chunks
+    /// are put at once, unless a sync of it is putting them already. The
+    /// write counted the chunks it made unsynced as it made them, and what
+    /// is let go is taken off the count where it is let go (RULES.md
+    /// D2720).
+    fn held(&self, past: bool) -> Result<()> {
         if !past {
             return Ok(());
         }
         let Ok(_turn) = self.file.syncing.try_lock() else { return Ok(()) };
-        let cleaned = self.file.put_dirty(&self.shared, &self.space)?;
-        self.shared.cache.cleaned(cleaned);
-        Ok(())
+        self.file.put_dirty(&self.shared, &self.space).map(|_| ())
     }
 }
 
@@ -239,16 +237,16 @@ impl DiskFile for StoreFile {
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
         self.writable()?;
-        let made = self.file.write_at(&self.shared, data, offset)?;
-        self.held(made, 0)
+        let past = self.file.write_at(&self.shared, data, offset)?;
+        self.held(past)
     }
     fn size(&self) -> Result<u64> {
         Ok(self.file.state()?.size)
     }
     fn set_size(&self, size: u64) -> Result<()> {
         self.writable()?;
-        let (made, let_go) = self.file.set_size(&self.shared, size)?;
-        self.held(made, let_go)
+        let past = self.file.set_size(&self.shared, size)?;
+        self.held(past)
     }
     /// \[DESIGN\] Puts what was written and then the space's manifest,
     /// for `Data` and `Full` alike, as the store's put is durable once it
@@ -256,11 +254,7 @@ impl DiskFile for StoreFile {
     fn sync(&self, durability: Durability) -> Result<()> {
         match durability {
             Durability::None => Ok(()),
-            Durability::Data | Durability::Full => {
-                let cleaned = self.file.sync(&self.shared, &self.space)?;
-                self.shared.cache.cleaned(cleaned);
-                Ok(())
-            }
+            Durability::Data | Durability::Full => self.file.sync(&self.shared, &self.space).map(|_| ()),
         }
     }
 }

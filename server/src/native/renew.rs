@@ -1,13 +1,23 @@
 //! \[DESIGN\] A session renewed on the same connection (RULES.md D189).
 //! Reset puts it back to its state at login. It makes a new session of the
-//! same user and rolls back the old one's transaction. Its prepared
+//! same user, with the role its Hello named set again (RULES.md D2605), and
+//! rolls back the old one's transaction. A role no more granted refuses the
+//! Reset and ends the connection, as it would refuse the login. Its prepared
 //! statements, cursors, temporary tables and settings go. Its cancel key is
 //! kept, and its authentication is not asked again. Its reply is a
 //! Complete.
 //!
 //! ChangeUser authenticates the connection again, as another user or the
 //! same, as Hello does. It then renews the session so, with a new cancel
-//! key, and its reply is Ready. A ChangeUser refused closes the connection,
+//! key, and its reply is Ready. The new session begins with its user's
+//! default role, then sets the role the ChangeUser names, if any, as a
+//! Hello's is set (RULES.md D2606). The role the Hello named is not set
+//! again, as it was named for the user the connection began as. A Reset
+//! after sets the ChangeUser's again.
+//!
+//! A user's default role passed over, as granted no more, is told by a
+//! Notice of SQLSTATE 01T03 before the reply, with `notices` (RULES.md
+//! D2604). A ChangeUser refused closes the connection,
 //! as a Hello refused does.
 //!
 //! Before either reply, a client granted `notices` is told that the
@@ -54,24 +64,27 @@ async fn renewed(lent: &mut Lent, services: &Services, session: Session, what: &
 }
 
 /// Resets `lent`'s session, of `login`, to a new one of its user under the
-/// same cancel key.
+/// same cancel key, the role its Hello named set again.
 ///
 /// # Errors
 ///
-/// The worker failed, or the reply could not be sent, so the connection is
-/// gone.
+/// SQLSTATE 0P000 if that role is granted no more. The worker failed, or
+/// the reply could not be sent, so the connection is gone.
 pub(super) async fn reset(lent: &mut Lent, (services, present): (&Services, &Present), login: &Login) -> Result<()> {
     let session = services.database().session(&login.authorization);
+    super::named_role(&session, login.role.as_deref())?;
     login.key.rebind(session.canceller());
     present.stoppable(session.canceller());
     let mut replies = renewed(lent, services, session, "Reset").await?;
+    replies.extend(notices::passed_over(services.database(), &login.authorization, lent.held.granted)?);
     replies.push(Reply::Complete(Completed { active: false, ..Completion::Success.into() }));
     services.idle(lent.wire.send_all(&replies)).await
 }
 
 /// Authenticates `lent`'s connection again, as `asked`, a user, a
-/// mechanism and its first bytes. It then renews its session as that user,
-/// under a new cancel key, and `login` becomes its.
+/// mechanism, its first bytes and the role to set. It then renews its
+/// session as that user, under a new cancel key, the role set, and `login`
+/// becomes its.
 ///
 /// # Errors
 ///
@@ -82,9 +95,9 @@ pub(super) async fn change_user(
     lent: &mut Lent,
     (services, present, peer): (&Services, &Present, &Peer),
     login: &mut Login,
-    asked: (String, String, Vec<u8>),
+    asked: (String, String, Vec<u8>, Option<String>),
 ) -> Result<()> {
-    let (given, mechanism, initial) = asked;
+    let (given, mechanism, initial, role) = asked;
     let (logins, db) = (services.logins(), services.database());
     // As for a Hello, no login is taken while the database is opened again
     // (RULES.md D1413, D1427).
@@ -103,6 +116,7 @@ pub(super) async fn change_user(
     // users yet, so the session is refused before its user is looked up
     // (RULES.md D1413).
     session.check_service()?;
+    super::named_role(&session, role.as_deref())?;
     // A user's session lasts while the user does (RULES.md D43).
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
@@ -111,8 +125,9 @@ pub(super) async fn change_user(
     // connection not counted (RULES.md D1486).
     present.authenticated(&authorization, db.user_limits(&authorization)?.connections)?;
     let mut replies = renewed(lent, services, session, "ChangeUser").await?;
+    replies.extend(notices::passed_over(db, &authorization, lent.held.granted)?);
     let capabilities = lent.held.granted.names();
     replies.push(Reply::Ready { authorization: authorization.clone(), key: key.key, capabilities, server: turborel::product() });
-    *login = Login { key, user: member, authorization };
+    *login = Login { key, user: member, authorization, role };
     services.idle(lent.wire.send_all(&replies)).await
 }

@@ -112,6 +112,7 @@ fn refused_bytes(server: &Running, (user, password): (&str, &str)) -> Vec<u8> {
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     });
     let Some(Reply::Challenge(server_first)) = raw.receive() else { panic!("no server-first") };
     raw.send(&Request::Answer(client.answer(&server_first).unwrap()));
