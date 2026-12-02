@@ -383,6 +383,10 @@ impl Index for BLinkIndex {
         Ok(found)
     }
 
+    /// One look up of the entry.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// One look up of the entry, as entries are in key order, then row id.
     /// A key too long for an entry has none.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {

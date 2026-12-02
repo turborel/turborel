@@ -185,6 +185,9 @@ impl Engine for HnswEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.hnsw.rows(vector)
     }
+    fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
+        self.hnsw.holds(vector, row)
+    }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         // Its load is cut into no pieces yet (RULES.md D1569).
         let _ = spread;

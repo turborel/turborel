@@ -300,6 +300,10 @@ impl Index for RTreeIndex {
         super::visited(found.len());
         Ok(found)
     }
+    /// One exact search of the rectangle and one seek of its overflow tree.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// One exact search of the key's rectangle, which compares at most the
     /// overflow threshold of its entries and seeks the row in its overflow
     /// tree, however many rows share it (`engine/rtree/overflow.rs`,

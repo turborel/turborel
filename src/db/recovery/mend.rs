@@ -44,6 +44,14 @@
 //! again first, so its hint is the one the read gave (RULES.md D500). So
 //! the indexes hold what a mending on one thread leaves, entry by entry, or
 //! for a graph the same rows and vectors (RULES.md D1529).
+//!
+//! Each look up costs as much however many rows share its key and however
+//! many entries the index holds, as every built-in method looks up the one
+//! entry (`Index::holds_one`, RULES.md D2750). So mending is linear in the
+//! rows recovery touched. Of an index whose `holds` reads its key's rows,
+//! as a plug-in's that answers no ask of one entry, the entries of a batch
+//! are grouped by key first, and each key's rows read once for all of
+//! them.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -97,6 +105,8 @@ struct Mended {
     index: Arc<dyn Index>,
     /// Whether its concurrent load takes its entries.
     concurrent: bool,
+    /// Whether its `holds` looks up the one entry (`Index::holds_one`).
+    one: bool,
     /// Whether its entries are spread over every worker, as they are of a
     /// concurrent or prepared load.
     spread: bool,
@@ -151,7 +161,8 @@ impl Batch {
         let concurrent = !prepared && index.concurrent_load(LoadKind::BesideWriters).is_some();
         let (added, spent) = (AtomicU64::new(0), AtomicU64::new(0));
         let (name, method, index) = (ix.name.clone(), ix.method.clone(), Arc::clone(index));
-        self.indexes.push(Mended { name, method, index, concurrent, spread: prepared || concurrent, added, spent });
+        let one = index.holds_one();
+        self.indexes.push(Mended { name, method, index, concurrent, one, spread: prepared || concurrent, added, spent });
         self.indexes.len().saturating_sub(1)
     }
 
@@ -178,17 +189,22 @@ impl Batch {
         self.indexes.get(slot).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended index has no slot"))
     }
 
-    /// Makes the entry `w` if its index lacks it. It gives the work of the
-    /// add, prepared, of a method whose entries are added in order. Of a
-    /// batch taking back, it gives whether the index holds the entry.
-    fn made(&self, w: &Wanted) -> Result<Option<Made>> {
+    /// Makes the entry `w` if its index lacks it, `known` saying whether
+    /// it holds it if that was read before. It gives the work of the add,
+    /// prepared, of a method whose entries are added in order. Of a batch
+    /// taking back, it gives whether the index holds the entry.
+    fn made(&self, w: &Wanted, known: Option<bool>) -> Result<Option<Made>> {
         let mended = self.mended(w.slot)?;
         let index = &mended.index;
         timed(&mended.spent, || {
+            let held = match known {
+                Some(held) => held,
+                None => index.holds(&w.key, w.row)?,
+            };
             if self.taking {
-                return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));
+                return Ok(held.then_some(Made::Held));
             }
-            if index.holds(&w.key, w.row)? {
+            if held {
                 return Ok(None);
             }
             // The leaf the read noted, on the thread that adds the entry,
@@ -207,15 +223,41 @@ impl Batch {
     }
 
     /// Worker `me`'s part of `wanted`, each entry it owns made, in order,
-    /// and what is left to end, each with its place in `wanted`.
-    fn part(&self, wanted: &[Wanted], me: usize) -> Result<Vec<(usize, Made)>> {
+    /// and what is left to end, each with its place in `wanted`. `known`
+    /// holds, by place, whether an index holds an entry read before.
+    fn part(&self, (wanted, known): (&[Wanted], &[Option<bool>]), me: usize) -> Result<Vec<(usize, Made)>> {
         let mut made = Vec::new();
         for (at, w) in wanted.iter().enumerate().filter(|(_, w)| self.owner(w.slot, w.row) == me) {
-            if let Some(m) = self.made(w)? {
+            if let Some(m) = self.made(w, known.get(at).copied().flatten())? {
                 made.push((at, m));
             }
         }
         Ok(made)
+    }
+
+    /// Whether each entry of `wanted` is held, by place, of an index whose
+    /// `holds` does not look up the one entry (`Index::holds_one`), and
+    /// whose key other entries of the batch want too. Each such key's rows
+    /// are read once, and every entry of it is answered from them, so the
+    /// rows of a key are read once a batch, not once an entry (RULES.md
+    /// D2750). Others are left to `holds`.
+    fn known(&self, wanted: &[Wanted]) -> Result<Vec<Option<bool>>> {
+        let mut known = vec![None; wanted.len()];
+        let grouped = |w: &Wanted| self.indexes.get(w.slot).is_some_and(|m| !m.one);
+        let mut keyed: Vec<(usize, &Wanted)> = wanted.iter().enumerate().filter(|(_, w)| grouped(w)).collect();
+        keyed.sort_by(|(_, a), (_, b)| (a.slot, &a.key).cmp(&(b.slot, &b.key)));
+        for run in keyed.chunk_by(|(_, a), (_, b)| a.slot == b.slot && a.key == b.key).filter(|run| run.len() > 1) {
+            let Some((_, first)) = run.first() else { continue };
+            let mended = self.mended(first.slot)?;
+            let mut rows = timed(&mended.spent, || mended.index.rows(&first.key))?;
+            rows.sort_unstable();
+            for (at, w) in run {
+                if let Some(slot) = known.get_mut(*at) {
+                    *slot = Some(rows.binary_search(&w.row).is_ok());
+                }
+            }
+        }
+        Ok(known)
     }
 
     /// Makes the entries gathered, each row's once in each index, on the
@@ -227,7 +269,8 @@ impl Batch {
         let taking = self.taking;
         let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| taking || seen.insert((w.slot, w.row))).collect();
         self.bytes = 0;
-        let mut made = if self.threads <= 1 { self.part(&wanted, 0)? } else { self.parts(&wanted)? };
+        let known = self.known(&wanted)?;
+        let mut made = if self.threads <= 1 { self.part((&wanted, &known), 0)? } else { self.parts((&wanted, &known))? };
         made.sort_unstable_by_key(|(at, _)| *at);
         for (at, m) in made {
             let w = wanted.get(at).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended entry has no place in its batch"))?;
@@ -250,12 +293,12 @@ impl Batch {
         }
     }
 
-    /// `part` of `wanted` on each worker, a thread each of the thread
-    /// manager's, the caller's own among them, joined. Each thread takes
-    /// the next part not taken.
-    fn parts(&self, wanted: &[Wanted]) -> Result<Vec<(usize, Made)>> {
+    /// `part` of `batch`, its entries wanted and what is known of them, on
+    /// each worker, a thread each of the thread manager's, the caller's own
+    /// among them, joined. Each thread takes the next part not taken.
+    fn parts(&self, batch: (&[Wanted], &[Option<bool>])) -> Result<Vec<(usize, Made)>> {
         let next = AtomicUsize::new(0);
-        let run = || self.part(wanted, next.fetch_add(1, Ordering::Relaxed));
+        let run = || self.part(batch, next.fetch_add(1, Ordering::Relaxed));
         let mut all = Vec::new();
         for made in crate::threads::on_threads("mend", self.threads, &run)? {
             all.extend(made?);
@@ -430,6 +473,12 @@ impl State {
     }
 }
 
+// Unit tests of the work mending does for each method (RULES.md D2750).
+#[cfg(test)]
+mod linear;
+// Unit tests of the work a replica's mending does (RULES.md D2750).
+#[cfg(test)]
+mod replica;
 // Unit tests of the take back on the workers (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

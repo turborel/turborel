@@ -189,6 +189,9 @@ pub const INDEX_DROP: u8 = 8;
 pub const ENGINE_STATISTICS: u8 = 8;
 /// What an index's method knows of its entries (`statistics.rs`).
 pub const INDEX_STATISTICS: u8 = 9;
+/// Whether a row has an entry under a key, of a method that SUPPORTS
+/// HOLDS (RULES.md D2754).
+pub const INDEX_HOLDS: u8 = 10;
 /// An optimizer rule's rewrite of a plan form (RULES.md D275).
 pub const RULE_REWRITE: u8 = 1;
 /// A language's words of documents (`language.rs`, RULES.md D328).

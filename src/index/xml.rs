@@ -281,6 +281,10 @@ impl Index for XmlIndex {
         self.rows_of(value_of(key)?)
     }
 
+    /// One look up of the marker, then of the value's own entries.
+    fn holds_one(&self) -> bool {
+        true
+    }
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         self.holds_of(value_of(key)?, row)
     }

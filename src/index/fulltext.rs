@@ -470,6 +470,10 @@ impl Index for FullTextIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)
     }
+    /// One look up of the hashed key.
+    fn holds_one(&self) -> bool {
+        true
+    }
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         self.holds_of(key, row)
     }

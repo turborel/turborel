@@ -94,7 +94,7 @@ folded to upper case as an identifier is.
     | XQUERY FUNCTION <character string literal> ( <data type>, ... ) RETURNS <data type>
     | TYPE <identifier> [ ORDERED ]
     | STORAGE ENGINE <identifier> [ BATCH <unsigned integer> ]
-    | INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS, ... ) [ BATCH <unsigned integer> ]
+    | INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS | HOLDS, ... ) [ BATCH <unsigned integer> ]
     | CREDENTIALS <identifier>
     | DIAGNOSTICS <identifier> [ BATCH <unsigned integer> ]
     | LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> ]
@@ -279,7 +279,7 @@ its RESULT payload.
 | 14 XQuery function | 1 call |
 | 15 type | 1 input; 2 receive |
 | 16 storage engine | 1 create; 2 open; 3 scan; 4 get; 5 apply; 6 checkpoint; 7 drop; 8 statistics |
-| 17 index method | 1 create; 2 open; 3 write; 4 search; 5 rows; 6 nearest; 7 checkpoint; 8 drop; 9 statistics |
+| 17 index method | 1 create; 2 open; 3 write; 4 search; 5 rows; 6 nearest; 7 checkpoint; 8 drop; 9 statistics; 10 holds |
 | 18 credentials | 1 verifier |
 | 19 sink of events | 1 events |
 | 37 optimizer rule | 1 rewrite: plan form → u8 0, or u8 1 and the plan form rewritten |

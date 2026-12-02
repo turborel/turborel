@@ -1103,7 +1103,10 @@ as the core of its verification approach (§8).
 | D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 | D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
+| D2750 | Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch |
 | D2752 | An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it |
+| D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows |
+| D2754 | A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows |
 
 ### The project
 
@@ -32031,10 +32034,10 @@ asks its text's or its vector's. An R-tree searches the key's rectangle
 once, comparing at most a sparse leaf's share of its entries, and seeks
 the row in the rectangle's overflow tree (D2752). The hash index reads the
 key's entries until the row's, as its chains keep no
-order of row id, and stops there. A vector or sparse index finds a
-vector's rows by its hash, and a plug-in's index by protocol 1's ask of a
-key's rows, which has no ask of one entry, so both keep the default of
-`rows`. Before, mending gathered every row under the key for each entry
+order of row id, and stops there. A vector or sparse index finds the
+row's entry by the row and the vector's hash (D2753), and a plug-in's
+index asks HOLDS if it supports it and a key's rows if not (D2754).
+Before, mending gathered every row under the key for each entry
 it asked of, so an open after a crash took as long as the rows that share
 a key, and an open of a large database after a crash did not end. A
 rollback while the database runs takes each entry back by `remove`
@@ -35476,6 +35479,54 @@ it. So each is refused for such a user (SQLCODE -103), and a password is
 given only with the way that takes it. A user of PASSWORD OR
 CERTIFICATE takes a new password as a user of PASSWORD does.
 
+#### D2750. Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch
+
+A replica reopened on its files after a crash, with four IVF indexes of
+a million rows and of fifty thousand, took minutes before it listened.
+Recovery mends each index reopened as its checkpoint left it, and for
+each row it touched it asks the index whether the row has an entry
+under a key (`Index::holds`, D1497). The vector indexes kept the default
+of `holds`, which reads the rows of the key. An IVF index read the whole
+list of the vector's centroid for each row and sorted it, so the open
+took the rows touched times the rows of a list. The hash, R-tree, HNSW,
+DiskANN and sparse indexes read every entry of the key, so an index of
+few keys took the rows touched times the rows of a key.
+
+So `holds` of every built-in method looks up the one entry, at a cost
+that grows with neither the rows that share its key nor the entries the
+index holds. A method says so by `Index::holds_one`. The B-tree,
+full-text, JSON, XML, adjacency, labels and reachability indexes look
+the entry up in a tree kept by key, then row id. The vector engines
+find the row's entry by the row and the vector's hash (D2753). The hash
+and R-tree indexes keep the entries of a key shared by many rows apart,
+in order of row id, and seek the row there (D2751, D2752). A hybrid
+index asks its text's or its vector's.
+
+The default of `holds` stays for an embedder's own method, which may
+keep entries in no order of row id, and for a plug-in's that does not
+answer HOLDS (D2754). For an index whose method does not say
+`holds_one`, mending sorts the entries each batch wants by key, reads
+each key's rows once for all the entries of the batch that want it,
+and answers each by a binary search of them (`db/recovery/mend.rs`). A
+key wanted by one entry is asked of `holds` as before. So such a key's
+rows are read once a batch of MEMORY.WORK_BYTES, not once an entry. A
+method that looks up one entry is never grouped so, as the key's rows
+may be many where the entries wanted are few.
+
+The work is counted. Each method counts the entries its `holds` and
+`rows` compare (`index/visited.rs`), on the thread asking, in tests
+alone. A unit test opens, after a crash, an index of each built-in
+method of 200 rows and of 4000 checkpointed, 2000 rows written after,
+in batches of the least work area, once with every row of one key and
+once with each of its own, and holds that the entries compared over
+4000 are at most twice those over 200 and the rows touched. Before, an
+IVF index, and the hash, R-tree and vector indexes of one key, compared
+many times more. An integration test crashes each method's index in
+the middle of a transaction that inserted, updated and deleted rows,
+after a committed one that did the same, and holds that the index
+mended holds what it holds dropped and made again, entry by entry. So
+mending keeps every entry it should and none of a change undone.
+
 #### D2752. An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it
 
 Recovery asks an index whether a row has an entry under a key for every
@@ -35539,6 +35590,51 @@ seek nearest neighbours, join and pack over them, reclaim leaves around
 them, reopen the tree, crash a database amid writes of one point and
 compare the mended index with a new build, and count the entries a look
 up and a remove compare, as many of 40 rows as of 4,000.
+
+#### D2753. A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows
+
+A vector index's `holds` asks its engine (`Engine::holds`), which every
+engine answers as `rows` would give the row but by a look up of the
+row's entry (`index/vector/index.rs`). An IVF index keeps in memory a map
+from each entry's row and vector hash to its list and page (D38, D98).
+Its insert and remove used it, but `rows` read the vector's whole list.
+`holds` reads the page the map names, and the list only for a key the
+map does not hold alone, as two entries of a row and hash. A DiskANN
+index looks the row's key up in its row map, kept by hash, then row,
+one look up a probe (`engine/diskann/rowmap.rs`), where `rows` read the
+range of every row of the hash. Its `rows` sorts what it finds, where
+it searched what it had found for each. A sparse index looks up its
+document key, kept by hash, then row.
+
+An HNSW graph kept only a chain of the nodes of each vector hash, the
+last appended first, so finding a row's node walked the nodes of every
+row of the vector, tombstones among them, as its inserts, removes and
+the replay of its log did. The map of hashes now also maps each row and
+vector hash to the last node appended of them, and each node to the
+one before it of the same row and hash, which only two vectors of one
+row of the same hash ever share (`engine/hnsw/graph.rs`). A node is
+appended by one path, under the lock of the hashes, so both maps are
+made as the chain is, and a graph copied or read from its image has
+them made again. Its reservation of a node's bytes grows by the second
+map's share, 19 bytes, to 71, as `NODE_OVERHEAD` derives. Nothing it
+writes changes, so formats stay 1.
+
+#### D2754. A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows
+
+Protocol 1 asked a plug-in for a key's rows (ROWS) and had no ask of
+one entry, so a plug-in's index was mended by every row of each key
+(D1497). A manifest's index method now SUPPORTS HOLDS beside its
+searches, as it does EXPRESSIONS (`plugin/manifest.rs`). An index of
+one that does asks operation 10, HOLDS, of a locator, a key and a row
+id, and the program answers one byte, 1 if the entry is there and 0 if
+not (`plugin/bridge/index/search.rs`). Any other byte is a violation of
+the protocol (SQLSTATE 38T03). Writes waiting are given first, as
+before any read. Its index says `holds_one` (D2750). One that does not
+support HOLDS is asked ROWS, grouped by key a batch at a time. The SDK's
+`IndexMethod::holds` answers by `rows` unless a method keeps its own,
+and the example's SORTED answers by a binary search of its entries,
+kept by key, then row. The operation and the word are added in place,
+and the protocol stays 1.
 
 ## 2. Project layout
 
