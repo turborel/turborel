@@ -138,5 +138,7 @@ fn the_group_runs_while_its_process_is_frozen_by_turns() {
     assert!(done >= 5, "the group did little work, {done} rows");
     assert_eq!(changes(&group), before, "no view change: {:?}", group.nodes.iter().map(|n| n.kept.of("Replica")).collect::<Vec<_>>());
     assert!(group.nodes[primary].serves(), "the primary serves on");
+    s.rollback().unwrap();
+    drop(s);
     group.stop_all();
 }
