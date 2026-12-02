@@ -181,9 +181,12 @@ mod tests {
         [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat()
     }
 
+    /// An attribute to write, its type, its value's tag and its value.
+    type Written<'a> = (&'a [u8], u8, &'a [u8]);
+
     /// A name's body, each relative distinguished name of the attributes
-    /// given, each its type, its value's tag and its value.
-    fn name(relatives: &[&[(&[u8], u8, &[u8])]]) -> Vec<u8> {
+    /// given.
+    fn name(relatives: &[&[Written<'_>]]) -> Vec<u8> {
         relatives
             .iter()
             .flat_map(|r| {

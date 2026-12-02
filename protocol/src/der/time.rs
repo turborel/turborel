@@ -139,7 +139,7 @@ fn number(text: &[u8]) -> Option<u32> {
 /// The time of the year `year` that `text` writes as `MMDDHHMMSS`, if it
 /// is one.
 fn civil(year: u32, text: &[u8]) -> Option<Time> {
-    let mut parts = text.chunks_exact(FIELD_DIGITS).map(number);
+    let mut parts = text.as_chunks::<FIELD_DIGITS>().0.iter().map(|field| number(field));
     let mut next = || parts.next().flatten();
     let (month, day, hour, minute, second) = (next()?, next()?, next()?, next()?, next()?);
     let in_month = month_days(year, month)?;
@@ -201,7 +201,7 @@ mod tests {
     /// The time `text` writes in the tag `tag`, shown, and its seconds.
     fn read(tag: u8, text: &str) -> Option<(String, i64)> {
         time(&der(tag, text)).map(|(t, rest)| {
-            assert!(rest.is_empty());
+            assert_eq!(rest, []);
             (t.to_string(), t.unix_seconds())
         })
     }

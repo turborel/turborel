@@ -169,7 +169,10 @@ can change without the core knowing (D43). The server has mechanisms
 that send a password over a secure channel, prove one without sending
 it, bind that proof to the TLS connection so a relay in the middle is
 refused, accept a verified certificate, or trust a local client when the
-operator allows it. An extension may bring another mechanism, which
+operator allows it. The common name that maps a certificate to its user
+is read by the protocol crate, which a client reads the certificate it
+presents by too, so both ends read one name one way (D2561). An
+extension may bring another mechanism, which
 clients may ask for by name (D169). An unknown user is refused exactly
 as a wrong password is. Failed sign-ins slow the address they came from
 and never the user, because locking a user out would let anyone lock out
