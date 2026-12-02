@@ -14,9 +14,12 @@ pub enum Pause {
     Written,
 }
 
+/// A pause and what runs there.
+type Due = Option<(Pause, Box<dyn FnOnce()>)>;
+
 std::thread_local! {
     /// What this thread runs first where its next write reaches the pause.
-    static PAUSE: RefCell<Option<(Pause, Box<dyn FnOnce()>)>> = const { RefCell::new(None) };
+    static PAUSE: RefCell<Due> = const { RefCell::new(None) };
 }
 
 /// \[DESIGN\] Runs `pause` on this thread once its next write of a store's
