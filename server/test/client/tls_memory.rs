@@ -185,6 +185,7 @@ fn credentials_are_replaced_in_a_pool() {
     credentials.replace(identity.clone()).unwrap();
     assert_eq!(credentials.current().unwrap(), identity);
     let mut next = pool.get().unwrap();
-    assert_eq!((next.authorization(), rows(&next.query("SELECT COUNT(*) FROM T").unwrap())), ("ANN", vec!["0".to_owned()]));
+    assert_eq!(rows(&next.query("SELECT COUNT(*) FROM T").unwrap()), ["0"]);
+    assert_eq!(next.authorization(), "ANN");
     assert_eq!(pool.counts().unwrap(), (2, 0));
 }
