@@ -19,12 +19,11 @@
 
 mod spread;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::physical::{Plan, Telling, Watch, Watching, inputs, parallel_rows};
-use crate::sync::lock_builtin;
 
-pub use spread::MemberRows;
+pub use spread::Members;
 
 /// \[EXTENSION\] The kind of a node that counts no plan's rows, of an index
 /// built (RULES.md D2643).
@@ -37,7 +36,7 @@ pub const LOAD: &str = "LOAD";
 /// every statement of the database, under the feature `test-hooks` alone.
 /// Without it, it holds nothing.
 #[derive(Default)]
-pub struct Paced(#[cfg(feature = "test-hooks")] Mutex<Option<crate::physical::Pace>>);
+pub struct Paced(#[cfg(feature = "test-hooks")] std::sync::Mutex<Option<crate::physical::Pace>>);
 
 impl std::fmt::Debug for Paced {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -65,12 +64,12 @@ impl crate::db::Database {
 impl Paced {
     /// Runs `pace` at the end of each batch counted from now, or nothing.
     pub fn set(&self, pace: Option<crate::physical::Pace>) {
-        *lock_builtin(&self.0) = pace;
+        *crate::sync::lock_builtin(&self.0) = pace;
     }
 
     /// What runs now.
     fn get(&self) -> Option<crate::physical::Pace> {
-        lock_builtin(&self.0).clone()
+        crate::sync::lock_builtin(&self.0).clone()
     }
 }
 
@@ -116,8 +115,6 @@ pub struct Watched {
     began: i64,
     /// Its nodes that count, in order of number.
     nodes: Vec<Node>,
-    /// The rows members of its replica group counted for its spread parts.
-    members: Mutex<Vec<MemberRows>>,
 }
 
 impl std::fmt::Debug for Watched {
@@ -127,10 +124,10 @@ impl std::fmt::Debug for Watched {
 }
 
 impl Watched {
-    /// Each node's progress now, the rows members counted after their node's own.
+    /// Each node's progress now, the rows each member told of it after its
+    /// own.
     pub fn progress(&self) -> Vec<Progress> {
-        let members = lock_builtin(&self.members).clone();
-        let mut shown = Vec::with_capacity(self.nodes.len().saturating_add(members.len()));
+        let mut shown = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
             let row = |member: Option<u64>, rows: u64| Progress {
                 plan: self.plan,
@@ -142,14 +139,9 @@ impl Watched {
                 estimated: node.estimated,
             };
             shown.push(row(None, node.rows.rows()));
-            shown.extend(members.iter().filter(|m| m.node == node.id).map(|m| row(Some(m.member), m.rows)));
+            shown.extend(node.rows.members().into_iter().map(|(member, rows)| row(Some(member), rows)));
         }
         shown
-    }
-
-    /// Notes that `member` has counted `rows` rows of node `node` so far.
-    pub(crate) fn member_counted(&self, rows: MemberRows) {
-        spread::noted(&mut lock_builtin(&self.members), rows);
     }
 }
 
@@ -217,7 +209,7 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) ->
         stack.extend(inputs(node).into_iter().rev().map(|input| (input, threads)));
     }
     let plan = (id != 0).then_some(id);
-    (!nodes.is_empty()).then(|| Arc::new(Watched { plan, began, nodes, members: Mutex::default() }))
+    (!nodes.is_empty()).then(|| Arc::new(Watched { plan, began, nodes }))
 }
 
 /// What an index's build or a load, `kind`, begun at `began`, counts, its
@@ -226,7 +218,7 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) ->
 pub(crate) fn single(kind: &'static str, (estimated, began): (Option<u64>, i64), threads: usize, pace: Option<&Paced>) -> Arc<Watched> {
     let rows = Arc::new(made(threads, pace));
     let nodes = vec![Node { id: 0, kind, estimated, rows }];
-    Arc::new(Watched { plan: None, began, nodes, members: Mutex::default() })
+    Arc::new(Watched { plan: None, began, nodes })
 }
 
 impl Watched {

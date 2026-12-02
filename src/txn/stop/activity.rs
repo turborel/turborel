@@ -137,6 +137,9 @@ pub struct Activity {
     plan: AtomicU64,
     /// Its statements timed, for which reads the CPU clock.
     timed: AtomicU64,
+    /// \[EXTENSION\] The progress of its statements running, each listed
+    /// while its statement holds it (RULES.md D2641).
+    watched: Mutex<Vec<Weak<Watched>>>,
 }
 
 impl Activity {
@@ -308,6 +311,12 @@ impl Activity {
         let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
         self.watching(&watched);
         Some(watched)
+    }
+
+    /// \[EXTENSION\] Its counts of rows read and written, for a member's
+    /// part to tell how far it has read (RULES.md D2645).
+    pub(crate) fn session_counts(&self) -> Arc<SessionCounts> {
+        Arc::clone(&self.counts)
     }
 
     /// \[EXTENSION\] The progress of its statement's index build or load,

@@ -24,6 +24,7 @@
 
 mod feed;
 mod placed;
+mod progressed;
 mod served;
 #[cfg(test)]
 mod tests;
@@ -97,6 +98,9 @@ struct Shared {
 /// it.
 pub(super) struct Remote {
     shared: Arc<Shared>,
+    /// \[EXTENSION\] The count of the pipeline's scan, which each member's
+    /// rows read are told beside (RULES.md D2645).
+    watch: crate::physical::Watch,
 }
 
 impl Remote {
@@ -144,7 +148,7 @@ impl Remote {
         // member opens is read twice. One declined or lost is read here and
         // noted so, as EXPLAIN ANALYZE shows.
         shared.answered();
-        Some(Remote { shared })
+        Some(Remote { shared, watch: progressed::source(plan) })
     }
 
     /// The rows morsel `n` gave on a member and what its counted steps
@@ -155,7 +159,7 @@ impl Remote {
     /// # Errors
     ///
     /// SQLCODE -920 if the statement is canceled while it waits.
-    fn take(&self, n: usize) -> Result<Option<(Vec<Row>, Vec<u64>)>> {
+    fn take(&self, n: usize) -> Result<Option<(Vec<Row>, Vec<u64>, u32)>> {
         let shared = &*self.shared;
         let mut slots = shared.slots();
         loop {
@@ -185,7 +189,8 @@ impl Remote {
                     drop(slots);
                     shared.release(i, n);
                     crate::noted::add(shared.notes.as_deref(), Noted::Members, 1);
-                    return Ok(Some((rows, counts)));
+                    let member = shared.fed.get(i).map_or(0, |f| f.member.id);
+                    return Ok(Some((rows, counts, member)));
                 }
                 Slot::Started(..) => {
                     if let Some(stop) = &shared.stop {
@@ -286,14 +291,17 @@ impl Pipeline {
     /// SQLCODE -920 if the statement is canceled while it waits for them.
     pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
         let Some(remote) = &self.remote else { return Ok(None) };
-        let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
+        let Some((rows, counts, member)) = remote.take(n)? else { return Ok(None) };
         // A member counts the counted steps of every branch, in order, and
         // only those of the morsel's branch count any row.
         let counted =
             self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
+        let mut steps = 0_usize;
         for (count, &stepped) in counted.zip(&counts) {
             count.stepped(stepped);
+            steps = steps.saturating_add(1);
         }
+        remote.told(member, &counts, steps);
         Ok(Some(rows))
     }
 }

@@ -1,29 +1,33 @@
-//! \[EXTENSION\] The rows the members of a replica group counted of a
-//! statement's parts spread to them (RULES.md D2645). A member runs its part
-//! of a spread pipeline as its own statement does, its scans counting as
-//! any scan counts, and tells the rows each node of the part read with each
-//! answer it gives. The primary keeps the latest each member told of each
-//! node, beside the node's own count, so a reader sees how far each member
-//! has gone. A member tells counts that only grow, so the latest is the
-//! most.
+//! \[EXTENSION\] The rows the members of a replica group told they read of
+//! a node of a part spread to them (RULES.md D2645). A member runs its
+//! morsels of a spread pipeline (`exec/parallel/remote/served.rs`) and
+//! tells, with each morsel's end, the rows its scans read in the part so
+//! far (`exec/parallel/remote/progressed.rs`). The node keeps the latest
+//! each member told, beside its own count, so a reader sees how far each
+//! member has gone. A member tells counts that only grow, so the latest is
+//! the most, and one told out of order changes nothing.
 
-/// \[EXTENSION\] The rows one member counted of one node so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MemberRows {
-    /// The member, by its number in the replica group.
-    pub member: u64,
-    /// The node, by its number in the statement's plan.
-    pub node: u32,
-    /// The rows it counted.
-    pub rows: u64,
-}
+use std::sync::Mutex;
 
-/// `told` noted in `kept`, the latest of its member and node, kept in the
-/// order members were first told of.
-pub(super) fn noted(kept: &mut Vec<MemberRows>, told: MemberRows) {
-    match kept.iter_mut().find(|k| k.member == told.member && k.node == told.node) {
-        Some(had) => had.rows = had.rows.max(told.rows),
-        None => kept.push(told),
+use crate::sync::lock_builtin;
+
+/// \[EXTENSION\] What each member told of one node, as the module says.
+#[derive(Debug, Default)]
+pub struct Members(Mutex<Vec<(u64, u64)>>);
+
+impl Members {
+    /// Notes that `member` told it read `rows` rows so far.
+    pub(crate) fn noted(&self, member: u64, rows: u64) {
+        let mut kept = lock_builtin(&self.0);
+        match kept.iter_mut().find(|(m, _)| *m == member) {
+            Some((_, had)) => *had = (*had).max(rows),
+            None => kept.push((member, rows)),
+        }
+    }
+
+    /// Each member and the most it told, in the order first told.
+    pub(crate) fn read(&self) -> Vec<(u64, u64)> {
+        lock_builtin(&self.0).clone()
     }
 }
 
@@ -31,18 +35,16 @@ pub(super) fn noted(kept: &mut Vec<MemberRows>, told: MemberRows) {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D2645. A member's count of a node is
-    /// kept as the most it told, a later and smaller one changing nothing,
-    /// and each member and node apart.
+    /// Verifies: [EXTENSION] RULES.md D2645. A member's count is kept as
+    /// the most it told, a later and smaller one changing nothing, and each
+    /// member apart, in the order first told.
     #[test]
     fn a_member_count_keeps_the_most_told() {
-        let mut kept = Vec::new();
-        let told = |member, node, rows| MemberRows { member, node, rows };
-        noted(&mut kept, told(1, 0, 10));
-        noted(&mut kept, told(2, 0, 5));
-        noted(&mut kept, told(1, 0, 30));
-        noted(&mut kept, told(1, 0, 20));
-        noted(&mut kept, told(1, 2, 4));
-        assert_eq!(kept, [told(1, 0, 30), told(2, 0, 5), told(1, 2, 4)]);
+        let members = Members::default();
+        members.noted(1, 10);
+        members.noted(2, 5);
+        members.noted(1, 30);
+        members.noted(1, 20);
+        assert_eq!(members.read(), [(1, 30), (2, 5)]);
     }
 }

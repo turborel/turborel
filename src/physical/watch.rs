@@ -12,6 +12,7 @@
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
+use crate::exec::progress::Members;
 use crate::sync::Summed;
 
 /// \[EXTENSION\] What runs at the end of each batch a node counts, under the
@@ -23,6 +24,9 @@ pub type Pace = Arc<dyn Fn() + Send + Sync>;
 pub(crate) struct Watching {
     /// The rows done.
     rows: Summed,
+    /// The rows members of a replica group told they did of it, of a part
+    /// spread to them (RULES.md D2645).
+    members: Members,
     /// What runs at the end of each batch, if anything.
     #[cfg(feature = "test-hooks")]
     pace: Option<Pace>,
@@ -33,6 +37,7 @@ impl Watching {
     pub(crate) fn new(stripes: usize) -> Watching {
         Watching {
             rows: Summed::new(stripes),
+            members: Members::default(),
             #[cfg(feature = "test-hooks")]
             pace: None,
         }
@@ -56,6 +61,16 @@ impl Watching {
     /// The rows done now.
     pub(crate) fn rows(&self) -> u64 {
         self.rows.sum()
+    }
+
+    /// Notes that `member` told it has done `rows` rows so far.
+    pub(crate) fn member_counted(&self, member: u64, rows: u64) {
+        self.members.noted(member, rows);
+    }
+
+    /// What each member told it did, by member, in the order first told.
+    pub(crate) fn members(&self) -> Vec<(u64, u64)> {
+        self.members.read()
     }
 }
 
