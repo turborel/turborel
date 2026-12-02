@@ -73,7 +73,7 @@ fn the_k_nearest_in_rounds_are_the_read_alone() {
     let (_db, alone, parts) = made();
     let near = dense(1_234);
     for column in ["V", "W"] {
-        for (filter, first) in [("", 5), ("WHERE C = 1", 7), ("WHERE MOD(K, 50) = 0", 7), ("WHERE K < 0", 3), ("WHERE K < 3", 7)] {
+        for (filter, first) in [("", 5), ("WHERE C = 1", 7), ("WHERE K < 80", 7), ("WHERE K < 0", 3), ("WHERE K < 3", 7)] {
             let sql = format!(
                 "SELECT K FROM T {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY \
                  HINT (VECTOR_INFILTER)"
@@ -84,7 +84,7 @@ fn the_k_nearest_in_rounds_are_the_read_alone() {
         }
         let plain = format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 5 ROWS ONLY");
         assert_eq!(rounds(&parts, &plain), Some(1), "{plain}");
-        let most = plain.replace("FROM T ORDER", "FROM T WHERE MOD(K, 50) = 0 ORDER") + " HINT (VECTOR_INFILTER)";
+        let most = plain.replace("FROM T ORDER", "FROM T WHERE K < 80 ORDER") + " HINT (VECTOR_INFILTER)";
         assert!(rounds(&parts, &most).is_some_and(|n| n > 1), "{most}");
     }
     let within = format!(

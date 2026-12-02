@@ -216,8 +216,8 @@ fn nearest(rng: &mut Rng, other: &str) -> String {
     let filter = match rng.below(6_usize) {
         0 => String::new(),
         1 => format!("WHERE {other}"),
-        2 => "WHERE MOD(K, 10) <> 0".to_owned(),
-        3 => "WHERE MOD(K, 9) = 0".to_owned(),
+        2 => "WHERE K >= 120".to_owned(),
+        3 => "WHERE K < 130".to_owned(),
         4 => "WHERE K < 0".to_owned(),
         _ => "WHERE K < 4".to_owned(),
     };
@@ -354,7 +354,7 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
 #[test]
 fn a_round_of_no_more_morsels_than_threads_stays_here() {
     let (db, loopback, [alone, _, spread]) = setting();
-    let sql = "SELECT K FROM D WHERE MOD(K, 9) = 0 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
+    let sql = "SELECT K FROM D WHERE K < 130 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
                FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
     db.maintain().unwrap();
     let expected = rows(&alone, sql);
