@@ -34413,12 +34413,21 @@ toward them. So the statement read is chosen by a countdown of the
 session's statements, not by the clock. Each countdown is drawn
 uniform from 1 to twice its mean less 1, by SplitMix64
 (`vector/random.rs`), seeded by the time of the session's first
-statement. Its mean is the statements the session ran in a CPU_EVERY
-by its rate since the last read, and at most twice the last mean and 1
-more, so a new session's first reads come quickly and its rate is
-learnt in a few. Every statement is then as likely to be read as the
-one before it, whatever came before it, and a session reads about one
-a second. A session's first two statements are read, as its rate is
+statement. Its mean is the statements the session runs in a CPU_EVERY
+by its rate averaged over the last 16 seconds, and at most twice the
+last mean and 1 more, so a new session's first reads come quickly and
+its rate is learnt in a few. The rate is computed as each countdown is
+drawn (`Sampling::averaged`), each span between reads weighing by its
+time and at most the whole window, so a burst of one second moves it by
+a sixteenth of its difference and a session that slows for good is
+learnt within the window. A countdown counts statements and not time,
+so an idle spell cannot change which statement after it is read, and a
+burst after it changes only the mean of the next countdown, by its
+share of the window. Every statement is then as likely to be read as
+the one before it, whatever came before it, and a session reads about
+one a second. Each call that is tallied counts one in the countdown, in
+CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
+the shares are of the same calls. A session's first two statements are read, as its rate is
 not yet known. A library's test sets the interval shorter
 (`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
 since the interval follows from the read's cost and not from a
@@ -34434,10 +34443,14 @@ CPU_CALLS, an estimate of every call's, and null while no call read the
 clock. The tally keeps the time read and CPU_CALLS, and the view
 scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
-error falls as the calls read grow. A test runs a workload mixing
-queries of one row with queries of every row of a table, reading the
-clock about once each 5 milliseconds, and checks that the sum of the
-estimates is within 25% of the CPU the thread ran (`statement_metering`).
+error falls as the calls read grow. A test runs a workload alternating
+a query of one row with a query of every row of a table for 3 seconds,
+reading the clock about once each 2 milliseconds, and checks that at
+least 400 calls were read and fewer than half, about 1,500 as a rule,
+half of them long, and that the sum of the estimates is within 25% of
+the CPU the thread ran (`statement_metering`). The bound rests on those
+400 calls at the least. The run is timed, so the calls read follow from
+its time and not from the speed of the build.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 

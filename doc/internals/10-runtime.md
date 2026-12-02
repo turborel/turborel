@@ -206,7 +206,8 @@ on each, and a parallel part hands its workers' counts to the thread
 that reads its results. The thread's CPU time is read from the
 scheduler's own count for about one statement a second of a session,
 since each read is a system call and the kernel's formatting (D2542).
-A random countdown of statements chooses which, so the time read,
+A random countdown of statements chooses which, its mean from the
+session's rate over the last 16 seconds, so the time read,
 scaled to every call, estimates the statement's CPU without bias
 (D2546, D2547). A session times its waits for locks and
 for the log's sync as it wakes, and a server tells it how long its

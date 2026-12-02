@@ -21,7 +21,7 @@ const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 11] = [
+pub const METERING: [Mutation; 12] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -71,6 +71,16 @@ pub const METERING: [Mutation; 11] = [
         replacement: "        let read = true;\n",
         integration: &[CPU],
         unit: &["txn::stop::activity::sampling::tests::a_session_reads_about_one_statement_each_interval"],
+    },
+    Mutation {
+        name: "metering-rate-unaveraged",
+        package: Package::Core,
+        breaks: "the countdown's mean follows the rate since the last read alone, so an idle spell drops it",
+        file: "src/txn/stop/activity/sampling.rs",
+        original: "        let weight = took.min(window);\n",
+        replacement: "        let weight = window;\n",
+        integration: &[],
+        unit: &["txn::stop::activity::sampling::tests::an_idle_spell_moves_the_countdown_little"],
     },
     Mutation {
         name: "metering-cpu-unscaled",

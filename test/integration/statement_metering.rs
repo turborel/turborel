@@ -4,7 +4,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, OpenOptions, Session, Standby};
@@ -167,23 +167,33 @@ fn thread_cpu() -> i64 {
     nanos.checked_div(1_000).unwrap()
 }
 
-/// The least share of the thread's CPU the estimate may differ by, in
-/// hundredths.
+/// The most the estimate may differ from the thread's CPU by, in
+/// hundredths of it.
 const ESTIMATE_PERCENT: i64 = 25;
 
-/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload mixing
-/// queries of one row with queries of every row, its sessions reading the
-/// clock for some statements alone, the sum of CPU_MICROS, each statement's
-/// sampled time scaled by its calls, is within `ESTIMATE_PERCENT` of the
-/// CPU the thread ran, as the scheduler counts it. A sampling biased to
-/// one kind of statement would miss it by that kind's share.
+/// The fewest calls the estimate rests on. The workload runs for
+/// `ESTIMATE_RUN` reading the clock about once each 2 milliseconds, about
+/// 1,500 calls, half of them long.
+const ESTIMATE_READ: i64 = 400;
+
+/// The time the workload runs, so the calls read follow from it and not
+/// from the speed of the build.
+const ESTIMATE_RUN: Duration = Duration::from_secs(3);
+
+/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload alternating
+/// a query of one row with a query of every row, its session reading the
+/// clock for some statements alone, at least `ESTIMATE_READ` of them and
+/// fewer than half, the sum of CPU_MICROS, each statement's sampled time
+/// scaled by its calls, is within `ESTIMATE_PERCENT` of the CPU the thread
+/// ran, as the scheduler counts it. A sampling biased to one kind of
+/// statement would miss it by that kind's share.
 #[test]
 fn the_cpu_estimate_tracks_the_threads_cpu() {
     if !cfg!(target_os = "linux") {
         return;
     }
     let db = Database::new();
-    db.set_cpu_every(Duration::from_millis(5)).unwrap();
+    db.set_cpu_every(Duration::from_millis(2)).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1, 1)").unwrap();
@@ -192,23 +202,19 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
     }
     s.commit().unwrap();
     rows(&s, "SELECT COUNT(*) FROM T").unwrap();
-    let before = thread_cpu();
-    for i in 0..4_000 {
-        let sql = if i.checked_rem(8) == Some(0) {
-            "SELECT SUM(V * V) FROM T WHERE V > -1".to_owned()
-        } else {
-            format!("SELECT V FROM T WHERE K = {}", i.checked_rem(4_096).unwrap() + 1)
-        };
-        rows(&s, &sql).unwrap();
+    let (before, began) = (thread_cpu(), Instant::now());
+    while began.elapsed() < ESTIMATE_RUN {
+        rows(&s, "SELECT V FROM T WHERE K = 7").unwrap();
+        rows(&s, "SELECT SUM(V * V) FROM T WHERE V > -1").unwrap();
     }
     let ran = thread_cpu() - before;
-    let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
-                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM(V * V)%'";
+    let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS), SUM(CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
+                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM%'";
     let shown = one(&s, read);
-    let (estimate, calls) = shown.split_once(',').unwrap();
-    let (estimate, calls): (i64, i64) = (estimate.parse().unwrap(), calls.parse().unwrap());
-    assert!((10..4_000).contains(&calls), "some calls read, not all: {shown}");
-    assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {estimate} µs of {ran} µs run, {calls} calls read");
+    let counts: Vec<i64> = shown.split(',').map(|n| n.parse().unwrap()).collect();
+    let [estimate, sampled, calls]: [i64; 3] = counts.try_into().unwrap();
+    assert!(sampled >= ESTIMATE_READ && sampled * 2 < calls, "enough calls read, not most: {shown}");
+    assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {estimate} µs of {ran} µs run, {shown}");
 }
 
 /// The times, as text, of when the counts of STATEMENT_STATISTICS's
