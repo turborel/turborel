@@ -171,7 +171,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	3237d0ceda979f51	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	f672d393de63ff31	
+04-execution	chapter	-	9c13f5430241d0f4	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -184,7 +184,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D15	8de599b9a4a0325a	
 04-execution	decision	D1511	a872bff614d35f58	
 04-execution	decision	D1514	bef1799c1589e00c	
-04-execution	decision	D1518	485fa8d39f59c605	
+04-execution	decision	D1518	98fad116681fc413	
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
@@ -643,7 +643,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	0d32e967037eb407	
+12-replication	chapter	-	30c007a8b1ab4382	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -676,7 +676,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1515	2c8407a4ee0bcb48	
 12-replication	decision	D1516	bf499199a1d312db	
 12-replication	decision	D1517	6565e33ecf8befaa	
-12-replication	decision	D1518	485fa8d39f59c605	
+12-replication	decision	D1518	98fad116681fc413	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1570	69c18c39ae98d2a2	
 12-replication	decision	D1571	4832b406d3a04250	

@@ -32,7 +32,8 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn part_threads(&self) -> Result<u32> {
-        Ok(u32::try_from(crate::physical::workers_of(&self.snapshot()?)).unwrap_or(u32::MAX))
+        let state = self.snapshot()?;
+        Ok(u32::try_from(crate::physical::workers_of(&state)).unwrap_or(u32::MAX))
     }
 
     /// \[EXTENSION\] (RULES.md D1512, D1516) Serves the part another member
