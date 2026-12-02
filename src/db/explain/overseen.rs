@@ -39,7 +39,7 @@ const QUOTE: char = '\'';
 const DOUBLE_QUOTE: char = '"';
 /// What an estimate's number follows, as `rows=` does.
 const ESTIMATE: char = '=';
-/// What a digit goes on, beside a letter or digit, as part of no literal:
+/// What a digit goes on, beside a letter or digit, as part of no literal,
 /// a name's underscore, a column's place, a name's period and an estimate.
 const GOES_ON: [char; 4] = ['_', '#', '.', ESTIMATE];
 
@@ -137,7 +137,7 @@ mod tests {
     use super::*;
 
     /// Verifies: [DESIGN] RULES.md D2483. Each literal of a plan is shown
-    /// as `?`: a character string with a doubled quote, a typed date, a
+    /// as `?`, a character string with a doubled quote, a typed date, a
     /// number with a fraction, an exponent and a sign. A name with digits,
     /// a column's place, a rule's count, an estimate and a delimited
     /// identifier holding a quote and digits stay as they are.

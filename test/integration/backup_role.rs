@@ -38,7 +38,7 @@ fn statements(at: &str) -> [String; 3] {
 /// Verifies: [EXTENSION] RULES.md D2481. A user granted the role BACKUP the
 /// owner created takes a backup, a restore point and a rescan, and sees
 /// the rows of BACKUPS, RESTORE_POINTS, ARCHIVED_SEGMENTS and
-/// ARCHIVE_STATUS, and nothing else: no table's rows, no copy, no
+/// ARCHIVE_STATUS, and nothing else, so no table's rows, no copy, no
 /// setting and no monitor's view. Before the grant each statement is refused SQLCODE -104
 /// and each view shows no row. The cases of (role created by the owner,
 /// granted) are (yes, no), (yes, yes), and, once revoked, (yes, no) again.
@@ -76,7 +76,7 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D2481. A role named BACKUP that another
-/// user created gives nothing: granted it, B is refused each statement and
+/// user created gives nothing. Granted it, B is refused each statement and
 /// sees no row of BACKUPS.
 #[test]
 fn a_backup_role_another_user_created_gives_nothing() {

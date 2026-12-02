@@ -1,5 +1,5 @@
 //! What the role MONITOR sees beyond the sessions' statements (RULES.md
-//! D2482, D2483): the views of the database's files, jobs and memory, and
+//! D2482, D2483), the views of the database's files, jobs and memory, and
 //! the plan of any statement, bound as if it held the privileges binding
 //! needs and shown with its literals hidden. And EXPLAIN refused as a
 //! prepared statement, with a message that says why (D2480).
@@ -108,7 +108,7 @@ fn a_monitor_is_refused_explain_analyze_without_privileges() {
 /// Verifies: [EXTENSION] RULES.md D2480. EXPLAIN and EXPLAIN ANALYZE are
 /// refused as prepared statements with SQLSTATE 42000 and a message that
 /// says EXPLAIN is direct SQL, to be run directly. A table named EXPLAIN is
-/// still prepared. Regression test (R-TEST-7): the refusal read as a
+/// still prepared. Regression test (R-TEST-7). The refusal read as a
 /// failure to parse a table's name at its first character.
 #[test]
 fn a_prepared_explain_is_refused_as_direct_sql() {

@@ -103,7 +103,7 @@ mod tests {
     /// puts its setting back to its default, so the hold is lifted. A value
     /// `--set` gave stays whatever the file says. A file that cannot be
     /// read, and a value refused, leave the hold as it was. MC/DC of a
-    /// setting taken from the file: named there and not given by `--set`
+    /// setting taken from the file, named there and not given by `--set`
     /// (taken), not named (its default), and given by `--set` (kept).
     #[test]
     fn a_reload_takes_the_hold_from_the_file_as_it_is() {
