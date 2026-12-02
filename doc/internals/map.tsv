@@ -321,6 +321,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1580	1ee7ec0123ebb4ab	
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
+06-tables	decision	D1584	23e4e3a3b9253b4c	
 06-tables	decision	D1608	508d3e489663e38e	D1608 added that a spread part gives its vectors back, which the chapter, of how a table keeps its rows, does not speak of, so it stays true
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
@@ -636,7 +637,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	448f383a2d8fd38e	
+12-replication	chapter	-	e39cf8d46a26d91e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -676,6 +677,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1579	8240a61fb58278e7	
 12-replication	decision	D1584	23e4e3a3b9253b4c	
 12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1608	508d3e489663e38e	
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	
