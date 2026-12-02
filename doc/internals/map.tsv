@@ -150,7 +150,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D675	5d1d3d01f2afd952	
 03-statements	decision	D752	25961418b09b5edb	
 03-statements	decision	D790	1f93367376579459	
-03-statements	decision	D84	b2178508e7aab6eb	
+03-statements	decision	D84	8b744409ccf25d9d	D84 records that the CASE of a DEFAULT with a subquery evaluates the path twice, a fact of JSON_VALUE the chapter does not state
 03-statements	decision	D94	249b94b3a9c91c4c	
 03-statements	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 03-statements	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -555,7 +555,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
-10-runtime	decision	D40	65642b6e6406c49f	
+10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
