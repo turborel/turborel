@@ -300,6 +300,10 @@ impl Index for ReachabilityIndex {
         }
         Ok(())
     }
+    /// One look up of the entry.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// One look up of the entry, kept by its ends, then row id, where
     /// `rows` reads every entry.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {

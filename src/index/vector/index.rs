@@ -63,6 +63,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
     /// The rows with an entry under `vector`, each once.
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
+    /// \[DESIGN\] (RULES.md D2753) Whether `row` has an entry under
+    /// `vector`, as `rows` would give it, by a look up of the row's entry
+    /// whose cost does not grow with the rows that share the vector, nor
+    /// with the entries the engine holds.
+    fn holds(&self, vector: &[f32], row: u64) -> Result<bool>;
     /// Builds it, empty, of `entries` (`Index::load`), the pieces of its
     /// passes run by `spread` (RULES.md D1569). An engine that cuts its
     /// load into no pieces runs it on the calling thread.
@@ -345,8 +350,16 @@ impl<E: Engine> Index for VectorIndex<E> {
             None => Ok(()),
         }
     }
-    /// `holds` is left to its default, as an engine finds a vector's rows
-    /// by the vector's hash alone, which reads no other vector's entries.
+    /// The engine's look up of the row's entry (RULES.md D2753).
+    fn holds_one(&self) -> bool {
+        true
+    }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        match self.floats(key)? {
+            Some(v) => self.engine().holds(&v, row),
+            None => Ok(false),
+        }
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         match self.floats(key)? {
             Some(v) => self.engine().rows(&v),

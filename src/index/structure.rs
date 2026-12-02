@@ -287,16 +287,27 @@ pub trait Index: Send + Sync {
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
     /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
-    /// of each row it touched as it mends an index, so a method whose
-    /// entries are kept in key order, then row id, answers by one look up
-    /// of the entry, and the mending costs as much however many rows share
-    /// the key (RULES.md D1497). By default, whether `rows` gives it.
+    /// of each row it touched as it mends an index (RULES.md D1497). A
+    /// method that answers by a look up of the one entry, whose cost does
+    /// not grow with the rows that share the key nor with the entries the
+    /// index holds, says so by `holds_one`, and every built-in method does
+    /// (RULES.md D2750). By default, whether `rows` gives it, which reads
+    /// every row of the key.
     ///
     /// # Errors
     ///
     /// As `rows`.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         Ok(self.rows(key)?.contains(&row))
+    }
+    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry
+    /// asked of, at a cost that does not grow with the rows that share its
+    /// key. Recovery asks the entries of an index that does not one key at
+    /// a time, each key's rows read once for every row of a batch that
+    /// wants it (`db/recovery/mend.rs`). By default not, as the default
+    /// `holds` reads `rows`.
+    fn holds_one(&self) -> bool {
+        false
     }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them

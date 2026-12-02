@@ -85,6 +85,25 @@ impl DiskAnn {
             .ok_or_else(|| SqlError::new(Code::Unsupported, "[EXTENSION] too many vectors of one row share a DiskANN hash"))
     }
 
+    /// The node holding (`stored`, `row`), if any, by a look up of each
+    /// probe's key, whatever other rows hold the vector (RULES.md D2753).
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's.
+    pub(super) fn node_of(&self, stored: &[u8], row: u64) -> Result<Option<u32>> {
+        let first = hash_of(stored);
+        for probe in 0..PROBES {
+            crate::index::visited(1);
+            let Some(value) = self.inner.rowmap.get(&key(first.wrapping_add(probe), row))? else { continue };
+            let node = u32_at(&value, 0);
+            if self.holds(node, stored)? {
+                return Ok(Some(node));
+            }
+        }
+        Ok(None)
+    }
+
     /// Whether node `node` stores `stored`.
     fn holds(&self, node: u32, stored: &[u8]) -> Result<bool> {
         let record = self.record(node)?;

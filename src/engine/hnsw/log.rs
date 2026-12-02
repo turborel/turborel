@@ -469,7 +469,7 @@ impl Hnsw {
             }
             REMOVE => {
                 let hash = r.u64()?;
-                let found = graph.of_hash(&graph.hashes(), hash).find(|id| graph.row(*id) == row && graph.is_live(*id));
+                let found = graph.of_row(&graph.hashes(), (hash, row)).find(|id| graph.is_live(*id));
                 if let Some(id) = found {
                     graph.count(id, false);
                     graph.changed();

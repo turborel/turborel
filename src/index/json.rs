@@ -249,6 +249,10 @@ impl Index for JsonIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         search::rows_of(self, key)
     }
+    /// One look up of the hashed key.
+    fn holds_one(&self) -> bool {
+        true
+    }
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         search::holds_row(self, key, row)
     }
