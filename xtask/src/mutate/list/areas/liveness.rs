@@ -23,7 +23,7 @@ pub const LIVENESS: [Mutation; 4] = [
         package: Package::Replication,
         breaks: "the job moving a driver's inputs on also carries out its database's work, so a long reopen stops its ticks",
         file: "replication/src/driver/job.rs",
-        original: "        let moved = self.driver.move_on();",
+        original: "        let moved = self.driver.move_inputs();",
         replacement: "        let moved = self.driver.turn(db);",
         integration: &["liveness::a_drivers_database_work_is_its_own_job"],
         unit: &[],
