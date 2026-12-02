@@ -63,7 +63,7 @@ fn a_describe_component_gives_the_result_row_type_9_24() {
     assert_eq!(rows(&a, q), ["100,1,10,100", "200,2,20,200"]);
     assert_eq!(rows(&a, "SELECT * FROM TABLE (PICK (TABLE (T), DESCRIPTOR (N))) AS P ORDER BY 2"), ["10,1,10,100", "20,2,20,200"]);
     let e = a.open_cursor("SELECT * FROM TABLE (PICK (TABLE (T), DESCRIPTOR (Z))) AS P").err().expect("an unknown column refused");
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR12j")), "{e:?}");
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR12j")), "{e:?}");
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.25 GR4, GR17 to GR19, §9.26] (Feature B208)
@@ -159,7 +159,7 @@ fn only_pass_through_gives_the_rows_piped_7_6() {
     assert_eq!(rows(&a, "SELECT * FROM TABLE (KEPT (TABLE (T)))"), ["2,20,200"]);
     assert_eq!(rows(&a, "SELECT Q.M FROM TABLE (KEPT (TABLE (T) AS Q))"), ["200"]);
     let Err(e) = a.open_cursor("SELECT * FROM TABLE (KEPT (TABLE (T))) AS P") else { panic!("a correlation name taken") };
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §7.6 SR7d i")), "{e:?}");
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §7.6 SR7d i")), "{e:?}");
     let shown = rows(
         &a,
         "SELECT ROUTINE_NAME, ROUTINE_TYPE, COALESCE(DATA_TYPE, '-'), IS_DETERMINISTIC, SQL_DATA_ACCESS FROM INFORMATION_SCHEMA.ROUTINES \

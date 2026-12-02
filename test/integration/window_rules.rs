@@ -15,7 +15,7 @@ use crate::windows::sales;
 /// The SQLCODE of `failed`, and whether its error cites `rule`.
 fn cites<T: std::fmt::Debug>(failed: Result<T, turborel::error::SqlError>, rule: &str) -> (Code, bool) {
     let e = failed.expect_err("a failure");
-    let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+    let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
     (e.code, cited.contains(rule))
 }
 

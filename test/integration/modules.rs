@@ -74,7 +74,7 @@ fn rules_of_a_module_definition_9_21() {
     let refused = |sql: &str, cited: &str| {
         let e = a.run(sql).unwrap_err();
         assert_eq!((e.code, e.sqlcode()), (Code::SyntaxRule, -103), "{sql}: {e:?}");
-        assert!(e.rule.as_deref().unwrap_or_default().contains(cited), "{sql}: {e:?}");
+        assert!(e.rule().unwrap_or_default().contains(cited), "{sql}: {e:?}");
         a.rollback().unwrap();
     };
     refused(SHOP, "§9.21 SR2");
@@ -172,7 +172,7 @@ fn drop_module_restrict_and_cascade_9_22() {
     a.commit().unwrap();
     let e = a.run("DROP MODULE SHOP RESTRICT").unwrap_err();
     assert_eq!(e.sqlcode(), -103, "{e:?}");
-    assert!(e.rule.as_deref().unwrap_or_default().contains("§9.22 SR3"), "{e:?}");
+    assert!(e.rule().unwrap_or_default().contains("§9.22 SR3"), "{e:?}");
     a.rollback().unwrap();
     a.run("DROP MODULE SHOP CASCADE").unwrap();
     a.commit().unwrap();
@@ -226,7 +226,7 @@ fn modules_of_a_schema_and_drop_schema_9_2() {
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.MODULES"), ["0"]);
     let e =
         db.schema("CREATE SCHEMA R AUTHORIZATION A CREATE MODULE A.WRONG FUNCTION Z () RETURNS INTEGER CONTAINS SQL RETURN 0; END MODULE");
-    assert!(e.unwrap_err().rule.as_deref().unwrap_or_default().contains("§9.21 SR1"));
+    assert!(e.unwrap_err().rule().unwrap_or_default().contains("§9.21 SR1"));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 GR3, §12.8] a module is kept with

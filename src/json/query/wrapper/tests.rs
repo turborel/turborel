@@ -46,7 +46,7 @@ fn more_than_one_item_is_wrapped_or_an_exception() {
     }
     let e = convert("[1, 2]", Wrapper::Without, QueryBehavior::Null, QueryBehavior::Error).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22034");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.44 GR4c iii"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.44 GR4c iii"));
     assert!(convert("[1, 2]", Wrapper::Without, QueryBehavior::Error, QueryBehavior::Null).unwrap().is_none());
     is(convert("[1, 2]", Wrapper::Without, QueryBehavior::Error, QueryBehavior::EmptyArray).unwrap(), "[]");
     is(convert("[1, 2]", Wrapper::Without, QueryBehavior::Error, QueryBehavior::EmptyObject).unwrap(), "{}");
@@ -65,7 +65,7 @@ fn no_item_is_as_on_empty_says() {
         is(convert("[]", wrapper, QueryBehavior::EmptyObject, QueryBehavior::Error).unwrap(), "{}");
         let e = convert("[]", wrapper, QueryBehavior::Error, QueryBehavior::Error).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22035");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.44 GR4c i 1"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.44 GR4c i 1"));
         assert!(convert("[]", wrapper, QueryBehavior::Error, QueryBehavior::Null).unwrap().is_none());
         is(convert("[]", wrapper, QueryBehavior::Error, QueryBehavior::EmptyObject).unwrap(), "{}");
     }

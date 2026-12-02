@@ -27,7 +27,7 @@ fn query(s: &Session, sql: &str) -> Vec<String> {
 /// cites.
 fn broken(s: &Session, sql: &str) -> (Code, String) {
     let e = s.open_cursor(sql).err().unwrap_or_else(|| panic!("{sql} was not refused"));
-    (e.code, e.rule.unwrap_or_default())
+    (e.code, e.rule().unwrap_or_default().to_owned())
 }
 
 /// The rule the Syntax Rule refusal of `sql` cites.

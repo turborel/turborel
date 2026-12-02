@@ -230,7 +230,7 @@ fn no_topology_of_a_solid() {
 
 /// The rule the error of statement `sql` in `s` cites.
 fn cited(s: &Session, sql: &str) -> String {
-    s.run(sql).unwrap_err().rule.unwrap_or_default()
+    s.run(sql).unwrap_err().rule().unwrap_or_default().to_owned()
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.17
@@ -255,6 +255,6 @@ fn no_topology_cites_the_routine_called() {
     let a = topology(&db);
     let add = "INSERT INTO R VALUES (ST_ADDISONODE('NOWHERE', CAST(NULL AS INTEGER), ST_POINT(5, 5)))";
     assert!(cited(&a, add).ends_with("§11.3.1 Description 2b"));
-    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDATETOPOGEO('NOWHERE')) AS E").rule.unwrap_or_default();
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDATETOPOGEO('NOWHERE')) AS E").rule().unwrap_or_default().to_owned();
     assert!(validate.ends_with("§11.3.19 Description 2b"));
 }

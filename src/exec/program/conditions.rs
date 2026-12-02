@@ -94,7 +94,7 @@ fn handles(handled: &Handled, condition: &SqlError) -> bool {
 /// The condition name of `e`, if SIGNAL raised it of a condition declared
 /// for no SQLSTATE value [§17.2 GR2c].
 fn named(e: &SqlError) -> Option<&str> {
-    let s = e.subject.as_ref()?.signalled.as_ref()?;
+    let s = e.subject()?.signalled.as_ref()?;
     (s.item(ConditionItem::ReturnedSqlstate.name()) == Some("")).then_some(s.identifier.as_str())
 }
 
@@ -121,7 +121,7 @@ pub(crate) fn completed(e: &SqlError) -> Option<Completion> {
 /// RETURNED_SQLSTATE dropped.
 pub(crate) fn unhandled(mut e: SqlError) -> SqlError {
     if named(&e).is_some()
-        && let Some(s) = e.subject.as_mut().and_then(|s| s.signalled.as_mut())
+        && let Some(s) = e.subject_mut().and_then(|s| s.signalled.as_mut())
     {
         s.items.retain(|(n, _)| *n != ConditionItem::ReturnedSqlstate.name());
     }
@@ -207,9 +207,9 @@ fn signalled(s: &Signal, items: Vec<(&'static str, String)>, stacked: bool) -> S
 fn resignalled(mut handled: SqlError, items: Vec<(&'static str, String)>) -> SqlError {
     if let Some((_, text)) = items.iter().find(|(n, _)| *n == ConditionItem::MessageText.name()) {
         handled.msg.clone_from(text);
-        handled.rule = None;
+        handled.set_rule(None);
     }
-    let subject = handled.subject.get_or_insert_with(Box::default);
+    let subject = handled.subject_or_default();
     let signalled = subject.signalled.get_or_insert_with(Box::default);
     for (name, value) in items {
         signalled.items.retain(|(n, _)| *n != name);

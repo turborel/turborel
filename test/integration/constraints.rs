@@ -436,7 +436,7 @@ fn constraint_names_outside_a_schema_definition_5_4() {
     assert_eq!(placed(&u, "S2"), vec!["S2,OTHER,S2", "S2,T_UNIQUE1,S2", "U,KEYED,S2"]);
     u.run("INSERT INTO S2.T VALUES (1, 1)").unwrap();
     let refused = u.run("INSERT INTO S2.T VALUES (1, 2)").unwrap_err();
-    assert_eq!(refused.subject.and_then(|s| s.constraint), Some(("U".to_owned(), "KEYED".to_owned())), "named so [§18.1 GR3f i]");
+    assert_eq!(refused.subject().and_then(|s| s.constraint.clone()), Some(("U".to_owned(), "KEYED".to_owned())), "named so [§18.1 GR3f i]");
     let taken = [
         ("CREATE TABLE U.T2 (K INTEGER CONSTRAINT KEYED CHECK (K > 0))", "§10.6 SR2"),
         ("CREATE ASSERTION KEYED CHECK (1 = 1)", "§11.34 SR2, SR7"),

@@ -30,7 +30,7 @@ fn strict_member_accessor_requires_an_object_with_the_key() {
     assert_eq!(state("strict $.a", "1"), "2203A");
     let e = error("strict $.a", "null");
     assert_eq!(e.sqlcode(), -301_i32);
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 1 B II"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 1 B II"));
     gives("strict $[*].a", r#"[{"a": 1}, {"a": 2}]"#, "[1, 2]");
     assert_eq!(state("strict $[*].a", r#"[{"a": 1}, {"b": 2}]"#), "2203A");
 }
@@ -66,7 +66,7 @@ fn strict_wildcard_member_accessor_requires_objects() {
     gives("strict $.*", r#"{"a": 1, "b": 2}"#, "[1, 2]");
     assert_eq!(state("strict $.*", "[{\"a\": 1}]"), "2203C");
     assert_eq!(state("strict $[*].*", r#"[{"a": 1}, 2]"#), "2203C");
-    assert_eq!(error("strict $.*", "1").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 2 A II"));
+    assert_eq!(error("strict $.*", "1").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 2 A II"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 3] the
@@ -115,7 +115,7 @@ fn strict_subscripts_outside_the_array_are_errors() {
         assert_eq!(state(path, "[10, 20, 30]"), "22033", "{path}");
     }
     let e = error("strict $[3]", "[1]");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 F II 2 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 F II 2 a"));
     assert_eq!(state("strict $[0]", "[]"), "22033");
 }
 
@@ -150,7 +150,7 @@ fn array_accessor_wraps_in_lax_mode_and_requires_arrays_in_strict() {
     gives("lax $.a[0]", r#"[{"a": [1]}, {"a": 2}]"#, "[1, 2]");
     assert_eq!(state("strict $[0]", "5"), "22039");
     assert_eq!(state("strict $[*][9]", "[[1], 2]"), "22039");
-    assert_eq!(error("strict $[0]", "{}").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 B"));
+    assert_eq!(error("strict $[0]", "{}").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 B"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 E III] a
@@ -167,7 +167,7 @@ fn a_subscript_is_a_singleton_number() {
         assert_eq!(state(&format!("{mode} $[1 / 0]"), "[1]"), "22012", "{mode}");
     }
     let e = error("lax $[true]", "[1]");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 E III"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 3 E III"));
     assert!(digits(Number::Approx(f64::INFINITY)).is_none());
 }
 
@@ -181,7 +181,7 @@ fn wildcard_array_accessor_gives_every_element() {
     gives("lax $[*]", "7", "[7]");
     gives("lax $.a[*]", r#"[{"a": [1, 2]}, {"a": 3}]"#, "[1, 2, 3]");
     assert_eq!(state("strict $[*]", "7"), "22039");
-    assert_eq!(error("strict $[*]", "{}").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 4 B"));
+    assert_eq!(error("strict $[*]", "{}").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 4 B"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11g ii 5] a filter

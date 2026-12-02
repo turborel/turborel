@@ -66,7 +66,7 @@ fn templates_refused_9_46() {
     let rule = |template: &str| {
         let e = cast(template).err().unwrap();
         assert_eq!(e.code, Code::SyntaxRule, "{template}");
-        e.rule.unwrap()
+        e.rule().unwrap().to_owned()
     };
     assert_eq!(rule("yyyy-mm-dd"), "ISO/IEC 9075-2:2023 §9.52 SR2");
     assert_eq!(rule(""), "ISO/IEC 9075-2:2023 §9.52 SR2");

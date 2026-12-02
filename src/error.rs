@@ -3,6 +3,7 @@
 //! [X3.135-1986 §7.3 GR3a]; 0 is success. Each also has an SQLSTATE
 //! (`state.rs`).
 
+mod more;
 mod spatial;
 mod state;
 mod subject;
@@ -11,6 +12,7 @@ mod warnings;
 
 use std::fmt;
 
+pub use more::More;
 pub use spatial::SPATIAL_STATES;
 pub use state::SqlState;
 pub use subject::{RoutineSubject, Signalled, Subject};
@@ -108,8 +110,8 @@ pub enum Code {
 ///
 /// Code writes a message as its source cites it, `"[X3.135-1986 §5.7 SR3b]
 /// column ID is ambiguous"`, and the error keeps the citation apart from
-/// the text. Here `rule` is `X3.135-1986 §5.7 SR3b` and `msg` is `column ID
-/// is ambiguous`. The tags `[DESIGN]` and `[EXTENSION]`, which mark in the
+/// the text. Here `rule()` is `X3.135-1986 §5.7 SR3b` and `msg` is `column
+/// ID is ambiguous`. The tags `[DESIGN]` and `[EXTENSION]`, which mark in the
 /// source what no standard governs, are not kept, because they tell a
 /// reader of the error nothing.
 #[derive(Debug, Clone)]
@@ -118,9 +120,6 @@ pub struct SqlError {
     pub code: Code,
     /// What happened, in plain words.
     pub msg: String,
-    /// The rule of a standard broken, as the standard prints it, if one is,
-    /// such as `X3.135-1986 §8.3 SR6` or `ISO/IEC 9075:1992 §11.8 GR7`.
-    pub rule: Option<String>,
     /// Character offset into the statement, when known. It is where the
     /// token or construct the error is about begins. For an OPEN, a position
     /// is in the cursor's specification, as declared.
@@ -128,22 +127,20 @@ pub struct SqlError {
     /// \[EXTENSION\] Its SQLSTATE, where closer than its code's
     /// (`SqlState::of`), such as a subclass or another class.
     pub state: Option<SqlState>,
-    /// \[EXTENSION\] What it is about, where known. These are the
-    /// constraint, table, column or cursor GET DIAGNOSTICS gives [ISO/IEC
-    /// 9075:1992 §18.1].
-    pub subject: Option<Box<Subject>>,
-    /// [ISO/IEC 9075-2:2023 §15.21 GR6m] Of a triggered action exception,
-    /// the triggers whose actions failed and the condition that failed the
-    /// innermost, so an action that nests it tells them once (RULES.md
-    /// D1585).
-    pub triggered: Option<Box<Triggered>>,
+    /// \[DESIGN\] What more it tells, where it tells more. That is the
+    /// rule it breaks (`rule`), what it is about (`subject`) and the
+    /// triggered actions it failed (`chain`), kept behind one box so an
+    /// error stays small (RULES.md D1585).
+    pub more: Option<Box<More>>,
 }
 
 impl SqlError {
     /// An error with no position in the statement.
     pub fn new(code: Code, msg: impl Into<String>) -> Self {
         let (rule, msg) = cited(&msg.into());
-        SqlError { code, msg, rule, pos: None, state: None, subject: None, triggered: None }
+        let mut e = SqlError { code, msg, pos: None, state: None, more: None };
+        e.set_rule(rule);
+        e
     }
     /// An error at character `pos` of the statement.
     pub fn at(code: Code, pos: usize, msg: impl Into<String>) -> Self {
@@ -153,7 +150,7 @@ impl SqlError {
     /// Its message, with the rule it breaks after it if it breaks one. It is
     /// for an error that reports this one inside its own message.
     pub fn described(&self) -> String {
-        match &self.rule {
+        match self.rule() {
             Some(rule) => format!("{} [{rule}]", self.msg),
             None => self.msg.clone(),
         }
@@ -188,16 +185,16 @@ impl SqlError {
     #[must_use]
     pub fn about(mut self, subject: Subject) -> Self {
         // What a client is told beside the names is kept (RULES.md D186).
-        let kept = self.subject.take().map(|s| *s).unwrap_or_default();
+        let kept = self.take_subject().unwrap_or_default();
         let (detail, hint, data_type) = (subject.detail.or(kept.detail), subject.hint.or(kept.hint), subject.data_type.or(kept.data_type));
-        self.subject = Some(Box::new(Subject { detail, hint, data_type, ..subject }));
+        *self.subject_or_default() = Subject { detail, hint, data_type, ..subject };
         self
     }
 
     /// Whether this error names nothing it is about, though a client may be
     /// told more of it (`Subject::names_nothing`).
     pub fn about_nothing(&self) -> bool {
-        self.subject.as_deref().is_none_or(Subject::names_nothing)
+        self.subject().is_none_or(Subject::names_nothing)
     }
 
     /// This error, about `subject` unless it is about something already. An
@@ -430,17 +427,17 @@ mod tests {
     #[test]
     fn errors_keep_their_rule_apart_from_their_message() {
         let e = SqlError::at(Code::SyntaxRule, 12, "[X3.135-1986 §5.7 SR3b] column ID is ambiguous; qualify it");
-        assert_eq!((e.rule.as_deref(), e.msg.as_str()), (Some("X3.135-1986 §5.7 SR3b"), "column ID is ambiguous; qualify it"));
+        assert_eq!((e.rule(), e.msg.as_str()), (Some("X3.135-1986 §5.7 SR3b"), "column ID is ambiguous; qualify it"));
         assert_eq!(
             e.to_string(),
             "SQLCODE -103 (SQLSTATE 42000): column ID is ambiguous; qualify it [X3.135-1986 §5.7 SR3b] (at character 12)"
         );
         let tagged = SqlError::new(Code::Api, "[EXTENSION] [ISO/IEC 9075:1992 §21.1] only SELECT is granted");
-        assert_eq!((tagged.rule.as_deref(), tagged.msg.as_str()), (Some("ISO/IEC 9075:1992 §21.1"), "only SELECT is granted"));
+        assert_eq!((tagged.rule(), tagged.msg.as_str()), (Some("ISO/IEC 9075:1992 §21.1"), "only SELECT is granted"));
         let design = SqlError::new(Code::Api, "[DESIGN] no index T_X");
-        assert_eq!((design.rule, design.msg.as_str()), (None, "no index T_X"));
+        assert_eq!((design.rule(), design.msg.as_str()), (None, "no index T_X"));
         let plain = SqlError::new(Code::Io, "[see below] the disk is full");
-        assert_eq!((plain.rule, plain.msg.as_str()), (None, "[see below] the disk is full"));
+        assert_eq!((plain.rule(), plain.msg.as_str()), (None, "[see below] the disk is full"));
         assert_eq!(e.described(), "column ID is ambiguous; qualify it [X3.135-1986 §5.7 SR3b]");
     }
 
@@ -461,7 +458,7 @@ mod tests {
             assert_eq!(SqlError::new(Code::Api, source).msg, shown, "{source}");
         }
         let cited = SqlError::new(Code::Api, "[ISO/IEC 9075-2:2023 §11.10] (RULES.md D81) column C is kept");
-        assert_eq!(cited.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §11.10"));
+        assert_eq!(cited.rule(), Some("ISO/IEC 9075-2:2023 §11.10"));
     }
 
     /// Verifies: [DESIGN] RULES.md R-ERR-2. Every standard the source's
@@ -489,7 +486,7 @@ mod tests {
             ("[P1 §4.4] a bound below 1", "P1 §4.4"),
         ] {
             let e = SqlError::new(Code::Data, message);
-            assert_eq!(e.rule.as_deref(), Some(rule), "{message}");
+            assert_eq!(e.rule(), Some(rule), "{message}");
             assert!(!e.msg.starts_with('['), "{message}: {}", e.msg);
         }
         let near = SqlError::new(Code::Data, "[XMLTABLE] not a citation");
@@ -515,7 +512,7 @@ mod tests {
             "XML 1.1 §2.2",
         ] {
             let e = SqlError::new(Code::Data, format!("[EXTENSION] [{rule}] what happened"));
-            assert_eq!((e.rule.as_deref(), e.msg.as_str()), (Some(rule), "what happened"));
+            assert_eq!((e.rule(), e.msg.as_str()), (Some(rule), "what happened"));
         }
     }
 

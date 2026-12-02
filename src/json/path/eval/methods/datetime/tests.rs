@@ -51,11 +51,11 @@ fn datetime_of_what_is_no_datetime_string_is_an_error() {
         assert_eq!(state("lax $.datetime()", context), "22031", "{context}");
     }
     let refused = error("strict $.datetime()", "[\"2024-01-01\"]");
-    assert_eq!(refused.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 a"));
+    assert_eq!(refused.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 a"));
     for text in [" 2024-01-01", "2023-02-29", "24:00:00", "2024-01-02T03:04:05", "9999-12-31 23:00:00-05:00", "today", ""] {
         let e = error("lax $.datetime()", &format!("\"{text}\""));
         assert_eq!(e.sqlstate().as_str(), "22031", "{text}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 c vi"), "{text}");
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 c vi"), "{text}");
     }
 }
 
@@ -86,11 +86,11 @@ fn datetime_of_a_template_reads_by_it() {
     );
     let not_a_string = error("lax $.datetime(\"YYYY-MM-DD\")", "1");
     assert_eq!(not_a_string.sqlstate().as_str(), "22031");
-    assert_eq!(not_a_string.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 a"));
+    assert_eq!(not_a_string.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 a"));
     for text in ["2024/01/02", "2023-02-29", "2024-01-02 ", "12:00"] {
         let unread = error("lax $.datetime(\"YYYY-MM-DD\")", &format!("\"{text}\""));
         assert_eq!(unread.sqlstate().as_str(), "22031", "{text}");
-        assert_eq!(unread.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 b"), "{text}");
+        assert_eq!(unread.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 b"), "{text}");
     }
 }
 

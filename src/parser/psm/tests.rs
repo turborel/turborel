@@ -227,7 +227,7 @@ fn savepoints_in_a_program_14_1() {
     assert!(parsed("CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN SAVEPOINT S; ROLLBACK WORK TO SAVEPOINT S; END").is_ok());
     control("BEGIN FOR SELECT 1 AS X FROM (VALUES (1)) AS O (Y) DO SAVEPOINT S; RELEASE SAVEPOINT S; END FOR; END");
     let held = refusal("BEGIN FOR SELECT 1 AS X FROM (VALUES (1)) AS O (Y) DO ROLLBACK TO SAVEPOINT S; END FOR; END");
-    assert!(held.code == Code::SyntaxRule && held.rule.as_deref().is_some_and(|r| r.contains("§14.13 SR9")), "{held:?}");
+    assert!(held.code == Code::SyntaxRule && held.rule().is_some_and(|r| r.contains("§14.13 SR9")), "{held:?}");
     let atomic = refusal("BEGIN ATOMIC ROLLBACK AND NO CHAIN; END");
     assert!(atomic.code == Code::SyntaxRule && atomic.msg.contains("ATOMIC"), "{atomic:?}");
     let chained = refusal("BEGIN ATOMIC ROLLBACK AND CHAIN TO SAVEPOINT S; END");
@@ -244,7 +244,7 @@ fn commit_and_rollback_in_a_program_14_1() {
     let atomic = refusal("BEGIN ATOMIC COMMIT; END");
     assert!(atomic.code == Code::SyntaxRule && atomic.msg.contains("ATOMIC"), "{atomic:?}");
     let held = refusal("BEGIN FOR SELECT 1 AS X FROM (VALUES (1)) AS O (Y) DO ROLLBACK; END FOR; END");
-    assert!(held.code == Code::SyntaxRule && held.rule.as_deref().is_some_and(|r| r.contains("SR9")), "{held:?}");
+    assert!(held.code == Code::SyntaxRule && held.rule().is_some_and(|r| r.contains("SR9")), "{held:?}");
     let body = refusal("CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN ROLLBACK; END");
     assert!(body.code == Code::SyntaxRule && body.msg.contains("IA078"), "{body:?}");
     for text in ["BEGIN COMMIT; END", "BEGIN NOT ATOMIC IF 1 = 1 THEN ROLLBACK WORK; END IF; END", "L: LOOP COMMIT; LEAVE L; END LOOP"] {
@@ -265,6 +265,6 @@ fn an_undeclared_cursor_is_refused_by_its_statements_rule_14_6() {
     ] {
         let text = format!("CREATE PROCEDURE P () MODIFIES SQL DATA BEGIN DECLARE C CURSOR FOR SELECT 1 FROM T; {statement}; END");
         let e = refusal(&text);
-        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)), "{statement}: {e:?}");
+        assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some(rule)), "{statement}: {e:?}");
     }
 }

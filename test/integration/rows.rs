@@ -64,7 +64,7 @@ fn identifier_chains_6_6() {
     c.run("CREATE TABLE W (C ROW(S ROW(K INTEGER)))").unwrap();
     let both = "SELECT TURBOREL.C.S.K FROM C.S, W AS TURBOREL";
     let e = fetched(&c, both).unwrap_err();
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §6.6 SR9c")), "a column and a field");
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §6.6 SR9c")), "a column and a field");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 SR4; ISO/IEC 9075-2:2023 §6.6 SR9b

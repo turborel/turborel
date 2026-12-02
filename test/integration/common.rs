@@ -469,7 +469,7 @@ pub fn failed(s: &Session, sql: &str) -> SqlError {
 /// The SQLCODE, the SQLSTATE and the rule of the error `sql` raises.
 pub fn refused(s: &Session, sql: &str) -> (i32, String, Option<String>) {
     let e = failed(s, sql);
-    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule)
+    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned))
 }
 
 /// `refused`, of a rule of ISO/IEC 9075-2:2023 `cited`.

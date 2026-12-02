@@ -186,7 +186,7 @@ fn filters_past_the_work_area_10_9() {
 /// The SQLCODE of the query `sql`, and whether its error cites `rule`.
 fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
     let e: SqlError = fetched(a, sql).expect_err(sql);
-    let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+    let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
     (e.code, cited.contains(rule))
 }
 

@@ -469,8 +469,8 @@ pub const TRIGGERS: [Mutation; 42] = [
         package: Package::Core,
         breaks: "a triggered action exception wraps the exception of the action nested in it, so each level tells the chain again",
         file: TRIGGERED,
-        original: "let mut chain = match cause.triggered.take() {",
-        replacement: "let mut chain = match None::<Box<Triggered>> {",
+        original: "let mut chain = match cause.take_chain() {",
+        replacement: "let mut chain = match None::<Triggered> {",
         integration: &[
             "nested_failures::a_trigger_nested_in_itself_past_the_limit_is_told_once",
             "nested_failures::a_failure_in_triggers_fired_in_turn_is_told_once",

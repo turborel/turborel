@@ -39,7 +39,7 @@ fn refusal(text: &str) -> SqlError {
 fn refused_by(text: &str, rule: &str) {
     let e = refusal(text);
     assert_eq!(e.code, Code::SyntaxRule, "{text}: {e:?}");
-    assert_eq!(e.rule.as_deref(), Some(rule), "{text}: {e:?}");
+    assert_eq!(e.rule(), Some(rule), "{text}: {e:?}");
 }
 
 /// Asserts that `text` breaks the Format, SQLCODE -102.
@@ -244,7 +244,7 @@ fn action_holds_no_parameter_11_49() {
     refused_by("CREATE TRIGGER TR AFTER INSERT ON T SELECT A INTO X FROM U", rule);
     refused_by("CREATE TRIGGER TR AFTER INSERT ON T GET DIAGNOSTICS X = ROW_COUNT", rule);
     let e = Parser::for_prepare("CREATE TRIGGER TR AFTER INSERT ON T DELETE FROM U WHERE A = ?", false).unwrap().sql_statement();
-    assert_eq!(e.unwrap_err().rule.as_deref(), Some(rule));
+    assert_eq!(e.unwrap_err().rule(), Some(rule));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.4 SR7, §6.6 SR13] a

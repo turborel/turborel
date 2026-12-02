@@ -33501,9 +33501,9 @@ nesting (D71) stops it fails each of its levels in turn. Told as each
 level wraps the message of the one within it, the trigger's name and
 the rule were repeated at every level, a message of the bound's depth.
 
-The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
-the triggers whose actions failed and the condition that failed the
-innermost. An action whose failure is such an exception adds its own
+The exception keeps, as its chain (`SqlError::chain`,
+`error/triggered.rs`), the triggers whose actions failed and the
+condition that failed the innermost. An action whose failure is such an exception adds its own
 trigger to that list and does not tell the inner message again. The
 message names the innermost trigger, then the triggers it was nested
 in, a run of one trigger by its name and a count, then the SQLSTATE and
@@ -33512,6 +33512,15 @@ condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
 gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
 own as it fails, so a chain of procedures tells its failure as it
 was raised, and function bodies nest only as they are bound (D1473).
+
+The chain is kept with the rule an error breaks and what it is about,
+behind one box (`SqlError::more`, `error/more.rs`). Kept as a field of
+its own, it grew every error from 80 octets to 88, and every `Result`
+that may hold one with it. The evaluation of a query holds such results
+in each frame it recurs through, so its deepest evaluation grew past
+the stack its test gives it on one platform (D106). An error is now its
+kind, SQLSTATE, message, position and that box, 56 octets on a target
+of 64-bit words, and a const assertion fails the build of a larger one.
 
 #### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
 
@@ -35598,7 +35607,7 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule()`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
 | R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |

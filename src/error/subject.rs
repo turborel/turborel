@@ -139,7 +139,7 @@ impl super::SqlError {
     /// (RULES.md D186).
     #[must_use]
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
-        self.subject.get_or_insert_with(Box::default).detail = Some(detail.into());
+        self.subject_or_default().detail = Some(detail.into());
         self
     }
 
@@ -147,7 +147,7 @@ impl super::SqlError {
     /// (RULES.md D186).
     #[must_use]
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        self.subject.get_or_insert_with(Box::default).hint = Some(hint.into());
+        self.subject_or_default().hint = Some(hint.into());
         self
     }
 
@@ -155,7 +155,7 @@ impl super::SqlError {
     /// (RULES.md D186), unless it names one already.
     #[must_use]
     pub fn or_of_type(mut self, data_type: &dyn std::fmt::Display) -> Self {
-        let subject = self.subject.get_or_insert_with(Box::default);
+        let subject = self.subject_or_default();
         subject.data_type.get_or_insert_with(|| data_type.to_string());
         self
     }
