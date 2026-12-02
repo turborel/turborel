@@ -198,6 +198,13 @@ database promoted ends every transaction it holds open, appending and
 syncing an abort record for each before it serves, and every replica
 following the new log ends them too (D57).
 
+A graph index whose run of its whole graph a crash cut, its first
+records replayed and its last not, is built of its rows as the database
+is promoted, and its whole graph logged, since no log it serves will
+bring the rest. A replica following a log that goes on past a gap after
+such a run builds the index of its rows too and asks the primary for a
+run of the whole (D1584).
+
 A database opened to follow, or opened again in place, recovers from its
 last checkpoint alone, because the records after it in its own log may
 not be committed and a view change may replace them. It then follows at

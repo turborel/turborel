@@ -34,15 +34,17 @@ use crate::index::{
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::sync::lock;
 use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
 mod engine;
+mod loads;
 mod parts;
 mod print;
 
 pub(crate) use engine::Engine;
+
+use self::loads::kept;
 
 /// The version of a vector index's locator.
 const LOCATOR_VERSION: u8 = 1;
@@ -230,6 +232,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn structure_seq(&self) -> Option<u64> {
         self.engine().structure_seq()
     }
+    fn structure_seq(&self) -> Option<u64> {
+        self.engine().structure_seq()
+    }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.engine().trained()
     }
@@ -241,6 +246,28 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn follow(&self, following: bool) {
         self.engine().follow(following);
+    }
+    fn logs_structure(&self) -> bool {
+        self.engine().logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.engine().link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.engine().apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.engine().await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.engine().awaits_whole()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.engine().whole_run()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.engine().scramble_structure();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.engine().carried()
@@ -366,117 +393,6 @@ impl<E: Engine> Index for VectorIndex<E> {
         let group = E::METHOD.to_ascii_uppercase();
         self.accuracy.store(shared_of(on.1, &group, E::LIST_OPTION).accuracy.unwrap_or(0), Ordering::Relaxed);
         self.engine().retune(on.1);
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1565) A load of its engine's inserts at once,
-/// each entry inserted as `load_beside_writers` inserts it, its metric
-/// spot-checked on the first vectors to come.
-impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
-    fn add(&self, (key, row): (Key, RowId)) -> Result<()> {
-        kept(&key, &mut *lock(&self.sample)?);
-        self.insert(key, row)
-    }
-    // Runs of `INSERT_RUN` entries, so an engine takes its locks once a run,
-    // and the vectors kept to spot-check taken once a part.
-    fn add_each(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, added: &mut u64) -> Result<()> {
-        let (mut run, mut taken, mut sample) = (Vec::with_capacity(INSERT_RUN), 0_u64, Vec::new());
-        for entry in entries {
-            let (key, row) = entry?;
-            kept(&key, &mut sample);
-            if let Some(v) = self.floats(&key)? {
-                run.push((v, row));
-            }
-            taken = taken.saturating_add(1);
-            if run.len() >= INSERT_RUN {
-                self.engine().insert_run(&run)?;
-                run.clear();
-                *added = added.saturating_add(std::mem::take(&mut taken));
-            }
-        }
-        self.engine().insert_run(&run)?;
-        *added = added.saturating_add(taken);
-        let mut kept_all = lock(&self.sample)?;
-        let room = SPOT_SAMPLE.saturating_sub(kept_all.len());
-        kept_all.extend(sample.into_iter().take(room));
-        Ok(())
-    }
-    fn finish(&self, kind: LoadKind) -> Result<()> {
-        self.engine().loaded(kind)?;
-        let sample = std::mem::take(&mut *lock(&self.sample)?);
-        self.spot_checked(&sample)
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1569) A whole load whose engine's passes run on a
-/// fill's workers, the entries taken as `Index::load` takes them.
-impl<E: Engine> SpreadLoad for VectorIndex<E> {
-    fn load_spread(
-        &self,
-        kind: LoadKind,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        work: (&WorkAreas, Area),
-        spread: &dyn Spread,
-    ) -> Result<()> {
-        match kind {
-            LoadKind::Whole => self.whole(entries, spread),
-            LoadKind::BesideWriters => self.load_beside_writers(entries, work),
-        }
-    }
-}
-
-impl<E: Engine> VectorIndex<E> {
-    /// Builds it, empty, of `entries`, the vector of each kept to spot-check
-    /// its metric on (R8.3), its engine's pieces run by `spread`.
-    ///
-    /// # Errors
-    ///
-    /// The entries', the engine's load's and the spot check's.
-    fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
-        let mut sample: Vec<Value> = Vec::new();
-        {
-            let mut vectors = entries.filter_map(|entry| {
-                let read = entry.and_then(|(key, row)| {
-                    kept(&key, &mut sample);
-                    Ok((self.floats(&key)?, row))
-                });
-                match read {
-                    Ok((Some(v), row)) => Some(Ok((v, row))),
-                    Ok((None, _)) => None,
-                    Err(error) => Some(Err(error)),
-                }
-            });
-            self.engine().load(&mut vectors, spread)?;
-        }
-        self.spot_checked(&sample)
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1565) The entries a worker of a fill inserts as one
-/// run. An IVF index's insert beside writers takes its lock for each
-/// entry, under a microsecond of appending, and a degree 4 build of
-/// 2,000,000 so made spent most of its time waiting on the lock and waking
-/// (futex and the scheduler's spin lock as profiled), slower than one
-/// thread. A run takes the lock once. A sweep of that build of 2,000,000
-/// vectors of 16 dimensions on four threads, at runs of 256, 1,024 and
-/// 4,096, found each longer run faster, the last over twice one thread's
-/// speed. So 4,096 is kept. A writer beside waits at most one run's
-/// appends, about 2 ms, and a run holds its vectors, 4 bytes an element,
-/// about 1 MB at 16 dimensions with its placements, small beside the work
-/// area.
-const INSERT_RUN: usize = 4_096;
-
-/// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
-/// (R8.3). The check measures every triple, so it stays small.
-const SPOT_SAMPLE: usize = 8;
-
-/// Keeps the vector of `key` in `sample`, while it holds fewer than
-/// `SPOT_SAMPLE`.
-fn kept(key: &Key, sample: &mut Vec<Value>) {
-    if sample.len() < SPOT_SAMPLE
-        && let Some(value) = key.0.first().filter(|v| !v.is_null())
-    {
-        sample.push(value.clone());
     }
 }
 

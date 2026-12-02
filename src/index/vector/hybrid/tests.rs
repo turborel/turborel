@@ -301,3 +301,5 @@ fn a_load_and_the_rows_of_a_key_reach_both_parts() {
 
 // Unit tests of its cuts (RULES.md R-TEST-1).
 mod cut;
+// Unit tests of its part taking the rows (RULES.md R-TEST-1).
+mod linked;

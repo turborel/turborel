@@ -43,10 +43,14 @@ fn crashed_and_recovered(case: &Case, dir: &Path, degree: i128) -> (Vec<String>,
     (first, db, kept)
 }
 
-/// Verifies: [DESIGN] RULES.md D1520, D1526, D41. Recovery rebuilds each
-/// built-in method's index of a table the log alone holds on the
+/// The methods whose structure the log holds, which recovery applies from
+/// its records and builds again of no rows (RULES.md D1584).
+const LINKED: [&str; 3] = ["hnsw", "diskann", "hybrid"];
+
+/// Verifies: [DESIGN] RULES.md D1520, D1526, D41, D1584. Recovery rebuilds
+/// each built-in method's index of a table the log alone holds on the
 /// database's four threads, as its event tells, and on one where its
-/// setting says one. The two answer alike, and an index answering exactly
+/// setting says one, but for a graph index, which its records give it. The two answer alike, and an index answering exactly
 /// answers as it did before the crash. Each holds the entries it held,
 /// and the two hold the same, record by record or row and vector by row
 /// and vector, each structure sound (RULES.md D1529).
@@ -56,10 +60,12 @@ fn recovery_rebuilds_each_index_in_parallel() {
         let scratch = Scratch::new(&format!("parallel-builds-recovered-{}", case.method.replace(' ', "-")));
         let (first, many, many_kept) = crashed_and_recovered(&case, &scratch.path("many"), WORKERS);
         let (_, alone, alone_kept) = crashed_and_recovered(&case, &scratch.path("alone"), 1);
-        for (workers, parts, _) in builds(&case, &many_kept) {
-            assert_eq!(workers, u64::try_from(WORKERS).unwrap().min(parts), "{}: rebuilt on four threads", case.method);
+        if !LINKED.contains(&case.method) {
+            for (workers, parts, _) in builds(&case, &many_kept) {
+                assert_eq!(workers, u64::try_from(WORKERS).unwrap().min(parts), "{}: rebuilt on four threads", case.method);
+            }
+            assert!(builds(&case, &alone_kept).iter().all(|(workers, ..)| *workers == 1), "{}: rebuilt on one", case.method);
         }
-        assert!(builds(&case, &alone_kept).iter().all(|(workers, ..)| *workers == 1), "{}: rebuilt on one", case.method);
         let recovered = answers(&case, (&many, &many.session("S")), true);
         assert_eq!(recovered, answers(&case, (&alone, &alone.session("S")), true), "{}", case.method);
         alike(&case, &held(&case, &alone), &held(&case, &many));

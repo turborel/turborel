@@ -2,6 +2,8 @@
 //! of `Index`, for `VectorIndex`. Each method (DiskANN, HNSW, IVF) adapts
 //! its engine to it.
 
+use std::sync::Arc;
+
 use super::super::ask::Ask;
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
@@ -17,6 +19,10 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     /// The option of its own search list or probes, which once set
     /// searches in place of its TARGET_ACCURACY (`options.rs`).
     const LIST_OPTION: &'static str;
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
+    /// change by change, as `logs_structure` says of one that never lost
+    /// the stream. A deferred engine not yet opened answers by it.
+    const LINKED: bool = false;
     /// Its meta page, which reopens it.
     fn meta(&self) -> PageId;
     /// Adds one entry of `row` under `vector`.
@@ -144,6 +150,57 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn follow(&self, following: bool) {
         let _ = following;
     }
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
+    /// change by change, so a copy applies its changes and recomputes none.
+    /// A replay then neither builds it from its table's rows nor mends it.
+    /// By default, no.
+    fn logs_structure(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes
+    /// of its structure from now on, or none. If `whole`, the sink's first
+    /// run is the whole structure, which a copy takes in place of whatever
+    /// it held, as an index just built is logged. By default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn link_to(&self, _sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, _whole: bool) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
+    /// `deltas`, numbered from `first`, that another copy logged. It says
+    /// whether it lost the stream of them, as a change of a part it never
+    /// held, so it waits for a run of the whole structure. By default
+    /// refused.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its structure is not logged, or `deltas` are
+    /// malformed. Its storage's.
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        Err(SqlError::new(Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
+    }
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
+    /// structure, as an index built again of its rows in place of one that
+    /// lost the stream. By default, nothing.
+    fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
+    /// structure from the log, else whether the last it began ended, so a
+    /// run a crash cut short is told from one applied whole. By default,
+    /// none.
+    fn whole_run(&self) -> Option<bool> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
+    /// structure (`await_whole`). By default, never.
+    fn awaits_whole(&self) -> bool {
+        false
+    }
+    /// Empties the lists of its structure, as a copy whose pages were
+    /// damaged holds lists its primary never held. By default, nothing.
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {}
     /// \[DESIGN\] (RULES.md D1580) As `Index::carried`. By default none.
     fn carried(&self) -> Option<Vec<u8>> {
         None

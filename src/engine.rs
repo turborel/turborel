@@ -28,6 +28,7 @@ pub mod hash;
 pub mod hnsw;
 pub mod ivf;
 pub mod key;
+pub mod linked;
 mod locks;
 pub mod record;
 pub mod rows;

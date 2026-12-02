@@ -359,7 +359,8 @@ impl State {
     /// Whether index `ix` is mended, not built anew, as the database opens.
     /// Every index is of a database following its primary.
     fn mended(&self, ix: &IndexDesc) -> bool {
-        self.reopening.as_ref().is_none_or(|reopening| !reopening.rebuilds(ix))
+        let linked = self.logs(ix);
+        self.reopening.as_ref().is_none_or(|reopening| !reopening.rebuilds(ix, linked) && !reopening.whole(ix, linked))
     }
 
     /// Gives `taken` every entry of the row `change` touched under the
@@ -375,7 +376,8 @@ impl State {
         }
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let (slot, row) = (taken.slot(&ix, self.index_of(&ix.name)?), Self::entry_id(partition, change.row)?);
+            let Some(index) = self.mended_part(&ix.name)? else { continue };
+            let (slot, row) = (taken.slot(&ix, &index), Self::entry_id(partition, change.row)?);
             for key in change.before.iter().chain(change.after.iter().filter(|_| held)).filter_map(|r| ix.entry_of(r)) {
                 taken.push(Wanted { slot, key, row, read: (change.row, hints::NO_LEAF) })?;
             }
@@ -411,7 +413,12 @@ impl State {
         if self.catalog.table(table).is_none() {
             return Ok(());
         }
-        let indexes: Vec<_> = self.table_indexes(table).into_iter().filter(|(ix, _)| kept(ix)).collect();
+        let mut indexes = Vec::new();
+        for (ix, partition) in self.table_indexes(table).into_iter().filter(|(ix, _)| kept(ix)) {
+            if let Some(part) = self.mended_part(&ix.name)? {
+                indexes.push((ix, partition, part));
+            }
+        }
         if indexes.is_empty() {
             return Ok(());
         }
@@ -419,9 +426,9 @@ impl State {
         for id in ids {
             let Some(now) = timed(reading, || storage.get_near(NO_TRANSACTION, id, None, &mut near))? else { continue };
             let read = (id, hints::leaf_of(id).unwrap_or(hints::NO_LEAF));
-            for (ix, partition) in &indexes {
+            for (ix, partition, part) in &indexes {
                 if let Some(key) = ix.entry_of(&now) {
-                    let slot = batch.slot(ix, self.index_of(&ix.name)?);
+                    let slot = batch.slot(ix, part);
                     batch.push(Wanted { slot, key, row: Self::entry_id(*partition, id)?, read })?;
                 }
             }

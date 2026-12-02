@@ -377,6 +377,9 @@ impl TcpTransport {
         loop {
             let frame = read_frame(&mut stream).await.map_err(|e| format!("from member {}: {e}", from.0))?;
             self.links.heard(from);
+            if super::wholes::answered(db, &frame) {
+                continue;
+            }
             self.inbox.push(from, frame);
             asker.ask();
         }

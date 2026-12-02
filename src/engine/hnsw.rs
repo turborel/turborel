@@ -9,10 +9,13 @@
 //!
 //! * An image of the whole graph (`image`). It is written at a checkpoint
 //!   the method takes, and when maintenance finds the change log long.
-//! * A change log (`log`) of every insert and remove since the image. Each
-//!   record is appended to pages before the graph changes. So the pages a
-//!   database checkpoint captures always hold the image and a prefix of the
-//!   log, and opening replays that prefix.
+//! * A change log (`log`) of every change of the graph since the image, as
+//!   deltas that state what each node, list and count now holds
+//!   (`linked`). Each change's deltas are appended once it is made. So the
+//!   pages a database checkpoint captures hold the image and a prefix of
+//!   the log, and opening applies that prefix and recomputes nothing. The
+//!   same deltas go to the database's log, so each member of a group holds
+//!   the graph its primary made (RULES.md D1584).
 //!
 //! The meta page, fixed for the index's life, names both. A new image is
 //! written to new pages and the meta page last, so a checkpoint captured
@@ -37,10 +40,12 @@ mod held;
 mod image;
 mod insert;
 mod keep;
+mod linked;
 mod lists;
 mod log;
 pub mod measure;
 mod nodes;
+mod pruned;
 mod query;
 pub mod random;
 mod repair;
@@ -59,6 +64,7 @@ use graph::Graph;
 #[cfg(any(test, feature = "test-hooks"))]
 pub use held::Held;
 pub use keep::{SAMPLE_MOST, sample};
+pub use linked::LinkSink;
 pub use log::grow;
 pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
 pub use query::{Exact, Filter, RERANK_FACTOR, Search, finish};
@@ -150,6 +156,16 @@ struct Inner {
     /// The sequence of the last change of the graph logged or applied
     /// (RULES.md D1584).
     seq: AtomicU64,
+    /// The graph's deltas made and not yet logged (`linked.rs`).
+    pending: linked::Pending,
+    /// Where its deltas go once logged, if anywhere.
+    sink: RwLock<Option<Arc<dyn LinkSink>>>,
+    /// Whether it follows another copy's deltas (`Hnsw::follow`).
+    following: AtomicBool,
+    /// Whether it lost its primary's deltas (`Hnsw::lost`).
+    unfollowed: AtomicBool,
+    /// How far it applied the last run of its whole graph.
+    run: crate::engine::linked::WholeRun,
 }
 
 impl Hnsw {
@@ -171,7 +187,7 @@ impl Hnsw {
         let memory = (budget.reserve(0, "an HNSW index's graph")?, 0);
         let graph = Graph::new(config.dims, (config.m, config.m.saturating_mul(2)), None);
         let mut image = ChainWriter::new(&pool, file)?;
-        if let Err(error) = image::write(&graph, &[], &mut image) {
+        if let Err(error) = image::write(&graph, (&[], 0), &mut image) {
             // Unpublished pages have no readers, so a failed free leaks pages only.
             let _ = image.abandon();
             return Err(error);
@@ -236,6 +252,11 @@ impl Hnsw {
                 fence: fence::Fence::default(),
                 lost: AtomicU32::new(0),
                 seq: AtomicU64::new(0),
+                pending: linked::Pending::default(),
+                sink: RwLock::new(None),
+                following: AtomicBool::new(false),
+                unfollowed: AtomicBool::new(false),
+                run: crate::engine::linked::WholeRun::default(),
             }),
         }
     }

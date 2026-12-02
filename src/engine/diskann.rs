@@ -37,6 +37,7 @@ mod frontier;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
 mod kmeans;
+mod linked;
 mod load;
 mod merged;
 mod meta;
@@ -47,11 +48,12 @@ mod rowmap;
 mod store;
 mod vamana;
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
+use crate::engine::linked::{LinkSink, Pending};
 use crate::engine::locks::Locks;
 use crate::engine::spread::Spread;
 use crate::engine::tree::BLinkTree;
@@ -318,6 +320,22 @@ struct Inner {
     /// The sequence of the last change of the graph logged or applied
     /// (RULES.md D1584).
     seq: AtomicU64,
+    /// The graph's deltas made and not yet logged (`linked.rs`).
+    deltas: Pending,
+    /// Where its deltas go once logged, if anywhere.
+    sink: RwLock<Option<Arc<dyn LinkSink>>>,
+    /// Held as deltas are handed on or applied, so runs keep their order.
+    logging: Mutex<()>,
+    /// Whether it follows another copy's deltas.
+    following: AtomicBool,
+    /// Whether a whole load is writing it, whose deltas come at its end.
+    loading: AtomicBool,
+    /// Whether another copy's deltas are being applied.
+    applying: AtomicBool,
+    /// How far it applied the last run of its whole graph.
+    run: crate::engine::linked::WholeRun,
+    /// Whether it lost the stream and waits for a run of the whole.
+    lost: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -384,6 +402,7 @@ impl DiskAnn {
             book: NO_PAGE,
             code_width: 0,
             rowmap: rowmap.meta(),
+            seq: 0,
         };
         *pool.write(file, meta)? = state.bytes();
         let book = Book::empty(codes);
@@ -449,7 +468,15 @@ impl DiskAnn {
                 visits: Mutex::new(Vec::new()),
                 hops: AtomicU64::new(0),
                 searches: AtomicU64::new(0),
-                seq: AtomicU64::new(0),
+                seq: AtomicU64::new(state.seq),
+                deltas: Pending::default(),
+                sink: RwLock::new(None),
+                logging: Mutex::new(()),
+                following: AtomicBool::new(false),
+                loading: AtomicBool::new(false),
+                applying: AtomicBool::new(false),
+                run: crate::engine::linked::WholeRun::default(),
+                lost: AtomicBool::new(false),
             }),
         }
     }
@@ -501,9 +528,10 @@ impl DiskAnn {
         }
     }
 
-    /// Writes the meta page from what is in memory. Called under the
-    /// allocation lock, so meta writes are in order.
-    fn write_meta(&self, alloc: Alloc) -> Result<()> {
+    /// Writes the meta page from what is in memory, and pushes its delta
+    /// if `logged`. Called under the allocation lock, so meta writes are in
+    /// order.
+    fn write_meta(&self, alloc: Alloc, logged: bool) -> Result<()> {
         let i = &self.inner;
         let book = read(&i.book)?;
         let state = Meta {
@@ -521,20 +549,14 @@ impl DiskAnn {
             book: book.chain.first().map_or(NO_PAGE, |p| p.0),
             code_width: u32::try_from(book.width).unwrap_or(0),
             rowmap: i.rowmap.meta(),
+            seq: i.seq.load(Ordering::Acquire),
         };
         drop(book);
         *i.pool.write(i.file, i.meta)? = state.bytes();
+        if logged {
+            self.push(&linked::meta(self, alloc));
+        }
         Ok(())
-    }
-
-    /// Writes the meta page, which a checkpoint makes durable.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's.
-    pub fn flush(&self) -> Result<()> {
-        let alloc = *lock_builtin(&self.inner.alloc);
-        self.write_meta(alloc)
     }
 
     /// Frees every page of a discarded index. Nothing may use it again.

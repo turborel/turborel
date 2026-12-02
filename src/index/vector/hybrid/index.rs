@@ -50,13 +50,13 @@ impl KeyProjection for Projection {
 }
 
 /// The values of the text and the vector of `key`.
-fn split(key: &Key) -> Result<(&Value, &Value)> {
+pub(super) fn split(key: &Key) -> Result<(&Value, &Value)> {
     let [text, vector] = key.0.as_slice() else { return Err(malformed()) };
     Ok((text, vector))
 }
 
 /// `value` as a part's key, unless it is null.
-fn single(value: &Value) -> Option<Key> {
+pub(super) fn single(value: &Value) -> Option<Key> {
     (!value.is_null()).then(|| Key(vec![value.clone()]))
 }
 
@@ -78,6 +78,9 @@ impl RowFilter for Rekeyed<'_> {
 /// \[EXTENSION\] An index of the hybrid method.
 pub(crate) struct HybridIndex {
     text: Arc<dyn Index>,
+    /// The text part as the index taking rows alone, made once, so it is
+    /// the same index each time it is asked for (`unlogged_part`).
+    rows: Arc<dyn Index>,
     vector: Arc<dyn Index>,
     projection: Arc<dyn KeyProjection>,
 }
@@ -96,7 +99,9 @@ fn once_each(found: Entries) -> Entries {
 impl HybridIndex {
     /// The index of parts `text` and `vector`.
     pub(super) fn new(text: Box<dyn Index>, vector: Box<dyn Index>) -> HybridIndex {
-        HybridIndex { text: Arc::from(text), vector: Arc::from(vector), projection: Arc::new(Projection) }
+        let text: Arc<dyn Index> = Arc::from(text);
+        let rows = Arc::new(super::text_part::TextPart(Arc::clone(&text)));
+        HybridIndex { text, rows, vector: Arc::from(vector), projection: Arc::new(Projection) }
     }
 
     /// `query` as its part of `query.column` asks it, of that part's one
@@ -300,6 +305,32 @@ impl Index for HybridIndex {
     }
     fn follow(&self, following: bool) {
         self.vector.follow(following);
+    }
+    fn logs_structure(&self) -> bool {
+        self.vector.logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.vector.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.vector.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.vector.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.vector.awaits_whole()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.vector.whole_run()
+    }
+    // Its text part takes the rows replayed, its vector part the log.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        self.vector.logs_structure().then(|| Arc::clone(&self.rows))
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.vector.scramble_structure();
     }
     fn carried(&self) -> Option<Vec<u8>> {
         self.vector.carried()

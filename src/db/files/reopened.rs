@@ -9,9 +9,10 @@ use super::{Mode, Opened, Reopening};
 use crate::catalog::IndexDesc;
 use crate::db::image::Image;
 use crate::db::recovery::{Definitions, Touched};
-use crate::db::{Database, OpenPhases, RecoveryReport};
+use crate::db::{Database, MethodMended, OpenPhases, RecoveryReport, State};
 use crate::engine::rows::UndoStore;
 use crate::error::Result;
+use crate::index::Index;
 use crate::log::record::Change;
 use crate::log::{Log, Lsn, sealed};
 use crate::storage::TableStorage;
@@ -67,11 +68,7 @@ impl Database {
             // does, whatever its ids (RULES.md D1546, D1607).
             undo.begin_life(stamped.saturating_add(1));
             st.tx.holds_stamped(stamped);
-            let mending = Instant::now();
-            let methods = st.mend_indexes(&mut touched, |ix| !reopened.rebuilds(ix), &mut mended)?;
-            let building = Instant::now();
-            st.rebuild_indexes_where(|ix| reopened.rebuilds(ix))?;
-            Ok((building.duration_since(mending), building.elapsed(), methods))
+            st.settle_indexes(&reopened, &mut touched, &mut mended, mode)
         })?;
         self.mended_now(methods);
         Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
@@ -97,12 +94,72 @@ impl Database {
     }
 }
 
+impl State {
+    /// Mends the indexes reopened where the replay touched rows, as
+    /// `reopened` says, counting it in `mended`, and builds those not
+    /// reopened. How long the mending and the building took, and the
+    /// entries each method was given.
+    fn settle_indexes(
+        &mut self,
+        reopened: &Reopening,
+        touched: &mut Touched,
+        mended: &mut RecoveryReport,
+        mode: Mode,
+    ) -> Result<(Duration, Duration, Vec<MethodMended>)> {
+        let mending = Instant::now();
+        // [DESIGN] RULES.md D1584. An index whose structure is logged holds
+        // what its records gave it, a transaction's left open too, so only
+        // a part of it taking the rows is mended (`State::mended_part`). One
+        // whose run of its whole structure a crash cut, its first records
+        // synced and its last not, or one a definition replayed made that
+        // the replay gave no whole run, is built of its rows. Its run of
+        // the whole as the database opens links it again. A copy that will
+        // follow keeps a run cut, as the stream brings the rest.
+        let cut = |n: &String, i: &Arc<dyn Index>| built_of_rows(i.whole_run(), reopened.replayed.contains(n), mode);
+        let (mut linked, mut torn) = (Vec::new(), Vec::new());
+        for (n, i) in self.indexes.iter().filter(|(_, i)| i.logs_structure()) {
+            if cut(n, i) { torn.push(n.clone()) } else { linked.push(n.clone()) }
+        }
+        let logs = |ix: &IndexDesc| linked.contains(&ix.name);
+        let rebuilt = |ix: &IndexDesc| reopened.rebuilds(ix, logs(ix)) || torn.contains(&ix.name);
+        let kept = |ix: &IndexDesc| !rebuilt(ix) && !reopened.whole(ix, logs(ix));
+        let methods = self.mend_indexes(touched, kept, mended)?;
+        let building = Instant::now();
+        self.rebuild_indexes_where(rebuilt)?;
+        self.fill_unlogged_parts(&reopened.replayed, &|ix| reopened.whole(ix, logs(ix)))?;
+        Ok((building.duration_since(mending), building.elapsed(), methods))
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1584) Whether recovery builds of its rows an
+/// index whose structure the log holds. `run` is none if the replay gave
+/// it no run of its whole, else whether that run ended. `replayed` is
+/// whether a replayed definition made it, and `mode` how the database
+/// opens. A run a crash cut is built of its rows to serve, and
+/// kept to follow, as the stream brings the rest. An index a replayed
+/// definition made with no run is built of its rows.
+fn built_of_rows(run: Option<bool>, replayed: bool, mode: Mode) -> bool {
+    match run {
+        Some(ended) => mode == Mode::Serve && !ended,
+        None => replayed,
+    }
+}
+
 impl Reopening {
     /// Whether index `ix` is built anew as the database opens, not mended.
     /// It is if it could not be reopened, or its table was made again by a
-    /// definition replayed.
-    pub(in crate::db) fn rebuilds(&self, ix: &IndexDesc) -> bool {
-        self.unbuilt.contains(&ix.name) || self.made.contains(&ix.table)
+    /// definition replayed, unless it is `whole`.
+    pub(in crate::db) fn rebuilds(&self, ix: &IndexDesc, linked: bool) -> bool {
+        (self.unbuilt.contains(&ix.name) || self.made.contains(&ix.table)) && !self.whole(ix, linked)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Whether index `ix`, whose structure the
+    /// log holds if `linked`, was made by a definition replayed, so the
+    /// replay applied every record of its structure after it, a run of its
+    /// whole first. It is neither built again nor mended, and only its part
+    /// taking the rows, made empty with it, is filled.
+    pub(in crate::db) fn whole(&self, ix: &IndexDesc, linked: bool) -> bool {
+        linked && self.replayed.contains(&ix.name)
     }
 }
 
@@ -117,5 +174,24 @@ impl Opened {
             }
             Opened::Created | Opened::Reopened => self,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Mode;
+    use super::built_of_rows;
+
+    /// Verifies: [DESIGN] RULES.md D1584 (MC/DC of `built_of_rows`). A run
+    /// cut is built of its rows to serve and kept to follow, a run ended is
+    /// kept, and with no run an index a replayed definition made is built
+    /// and one reopened is kept.
+    #[test]
+    fn an_index_is_built_of_its_rows_when_its_whole_run_was_cut() {
+        assert!(built_of_rows(Some(false), false, Mode::Serve), "cut, to serve");
+        assert!(!built_of_rows(Some(false), false, Mode::Follow), "cut, to follow");
+        assert!(!built_of_rows(Some(true), true, Mode::Serve), "ended");
+        assert!(built_of_rows(None, true, Mode::Serve), "no run, replayed");
+        assert!(!built_of_rows(None, false, Mode::Serve), "no run, reopened");
     }
 }

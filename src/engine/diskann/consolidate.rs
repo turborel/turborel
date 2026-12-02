@@ -40,12 +40,18 @@ impl DiskAnn {
     }
 
     fn consolidation_due(&self) -> bool {
+        if self.following() {
+            return false;
+        }
         let (live, dead) = (self.inner.live.load(Ordering::Acquire), self.inner.dead.load(Ordering::Acquire));
         let percent = self.tuning().map_or(0, |t| u64::from(t.consolidate_percent));
         dead > 0 && dead.saturating_mul(PERCENT) > live.saturating_add(dead).saturating_mul(percent)
     }
 
     fn training_due(&self) -> bool {
+        if self.following() {
+            return false;
+        }
         let trained = read(&self.inner.book).map_or(true, |b| b.codes.is_some());
         let at = self.tuning().map_or(u64::MAX, |t| u64::from(t.train_at));
         self.inner.plugins.quantizer.is_some() && !trained && self.inner.live.load(Ordering::Acquire) >= at
@@ -58,6 +64,15 @@ impl DiskAnn {
     /// The quantizer's or metric's, and the buffer pool's. A failed pass
     /// leaves the graph searchable and is tried again later.
     pub fn maintain(&self) -> Result<bool> {
+        let done = self.maintain_once();
+        let logged = self.log_pending();
+        done.and_then(|done| logged.map(|()| done))
+    }
+
+    /// `maintain`'s work, its deltas pushed and not yet logged. A copy
+    /// following another's deltas consolidates and trains nothing of its
+    /// own (RULES.md D1584).
+    fn maintain_once(&self) -> Result<bool> {
         if self.training_due() {
             let sample = self.sample(SAMPLE)?;
             self.train(&sample, &Alone)?;

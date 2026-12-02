@@ -11,6 +11,7 @@ mod fulltext;
 mod graph;
 mod hash;
 mod hnsw;
+mod hybrid;
 mod ivf;
 mod json;
 mod rtree;

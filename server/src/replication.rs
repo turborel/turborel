@@ -31,6 +31,7 @@ mod parts;
 mod shown;
 #[cfg(test)]
 mod tests;
+mod wholes;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -80,6 +81,8 @@ pub struct Prepared {
 pub struct Replication {
     driver: Arc<Driver>,
     transport: Arc<TcpTransport>,
+    /// \[DESIGN\] Its asks for runs of whole graphs (RULES.md D1584).
+    asks: tokio::task::JoinHandle<()>,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -324,7 +327,9 @@ impl Prepared {
         db.set_spreader(Some(Arc::new(parts)))?;
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
-        Ok(Replication { driver, transport: self.transport })
+        let timing = parts::Timing::of(self.tick);
+        let asks = wholes::ask(runtime, db.clone(), (Arc::clone(&self.transport), Arc::clone(&self.links)), (self.tick, timing.lost()));
+        Ok(Replication { driver, transport: self.transport, asks })
     }
 }
 
@@ -354,6 +359,7 @@ impl Replication {
     /// `Standby::depose`'s.
     pub fn stop(&self, db: &Database) -> Result<()> {
         self.transport.stop();
+        self.asks.abort();
         self.driver.settle(refused("the node stopped"));
         // Its queries' parts spread no more.
         db.set_spreader(None)?;
