@@ -7,11 +7,12 @@ use super::*;
 const DOCUMENTS: u64 = 100_000;
 /// The most bytes of pages a posting may take. Blocks of postings keep
 /// it under this bound, where one row of entries for each posting would
-/// not. Measured, the documents below take 40.5 bytes a posting, and so do
-/// those of four to seven words or other strides, each within 0.2% as the
-/// pages lost eight bytes to their version (RULES.md D1642). A stride of 7
-/// sat on the edge of a packing of the tree's leaves, 37.8 bytes before
-/// and 40.4 after, so the documents step by 5.
+/// not. Measured, the documents below take 40.5 bytes a posting. Their
+/// pages, and those of documents of four, six or seven words, or of a
+/// stride of 3, moved by 0.2% at most as each page gave eight bytes to its
+/// version (RULES.md D1642). A stride of 7 sat on the edge of a packing of
+/// the tree's leaves, at 37.8 bytes before and 40.4 after, so the
+/// documents step by 5.
 const MOST_BYTES_PER_POSTING: u64 = 41;
 
 /// Verifies: [DESIGN] RULES.md D86, space: 100,000 short documents of a
