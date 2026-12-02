@@ -73,17 +73,21 @@ fn every_message() -> Vec<Message> {
         Message::RecoveryResponse(response(77, ReplicaId(1), Some(primary))),
         Message::RecoveryResponse(response(78, ReplicaId(2), None)),
         Message::EpochStarted(EpochStarted { replica: ReplicaId(2), configuration: members(), commit: 7 }),
+        Message::AskChange(AskChange { view: 3, replica: ReplicaId(2) }),
+        Message::ChangeAnswer(ChangeAnswer { view: 3, replica: ReplicaId(1), willing: false, current: 4, normal: true }),
+        Message::ChangeAnswer(ChangeAnswer { view: 3, replica: ReplicaId(1), willing: true, current: 2, normal: false }),
     ]
 }
 
-/// Verifies: [EXTENSION] RULES.md D57 [VRR §4, §5.2, §7]. Each message as
+/// Verifies: [EXTENSION] RULES.md D57, D1620 [VRR §4, §5.2, §7]. Each message as
 /// a frame is read back as written, with the epoch it was sent in, and
 /// named by [VRR]'s name.
 #[test]
 fn each_message_is_read_as_written() {
     let names: Vec<&str> = every_message().iter().map(Message::kind).collect();
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), 17);
     assert!(names.contains(&"EPOCHSTARTED") && names.contains(&"NEEDSTATE") && names.contains(&"PREPAREOK"));
+    assert!(names.contains(&"ASKCHANGE") && names.contains(&"CHANGEANSWER"));
     for m in every_message() {
         let frame = m.encode(5);
         assert_eq!(Message::decode(&frame).unwrap(), (5, m));

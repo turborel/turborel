@@ -560,13 +560,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	c60f9a9290e46ff7	
-11-server	chapter	-	c94289c08c7b12ef	
+11-server	chapter	-	bb3758e18467e5e9	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
 11-server	decision	D1413	7700bc0d4e54591f	
 11-server	decision	D1415	ea2eff7874d0202a	
-11-server	decision	D1417	0f494bca6e84cfdb	
+11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	800c58c872318315	
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
@@ -574,6 +574,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1551	8200dc6887d10a6f	
 11-server	decision	D1552	9191bb9a2bc7454c	
 11-server	decision	D1619	7b78fd20fbe5e455	
+11-server	decision	D1623	671a612760cd35d6	
 11-server	decision	D1625	fcd4d95d657be3dc	
 11-server	decision	D1626	14b1945f1eb5f51e	
 11-server	decision	D1627	17193f7fd519ee88	
@@ -616,13 +617,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	766a1617e03434c3	
+12-replication	chapter	-	b33abe76c5c779eb	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
-12-replication	decision	D1417	0f494bca6e84cfdb	
+12-replication	decision	D1417	1ca900e4b9713e98	
 12-replication	decision	D1421	1886db26d69c0a6d	
-12-replication	decision	D1423	b9e2131cbf46acaa	
+12-replication	decision	D1423	3a6da16065830b69	
 12-replication	decision	D1425	ed320be850940ed7	
 12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
@@ -652,6 +653,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1620	46c70e0ff5843fb9	
+12-replication	decision	D1621	2235675982f5b6f8	
+12-replication	decision	D1622	cfd2059d170f8b19	
+12-replication	decision	D1623	671a612760cd35d6	
+12-replication	decision	D1624	1d582f6637c99d70	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
@@ -673,7 +679,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	95e108dd021c8ef5	
 12-replication	tree	replication/src/driver	168b27e0ffe76947	
-12-replication	tree	replication/src/vr	3ecd49d7323ebfd3	
+12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	
 12-replication	tree	src/spread	18603e9d526c8590	
