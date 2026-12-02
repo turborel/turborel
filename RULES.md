@@ -1087,6 +1087,12 @@ as the core of its verification approach (§8).
 | D2545 | A plan's identifier is the XXH3-64 of its canonical shape |
 | D2550 | Each statistics view tells when its counts began |
 | D2551 | SERVER tells when the database's counts and the server's own began |
+| D2640 | A count many threads add to is kept by stripe and summed as it is read |
+| D2641 | A statement's progress is a count on each node that does rows, listed in STATEMENT_PROGRESS |
+| D2642 | A node's progress is told once a batch, and a test may hold it between two |
+| D2643 | An index's build counts the rows it reads across all its threads |
+| D2644 | A load counts the rows it writes against the rows it holds |
+| D2645 | A member tells its part's rows read with each morsel's counts |
 
 ### The project
 
@@ -34756,6 +34762,101 @@ connections, begin as it starts. So SERVER shows COUNTING_SINCE, when
 the database's began (D2550), and SERVER_COUNTING_SINCE, when the
 server's did, by the system's clock. The row is read by those who may
 read SERVER, so the columns need no rule of their own.
+
+#### D2640. A count many threads add to is kept by stripe and summed as it is read
+
+A count that every worker of a part adds to on one atomic word moves
+that word's line between their cores at each add. So such a count is
+kept by stripe (`sync/summed.rs`). Each stripe sits alone on its cache
+lines (D782), a thread adds to the stripe `thread_stripe` gives it by
+one relaxed add, and a reader sums the stripes as it reads, with no
+lock taken. A reader sees each stripe as it was at some moment of its
+read, so a sum read while the work goes on is a count the work passed
+through or will pass, never more than was added. The one who makes the
+count chooses its stripes, one for a count one thread adds to and as
+many as a part's threads for one its workers add to. `Sums` keeps
+several counts a thread moves together on one stripe, so they take one
+line and not one each. The tree's counts of hinted inserts and edge
+writes are kept so, as the statement's progress is (D2641).
+
+#### D2641. A statement's progress is a count on each node that does rows, listed in STATEMENT_PROGRESS
+
+A reader of a long statement asks how far it has gone and where. So
+each scan, index scan, index join and sort of a plan holds a count of
+its rows done (`physical/watch.rs`). A plan made holds none. The
+statement about to run it walks it in the preorder that numbers its
+nodes for the plan's identifier (D2545) and gives each of those nodes a
+count of its own, with the rows the planner estimated it does
+(`exec/progress.rs`). So the plan's identifier and the node's number
+name one step of one plan on every run of it, and a plan kept for a
+prepared statement counts each execution apart. A sort's estimate is
+its input's rows, which it takes all of before it gives one. A part
+cloned for each of its threads shares its node's count.
+
+The session lists the statement's progress while the statement holds
+it, by a weak reference, so a statement ended or a cursor closed
+leaves no row behind. A server shows it in
+INFORMATION_SCHEMA.STATEMENT_PROGRESS beside CONNECTIONS, one row for
+each node that counts. Its columns are CONNECTION_ID, PLAN_ID,
+STATEMENT_BEGAN, NODE_ID, NODE_KIND, MEMBER_ID, ROWS_DONE and
+ROWS_ESTIMATED, named as the information schema names a view's
+columns. ROWS_ESTIMATED is null where the planner made none. Who sees
+which rows is as CONNECTIONS (D520), every connection's for the
+database's owner and a holder of MONITOR, and a user's own for any
+other. A point read and a point write of a prepared statement run no
+plan's nodes and count nothing, so the paths that run most pay
+nothing.
+
+#### D2642. A node's progress is told once a batch, and a test may hold it between two
+
+A count added to at each row would cost a scan an atomic add a row.
+So a thread gathers what it has done in a plain local and tells the
+node's count once it reaches TOLD_EVERY rows, and the rest as it ends
+(`physical/watch.rs`). TOLD_EVERY is the executor's batch, BATCH_ROWS,
+derived so a node done a row at a time tells as often as one done by
+batch, which tells at each batch, and a test holds the two equal. A
+scan tells through the one place that counts the session's rows read
+(`txn/stop/counted.rs`), so the count costs a compare a row and a
+relaxed add a batch. Under the feature `test-hooks` alone,
+`Database::pace_progress` runs a hook after each telling, so a test
+holds a statement between two batches and reads its progress with no
+timing of its own.
+
+#### D2643. An index's build counts the rows it reads across all its threads
+
+A build of any method reads its table's versions by parts
+(`db/fill.rs`), on one thread or on many (D1520). So the build is a
+node alone, of kind CREATE INDEX and of no plan, whose count every
+part's reader adds to on its thread's stripe, against the rows the
+parts hold as its estimate. Each method, sorted, concurrent or ordered,
+reads through the same parts, so each counts alike, and a build in
+parallel shows the sum of all its workers.
+
+#### D2644. A load counts the rows it writes against the rows it holds
+
+An INSERT of a batch of rows or more is a load (D532), which holds its
+rows before it writes them. So it is a node alone, of kind LOAD and of
+no plan, its estimate the rows it holds, and it counts the rows it
+writes as it writes them, by row or by batch as its path does, the
+rest told before it ends. The scan finding its rows counts beside it.
+
+#### D2645. A member tells its part's rows read with each morsel's counts
+
+A part spread over the members of a replica group (D1514) reads some
+morsels on each member, whose rows the node gathering it would not
+count. So a member ends each morsel's done message with the rows its
+part's scans have read so far, from its session's count of rows read,
+after the counts of its counted steps (D378). The node keeps the most
+each member told on the count of the pipeline's scan, and shows a row
+for each member beside the node's own, MEMBER_ID the member's number.
+
+The count is one more in the message's list of counts, so the form of
+the message and the protocol's version stay as they were (D1515), and
+no capability is needed. A node of an older build reads the counts of
+its own counted steps by place and leaves the one past them unread. A
+member of an older build tells none, and its rows are shown as not
+known, ROWS_DONE null, never as none. A test of the bytes holds both
+ways.
 
 ## 2. Project layout
 

@@ -432,6 +432,7 @@ fn grouping() -> [&'static [Mutation]; 28] {
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
         &super::metering::METERING,
+        &super::progress::PROGRESS,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
