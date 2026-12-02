@@ -51,11 +51,12 @@ fn every_message_of_a_part_reads_back_as_written() {
     // [DESIGN] A morsel of a nearest read in rounds tells its tally beside
     // its counts, which stay as they were (RULES.md D1580, D378).
     let tally = Tally { held: u64::MAX, taken: 7 };
-    let Message::Done(at, counts, Some(back), None) = Message::decode(&Message::Done(9, vec![4], Some(tally), None).encode()).unwrap()
+    let Message::Done(tallied_at, tallied_counts, Some(told), None) =
+        Message::decode(&Message::Done(9, vec![4], Some(tally), None).encode()).unwrap()
     else {
         panic!("not a tallied done")
     };
-    assert_eq!((at, counts, back), (9, vec![4], tally));
+    assert_eq!((tallied_at, tallied_counts, told), (9, vec![4], tally));
     let mut flagged = Message::Done(9, vec![], Some(tally), None).encode();
     // The tally's flag follows the kind, the morsel and the count of none.
     if let Some(flag) = flagged.get_mut(9) {

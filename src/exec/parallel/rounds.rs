@@ -148,3 +148,7 @@ fn one_round(
     let held = gathered.candidates.len().saturating_mul(CANDIDATE_BYTES);
     Ok(gathered.tallies.len() == before.saturating_add(lists) && gathered.held.resize(held).is_ok())
 }
+
+// Unit tests of the candidates held between rounds (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests;

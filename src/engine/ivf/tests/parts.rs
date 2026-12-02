@@ -71,9 +71,9 @@ fn round(ivf: &Ivf, q: &[f32], (k, probes, share): (usize, usize, u64), cuts: &[
 /// an asker gathers them, and its rounds. None if a part is refused.
 fn in_rounds(ivf: &Ivf, q: &[f32], (k, probes, share): (usize, usize, u64)) -> Option<(Vec<(f32, u64)>, usize)> {
     let mut cuts = ivf.part_cuts(q, (Wanted::Nearest(k), Some(probes)), 2).unwrap()?;
-    let (mut held, mut tallies, mut rounds) = (Vec::new(), Vec::<Tally>::new(), 0);
+    let (mut held, mut tallies, mut rounds) = (Vec::new(), Vec::<Tally>::new(), 0_usize);
     loop {
-        rounds += 1;
+        rounds = rounds.saturating_add(1);
         for part in round(ivf, q, (k, probes, share), &cuts) {
             let Rounded { found, list } = part?;
             if let Some((place, tally)) = list {
@@ -124,12 +124,12 @@ fn the_parts_merged_are_the_serial_search() {
         let ranged = alone.last().map_or(0.0, |(d, _)| *d);
         let within = ivf.range(q, ranged, Search { probes: Some(probes), ..Search::default() }).unwrap();
         for most in 2..=5 {
-            let cuts = ivf.part_cuts(q, (Wanted::Within(ranged), Some(probes)), most).unwrap().unwrap();
-            assert_eq!(cuts.len(), most.checked_sub(1).unwrap(), "query {n}, {most} parts");
-            assert!(cuts.windows(2).all(|pair| pair[0] < pair[1]), "the cuts ascend, query {n}");
-            let inside = parts(&ivf, q, (ranged, probes), &cuts);
+            let runs = ivf.part_cuts(q, (Wanted::Within(ranged), Some(probes)), most).unwrap().unwrap();
+            assert_eq!(runs.len(), most.checked_sub(1).unwrap(), "query {n}, {most} parts");
+            assert!(runs.windows(2).all(|pair| pair[0] < pair[1]), "the cuts ascend, query {n}");
+            let inside = parts(&ivf, q, (ranged, probes), &runs);
             assert_eq!(merged(&inside, usize::MAX), within, "within a radius, query {n}");
-            assert_eq!(inside, parts(&copy, q, (ranged, probes), &cuts), "the copy's parts, query {n}");
+            assert_eq!(inside, parts(&copy, q, (ranged, probes), &runs), "the copy's parts, query {n}");
         }
     }
 }
@@ -163,8 +163,8 @@ fn rounds_widen_as_the_serial_search_does() {
     let alone = ivf.range(q, 0.5, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }).unwrap();
     let inside: Vec<_> = (0..3)
         .map(|n| {
-            let mut keep = taking(2);
-            ivf.part(q, 0.5, Search { probes: Some(6), filter: Some(&mut keep), ..Search::default() }, (&cuts, n)).unwrap()
+            let mut kept_by = taking(2);
+            ivf.part(q, 0.5, Search { probes: Some(6), filter: Some(&mut kept_by), ..Search::default() }, (&cuts, n)).unwrap()
         })
         .collect();
     assert!(inside.iter().all(Option::is_some));

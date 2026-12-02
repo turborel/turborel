@@ -1,9 +1,10 @@
 //! The mutations of what an IVF index trained, logged and taken by every
-//! copy, of its search cut by the lists it probes, and of each vector
+//! copy, of its search cut by its lists, and of each vector
 //! index's fingerprint (RULES.md D1580, D1584). Only a copy taking changes
 //! trains, and what it trained is logged and taken in log order by the
-//! copies following and by recovery. A part declines what the serial
-//! search widens past, and a cut of another copy's fingerprint. A graph's
+//! copies following and by recovery. A search of the k nearest in rounds
+//! stops where the serial search stops and keeps what it keeps, and a
+//! part declines a cut of another copy's fingerprint. A graph's
 //! fingerprint does not follow the ids its copy gave its nodes.
 
 use super::super::{Mutation, Package};
@@ -20,7 +21,7 @@ const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_s
 const CUTS: &str = "engine::ivf::tests::parts::cuts_not_of_the_copys_order_are_refused";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 17] = [
+pub const IVF_LOGGED: [Mutation; 25] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -92,46 +93,6 @@ pub const IVF_LOGGED: [Mutation; 17] = [
         unit: &["engine::ivf::tests::logged::a_trained_state_reads_back_and_malformed_ones_are_refused"],
     },
     Mutation {
-        name: "ivf-part-filter-refusal-ignored",
-        package: Package::Core,
-        breaks: "a part whose filter refused an entry of its lists gives its rows, where the serial search widens",
-        file: "src/engine/ivf/parts.rs",
-        original: "                Ok((held, taken)) => refused |= taken < held,",
-        replacement: "                Ok((held, taken)) => refused |= taken > held,",
-        integration: &[],
-        unit: &["engine::ivf::tests::parts::a_part_declines_what_the_serial_search_widens_past"],
-    },
-    Mutation {
-        name: "ivf-part-reranked-cut",
-        package: Package::Core,
-        breaks: "the nearest of a quantized index that re-ranks is cut",
-        file: "src/engine/ivf/parts.rs",
-        original: "        nearest && state.codec.is_some() && self.inner.tuning.rerank.load(Relaxed)",
-        replacement: "        nearest && state.codec.is_some() && !self.inner.tuning.rerank.load(Relaxed)",
-        integration: &[],
-        unit: &["engine::ivf::tests::parts::a_search_is_cut_only_into_two_parts_or_more"],
-    },
-    Mutation {
-        name: "ivf-part-fingerprint-unchecked",
-        package: Package::Core,
-        breaks: "a copy of another fingerprint searches a part another copy cut",
-        file: "src/engine/ivf/parts.rs",
-        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
-        replacement: "        if theirs == !print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
-        integration: &[],
-        unit: &[CUTS, "engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
-    },
-    Mutation {
-        name: "ivf-part-cuts-repeated",
-        package: Package::Core,
-        breaks: "a cut repeated is taken as an empty part",
-        file: "src/engine/ivf/parts.rs",
-        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
-        replacement: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last > end) {",
-        integration: &[],
-        unit: &[CUTS],
-    },
-    Mutation {
         name: "hnsw-fingerprint-by-id",
         package: Package::Core,
         breaks: "an HNSW graph's fingerprint follows the ids its copy gave its nodes",
@@ -162,16 +123,6 @@ pub const IVF_LOGGED: [Mutation; 17] = [
         unit: &[],
     },
     Mutation {
-        name: "ivf-part-list-unchecked",
-        package: Package::Core,
-        breaks: "a cut ending where the copy probes another list is taken",
-        file: "src/engine/ivf/parts.rs",
-        original: "        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {",
-        replacement: "        if theirs != print || u64::try_from(*at).ok()? == !list || ends.last().is_some_and(|last| *last >= end) {",
-        integration: &[],
-        unit: &[CUTS],
-    },
-    Mutation {
         name: "nearest-declined-any-code",
         package: Package::Core,
         breaks: "an error of another code but a part's message is taken for a part declining",
@@ -190,5 +141,144 @@ pub const IVF_LOGGED: [Mutation; 17] = [
         replacement: "    e.code == declined.code && e.msg == PART_DECLINED",
         integration: &[],
         unit: &["exec::nearest::tests::a_part_declining_is_known_by_its_code_and_message"],
+    },
+    Mutation {
+        name: "ivf-part-fingerprint-unchecked",
+        package: Package::Core,
+        breaks: "a copy of another fingerprint searches a part another copy cut",
+        file: "src/engine/ivf/parts.rs",
+        original: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
+        replacement: "        if theirs == !print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
+        integration: &[],
+        unit: &[CUTS, "engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
+    },
+    Mutation {
+        name: "ivf-part-list-unchecked",
+        package: Package::Core,
+        breaks: "a cut ending where the copy has another list is taken",
+        file: "src/engine/ivf/parts.rs",
+        original: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
+        replacement: "        if theirs != print || *at == !list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
+        integration: &[],
+        unit: &[CUTS],
+    },
+    Mutation {
+        name: "ivf-part-run-unchecked",
+        package: Package::Core,
+        breaks: "cuts of two runs are taken as one",
+        file: "src/engine/ivf/parts.rs",
+        original: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
+        replacement: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) == (usize::MAX, 0) {",
+        integration: &[],
+        unit: &[CUTS],
+    },
+    Mutation {
+        name: "ivf-part-cuts-repeated",
+        package: Package::Core,
+        breaks: "a cut repeated is taken as an empty part",
+        file: "src/engine/ivf/parts.rs",
+        original: "        let within = start < end && end <= bound && ends.last().is_none_or(|last| *last < end);",
+        replacement: "        let within = start < end && end <= bound && ends.last().is_none_or(|last| *last <= end);",
+        integration: &[],
+        unit: &[CUTS],
+    },
+    Mutation {
+        name: "ivf-part-bound-unchecked",
+        package: Package::Core,
+        breaks: "a cut past its run's bound is taken",
+        file: "src/engine/ivf/parts.rs",
+        original: "        let within = start < end && end <= bound && ends.last().is_none_or(|last| *last < end);",
+        replacement: "        let within = start < end && end <= bound.max(end) && ends.last().is_none_or(|last| *last < end);",
+        integration: &[],
+        unit: &[CUTS],
+    },
+    Mutation {
+        name: "ivf-round-part-many-lists",
+        package: Package::Core,
+        breaks: "a round's part of several lists is searched",
+        file: "src/engine/ivf/rounds.rs",
+        original: "        let run = part_lists(&order, (cuts, print), n).filter(|(_, lists)| lists.len() <= 1);",
+        replacement: "        let run = part_lists(&order, (cuts, print), n).filter(|(_, lists)| lists.len() <= 3);",
+        integration: &[],
+        unit: &["engine::ivf::tests::parts::a_round_part_is_one_list"],
+    },
+    Mutation {
+        name: "ivf-rounds-rerank-unkept",
+        package: Package::Core,
+        breaks: "a quantized index that re-ranks keeps k in its rounds, not RERANK_FACTOR times k",
+        file: "src/engine/ivf/rounds.rs",
+        original: "        if coded && self.inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k }",
+        replacement: "        if coded && !self.inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k }",
+        integration: &[],
+        unit: &["engine::ivf::tests::parts::a_search_is_cut_only_into_two_parts_or_more"],
+    },
+    Mutation {
+        name: "ivf-rounds-stop-before-nprobe",
+        package: Package::Core,
+        breaks: "the rounds stop before the NPROBE lists are read",
+        file: "src/engine/ivf/rounds.rs",
+        original: "        if n >= probes && taken >= wanted && taken >= quota {",
+        replacement: "        if taken >= wanted && taken >= quota {",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::parts::rounds_stop_where_the_serial_search_stops",
+            "engine::ivf::tests::parts::the_parts_merged_are_the_serial_search",
+        ],
+    },
+    Mutation {
+        name: "ivf-rounds-stop-short-of-w",
+        package: Package::Core,
+        breaks: "the rounds stop before the filter took the W kept",
+        file: "src/engine/ivf/rounds.rs",
+        original: "        if n >= probes && taken >= wanted && taken >= quota {",
+        replacement: "        if n >= probes && taken >= quota {",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::parts::rounds_stop_where_the_serial_search_stops",
+            "engine::ivf::tests::parts::rounds_widen_as_the_serial_search_does",
+        ],
+    },
+    Mutation {
+        name: "ivf-rounds-stop-short-of-quota",
+        package: Package::Core,
+        breaks: "the rounds stop before the filter took as many as the NPROBE lists held",
+        file: "src/engine/ivf/rounds.rs",
+        original: "        if n >= probes && taken >= wanted && taken >= quota {",
+        replacement: "        if n >= probes && taken >= wanted {",
+        integration: &[],
+        unit: &[
+            "engine::ivf::tests::parts::rounds_stop_where_the_serial_search_stops",
+            "engine::ivf::tests::parts::rounds_widen_as_the_serial_search_does",
+        ],
+    },
+    Mutation {
+        name: "rounds-past-stop-kept",
+        package: Package::Core,
+        breaks: "candidates of the list at the serial stop are kept",
+        file: "src/exec/parallel/rounds.rs",
+        original: "        self.candidates.retain(|&(_, _, place)| place < lists);",
+        replacement: "        self.candidates.retain(|&(_, _, place)| place <= lists);",
+        integration: &[],
+        unit: &["exec::parallel::rounds::tests::the_least_of_the_lists_before_the_stop_are_kept"],
+    },
+    Mutation {
+        name: "rounds-memory-unchecked",
+        package: Package::Core,
+        breaks: "candidates beyond the budget are held",
+        file: "src/exec/parallel/rounds.rs",
+        original: "        self.held.resize(self.candidates.len().saturating_mul(CANDIDATE_BYTES)).is_ok()",
+        replacement: "        self.held.resize(0).is_ok()",
+        integration: &[],
+        unit: &["exec::parallel::rounds::tests::candidates_beyond_the_budget_are_refused"],
+    },
+    Mutation {
+        name: "rounds-shown-of-radius",
+        package: Package::Core,
+        breaks: "EXPLAIN shows a search within a radius in rounds",
+        file: "src/physical/nearest.rs",
+        original: "        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some() && self.radius().is_none()",
+        replacement: "        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some()",
+        integration: &["vector_indexes::rounds::the_k_nearest_in_rounds_are_the_read_alone"],
+        unit: &[],
     },
 ];
