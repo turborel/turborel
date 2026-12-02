@@ -321,7 +321,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1580	ba9625d8b6779e61	
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
-06-tables	decision	D1584	5d2dcfff7a836f23	D1584 now names the registry of the links' tags as what keeps the ask's first byte its own, of which the chapter, of tables and indexes, does not speak, so it stays true
+06-tables	decision	D1584	13aba78aa867d96e	D1584 added that a build beside writers has trained its codebook when its run is logged, and the run carries it, which this chapter, citing D1584 for shares of one graph walk, does not speak of, so it stays true
 06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
@@ -448,7 +448,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1565	3ac8f26e4e90826d	
 08-log	decision	D1580	ba9625d8b6779e61	
-08-log	decision	D1584	5d2dcfff7a836f23	D1584 now names the registry of the links' tags as what keeps the ask's first byte its own, of which the chapter, of what the log holds, does not speak, so it stays true
+08-log	decision	D1584	13aba78aa867d96e	D1584 added that a build beside writers has trained its codebook when its run is logged, and the run carries it, which 8.2 already says of a built index's run, so it stays true
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -699,7 +699,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	8240a61fb58278e7	
 12-replication	decision	D1580	ba9625d8b6779e61	
-12-replication	decision	D1584	5d2dcfff7a836f23	
+12-replication	decision	D1584	13aba78aa867d96e	D1584 added that a build beside writers has trained its codebook when its run is logged, and the run carries it, which this chapter, citing D1584 for a follower's ask for a run, does not speak of, so it stays true
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	508d3e489663e38e	
 12-replication	decision	D1620	46c70e0ff5843fb9	
