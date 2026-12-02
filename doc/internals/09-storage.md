@@ -370,7 +370,9 @@ which no put can then take, so it never races puts without end (D2720).
 A sweep takes what no manifest names and is not held off by readers. So
 a read or copy whose fetch fails looks again under the lock, and if the
 chunk moved since it took the place, it fetches where the chunk is now,
-which the sweep keeps (D2721).
+which the sweep keeps. A name the sweep took is never put again, as a
+version is given once (D1630), so a fetch of it finds nothing, never
+other bytes (D2721).
 
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
