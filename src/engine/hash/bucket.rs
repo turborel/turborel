@@ -175,6 +175,12 @@ pub(super) fn entries(page: &[u8]) -> Result<Vec<Entry>> {
 /// The values of the entries of `page` whose key is `key`, whose fragment
 /// is `wanted`, in the order added.
 pub(super) fn find(page: &[u8], key: &[u8], wanted: u32) -> Result<Vec<Vec<u8>>> {
+    Ok(find_counted(page, key, wanted)?.0)
+}
+
+/// As `find`, with the entries whose key was compared with `key`, those of
+/// its fragment.
+pub(super) fn find_counted(page: &[u8], key: &[u8], wanted: u32) -> Result<(Vec<Vec<u8>>, usize)> {
     let shape = layout(page)?;
     let (from, to) = range(page, shape, wanted)?;
     let mut out = Vec::new();
@@ -184,7 +190,7 @@ pub(super) fn find(page: &[u8], key: &[u8], wanted: u32) -> Result<Vec<Vec<u8>>>
             out.extend(page.get(v.0..v.1).map(<[u8]>::to_vec));
         }
     }
-    Ok(out)
+    Ok((out, to.saturating_sub(from)))
 }
 
 /// Adds the entry of `key` and `value`, of fragment `f`, to `page`, its
