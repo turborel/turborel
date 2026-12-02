@@ -171,7 +171,7 @@ impl Configurable for Statements {
             per_session: false,
             node: false,
             effect: Effect::Statement,
-            doc: "The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all.".to_owned(),
+            doc: "The most statements, by normalized text and user, INFORMATION_SCHEMA.STATEMENT_STATISTICS keeps, each session's and those of sessions ended alike, past which a new one takes the place of the one called least; 0 keeps none, and setting it to 0 forgets them all, their COUNTING_SINCE beginning again as it is set to 0 and back.".to_owned(),
         }]
     }
 
