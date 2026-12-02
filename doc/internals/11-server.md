@@ -171,7 +171,11 @@ it, bind that proof to the TLS connection so a relay in the middle is
 refused, accept a verified certificate, or trust a local client when the
 operator allows it. An extension may bring another mechanism, which
 clients may ask for by name (D169). An unknown user is refused exactly
-as a wrong password is. Failed sign-ins slow the address they came from
+as a wrong password is. Each user takes passwords, certificates or both,
+and the core answers the mechanisms through two questions, which
+verifier a password is checked against and whether a certificate may
+name the user, so a user a mechanism may not sign in looks to it like a
+user not there and is refused the same way (D2730, D2732, D2733). Failed sign-ins slow the address they came from
 and never the user, because locking a user out would let anyone lock out
 anyone (D43).
 

@@ -228,7 +228,7 @@ fn first() -> [&'static [Mutation]; 30] {
 }
 
 /// The second half of the areas, in order, unnesting's last.
-fn second() -> [&'static [Mutation]; 48] {
+fn second() -> [&'static [Mutation]; 49] {
     [
         &super::hypothetical::HYPOTHETICAL,
         &super::distribution::DISTRIBUTION,
@@ -245,6 +245,7 @@ fn second() -> [&'static [Mutation]; 48] {
         &super::routines::ROUTINES,
         &super::overloading::OVERLOADING,
         &super::roles::ROLES,
+        &super::sign_in::SIGN_INS,
         &super::array_targets::ARRAY_TARGETS,
         &super::explain::EXPLAIN,
         &super::view_defaults::VIEW_DEFAULTS,

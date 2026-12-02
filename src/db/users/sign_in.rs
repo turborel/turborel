@@ -324,4 +324,24 @@ mod tests {
         let longest = all.iter().map(|w| w.words().len()).max();
         assert_eq!(longest, usize::try_from(SignIn::LONGEST).ok(), "SIGN_IN holds each");
     }
+
+    /// Verifies: [EXTENSION] RULES.md D2731, D2733. A mechanism of
+    /// passwords is given the verifier of a user that signs in by password
+    /// or by either, or that nothing says of and has one, and none of a
+    /// user that signs in by certificate alone, even one that keeps a
+    /// verifier, of one whose verifier is empty, or of no user.
+    #[test]
+    fn only_users_of_passwords_have_a_verifier_to_check() {
+        let mut users = Users::default();
+        let ways =
+            [("P", Some(SignIn::Password)), ("C", Some(SignIn::Certificate)), ("E", Some(SignIn::PasswordOrCertificate)), ("D", None)];
+        for (name, way) in ways {
+            users.replay_user(name, Some(b"v".to_vec()));
+            users.replay_sign_in(name, way);
+        }
+        users.replay_user("Z", Some(Vec::new()));
+        users.replay_sign_in("Z", Some(SignIn::Password));
+        let found: Vec<bool> = ["P", "C", "E", "D", "Z", "NOBODY"].iter().map(|n| users.password_verifier(n).is_some()).collect();
+        assert_eq!(found, [true, false, true, true, false, false]);
+    }
 }

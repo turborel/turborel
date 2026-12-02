@@ -11,6 +11,7 @@ use std::sync::Arc;
 use turborel::db::{Database, OpenOptions, SignIn, UserLimits};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::value::Value;
+use turborel_client::Failure;
 use turborel_client::connection::{self, Certificate, Password};
 use turborel_client::scram::Scram;
 use turborel_client::tls;
@@ -67,6 +68,12 @@ fn opened(dir: &Path) -> Database {
     db
 }
 
+/// A refusal whole, as the client reads it, its SQLSTATE, SQLCODE and
+/// words.
+fn told(e: &Failure) -> String {
+    format!("{} {} {}", e.sqlstate, e.sqlcode, e.message)
+}
+
 /// The outcome of a login as `user` by the certificate of the common name
 /// `name` `pki`'s authority issued: the user it signed in as, or the
 /// refusal whole, as the client reads it.
@@ -74,7 +81,7 @@ fn by_certificate(server: &Running, pki: &Pki, (name, user): (&str, &str)) -> Re
     let identity = client_certificate(pki, name);
     let config = tls::presenting(&pki.authority, (&identity.chain, &identity.key)).unwrap();
     let signed = tls::connect(server.address, ("localhost", &config), user, &mut Certificate);
-    signed.map(|c| c.authorization().to_owned()).map_err(|e| format!("{:?} {:?} {}", state(&e), e.code, e.message))
+    signed.map(|c| c.authorization().to_owned()).map_err(|e| told(&e))
 }
 
 /// The outcomes of a login as `user` with `password` by `password` over
@@ -82,14 +89,13 @@ fn by_certificate(server: &Running, pki: &Pki, (name, user): (&str, &str)) -> Re
 /// each the user it signed in as or the refusal whole.
 fn by_password(server: &Running, pki: &Pki, (user, password): (&str, &str)) -> [Result<String, String>; 3] {
     let config = tls::trusting(&pki.authority).unwrap();
-    let told = |e: connection::Error| format!("{:?} {:?} {}", state(&e), e.code, e.message);
     let plain = tls::connect(server.address, ("localhost", &config), user, &mut Password(password.to_owned()));
     let plus = tls::connect(server.address, ("localhost", &config), user, &mut Scram::new(password));
     let clear = connection::connect(server.address, user, &mut Scram::new(password).in_the_clear());
     [
-        plain.map(|c| c.authorization().to_owned()).map_err(told),
-        plus.map(|c| c.authorization().to_owned()).map_err(told),
-        clear.map(|c| c.authorization().to_owned()).map_err(told),
+        plain.map(|c| c.authorization().to_owned()).map_err(|e| told(&e)),
+        plus.map(|c| c.authorization().to_owned()).map_err(|e| told(&e)),
+        clear.map(|c| c.authorization().to_owned()).map_err(|e| told(&e)),
     ]
 }
 
