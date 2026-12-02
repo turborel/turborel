@@ -1,5 +1,6 @@
 //! Each area's mutations, in the order they run, after the core's.
 
+mod access;
 mod alike_runs;
 mod allocator;
 mod altered_tables;
@@ -47,7 +48,6 @@ mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
-mod access;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
 #[path = "estimates.rs"]
 mod estimates;
