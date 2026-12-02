@@ -105,9 +105,14 @@ impl Watch {
 }
 
 /// \[EXTENSION\] The rows done between two tellings of a node's progress
-/// (RULES.md D2642). They are the executor's batch, `BATCH_ROWS`, so a
-/// node done a row at a time tells as often as one done by batch, which
-/// tells at each (a test holds them equal).
+/// (RULES.md D2642). It is derived, not tuned. A node done by batch tells
+/// once a batch, since a batch is the least it hands on, so its tellings
+/// are fixed at one shared add for each `BATCH_ROWS` rows. A node done a
+/// row at a time is held to the same, so the two cost alike and show
+/// alike. A smaller count would add shared adds to the row path alone,
+/// and a larger one would leave the row path's count further behind the
+/// batch path's for no saving the batch path could share. A test holds
+/// the two equal.
 pub(crate) const TOLD_EVERY: u64 = 2_048;
 
 /// \[EXTENSION\] What one thread has done of a node and not yet told its

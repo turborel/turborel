@@ -35766,9 +35766,13 @@ nothing.
 A count added to at each row would cost a scan an atomic add a row.
 So a thread gathers what it has done in a plain local and tells the
 node's count once it reaches TOLD_EVERY rows, and the rest as it ends
-(`physical/watch.rs`). TOLD_EVERY is the executor's batch, BATCH_ROWS,
-derived so a node done a row at a time tells as often as one done by
-batch, which tells at each batch, and a test holds the two equal. A
+(`physical/watch.rs`). TOLD_EVERY is derived, not tuned. A node done by
+batch tells once a batch, the least it hands on, so its tellings are
+fixed at one shared add each BATCH_ROWS rows. TOLD_EVERY is that same
+count, so a node done a row at a time costs and shows as one done by
+batch. A smaller one would add shared adds to the row path alone, and a
+larger one would leave the row path's count further behind for no
+saving the batch path could share. A test holds the two equal. A
 scan tells through the one place that counts the session's rows read
 (`txn/stop/counted.rs`), so the count costs a compare a row and a
 relaxed add a batch. A parallel scan's morsels each tell their scan's
