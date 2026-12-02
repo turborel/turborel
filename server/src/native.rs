@@ -338,6 +338,10 @@ async fn authenticate(
     let ready =
         Reply::Ready { authorization: authorization.clone(), key: key.key, capabilities: granted.names(), server: turborel::product() };
     replies.push(ready);
+    // The Notices before Ready carry their diagnostics as every later one
+    // does where `diagnostics` was granted (RULES.md D186, D2604), and
+    // compression begins only after Ready.
+    wire.grant(None, granted.has(DIAGNOSTICS));
     wire.send_all(&replies).await?;
     wire.grant(granted.has(COMPRESSION).then_some(threshold), granted.has(DIAGNOSTICS));
     Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told })

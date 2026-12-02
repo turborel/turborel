@@ -34198,7 +34198,10 @@ The database tells its diagnostics `Event::RolePassedOver`, of the user
 and the role, at warning level, logged by a server as
 `role_passed_over`. A server tells a client granted `notices` a Notice
 of SQLSTATE 01T03, a warning of this implementation's subclass, naming
-the role, before Ready at a Hello, a Reset and a ChangeUser.
+the role, before Ready at a Hello, a Reset and a ChangeUser. Its tail
+says severity WARNING where `diagnostics` was granted, as every
+Notice's does, so the replies before Ready are told with the
+diagnostics granted, and compression still begins after Ready.
 `Database::default_role_passed_over` says the same to an embedding
 program before it begins a session.
 

@@ -229,7 +229,8 @@ before Ready, refused with the standard's 0P000 (D2603, D2605). The role
 rides in the Hello, not in a SET ROLE after it, so no statement of the
 session runs without it and a pool gets it in the login's round trip. A
 default role granted no more is passed over, never refusing the login,
-and told as a warning before Ready (D2604).
+and told as a warning before Ready, its diagnostics sent as any later
+Notice's are (D2604).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement

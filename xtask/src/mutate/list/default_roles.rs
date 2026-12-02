@@ -5,7 +5,7 @@
 //! the checkpoint, a role replayed as none and a checkpoint's left out. Of
 //! a session's start, a role not granted set, a role granted not set, and
 //! one passed over in silence. Of the server, the notice of one passed
-//! over not sent, a Hello's role not set, Reset not setting it again, and
+//! over not sent or sent without its severity, a Hello's role not set, Reset not setting it again, and
 //! ChangeUser's role not set or not kept. Of the program, `--role` not
 //! sent.
 
@@ -29,7 +29,7 @@ const NAMED: &str = "default_roles::a_role_named_at_sign_in_is_set_or_refused";
 const CHANGED: &str = "default_roles::change_user_begins_the_new_users_role";
 
 /// The mutations of a user's default role.
-pub const DEFAULT_ROLES: [Mutation; 14] = [
+pub const DEFAULT_ROLES: [Mutation; 15] = [
     Mutation {
         name: "default-role-written-twice",
         package: Package::Core,
@@ -127,6 +127,16 @@ pub const DEFAULT_ROLES: [Mutation; 14] = [
         file: "server/src/native/notices.rs",
         original: "if !granted.has(NOTICES) {",
         replacement: "if true || !granted.has(NOTICES) {",
+        integration: &["default_roles::a_default_role_passed_over_is_told_at_sign_in"],
+        unit: &[],
+    },
+    Mutation {
+        name: "login-notice-plain",
+        package: Package::Server,
+        breaks: "a Notice before Ready is sent without its diagnostics though they were granted",
+        file: "server/src/native.rs",
+        original: "    wire.grant(None, granted.has(DIAGNOSTICS));",
+        replacement: "",
         integration: &["default_roles::a_default_role_passed_over_is_told_at_sign_in"],
         unit: &[],
     },
