@@ -474,3 +474,44 @@ fn a_new_life_of_the_undo_store_is_never_read_for_an_earlier_one() {
     let found = read(6).unwrap().unwrap();
     assert_eq!(reopened.decode(id, &found, None).unwrap()[0].to_string(), "v5   ", "the version it replaced");
 }
+
+/// Verifies: [DESIGN] RULES.md D1628, D31, a fixed defect. An undo store
+/// over a file log of small segments begun two before the 2^24th, where
+/// a position's segment bits once ended, gives versions positions that
+/// rise past it, and reads each back. A store of no batches gives a
+/// version its record's position. With 24 bits of segment the positions
+/// there wrapped below the first segment's, and the versions were not
+/// found, so this failed without the fix.
+#[test]
+fn versions_past_the_two_to_the_twenty_fourth_undo_segment_read_back() {
+    use crate::disk::io::{Durability, FileSystem};
+    use crate::log::{FileLog, FileLogOptions};
+    let fs: Arc<dyn FileSystem> = Arc::new(crate::disk::memory::MemoryFileSystem::new());
+    let crc = Arc::new(crate::hash::crc::Crc::new(crate::hash::crc::CRC32_ISCSI).unwrap());
+    let options = FileLogOptions { segment_size: 4096, durability: Durability::None, ..FileLogOptions::default() };
+    let log = FileLog::create_at(fs, std::path::Path::new("/undo"), (crc, options), (1 << 24) - 2).unwrap();
+    let store = UndoStore::new(Arc::new(log));
+    let at: Vec<Lsn> = (0_u32..400_u32).map(|n| store.append(&version(n)).unwrap()).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "positions rise: {:?}", at.last());
+    for (n, pos) in (0_u32..400_u32).zip(&at) {
+        assert_eq!(store.read(*pos).unwrap().to_vec(), version(n), "{n}");
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1628. A batched store gives versions of
+/// its last batch number a position holds, 2^48 - 1, positions that rise,
+/// and reads them back. It then refuses a version that would begin a batch
+/// past it with SQLCODE -915, rather than give a position another holds.
+#[test]
+fn no_batch_is_begun_past_the_last_a_position_holds() {
+    let log = Arc::new(Hooked::default());
+    let store = UndoStore::batched(shared(&log), 400);
+    lock_builtin(&store.batches).number = LAST_BATCH;
+    let at: Vec<Lsn> = (0_u32..10_u32).map(|n| store.append(&version(n)).unwrap()).collect();
+    assert_eq!(log.records(), 1, "the last batch written");
+    assert!(at.windows(2).all(|w| w[0] < w[1]) && at[0].0 >> 16_u32 == LAST_BATCH, "{at:?}");
+    for (n, pos) in (0_u32..10_u32).zip(&at) {
+        assert_eq!(store.read(*pos).unwrap().to_vec(), version(n), "{n}");
+    }
+    assert_eq!(store.append(&version(10)).err().map(|e| e.code), Some(Code::Io));
+}

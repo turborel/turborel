@@ -22,7 +22,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 pub use file::{
-    DEFAULT_DURABILITY, DEFAULT_SEGMENT_SIZE, FileLog, FileLogOptions, LOG_BUFFER, LogCounts, LogRecovery, MAX_SEGMENT_SIZE,
+    DEFAULT_DURABILITY, DEFAULT_SEGMENT_SIZE, FileLog, FileLogOptions, LAST_SEGMENT, LOG_BUFFER, LogCounts, LogRecovery, MAX_SEGMENT_SIZE,
     MIN_SEGMENT_SIZE, OFFSET_BITS,
 };
 pub use streams::{StreamPositions, get_streams, put_streams};

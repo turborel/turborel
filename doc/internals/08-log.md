@@ -19,6 +19,16 @@ A transaction commits when its commit record is durable. Nothing else
 decides it. Positions only increase in the order records are appended,
 so the order of commit records is the order of commits (D25).
 
+A position of the file log is a segment's number above the record's
+block id in it, the two of one width (D1628). A segment is at most half
+of what a block id numbers, LOG.SEGMENT_BYTES at its most, and grows
+past its size by at most as much again, which a block file's limit
+enforces, so a block id never loses a bit. A log has 2^32 segments over
+its life. Once the last is full it refuses every record, rather than
+give a position that does not rise, and a directory holding a segment
+past it is damage. The undo store's log has the same split and refuses a
+batch past its last.
+
 This one rule makes a transaction atomic across engines with no commit
 protocol of their own to agree on. The engines are asked to validate and
 then to commit, but the decision is one record in one log. A transaction
@@ -376,7 +386,9 @@ ended. So a target is met only once every record the backup holds is
 replayed, and none before that moment is recovered from it (D1591). A
 restore with no backup named takes the newest that ended before its
 target, by the positions and times the backups and their history
-record (D1590).
+record (D1590). A backup's manifest is a stream of blocks in its
+object, a head, then each file's block and the runs of its chunks, so
+its length and counts are bounded by no block (D1629).
 
 The archive is the log's durable records, read through the `Log`
 contract and written out in segments (D163). A recovery to a point in
@@ -435,7 +447,7 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599 and D1615 in RULES.md.
+  to D1599, D1615, D1628 and D1629 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

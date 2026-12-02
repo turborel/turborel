@@ -438,6 +438,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
+08-log	decision	D1628	c248b00672d10a21	
+08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
 08-log	decision	D1641	4a45e2070aacbf47	
@@ -491,6 +493,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	e2341c7819f87835	D162 gains only a cross-reference to the backup a restore chooses, and the pages a backup copies are as the chapter tells
+09-storage	decision	D1628	c248b00672d10a21	
+09-storage	decision	D1630	5c19cd9546d1d398	
+09-storage	decision	D1631	5d7a6eadfb8acf4e	
 09-storage	decision	D1640	d3a8b10576fe9764	
 09-storage	decision	D1641	4a45e2070aacbf47	
 09-storage	decision	D1642	4adea9197757045f	
