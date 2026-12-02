@@ -192,7 +192,7 @@ async fn answer_as(
     assert_eq!(name, HELLO.as_slice());
     let (theirs, first) = hello::offered(stream).await.unwrap();
     assert_eq!(first, None, "an offer first");
-    let agreed = hello::answer(stream, Offer { offers, group }, (from, theirs)).await;
+    let agreed = hello::answer(stream, Offer { offers, group, threads: None }, (from, theirs)).await;
     (from.0, theirs, agreed)
 }
 
@@ -298,7 +298,7 @@ fn a_transport_speaks_to_an_older_member_without_what_it_lacks() {
         let (mut older, _) = listener.accept().await.unwrap();
         let older_offers = Capabilities::built().without(ASKED_CHANGES).without(HEARTBEATS);
         let (from, theirs, _) = answer_as(&mut older, (older_offers, ONE_GROUP)).await;
-        assert_eq!((from, theirs), (1, Some(Offer { offers: Capabilities::built(), group: ONE_GROUP })));
+        assert_eq!((from, theirs), (1, Some(Offer { offers: Capabilities::built(), group: ONE_GROUP, threads: None })));
         for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
             tx.send(tagged(tag)).await.unwrap();
         }
@@ -350,7 +350,7 @@ fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
             TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
                 .unwrap(),
         );
-        transport.linked.lock().unwrap().offered(ReplicaId(2), false);
+        transport.linked.lock().unwrap().offered(ReplicaId(2), None);
         let (tx, queue) = mpsc::channel(8);
         let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
         let (mut elder, _) = listener.accept().await.unwrap();
@@ -466,7 +466,7 @@ fn an_offer_unanswered_speaks_nothing_only_to_a_member_noted_older() {
         let (_held, _) = listener.accept().await.unwrap();
         let why = unknown.await.unwrap().unwrap_err();
         assert!(why.contains("no answer to the offer within"), "{why}");
-        transport.linked.lock().unwrap().offered(ReplicaId(2), false);
+        transport.linked.lock().unwrap().offered(ReplicaId(2), None);
         let older = attempt(Arc::clone(&transport), address);
         let (_kept, _) = listener.accept().await.unwrap();
         assert_eq!(older.await.unwrap(), Ok(Capabilities::NONE));

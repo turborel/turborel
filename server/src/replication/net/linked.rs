@@ -1,16 +1,17 @@
 //! \[EXTENSION\] The members a transport links, each at its address, with
 //! the queue its frames wait in and the task keeping its link (RULES.md
 //! D57). A member removed by a reconfiguration is linked for a while yet,
-//! as it leaves.
+//! as it leaves. The members are read from REPLICATION.MEMBERS here too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use turborel::error::Result;
 use turborel_replication::ReplicaId;
 
-use super::{LEAVING_GRACE, QUEUE};
+use super::{LEAVING_GRACE, QUEUE, host_and_port, refused};
 
 /// The members of the epoch, each at its address, and the queue its frames
 /// wait in. Once the transport serves, each has the task keeping its link.
@@ -29,6 +30,9 @@ pub(super) struct Linked {
     /// offer, of a build before offers, which never answer one (RULES.md
     /// D1680).
     pub(super) elders: BTreeSet<ReplicaId>,
+    /// \[EXTENSION\] The threads each member stated in the offer of its
+    /// last link opened, either way, if it stated any (RULES.md D1518).
+    pub(super) stated: BTreeMap<ReplicaId, u32>,
 }
 
 impl Linked {
@@ -46,13 +50,23 @@ impl Linked {
     }
 
     /// Notes whether member `member`'s connection to this one made an
-    /// offer (RULES.md D1680).
-    pub(super) fn offered(&mut self, member: ReplicaId, offered: bool) {
-        if offered {
+    /// offer (RULES.md D1680), and the threads it stated in it.
+    pub(super) fn offered(&mut self, member: ReplicaId, offered: Option<Option<u32>>) {
+        if offered.is_some() {
             self.elders.remove(&member);
         } else {
             self.elders.insert(member);
         }
+        self.state(member, offered.flatten());
+    }
+
+    /// \[EXTENSION\] Notes the threads member `member` stated in the offer
+    /// of a link just opened, none if it stated none (RULES.md D1518).
+    pub(super) fn state(&mut self, member: ReplicaId, threads: Option<u32>) {
+        match threads {
+            Some(threads) => self.stated.insert(member, threads),
+            None => self.stated.remove(&member),
+        };
     }
 
     /// Removes member `member`. It is no member from now on, but is linked
@@ -81,4 +95,28 @@ impl Linked {
     pub(super) fn linked(&self, member: ReplicaId) -> bool {
         self.members.contains(&member) || self.leaving.contains_key(&member)
     }
+}
+
+/// \[EXTENSION\] The members REPLICATION.MEMBERS names, each its number,
+/// `=`, and `host:port`, separated by commas.
+///
+/// # Errors
+///
+/// SQLCODE -910 if an entry is malformed, a number is 0 or named twice.
+pub fn members_of(text: &str) -> Result<BTreeMap<ReplicaId, String>> {
+    let mut members = BTreeMap::new();
+    for entry in text.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        let (number, address) = entry.split_once('=').ok_or_else(|| refused(&format!("{entry} is not NUMBER=host:port")))?;
+        let number = number
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| refused(&format!("{entry}: a member's number is 1 or more")))?;
+        host_and_port(address)?;
+        if members.insert(ReplicaId(number), address.trim().to_owned()).is_some() {
+            return Err(refused(&format!("member {number} is named twice")));
+        }
+    }
+    Ok(members)
 }

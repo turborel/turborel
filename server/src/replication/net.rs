@@ -53,6 +53,7 @@ use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Trans
 
 use self::hello::Offer;
 use self::linked::Linked;
+pub use self::linked::members_of;
 use super::member_tls::Security;
 use super::shown::Links;
 use crate::listening::addresses;
@@ -127,30 +128,6 @@ pub(super) fn host_and_port(address: &str) -> Result<(String, u16)> {
     let (host, port) = address.rsplit_once(':').ok_or_else(|| refused(&format!("{address} is not host:port")))?;
     let port = port.parse::<u16>().map_err(|_| refused(&format!("{address} is not host:port")))?;
     Ok((host.trim().to_owned(), port))
-}
-
-/// \[EXTENSION\] The members REPLICATION.MEMBERS names, each its number,
-/// `=`, and `host:port`, separated by commas.
-///
-/// # Errors
-///
-/// SQLCODE -910 if an entry is malformed, a number is 0 or named twice.
-pub fn members_of(text: &str) -> Result<BTreeMap<ReplicaId, String>> {
-    let mut members = BTreeMap::new();
-    for entry in text.split(',').map(str::trim).filter(|e| !e.is_empty()) {
-        let (number, address) = entry.split_once('=').ok_or_else(|| refused(&format!("{entry} is not NUMBER=host:port")))?;
-        let number = number
-            .trim()
-            .parse::<u32>()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or_else(|| refused(&format!("{entry}: a member's number is 1 or more")))?;
-        host_and_port(address)?;
-        if members.insert(ReplicaId(number), address.trim().to_owned()).is_some() {
-            return Err(refused(&format!("member {number} is named twice")));
-        }
-    }
-    Ok(members)
 }
 
 impl TcpTransport {
@@ -345,7 +322,7 @@ impl TcpTransport {
             return Err(format!("member {} is no other member", from.0));
         }
         let (theirs, first) = hello::offered(&mut stream).await?;
-        self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, theirs.is_some());
+        self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, theirs.map(|t| t.threads));
         let spoken = hello::answer(&mut stream, self.offer(), (from, theirs)).await?;
         if part {
             super::parts::serve(stream, db.clone(), (self.timing, &self.parts), (spoken, first)).await;
@@ -412,7 +389,17 @@ impl TcpTransport {
     /// \[DESIGN\] What this member offers of itself on a link (RULES.md
     /// D1680).
     fn offer(&self) -> Offer {
-        Offer { offers: self.offers, group: self.group }
+        // [EXTENSION] (RULES.md D1518) The threads it states are read as
+        // each link opens, so a change of EXECUTOR.WORKERS is stated on the
+        // next.
+        let threads = self.serving.get().and_then(|(_, db)| db.part_threads().ok());
+        Offer { offers: self.offers, group: self.group, threads }
+    }
+
+    /// \[EXTENSION\] The threads `member` stated in the offer of its last
+    /// link opened, if it stated any (RULES.md D1518).
+    pub(super) fn stated(&self, member: ReplicaId) -> Option<u32> {
+        self.linked.lock().unwrap_or_else(PoisonError::into_inner).stated.get(&member).copied()
     }
 
     /// A connection to `member` at `address`, secured if the links are, its
@@ -442,7 +429,11 @@ impl TcpTransport {
         }
         write_frame(&mut stream, &self.offer().frame()).await.map_err(|e| format!("{address}: {e}"))?;
         let answered = hello::answered(&mut stream, self.offer(), (member, self.retry)).await;
-        let spoken = answered.map_err(|why| format!("{address}: {why}"))?;
+        let answered = answered.map_err(|why| format!("{address}: {why}"))?;
+        let spoken = answered.map(|(spoken, threads)| {
+            self.linked.lock().unwrap_or_else(PoisonError::into_inner).state(member, threads);
+            spoken
+        });
         // An offer unanswered is of a member of a build before offers only
         // if that member's own connection here made none. Any other may be
         // one not yet listening behind an address that takes connections,

@@ -35383,6 +35383,13 @@ a capability is so spoken to without it, and never dropped for the
 lack, and a bit a later build offers is dropped by the earlier, which
 knows nothing of it.
 
+The offer ends with the threads the member runs a part another member
+asks on, a u32, its EXECUTOR.WORKERS or the system's threads as the
+link opens, which the costing of a spread part counts (D1518). An offer
+cut short before them, or stating 0, states none, and bytes past them
+are left unread, so the offer grows at version 1 as the capabilities
+do.
+
 A member of a build before offers, 0.1.0's first candidates among them,
 sends its hello and then its link's frames. The member that takes its
 connection reads a first frame that is no offer, takes the member to

@@ -156,7 +156,7 @@ impl Parts {
 impl Spreader for Parts {
     fn members(&self) -> Vec<Member> {
         let me = self.transport.me();
-        self.links.up_members().into_iter().filter(|m| *m != me).map(|m| Member { id: m.0, threads: None }).collect()
+        self.links.up_members().into_iter().filter(|m| *m != me).map(|m| Member { id: m.0, threads: self.transport.stated(m) }).collect()
     }
 
     fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {

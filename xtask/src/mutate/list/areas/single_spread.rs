@@ -5,7 +5,8 @@
 //! reads, and spreads it over the members its count finds worth it. Each
 //! member is counted by the threads it gives, the setting's or else those
 //! it stated, a stated 0 as none, and members are taken in order while
-//! their threads fit (RULES.md D1518).
+//! their threads fit (RULES.md D1518). A member states its threads in
+//! the offer that begins its link, and a part asks each for its own.
 
 use super::super::{Mutation, Package};
 
@@ -17,12 +18,16 @@ const THREADS: &str = "parts::asked::tests::a_member_gives_the_threads_set_else_
 const TAKEN: &str = "physical::parallel::spread::tests::members_are_taken_in_order_while_their_threads_fit";
 /// The test of a part counting the threads its members stated.
 const STATED: &str = "physical::parallel::spread::tests::a_part_counts_each_member_by_the_threads_it_stated";
+/// The test of members of four threads asked for them.
+const STATED_SERVED: &str = "spread::stated::a_node_asks_each_member_for_the_threads_it_stated";
+/// The test of an offer's threads.
+const OFFERED: &str = "replication::net::hello::tests::an_offer_states_its_threads";
 /// The test of each condition of the choice.
 const CHOICE: &str = "physical::parallel::single::tests::a_node_of_one_thread_spreads_a_part_only_its_members_pay_for";
 
 /// Each mechanism of a part of one thread taken away, which its test must
 /// then fail.
-pub const SINGLE_SPREAD: [Mutation; 8] = [
+pub const SINGLE_SPREAD: [Mutation; 10] = [
     Mutation {
         name: "single-not-walked",
         package: Package::Server,
@@ -102,5 +107,25 @@ pub const SINGLE_SPREAD: [Mutation; 8] = [
         replacement: "    let stated: Vec<usize> = linked.iter().take(asked).map(|_| threads(set, None, degree)).collect();",
         integration: &[],
         unit: &[STATED],
+    },
+    Mutation {
+        name: "members-asked-alike",
+        package: Package::Server,
+        breaks: "a part asks every member for the threads here, whatever each stated",
+        file: "src/exec/parallel/remote.rs",
+        original: "        let each: Vec<usize> = members.iter().map(|&member| asked::workers(db, degree, member)).collect();",
+        replacement: "        let each: Vec<usize> = members.iter().map(|&member| asked::workers(db, degree, crate::parts::Member { threads: None, ..member })).collect();",
+        integration: &[STATED_SERVED],
+        unit: &[],
+    },
+    Mutation {
+        name: "offer-threads-unread",
+        package: Package::Server,
+        breaks: "an offer's threads are never read, so no member states any",
+        file: "server/src/replication/net/hello.rs",
+        original: "        let threads = rest.first_chunk::<THREADS>().map(|t| u32::from_le_bytes(*t)).filter(|&t| t > 0);",
+        replacement: "        let threads = rest.first_chunk::<THREADS>().map(|t| u32::from_le_bytes(*t)).filter(|_| false);",
+        integration: &[],
+        unit: &[OFFERED],
     },
 ];
