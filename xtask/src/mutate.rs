@@ -55,6 +55,8 @@ pub enum Package {
     Icon,
     /// The server program, `turboreld`.
     Turboreld,
+    /// The wire protocol, `turborel-protocol`, its unit tests alone.
+    Protocol,
 }
 
 /// \[TOOL\] The client's features its unit tests are built with, every
@@ -80,15 +82,16 @@ impl Package {
             Package::Jemalloc => "turborel-jemalloc",
             Package::Icon => "turborel-icon",
             Package::Turboreld => "turboreld",
+            Package::Protocol => "turborel-protocol",
         }
     }
 
     /// Its integration test binary.
     fn integration(self) -> &'static str {
         match self {
-            // The kernels', the allocator's and the icons' mutations name
-            // unit tests alone.
-            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon => "integration",
+            // The kernels', the allocator's, the icons' and the protocol's
+            // mutations name unit tests alone.
+            Package::Core | Package::Simd | Package::Jemalloc | Package::Icon | Package::Protocol => "integration",
             Package::Replication => "replication",
             Package::Server | Package::Client | Package::Plugin => "server",
             Package::Cli => "cli",
@@ -149,7 +152,8 @@ impl Target {
                 | Package::Simd
                 | Package::Jemalloc
                 | Package::Icon
-                | Package::Turboreld => vec!["--test", package.integration()],
+                | Package::Turboreld
+                | Package::Protocol => vec!["--test", package.integration()],
             },
             Target::Unit => match package {
                 Package::Client => vec!["--lib", "--features", CLIENT_FEATURES],
@@ -161,7 +165,8 @@ impl Target {
                 | Package::Simd
                 | Package::Jemalloc
                 | Package::Icon
-                | Package::Turboreld => {
+                | Package::Turboreld
+                | Package::Protocol => {
                     vec!["--lib"]
                 }
             },
@@ -243,6 +248,7 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
         Package::Jemalloc,
         Package::Icon,
         Package::Turboreld,
+        Package::Protocol,
     ] {
         for target in [Target::Integration, Target::Unit] {
             let mut names: Vec<&str> = chosen.iter().filter(|m| m.package == package).flat_map(|m| m.tests(target)).copied().collect();

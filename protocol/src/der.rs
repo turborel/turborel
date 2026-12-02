@@ -1,9 +1,17 @@
 //! \[DESIGN\] DER's elements, read by their tags and lengths alone [ITU-T
 //! X.690 §8.1]. That is enough to walk a certificate to a field, as the
-//! server does to its client's subject and both sides do to the server's
-//! signature algorithm (`scram::end_point`). Nothing is checked here but
-//! the lengths, because what is read comes from a certificate TLS has
-//! verified.
+//! server does to its client's subject, a client to the subject and
+//! validity of the certificate it presents (`certificate`), and both sides
+//! to the server's signature algorithm (`scram::end_point`). Nothing is
+//! checked here but the lengths, because what is read comes from a
+//! certificate TLS has verified or a key has been checked against.
+
+mod certificate;
+mod name;
+mod time;
+
+pub use certificate::{Described, VERSION, common_name, describe};
+pub use time::{GENERALIZED_TIME, Time, UTC_TIME, time};
 
 /// \[DESIGN\] DER's tag of a SEQUENCE [X.690 §8.9], constructed.
 pub const SEQUENCE: u8 = 0x30;

@@ -108,6 +108,8 @@ impl Core {
     /// them took more than it stepped (`Gate::caught_up`).
     fn started_again(&mut self, consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, recovered: Recovered) {
         self.consensus = consensus;
+        // The consensus made again knows nothing of the links yet.
+        self.spoken = super::spoken::Spoken::default();
         self.journal = journal;
         self.first = recovered.first;
         self.marks = ByteMarks::of(recovered.records.iter().map(Vec::as_slice));

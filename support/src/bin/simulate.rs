@@ -7,14 +7,18 @@
 //!
 //! Run it as `cargo run -p turborel-test-support --features replication
 //! --bin simulate -- [--seeds N] [--from S] [--plan NAME] [--databases]
-//! [--plugged PER_MILLE]`. The last serves every part of each replica by a
-//! stand-in plug-in that dies on that per mille of calls (RULES.md D270).
+//! [--plugged PER_MILLE] [--cluster]`. `--plugged` serves every part of
+//! each replica by a stand-in plug-in that dies on that per mille of calls
+//! (RULES.md D270). `--cluster` runs many groups on many nodes instead
+//! (RULES.md D1880).
 #![expect(clippy::print_stdout, clippy::print_stderr, reason = "a command-line tool reports by printing (RULES.md R-DEV-3)")]
 
 use std::process::ExitCode;
 
 use turborel_test_support::replication::sim::plans::{PLANS, named};
-use turborel_test_support::replication::sim::{Plan, Plugging, simulate_databases_plugged, simulate_plugged};
+use turborel_test_support::replication::sim::{
+    Plan, Plugging, cluster_plan, simulate_cluster, simulate_databases_plugged, simulate_plugged,
+};
 use turborel_test_support::replication::vr_make;
 
 /// What the command line asks.
@@ -25,14 +29,17 @@ struct Asked {
     databases: bool,
     /// Every part plugged, its stand-ins dying on this per mille of calls.
     plugged: Option<u32>,
+    /// Many groups on many nodes, in place of the plans.
+    cluster: bool,
 }
 
 /// The usage text.
-const USAGE: &str = "usage: simulate [--seeds N] [--from S] [--plan NAME] [--databases] [--plugged PER_MILLE]";
+const USAGE: &str = "usage: simulate [--seeds N] [--from S] [--plan NAME] [--databases] [--plugged PER_MILLE] [--cluster]";
 
 /// The command line read.
 fn asked(args: &[String]) -> Result<Asked, String> {
     let (mut seeds, mut from, mut plan, mut databases, mut plugged) = (100_u64, 0_u64, None, false, None);
+    let mut cluster = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -41,6 +48,7 @@ fn asked(args: &[String]) -> Result<Asked, String> {
             "--plan" => plan = Some(rest.next().ok_or_else(|| USAGE.to_owned())?.clone()),
             "--databases" => databases = true,
             "--plugged" => plugged = Some(u32::try_from(number(rest.next())?).map_err(|e| e.to_string())?),
+            "--cluster" => cluster = true,
             other => return Err(format!("{other}: no such argument\n{USAGE}")),
         }
     }
@@ -52,7 +60,7 @@ fn asked(args: &[String]) -> Result<Asked, String> {
         )],
         None => PLANS.iter().map(|(name, make)| (*name, make())).collect(),
     };
-    Ok(Asked { seeds, from, plans, databases, plugged })
+    Ok(Asked { seeds, from, plans, databases, plugged, cluster })
 }
 
 /// A count given after an option.
@@ -97,6 +105,29 @@ fn sweep(name: &str, plan: &Plan, asked: &Asked) -> Vec<String> {
     failures
 }
 
+/// Runs the plan of many groups from `asked.from`, `asked.seeds` seeds,
+/// and gives the failures, by seed (RULES.md D1880).
+fn sweep_cluster(asked: &Asked) -> Vec<String> {
+    let (make, plan) = (vr_make(), cluster_plan());
+    let (mut failures, mut committed, mut kills) = (Vec::new(), 0_usize, 0_u64);
+    for seed in asked.from..asked.from.saturating_add(asked.seeds) {
+        match simulate_cluster(seed, &plan, &make) {
+            Ok(report) => {
+                committed = committed.saturating_add(report.committed);
+                kills = kills.saturating_add(report.kills);
+            }
+            Err(why) => failures.push(why),
+        }
+    }
+    println!(
+        "cluster: {} seeds from {}: {committed} transactions committed, {kills} nodes killed, {} failed",
+        asked.seeds,
+        asked.from,
+        failures.len()
+    );
+    failures
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let asked = match asked(&args) {
@@ -107,8 +138,12 @@ fn main() -> ExitCode {
         }
     };
     let mut failures = Vec::new();
-    for (name, plan) in &asked.plans {
-        failures.extend(sweep(name, plan, &asked));
+    if asked.cluster {
+        failures.extend(sweep_cluster(&asked));
+    } else {
+        for (name, plan) in &asked.plans {
+            failures.extend(sweep(name, plan, &asked));
+        }
     }
     if failures.is_empty() {
         return ExitCode::SUCCESS;

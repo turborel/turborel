@@ -1,0 +1,257 @@
+//! \[DESIGN\] What the links between members can carry, and the tags of
+//! their frames (RULES.md D1680, D1681). Each link begins with a hello
+//! and an offer of the capabilities of its member's build, and the other
+//! end answers with its own, each speaking the set both have
+//! (`turborel-server`'s `replication/net/hello.rs`). A frame that needs a capability goes only
+//! over a link whose both ends have it. A member of a build without one is
+//! spoken to without it, and never dropped for the lack.
+//!
+//! This module is the one registry of the frames' first bytes. A frame of
+//! the group's link (TBREPL) is told by its first byte, its tag, and a
+//! message of a part's link (TBPART) by its first byte too, its kind. A new
+//! tag or kind is taken here and nowhere else, with the capability it
+//! needs if any, so no two ever meet. A capability is a bit of a u64, taken
+//! here once and never given to another, so a later build adds one by a
+//! line of `KNOWN` and the frames that need it.
+//!
+//! A member of a build before offers sends a hello and then its frames,
+//! and is taken to offer nothing and to be of the one group. A member that
+//! offers to one so noted waits a while for the answer that never comes,
+//! and then speaks nothing to it.
+//!
+//! An empty frame is a heartbeat (RULES.md D1621), which needs
+//! `HEARTBEATS`, since a member without it would drop a link that sends
+//! none for silence.
+
+/// \[DESIGN\] A capability of a link, by the bit it takes in a hello's
+/// set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Capability {
+    /// Its bit, 0 to 63.
+    pub bit: u8,
+    /// What it is called, as the operator sees it.
+    pub name: &'static str,
+}
+
+/// \[DESIGN\] ASKCHANGE and CHANGEANSWER, the asking before a view change
+/// (RULES.md D1620).
+pub const ASKED_CHANGES: Capability = Capability { bit: 0, name: "asked view changes" };
+/// \[DESIGN\] Empty frames both ways on the group's link, and a link
+/// silent for `SILENT_TICKS` dropped (RULES.md D1621).
+pub const HEARTBEATS: Capability = Capability { bit: 1, name: "heartbeats" };
+/// \[DESIGN\] A follower's ask for a run of an index's whole structure
+/// (RULES.md D1584).
+pub const WHOLE_RUNS: Capability = Capability { bit: 2, name: "whole runs" };
+
+/// \[DESIGN\] An offer as a link's first frame and an answer to it
+/// (RULES.md D1680). A member whose link lacks it, of a build before
+/// offers, is never sent an offer on a part's link, which would refuse it.
+pub const OFFERS: Capability = Capability { bit: 3, name: "offers" };
+
+/// \[DESIGN\] Every capability this build has, each once, in the order of
+/// their bits.
+pub const KNOWN: [Capability; 4] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS];
+
+/// \[DESIGN\] The first bytes of the group link's frames. The consensus's
+/// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
+/// take 0xF0 up, so neither meets the other as either grows.
+pub mod tags {
+    /// PREPARE.
+    pub const PREPARE: u8 = 1;
+    /// PREPAREOK.
+    pub const PREPARE_OK: u8 = 2;
+    /// COMMIT.
+    pub const COMMIT: u8 = 3;
+    /// STARTVIEWCHANGE.
+    pub const START_VIEW_CHANGE: u8 = 4;
+    /// DOVIEWCHANGE.
+    pub const DO_VIEW_CHANGE: u8 = 5;
+    /// STARTVIEW.
+    pub const START_VIEW: u8 = 6;
+    /// GETSTATE.
+    pub const GET_STATE: u8 = 7;
+    /// NEWSTATE.
+    pub const NEW_STATE: u8 = 8;
+    /// \[EXTENSION\] NEEDSTATE (RULES.md D57).
+    pub const NEED_STATE: u8 = 9;
+    /// RECOVERY.
+    pub const RECOVERY: u8 = 10;
+    /// RECOVERYRESPONSE.
+    pub const RECOVERY_RESPONSE: u8 = 11;
+    /// EPOCHSTARTED.
+    pub const EPOCH_STARTED: u8 = 12;
+    /// \[DESIGN\] ASKCHANGE (RULES.md D1620).
+    pub const ASK_CHANGE: u8 = 13;
+    /// \[DESIGN\] CHANGEANSWER (RULES.md D1620).
+    pub const CHANGE_ANSWER: u8 = 14;
+    /// \[DESIGN\] A follower's ask for a run of an index's whole structure,
+    /// which its node answers and never hands the consensus (RULES.md
+    /// D1584).
+    pub const WHOLE_WANTED: u8 = 15;
+    /// \[EXTENSION\] A state transfer's request.
+    pub const REQUEST: u8 = 0xF0;
+    /// \[EXTENSION\] A state transfer's answer.
+    pub const ANSWER: u8 = 0xF1;
+    /// \[DESIGN\] A member's report of its room (RULES.md D1483).
+    pub const ROOM: u8 = 0xF2;
+    /// \[DESIGN\] A link's offer of its member's capabilities and group,
+    /// its first frame, and the answer to it, never handed the driver
+    /// (RULES.md D1680). A member of a build before offers takes it as a
+    /// frame of no message and refuses it, an event told and nothing else.
+    pub const OFFER: u8 = 0xF3;
+}
+
+/// \[DESIGN\] A first byte of a link's frames, what it is called, and the
+/// capability it needs, if any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tag {
+    /// The first byte.
+    pub tag: u8,
+    /// What its frame is called.
+    pub name: &'static str,
+    /// The capability both ends need for it to be sent.
+    pub needs: Option<Capability>,
+}
+
+/// A tag that needs no capability.
+const fn base(tag: u8, name: &'static str) -> Tag {
+    Tag { tag, name, needs: None }
+}
+
+/// A tag that needs `needs`.
+const fn gated(tag: u8, name: &'static str, needs: Capability) -> Tag {
+    Tag { tag, name, needs: Some(needs) }
+}
+
+/// \[DESIGN\] Every tag of the group's link (TBREPL), each once.
+pub const LINK_TAGS: [Tag; 19] = [
+    base(tags::PREPARE, "PREPARE"),
+    base(tags::PREPARE_OK, "PREPAREOK"),
+    base(tags::COMMIT, "COMMIT"),
+    base(tags::START_VIEW_CHANGE, "STARTVIEWCHANGE"),
+    base(tags::DO_VIEW_CHANGE, "DOVIEWCHANGE"),
+    base(tags::START_VIEW, "STARTVIEW"),
+    base(tags::GET_STATE, "GETSTATE"),
+    base(tags::NEW_STATE, "NEWSTATE"),
+    base(tags::NEED_STATE, "NEEDSTATE"),
+    base(tags::RECOVERY, "RECOVERY"),
+    base(tags::RECOVERY_RESPONSE, "RECOVERYRESPONSE"),
+    base(tags::EPOCH_STARTED, "EPOCHSTARTED"),
+    gated(tags::ASK_CHANGE, "ASKCHANGE", ASKED_CHANGES),
+    gated(tags::CHANGE_ANSWER, "CHANGEANSWER", ASKED_CHANGES),
+    gated(tags::WHOLE_WANTED, "WHOLEWANTED", WHOLE_RUNS),
+    base(tags::REQUEST, "REQUEST"),
+    base(tags::ANSWER, "ANSWER"),
+    base(tags::ROOM, "ROOM"),
+    base(tags::OFFER, "OFFER"),
+];
+
+/// \[DESIGN\] Every kind of a part's messages (TBPART), each once, as
+/// `turborel::parts::wire` writes them. None needs a capability yet.
+pub const PART_KINDS: [Tag; 7] = [
+    base(turborel::parts::wire::OPEN, "OPEN"),
+    base(turborel::parts::wire::RELEASE, "RELEASE"),
+    base(turborel::parts::wire::OPENED, "OPENED"),
+    base(turborel::parts::wire::DECLINED, "DECLINED"),
+    base(turborel::parts::wire::STARTED, "STARTED"),
+    base(turborel::parts::wire::ROWS, "ROWS"),
+    base(turborel::parts::wire::DONE, "DONE"),
+];
+
+/// \[DESIGN\] A set of capabilities, as a hello carries it, a bit each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Capabilities(u64);
+
+impl Capabilities {
+    /// None, as a member of a build that has none speaks.
+    pub const NONE: Capabilities = Capabilities(0);
+
+    /// \[DESIGN\] Every capability this build has, which its links offer.
+    pub fn built() -> Capabilities {
+        KNOWN.iter().fold(Capabilities::NONE, |set, &c| set.with(c))
+    }
+
+    /// The set a hello names by `bits`. A bit this build does not know is
+    /// kept, so the set both have, taken against this build's, drops it.
+    pub fn from_bits(bits: u64) -> Capabilities {
+        Capabilities(bits)
+    }
+
+    /// Its bits, as a hello carries them.
+    pub fn bits(self) -> u64 {
+        self.0
+    }
+
+    /// The set with `capability` added.
+    #[must_use]
+    pub fn with(self, capability: Capability) -> Capabilities {
+        Capabilities(self.0 | bit_of(capability))
+    }
+
+    /// The set without `capability`.
+    #[must_use]
+    pub fn without(self, capability: Capability) -> Capabilities {
+        Capabilities(self.0 & !bit_of(capability))
+    }
+
+    /// Whether it has `capability`.
+    pub fn has(self, capability: Capability) -> bool {
+        self.0 & bit_of(capability) != 0
+    }
+
+    /// \[DESIGN\] The capabilities both it and `other` have, which a link
+    /// between their members speaks (RULES.md D1680).
+    #[must_use]
+    pub fn both(self, other: Capabilities) -> Capabilities {
+        Capabilities(self.0 & other.0)
+    }
+
+    /// \[DESIGN\] Whether a link speaking this set may carry `frame` of
+    /// the group's link (RULES.md D1681). A frame that needs a capability
+    /// the set lacks is withheld. One of a tag no entry names needs none,
+    /// as a plug-in consensus's frames are its own.
+    pub fn carries(self, frame: &[u8]) -> bool {
+        self.carries_of(&LINK_TAGS, frame)
+    }
+
+    /// \[DESIGN\] Whether a part's link speaking this set may carry
+    /// `message` (RULES.md D1681), by `PART_KINDS`. An empty message is a
+    /// part's heartbeat, which every part's link has had (D1519).
+    pub fn carries_part(self, message: &[u8]) -> bool {
+        message.is_empty() || self.carries_of(&PART_KINDS, message)
+    }
+
+    /// Whether a link speaking this set may carry `frame`, whose first
+    /// byte is one of `table`'s.
+    fn carries_of(self, table: &[Tag], frame: &[u8]) -> bool {
+        needed(table, frame).is_none_or(|c| self.has(c))
+    }
+
+    /// The names of its capabilities this build knows, for an operator.
+    pub fn names(self) -> Vec<&'static str> {
+        KNOWN.iter().filter(|&&c| self.has(c)).map(|c| c.name).collect()
+    }
+}
+
+/// The bit of `capability` in a set. One past 63 takes no bit, so it is
+/// never had.
+fn bit_of(capability: Capability) -> u64 {
+    1_u64.checked_shl(u32::from(capability.bit)).unwrap_or(0)
+}
+
+/// The capability `frame` needs among `table`'s tags. An empty frame is a
+/// heartbeat.
+pub fn needed(table: &[Tag], frame: &[u8]) -> Option<Capability> {
+    match frame.first() {
+        None => Some(HEARTBEATS),
+        Some(&tag) => needs_of(table, tag),
+    }
+}
+
+/// The capability `tag` needs among `table`'s.
+fn needs_of(table: &[Tag], tag: u8) -> Option<Capability> {
+    table.iter().find(|t| t.tag == tag).and_then(|t| t.needs)
+}
+
+#[cfg(test)]
+mod tests;

@@ -42,8 +42,10 @@ From 1.0.0, what a release may change follows from its number:
 - A MINOR release (1.0.1 to 1.1.0) adds, and keeps what was. That covers
   SQL, settings, API items and protocol capabilities, which are exchanged
   in Hello and Ready so that a client and a server agree on the ones both
-  have. A database kept by one
-  release of a major version opens with every later release of that major
+  have. The links between a replica group's members likewise offer their
+  capabilities in each link's first frame, so members of two releases
+  speak what both have (RULES.md D1680). A database kept by one release
+  of a major version opens with every later release of that major
   version.
 - A MAJOR release (1.4.2 to 2.0.0) may change anything, whether a file
   format, the protocol's version, the Rust API or how a statement behaves. Its release
@@ -81,7 +83,7 @@ version, and comes with a major release (see
 |---|---|---|---|
 | Block file (the log's segments, the catalog file, the replication journal) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION` |
 | Page file (tables and indexes) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION` |
-| Catalog and checkpoint image | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
+| Catalog and checkpoint image, how its users sign in last, which an older image ends before (RULES.md D2731) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
 | Log record | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
@@ -110,8 +112,8 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
-| Replication connection | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs` |
-| Connection of a query's parts between members, and its messages (RULES.md D1515) | 1 | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
+| Replication connection, its hello and the offer after it of capabilities and a group, and the first bytes of its frames (RULES.md D1680) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
+| Connection of a query's parts between members, and its messages (RULES.md D1515, D1680) | 1, a capability added without a new version | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |
 | Native export file | 1, the protocol's | none, its frames being the protocol's | `client/src/export.rs` |
