@@ -235,7 +235,7 @@ pub(super) fn builtin() -> Vec<Definition> {
 }
 
 /// The settings of the features built after the others, each at its key's place, in the order of their
-/// keys, from the vector settings to the limits', the store's and the spreading of parts'. Each
+/// keys, from the vector settings to the limits', the store's, the spreading of parts' and the operator's hold. Each
 /// feature's own module declares them, and a new feature's go at the end.
 fn last() -> impl Iterator<Item = Definition> {
     let graph = super::graph::definitions().into_iter().chain(super::graph::gql_session()).chain(super::graph::later());
@@ -254,7 +254,7 @@ fn last() -> impl Iterator<Item = Definition> {
         .chain([super::joins::margin(), super::executor::dense_joins(), super::escrow::escrow(), super::executor::point_operations()])
         .chain([super::joins::predicate_transfer(), super::executor::compiled_procedures(), super::debugger::pause_timeout()])
         .chain(super::limits::definitions())
-        .chain(super::storage::definitions().into_iter().chain(super::spread::definitions()))
+        .chain(super::storage::definitions().into_iter().chain(super::spread::definitions()).chain(super::hold::definitions()))
 }
 
 /// [XQuery §5.2.3] Whether the Static Typing Feature is in effect for the
@@ -322,8 +322,8 @@ fn storage() -> [Definition; 5] {
         ),
         defined(
             ("STORAGE.POOL_BYTES", at_least(1_i128 << 16_i32), count(crate::db::POOL_BYTES)),
-            (false, Effect::Start),
-            "The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES as the database is opened; of a database kept in memory, the pool its engine and index methods share, made with its first table.",
+            (false, Effect::Statement),
+            "The bytes of the buffer pool of the data file, reserved of MEMORY.BUDGET_BYTES, or of a database kept in memory the pool its engine and index methods share, made with its first table; a change grows or shrinks the pool at once.",
         ),
     ]
 }

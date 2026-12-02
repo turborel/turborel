@@ -4,7 +4,9 @@
 //! row gives the job's label, whether it is idle, due or running, whether
 //! a thread of its own runs it, how often it ran and was restarted after a
 //! panic, and its last error. As with MEMORY_RESERVATIONS, only the
-//! database's owner sees the rows.
+//! database's owner, and a user granted the role MONITOR the owner created
+//! (`Seen::may_monitor`, RULES.md D2482), see the rows. A monitor's
+//! LAST_ERROR is the error's SQLCODE and SQLSTATE alone.
 
 use super::{Seen, SystemTable, count, counted, cut_at, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -37,9 +39,10 @@ impl SystemTable for Jobs {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
+        let whole = seen.is_owner();
         Ok(seen
             .state
             .jobs
@@ -52,9 +55,16 @@ impl SystemTable for Jobs {
                     yes(t.threaded),
                     count(t.runs),
                     count(t.restarts),
-                    t.last_error.map_or(Value::Null, |e| cut_at(&e.to_string(), ERROR_LENGTH)),
+                    t.last_error.map_or(Value::Null, |e| cut_at(&told(&e, whole), ERROR_LENGTH)),
                 ]
             })
             .collect())
     }
+}
+
+/// \[DESIGN\] `e` as LAST_ERROR shows it, whole if `whole`, as to the
+/// owner. To a monitor it is its SQLCODE and SQLSTATE alone, as its message
+/// may name a path or an address of the node (RULES.md D2482).
+fn told(e: &crate::error::SqlError, whole: bool) -> String {
+    if whole { e.to_string() } else { format!("SQLCODE {} (SQLSTATE {})", e.sqlcode(), e.sqlstate()) }
 }

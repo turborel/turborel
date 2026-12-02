@@ -29,6 +29,12 @@
 //! go of the work and of the results it did not read, so what they hold
 //! of the grant is given back before the statement returns, not when a
 //! worker next wakes (RULES.md D1245).
+//!
+//! What the workers read and write of files and of the buffer pool, as
+//! their threads' meters count it, is gathered for each morsel, and given
+//! to the reader's thread as it takes each result and as it drops the run.
+//! So the statement the run is of counts its workers' work as its own
+//! (`threads/meter.rs`, RULES.md D2541).
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -38,6 +44,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::noted;
+use crate::threads::meter::{self, Metered};
 use crate::threads::{Pool, Share, Task, below};
 use crate::txn::{Stop, TxId};
 
@@ -118,6 +125,9 @@ struct Run<T> {
     /// if the user has a WORKER LIMIT (RULES.md D1486). A worker takes a
     /// place of it for each morsel it runs, the reader's thread none.
     share: Option<Share>,
+    /// What its workers' meters counted of their morsels, not yet given to
+    /// its reader's thread.
+    metered: Mutex<Metered>,
 }
 
 /// What a run's reader holds, the run's results, in order. Dropped, the
@@ -133,6 +143,15 @@ fn done_of<T>(run: &Run<T>) -> MutexGuard<'_, BTreeMap<usize, Result<T>>> {
 }
 
 impl<T: Send + 'static> Run<T> {
+    /// Gives what its workers counted so far to this thread's meter, its
+    /// reader's (RULES.md D2541).
+    fn credit(&self) {
+        let more = std::mem::take(&mut *self.metered.lock().unwrap_or_else(PoisonError::into_inner));
+        if more != Metered::default() {
+            meter::credit(more);
+        }
+    }
+
     /// The number of a morsel it may take now. That is the next not taken, within
     /// the window and not past one that failed.
     fn claim(&self) -> Option<usize> {
@@ -202,6 +221,7 @@ impl<T: Send + 'static> Run<T> {
                     led.held.fetch_sub(self.bytes_of(&result), Ordering::AcqRel);
                 }
                 self.given.store(want.saturating_add(1), Ordering::Release);
+                self.credit();
                 // The window moved on, so idle workers may take more.
                 self.pool.nudge();
                 return Some(result);
@@ -241,7 +261,11 @@ impl<T: Send + 'static> Task for Run<T> {
         // user's share, given back once its morsel ends (RULES.md D1486).
         let placed = self.share.as_ref().is_none_or(Share::take);
         if placed && let Some(m) = self.claim() {
+            let before = meter::now();
             self.run(m);
+            let more = meter::now().since(before);
+            let mut metered = self.metered.lock().unwrap_or_else(PoisonError::into_inner);
+            *metered = metered.plus(more);
         }
         if placed && let Some(share) = &self.share {
             share.give();
@@ -298,6 +322,7 @@ impl<T: Send + 'static> Morsels<T> {
             pool: Arc::clone(db.jobs.workers()),
             led: lead.map(|lead| Led { lead, held: AtomicUsize::new(0) }),
             share,
+            metered: Mutex::new(Metered::default()),
         });
         if degree > 1 && count > 1 {
             let workers = crate::physical::workers_of(db);
@@ -337,6 +362,7 @@ impl<T: Send + 'static> Drop for Morsels<T> {
         drop(work);
         let unread = std::mem::take(&mut *done_of(&self.run));
         drop(unread);
+        self.run.credit();
         if let Some(led) = &self.run.led {
             led.held.store(0, Ordering::Release);
         }

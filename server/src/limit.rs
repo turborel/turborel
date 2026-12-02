@@ -18,6 +18,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -125,6 +126,8 @@ pub struct Permit {
     shown: Arc<Shown>,
     db: Database,
     held: Option<(Held, Counted)>,
+    /// How long it waited as it was last taken, until told (`waited`).
+    waited: Duration,
 }
 
 impl Permit {
@@ -132,7 +135,7 @@ impl Permit {
     /// counted busy in `shown` while it is held.
     pub(crate) fn new(workers: &Arc<Limit>, shown: &Arc<Shown>, db: &Database, held: Held) -> Permit {
         let busy = Counted::of(shown, |s| &s.busy);
-        Permit { workers: Arc::clone(workers), shown: Arc::clone(shown), db: db.clone(), held: Some((held, busy)) }
+        Permit { workers: Arc::clone(workers), shown: Arc::clone(shown), db: db.clone(), held: Some((held, busy)), waited: Duration::ZERO }
     }
 
     /// One of `workers`, once fewer statements run than SERVER.WORKERS of
@@ -140,9 +143,19 @@ impl Permit {
     /// while it is held.
     pub(crate) async fn taken(workers: &Arc<Limit>, shown: &Arc<Shown>, db: &Database) -> Permit {
         let waiting = Counted::of(shown, |s| &s.waiting);
+        let began = Instant::now();
         let held = workers.take(|| count(db, WORKERS)).await;
         drop(waiting);
-        Permit::new(workers, shown, db, held)
+        let mut permit = Permit::new(workers, shown, db, held);
+        permit.waited = began.elapsed();
+        permit
+    }
+
+    /// \[EXTENSION\] How long it waited as it was last taken, told once, as
+    /// the request it runs counts it (`Session::waited_for_worker`,
+    /// RULES.md D2543).
+    pub fn waited(&mut self) -> Duration {
+        std::mem::take(&mut self.waited)
     }
 
     /// Gives the permit up, for another statement.
@@ -171,7 +184,10 @@ impl Permit {
         let most = || count(&self.db, WORKERS);
         let held = self.workers.try_take(most()).unwrap_or_else(|| {
             let _waiting = Counted::of(&self.shown, |s| &s.waiting);
-            handle.block_on(self.workers.take(most))
+            let began = Instant::now();
+            let held = handle.block_on(self.workers.take(most));
+            self.waited = began.elapsed();
+            held
         });
         self.held = Some((held, Counted::of(&self.shown, |s| &s.busy)));
     }

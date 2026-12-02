@@ -15,6 +15,11 @@ use std::collections::BTreeSet;
 
 use crate::ast::UserFunction;
 
+/// \[EXTENSION\] The predefined role whose holders manage the users other
+/// than the owner and other holders (RULES.md D2740). Every database has
+/// it, with no role descriptor stored, so no one creates or drops it.
+pub const USER_ADMIN: &str = "USER_ADMIN";
+
 /// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor. It is
 /// `role` granted to `grantee` by `grantor`, perhaps WITH ADMIN OPTION.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +46,16 @@ pub struct Roles {
 }
 
 impl Roles {
-    /// Whether `name` is a role's.
+    /// Whether `name` is a role's, the predefined USER_ADMIN among them
+    /// (RULES.md D2740).
     pub fn is_role(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n == name)
+        name == USER_ADMIN || self.names.iter().any(|n| n == name)
+    }
+
+    /// \[EXTENSION\] Whether USER_ADMIN is granted to `name` itself, as
+    /// only the owner grants it and only to a user (RULES.md D2741, D2742).
+    pub fn holds_user_admin(&self, name: &str) -> bool {
+        self.authorizations.iter().any(|a| a.role == USER_ADMIN && a.grantee.as_deref() == Some(name))
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] The roles applicable for each of
@@ -229,6 +241,18 @@ mod tests {
         assert_eq!((role.user(), role.current_role()), (None, Some("A")));
         assert_eq!((with_role.user(), with_role.current_role()), (Some("ANN"), Some("A")));
         assert!(user.holds(None) && !user.holds(Some("B")));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2740, D2742. USER_ADMIN is a role of
+    /// every set of roles, none created, and a name holds it only by an
+    /// authorization of it to that name itself, not through another role,
+    /// nor another role's to it.
+    #[test]
+    fn user_admin_is_a_role_held_only_by_its_own_grant() {
+        let r = roles(&["R"], vec![granted(USER_ADMIN, Some("ADM")), granted("R", Some("BOB")), granted("R", Some("ADM"))]);
+        assert!(r.is_role(USER_ADMIN) && r.is_role("R") && !r.is_role("ADM"));
+        assert!(Roles::default().is_role(USER_ADMIN), "of every set of roles");
+        assert!(r.holds_user_admin("ADM") && !r.holds_user_admin("BOB") && !r.holds_user_admin("R"));
     }
 
     /// Verifies: [DESIGN] RULES.md D75, ISO/IEC 9075-2:2023 §12.1 GR2: the

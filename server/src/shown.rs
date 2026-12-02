@@ -10,7 +10,9 @@
 //!   its user's limits (RULES.md D1485). A login past its user's
 //!   CONNECTION LIMIT is refused as it is shown authenticated. The
 //!   database's owner, and a user granted the role MONITOR the owner
-//!   created, see every connection. Any other user sees its own.
+//!   created, see every connection. A holder of USER_ADMIN sees its own
+//!   and those of the users it manages (RULES.md D2747). Any other user
+//!   sees its own.
 //! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES has the attributes each
 //!   connection's client gave in Hello (`shown/attributes.rs`, RULES.md
 //!   D191).
@@ -40,7 +42,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
 use turborel::catalog::ColumnDesc;
-use turborel::db::ServedConnections;
+use turborel::db::{ConnectionUser, ServedConnections};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
@@ -99,6 +101,9 @@ pub(crate) struct Shown {
     pub(crate) requests: Arc<Requests>,
     /// \[EXTENSION\] The bytes of the connections closed (RULES.md D1488).
     closed_traffic: Traffic,
+    /// \[EXTENSION\] When its counts began, as it was made, by the system's
+    /// clock (RULES.md D2551).
+    pub(crate) started: turborel::system::Since,
 }
 
 /// One more of a count of the server's, while it is held.
@@ -393,6 +398,15 @@ impl ServedConnections for Operator {
     fn cancel(&self, id: u64) -> bool {
         Operator::cancel(self, id)
     }
+
+    /// \[EXTENSION\] So a holder of USER_ADMIN ends the connections of the
+    /// users it manages alone (RULES.md D2746).
+    fn user_of(&self, id: u64) -> ConnectionUser {
+        match self.0.locked().get(&id) {
+            None => ConnectionUser::Untold,
+            Some(e) => e.user.clone().map_or(ConnectionUser::LoggingIn, ConnectionUser::User),
+        }
+    }
 }
 
 /// \[EXTENSION\] The refusal of a login past its user's CONNECTION LIMIT
@@ -464,7 +478,9 @@ impl SystemTable for Connections {
         let holders = activity::holders(rows.iter().filter_map(|(id, e)| e.stop.as_deref().map(|s| (*id, s))));
         Ok(rows
             .into_iter()
-            .filter(|(_, e)| every || e.user.as_deref() == Some(seen.auth))
+            // [EXTENSION] A holder of USER_ADMIN sees the connections of the
+            // users it manages too (RULES.md D2747).
+            .filter(|(_, e)| every || e.user.as_deref().is_some_and(|u| u == seen.auth || seen.manages(u)))
             .map(|(id, e)| {
                 let doing = activity::Doing {
                     stop: e.stop.as_deref(),

@@ -39,8 +39,8 @@ pub(super) fn definitions() -> [Definition; 3] {
         ),
         defined(
             ("STORAGE.CACHE_BYTES", at_least(LEAST_CACHE), count(crate::db::POOL_BYTES)),
-            AT_START,
-            "The bytes of the local cache of what is read from STORAGE.STORE and written but not yet synced, reserved of MEMORY.BUDGET_BYTES as the database is opened; past it, unsynced writes are put early and the least used reads let go.",
+            DATABASE,
+            "The bytes of the local cache of what is read from STORAGE.STORE and written but not yet synced, reserved of MEMORY.BUDGET_BYTES; past it, unsynced writes are put early and the least used reads let go, and a change moves the bound at once.",
         ),
         defined(
             ("STORAGE.RETAIN_SECONDS", Kind::Integer { min: 0, max: MOST }, whole(0)),

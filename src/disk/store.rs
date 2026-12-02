@@ -33,6 +33,8 @@
 //! * `hooks` holds a write where a test asks, with `test-hooks` alone.
 //! * `versions` keeps checkpoints and copies (`Versions`).
 //! * `collect` sweeps the objects nothing names.
+//! * `history` counts the bytes of the checkpoints kept but the newest,
+//!   as each sweep walks and once after opening.
 //! * `moved` moves or removes a whole space.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,6 +46,7 @@ mod collect;
 mod file;
 mod frame;
 mod handle;
+mod history;
 #[cfg(feature = "test-hooks")]
 mod hooks;
 pub(crate) mod keys;
@@ -56,6 +59,9 @@ mod tree;
 mod versions;
 
 pub use frame::STORE_FORMAT;
+#[cfg(feature = "test-hooks")]
+pub use history::hold_walk;
+pub use history::{HistoryCount, StoreHistory};
 #[cfg(feature = "test-hooks")]
 pub use hooks::{Pause, pause_next_write};
 pub use keys::space_name;
@@ -100,7 +106,7 @@ pub(crate) struct Shared {
     /// The directories made outside any space.
     pub(crate) outside: Mutex<BTreeSet<PathBuf>>,
     /// The cache's bytes, held of the budget while it lives.
-    _held: Option<Reservation>,
+    held: Mutex<Option<Reservation>>,
 }
 
 /// \[DESIGN\] A file system over an object store, as the module says.
@@ -127,7 +133,7 @@ impl StoreFileSystem {
             local: options.local,
             spaces: Mutex::new(BTreeMap::new()),
             outside: Mutex::new(BTreeSet::new()),
-            _held: held,
+            held: Mutex::new(held),
         };
         Ok(StoreFileSystem { shared: Arc::new(shared) })
     }
@@ -140,6 +146,21 @@ impl StoreFileSystem {
     /// The bound of its cache.
     pub fn cache_limit(&self) -> usize {
         self.shared.cache.limit()
+    }
+
+    /// \[DESIGN\] Makes its cache hold `bytes` at most, as
+    /// STORAGE.CACHE_BYTES changes (RULES.md D2521). Its share of the
+    /// budget is reserved first, so a growth refused leaves it as it was.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget cannot grant a growth.
+    pub fn resize(&self, bytes: usize) -> Result<()> {
+        if let Some(held) = lock(&self.shared.held)?.as_mut() {
+            held.resize(bytes)?;
+        }
+        self.shared.cache.set_limit(bytes);
+        Ok(())
     }
 }
 

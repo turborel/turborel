@@ -123,6 +123,9 @@ impl BufferPool {
                 return Err(e);
             }
         }
+        // Frames a shrink left past the bound are clean now, so let go
+        // (`resize.rs`, RULES.md D2521).
+        self.retire_over();
         Ok(listed.len())
     }
 

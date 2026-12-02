@@ -105,7 +105,7 @@ fn a_versioned_table_is_described_11_3() {
     assert_eq!(query(&s, kinds), ["ACCOUNTS,SYSTEM VERSIONED"]);
     let periods = "SELECT PERIOD_NAME, START_COLUMN_NAME, END_COLUMN_NAME FROM INFORMATION_SCHEMA.PERIODS";
     assert_eq!(query(&s, periods), ["SYSTEM_TIME,S,E"]);
-    assert_eq!(query(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE '%HISTORY%'"), ["0"]);
+    assert_eq!(query(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'A' AND TABLE_NAME LIKE '%HISTORY%'"), ["0"]);
     committed_each(&s, &["ALTER TABLE ACCOUNTS DROP SYSTEM VERSIONING RESTRICT"]);
     assert_eq!(query(&s, kinds), ["ACCOUNTS,BASE TABLE"]);
 }

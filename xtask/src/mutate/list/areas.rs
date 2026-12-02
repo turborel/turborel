@@ -1,5 +1,6 @@
 //! Each area's mutations, in the order they run, after the core's.
 
+mod access;
 mod alike_runs;
 mod allocator;
 mod altered_tables;
@@ -80,6 +81,7 @@ mod like_coded;
 mod like_entries;
 mod like_pieces;
 mod links;
+mod live_sizes;
 mod liveness;
 mod load_limits;
 mod logins;
@@ -110,6 +112,7 @@ mod range_path;
 mod range_reads;
 mod release_fixes;
 mod reopened;
+mod retained;
 mod review_fixes;
 mod rewrites;
 mod row_path;
@@ -151,7 +154,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 39] {
+pub fn core() -> [&'static [Mutation]; 40] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -191,6 +194,7 @@ pub fn core() -> [&'static [Mutation]; 39] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &access::ACCESS,
         &widths::WIDTHS,
     ]
 }
@@ -201,7 +205,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 32] {
+fn first() -> [&'static [Mutation]; 33] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -235,6 +239,7 @@ fn first() -> [&'static [Mutation]; 32] {
         &super::user_limits::USER_LIMITS,
         &super::sign_in::SIGN_INS,
         &super::default_roles::DEFAULT_ROLES,
+        &super::user_admin::USER_ADMIN,
     ]
 }
 
@@ -416,7 +421,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 38] {
+fn grouping() -> [&'static [Mutation]; 40] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -442,6 +447,7 @@ fn grouping() -> [&'static [Mutation]; 38] {
         &mended_lookups::MENDED_LOOKUPS,
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
+        &super::metering::METERING,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
@@ -450,6 +456,7 @@ fn grouping() -> [&'static [Mutation]; 38] {
         &histories::CLUSTER,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &live_sizes::LIVE_SIZES,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,
@@ -460,9 +467,9 @@ fn grouping() -> [&'static [Mutation]; 38] {
 }
 
 /// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's, then a following database's history's and the store's, as
-/// `last` holds no more.
-fn plugins() -> [&'static [Mutation]; 12] {
+/// protocol's, then a following database's history's, the store's and
+/// the retained history's, as `last` holds no more.
+fn plugins() -> [&'static [Mutation]; 13] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -476,6 +483,7 @@ fn plugins() -> [&'static [Mutation]; 12] {
         &debugger_api::DEBUGGER_API,
         &followed_history::FOLLOWED_HISTORY,
         &stores::STORES,
+        &retained::RETAINED,
     ]
 }
 

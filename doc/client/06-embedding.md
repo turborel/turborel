@@ -1458,7 +1458,10 @@ service, and it is safe to call as a `dyn` object. An upload is begun
 (`begin`), given its bytes in chunks (`write`), and then made an object
 durably (`finish`) or dropped (`abandon`). An object is read by ranges
 (`read`), listed by the prefix of its name (`list`) and removed
-(`remove`). An object exists once `finish` returns and never before, is
+(`remove`). Its size is told by `size`, whose default reads it whole, so
+a target that knows its objects' sizes says so without reading, as the
+built-in ones do. A store's count of the history it keeps asks it once
+for each object that becomes history. An object exists once `finish` returns and never before, is
 never replaced, and its name is of parts each of letters, digits, `.`,
 `_` and `-`, joined by `/`. Its methods may be called from several
 threads at once and never call back into the database. Restores and
