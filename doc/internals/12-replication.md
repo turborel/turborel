@@ -531,8 +531,8 @@ accuracy, as the counts its primary measured are logged with what it
 trained, and its search of the k nearest is read in rounds of a list a
 morsel, a member's morsel telling its list's tally in the message that
 ends it, beside its rows, from which the asking node decides where the
-serial search stops (D1580). What a member cannot evaluate alone keeps the part home
-(D1509). A value of a kind built in goes, as a geometry or a vector
+serial search stops (D1580). What a member cannot evaluate alone keeps
+the part home (D1509). A value of a kind built in goes, as a geometry or a vector
 does, and so does a prepared call, as the function it is prepared
 from. The rows a member gives back are read among the asking
 database's own kinds (D1608). The probe of an index scan goes with the conjunct it decides (D1571), and
