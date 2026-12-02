@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use turborel::db::{Database, Session};
 use turborel::log::MemoryLog;
+use turborel::value::{Decimal, Value};
 
 use super::spread::{Loopback, PARTS, explained};
 use super::{Outcome, agree, plan};
@@ -350,7 +351,8 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
 /// members give morsels of its rounds while a round holds more morsels
 /// than this node's threads, and gives them none once each round holds no
 /// more, every round then read here, its rows the same each way, whatever
-/// the members' faults. Its morsels of eight rows and members of one
+/// the members' faults. Its index's 34 lists are read in rounds of at
+/// most 14, within sixteen threads. Its morsels of eight rows and members of one
 /// thread each have the planner spread it at either degree, where the
 /// morsels of four rows the other cases read cost more to take back than
 /// a read asking six rows a morsel saves.
@@ -360,6 +362,7 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
     let sql = "SELECT K FROM D WHERE K < 130 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
                FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
     db.maintain().unwrap();
+    db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(16, 0))).unwrap();
     for set in ["SET EXECUTOR.MORSEL_ROWS = 8", "SET EXECUTOR.SPREAD_WORKERS = 1"] {
         exec(&spread, set).unwrap();
     }
@@ -381,7 +384,7 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
         gave(&spread)
     });
     assert!(some, "two threads here leave members morsels:\n{}", last.borrow());
-    exec(&spread, "SET EXECUTOR.DEGREE = 64").unwrap();
+    exec(&spread, "SET EXECUTOR.DEGREE = 16").unwrap();
     assert_eq!(rows(&spread, sql), expected);
     loopback.joined();
     let none = (0..16).all(|seed| {
