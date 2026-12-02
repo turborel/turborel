@@ -244,6 +244,10 @@ impl Stream {
 /// \[EXTENSION\] What a `<direct SQL statement>` gives (`Session::direct`).
 /// That is the rows of a `<direct select statement: multiple rows>`, or the
 /// completion of any other [ISO/IEC 9075:1992 §20.1, §20.2].
+#[expect(
+    clippy::large_enum_variant,
+    reason = "R-DEV-1 deviation: Rows is the variant of every query and Done of a change, so boxing the cursor would allocate for each query to save a change's stack bytes"
+)]
 pub enum Direct {
     /// Its rows, as a cursor reads them.
     Rows(Cursor),
