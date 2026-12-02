@@ -14,7 +14,7 @@ use turborel::error::Code;
 
 use super::Reversed;
 use crate::backups::{dir_target, open, options, restored};
-use crate::common::{Scratch, failure, rows};
+use crate::common::{Scratch, failed, failure, rows};
 use crate::roles::committed;
 
 /// A database owned by OWNER, which makes verifiers by `Reversed`. ADM and
@@ -174,7 +174,7 @@ fn a_holder_gives_no_more_than_it_has() {
     let db = managed();
     let a = db.session("ADM");
     assert_eq!(refusal(&a, "GRANT AUDIT TO carol"), (Code::Privilege, "0P000".to_owned()), "a role it does not administer");
-    assert_eq!(failure(a.run("SELECT K FROM A.T")).0, Code::Privilege, "nor gains AUDIT's privileges");
+    assert_eq!(failed(&a, "SELECT K FROM A.T").code, Code::Privilege, "nor gains AUDIT's privileges");
     a.rollback().unwrap();
     assert_eq!(refusal(&a, "ALTER USER carol CREATE ROLE"), (Code::Privilege, "42000".to_owned()), "a right it lacks");
     a.run("ALTER USER carol NO CREATE ROLE").unwrap();
@@ -206,7 +206,7 @@ fn a_holder_gives_no_more_than_it_has() {
 fn a_holder_revoked_mid_session_is_refused_from_its_next_statement() {
     let db = managed();
     let a = db.session("ADM");
-    a.run("SET ROLE USER_ADMIN").unwrap();
+    a.run("SET ROLE 'USER_ADMIN'").unwrap();
     a.run("CREATE USER g1 CERTIFICATE").unwrap();
     let o = db.session("OWNER");
     o.run("REVOKE USER_ADMIN FROM adm CASCADE").unwrap();

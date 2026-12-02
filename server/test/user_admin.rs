@@ -52,7 +52,7 @@ fn a_holder_manages_a_certificate_user_over_the_wire() {
     let identity = client_certificate(&pki, "svc");
     let presenting = tls::presenting(&pki.authority, (&identity.chain, &identity.key)).unwrap();
     let mut svc = tls::connect(server.address, ("localhost", &presenting), "svc", &mut Certificate).unwrap();
-    svc.query("SET ROLE clerk").unwrap();
+    svc.query("SET ROLE 'CLERK'").unwrap();
     let seen = rows(&adm.query("SELECT TRIM(USER_NAME) FROM INFORMATION_SCHEMA.CONNECTIONS ORDER BY 1").unwrap());
     adm.query("COMMIT").unwrap();
     assert_eq!(seen, ["ADM", "SVC"], "its own and SVC's, not the owner's");
