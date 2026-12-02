@@ -188,6 +188,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1565	c3b46e491169b656	
 04-execution	decision	D1567	58f3599b5b88ae62	
 04-execution	decision	D1569	aa99080617f3ff63	
+04-execution	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2641	1d10ace4b2c88bd0	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2642	c6e401051364d9dd	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2645	1f060b50cbf14fb3	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -499,6 +506,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D251	b2a767308dfceb02	
 09-storage	decision	D2521	94003f5c316bb107	
 09-storage	decision	D2532	cab526f46d0f4ea7	
+09-storage	decision	D2533	cbd1103dfd0e90c0	the rows map decisions the chapter already cites, and its text stays true of them
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
@@ -540,6 +548,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
+10-runtime	decision	D2540	ae098e08132afb37	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2541	b735abba8af725f0	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2542	4dc9301daa1b9aff	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2543	2d3105aa1344e436	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2544	bf45583942ea9356	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
@@ -603,7 +617,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2486	063abc2883d409a6	
 11-server	decision	D2520	e7d7e055cea8c3f6	
 11-server	decision	D254	60adeabba9632a61	
+11-server	decision	D2543	2d3105aa1344e436	the rows map decisions the chapter already cites, and its text stays true of them
 11-server	decision	D255	7a6208e48f282aee	
+11-server	decision	D2551	c675798b76e3f4fe	the rows map decisions the chapter already cites, and its text stays true of them
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
@@ -758,19 +774,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-04-execution	decision	D2545		
-04-execution	decision	D2640		
-04-execution	decision	D2641		
-04-execution	decision	D2642		
-04-execution	decision	D2643		
-04-execution	decision	D2644		
-04-execution	decision	D2645		
-09-storage	decision	D2533		
-10-runtime	decision	D2540		
-10-runtime	decision	D2541		
-10-runtime	decision	D2542		
-10-runtime	decision	D2543		
-10-runtime	decision	D2544		
-10-runtime	decision	D2545		
-11-server	decision	D2543		
-11-server	decision	D2551		
