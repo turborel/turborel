@@ -22,16 +22,17 @@ use crate::common::{Scratch, crc32c};
 use crate::faults::{FaultyFs, Rule};
 
 /// The test page size. With CRC-32C a page's body is the page less its
-/// 12-byte trailer, so 4084 bytes. Of them a data page's header takes 44,
-/// the ids of its encodings among them, and an overflow page's header takes 8.
+/// 20-byte trailer, its version, number and digest, so 4076 bytes. Of them
+/// a data page's header takes 44, the ids of its encodings among them, and
+/// an overflow page's header takes 8.
 const PAGE: u32 = 4096;
 /// Bytes before page 0, the header's fields and its two meta slots in a
 /// 4 KiB sector each, the first at 0.
 const HEADER: u64 = 3 * 4096;
 /// Where meta slots 0 and 1 start.
 const META_AT: [u64; 2] = [4096, 8192];
-const INLINE: usize = 4084 - 44;
-const OVERFLOW: usize = 4084 - 8;
+const INLINE: usize = 4076 - 44;
+const OVERFLOW: usize = 4076 - 8;
 
 fn create(path: &Path) -> Pager {
     Pager::create(&OsFileSystem, path, crc32c(), Pipeline::none(), PAGE).unwrap()

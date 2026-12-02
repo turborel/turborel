@@ -1,13 +1,15 @@
 //! \[DESIGN\] A pager file's pages as bytes on the file (RULES.md D30).
-//! Each is sealed with its trailer. That holds its number, the name of the
-//! key its checksum is made with if the file's hash function is keyed, and
-//! the digest of all before it. A page is unsealed by the function keyed
-//! as its trailer names (`named.rs`), so a page keeps its key while the
-//! file's changes.
+//! Each is sealed with its trailer. That holds its version as it was
+//! written (`version.rs`, RULES.md D1642), its number, the name of the key
+//! its checksum is made with if the file's hash function is keyed, and the
+//! digest of all before it. A page is unsealed by the function keyed as its
+//! trailer names (`named.rs`), so a page keeps its key while the file's
+//! changes.
 
 use std::sync::atomic::Ordering;
 
-use super::format::{self, PAGE_NUMBER_BYTES};
+use super::format::{self, TRAILER_NUMBERS, VERSION_BYTES};
+use super::version::PageVersion;
 use super::{Pager, add};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{KEY_FIELD, key_field, read_key_field};
@@ -28,11 +30,13 @@ impl Pager {
     }
 
     /// Appends page `id` holding `body`, padded, with its trailer, to `out`.
+    /// Its version is the one a page written now takes (`version_now`).
     pub(super) fn seal(&self, id: u64, body: &[u8], out: &mut Vec<u8>) {
         let hash = self.hash.current();
         let start = out.len();
         out.extend_from_slice(body);
         out.resize(start.saturating_add(self.body_size()), 0);
+        out.extend_from_slice(&self.version_now().0.to_le_bytes());
         out.extend_from_slice(&id.to_le_bytes());
         if hash.keyed() {
             out.extend_from_slice(&key_field(hash.key_name()));
@@ -44,15 +48,21 @@ impl Pager {
     /// The body of page `id` within its bytes `page`, or `None` if it was
     /// never written.
     pub(super) fn unseal<'a>(&self, id: u64, page: &'a [u8]) -> Result<Option<&'a [u8]>> {
+        Ok(self.unsealed(id, page)?.map(|(body, _)| body))
+    }
+
+    /// As `unseal`, with the page's version, which its digest covers.
+    pub(super) fn unsealed<'a>(&self, id: u64, page: &'a [u8]) -> Result<Option<(&'a [u8], PageVersion)>> {
         if page.iter().all(|&b| b == 0) {
             return Ok(None);
         }
         let body_size = self.body_size();
         let (body, trailer) = page.split_at(body_size.min(page.len()));
-        let stored = format::le_u64(trailer, 0);
+        let version = PageVersion(format::le_u64(trailer, 0).unwrap_or_default());
+        let stored = format::le_u64(trailer, VERSION_BYTES);
         let keyed = self.hash.current().keyed();
-        let name = if keyed { read_key_field(trailer, PAGE_NUMBER_BYTES) } else { Some("") };
-        let digest_at = PAGE_NUMBER_BYTES.saturating_add(if keyed { KEY_FIELD } else { 0 });
+        let name = if keyed { read_key_field(trailer, TRAILER_NUMBERS) } else { Some("") };
+        let digest_at = TRAILER_NUMBERS.saturating_add(if keyed { KEY_FIELD } else { 0 });
         let digest = trailer.get(digest_at..).unwrap_or_default();
         let signed = page.get(..body_size.saturating_add(digest_at)).unwrap_or_default();
         let verified = match name.map(|name| self.hash.verifier(name)) {
@@ -61,7 +71,7 @@ impl Pager {
             None => false,
         };
         if stored == Some(id) && verified {
-            return Ok(Some(body));
+            return Ok(Some((body, version)));
         }
         add(&self.counters.corrupt_reads, 1);
         let why = match stored.filter(|&other| other != id) {
@@ -73,13 +83,20 @@ impl Pager {
 
     /// The body of page `id`, or `None` if it was never written.
     pub(super) fn read_body(&self, id: u64) -> Result<Option<Vec<u8>>> {
+        self.read_body_at(id, PageVersion::NONE)
+    }
+
+    /// The body of page `id`, or `None` if it was never written, refused if
+    /// its version is before `floor` (`version.rs`).
+    pub(super) fn read_body_at(&self, id: u64, floor: PageVersion) -> Result<Option<Vec<u8>>> {
         if id >= self.on_file.load(Ordering::Acquire) {
             return Ok(None);
         }
         let mut page = self.read_run(id, 1)?;
         // [DESIGN] RULES.md D474. The body is the page's front, so the page
         // read is cut to it, not copied.
-        let Some(body) = self.unseal(id, &page)?.map(<[u8]>::len) else { return Ok(None) };
+        let Some((body, version)) = self.unsealed(id, &page)?.map(|(b, v)| (b.len(), v)) else { return Ok(None) };
+        self.check_version(id, version, floor)?;
         page.truncate(body);
         Ok(Some(page))
     }

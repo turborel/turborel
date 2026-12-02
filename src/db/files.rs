@@ -62,7 +62,7 @@ use super::stores::{CatalogStore, OpenedLog, StorePlace};
 use super::{Database, RecoveryReport, State, api};
 use crate::catalog::QualifiedName;
 use crate::diagnostics::{Diagnostics, Event};
-use crate::disk::block::BlockOptions;
+use crate::disk::block::{BlockOptions, DATABASE_ID_BYTES, Owner};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileLock, FileSystem};
@@ -185,6 +185,8 @@ pub(super) struct DatabaseFiles {
     pub(super) dir: (Arc<dyn FileSystem>, PathBuf),
     /// The first record its checkpoints keep for the archive (RULES.md D163).
     pub(super) archived: Floor,
+    /// Its id, given as it was made, which each image names (RULES.md D1641).
+    pub(super) database: [u8; DATABASE_ID_BYTES],
 }
 
 /// \[DESIGN\] What is kept while a database is reopened. These are the
@@ -221,6 +223,9 @@ struct Place<'a> {
     held: Arc<FileLock>,
     /// Where the database's events go (RULES.md D40).
     events: Arc<dyn Diagnostics>,
+    /// The database's id, its image's, or one made as it is created
+    /// (RULES.md D1641).
+    database: [u8; DATABASE_ID_BYTES],
 }
 
 impl<'a> Place<'a> {
@@ -229,16 +234,16 @@ impl<'a> Place<'a> {
     fn new(fs: &'a Arc<dyn FileSystem>, dir: &'a Path, layout: FileLayout, opened: Opening<'a>) -> Place<'a> {
         let shadows = Arc::new(ShadowFileSystem::new(Arc::clone(fs), Arc::clone(&layout.formats.hash)));
         let (options, held, events) = opened;
-        Place { fs, dir, layout, shadows, data: OnceLock::new(), options, held, events }
+        Place { fs, dir, layout, shadows, data: OnceLock::new(), options, held, events, database: made_id() }
     }
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
 
-    /// It as its stores see it.
+    /// It as its stores see it, its log its database's.
     fn store(&self) -> StorePlace<'_> {
-        StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events)
+        StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events).owned_by(Owner::log_of(self.database))
     }
 
     /// The options of the built-in log. Its durability is as it is opened,
@@ -259,8 +264,15 @@ impl<'a> Place<'a> {
         let held = Mutex::new(Some(Arc::clone(&self.held)));
         let dir = (Arc::clone(self.fs), self.dir.to_path_buf());
         let (data, catalog, shadows) = (self.data.get().cloned(), Arc::from(catalog), Arc::clone(&self.shadows));
-        DatabaseFiles { catalog, data, shadows, checkpointer: Checkpointer::default(), held, dir, archived: Floor::default() }
+        let (checkpointer, archived, database) = (Checkpointer::default(), Floor::default(), self.database);
+        DatabaseFiles { catalog, data, shadows, checkpointer, held, dir, archived, database }
     }
+}
+
+/// \[DESIGN\] The id of a database made now, a random UUID, which its
+/// images and its log's segments name (RULES.md D1641).
+fn made_id() -> [u8; DATABASE_ID_BYTES] {
+    crate::value::types::uuid::generate::random_id()
 }
 
 /// Whether a pager file is made or opened.
@@ -369,7 +381,10 @@ impl Database {
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
         }
-        let place = Place::new(fs, dir, layout, (options, held, self.events()));
+        let mut place = Place::new(fs, dir, layout, (options, held, self.events()));
+        if let Some(image) = &image {
+            place.database = image.database;
+        }
         snapshot.keep_plugins_in(&place)?;
         // Read in the encodings its files name; opened again in its own
         // formats, their encodings bound to their arguments (a key's name),
@@ -422,7 +437,7 @@ impl Database {
             self.change(State::rebuild_indexes)?;
             let defined = Snapshot::of(&*self.snapshot()?)?;
             (
-                Image { through: mode.end(log), start: mode.end(log), snapshot: defined, ..Image::default() },
+                Image { through: mode.end(log), start: mode.end(log), snapshot: defined, database: place.database, ..Image::default() },
                 Opened::Recovered(RecoveryReport { cut, ..report }),
             )
         })
@@ -501,12 +516,13 @@ impl Database {
         let catalog = self.catalog_storage()?.create(&place.store())?;
         self.attach_pager(place, Pagers::Create)?;
         place.shadows.commit()?;
+        // [DESIGN] RULES.md D1641. Its id is recorded before its log is
+        // made, so a log is never found with no image to name whose it is.
+        let (snapshot, compact) = (Snapshot::of(&*self.snapshot()?)?, self.snapshot()?.compact_after());
+        let first = Image { snapshot, database: place.database, ..Image::default() };
+        catalog.record(&first.encode()?, compact)?;
         let log = self.log_storage(&place.log_options())?.create(&place.store())?;
-        let snapshot = Snapshot::of(&*self.snapshot()?)?;
-        catalog.record(
-            &Image { through: mode.end(&*log), start: mode.end(&*log), snapshot, ..Image::default() }.encode()?,
-            self.snapshot()?.compact_after(),
-        )?;
+        catalog.record(&Image { through: mode.end(&*log), start: mode.end(&*log), ..first }.encode()?, compact)?;
         let first = mode.end(&*log);
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
@@ -531,6 +547,8 @@ impl Database {
             Pagers::Open => Pager::open(fs, &path, &place.layout.formats.hashes, &place.layout.formats.encodings)?.0,
         };
         let st = self.snapshot()?;
+        // [DESIGN] RULES.md D1642. Its pages take their versions from the clock.
+        pager.set_clock(Arc::clone(&st.tx));
         let sizes = (place.layout.pool_bytes, pager.page_size());
         let made =
             BufferPool::in_budget_evicting(&st.memory, sizes, "the buffer pool of the data file", &|n| st.extension_host.eviction.make(n));

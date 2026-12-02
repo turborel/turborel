@@ -4,6 +4,7 @@
 //! ```text
 //! header (HEADER_LEN bytes):
 //!   magic "TBBLOCKS" | version u16 | reserved u16 (0) | hash id u32 |
+//!   requires u64 | optional u64 | stream u64 | database 16 bytes |
 //!   encodings u32 | MAX_ENCODINGS encoding ids u32 (unused ones 0) |
 //!   key name (length u8, MAX_KEY_NAME bytes) |
 //!   digest of the bytes before it | zeros to HEADER_LEN
@@ -16,11 +17,16 @@
 //! the payload lets a reader step back from the end of a block to its start.
 //! The key name names the key of a keyed function that every digest of the
 //! file is made with (RULES.md D48). It is empty for a function not keyed.
+//! The features say what a reader must know to read the file
+//! (`disk/features.rs`, RULES.md D1640), and the stream and database whose
+//! log it is, if it is one (`owner.rs`, RULES.md D1641).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use super::super::encoding::{self, EncodingId, Pipeline};
+use super::super::features::{BLOCK_KNOWS, FEATURES_BYTES, Features};
+use super::owner::{OWNER_BYTES, Owner};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, HashId, KEY_FIELD, key_field, read_key_field, verifier_of};
 
@@ -36,7 +42,9 @@ pub const FORMAT_VERSION: u16 = 1;
 /// Where the header's fields start.
 const VERSION_AT: usize = 8;
 const HASH_AT: usize = 12;
-const ENCODINGS_AT: usize = 16;
+const FEATURES_AT: usize = 16;
+const OWNER_AT: usize = FEATURES_AT + FEATURES_BYTES;
+const ENCODINGS_AT: usize = OWNER_AT + OWNER_BYTES;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
 // The header holds the widest digest, SHA-512's (RULES.md D26), before the
@@ -56,13 +64,15 @@ pub(super) fn le_u32(bytes: &[u8], at: usize) -> Option<u32> {
 }
 
 /// The header of a new file checksummed with `hash`, its blocks encoded by
-/// `pipeline`.
-pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline) -> Vec<u8> {
+/// `pipeline`, declaring `features`, of `owner`'s log.
+pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, (features, owner): (Features, Owner)) -> Vec<u8> {
     let mut h = Vec::with_capacity(HEADER_BYTES);
     h.extend_from_slice(&MAGIC);
     h.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
     h.extend_from_slice(&[0; 2]);
     h.extend_from_slice(&hash.id().0.to_le_bytes());
+    h.extend_from_slice(&features.to_bytes());
+    h.extend_from_slice(&owner.to_bytes());
     h.extend_from_slice(&encoding::ids_field(pipeline));
     h.extend_from_slice(&key_field(hash.key_name()));
     let digest = hash.hash(&h);
@@ -71,14 +81,24 @@ pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline) -> Vec<u8> {
     h
 }
 
-/// The hash function a header names and the ids of its encodings, after
-/// checking the header.
+/// What a header names, after checking it.
+pub(super) struct Header {
+    /// The hash function, keyed as the header names.
+    pub(super) hash: Arc<dyn HashFunction>,
+    /// The ids of the encodings.
+    pub(super) ids: Vec<EncodingId>,
+    /// Whose log the file is, if it is one.
+    pub(super) owner: Owner,
+}
+
+/// What a header names, after checking it.
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is not a block file header of this format, or its
-/// digest is wrong; SQLCODE -910 if no function in `hashes` has its id.
-pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: &Path) -> Result<(Arc<dyn HashFunction>, Vec<EncodingId>)> {
+/// SQLCODE -916 if it is not a block file header of this format, its
+/// digest is wrong, or it requires a feature this release does not know;
+/// SQLCODE -910 if no function in `hashes` has its id.
+pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: &Path) -> Result<Header> {
     let corrupt = |why: &str| SqlError::new(Code::Corrupt, format!("[DESIGN] {} is not a block file: {why}", path.display()));
     if field::<8>(bytes, 0) != Some(MAGIC) {
         return Err(corrupt("its magic number is wrong"));
@@ -100,9 +120,14 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
     if stored != Some(hash.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
         return Err(corrupt("its header fails its checksum"));
     }
+    // [DESIGN] RULES.md D1640. Checked once the digest holds, so a bit
+    // refused is one a writer set, not damage.
+    let features = Features::from_bytes(bytes.get(FEATURES_AT..).unwrap_or_default()).unwrap_or_default();
+    features.check(BLOCK_KNOWS, &format!("block file {}", path.display()))?;
+    let owner = Owner::from_bytes(bytes.get(OWNER_AT..).unwrap_or_default()).unwrap_or_default();
     let ids = encoding::read_ids_field(bytes.get(ENCODINGS_AT..KEY_AT).unwrap_or_default())
         .ok_or_else(|| corrupt("its list of encodings is malformed"))?;
-    Ok((hash, ids))
+    Ok(Header { hash, ids, owner })
 }
 
 /// The bytes of a block holding `payload`, checksummed with `hash`.

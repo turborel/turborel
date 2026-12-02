@@ -31,20 +31,23 @@ mod named;
 mod overflow;
 mod sealed;
 mod sync;
+mod version;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 pub use captured::Capturing;
 pub use format::FORMAT_VERSION;
 use format::{KIND_DATA, KIND_NEW, KIND_TRUNK, META_AT, Meta, NONE};
 pub use formats::{Behind, Formats};
+pub use version::{PageClock, PageVersion};
 use free::FreeList;
 use live::Encoded;
 use named::{Keyed, Named};
 
 use super::encoding::{Encoding, LivePipeline, Pipeline};
+use super::features::Features;
 use super::io::{DiskFile, Durability, FileSystem, OpenMode, begin_file};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
@@ -160,6 +163,8 @@ pub struct Pager {
     /// Whether the header was settled since the meta slot was last
     /// written, so the next sync writes the slot again, keyed anew.
     resettled: AtomicBool,
+    /// The features its header declares, kept as it is written again.
+    features: Features,
     page_size: usize,
     free: Mutex<FreeList>,
     /// The pages in use, as the free list says, read with no lock
@@ -173,6 +178,8 @@ pub struct Pager {
     counters: Counters,
     /// The overflow of the pages it read or wrote (`known.rs`).
     known: known::Known,
+    /// What gives the versions of the pages it writes (`version.rs`).
+    clock: OnceLock<Arc<dyn PageClock>>,
 }
 
 impl Pager {
@@ -254,7 +261,7 @@ impl Pager {
         let corrupt = |why: &str| SqlError::new(Code::Corrupt, format!("[DESIGN] {} is not a pager file: {why}", path.display()));
         let mut header = vec![0; format::HEADER_BYTES];
         file.read_exact_at(&mut header, 0).map_err(|_| corrupt("it is too short"))?;
-        let format::Header { hash, page_size, encodings: ids, key } = format::read_header(&header, hashes, path)?;
+        let format::Header { hash, page_size, encodings: ids, key, features } = format::read_header(&header, hashes, path)?;
         let pipeline = Pipeline::resolve(&ids, encodings, path)?;
         let size = check_page_size(page_size).ok_or_else(|| corrupt(&format!("its page size, {page_size}, is not valid")))?;
         let keyed = Keyed::new(hash);
@@ -276,6 +283,7 @@ impl Pager {
         let mut pager = Pager::new(file, path, keyed.current(), size);
         pager.hash = keyed;
         pager.settled = Mutex::new(Formats { encodings: ids, key });
+        pager.features = features;
         pager.pipeline = Encoded::Named(Named::new(pipeline, encodings, path));
         *lock_builtin(&pager.free) = FreeList::new(meta.pages);
         pager.in_use.mark(&[Extent { start: PageId(0), count: meta.pages }], true);
@@ -295,6 +303,7 @@ impl Pager {
             pipeline: Encoded::Named(Named::new(Pipeline::none(), &[], path)),
             settled: Mutex::new(Formats::default()),
             resettled: AtomicBool::new(false),
+            features: Features::NONE,
             page_size,
             free: Mutex::new(FreeList::new(0)),
             in_use: in_use::InUse::new(),
@@ -303,6 +312,7 @@ impl Pager {
             synced: Condvar::new(),
             counters: Counters::default(),
             known: known::Known::new(),
+            clock: OnceLock::new(),
         }
     }
 
@@ -489,10 +499,16 @@ impl Pager {
     /// own. SQLCODE -916 if a page fails its checksum, holds another page's
     /// number, or is malformed. SQLCODE -915 if the file cannot be read.
     pub fn read(&self, id: PageId, content: &mut Vec<u8>) -> Result<()> {
+        self.read_from(id, PageVersion::NONE, content)
+    }
+
+    /// `read`'s work, the page refused if its version is before `floor`
+    /// (`version.rs`).
+    fn read_from(&self, id: PageId, floor: PageVersion, content: &mut Vec<u8>) -> Result<()> {
         self.check_in_use(id)?;
         add(&self.counters.reads, 1);
         content.clear();
-        let Some(body) = self.read_body(id.0)? else {
+        let Some(body) = self.read_body_at(id.0, floor)? else {
             add(&self.counters.new_reads, 1);
             self.known.set(id.0, &[]);
             return Ok(());

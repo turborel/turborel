@@ -4,7 +4,8 @@
 //! ```text
 //! header, three 4 KiB sectors in as many whole pages as hold them:
 //!   at 0:    magic "TBPAGES\0" | version u16 | reserved u16 | hash id u32 |
-//!            page size u32 | reserved u32 | encodings u32 |
+//!            page size u32 | reserved u32 | requires u64 | optional u64 |
+//!            encodings u32 |
 //!            MAX_ENCODINGS encoding ids u32 (unused ones 0) |
 //!            key name (length u8, MAX_KEY_NAME bytes) |
 //!            digest of the bytes before it
@@ -13,8 +14,8 @@
 //!            key name | digest
 //! page n, at offset (header pages + n) * page size, where the header
 //! pages are 3 of 4 KiB, 2 of 8 KiB and 1 of a larger page:
-//!   body | page number u64 | key name, of a keyed hash function |
-//!   digest of the bytes before it
+//!   body | version u64 | page number u64 |
+//!   key name, of a keyed hash function | digest of the bytes before it
 //! bodies, by kind (byte 0):
 //!   data:      kind | 3 reserved | extents u32 | content length u64 |
 //!              first directory u64 | encodings u32 | MAX_ENCODINGS ids |
@@ -46,6 +47,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::super::encoding::{self, EncodingId, Pipeline};
+use super::super::features::{FEATURES_BYTES, Features, PAGER_KNOWS};
 use super::{Extent, PageId};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, HashId, KEY_FIELD, MAX_DIGEST_BYTES, key_field, read_key_field, verifier_of};
@@ -58,7 +60,9 @@ pub const FORMAT_VERSION: u16 = 1;
 const VERSION_AT: usize = 8;
 const HASH_AT: usize = 12;
 const PAGE_SIZE_AT: usize = 16;
-const ENCODINGS_AT: usize = 24;
+/// Where the features are, after the reserved u32 (RULES.md D1640).
+const FEATURES_AT: usize = 24;
+const ENCODINGS_AT: usize = FEATURES_AT + FEATURES_BYTES;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
 /// \[DESIGN\] The largest disk sector in common use, the 4 KiB of the
@@ -88,6 +92,11 @@ const _: () = assert!(META_AT[0] + META_FIELDS + MAX_DIGEST_BYTES <= META_AT[1])
 const _: () = assert!(META_AT[1] + META_FIELDS + MAX_DIGEST_BYTES <= HEADER_BYTES);
 /// Bytes of the page number in a page's trailer.
 pub(super) const PAGE_NUMBER_BYTES: usize = 8;
+/// Bytes of the page's version in its trailer, before its number
+/// (`version.rs`, RULES.md D1642).
+pub(super) const VERSION_BYTES: usize = 8;
+/// Bytes of a trailer before its key name, its version and its number.
+pub(super) const TRAILER_NUMBERS: usize = VERSION_BYTES + PAGE_NUMBER_BYTES;
 /// No page.
 pub(super) const NONE: u64 = u64::MAX;
 
@@ -134,7 +143,7 @@ pub(super) fn header_len(size: usize) -> usize {
 /// `pipeline` encodes, with an empty meta slot 0. It is `header_len(size)`
 /// bytes long.
 pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u32, size: usize) -> Vec<u8> {
-    let mut h = header_fields(hash, &pipeline.ids(), page_size);
+    let mut h = header_fields(hash, &pipeline.ids(), (page_size, Features::NONE));
     h.resize(header_len(size), 0);
     let [first, _] = META_AT;
     let meta = encode_meta(hash, Meta { sequence: 0, pages: 0, trunk: NONE });
@@ -145,9 +154,10 @@ pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u3
 }
 
 /// The header's fields before its meta slots, digest included. They name
-/// the encodings `ids` and the key `hash` is keyed by. `formats.rs` writes
-/// them again once every page is in those.
-pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_size: u32) -> Vec<u8> {
+/// the encodings `ids` and the key `hash` is keyed by, and declare
+/// `features`. `formats.rs` writes them again once every page is in those,
+/// with the features read.
+pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], (page_size, features): (u32, Features)) -> Vec<u8> {
     let mut h = Vec::with_capacity(DIGEST_AT.saturating_add(MAX_DIGEST_BYTES));
     h.extend_from_slice(&MAGIC);
     h.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -155,6 +165,7 @@ pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_si
     h.extend_from_slice(&hash.id().0.to_le_bytes());
     h.extend_from_slice(&page_size.to_le_bytes());
     h.extend_from_slice(&[0; 4]);
+    h.extend_from_slice(&features.to_bytes());
     h.extend_from_slice(&encoding::ids_field_of(ids));
     h.extend_from_slice(&key_field(hash.key_name()));
     let digest = hash.hash(&h);
@@ -171,6 +182,8 @@ pub(super) struct Header {
     /// The name of the key the header names, empty of a function not
     /// keyed.
     pub(super) key: String,
+    /// The features it declares, each required one known.
+    pub(super) features: Features,
 }
 
 /// The header `bytes` hold, after checking it.
@@ -196,10 +209,13 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
     if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
         return Err(corrupt("its header fails its checksum"));
     }
-    let encodings = encoding::read_ids_field(bytes.get(ENCODINGS_AT..DIGEST_AT).unwrap_or_default())
+    // [DESIGN] RULES.md D1640. Checked once the digest holds.
+    let features = Features::from_bytes(bytes.get(FEATURES_AT..).unwrap_or_default()).unwrap_or_default();
+    features.check(PAGER_KNOWS, &format!("pager file {}", path.display()))?;
+    let encodings = encoding::read_ids_field(bytes.get(ENCODINGS_AT..KEY_AT).unwrap_or_default())
         .ok_or_else(|| corrupt("its list of encodings is malformed"))?;
     let page_size = field(bytes, PAGE_SIZE_AT).map(u32::from_le_bytes).unwrap_or_default();
-    Ok(Header { hash: Arc::clone(hash), page_size, encodings, key: name.to_owned() })
+    Ok(Header { hash: Arc::clone(hash), page_size, encodings, key: name.to_owned(), features })
 }
 
 /// What a meta slot records, the state of the last `sync`.
