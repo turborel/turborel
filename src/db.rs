@@ -172,7 +172,7 @@ pub use lobs::LOB_READ_OCTETS;
 pub use prepared::Prepared;
 pub use rekey::FormatsBehind;
 use scroll::{Kept, Updatable};
-pub use served::{ServedConnections, ServedDatabases};
+pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};

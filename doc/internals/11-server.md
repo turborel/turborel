@@ -28,7 +28,10 @@ the core (D26).
 
 The core knows nothing of a server. It has one contract a server fills,
 `ServedConnections`, which lets an owner end or cancel a connection by
-its id in SQL. With none registered, no connection is served (D42). The
+its id in SQL. With none registered, no connection is served (D42). It
+also tells whose a connection is, so a holder of the role USER_ADMIN
+ends only the connections of the users it manages, and one whose user
+it does not tell is ended by the owner alone (D2746). The
 server adds what it shows, the tables of connections, their attributes
 and its counts, and the function that reads a request's attributes,
 through the same extension points a plug-in uses. Its settings are
@@ -251,6 +254,12 @@ session runs without it and a pool gets it in the login's round trip. A
 default role granted no more is passed over, never refusing the login,
 and told as a warning before Ready, its diagnostics sent as any later
 Notice's are (D2604).
+
+A user the owner grants USER_ADMIN manages the other users but the
+holders and itself, and sees their connections. Its power is read from
+the grants as each statement runs, never from the role a session set,
+so a revoke takes it at the holder's next statement on every member
+(D2742).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement

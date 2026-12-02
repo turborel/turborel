@@ -47,8 +47,11 @@ OK
 ```
 
 REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
-user created gives nothing. Any other user sees their own connections in
-CONNECTIONS, and in STATEMENT_STATISTICS every statement, other users'
+user created gives nothing. A holder of USER_ADMIN sees in CONNECTIONS
+its own connections and those of the users it manages ([Managing users
+without the owner](05-users.md#managing-users-without-the-owner)). Any
+other user sees their own connections in CONNECTIONS, and in
+STATEMENT_STATISTICS every statement, other users'
 texts shown as NULL. In TABLE_STATISTICS, TABLE_ACTIVITY and
 INDEX_STATISTICS they see the tables on which they hold a privilege, and
 those tables' indexes.

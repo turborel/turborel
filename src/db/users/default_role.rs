@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 
-use super::{Users, refused};
+use super::{Act, Asker, Given, Users, refused};
 use crate::ast::{DefaultRole, UserLimit};
 use crate::bytes::{Put, Reader, count_of};
 use crate::db::{Database, Session, State};
@@ -192,13 +192,16 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user, or the role is no role; any
-    /// error of the log.
-    pub(super) fn change_user_properties(&self, name: &str, changes: &[UserLimit], role: RoleChange<'_>) -> Result<()> {
+    /// SQLCODE -103 if there is no such user, or the role is no role; -104
+    /// if `asker` may not change the user or give it the role (RULES.md
+    /// D2743, D2745); any error of the log.
+    pub(super) fn change_user_properties(&self, asker: Asker<'_>, name: &str, changes: &[UserLimit], role: RoleChange<'_>) -> Result<()> {
         self.change(|st| {
+            st.may_manage(asker, name, Act::Change)?;
             if let Some(named) = role.role() {
                 st.known_role(name, named)?;
             }
+            st.may_give(asker, name, Given { creator: None, role: role.role() })?;
             if !changes.is_empty() {
                 let limits = st.users.limits_of(name).with(changes);
                 st.define_limits(name, limits)?;
