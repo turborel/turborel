@@ -26,6 +26,7 @@ mod archiving;
 mod choice;
 mod claims;
 mod held;
+mod role;
 
 /// A database kept in `dir`, its clock `clock`.
 pub(crate) fn open(dir: &Path, clock: &Arc<FixedClock>) -> Database {

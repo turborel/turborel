@@ -283,6 +283,7 @@ mod method_privileges;
 mod modules;
 mod modules_privileges;
 mod modulus_and_trigonometry;
+mod monitor_access;
 mod multiset_columns;
 mod multiset_rules;
 mod multisets;

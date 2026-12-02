@@ -146,7 +146,8 @@ pub(super) async fn received(wire: &mut Wire, present: &Present, stopping: impl 
 /// It is refused with SQLSTATE 08006 if the session's database was opened
 /// again since the session began, and 08004 while it is being opened again
 /// (RULES.md D1413). It is refused with 28000 if the session is `user`'s
-/// and the user has been dropped since it logged in.
+/// and the user has been dropped since it logged in, and with 08T01 once
+/// its node's operator holds the database REFUSED (RULES.md D2486).
 pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, &Present), user: Option<&str>) -> Result<Next> {
     loop {
         let began = Instant::now();
@@ -164,6 +165,8 @@ pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, 
         // it holds it now. The session is so refused as a connection lost
         // (SQLSTATE class 08), not as of a user dropped (RULES.md D1413).
         lent.held.session.check_service()?;
+        // [EXTENSION] Ended, told 08T01, once the database is held REFUSED (RULES.md D2486).
+        lent.held.session.held_out().map_or(Ok(()), Err)?;
         let Some(name) = user else { return Ok(next) };
         if services.database().is_user(name)? {
             return Ok(next);

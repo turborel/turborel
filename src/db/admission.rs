@@ -1,8 +1,10 @@
 //! \[DESIGN\] What a database admits of the changes its sessions ask for, as
 //! its operator bounds them (RULES.md D1480 to D1482).
 //!
-//! While DATABASE.READ_ONLY is ON, every change a session asks for is
-//! refused (SQLSTATE 25006). That is a change of a persistent table's rows,
+//! While DATABASE.READ_ONLY is ON, or the node's DATABASE.HOLD is
+//! READ_ONLY or REFUSED, every change a session asks for is refused
+//! (SQLSTATE 25006), the hold named before the owner's switch (RULES.md
+//! D2485). That is a change of a persistent table's rows,
 //! any SQL-schema statement, grants and revocations among them, an index's
 //! statement, a user's, a value drawn from a sequence generator, and the
 //! commit of a transaction that logged a change before the switch was
@@ -27,7 +29,7 @@
 use super::{Database, Session, State};
 use crate::ast::{IndexMaintenance, IndexStatement, SqlStatement, UserStatement};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::settings::DATABASE_READ_ONLY;
+use crate::settings::{DATABASE_HOLD, DATABASE_READ_ONLY, OFF};
 use crate::txn::Txn;
 
 /// What a change does to the room its database's files take.
@@ -140,20 +142,45 @@ fn read_only() -> SqlError {
     .with_state(SqlState::READ_ONLY_TRANSACTION)
 }
 
+/// \[DESIGN\] The refusal of a change while the node's DATABASE.HOLD holds
+/// the database, `hold` its word, of the same SQLSTATE. It names the node's
+/// setting, so the owner knows its own switch cannot lift it (RULES.md
+/// D2485).
+fn held(hold: &str) -> SqlError {
+    let msg = format!(
+        "[DESIGN] RULES.md D2485: the database is read only, as its node's operator set DATABASE.HOLD to {hold}, so it takes no change whatever DATABASE.READ_ONLY says"
+    );
+    SqlError::new(Code::TransactionState, msg).with_state(SqlState::READ_ONLY_TRANSACTION)
+}
+
 impl State {
-    /// \[DESIGN\] Whether DATABASE.READ_ONLY is ON (RULES.md D1481).
+    /// \[DESIGN\] Whether DATABASE.READ_ONLY is ON, or the node's
+    /// DATABASE.HOLD holds the database (RULES.md D1481, D2485).
     pub(crate) fn is_read_only(&self) -> bool {
-        self.settings.is_on(DATABASE_READ_ONLY)
+        self.settings.is_on(DATABASE_READ_ONLY) || self.hold().is_some()
     }
 
-    /// \[DESIGN\] Refuses a change while DATABASE.READ_ONLY is ON (RULES.md
-    /// D1481).
+    /// \[DESIGN\] The word of the node's DATABASE.HOLD, READ_ONLY or
+    /// REFUSED, if it holds the database (RULES.md D2485).
+    pub(crate) fn hold(&self) -> Option<&str> {
+        Some(self.settings.word(DATABASE_HOLD)).filter(|w| *w != OFF)
+    }
+
+    /// \[DESIGN\] The refusal of a change, naming the node's DATABASE.HOLD
+    /// if it holds the database, which goes before the owner's switch
+    /// (RULES.md D2485).
+    fn refused_change(&self) -> SqlError {
+        self.hold().map_or_else(read_only, held)
+    }
+
+    /// \[DESIGN\] Refuses a change while DATABASE.READ_ONLY is ON or the
+    /// node's DATABASE.HOLD holds the database (RULES.md D1481, D2485).
     ///
     /// # Errors
     ///
     /// SQLCODE -917, SQLSTATE 25006, while it is.
     pub(crate) fn not_read_only(&self) -> Result<()> {
-        if self.is_read_only() { Err(read_only()) } else { Ok(()) }
+        if self.is_read_only() { Err(self.refused_change()) } else { Ok(()) }
     }
 
     /// \[DESIGN\] Admits `change` as it begins, as DATABASE.READ_ONLY and
@@ -182,7 +209,7 @@ impl State {
     /// `may_change`. The caller then rolls the transaction back.
     pub(super) fn commit_admitted(&self, tx: &Txn) -> Result<()> {
         if self.is_read_only() && tx.logged() {
-            return Err(read_only());
+            return Err(self.refused_change());
         }
         tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit_bytes(bytes))
     }

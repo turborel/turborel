@@ -144,7 +144,9 @@ alone. Its server, its client library and its command-line client speak
 it, and so does every driver that follows
 [the protocol's chapter](doc/client/05-protocol.md). A server refuses a
 Hello of a protocol version it does not speak, saying which it does
-(SQLSTATE 08004).
+(SQLSTATE 08004). Version 1 carries a refusal written before the Hello is read,
+which a client reads even when its Hello could not be sent, and
+SQLSTATE 08T01, a refusal a client never retries.
 
 ## Where the version is
 

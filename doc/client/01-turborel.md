@@ -413,6 +413,17 @@ $ echo $?
 1
 ```
 
+A server's refusal is told as the server gave it, and the command tries
+no other address of the host after one. A refusal of SQLSTATE 08T01, as
+of a database its node's operator holds REFUSED, is not to be retried,
+and its message is the operator's
+([A hold on a database](../operator/03-databases.md#a-hold-on-a-database)).
+
+```
+$ turborel -U ann -c "VALUES 1"
+turborel: SQLCODE -919 (SQLSTATE 08T01): The account is suspended. Call support to restore it.
+```
+
 ## See also
 
 - [Working in the turborel Command](02-turborel-commands.md), for the backslash commands and the line editor.

@@ -4,6 +4,8 @@
 //! statement's reply is taken on the way (`told.rs`). A reply that holds a
 //! value the client cannot take is read past with the rest of its
 //! request's, and a malformed one loses the connection (RULES.md D393).
+//! A Hello that cannot be sent gives the refusal the server wrote before
+//! it closed, if one waits (RULES.md D2486).
 
 use std::io::{Read, Write};
 
@@ -46,6 +48,25 @@ impl<S: Read + Write> Connection<S> {
         let stream = self.stream.get_mut();
         let sent = stream.write_all(bytes).and_then(|()| stream.flush());
         sent.map_err(|e| self.lost_by(io_failed("send", &e)))
+    }
+
+    /// \[DESIGN\] Sends `hello`. If it cannot be sent, it gives the
+    /// refusal the server wrote before it closed, which it may write before
+    /// it reads a Hello, as past SERVER.MAX_CONNECTIONS or while the
+    /// database is held (RULES.md D1452, D2486). The failure to send is
+    /// given if no whole Error waits.
+    ///
+    /// # Errors
+    ///
+    /// The server's refusal waiting, or the failure to send.
+    pub(crate) fn send_hello(&mut self, hello: &Request) -> Result<()> {
+        let Err(failure) = self.send(hello) else { return Ok(()) };
+        let waiting = self.next_frame().ok().and_then(|(kind, body)| Reply::decode(kind, &body).ok());
+        self.lost = Some(failure.clone());
+        if let Some(Reply::Error(refused)) = waiting {
+            return Err(refused);
+        }
+        Err(failure)
     }
 
     /// Loses the connection, for `failure`.

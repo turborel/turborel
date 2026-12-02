@@ -4,7 +4,8 @@
 //! address a host's name resolves to is tried in turn, every step within
 //! the connect timeout. A server reached, logged in to and of the role the
 //! settings ask (`role.rs`) is kept. Another is left and the next tried.
-//! No server kept, the failure says why each was not.
+//! No server kept, the failure says why each was not. A refusal not to be
+//! retried, SQLSTATE 08T01, ends the connecting at once (RULES.md D2486).
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -97,7 +98,9 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// The one server's failure, if there was one. Else SQLSTATE 08001,
+    /// A server's refusal not to be retried, SQLSTATE 08T01, as it told it,
+    /// no host after it tried (RULES.md D2486). Else the one server's
+    /// failure, if there was one. Else SQLSTATE 08001,
     /// saying why each was not kept, of the last one's SQLSTATE where
     /// that was a refusal of the user (class 28). SQLSTATE 28000 before
     /// any connection, for a channel binding required by a mechanism that
@@ -113,6 +116,8 @@ impl Settings {
             for (at, target) in Settings::targets(host, self.tls.server_name.as_ref(), tls.as_ref()) {
                 match target.and_then(|t| self.attempt(host, &t)) {
                     Ok(connection) => return Ok(connection),
+                    // [EXTENSION] Not to be retried, here or at the next host (RULES.md D2486).
+                    Err(failure) if not_retried(&failure) => return Err(failure),
                     Err(failure) => tried.push((at, failure)),
                 }
             }
@@ -247,6 +252,13 @@ fn addresses(name: &str, port: u16) -> Vec<(String, Result<SocketAddr>)> {
         Ok(found) => found.map(|a| (format!("{name} ({a})"), Ok(a))).collect(),
         Err(e) => vec![(format!("{name}:{port}"), Err(io_failed("resolve the name", &e)))],
     }
+}
+
+/// \[EXTENSION\] Whether `failure` refuses the connection not to be
+/// retried, SQLSTATE 08T01, so no other host is tried and it is given as
+/// the server told it (RULES.md D2486).
+pub(crate) fn not_retried(failure: &Failure) -> bool {
+    failure.sqlstate == SqlState::REFUSED_NOT_RETRIED.as_str()
 }
 
 /// The failure of a connection none of `tried` gave.
