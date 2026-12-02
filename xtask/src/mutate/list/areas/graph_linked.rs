@@ -39,8 +39,6 @@ const UNFOLLOWED: &str = "standby::linked::unfollowed::a_follower_that_lost_the_
 const ASKS: &str = "standby::linked::unfollowed::a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong";
 /// The server's test of when a node asks again.
 const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_a_primary_changes_and_a_wait";
-/// The server's test that no two frames on the links share a tag.
-const OWN_TAGS: &str = "replication::wholes::tests::every_tag_on_the_links_is_its_own";
 /// The server's test that only a whole ask is answered.
 const WHOLE_ASKS: &str = "replication::wholes::tests::only_a_whole_ask_is_answered";
 /// The test of a crash and its recovery.
@@ -250,13 +248,13 @@ pub const GRAPH_LINKED: [Mutation; 46] = [
     },
     Mutation {
         name: "whole-asks-share-a-tag",
-        package: Package::Server,
+        package: Package::Replication,
         breaks: "the ask takes the consensus's tag 12, and its frames are answered as asks",
-        file: "server/src/replication/wholes.rs",
-        original: "pub(super) const WHOLE_WANTED: u8 = 15;",
-        replacement: "pub(super) const WHOLE_WANTED: u8 = 12;",
+        file: "replication/src/capabilities.rs",
+        original: "    pub const WHOLE_WANTED: u8 = 15;",
+        replacement: "    pub const WHOLE_WANTED: u8 = 12;",
         integration: &[],
-        unit: &[OWN_TAGS],
+        unit: &["capabilities::tests::every_tag_and_capability_is_taken_once"],
     },
     Mutation {
         name: "whole-asks-by-first-byte",
