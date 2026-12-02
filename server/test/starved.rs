@@ -83,7 +83,7 @@ fn a_group_frozen_by_turns_keeps_its_view_and_serves() {
 }
 
 /// Makes table Y.T on the primary of `group`, tried again as the group
-/// changes views while it forms. Each failure is told, whole.
+/// changes views while it forms. The last failure is told, whole.
 fn made(group: &Group) {
     let began = Instant::now();
     loop {
@@ -97,7 +97,6 @@ fn made(group: &Group) {
             db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop)
         })();
         let Err(e) = tried else { return };
-        eprintln!("the table not made: {e:?}");
         assert!(began.elapsed() < MOST / 4, "the table not made: {e:?}");
         thread::sleep(THAWED);
     }
