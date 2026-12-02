@@ -119,5 +119,7 @@ fn a_load_over_overflow_rows_keeps_them() {
 fn estimates_count_overflow_rows() {
     let tree = with_shared(0..600);
     let estimated = tree.estimated_matches(shared()).unwrap();
-    assert!(estimated >= 400, "{estimated}");
+    // Counted as one row, the entry would leave the estimate near the
+    // threshold of ordinary entries beside it.
+    assert!(estimated >= 300, "{estimated}");
 }

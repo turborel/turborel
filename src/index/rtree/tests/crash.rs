@@ -24,8 +24,8 @@ fn contents(db: &Database, name: &str) -> crate::index::Contents {
 
 /// Verifies: [DESIGN] D2752, D1497. A database stops without closing
 /// amid writes of one point by hundreds of rows. Some were checkpointed,
-/// more committed after, some deleted and moved, and a transaction left
-/// open had inserted and deleted more. Reopened, the index holds the same
+/// more committed after, some deleted and moved, and more inserted and
+/// deleted after the last commit. Reopened, the index holds the same
 /// entries as one built by CREATE INDEX of the same definition, with no
 /// invariant of its duplicated rectangle broken, and its look ups find
 /// each row the table holds at the point.
@@ -60,9 +60,9 @@ fn a_crash_amid_writes_of_one_geometry_mends_as_a_build() {
     db.create_index("T_G_BUILT", "APP.T", &["G"], "rtree").unwrap();
     let (mended, built) = (contents(&db, "T_G"), contents(&db, "T_G_BUILT"));
     assert!(mended.broken.is_empty() && built.broken.is_empty(), "{:?} {:?}", mended.broken, built.broken);
-    assert_eq!(mended.entries.len(), 430, "370 rows at two points, 60 apart");
     assert_eq!(mended.entries, built.entries);
+    assert_eq!(mended.entries.len(), 479, "419 rows at two points, 60 apart");
     let index = Arc::clone(db.snapshot().unwrap().index_of("T_G").unwrap());
     let point = Key(vec![crate::geometry::Geometry::from_wkt("POINT (5 5)", 0).unwrap().to_value()]);
-    assert_eq!(index.rows(&point).unwrap().len(), 319, "the rows still at (5 5)");
+    assert_eq!(index.rows(&point).unwrap().len(), 368, "the rows still at (5 5)");
 }
