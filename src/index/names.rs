@@ -84,7 +84,11 @@ pub const WALK_ORDER: &str = "row after the whole walk";
 const NEAREST_CUT_ORDERS: [(&str, &str); 5] = [
     (crate::index::sparse::SPARSE_METHOD, "row"),
     (crate::index::fulltext::FULLTEXT_METHOD, "row"),
-    (crate::index::IVF_METHOD, "list"),
+    (crate::index::IVF_METHOD, ROUNDS_CUT),
     (crate::index::hnsw::HNSW_METHOD, WALK_ORDER),
     (crate::index::diskann::DISKANN_METHOD, WALK_ORDER),
 ];
+
+/// \[DESIGN\] (RULES.md D1580) The order IVF cuts its nearest reads in, its
+/// lists, which it searches the k nearest of in rounds of them.
+pub const ROUNDS_CUT: &str = "list";

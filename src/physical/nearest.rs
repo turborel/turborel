@@ -18,7 +18,7 @@ use crate::index::{NearestQuery, NearestSupport};
 use crate::logical::{Cond, Expr, LogicalPlan, SortKey, filled_expr, render_expr};
 use crate::spatial::srs::units::convert;
 use crate::storage::cost_of;
-use crate::value::Value;
+use crate::value::{CompOp, Value};
 
 /// A table read in increasing distance-bound order, with visible rows
 /// refined by `measure`. It emits the table row followed by that result;
@@ -207,6 +207,44 @@ impl NearestRead {
             approximate: None,
         })
     }
+
+    /// \[EXTENSION\] Of a range search (§9.4, R9.1), the distance the
+    /// condition keeps rows below or at, from a conjunct comparing the
+    /// measure with a number, either side.
+    pub(crate) fn radius(&self) -> Option<f64> {
+        let measure = render_expr(&self.measure, &[]);
+        let mut found = None;
+        for conjunct in self.condition.iter().flat_map(conjuncts) {
+            let Cond::Compare(a, op, b) = conjunct else { continue };
+            let bound = match (op, a, b) {
+                (CompOp::Lt | CompOp::Le, e, Expr::Const(v)) | (CompOp::Gt | CompOp::Ge, Expr::Const(v), e) => {
+                    (render_expr(e, &[]) == measure).then(|| v.as_f64()).flatten()
+                }
+                (_, _, _) => None,
+            };
+            if let Some(r) = bound {
+                found = Some(found.map_or(r, |f: f64| f.min(r)));
+            }
+        }
+        found
+    }
+
+    /// \[DESIGN\] (RULES.md D1580) Whether its index searches it in rounds,
+    /// an approximate read of the k nearest cut in the order of a method
+    /// that searches so (`index::ROUNDS_CUT`).
+    pub(crate) fn in_rounds(&self) -> bool {
+        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some() && self.radius().is_none()
+    }
+}
+
+/// The conjuncts of `c`.
+fn conjuncts(c: &Cond) -> Vec<&Cond> {
+    if let Cond::And(a, b) = c {
+        let mut all = conjuncts(a);
+        all.extend(conjuncts(b));
+        return all;
+    }
+    vec![c]
 }
 
 /// What `nearest` reads. That is the table scanned, its columns needed,

@@ -15,16 +15,22 @@
 //! asked only if fewer qualify in all. Then, and wherever a morsel
 //! declines, the read is run alone, so it is searched wider exactly as it
 //! would be.
+//!
+//! An approximate read of the k nearest whose index searches it in rounds
+//! is read round by round instead (`parallel/rounds.rs`, RULES.md D1580).
+//! Each morsel of its split is then one list, whose candidates and tally
+//! it gives (`exec/nearest/rounds.rs`).
 
 use std::cmp::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::Held;
 use crate::error::Result;
-use crate::exec::nearest::{Asked, Walked, cut_query, is_declined, part, slotted_measure};
+use crate::exec::nearest::{Asked, Walked, cut_query, is_declined, part, round_part, rounds_of, slotted_measure};
 use crate::exec::{Db, RowIter, broken, execute};
+use crate::index::{NearestQuery, NearestRounds};
 use crate::physical::{NearestRead, Plan};
-use crate::storage::{Cuts, Row, Rows, Split, row_id_of};
+use crate::storage::{Cuts, Row, Rows, Split, Tally, row_id_of};
 use crate::txn::TxId;
 use crate::value::Value;
 
@@ -36,6 +42,11 @@ struct NearestSplit {
     tx: TxId,
     cuts: Vec<Vec<u8>>,
     walked: Option<Walked>,
+    /// Its index searching it in rounds and the query each part asks, if
+    /// it searches so (RULES.md D1580).
+    rounds: Option<(Arc<dyn NearestRounds>, NearestQuery)>,
+    /// Each morsel's tally, once read here or told by a member.
+    tallies: Mutex<Vec<Option<Tally>>>,
 }
 
 /// The split of `read`, a nearest read of `tx`, into about `most` parts.
@@ -62,7 +73,11 @@ pub(super) fn split_at(db: &Db, tx: TxId, read: &NearestRead, cuts: Vec<Vec<u8>>
     }
     let index = db.index_of(&read.index).ok()?;
     let walked = if Walked::walks(&**index, read) { Some(Walked::of(&cuts)?) } else { None };
-    Some(Arc::new(NearestSplit { read: read.clone(), db: db.clone(), tx, cuts, walked }))
+    // A read its index cannot be asked of is read in parts, each of which
+    // declines, and so alone.
+    let rounds = rounds_of(read, db).ok().flatten();
+    let tallies = Mutex::new(vec![None; cuts.len().saturating_add(1)]);
+    Some(Arc::new(NearestSplit { read: read.clone(), db: db.clone(), tx, cuts, walked, rounds, tallies }))
 }
 
 /// \[DESIGN\] (RULES.md D1584) As `split_at`, of cuts another member made
@@ -75,6 +90,23 @@ pub(super) fn split_told(db: &Db, tx: TxId, read: &NearestRead, cuts: Vec<Vec<u8
     Ok(split_at(db, tx, read, cuts))
 }
 
+impl NearestSplit {
+    /// The tallies, a panic in a reader having poisoned none.
+    fn tallies(&self) -> std::sync::MutexGuard<'_, Vec<Option<Tally>>> {
+        self.tallies.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The rows of morsel `n`, a part of a round of a search in rounds by
+    /// `rounds` for `query`, its tally kept.
+    fn rounded(&self, (rounds, query): (&dyn NearestRounds, &NearestQuery), n: usize) -> Result<Vec<Row>> {
+        let (rows, tally) = round_part(&self.read, (rounds, query), (&self.db, self.tx), (&self.cuts, n))?;
+        if let (Some(tally), Some(slot)) = (tally, self.tallies().get_mut(n)) {
+            *slot = Some(tally);
+        }
+        Ok(rows)
+    }
+}
+
 impl Split for NearestSplit {
     fn morsels(&self) -> usize {
         self.cuts.len().saturating_add(1)
@@ -82,8 +114,14 @@ impl Split for NearestSplit {
 
     /// Its part `n`'s rows, each with its id, which also ends the row.
     fn morsel(&self, n: usize) -> Rows {
-        let asked = self.walked.as_ref().map_or(Asked::Cut(&self.cuts, n), |walked| Asked::Share(walked, n));
-        let rows = match part(self.read.clone(), &self.db, self.tx, asked) {
+        let read = match &self.rounds {
+            Some((rounds, query)) => self.rounded((&**rounds, query), n).map(|rows| -> RowIter { Box::new(rows.into_iter().map(Ok)) }),
+            None => {
+                let asked = self.walked.as_ref().map_or(Asked::Cut(&self.cuts, n), |walked| Asked::Share(walked, n));
+                part(self.read.clone(), &self.db, self.tx, asked)
+            }
+        };
+        let rows = match read {
             Ok(rows) => rows,
             Err(e) => return Box::new(std::iter::once(Err(e))),
         };
@@ -97,6 +135,16 @@ impl Split for NearestSplit {
     fn cuts(&self) -> Option<Cuts> {
         Some(Cuts::Keys(self.cuts.clone()))
     }
+
+    fn tally(&self, n: usize) -> Option<Tally> {
+        self.tallies().get(n).copied().flatten()
+    }
+
+    fn tallied(&self, n: usize, tally: Tally) {
+        if let Some(slot) = self.tallies().get_mut(n) {
+            *slot = Some(tally);
+        }
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1579) The rows of the nearest read `plan`, a
@@ -109,6 +157,11 @@ impl Split for NearestSplit {
 ///
 /// As starting its morsels. Those of `ordered` come as its first row.
 pub(super) fn run(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
+    if let Plan::Nearest(read) = plan
+        && let Some(rounds) = rounds_of(read, db)?
+    {
+        return Ok(Held::Kept(super::rounds::run(plan, (db, tx), degree, rounds)));
+    }
     let Held::Kept(streamed) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
     let (plan, db) = (plan.clone(), db.clone());
     let (mut morsels, mut given): (Option<RowIter>, Option<RowIter>) = (Some(streamed), None);

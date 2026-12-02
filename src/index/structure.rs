@@ -441,6 +441,12 @@ pub trait Index: Send + Sync {
     fn nearest_holds(&self, _column: usize, _cuts: &[Vec<u8>]) -> bool {
         true
     }
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
+    /// if it searches `query` so (`index/rounds.rs`). By default none.
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn super::NearestRounds>> {
+        let _ = query;
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each
     /// part of its searches finds, beyond the rows the log gives it. A copy
     /// on another member searches a part this index cut only if its

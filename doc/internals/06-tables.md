@@ -410,15 +410,18 @@ the part (D1575). A label, reachability or adjacency index is cut at
 the keys of its tree, made of values and rows alone (D1576). A
 full-text index numbers its documents by their rows, so it is cut by
 row, and its Rank read carries its statement's statistics to each part
-(D1577, D1578). An IVF index's nearest read is cut by the lists it
-probes, which hold the same rows on every member as its training is
-logged (D1580). The count it probes for a target accuracy is the least
-it measured to meet that accuracy on its own entries each time it
-trained, logged with its centroids. An HNSW or DiskANN index's nearest
-read is cut into shares of one whole walk, every part walking the graph,
-which the log makes the same on every member, and keeping the candidates
-whose rows' hashes fall in its share (D1584). An inverted index of sparse vectors is
-cut by row (D1581), and a hybrid index as its parts cut theirs (D1582).
+(D1577, D1578). An IVF index's nearest read is cut by its lists, which
+hold the same rows on every member as its training is logged (D1580).
+The count it probes for a target accuracy is the least it measured to
+meet that accuracy on its own entries each time it trained, logged with
+its centroids. A search of the k nearest goes in rounds of a list a
+part, each part telling its list's tally beside its rows, until the
+asker finds the serial search's stop (D1580). An HNSW or DiskANN index's
+nearest read is cut into shares of one whole walk, every part walking
+the graph, which the log makes the same on every member, and keeping the
+candidates whose rows' hashes fall in its share (D1584). An inverted
+index of sparse vectors is cut by row (D1581), and a hybrid index as its
+parts cut theirs (D1582).
 Whether a method cuts a read is decided before the read by the kind of
 its probe, by the same test the method's cuts make, so a read of a probe
 its method never cuts is planned whole and EXPLAIN names no cut of it

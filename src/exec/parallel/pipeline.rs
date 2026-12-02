@@ -48,7 +48,7 @@ use crate::logical::{Cond, Expr, Unnest, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
 use crate::physical::{JoinKey, NodeCount, Plan};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
-use crate::storage::{Conjunct, Conjunction, Row, Split};
+use crate::storage::{Conjunct, Conjunction, Row, Split, Tally};
 use crate::txn::TxId;
 
 /// \[DESIGN\] The most steps a pipeline takes a row through (RULES.md
@@ -188,6 +188,34 @@ impl Pipeline {
     pub(super) fn count(&self) -> usize {
         let one = self.branches.iter().map(|b| b.split.morsels()).sum::<usize>();
         self.passes.as_ref().map_or(one, |p| one.saturating_mul(p.count()))
+    }
+
+    /// The split morsel `n` of its first pass is of, and its number there.
+    fn split_of(&self, n: usize) -> Option<(&Arc<dyn Split>, usize)> {
+        let mut at = n;
+        for branch in &self.branches {
+            let morsels = branch.split.morsels();
+            if at < morsels {
+                return Some((&branch.split, at));
+            }
+            at = at.saturating_sub(morsels);
+        }
+        None
+    }
+
+    /// \[DESIGN\] (RULES.md D1580) The tally of morsel `n`, as its split
+    /// keeps it (`Split::tally`).
+    pub(super) fn tally(&self, n: usize) -> Option<Tally> {
+        let (split, at) = self.split_of(n)?;
+        split.tally(at)
+    }
+
+    /// \[DESIGN\] (RULES.md D1580) Keeps `tally` as morsel `n`'s, which a
+    /// member told beside its rows.
+    pub(super) fn tallied(&self, n: usize, tally: Tally) {
+        if let Some((split, at)) = self.split_of(n) {
+            split.tallied(at, tally);
+        }
     }
 }
 

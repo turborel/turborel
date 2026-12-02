@@ -58,9 +58,10 @@ fn row(n: i64) -> Vec<Value> {
     vec![Value::Exact(crate::value::Decimal::new(i128::from(n), 0))]
 }
 
-/// Verifies: [EXTENSION] RULES.md D1519 (MC/DC). A morsel a member ends
-/// lands, given here whole, only if the member ending it is the one that
-/// began it and it did not fail it. Member 0 ending its morsel 0 lands it.
+/// Verifies: [EXTENSION] RULES.md D1519, D1580 (MC/DC). A morsel a member
+/// ends lands, given here whole, only if the member ending it is the one
+/// that began it and it did not fail it. Member 0 ending its morsel 0 lands
+/// it, with the tally it told.
 /// Ending it failed loses it, read here, so the failure decides. Member 0
 /// ending member 1's morsel 1 leaves it as it was, so the member decides.
 #[test]
@@ -68,10 +69,14 @@ fn a_morsel_lands_only_ended_unfailed_by_the_member_that_began_it() {
     let remote =
         part(vec![Slot::Started(0, vec![row(1)]), Slot::Started(0, Vec::new()), Slot::Started(1, Vec::new())], &[OPENED, OPENED], None);
     let shared = &remote.shared;
-    assert!(shared.heard(0, Message::Done(0, vec![1], None)));
-    assert!(shared.heard(0, Message::Done(1, vec![1], Some(SqlError::new(Code::Io, "[DESIGN] a failed read")))));
-    assert!(shared.heard(0, Message::Done(2, vec![1], None)));
+    let tally = crate::storage::Tally { held: 3, taken: 1 };
+    assert!(shared.heard(0, Message::Done(0, vec![1], Some(tally), None)));
+    assert!(shared.heard(0, Message::Done(1, vec![1], None, Some(SqlError::new(Code::Io, "[DESIGN] a failed read")))));
+    assert!(shared.heard(0, Message::Done(2, vec![1], None, None)));
     assert_eq!(places(&remote), "lxs");
+    let slots = remote.shared.slots();
+    assert!(matches!(slots.first(), Some(Slot::Landed(0, _, _, Some(t))) if *t == tally), "landed with the tally its member told");
+    drop(slots);
     assert!(!shared.heard(0, Message::Declined("[DESIGN] not as asked".into())), "a part declined ends its feed");
 }
 
@@ -88,13 +93,14 @@ fn a_morsel_is_waited_for_only_while_its_member_has_the_part_open() {
     let running = Arc::clone(&stop);
     let _window = running.window();
     stop.cancel();
-    let slots = vec![Slot::Asked(0), Slot::Asked(1), Slot::Lost, Slot::Landed(0, vec![row(7)], vec![1]), Slot::Asked(2)];
+    let tally = crate::storage::Tally { held: 9, taken: 4 };
+    let slots = vec![Slot::Asked(0), Slot::Asked(1), Slot::Lost, Slot::Landed(0, vec![row(7)], vec![1], Some(tally)), Slot::Asked(2)];
     let remote = part(slots, &[OPENED, GONE, ASKING], Some(stop));
     assert_eq!(remote.take(0).err().map(|e| e.code), Some(Code::Cancelled), "waited for, as member 0 has it open");
     assert!(remote.take(1).unwrap().is_none(), "read here, as member 1 is gone");
     assert!(remote.take(2).unwrap().is_none(), "lost, read here");
-    let (rows, counts) = remote.take(3).unwrap().unwrap();
-    assert_eq!((rows.len(), counts), (1, vec![1]), "landed, taken");
+    let (rows, counts, told) = remote.take(3).unwrap().unwrap();
+    assert_eq!((rows.len(), counts, told), (1, vec![1], Some(tally)), "landed, taken with its tally");
     assert!(remote.take(4).unwrap().is_none(), "read here, as member 2 has not opened it");
     assert_eq!(places(&remote), "ahhth");
 }
@@ -104,7 +110,8 @@ fn a_morsel_is_waited_for_only_while_its_member_has_the_part_open() {
 /// other member's or landed morsel.
 #[test]
 fn a_member_lost_has_its_morsels_not_given_read_here() {
-    let slots = vec![Slot::Asked(0), Slot::Started(0, vec![row(1)]), Slot::Landed(0, Vec::new(), Vec::new()), Slot::Asked(1), Slot::Here];
+    let slots =
+        vec![Slot::Asked(0), Slot::Started(0, vec![row(1)]), Slot::Landed(0, Vec::new(), Vec::new(), None), Slot::Asked(1), Slot::Here];
     let remote = part(slots, &[OPENED, OPENED], None);
     remote.shared.lose(0);
     assert_eq!(places(&remote), "xxlah");

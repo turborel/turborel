@@ -10,18 +10,20 @@ use super::super::Plan;
 
 /// The words a part's line shows of the indexes its part `input` reads
 /// and how each is cut, each `, cut by <order>s of <index>`, the order
-/// made plural, none of an index its method does not cut.
+/// made plural, then ` in rounds` of a nearest read searched in rounds
+/// (RULES.md D1580), none of an index its method does not cut.
 pub(super) fn cut_words(input: &Plan) -> String {
     let mut read = Vec::new();
     reads(input, &mut read);
+    let rounds = |rounded: bool| if rounded { " in rounds" } else { "" };
     read.into_iter()
-        .filter_map(|(index, order)| {
+        .filter_map(|(index, order, rounded)| {
             // [DESIGN] (RULES.md D1605) A lateral step's part is cut by
             // the rows of its input, its query run whole for each.
             if index.is_empty() {
                 return Some(format!("{OUTER_ROWS}{}", order.unwrap_or_default()));
             }
-            order.map(|order| format!(", cut by {} of {index}", plural(order)))
+            order.map(|order| format!(", cut by {} of {index}{}", plural(order), rounds(rounded)))
         })
         .collect()
 }
@@ -43,13 +45,13 @@ fn plural(order: &str) -> String {
 }
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,
-/// a part, in the order EXPLAIN writes them, and the order its method
-/// cuts it in if it cuts its probe (`index::scan_cut_order`,
-/// `NearestRead::cut`).
-fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
+/// a part, in the order EXPLAIN writes them, the order its method cuts it
+/// in if it cuts its probe (`index::scan_cut_order`, `NearestRead::cut`),
+/// and whether it is searched in rounds (`NearestRead::in_rounds`).
+fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>, bool)>) {
     match plan {
-        Plan::IndexScan { index, method, probe, .. } => out.push((index, crate::index::scan_cut_order(method, probe))),
-        Plan::Nearest(read) => out.push((&read.index, read.cut)),
+        Plan::IndexScan { index, method, probe, .. } => out.push((index, crate::index::scan_cut_order(method, probe), false)),
+        Plan::Nearest(read) => out.push((&read.index, read.cut, read.in_rounds())),
         Plan::Filter { input, .. }
         | Plan::Project { input, .. }
         | Plan::Aggregate { input, .. }
@@ -58,7 +60,7 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
         Plan::Counted(c) => reads(&c.input, out),
         Plan::Unnest(u) => {
             if let Some(lateral) = &u.lateral {
-                out.push(("", Some(if lateral.keyed { NULL_KEYS } else { "" })));
+                out.push(("", Some(if lateral.keyed { NULL_KEYS } else { "" }), false));
             }
             reads(&u.input, out);
         }

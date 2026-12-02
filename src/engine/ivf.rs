@@ -30,6 +30,7 @@ mod logged;
 mod open;
 mod parts;
 mod query;
+mod rounds;
 mod train;
 mod write;
 
@@ -39,6 +40,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use lists::{Layout, List};
 pub use parts::Wanted;
 pub(crate) use query::AUTO_PROBE_SHARE;
+pub use rounds::{Rounded, Widened};
 
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};

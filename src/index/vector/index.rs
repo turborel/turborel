@@ -16,7 +16,7 @@
 //! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::column::{Column, entry_key, projection, refused};
@@ -38,11 +38,15 @@ use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric};
 
 mod engine;
+mod held;
 mod loads;
 mod parts;
 mod print;
+mod rounds;
 
 pub(crate) use engine::Engine;
+pub(crate) use self::held::Held;
+pub(crate) use self::rounds::EngineRounds;
 
 use self::loads::kept;
 
@@ -53,36 +57,6 @@ const CANDIDATES: &str = "an approximate search's candidates";
 /// Bytes a candidate costs, near enough, for its distance, key and row.
 /// The sparse inverted index's candidates cost as much.
 pub(crate) const CANDIDATE_BYTES: usize = 64;
-
-/// An engine and whether its index was dropped. When the last reference
-/// is let go, a dropped one frees its pages.
-pub(crate) struct Held<E: Engine> {
-    /// The engine.
-    pub(crate) engine: E,
-    discarded: AtomicBool,
-}
-
-impl<E: Engine> Held<E> {
-    /// `engine`, not dropped.
-    pub(crate) fn new(engine: E) -> Arc<Held<E>> {
-        Arc::new(Held { engine, discarded: AtomicBool::new(false) })
-    }
-
-    /// Whether its index was dropped.
-    pub(crate) fn discarded(&self) -> bool {
-        self.discarded.load(Ordering::Acquire)
-    }
-}
-
-impl<E: Engine> Drop for Held<E> {
-    fn drop(&mut self) {
-        if self.discarded() {
-            // The last reader has let it go. A failure leaks pages only,
-            // and Drop cannot report it.
-            let _ = self.engine.free();
-        }
-    }
-}
 
 /// \[EXTENSION\] An index of a vector index method.
 pub(crate) struct VectorIndex<E: Engine> {
@@ -205,6 +179,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     }
     fn nearest_holds(&self, column: usize, cuts: &[Vec<u8>]) -> bool {
         !E::WALKS || column != 0 || self.holds(cuts)
+    }
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn crate::index::NearestRounds>> {
+        self.rounded(query)
     }
     // Kept by its sequence, as making it reads every node (RULES.md D1584).
     fn fingerprint(&self) -> Option<u64> {
