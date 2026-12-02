@@ -42,24 +42,6 @@ fn every_kind() -> Vec<Record> {
         Change::Stale { through: Lsn(9), index: "I".into(), row: u64::MAX, key: edge_row() },
         Change::LobPut { table: table(), generation: u32::MAX, id: u64::MAX, body: vec![0, 0xFF, 7] },
         Change::LobStale { through: Lsn(u64::MAX), table: table(), ids: vec![0, 9, u64::MAX] },
-        Change::CreateIndex {
-            name: "I".into(),
-            table: table(),
-            columns: vec!["K".into(), "L".into()],
-            method: "btree".into(),
-            options: vec![("FILL".into(), Value::Approx(0.5)), ("SHAPE".into(), Value::Char("TALL".into()))],
-            expressions: vec![(0, "UPPER(\"N\")".into()), (3, "A + B".into())],
-        },
-        Change::AlterIndex { name: "I".into(), options: vec![] },
-        Change::AlterIndex {
-            name: "ïndex".into(),
-            options: vec![("HNSW.EF_SEARCH".into(), Value::Exact(Decimal::new(64, 0))), ("SHAPE".into(), Value::Char("TALL".into()))],
-        },
-        Change::DropIndex { name: "I".into() },
-        Change::Trained { index: "ïndex".into(), state: vec![0, 0xFF, 7] },
-        Change::Trained { index: String::new(), state: vec![] },
-        Change::Linked { index: "ïndex".into(), first: u64::MAX, deltas: vec![2, 0xFF, 7] },
-        Change::Linked { index: String::new(), first: 0, deltas: vec![] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
         Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]) },
@@ -81,8 +63,33 @@ fn every_kind() -> Vec<Record> {
         Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
         Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
     ];
-    let all = changes.into_iter().chain(drops()).chain(definitions()).chain(spatial());
+    let all = changes.into_iter().chain(indexes()).chain(drops()).chain(definitions()).chain(spatial());
     all.enumerate().map(|(n, change)| Record { tx: u64::try_from(n).unwrap().checked_add(1).unwrap(), change }).collect()
+}
+
+/// One record of each kind about an index: made, altered with no option
+/// and with some, dropped, trained and its structure changed.
+fn indexes() -> Vec<Change> {
+    vec![
+        Change::CreateIndex {
+            name: "I".into(),
+            table: table(),
+            columns: vec!["K".into(), "L".into()],
+            method: "btree".into(),
+            options: vec![("FILL".into(), Value::Approx(0.5)), ("SHAPE".into(), Value::Char("TALL".into()))],
+            expressions: vec![(0, "UPPER(\"N\")".into()), (3, "A + B".into())],
+        },
+        Change::AlterIndex { name: "I".into(), options: vec![] },
+        Change::AlterIndex {
+            name: "ïndex".into(),
+            options: vec![("HNSW.EF_SEARCH".into(), Value::Exact(Decimal::new(64, 0))), ("SHAPE".into(), Value::Char("TALL".into()))],
+        },
+        Change::DropIndex { name: "I".into() },
+        Change::Trained { index: "ïndex".into(), state: vec![0, 0xFF, 7] },
+        Change::Trained { index: String::new(), state: vec![] },
+        Change::Linked { index: "ïndex".into(), first: u64::MAX, deltas: vec![2, 0xFF, 7] },
+        Change::Linked { index: String::new(), first: 0, deltas: vec![] },
+    ]
 }
 
 /// One record of a DROP of each kind of object, CASCADE and RESTRICT.
