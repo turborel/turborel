@@ -17,7 +17,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/disk/features.rs",
         original: "let unknown = self.requires & !knows;",
         replacement: "let unknown = self.requires & !knows & 0;",
-        integration: &["owners::a_block_file_of_an_unknown_required_feature_is_refused"],
+        integration: &["log::owners::a_block_file_of_an_unknown_required_feature_is_refused"],
         unit: &["disk::features::tests::an_unknown_required_bit_is_refused_and_an_optional_one_ignored"],
     },
     Mutation {
@@ -27,7 +27,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/disk/block/format.rs",
         original: "    features.check(BLOCK_KNOWS, &format!(\"block file {}\", path.display()))?;",
         replacement: "    let _ = (features, BLOCK_KNOWS);",
-        integration: &["owners::a_block_file_of_an_unknown_required_feature_is_refused"],
+        integration: &["log::owners::a_block_file_of_an_unknown_required_feature_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -67,7 +67,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/disk/block/tail.rs",
         original: "            owner.check(expected, path)?;",
         replacement: "            let _ = (owner, expected);",
-        integration: &["owners::a_block_file_opens_only_for_its_owner", "owners::a_segment_of_another_database_is_refused"],
+        integration: &["log::owners::a_block_file_opens_only_for_its_owner", "log::owners::a_segment_of_another_database_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -77,7 +77,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/db/stores.rs",
         original: "owner: place.owner.or(options.blocks.owner)",
         replacement: "owner: options.blocks.owner",
-        integration: &["owners::a_segment_of_another_database_is_refused"],
+        integration: &["log::owners::a_segment_of_another_database_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -87,7 +87,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/db/files.rs",
         original: ".named(image.as_ref());",
         replacement: ".named(None);",
-        integration: &["owners::a_crashed_database_recovers_its_own_log"],
+        integration: &["log::owners::a_crashed_database_recovers_its_own_log"],
         unit: &[],
     },
     Mutation {
@@ -147,7 +147,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/disk/block/format.rs",
         original: "let hash = verified.map_err(|e| earlier::refused(bytes, (given, EARLIER_KEY_AT), path).unwrap_or(e))?;",
         replacement: "let hash = verified?;",
-        integration: &["owners::a_database_of_the_earlier_formats_is_refused_as_made_before"],
+        integration: &["log::owners::a_database_of_the_earlier_formats_is_refused_as_made_before"],
         unit: &["disk::block::format::tests::a_header_of_the_earlier_layout_is_refused_as_made_before"],
     },
     Mutation {
@@ -167,7 +167,7 @@ pub const FORMATS: [Mutation; 16] = [
         file: "src/db/standby/import.rs",
         original: "catalog.record(&owned(source.image(), own, &opening.state.types)?, opening.state.compact_after())?;",
         replacement: "catalog.record(&owned(source.image(), None, &opening.state.types)?, opening.state.compact_after())?;",
-        integration: &["owners::a_follower_keeps_its_id_through_an_export", "standby::an_export_is_installed_by_a_following_database"],
+        integration: &["log::owners::a_follower_keeps_its_id_through_an_export", "standby::an_export_is_installed_by_a_following_database"],
         unit: &[],
     },
 ];
