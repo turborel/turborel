@@ -13,6 +13,7 @@ pub fn options(server: &Running, inputs: Vec<Input>) -> Options {
         server: Server::Tcp { host: "127.0.0.1".into(), port: server.address.port(), tls: None },
         user: "X".into(),
         database: None,
+        role: None,
         credentials: Credentials::Trust,
         inputs,
         stop_on_error: false,

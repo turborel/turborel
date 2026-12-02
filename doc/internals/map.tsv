@@ -305,7 +305,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1569	aa99080617f3ff63	
-06-tables	decision	D1608	508d3e489663e38e	D1608 added that a spread part gives its vectors back, which the chapter, of how a table keeps its rows, does not speak of, so it stays true
+06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -408,7 +408,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	d4f643c13f1e839b	
+08-log	chapter	-	c420d0ca9096a296	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -444,6 +444,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
+08-log	decision	D1641	4a45e2070aacbf47	
+08-log	decision	D1643	b0099109fada6aed	
+08-log	decision	D1644	9309704d4b513ab8	
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -463,7 +466,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	80398e5b4ebfff5d	
+08-log	item	src/log/record.rs#Change	aab3bd4927743cab	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -471,7 +474,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/backup	4aeb52a7c86156a5	the backup history's bytes folded for RETAINED_HISTORY are told in 09-storage under D2531, and the log and its backups are as they were
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
 08-log	tree	src/db/recovery	c1689d6f9b002312	
-08-log	tree	src/log	06cb68d34a79f700	
+08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
 09-storage	chapter	-	9dfbd95200407eac	
 09-storage	decision	D1122	521a50a69d762520	
@@ -495,6 +498,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1628	c248b00672d10a21	
 09-storage	decision	D1630	5c19cd9546d1d398	
 09-storage	decision	D1631	5d7a6eadfb8acf4e	
+09-storage	decision	D1640	d3a8b10576fe9764	
+09-storage	decision	D1641	4a45e2070aacbf47	
+09-storage	decision	D1642	4adea9197757045f	
+09-storage	decision	D1645	6789f7bbab3c59d1	
 09-storage	decision	D166	0b3057d4235ee5f2	D166 gains the history's entry of the timelines a database began, and the chapter tells only that a store is a backup target, so it stays true
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
@@ -504,6 +511,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D2532	cab526f46d0f4ea7	
 09-storage	decision	D2533	cbd1103dfd0e90c0	
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D2720	eb35eb5eea47ca67	
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
 09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
@@ -620,6 +628,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2551	c675798b76e3f4fe	
 11-server	decision	D2561	3f3195bbd32464b2	
 11-server	decision	D26	c662ebdfebba5076	
+11-server	decision	D2603	a86cf7b36f6b8525	
+11-server	decision	D2604	8bb3de19c8cfab4a	
+11-server	decision	D2605	a2dabd868feffac8	
 11-server	decision	D27	aab6135718f39d8d	
 11-server	decision	D2730	e9748500a706ba6d	
 11-server	decision	D2732	e6810172d39204e6	

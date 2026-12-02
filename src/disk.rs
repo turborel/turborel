@@ -7,6 +7,8 @@
 //! * `memory` is a file system in memory, for databases kept nowhere else.
 //! * `encoding` is the pipeline of optional encodings, compression and
 //!   encryption, that the block manager and the pager pass data through.
+//! * `features` is what every file declares it requires of a reader, and
+//!   what it uses that a reader may ignore (RULES.md D1640).
 //! * `block` is the block manager, an append-only file of checksummed
 //!   blocks.
 //! * `pager` is a file of fixed-size checksummed pages, updated in place.
@@ -24,7 +26,9 @@
 
 pub mod block;
 pub mod buffer;
+mod earlier;
 pub mod encoding;
+pub mod features;
 pub mod io;
 pub mod memory;
 pub mod pager;

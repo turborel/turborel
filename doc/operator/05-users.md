@@ -114,6 +114,73 @@ A login refused past its user's CONNECTION LIMIT counts in SERVER's
 REFUSED. The limits are kept in the log and the checkpoint, so a
 replica has them as the primary does, and enforces them once it serves.
 
+## Default role
+
+A user may have a default role, the role its sessions begin with, set
+by DEFAULT ROLE in [CREATE USER](../sql/statements/create-user.md) or
+[ALTER USER](../sql/statements/alter-user.md) and taken away by NO
+DEFAULT ROLE. A user given its privileges through a role alone then
+uses them from its first statement, with no [SET
+ROLE](../sql/statements/set-role.md) in each program that signs in as
+it. The standard begins every session with no role, so this is an
+extension. A client may also name a role as it connects, with the
+connection option `role`, over the default
+([Connecting from a library](../client/04-library-connections.md)).
+
+Run by BOB, a role CAROL's sessions begin with:
+
+```sql
+CREATE ROLE AUDITOR;
+GRANT AUDITOR TO CAROL;
+COMMIT;
+ALTER USER CAROL DEFAULT ROLE AUDITOR;
+SELECT USER_NAME, DEFAULT_ROLE FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+OK
+ USER_NAME                                                    | DEFAULT_ROLE
+--------------------------------------------------------------+--------------------------------------------------------------
+ CAROL                                                        | AUDITOR
+(1 row)
+OK
+```
+
+A session begins with the role only where it is granted to the user or
+to PUBLIC as the session begins, as SET ROLE asks. A role revoked from
+the user, or dropped, since it was set is passed over. The login is
+taken and the session begins with no role, so a revocation takes away
+the role's privileges and never the user's access. It is not passed
+over in silence. The event log tells `role_passed_over`, at warning
+level, naming the user and the role ([Diagnostics](08-diagnostics.md)),
+and the client is told a warning, SQLSTATE 01T03, as it signs in. The
+name stays with the user, so the role granted again, or made again and
+granted, is set once more.
+
+A role revoked from a user stays the current role of a session that
+began with it or set it, with its privileges, until the session sets
+another role or ends. That is the standard's rule, by which only SET
+ROLE and SET SESSION AUTHORIZATION change a session's role. What the
+role holds still changes at once, so a privilege revoked from the role,
+or the role dropped, leaves the session without it from its next
+statement. To end a user's use of a role at once, drop the role, revoke
+its privileges, or end the user's connections
+([Connections](06-network.md#ending-a-connection)).
+
+A change of a user's default role changes no session already begun.
+Each keeps the role it has, and the next session of the user begins
+with the new one. A login that changes a connection's user begins with
+the new user's default role. A user dropped loses its default role. The
+well-known roles MONITOR and BACKUP may be default roles as any role
+may, though their powers come from being granted, set or not. The
+default role is kept in the log and the checkpoint, so every replica
+has it, a backup promoted keeps it, and a backup and its restore carry
+it.
+
 ## Passwords
 
 A client proves a password by one of these mechanisms, and the server

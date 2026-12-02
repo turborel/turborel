@@ -1,6 +1,8 @@
 //! \[EXTENSION\] What a replica of a group reports, as an event (RULES.md
 //! D57). Its changes are told apart from the other events, as they are many.
 
+use super::Level;
+
 /// \[EXTENSION\] What a replica of a group reports (`Event::Replica`,
 /// RULES.md D57). It reports its consensus's view changes and refusals,
 /// its database serving or stopped, and its transport's links to the other
@@ -99,4 +101,27 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+}
+
+impl ReplicaChange {
+    /// How much the change matters.
+    pub fn level(&self) -> Level {
+        match self {
+            ReplicaChange::ViewChanged { .. }
+            | ReplicaChange::Serving { .. }
+            | ReplicaChange::Stopped
+            | ReplicaChange::Connected { .. }
+            | ReplicaChange::EpochEntered { .. }
+            | ReplicaChange::Recovered { .. }
+            | ReplicaChange::StateInstalled { .. }
+            | ReplicaChange::Seeded { .. } => Level::Info,
+            ReplicaChange::FrameRefused { .. }
+            | ReplicaChange::Recovering
+            | ReplicaChange::Removed
+            | ReplicaChange::AppendRefused
+            | ReplicaChange::Disconnected { .. }
+            | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
+            ReplicaChange::Foreign { .. } => Level::Error,
+        }
+    }
 }

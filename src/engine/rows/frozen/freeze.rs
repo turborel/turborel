@@ -209,7 +209,11 @@ impl RowTable {
     /// as `columns` says, and publishes it.
     fn freeze(&self, entries: Vec<(RowId, Vec<u8>)>, columns: &Columns) -> Result<()> {
         let group = self.written(&entries, columns)?;
-        self.publish((None, Some(group)), entries)
+        let rows = entries.len();
+        self.publish((None, Some(group)), entries)?;
+        // [EXTENSION] Counted once the group is published (RULES.md D2682).
+        self.frozen.tallies.froze(rows);
+        Ok(())
     }
 
     /// `entries`' rows written as a group, sorted, and with Bloom filters,

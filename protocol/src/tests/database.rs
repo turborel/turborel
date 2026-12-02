@@ -14,6 +14,7 @@ fn hello(database: Option<&str>, attributes: Attributes) -> Request {
         capabilities: vec![capability::DATABASE.into()],
         attributes,
         database: database.map(str::to_owned),
+        role: None,
     }
 }
 

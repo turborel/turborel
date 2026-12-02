@@ -16,6 +16,7 @@ mod file;
 pub mod marks;
 pub mod record;
 pub mod sealed;
+mod streams;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -24,6 +25,7 @@ pub use file::{
     DEFAULT_DURABILITY, DEFAULT_SEGMENT_SIZE, FileLog, FileLogOptions, LAST_SEGMENT, LOG_BUFFER, LogCounts, LogRecovery, MAX_SEGMENT_SIZE,
     MIN_SEGMENT_SIZE, OFFSET_BITS,
 };
+pub use streams::{StreamPositions, get_streams, put_streams};
 
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::Durability;

@@ -31,6 +31,7 @@
 //! OPEN. Binding a view never makes them, and the Definition Schema's rows
 //! of a view's columns are found by binding it.
 
+mod activity;
 mod archive;
 mod backups;
 mod column_stats;
@@ -291,6 +292,7 @@ pub(crate) fn builtin() -> SystemTables {
     tables.extend(sizes::tables());
     tables.extend(column_stats::tables());
     tables.extend(column_storage::tables());
+    tables.extend(activity::tables());
     tables.into_iter().map(|t| (name_of(&*t), t)).collect()
 }
 

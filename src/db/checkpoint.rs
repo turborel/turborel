@@ -61,6 +61,7 @@
 //! closed (RULES.md D56). A file left open is told as an event.
 
 mod following;
+mod imaged;
 mod overdue;
 mod record;
 mod taking;
@@ -73,7 +74,6 @@ use std::time::{Duration, Instant};
 
 use super::files::DatabaseFiles;
 use super::image::Image;
-use super::snapshot::Snapshot;
 use super::{Database, State, api};
 use crate::catalog::{IndexDesc, QualifiedName, TableDesc};
 use crate::diagnostics::Event;
@@ -364,33 +364,6 @@ impl State {
         Ok((image, counted))
     }
 
-    /// The image of a checkpoint holding every change before `through`, recovery reading the log from `start`, closed if
-    /// `clean`, but for the tables' locators.
-    ///
-    /// # Errors
-    ///
-    /// `Snapshot::of`'s.
-    fn image_of(&self, clean: bool, (through, start): (Lsn, Lsn)) -> Result<Image> {
-        Ok(Image {
-            clean,
-            through,
-            start,
-            highest: self.tx.highest(),
-            wall: self.tx.last_wall(),
-            covered: self.tx.covered_image(),
-            stamped: self.tx.stamped(),
-            snapshot: Snapshot::of(self)?,
-            tables: Vec::new(),
-            // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
-            indexes: self
-                .indexes
-                .iter()
-                .filter(|(name, _)| self.catalog.index(name).is_some())
-                .map(|(name, index)| (name.clone(), self.index_generation(name), index.locator()))
-                .collect(),
-        })
-    }
-
     /// Every engine's capture through `through`. What the plug-ins'
     /// shadowed directories write meanwhile is held in memory, then sealed
     /// (RULES.md D56). The hold is given up if a capture fails.
@@ -524,31 +497,6 @@ impl State {
         let needed = logged.map(|s| s.durable_through()).fold(kept, Ord::min);
         // Nor past what the archive still lacks (RULES.md D163).
         log.truncate_before(files.archived.clamp(needed))
-    }
-}
-
-impl State {
-    /// Steps 5 and 6. The plug-ins' sealed batch is committed, every
-    /// engine's capture is made durable, and `image` is recorded with the
-    /// tables' locators. Returns the image recorded.
-    pub(super) fn record_image(&self, files: &DatabaseFiles, mut image: Image) -> Result<Image> {
-        // The plug-ins' shadowed directories first, so an engine's capture
-        // is durable as its `checkpoint_finish` is called (RULES.md D56).
-        self.plugins.commit_sealed()?;
-        for engine in self.engines.values() {
-            engine.checkpoint_finish()?;
-        }
-        image.tables =
-            self.storage.iter().map(|(name, storage)| (QualifiedName::clone(name), self.generation_of(name), storage.locator())).collect();
-        // [DESIGN] RULES.md D1164. An image equal to the last recorded is
-        // not recorded again, so a start that changed nothing leaves its
-        // catalog as it was. A catalog in older formats is recorded again,
-        // to move it on.
-        let recorded = files.catalog.formats_behind() == 0 && files.catalog.last().is_some_and(|last| image.recorded_in(&last));
-        if !recorded {
-            files.catalog.record(&image.encode()?, self.compact_after())?;
-        }
-        Ok(image)
     }
 }
 

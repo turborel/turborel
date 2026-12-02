@@ -55,6 +55,7 @@ mod client_memory;
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod group_table;
@@ -132,6 +133,7 @@ mod steady;
 mod stores;
 mod sub_part_order;
 mod subquery_plans;
+mod table_activity;
 mod text_lanes;
 mod transfer;
 mod tree_path;
@@ -201,7 +203,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 31] {
+fn first() -> [&'static [Mutation]; 32] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -234,6 +236,7 @@ fn first() -> [&'static [Mutation]; 31] {
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
         &super::sign_in::SIGN_INS,
+        &super::default_roles::DEFAULT_ROLES,
     ]
 }
 
@@ -451,7 +454,9 @@ fn grouping() -> [&'static [Mutation]; 35] {
         &live_sizes::LIVE_SIZES,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
+        &formats::FORMATS,
         &long_values::LONG_VALUES,
+        &table_activity::TABLE_ACTIVITY,
     ]
 }
 

@@ -45,6 +45,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 01F82 | SQL/MM Spatial warning: changing default measure may invalidate position expressions using this linear element |
 | 01T01 | Warning: the transaction active was rolled back by a Reset or a ChangeUser of the native protocol, told as a notice |
 | 01T02 | Warning: an optimizer rule of an extension was skipped, as it failed or gave a plan not valid; the statement was planned without it |
+| 01T03 | Warning: a user's default role was passed over as its session began, as granted to it or to PUBLIC no more; the session began with no role, told as a notice |
 | 01W61 | Warning: a GRAPH_TABLE's search ended at a limit ON LIMIT TRUNCATE, its rows those of the paths found (GRF-0061) |
 | 02000 | No data |
 | 07000 | Dynamic SQL error |

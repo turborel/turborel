@@ -36,6 +36,10 @@ pub struct Offer {
     /// server serves, an `<identifier>` as written; none for the server's
     /// default (RULES.md D1550).
     pub database: Option<String>,
+    /// \[EXTENSION\] The role the session sets as it signs in, as SET ROLE
+    /// of the string would; none for none (RULES.md D2605). A role not
+    /// granted to the user fails the login.
+    pub role: Option<String>,
 }
 
 impl Default for Offer {
@@ -43,7 +47,7 @@ impl Default for Offer {
     /// network is fast, and no attributes.
     fn default() -> Offer {
         let capabilities = ALL.iter().filter(|&&name| name != COMPRESSION).map(|&name| name.to_owned()).collect();
-        Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None }
+        Offer { capabilities, attributes: Vec::new(), compress_from: DEFAULT_THRESHOLD, database: None, role: None }
     }
 }
 
@@ -68,6 +72,14 @@ impl Offer {
     #[must_use]
     pub fn database(mut self, name: &str) -> Offer {
         self.database = Some(name.to_owned());
+        self
+    }
+
+    /// \[EXTENSION\] As it is, naming the role `name`, which the session
+    /// sets as it signs in (RULES.md D2605).
+    #[must_use]
+    pub fn role(mut self, name: &str) -> Offer {
+        self.role = Some(name.to_owned());
         self
     }
 

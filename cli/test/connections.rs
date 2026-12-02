@@ -160,3 +160,28 @@ fn a_refusal_not_to_be_retried_is_told_as_given() {
     assert!(run.err.contains(told), "{}", run.err);
     assert!(run.out.contains("2\n(1 row)"), "{}", run.out);
 }
+
+/// Verifies: [EXTENSION] RULES.md D2605. `--role` names the role the
+/// session sets as it signs in, and TURBOREL_ROLE does where `--role` is
+/// not given; a role not held is refused with 0P000 and no connection is
+/// made.
+#[test]
+fn the_role_option_sets_the_role_at_sign_in() {
+    let (db, server) = served("T", 1);
+    db.create_user("X", b"x").unwrap();
+    let owner = db.session("X");
+    owner.run("CREATE ROLE R").unwrap();
+    owner.run("GRANT R TO X").unwrap();
+    owner.commit().unwrap();
+    let shown = |run: &crate::common::Script| run.out.lines().any(|l| l.trim() == "R");
+    let named = crate::common::script(&server, &["--role", "r"], "VALUES (CURRENT_ROLE);");
+    assert!(shown(&named), "{}", named.out);
+    let seat = crate::common::Seat { environment: vec![("TURBOREL_ROLE", "R".to_owned())], ..crate::common::Seat::default() };
+    let told = crate::common::session(&server, &[], "VALUES (CURRENT_ROLE);", false, seat);
+    assert!(shown(&told), "{}", told.out);
+    let port = server.address.port().to_string();
+    let line: Vec<String> = ["-U", "X", "-p", &port, "--role", "NONE_SUCH"].iter().map(|a| (*a).to_owned()).collect();
+    let Ok(turborel_cli::Command::Run(given)) = turborel_cli::parse(&line, &|_: &str| None::<String>) else { panic!("{line:?}") };
+    let refused = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
+    assert!(refused.contains("0P000"), "{refused}");
+}

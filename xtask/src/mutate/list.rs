@@ -19,6 +19,7 @@ mod composite;
 mod contents;
 mod counters;
 mod dead_entries;
+mod default_roles;
 mod delta_tables;
 mod dependencies;
 mod diagnostics;

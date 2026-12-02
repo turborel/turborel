@@ -36,6 +36,16 @@ roles' too if the owner is a role. A trigger or a routine of a schema a
 role owns runs as that role alone, so CURRENT_USER is then null, and
 CURRENT_ROLE the role.
 
+A session begins with no current role, as the standard says, unless its
+user has a default role *(extension)* still granted to it or to PUBLIC,
+which it then begins with as if SET ROLE of it had run first ([CREATE
+USER](create-user.md), [ALTER USER](alter-user.md)). A client may also
+name a role as it connects, with the connection option `role`
+*(extension)*, which the server sets by these rules before the session's
+first statement and refuses with 0P000 as SET ROLE does ([Connecting
+from a library](../../client/04-library-connections.md)). SET ROLE
+changes either within the session.
+
 SET ROLE begins no transaction. [SET SESSION
 AUTHORIZATION](set-session-authorization.md) removes the current role.
 INFORMATION_SCHEMA.ENABLED_ROLES lists the roles the session has
@@ -108,10 +118,12 @@ turborel: SQLCODE -104 (SQLSTATE 0P000): no role CLERK is granted to CAROL or to
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §19.3, Feature T331.
+ISO/IEC 9075-2:2023 §19.3, Feature T331. A user's default role, and a
+role named as a client connects, are extensions of §4.45.2, by which a
+session begins with no role (RULES.md D2603, D2605).
 
 ## SEE ALSO
 
-[CREATE ROLE](create-role.md), [GRANT](grant.md),
+[CREATE ROLE](create-role.md), [GRANT](grant.md), [ALTER USER](alter-user.md),
 [SET SESSION AUTHORIZATION](set-session-authorization.md),
 [REVOKE](revoke.md), [DROP ROLE](drop-role.md)
