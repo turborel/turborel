@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 pub use databases::ServedDatabases;
 
+use super::users::{Act, Asker, not_managed};
 use super::{Completion, Database, Session};
 use crate::ast::ServedStatement;
 use crate::diagnostics::{Event, Extension};
@@ -42,6 +43,15 @@ pub trait ServedConnections: Send + Sync {
     /// Cancels what the connection `id` runs; false if none of `id` is
     /// served.
     fn cancel(&self, id: u64) -> bool;
+    /// \[EXTENSION\] The user of the connection `id`: none if none of `id`
+    /// is served, and none within if it is still logging in. So a holder
+    /// of USER_ADMIN ends the connections of the users it manages alone
+    /// (RULES.md D2746). By default it tells of none, and a holder then
+    /// ends no connection.
+    fn user_of(&self, id: u64) -> Option<Option<String>> {
+        let _ = id;
+        None
+    }
 }
 
 impl Database {
@@ -86,8 +96,8 @@ impl Session {
             ServedStatement::Open { name, at } => return self.served_database((name, *at), true),
             ServedStatement::Close { name, at } => return self.served_database((name, *at), false),
         };
-        self.served_by_owner(what)?;
         let served = self.db.served_connections()?;
+        self.served_by_manager(what, served.as_deref().and_then(|s| s.user_of(id)))?;
         let end = matches!(stmt, ServedStatement::End { .. });
         let done = served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
         if !done {
@@ -109,5 +119,34 @@ impl Session {
             return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
         }
         Ok(())
+    }
+
+    /// \[EXTENSION\] Checks that `what`, END or CANCEL CONNECTION of a
+    /// connection of the user `user`, is run by the owner, or by a holder
+    /// of USER_ADMIN that manages the user (RULES.md D2746). A connection
+    /// not served is left to be told so, and one still logging in has no
+    /// user a holder manages.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -104 if the session's identifier is neither the owner's nor
+    /// a holder's; -104, SQLSTATE 42T01, if it is a holder's and the user
+    /// is not one it manages.
+    fn served_by_manager(&self, what: &str, user: Option<Option<String>>) -> Result<()> {
+        let st = self.db.snapshot()?;
+        let me = self.auth();
+        if st.users.owner() == Some(me.as_str()) {
+            return Ok(());
+        }
+        if !st.user_admin(&me) {
+            return self.served_by_owner(what);
+        }
+        match user {
+            None => Ok(()),
+            Some(None) => Err(not_managed(&format!(
+                "RULES.md D2746: the connection {what} names is still logging in, so its user is none {me} manages"
+            ))),
+            Some(Some(user)) => st.may_manage(Asker::Session(&me), &user, Act::Change),
+        }
     }
 }

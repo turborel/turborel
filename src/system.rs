@@ -146,6 +146,13 @@ impl Seen<'_> {
         may_monitor(self.state, self.auth)
     }
 
+    /// \[EXTENSION\] Whether the statement's user is the owner, or a holder
+    /// of USER_ADMIN that manages the user `name`, so it sees the user's
+    /// rows of USERS and CONNECTIONS (RULES.md D2747).
+    pub fn manages(&self, name: &str) -> bool {
+        self.state.manages(self.auth, name)
+    }
+
     /// \[EXTENSION\] The limits of the user `name`, none of each if it has
     /// none (RULES.md D1485), as a server's CONNECTIONS shows them.
     pub fn user_limits(&self, name: &str) -> crate::db::UserLimits {

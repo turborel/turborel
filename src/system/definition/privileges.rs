@@ -139,6 +139,8 @@ fn users(seen: &Seen<'_>) -> Result<Vec<Row>> {
     }
     let roles = seen.state.catalog.roles();
     known.extend(roles.names.iter().cloned());
+    // [EXTENSION] The predefined role, of every database (RULES.md D2740).
+    known.insert(crate::catalog::USER_ADMIN.to_owned());
     for a in &roles.authorizations {
         known.extend([a.grantor.clone(), a.grantee.clone().unwrap_or_else(|| PUBLIC.to_owned())]);
     }

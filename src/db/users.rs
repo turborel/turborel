@@ -16,20 +16,23 @@
 //! in (`users/sign_in.rs`, RULES.md D2730) and the role its sessions start
 //! with (`users/default_role.rs`, RULES.md D2601).
 
+mod admin;
 mod default_role;
 mod limits;
 mod sign_in;
+mod statement;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
 
-use super::{Completion, Database, Session, State, api};
-use crate::ast::UserStatement;
+use super::{Database, Session, State, api};
 use crate::diagnostics::{Event, Extension};
 use crate::error::{At, Code, Result, SqlError, fail};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::log::record::{Change, Record};
 
+use admin::Given;
+pub(in crate::db) use admin::{Asker, not_managed};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
@@ -148,9 +151,12 @@ fn refused(message: &str) -> SqlError {
 
 /// What is done to a user.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Act {
+pub(in crate::db) enum Act {
+    /// The user is created.
     Create,
+    /// The user is changed.
     Change,
+    /// The user is dropped.
     Drop,
 }
 
@@ -218,14 +224,23 @@ impl Database {
     /// `role` in the same change too, the role checked before anything is
     /// logged. A new verifier is refused a user that signs in by
     /// certificate alone (RULES.md D2736).
-    fn user(&self, (name, verifier): (&str, Option<&[u8]>), act: Act, (limits, sign_in, role): Properties<'_>) -> Result<()> {
+    /// `asker` is checked to manage the user in the same change (RULES.md
+    /// D2743).
+    fn user(
+        &self,
+        (name, verifier): (&str, Option<&[u8]>),
+        (act, asker): (Act, Asker<'_>),
+        (limits, sign_in, role): Properties<'_>,
+    ) -> Result<()> {
         let owns = self.change(|st| {
+            st.may_manage(asker, name, act)?;
             if act == Act::Change {
                 st.takes_password(name)?;
             }
             if let Some(role) = role {
                 st.known_role(name, role)?;
             }
+            st.may_give(asker, name, Given { creator: None, role: role.map(Some) })?;
             st.define_user(name, verifier, act)?;
             if act == Act::Create && !limits.is_none() {
                 st.define_limits(name, limits)?;
@@ -258,7 +273,7 @@ impl Database {
     /// SQLCODE -103 if `name` is empty, longer than an identifier may be,
     /// or a user already; any error of the log.
     pub fn create_user(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Create, (UserLimits::default(), None, None))
+        self.user((name, Some(verifier)), (Act::Create, Asker::Api), (UserLimits::default(), None, None))
     }
 
     /// \[EXTENSION\] Creates the user `name` with `verifier`, as
@@ -269,7 +284,7 @@ impl Database {
     ///
     /// As `create_user`'s.
     pub fn create_user_limited(&self, name: &str, verifier: &[u8], limits: UserLimits) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Create, (limits, None, None))
+        self.user((name, Some(verifier)), (Act::Create, Asker::Api), (limits, None, None))
     }
 
     /// \[EXTENSION\] Gives the user `name` the verifier `verifier`.
@@ -279,7 +294,7 @@ impl Database {
     /// SQLCODE -103 if there is no such user, or it signs in by certificate
     /// alone (RULES.md D2736); any error of the log.
     pub fn set_verifier(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Change, (UserLimits::default(), None, None))
+        self.user((name, Some(verifier)), (Act::Change, Asker::Api), (UserLimits::default(), None, None))
     }
 
     /// \[EXTENSION\] Drops the user `name`. What its authorization
@@ -290,7 +305,7 @@ impl Database {
     /// SQLCODE -103 if there is no such user, or it owns the database; any
     /// error of the log.
     pub fn drop_user(&self, name: &str) -> Result<()> {
-        self.user((name, None), Act::Drop, (UserLimits::default(), None, None))
+        self.user((name, None), (Act::Drop, Asker::Api), (UserLimits::default(), None, None))
     }
 
     /// \[EXTENSION\] Allows the user `name` to create roles, or no more, as
@@ -480,63 +495,6 @@ impl Session {
         })?;
         self.db.emit(&Event::OwnerChanged { name: name.to_owned() });
         Ok(())
-    }
-
-    /// \[EXTENSION\] Runs the user statement `stmt`, ALTER DATABASE, or a
-    /// statement of backups, by the database's owner only and outside a
-    /// transaction.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -917 in a transaction; -104 if the session's identifier is
-    /// not the owner's; -910 if no `Credentials` plug-in is set to make a
-    /// verifier; those of `Database::create_user`, `set_verifier`,
-    /// `drop_user`, `Session::set_owner`.
-    pub(super) fn user_statement(&self, stmt: &UserStatement) -> Result<Completion> {
-        if let Some(done) = self.backup_statement(stmt)? {
-            return Ok(done);
-        }
-        self.as_owner(if matches!(stmt, UserStatement::Owner { .. } | UserStatement::Members { .. } | UserStatement::Primary { .. }) {
-            "ALTER DATABASE"
-        } else {
-            "a user statement"
-        })?;
-        let verified = |name: &str, password: &str| {
-            let credentials = self.db.credentials().ok_or_else(|| {
-                SqlError::new(Code::Api, "[EXTENSION] no credentials plug-in is set to keep a password (Database::set_credentials)")
-            })?;
-            credentials.verifier(name, password)
-        };
-        match stmt {
-            UserStatement::Create { name: (name, at), password, certificate, limits, role } => {
-                let role = self.default_role_named(name, role.as_ref())?.role();
-                let proof = password.as_ref().map(|p| verified(name, p)).transpose()?.unwrap_or_default();
-                let way = sign_in::written((password.is_some(), *certificate));
-                self.db.create_signing_in(name, (&proof, way), (UserLimits::default().with(limits), role)).or_at(*at)?;
-            }
-            UserStatement::SignIn { name: (name, at), by } => {
-                let proof = by.password.as_ref().and_then(Option::as_ref).map(|p| verified(name, p)).transpose()?;
-                let way = sign_in::written((by.password.is_some(), by.certificate));
-                self.db.set_sign_in(name, way, proof.as_deref()).or_at(*at)?;
-            }
-            UserStatement::Properties { name: (name, at), limits, role } => {
-                let role = self.default_role_named(name, role.as_ref())?;
-                self.db.change_user_properties(name, limits, role).or_at(*at)?;
-            }
-            UserStatement::Alter { name: (name, at), password } => self.db.set_verifier(name, &verified(name, password)?).or_at(*at)?,
-            UserStatement::RoleCreator { name: (name, at), allowed } => self.db.allow_role_creator(name, *allowed).or_at(*at)?,
-            UserStatement::Drop { name: (name, at) } => self.db.drop_user(name).or_at(*at)?,
-            UserStatement::Owner { name: (name, at) } => self.set_owner(name).or_at(*at)?,
-            UserStatement::Members { members: (members, at) } => self.reconfigure(members).or_at(*at)?,
-            UserStatement::Primary { member: (member, at) } => self.hand_over(*member).or_at(*at)?,
-            // Run by `backup_statement`.
-            UserStatement::Backup { .. }
-            | UserStatement::RestorePoint { .. }
-            | UserStatement::Rescan { .. }
-            | UserStatement::CreateCopy { .. }
-            | UserStatement::DropCopy { .. } => {}
-        }
-        Ok(Completion::Success)
     }
 
     /// ALTER DATABASE REPLICATION PRIMARY TO, which hands the group's

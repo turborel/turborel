@@ -15,6 +15,11 @@ use std::collections::BTreeSet;
 
 use crate::ast::UserFunction;
 
+/// \[EXTENSION\] The predefined role whose holders manage the users other
+/// than the owner and other holders (RULES.md D2740). Every database has
+/// it, with no role descriptor stored, so no one creates or drops it.
+pub const USER_ADMIN: &str = "USER_ADMIN";
+
 /// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor. It is
 /// `role` granted to `grantee` by `grantor`, perhaps WITH ADMIN OPTION.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +46,16 @@ pub struct Roles {
 }
 
 impl Roles {
-    /// Whether `name` is a role's.
+    /// Whether `name` is a role's, the predefined USER_ADMIN among them
+    /// (RULES.md D2740).
     pub fn is_role(&self, name: &str) -> bool {
-        self.names.iter().any(|n| n == name)
+        name == USER_ADMIN || self.names.iter().any(|n| n == name)
+    }
+
+    /// \[EXTENSION\] Whether USER_ADMIN is granted to `name` itself, as
+    /// only the owner grants it and only to a user (RULES.md D2741, D2742).
+    pub fn holds_user_admin(&self, name: &str) -> bool {
+        self.authorizations.iter().any(|a| a.role == USER_ADMIN && a.grantee.as_deref() == Some(name))
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] The roles applicable for each of

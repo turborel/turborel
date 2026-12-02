@@ -1,7 +1,9 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.USERS shows
 //! the users (RULES.md D43). It is an object "associated with
 //! INFORMATION_SCHEMA" this implementation adds. The database's owner sees
-//! every user, and any other user sees only itself. No verifier is shown.
+//! every user, a holder of USER_ADMIN itself and the users it manages
+//! (RULES.md D2747), and any other user sees only itself. No verifier is
+//! shown.
 //! CREATE_ROLE tells whether the user may create a role
 //! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141]. CONNECTION_LIMIT,
 //! STATEMENT_LIMIT and WORKER_LIMIT are its limits, each null where it has
@@ -41,8 +43,9 @@ impl SystemTable for Users {
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let owner = seen.state.users.owner();
-        let sees_all = owner == Some(seen.auth);
-        let seen_users = seen.state.users.entries().filter(|(name, _)| sees_all || name.as_str() == seen.auth);
+        // The owner sees every user, and [EXTENSION] a holder of USER_ADMIN
+        // the users it manages (RULES.md D2747).
+        let seen_users = seen.state.users.entries().filter(|(name, _)| name.as_str() == seen.auth || seen.manages(name));
         let users = &seen.state.users;
         let limit = |most: Option<u32>| most.map_or(Value::Null, count);
         Ok(seen_users
