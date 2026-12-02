@@ -225,7 +225,9 @@ of its input's pipeline (D1605). Each worker runs it for each row of
 its morsels with that row's values, under the statement's work areas
 and stop, and the rows merge in morsel order as any step's do. Its part
 is cut by its input's rows, a list of constants by their places, so a
-member runs the same plan for the rows of the morsels it is given. A
+member runs the same plan for the rows of the morsels it is given. The
+list goes to members as the values it settles to here, a kept plan's
+slots among them. A
 row whose probed value is null runs the subquery as the serial plan
 does, here, as a null placed in a probe says nothing of what the
 query's own comparison finds, and a member declines its morsel.

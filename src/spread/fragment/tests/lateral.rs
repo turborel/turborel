@@ -74,8 +74,8 @@ fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
     let made = settled(&listed(vec![slot(0), slot(1)]), (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
     let bytes = encode(&made, &slotted, &cuts()).unwrap_or_else(|| panic!("settled and sent: {made:?}"));
     let read = decode(&bytes, &slotted).unwrap();
-    for plan in [&made, &read.plan] {
-        let Plan::Unnest(v) = plan else { panic!("no step: {plan:?}") };
+    for each in [&made, &read.plan] {
+        let Plan::Unnest(v) = each else { panic!("no step: {each:?}") };
         let Plan::Values { rows, .. } = &v.input else { panic!("no list: {v:?}") };
         let shown: Vec<String> =
             rows.iter().flatten().map(|e| if let Expr::Const(value) = e { value.to_string() } else { format!("{e:?}") }).collect();
