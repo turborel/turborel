@@ -214,7 +214,7 @@ mod tests {
         let activity = Activity::default();
         let before = meter::cpu_reads();
         let mut unsampled = Metering::new(false);
-        for _ in 0..3 {
+        for _ in 0..3_u8 {
             unsampled.resumed(&activity);
             unsampled.paused();
         }
@@ -223,7 +223,7 @@ mod tests {
         let mut sampled = Metering::new(true);
         sampled.resumed(&activity);
         sampled.paused();
-        let asked = if cfg!(target_os = "linux") { 2 } else { 1 };
+        let asked: u64 = if cfg!(target_os = "linux") { 2 } else { 1 };
         assert_eq!(meter::cpu_reads().saturating_sub(before), asked, "a read at each end");
     }
 }
