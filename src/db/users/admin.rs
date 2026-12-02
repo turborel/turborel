@@ -30,8 +30,8 @@ pub(in crate::db) enum Asker<'a> {
 pub(in crate::db) struct Given<'a> {
     /// The right to create roles, given or taken away.
     pub(in crate::db) creator: Option<bool>,
-    /// The default role set, none of the role for NO DEFAULT ROLE.
-    pub(in crate::db) role: Option<Option<&'a str>>,
+    /// The default role set, if one is.
+    pub(in crate::db) role: Option<&'a str>,
 }
 
 /// The refusal of a user a holder does not manage (SQLCODE -104, SQLSTATE
@@ -133,7 +133,7 @@ impl State {
             let why = format!("[EXTENSION] RULES.md D2745: {by} may not create roles, so it gives no user that right");
             return Err(SqlError::new(Code::Privilege, why));
         }
-        let Some(Some(role)) = given.role else { return Ok(()) };
+        let Some(role) = given.role else { return Ok(()) };
         if role == USER_ADMIN {
             let why = "[EXTENSION] RULES.md D2745: a holder of USER_ADMIN makes it no user's default role";
             return Err(SqlError::new(Code::Privilege, why));

@@ -201,9 +201,7 @@ impl Database {
             if let Some(named) = role.role() {
                 st.known_role(name, named)?;
             }
-            if let RoleChange::To(role) = role {
-                st.may_give(asker, name, Given { creator: None, role: Some(role) })?;
-            }
+            st.may_give(asker, name, Given { creator: None, role: role.role() })?;
             if !changes.is_empty() {
                 let limits = st.users.limits_of(name).with(changes);
                 st.define_limits(name, limits)?;

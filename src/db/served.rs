@@ -43,15 +43,26 @@ pub trait ServedConnections: Send + Sync {
     /// Cancels what the connection `id` runs; false if none of `id` is
     /// served.
     fn cancel(&self, id: u64) -> bool;
-    /// \[EXTENSION\] The user of the connection `id`: none if none of `id`
-    /// is served, and none within if it is still logging in. So a holder
-    /// of USER_ADMIN ends the connections of the users it manages alone
-    /// (RULES.md D2746). By default it tells of none, and a holder then
-    /// ends no connection.
-    fn user_of(&self, id: u64) -> Option<Option<String>> {
+    /// \[EXTENSION\] Whose the connection `id` is, so a holder of
+    /// USER_ADMIN ends the connections of the users it manages alone
+    /// (RULES.md D2746). By default it tells none, and a holder then asks
+    /// no connection.
+    fn user_of(&self, id: u64) -> ConnectionUser {
         let _ = id;
-        None
+        ConnectionUser::Untold
     }
+}
+
+/// \[EXTENSION\] Whose a served connection is, as `ServedConnections`
+/// tells it (RULES.md D2746).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionUser {
+    /// No connection of the ID is served, or the server tells no user.
+    Untold,
+    /// The connection is still logging in, and has no user yet.
+    LoggingIn,
+    /// The connection's user, once it has signed in.
+    User(String),
 }
 
 impl Database {
@@ -97,9 +108,9 @@ impl Session {
             ServedStatement::Close { name, at } => return self.served_database((name, *at), false),
         };
         let served = self.db.served_connections()?;
-        self.served_by_manager(what, served.as_deref().and_then(|s| s.user_of(id)))?;
+        let asked = self.served_by_manager(what, served.as_deref().map_or(ConnectionUser::Untold, |s| s.user_of(id)))?;
         let end = matches!(stmt, ServedStatement::End { .. });
-        let done = served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
+        let done = asked && served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
         if !done {
             let msg = format!("[EXTENSION] no connection {id} is served");
             return Err(SqlError::at(Code::Connection, at, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST));
@@ -123,30 +134,31 @@ impl Session {
 
     /// \[EXTENSION\] Checks that `what`, END or CANCEL CONNECTION of a
     /// connection of the user `user`, is run by the owner, or by a holder
-    /// of USER_ADMIN that manages the user (RULES.md D2746). A connection
-    /// not served is left to be told so, and one still logging in has no
-    /// user a holder manages.
+    /// of USER_ADMIN that manages the user (RULES.md D2746). It is whether
+    /// the connection is asked. A holder asks no connection whose user is
+    /// not told, so it is told none is served, and one still logging in
+    /// has no user a holder manages.
     ///
     /// # Errors
     ///
     /// SQLCODE -104 if the session's identifier is neither the owner's nor
     /// a holder's; -104, SQLSTATE 42T01, if it is a holder's and the user
     /// is not one it manages.
-    fn served_by_manager(&self, what: &str, user: Option<Option<String>>) -> Result<()> {
+    fn served_by_manager(&self, what: &str, user: ConnectionUser) -> Result<bool> {
         let st = self.db.snapshot()?;
         let me = self.auth();
         if st.users.owner() == Some(me.as_str()) {
-            return Ok(());
+            return Ok(true);
         }
         if !st.user_admin(&me) {
-            return self.served_by_owner(what);
+            return self.served_by_owner(what).map(|()| true);
         }
         match user {
-            None => Ok(()),
-            Some(None) => Err(not_managed(&format!(
+            ConnectionUser::Untold => Ok(false),
+            ConnectionUser::LoggingIn => Err(not_managed(&format!(
                 "RULES.md D2746: the connection {what} names is still logging in, so its user is none {me} manages"
             ))),
-            Some(Some(user)) => st.may_manage(Asker::Session(&me), &user, Act::Change),
+            ConnectionUser::User(user) => st.may_manage(Asker::Session(&me), &user, Act::Change).map(|()| true),
         }
     }
 }

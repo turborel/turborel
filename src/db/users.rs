@@ -27,7 +27,7 @@ use std::sync::{Arc, PoisonError};
 
 use super::{Database, Session, State, api};
 use crate::diagnostics::{Event, Extension};
-use crate::error::{At, Code, Result, SqlError, fail};
+use crate::error::{Code, Result, SqlError, fail};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::log::record::{Change, Record};
 
@@ -240,7 +240,7 @@ impl Database {
             if let Some(role) = role {
                 st.known_role(name, role)?;
             }
-            st.may_give(asker, name, Given { creator: None, role: role.map(Some) })?;
+            st.may_give(asker, name, Given { creator: None, role })?;
             st.define_user(name, verifier, act)?;
             if act == Act::Create && !limits.is_none() {
                 st.define_limits(name, limits)?;

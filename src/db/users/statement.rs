@@ -37,9 +37,11 @@ impl Session {
         }
         let me = self.auth().clone();
         let asker = Asker::Session(&me);
-        // Checked first so no verifier is made for a session refused, and
+        // Checked first so no verifier is made for a statement refused, and
         // again in the change that makes it.
-        self.db.snapshot()?.manages_users(asker)?;
+        if let Some(((name, at), act)) = target(stmt) {
+            self.db.snapshot()?.may_manage(asker, name, act).or_at(*at)?;
+        }
         self.managed_statement(asker, stmt)?;
         Ok(Completion::Success)
     }
@@ -114,5 +116,26 @@ impl Session {
             | UserStatement::DropCopy { .. } => {}
         }
         Ok(Completion::Success)
+    }
+}
+
+/// The user `stmt` names, where it is written, and what is done to it, if
+/// it is CREATE, ALTER or DROP USER.
+fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
+    match stmt {
+        UserStatement::Create { name, .. } => Some((name, Act::Create)),
+        UserStatement::SignIn { name, .. }
+        | UserStatement::Properties { name, .. }
+        | UserStatement::Alter { name, .. }
+        | UserStatement::RoleCreator { name, .. } => Some((name, Act::Change)),
+        UserStatement::Drop { name } => Some((name, Act::Drop)),
+        UserStatement::Owner { .. }
+        | UserStatement::Members { .. }
+        | UserStatement::Primary { .. }
+        | UserStatement::Backup { .. }
+        | UserStatement::RestorePoint { .. }
+        | UserStatement::Rescan { .. }
+        | UserStatement::CreateCopy { .. }
+        | UserStatement::DropCopy { .. } => None,
     }
 }

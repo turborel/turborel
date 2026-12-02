@@ -296,6 +296,59 @@ fn every_replica_keeps_how_users_sign_in() {
     }
 }
 
+/// Verifies: [EXTENSION] RULES.md D2741, D2743, D57. The grants of
+/// USER_ADMIN, made on the primary before a checkpoint of its database and
+/// revoked after it, and a user a holder made, are replayed by each backup,
+/// the one crashed and opened again from its files among them. Promoted by
+/// a view change, a backup lets the holder drop the user it made and
+/// refuses it the owner (SQLSTATE 42T01), and every replica then holds
+/// what it did.
+#[test]
+fn every_replica_keeps_the_holders_of_user_admin() {
+    let make: Make = Arc::new(make_vr);
+    let mut group = Replicas::new(1, &calm_plan(), &make).unwrap();
+    group.moments(50).unwrap();
+    let first = group.database(0).unwrap();
+    for user in ["OWNER", "ADM", "ADM2", "CAROL"] {
+        first.create_user(user, b"x").unwrap();
+    }
+    let owner = first.session("OWNER");
+    owner.run("GRANT USER_ADMIN TO adm, adm2").unwrap();
+    owner.commit().unwrap();
+    first.checkpoint().unwrap();
+    owner.run("REVOKE USER_ADMIN FROM adm2 CASCADE").unwrap();
+    owner.commit().unwrap();
+    drop(owner);
+    first.session("ADM").run("CREATE USER svc CERTIFICATE").unwrap();
+    group.moments(50).unwrap();
+    assert_eq!(held(&group, 1), (vec![false, true, false, false], true), "replayed");
+    group.crash(2).unwrap();
+    group.moments(300).unwrap();
+    assert_eq!(held(&group, 2), (vec![false, true, false, false], true), "opened again from its files");
+
+    group.crash(0).unwrap();
+    drop(first);
+    group.moments(300).unwrap();
+    let primary = group.primary().unwrap();
+    assert_ne!(primary, 0, "a backup serves the next view");
+    let adm = group.database(primary).unwrap().session("ADM");
+    adm.run("DROP USER svc").unwrap();
+    assert_eq!(adm.run("ALTER USER owner PASSWORD 'p'").unwrap_err().sqlstate().as_str(), "42T01");
+    drop(adm);
+    group.moments(300).unwrap();
+    for index in 0..3 {
+        assert_eq!(held(&group, index), (vec![false, true, false, false], false), "replica {index}");
+    }
+}
+
+/// Which of OWNER, ADM, ADM2 and CAROL hold USER_ADMIN in the database of
+/// replica `index` of `group`, which is up, and whether SVC is a user.
+fn held(group: &Replicas, index: usize) -> (Vec<bool>, bool) {
+    let db = group.database(index).unwrap();
+    let holders: Vec<bool> = ["OWNER", "ADM", "ADM2", "CAROL"].iter().map(|u| db.holds_user_admin(u).unwrap()).collect();
+    (holders, db.is_user("SVC").unwrap())
+}
+
 /// The seeds of list appends run, each a group of five real databases.
 const APPEND_SEEDS: Range<u64> = 0..6;
 

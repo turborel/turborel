@@ -42,7 +42,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
 use turborel::catalog::ColumnDesc;
-use turborel::db::ServedConnections;
+use turborel::db::{ConnectionUser, ServedConnections};
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
@@ -398,8 +398,11 @@ impl ServedConnections for Operator {
 
     /// \[EXTENSION\] So a holder of USER_ADMIN ends the connections of the
     /// users it manages alone (RULES.md D2746).
-    fn user_of(&self, id: u64) -> Option<Option<String>> {
-        self.0.locked().get(&id).map(|e| e.user.clone())
+    fn user_of(&self, id: u64) -> ConnectionUser {
+        match self.0.locked().get(&id) {
+            None => ConnectionUser::Untold,
+            Some(e) => e.user.clone().map_or(ConnectionUser::LoggingIn, ConnectionUser::User),
+        }
     }
 }
 
