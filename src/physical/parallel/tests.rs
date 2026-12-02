@@ -218,9 +218,9 @@ fn workers_of_none_set_are_the_processors_counted() {
     assert!(state.jobs.processors().get() >= 1, "counted as it started");
     state.jobs.processors().simulate(Some(5));
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(0, 0))).unwrap();
-    let state = db.snapshot().unwrap();
-    let asked = std::thread::scope(|s| s.spawn(|| workers_of(&state)).join().unwrap());
-    assert_eq!((asked, workers_of(&state)), (5, 5));
+    let planned = db.snapshot().unwrap();
+    let asked = std::thread::scope(|s| s.spawn(|| workers_of(&planned)).join().unwrap());
+    assert_eq!((asked, workers_of(&planned)), (5, 5));
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(3, 0))).unwrap();
     assert_eq!(workers_of(&db.snapshot().unwrap()), 3, "a setting is what it says");
 }

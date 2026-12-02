@@ -21,8 +21,8 @@ const PAGE: usize = 4096;
 fn pool_of(frames: usize, budget: usize, pages: u8) -> (Arc<MemoryBudget>, BufferPool, FileId, Vec<PageId>) {
     let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
     let file_pages = Pager::create(&MemoryFileSystem::new(), Path::new("/p"), hash, Pipeline::none(), 4096).unwrap();
-    let budget = MemoryBudget::new(budget * PAGE);
-    let pool = BufferPool::in_budget(&budget, (frames * PAGE, PAGE), "the pool").unwrap();
+    let budget = MemoryBudget::new(budget.saturating_mul(PAGE));
+    let pool = BufferPool::in_budget(&budget, (frames.saturating_mul(PAGE), PAGE), "the pool").unwrap();
     let file = pool.add_pager(Arc::new(file_pages));
     let ids = (0..pages)
         .map(|n| {
@@ -92,9 +92,9 @@ fn a_shrunk_pool_lends_a_frame_rather_than_refuse() {
     let held = pool.read(file, ids[0].0).unwrap();
     assert_eq!(pool.read(file, ids[1].0).unwrap().first(), Some(&1), "lent a frame");
     drop(held);
-    let (_budget, small, file, ids) = pool_of(1, 64, 1);
-    let _held = small.write(file, ids[0]).unwrap();
-    assert_eq!(small.new_page(file).err().map(|e| e.code), Some(Code::Resources));
+    let (_spare, small, small_file, small_ids) = pool_of(1, 64, 1);
+    let _held = small.write(small_file, small_ids[0]).unwrap();
+    assert_eq!(small.new_page(small_file).err().map(|e| e.code), Some(Code::Resources));
 }
 
 /// Verifies: [DESIGN] RULES.md D2521. Threads reading every page while
@@ -105,11 +105,11 @@ fn reads_under_load_go_on_as_the_pool_changes() {
     let (_budget, pool, file, ids) = pool_of(32, 64, 32);
     pool.flush().unwrap();
     std::thread::scope(|threads| {
-        for _ in 0..4 {
-            threads.spawn(|| (0..50).all(|_| all_read(&pool, file, &ids)));
+        for _ in 0..4_u8 {
+            threads.spawn(|| (0..50_u8).all(|_| all_read(&pool, file, &ids)));
         }
         for round in 0..50_usize {
-            pool.resize((2 + round % 30) * PAGE).unwrap();
+            pool.resize(PAGE.saturating_mul(round.checked_rem(30).unwrap().saturating_add(2))).unwrap();
         }
     });
     assert!(all_read(&pool, file, &ids));
