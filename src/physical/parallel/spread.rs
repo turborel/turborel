@@ -90,25 +90,29 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     if asked == 0 {
         return Spread::NONE;
     }
-    let morsels = rows.div_ceil(db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
+    let morsel_rows = db.settings.count(EXECUTOR_MORSEL_ROWS);
     let set = db.settings.count(EXECUTOR_SPREAD_WORKERS);
     let trips = cost_of(db.settings.count(EXECUTOR_SPREAD_MORSEL_COST));
     // [DESIGN] (RULES.md D1584) A read every part of which walks its
     // index's graph whole shares only what the walk gives.
-    if let Plan::Nearest(read) = stream
+    let walked = if let Plan::Nearest(read) = stream
         && let Some(walk) = walk_of(db, read)
     {
-        let morsel_rows = db.settings.count(EXECUTOR_MORSEL_ROWS);
-        return walked::members(db, (read, walk), (asked, morsel_rows, trips), (degree, workers));
-    }
-    // [DESIGN] (RULES.md D1579) Each morsel of a nearest read gives back
-    // as many rows as it asks at most.
-    let piped = if let Plan::Nearest(read) = stream { Some(cost_of(read.first) * cost_of(morsels)) } else { piped(stream) };
-    let given = piped.unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED + cost_of(morsels) * trips;
-    let read = scanned(stream).unwrap_or_else(|| cost_of(rows));
+        Some(walked::costs_of(db, (read, walk), (morsel_rows, trips)))
+    } else {
+        None
+    };
+    let (morsels, costs) = walked.unwrap_or_else(|| {
+        let morsels = rows.div_ceil(morsel_rows.max(1));
+        // [DESIGN] (RULES.md D1579) Each morsel of a nearest read gives back
+        // as many rows as it asks at most.
+        let piped = if let Plan::Nearest(read) = stream { Some(cost_of(read.first) * cost_of(morsels)) } else { piped(stream) };
+        let given = piped.unwrap_or_else(|| cost_of(rows)).max(1.0_f64) * ROW_RETURNED + cost_of(morsels) * trips;
+        (morsels, (scanned(stream).unwrap_or_else(|| cost_of(rows)), given, trips * OPENED_MORSELS))
+    });
     let linked = db.jobs.spreading().get().map(|s| s.members()).unwrap_or_default();
     let stated: Vec<usize> = linked.iter().take(asked).map(|m| threads(set, m.threads, degree)).collect();
-    let room = room((read, given, trips * OPENED_MORSELS), (morsels, degree));
+    let room = room(costs, (morsels, degree));
     let members = taken(asked, (&stated, threads(set, None, degree)), room);
     if members == 0 {
         return Spread::NONE;

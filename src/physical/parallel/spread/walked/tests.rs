@@ -1,4 +1,4 @@
-use super::super::{OPENED_MORSELS, bounded};
+use super::super::{OPENED_MORSELS, room, taken};
 use super::{Walk, costs, parts};
 
 /// A level of a descent, PLANNER.INDEX_DESCENT_COST's default.
@@ -7,6 +7,12 @@ const DESCENT: f64 = crate::physical::DEFAULT_INDEX_DESCENT;
 const FETCH: f64 = crate::storage::DEFAULT_FETCH_COST;
 /// A morsel taken back, EXECUTOR.SPREAD_MORSEL_COST's default.
 const TRIPS: f64 = 700.0_f64;
+
+/// The members of `asked` a part of costs `costs` and `morsels` morsels
+/// spreads to, on `degree` threads here and `workers` on each member.
+fn bounded(asked: usize, costs: (f64, f64, f64), (morsels, degree, workers): (usize, usize, usize)) -> usize {
+    taken(asked, (&[], workers), room(costs, (morsels, degree)))
+}
 
 /// The members a read walked as `walk`, `first` rows asked, of `morsels`
 /// morsels, is worth of two asked, on two threads here and two a member.
