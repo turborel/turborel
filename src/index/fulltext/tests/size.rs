@@ -7,8 +7,12 @@ use super::*;
 const DOCUMENTS: u64 = 100_000;
 /// The most bytes of pages a posting may take. Blocks of postings keep
 /// it under this bound, where one row of entries for each posting would
-/// not.
-const MOST_BYTES_PER_POSTING: u64 = 38;
+/// not. Measured, the documents below take 40.5 bytes a posting, and so do
+/// those of four to seven words or other strides, each within 0.2% as the
+/// pages lost eight bytes to their version (RULES.md D1642). A stride of 7
+/// sat on the edge of a packing of the tree's leaves, 37.8 bytes before
+/// and 40.4 after, so the documents step by 5.
+const MOST_BYTES_PER_POSTING: u64 = 41;
 
 /// Verifies: [DESIGN] RULES.md D86, space: 100,000 short documents of a
 /// few common words take at most `MOST_BYTES_PER_POSTING` bytes of pages
@@ -20,7 +24,7 @@ fn postings_are_dense() {
     let words = ["apple", "banana", "cherry", "grape", "lemon", "mango", "peach", "plum"];
     let mut postings = 0_u64;
     for row in 0..DOCUMENTS {
-        let text: Vec<&str> = (0..5_u64).map(|at| words[usize::try_from((row * 7 + at * 3) % 8).unwrap()]).collect();
+        let text: Vec<&str> = (0..5_u64).map(|at| words[usize::try_from((row * 5 + at * 3) % 8).unwrap()]).collect();
         let mut distinct = text.clone();
         distinct.sort_unstable();
         distinct.dedup();
