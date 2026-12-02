@@ -14,6 +14,9 @@ use turborel::log::{FileLog, FileLogOptions, Log, LogRecovery, Lsn, MemoryLog, O
 use crate::common::{Scratch, crc32c, os, small_segments};
 use crate::logs::{self, BuiltIn, all, contract, record};
 
+// The width of a file log's positions (RULES.md D1628).
+mod widths;
+
 fn fs() -> Arc<dyn FileSystem> {
     os()
 }
