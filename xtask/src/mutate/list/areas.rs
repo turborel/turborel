@@ -140,6 +140,7 @@ mod sub_part_order;
 mod subquery_plans;
 mod table_activity;
 mod text_lanes;
+mod trained_builds;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -446,6 +447,7 @@ fn grouping() -> [&'static [Mutation]; 44] {
         &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
         &parallel_builds::PARALLEL_BUILDS,
+        &trained_builds::TRAINED_BUILDS,
         &cut_hash_rtree::CUT_HASH_RTREE,
         &open_time::OPEN_TIME,
         &super::counters::COUNTERS,

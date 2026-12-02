@@ -548,6 +548,8 @@ fn ivf_failed_insert_counts_no_memory() {
 }
 
 // What it trained, logged and taken by a copy (RULES.md D1580).
+mod built;
+mod calibrated;
 mod logged;
 // Its search cut into parts of its lists (RULES.md D1580).
 mod parts;

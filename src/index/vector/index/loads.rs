@@ -12,6 +12,7 @@ use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
 use crate::sync::lock;
 use crate::value::Value;
+use crate::vector::metric::spot_check;
 
 /// \[DESIGN\] (RULES.md D1565) A load of its engine's inserts at once,
 /// each entry inserted as `load_beside_writers` inserts it, its metric
@@ -50,6 +51,9 @@ impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
         let sample = std::mem::take(&mut *lock(&self.sample)?);
         self.spot_checked(&sample)
     }
+    fn train(&self, spread: &dyn Spread) -> Result<()> {
+        self.engine().train_built(spread).map(drop)
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1569) A whole load whose engine's passes run on a
@@ -70,6 +74,21 @@ impl<E: Engine> SpreadLoad for VectorIndex<E> {
 }
 
 impl<E: Engine> VectorIndex<E> {
+    /// The declared properties of a metric not built in checked on
+    /// `sample`, the first vectors the index is built of (R8.3). The
+    /// built-in metrics' properties are their tests'.
+    ///
+    /// # Errors
+    ///
+    /// VEC-0021, SQLCODE -910, if one fails.
+    pub(super) fn spot_checked(&self, sample: &[Value]) -> Result<()> {
+        if crate::vector::is_built_in(self.measuring.name()) {
+            return Ok(());
+        }
+        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
+        spot_check(&*self.measuring, &views)
+    }
+
     /// Builds it, empty, of `entries`, the vector of each kept to spot-check
     /// its metric on (R8.3), its engine's pieces run by `spread`.
     ///

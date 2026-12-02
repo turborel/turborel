@@ -42,9 +42,10 @@ fn dense(parts: [u32; 4]) -> String {
 }
 
 /// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, HV, AV,
-/// SRC, DST, XD, XV), its shape a point at (X, Y) or, of every third row,
-/// a short line from it, HV and AV holding DV's vector, its edge from SRC
-/// to DST and its order XD, a gift in every seventh, and XV the same order.
+/// SRC, DST, XD, XV, HC, AC), its shape a point at (X, Y) or, of every
+/// third row, a short line from it, HV, AV, HC and AC holding DV's vector,
+/// its edge from SRC to DST and its order XD, a gift in every seventh, and
+/// XV the same order.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
@@ -57,7 +58,7 @@ fn row(k: u32) -> String {
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {dense}, {dense}, {edge}, {order}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {dense}, {dense}, {edge}, {order}, {order}, {dense}, {dense})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -68,14 +69,18 @@ fn row(k: u32) -> String {
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
 /// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
 /// index of DV, an HNSW index of HV, a DiskANN index of AV, an adjacency
-/// index of (SRC, DST), an `xml_path` index of XD and an `xml_value` index
-/// of XV, in `db`, whose log a member reads.
+/// index of (SRC, DST), an `xml_path` index of XD, an `xml_value` index of
+/// XV, and an HNSW index of HC and a DiskANN index of AC that keep codes,
+/// in `db`, whose log a member reads. Each is built on the table filled,
+/// so each vector index is trained as it is built (RULES.md D1565):
+/// maintenance then finds nothing to train, and leaves its fingerprint and
+/// count of changes as they were.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
          DV VECTOR(4, FLOAT32), HV VECTOR(4, FLOAT32), AV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, \
-         XD XML(DOCUMENT), XV XML(DOCUMENT))",
+         XD XML(DOCUMENT), XV XML(DOCUMENT), HC VECTOR(4, FLOAT32), AC VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -99,11 +104,21 @@ fn made(db: &Database) {
         "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
         "CREATE INDEX D_XV ON D (XV) USING xml_value",
+        "CREATE INDEX D_HC ON D (HC) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.QUANTIZER = SQ8, HNSW.TRAIN_AT = 500)",
+        "CREATE INDEX D_AC ON D (AC) USING diskann WITH (DISKANN.QUANTIZER = PQ, DISKANN.PQ_BYTES = 2, DISKANN.TRAIN_AT = 500)",
     ] {
         exec(&s, index).unwrap();
     }
     s.commit().unwrap();
+    let stamps: Vec<_> = VECTORS.iter().map(|index| db.linked_stamp(index).unwrap()).collect();
+    assert!(db.index_lists("D_DV").unwrap().unwrap().1.len() > 1, "IVF trained in its build");
+    db.maintain().unwrap();
+    let after: Vec<_> = VECTORS.iter().map(|index| db.linked_stamp(index).unwrap()).collect();
+    assert_eq!(after, stamps, "each trained in its build");
 }
+
+/// The vector indexes of dense vectors, each trained as it is built.
+const VECTORS: [&str; 5] = ["D_DV", "D_HV", "D_AV", "D_HC", "D_AC"];
 
 /// A filter beyond any index's probe, of K, or of none.
 fn beyond(rng: &mut Rng) -> String {
@@ -169,8 +184,8 @@ fn probe(rng: &mut Rng) -> String {
 /// their shapes, or with calls of JSON and XML query operators of their
 /// documents, which go to members as what made them (RULES.md D1509), a
 /// count by group, the nearest rows of the inverted index by DOT or of
-/// the IVF, HNSW or DiskANN index by EUCLIDEAN, the last two alone, beyond
-/// a filter or within a radius, or the best ranked of the full-text index,
+/// the IVF, HNSW or DiskANN index by EUCLIDEAN, a graph's alone, beyond a
+/// filter or within a radius, or the best ranked of the full-text index,
 /// with a condition or none; or a lateral derived table of such a read
 /// for each row before it (`lateral`).
 fn query(rng: &mut Rng) -> String {
@@ -196,7 +211,8 @@ fn query(rng: &mut Rng) -> String {
             let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
             let first = 1 + rng.below(12_usize);
-            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
+            let column = rng.pick(&["DV", "HV", "AV", "HC", "AC"]);
+            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
         // A nearest read of a graph or of the inverted index, drawn after
         // the others so the other arms' queries are those of their seeds.
@@ -334,13 +350,14 @@ fn cut_as_shown(parts: &Session, (own, sql): (u64, &str)) -> (usize, usize) {
     (cut, scans.len() - cut)
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583, D1584, D1605;
-/// R-TEST-11. Random queries through a B-link, a hash, an R-tree, a
+/// Verifies: [DESIGN] RULES.md D1565, D1570, D1579, D1580, D1583, D1584,
+/// D1605; R-TEST-11. Random queries through a B-link, a hash, an R-tree, a
 /// full-text, a json, an inverted, an IVF, an HNSW, a DiskANN, an
-/// adjacency, an `xml_path` and an `xml_value` index, and an R-tree of
-/// geometries deciding a window's or a distance's call, each with a filter
-/// beyond its probe, and lateral derived tables of such reads for each row
-/// before them, give the same
+/// adjacency, an `xml_path` and an `xml_value` index, a coded HNSW and
+/// DiskANN index, each built on the table filled and the vector ones
+/// trained so, and an R-tree of geometries deciding a window's or a
+/// distance's call, each with a filter beyond its probe, and lateral
+/// derived tables of such reads for each row before them, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given by
 /// members. EXPLAIN of each in parts names the cut of an index it scans
@@ -364,6 +381,45 @@ fn random_queries_through_each_index_answer_alike_spread() {
     loopback.taken_off(&db);
     assert!(planned > 0 && given > 0, "{planned} queries planned to spread, members gave morsels of {given}");
     assert!(cut > 0 && whole > 0, "{cut} index scans cut, {whole} not");
+}
+
+/// The least recall at 10 of each vector index at default options, its
+/// target accuracy of 90% (RULES.md D1580).
+const LEAST_RECALL: f64 = 0.9;
+
+/// The searches of each vector index whose recall is measured.
+const SEARCHES: usize = 40;
+
+/// The distances `sql` answers, its one column, in order.
+fn distances(s: &Session, sql: &str) -> Vec<f64> {
+    rows(s, sql).unwrap().iter().map(|d| d.parse().unwrap_or_else(|_| panic!("{sql}: {d} is no distance"))).collect()
+}
+
+/// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1565,
+/// D1580; R-TEST-11. Each vector index of dense vectors, built on the
+/// table filled and trained so, at its default options, finds at least
+/// 90% of the ten nearest of random vectors, a row counted found if it
+/// is as near as the tenth exact one. An IVF index probes the least lists
+/// it measured to meet the target accuracy of 90% as it trained.
+#[test]
+fn each_vector_index_meets_its_target_accuracy_at_default_options() {
+    let (db, loopback, [alone, ..]) = setting();
+    let mut rng = Rng::new(plan().0 ^ 0xACC0_0000_1580);
+    for column in ["DV", "HV", "AV"] {
+        let (mut found, mut asked) = (0_usize, 0_usize);
+        for _ in 0..SEARCHES {
+            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+            let distance = format!("VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN')");
+            let sql = |how: &str| format!("SELECT {distance} FROM D ORDER BY {distance} FETCH {how} FIRST 10 ROWS ONLY");
+            let exact = distances(&alone, &sql("EXACT"));
+            let tenth = exact.last().copied().unwrap_or(f64::INFINITY);
+            asked += exact.len();
+            found += distances(&alone, &sql("APPROX")).iter().filter(|d| **d <= tenth).count().min(exact.len());
+        }
+        let recall = f64::from(u32::try_from(found).unwrap()) / f64::from(u32::try_from(asked.max(1)).unwrap());
+        assert!(recall >= LEAST_RECALL, "{column}: recall@10 {recall}");
+    }
+    loopback.taken_off(&db);
 }
 
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. A range of a B-link read

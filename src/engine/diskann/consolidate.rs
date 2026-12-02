@@ -14,7 +14,8 @@
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
-use crate::engine::spread::Alone;
+use crate::engine::hnsw::random::vector_hash;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
@@ -88,6 +89,45 @@ impl DiskAnn {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// \[DESIGN\] (RULES.md D1565, D1584) Trains its codes as a build
+    /// beside writers ends, if training is due, the codebook's passes and
+    /// the encoding run by `spread`, the fill's workers, and makes its
+    /// hot-node cache again. It samples the live nodes in the order of
+    /// their rows, whatever order the workers inserted them in, so a build
+    /// trains one codebook at any degree. Whether it trained. The
+    /// codebook's delta is pushed, and a build logs the index whole after
+    /// its definition, its codebook with it.
+    ///
+    /// # Errors
+    ///
+    /// As `train` and `refresh_cache`.
+    pub fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        if !self.training_due() {
+            return Ok(false);
+        }
+        let sample = self.sample_by_row(SAMPLE)?;
+        self.train(&sample, spread)?;
+        self.refresh_cache()?;
+        Ok(true)
+    }
+
+    /// Up to `most` live vectors, evenly spread over the live nodes taken
+    /// in the order of their rows and then their vectors' hashes.
+    fn sample_by_row(&self, most: usize) -> Result<Vec<f32>> {
+        let next = lock_builtin(&self.inner.alloc).next;
+        let mut found = Vec::new();
+        let mut node = Node::default();
+        for id in 0..next {
+            self.read_node(id, &mut node)?;
+            if node.live() {
+                found.push((node.row, vector_hash(&node.vector), std::mem::take(&mut node.vector)));
+            }
+        }
+        found.sort_unstable_by_key(|(row, hash, _)| (*row, *hash));
+        let step = found.len().checked_div(most.max(1)).unwrap_or(0).max(1);
+        Ok(found.iter().step_by(step).flat_map(|(_, _, v)| v.iter().copied()).collect())
     }
 
     /// Up to `most` live vectors, evenly spread over the nodes.

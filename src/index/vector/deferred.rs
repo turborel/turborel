@@ -212,10 +212,6 @@ impl<E: Engine> Engine for Deferred<E> {
     fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         self.engine()?.insert(vector, row)
     }
-    /// Of the engine, which may take its locks once for the run (D1565).
-    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
-        self.engine()?.insert_run(run)
-    }
     fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         self.engine()?.remove(vector, row)
     }
@@ -236,6 +232,9 @@ impl<E: Engine> Engine for Deferred<E> {
     }
     fn loaded(&self, kind: LoadKind) -> Result<()> {
         self.engine()?.loaded(kind)
+    }
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.engine()?.train_built(spread)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         match self.engine() {

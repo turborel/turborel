@@ -35,7 +35,7 @@ use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
 use crate::value::Value;
-use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
+use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric};
 
 mod engine;
 mod loads;
@@ -131,21 +131,6 @@ impl<E: Engine> VectorIndex<E> {
 
     fn engine(&self) -> &E {
         &self.held.engine
-    }
-
-    /// The declared properties of a metric not built in checked on
-    /// `sample`, the first vectors the index is built of (R8.3). The
-    /// built-in metrics' properties are their tests'.
-    ///
-    /// # Errors
-    ///
-    /// VEC-0021, SQLCODE -910, if one fails.
-    fn spot_checked(&self, sample: &[Value]) -> Result<()> {
-        if crate::vector::is_built_in(self.measuring.name()) {
-            return Ok(());
-        }
-        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
-        spot_check(&*self.measuring, &views)
     }
 
     /// The vector of `key`, or none for a null.

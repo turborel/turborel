@@ -67,6 +67,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
         let _ = kind;
         Ok(())
     }
+    /// \[DESIGN\] (RULES.md D1565) As `ConcurrentLoad::train`, and whether
+    /// it trained. By default nothing.
+    ///
+    /// # Errors
+    ///
+    /// The engine's, training, and the spread's.
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        let _ = spread;
+        Ok(false)
+    }
     /// The row of every entry, once each, read as taken.
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
     /// Each row and the vector it holds, and each invariant of its

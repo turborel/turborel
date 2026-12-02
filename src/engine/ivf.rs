@@ -21,6 +21,7 @@
 //! centroid nearest its stored vector, a code decoded for a quantized
 //! index, so the same vector always finds the same list.
 
+mod calibrate;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
 mod kmeans;
@@ -113,6 +114,10 @@ struct Shape {
     retired: Mutex<Option<Retired>>,
     /// The XXH3 of its trained state, once asked (`logged.rs`).
     fingerprint: OnceLock<u64>,
+    /// The least probes that meet each accuracy from 1 to 100, as it
+    /// measured them when it trained; none until trained
+    /// (`calibrate.rs`).
+    probes: Vec<u32>,
 }
 
 /// A retired state's pages.
@@ -126,7 +131,7 @@ struct Retired {
 impl Shape {
     /// A shape of no lists yet.
     fn new(centroids: Vec<f32>, codec: Option<Arc<dyn Codec>>, layout: Layout) -> Shape {
-        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new() }
+        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new(), probes: Vec::new() }
     }
 }
 
@@ -311,7 +316,7 @@ struct Parts {
 fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<PageId>)) -> Result<State> {
     let list = lists::new_list(pool, file)?;
     made.push(list.head);
-    let centres = write_centres(pool, file, &[], None)?;
+    let centres = write_centres(pool, file, (&[], None), &[])?;
     made.push(centres);
     let directory = lists::write_directory(pool, file, &layout, std::slice::from_ref(&list))?;
     made.extend_from_slice(&directory);
@@ -333,8 +338,9 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
     })
 }
 
-/// Writes the centroids and codec to new pages, and gives their first page.
-fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Option<&Arc<dyn Codec>>) -> Result<PageId> {
+/// Writes the centroids, the codec and the least probes of each accuracy
+/// to new pages, and gives their first page.
+fn write_centres(pool: &BufferPool, file: FileId, (centroids, codec): (&[f32], Option<&Arc<dyn Codec>>), probes: &[u32]) -> Result<PageId> {
     let mut out = Vec::new();
     put_varint(&mut out, u64::try_from(centroids.len()).unwrap_or(u64::MAX));
     put_floats(&mut out, centroids);
@@ -348,6 +354,10 @@ fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Opti
         }
         None => out.push(0),
     }
+    put_varint(&mut out, u64::try_from(probes.len()).unwrap_or(u64::MAX));
+    for p in probes {
+        put_varint(&mut out, u64::from(*p));
+    }
     let mut w = ChainWriter::new(pool, file)?;
     if let Err(error) = w.put(&out) {
         // Unpublished; a failed free leaks pages only.
@@ -360,8 +370,13 @@ fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Opti
 /// Centroids and the codec, if any.
 type Centres = (Vec<f32>, Option<Arc<dyn Codec>>);
 
-/// Reads the centroids and codec `write_centres` wrote at `head`.
-fn read_centres(pool: &BufferPool, file: FileId, head: PageId, (dims, quantizer): (usize, Option<&Arc<dyn Quantizer>>)) -> Result<Centres> {
+/// Reads the centroids, codec and probes `write_centres` wrote at `head`.
+fn read_centres(
+    pool: &BufferPool,
+    file: FileId,
+    head: PageId,
+    (dims, quantizer): (usize, Option<&Arc<dyn Quantizer>>),
+) -> Result<(Centres, Vec<u32>)> {
     let mut r = ChainReader::new(pool, file, head)?;
     let floats = usize::try_from(r.varint()?)
         .ok()
@@ -378,7 +393,10 @@ fn read_centres(pool: &BufferPool, file: FileId, head: PageId, (dims, quantizer)
         }
         (_, _) => return Err(corrupt("its codec is unknown or its quantizer is missing")),
     };
-    Ok((centroids, codec))
+    let count = usize::try_from(r.varint()?).ok().filter(|n| *n == 0 || *n == calibrate::ACCURACIES);
+    let count = count.ok_or_else(|| corrupt("its probes are malformed"))?;
+    let probes = (0..count).map(|_| r.varint().map(|p| u32::try_from(p).unwrap_or(u32::MAX))).collect::<Result<Vec<u32>>>()?;
+    Ok(((centroids, codec), probes))
 }
 
 /// The meta page. It holds the tag, version, dimensions and seed, the

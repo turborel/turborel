@@ -155,17 +155,48 @@ fn a_copy_following_loads_untrained() {
     }
 }
 
+/// Asserts that `corrupt` refuses `bytes`, a state of `floats` centroid
+/// floats, cut at any byte, with a byte after it, or of an unknown codec.
+fn framing_refused(bytes: &[u8], floats: usize, corrupt: &dyn Fn(&[u8]) -> Option<Code>) {
+    for cut in 0..bytes.len() {
+        assert_eq!(corrupt(&bytes[..cut]), Some(Code::Corrupt), "cut at {cut}");
+    }
+    assert_eq!(corrupt(&[bytes, &[0]].concat()), Some(Code::Corrupt), "a byte after");
+    let mut tag = bytes.to_vec();
+    tag[floats.checked_mul(4).and_then(|n| n.checked_add(4)).unwrap()] = 2;
+    assert_eq!(corrupt(&tag), Some(Code::Corrupt), "an unknown codec");
+}
+
+/// Asserts that `corrupt` refuses `bytes`, a state of `lists` lists, with
+/// its first probe none or more than its lists, or its probes one short
+/// of every accuracy.
+fn probes_refused(bytes: &[u8], lists: u32, corrupt: &dyn Fn(&[u8]) -> Option<Code>) {
+    let probes_at = bytes.len().checked_sub(400).unwrap();
+    let (count_at, last_at) = (probes_at.checked_sub(4).unwrap(), bytes.len().checked_sub(4).unwrap());
+    for (bad, why) in [(0_u32, "no probes"), (lists.checked_add(1).unwrap(), "more probes than lists")] {
+        let mut wrong = bytes.to_vec();
+        wrong[probes_at..].as_chunks_mut::<4>().0[0] = bad.to_le_bytes();
+        assert_eq!(corrupt(&wrong), Some(Code::Corrupt), "{why}");
+    }
+    let mut short = bytes.to_vec();
+    short[count_at..probes_at].copy_from_slice(&99_u32.to_le_bytes());
+    short.truncate(last_at);
+    assert_eq!(corrupt(&short), Some(Code::Corrupt), "a probe short of every accuracy");
+}
+
 /// Verifies: [DESIGN] RULES.md D1580, the state's format. It reads back as
 /// written, coded or not, and its fingerprint is the XXH3 of it. Bytes
 /// that are not a state are refused with SQLCODE -916: a state cut at any
 /// byte or with a byte after it, floats no whole count of centroids, a
-/// codec of no quantizer the index has or of an unknown tag. A copy given
+/// codec of no quantizer the index has or of an unknown tag, and probes of
+/// none, of more than its lists, or short of one for every accuracy. A copy given
 /// one is left as it was.
 #[test]
 fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
     let dims = 8;
     let flat = clustered(1_000, dims, 8, 79);
     let sq8: Arc<dyn Quantizer> = Arc::new(Sq8);
+    let corrupt_of = |b: &[u8], q: Option<&Arc<dyn Quantizer>>| state_of(b, dims, q).err().map(|e| e.code);
     for quantizer in [None, Some(Arc::clone(&sq8))] {
         let ivf = empty(dims, quantizer.clone(), false);
         for (i, v) in flat.chunks_exact(dims).enumerate() {
@@ -173,19 +204,15 @@ fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
         }
         ivf.maintain().unwrap();
         let bytes = state_bytes(&ivf.snapshot().unwrap());
-        let (centroids, codec) = state_of(&bytes, dims, quantizer.as_ref()).unwrap();
+        let ((centroids, codec), probes) = state_of(&bytes, dims, quantizer.as_ref()).unwrap();
         assert_eq!(centroids, ivf.snapshot().unwrap().centroids);
         assert_eq!(codec.is_some(), quantizer.is_some());
+        assert_eq!(probes, ivf.snapshot().unwrap().probes);
+        assert_eq!(probes.len(), 100, "a count of probes for each accuracy");
+        let lists = u32::try_from(centroids.len().checked_div(dims).unwrap()).unwrap();
+        probes_refused(&bytes, lists, &|b| corrupt_of(b, quantizer.as_ref()));
         assert_eq!(ivf.fingerprint().unwrap(), crate::hash::xxhash::xxh3_64(&bytes));
-        let corrupt = |b: &[u8], q: Option<&Arc<dyn Quantizer>>| state_of(b, dims, q).err().map(|e| e.code);
-        for cut in 0..bytes.len() {
-            assert_eq!(corrupt(&bytes[..cut], quantizer.as_ref()), Some(Code::Corrupt), "cut at {cut}");
-        }
-        assert_eq!(corrupt(&[&bytes[..], &[0]].concat(), quantizer.as_ref()), Some(Code::Corrupt), "a byte after");
-        let mut tag = bytes.clone();
-        let at = centroids.len().checked_mul(4).and_then(|n| n.checked_add(4)).unwrap();
-        tag[at] = 2;
-        assert_eq!(corrupt(&tag, quantizer.as_ref()), Some(Code::Corrupt), "an unknown codec");
+        framing_refused(&bytes, centroids.len(), &|b| corrupt_of(b, quantizer.as_ref()));
         let before = ivf.listed().unwrap();
         assert_eq!(ivf.train_as(&bytes[..3]).err().map(|e| e.code), Some(Code::Corrupt));
         assert_eq!(ivf.listed().unwrap(), before, "left as it was");

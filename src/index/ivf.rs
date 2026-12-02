@@ -171,8 +171,9 @@ impl IvfEngine {
         Ok(IvfEngine { ivf, probes: AtomicUsize::new(probes), dims })
     }
 
-    /// The lists a search of `ask` probes, its own count or its accuracy's,
-    /// else the index's NPROBE, else one in eight.
+    /// The lists a search of `ask` probes, its own count, else the least
+    /// the index measured for its accuracy (RULES.md D1580), else the
+    /// index's NPROBE, else one in eight.
     ///
     /// # Errors
     ///
@@ -183,7 +184,7 @@ impl IvfEngine {
             0 => lists.div_ceil(AUTO_PROBE_SHARE),
             set => set,
         };
-        Ok(ask.probes(lists, own))
+        Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))
     }
 }
 
@@ -231,6 +232,11 @@ impl Engine for IvfEngine {
             LoadKind::Whole => true,
             LoadKind::BesideWriters => false,
         }
+    }
+    // Its centroids and codec trained as a build ends, on the fill's
+    // workers, once it holds enough entries (RULES.md D1565, D1580).
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.ivf.train_built(spread)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
