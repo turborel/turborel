@@ -62,6 +62,7 @@ pub use frame::STORE_FORMAT;
 #[cfg(feature = "test-hooks")]
 pub use history::hold_walk;
 pub use history::{HistoryCount, StoreHistory};
+#[cfg(feature = "test-hooks")]
 pub use hooks::{Pause, pause_next_write};
 pub use keys::space_name;
 pub use manifest::Descriptor;

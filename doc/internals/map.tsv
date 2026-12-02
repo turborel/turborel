@@ -191,7 +191,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2641	1d10ace4b2c88bd0	the rows map decisions the chapter already cites, and its text stays true of them
-04-execution	decision	D2642	8e5d2fe44c34cc0c	
+04-execution	decision	D2642	1f136f32d9105595	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2645	a3af2382d6439fa8	D2645 now says the member counts on its part scan of its own, and 4.8 still says only that a member tells its rows read with each morsel
@@ -483,7 +483,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	5fd221073c36160b	
+09-storage	chapter	-	bd5f99decabb7f92	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
