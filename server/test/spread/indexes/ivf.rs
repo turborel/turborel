@@ -14,9 +14,9 @@ fn dense(k: u32) -> String {
     format!("TO_VECTOR('[{}]', 8, 'FLOAT32')", parts.join(","))
 }
 
-/// Verifies: [EXTENSION] RULES.md D1508, D1579, D1580. FETCH APPROX of a
-/// EUCLIDEAN distance through an IVF index, alone and with a condition on
-/// another column, gives the same rows read on one node and spread over
+/// Verifies: [EXTENSION] RULES.md D94, D1508, D1579, D1580. FETCH APPROX
+/// of a EUCLIDEAN distance through an IVF index, alone, with a condition
+/// on another column and selecting the vectors with their distances, gives the same rows read on one node and spread over
 /// two members, on the primary and on a backup, and EXPLAIN shows its
 /// search cut by lists.
 #[test]
@@ -32,12 +32,14 @@ fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let near = dense(1_234);
     let first = format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 5 ROWS ONLY");
     let kept = format!("SELECT K, C FROM T WHERE C = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY");
+    let distance = format!("VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN')");
+    let selected = format!("SELECT K, V, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 6 ROWS ONLY");
     compared(&Case {
         name: "spread-ivf",
         tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
         filled,
         counted: "SELECT COUNT(*), SUM(C) FROM T",
-        queries: &[&first, &kept],
+        queries: &[&first, &kept, &selected],
         cut: "cut by lists of TV",
     });
 }

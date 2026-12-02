@@ -6,18 +6,22 @@
 //! two other members, on the primary and on a backup.
 
 mod btree;
+mod diskann;
 mod fulltext;
 mod graph;
 mod hash;
+mod hnsw;
 mod hybrid;
 mod ivf;
 mod json;
 mod rtree;
 mod sparse;
+mod walked;
 mod xml;
 
 use turborel::db::Database;
 use turborel::error::Code;
+use turborel::value::{Decimal, Value};
 use turborel_test_support::database::rows;
 
 use super::group::Group;
@@ -47,6 +51,23 @@ pub(crate) struct Case<'a> {
     pub(crate) queries: &'a [&'a str],
     /// What EXPLAIN of each query shows of its index's cut.
     pub(crate) cut: &'a str,
+}
+
+/// What a case asks beyond its tables and queries.
+#[derive(Default)]
+pub(crate) struct Extra<'a> {
+    /// The settings the primary's database takes, and through its log
+    /// every member's, before the tables are made, each a name and a
+    /// number.
+    pub(crate) members: &'a [(&'a str, i128)],
+    /// The weights the primary's database takes so, each a name and a
+    /// number not exact.
+    pub(crate) weights: &'a [(&'a str, f64)],
+    /// The statements each reading session runs before its queries.
+    pub(crate) sessions: &'a [&'a str],
+    /// The index whose stamps, its graph's sequence and fingerprint, every
+    /// member must hold alike before the queries are asked.
+    pub(crate) stamped: Option<&'a str>,
 }
 
 /// Makes `case`'s owner and tables on the primary of `group`, fills them,
@@ -93,13 +114,38 @@ pub(crate) fn compared(case: &Case<'_>) {
 /// As `compared`, each reading session having run `settings` first, which
 /// the members' own sessions have not.
 pub(crate) fn compared_in(case: &Case<'_>, settings: &[&str]) {
+    compared_with(case, &Extra { sessions: settings, ..Extra::default() }).stop_all();
+}
+
+/// As `compared`, `extra` asked too, the group kept for more.
+pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
     let group = Group::new(case.name, 3);
+    // The primary's settings reach the other members through the log,
+    // before the rows and the indexes do.
+    group.on_primary(|db: &Database| {
+        extra
+            .members
+            .iter()
+            .try_for_each(|(name, value)| db.set_setting(name, &Value::Exact(Decimal::new(*value, 0))).map_err(|e| e.code))?;
+        extra.weights.iter().try_for_each(|(name, value)| db.set_setting(name, &Value::Approx(*value)).map_err(|e| e.code))
+    });
     made(&group, case);
+    // Each member takes the index from the log after its rows, so each is
+    // waited for until its graph is the primary's.
+    if let Some(index) = extra.stamped {
+        let at_primary = group.nodes[group.primary()].db.index_stamp(index).unwrap();
+        assert!(at_primary.1.is_some(), "{}: the primary's graph has a fingerprint", case.name);
+        for node in &group.nodes {
+            assert!(eventually(|| node.db.index_stamp(index).is_ok()), "{}: every member holds {index}", case.name);
+            let same = eventually(|| node.db.index_stamp(index).ok() == Some(at_primary));
+            assert!(same, "{}: the members' graphs are alike: {:?} {at_primary:?}", case.name, node.db.index_stamp(index));
+        }
+    }
     let primary = group.primary();
     for at in [primary, (primary + 1) % 3] {
         let db = &group.nodes[at].db;
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
-        for set in settings {
+        for set in extra.sessions {
             alone.run(set).unwrap();
             spread_out.run(set).unwrap();
         }
@@ -117,5 +163,5 @@ pub(crate) fn compared_in(case: &Case<'_>, settings: &[&str]) {
             drop((alone.rollback(), spread_out.rollback()));
         }
     }
-    group.stop_all();
+    group
 }

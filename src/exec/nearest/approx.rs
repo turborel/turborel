@@ -16,19 +16,20 @@ use std::sync::Arc;
 use super::super::entries::{Reading, fetch};
 use super::super::work::Work;
 use super::super::{RowIter, Runner, broken, eval_cond};
+use super::part::Asked;
 use super::{measured, scanned};
 use crate::catalog::{IndexDesc, KeyShape};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::Db;
 use crate::index::{Index, Key, NearestQuery, Probe, RowFilter};
-use crate::logical::{Cond, Expr, Strategy, Truth, render_expr};
+use crate::logical::{Strategy, Truth};
 use crate::memory::Reservation;
 use crate::physical::{ApproximateRead, NearestRead};
 use crate::spill::row_bytes;
 use crate::storage::{Condition, Row, RowId, TableStorage};
 use crate::txn::{TxId, checked};
-use crate::value::{CompOp, Value};
+use crate::value::Value;
 
 /// \[EXTENSION\] How many times a search that finds too few rows is asked
 /// again, each twice as wide as the last (R9.3), so up to 16 times the
@@ -54,7 +55,7 @@ pub(super) fn approximate(
     let index = Arc::clone(db.index_of(&read.index)?);
     let key = db.catalog.index(&read.index).map(IndexDesc::key_shape).ok_or_else(|| broken("a nearest index has no definition"))?;
     storage.read_by_condition(tx, &Condition { columns: Vec::new(), probe: Probe::All })?;
-    let radius = radius(&read);
+    let radius = read.radius();
     let search = Searching { read: &read, storage: &*storage, key, db, tx, runner: Runner::new(db, tx) };
     let mut widen = 1_u32;
     for _ in 0..=MOST_WIDENINGS {
@@ -80,39 +81,7 @@ pub(super) fn approximate(
 /// approximation if it has one, not widened. An index that serves only an
 /// approximate search cuts only the query that says so.
 pub(in crate::exec) fn cut_query(read: &NearestRead, query: NearestQuery) -> NearestQuery {
-    let approximate = read.approximate.as_ref().map(|plan| plan.approximation(read.first, 1, radius(read)));
-    NearestQuery { approximate, ..query }
-}
-
-/// \[EXTENSION\] Of a range search (§9.4, R9.1), the distance the
-/// condition keeps rows below or at, from a conjunct comparing the
-/// measure with a number, either side.
-fn radius(read: &NearestRead) -> Option<f64> {
-    let measure = render_expr(&read.measure, &[]);
-    let mut found = None;
-    for conjunct in read.condition.iter().flat_map(conjuncts) {
-        let Cond::Compare(a, op, b) = conjunct else { continue };
-        let bound = match (op, a, b) {
-            (CompOp::Lt | CompOp::Le, e, Expr::Const(v)) | (CompOp::Gt | CompOp::Ge, Expr::Const(v), e) => {
-                (render_expr(e, &[]) == measure).then(|| v.as_f64()).flatten()
-            }
-            (_, _, _) => None,
-        };
-        if let Some(r) = bound {
-            found = Some(found.map_or(r, |f: f64| f.min(r)));
-        }
-    }
-    found
-}
-
-/// The conjuncts of `c`.
-fn conjuncts(c: &Cond) -> Vec<&Cond> {
-    if let Cond::And(a, b) = c {
-        let mut all = conjuncts(a);
-        all.extend(conjuncts(b));
-        return all;
-    }
-    vec![c]
+    NearestQuery { approximate: read.cut_approximation(), ..query }
 }
 
 /// What a search reads and evaluates with.
@@ -135,7 +104,12 @@ impl Searching<'_> {
         let filtered = plan.strategy == Strategy::In && self.read.condition.is_some();
         let filter: Option<&mut dyn RowFilter> = if filtered { Some(&mut filter) } else { None };
         let entries = match part {
-            Some(part) => Arc::clone(index).nearest_part(query, &self.db.memory, filter, part)?,
+            Some(Asked::Cut(cuts, n)) => Arc::clone(index).nearest_part(query, &self.db.memory, filter, (cuts, n))?,
+            Some(Asked::Share(walked, n)) => {
+                let mut filter = filter;
+                let mut walk = || Arc::clone(index).approximate(query, &self.db.memory, filter.take());
+                walked.share((&**index, &self.db.memory), n, &mut walk)?
+            }
             None => Arc::clone(index).approximate(query, &self.db.memory, filter)?,
         };
         let Some(entries) = entries else { return Ok(None) };
@@ -160,11 +134,13 @@ impl Searching<'_> {
     }
 }
 
-/// A part of a search, its cuts and its number, or none for the whole.
-type Part<'c> = Option<(&'c [Vec<u8>], usize)>;
+/// A part of a search, its cuts and its number or its share of a whole
+/// walk, or none for the whole.
+type Part<'c> = Option<Asked<'c>>;
 
-/// \[DESIGN\] (RULES.md D1579) The rows of part `n` of `read`'s search cut
-/// at `cuts`, searched once as asked and never wider, each followed by its
+/// \[DESIGN\] (RULES.md D1579, D1584) The rows of the part `asked` of
+/// `read`'s search, its part of the search cut or its share of the whole
+/// walk, searched once as asked and never wider, each followed by its
 /// row's id. They are the best rows of the part, by distance and then row,
 /// as many as the read asks or as qualify if fewer, so the best of all the
 /// parts' rows are the whole search's. A part whose index declines it, or
@@ -179,15 +155,15 @@ pub(super) fn approximate_part(
     storage: &dyn TableStorage,
     db: &Db,
     (tx, query): (TxId, NearestQuery),
-    (cuts, n): (&[Vec<u8>], usize),
+    asked: Asked<'_>,
 ) -> Result<RowIter> {
     let Some(plan) = read.approximate.clone() else { return Err(broken("an approximate read asks nothing approximate")) };
     let index = Arc::clone(db.index_of(&read.index)?);
     let key = db.catalog.index(&read.index).map(IndexDesc::key_shape).ok_or_else(|| broken("a nearest index has no definition"))?;
     storage.read_by_condition(tx, &Condition { columns: Vec::new(), probe: Probe::All })?;
     let search = Searching { read, storage, key, db, tx, runner: Runner::new(db, tx) };
-    let asked = cut_query(read, query);
-    let Some(kept) = search.search(&index, (&asked, Some((cuts, n))), &plan)? else { return Err(super::part::declined()) };
+    let query = cut_query(read, query);
+    let Some(kept) = search.search(&index, (&query, Some(asked)), &plan)? else { return Err(super::part::declined()) };
     Ok(Box::new(checked(kept.best_ided(read.first).into_iter().map(Ok), db.tx.stop_of(tx))))
 }
 

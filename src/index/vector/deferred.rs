@@ -205,6 +205,7 @@ fn never_opened() -> SqlError {
 impl<E: Engine> Engine for Deferred<E> {
     const METHOD: &'static str = E::METHOD;
     const LIST_OPTION: &'static str = E::LIST_OPTION;
+    const LINKED: bool = E::LINKED;
     fn meta(&self) -> PageId {
         self.meta
     }
@@ -301,6 +302,10 @@ impl<E: Engine> Engine for Deferred<E> {
     }
     fn structure_seq(&self) -> Option<u64> {
         self.engine().ok()?.structure_seq()
+    }
+    const WALKS: bool = E::WALKS;
+    fn walk(&self, ask: &Ask) -> Option<crate::index::Walk> {
+        self.engine().ok()?.walk(ask)
     }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.engine().ok()?.trained()

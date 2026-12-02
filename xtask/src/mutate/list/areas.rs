@@ -148,6 +148,7 @@ mod unnesting;
 mod unread_texts;
 mod uuid;
 mod vetted;
+mod walk_shares;
 mod wide_parts;
 mod widths;
 mod windows_batched;
@@ -422,7 +423,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 43] {
+fn grouping() -> [&'static [Mutation]; 44] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -466,6 +467,7 @@ fn grouping() -> [&'static [Mutation]; 43] {
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,
         &long_values::LONG_VALUES,
+        &walk_shares::WALK_SHARES,
         &table_activity::TABLE_ACTIVITY,
     ]
 }

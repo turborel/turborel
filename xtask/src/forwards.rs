@@ -65,7 +65,7 @@ mod tests {
     fn deferred_forwards_every_engine_method() {
         let root = workspace_root();
         let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
-        let (engine, deferred) = (read("src/index/vector/index.rs"), read("src/index/vector/deferred.rs"));
+        let (engine, deferred) = (read("src/index/vector/index/engine.rs"), read("src/index/vector/deferred.rs"));
         let missing = unforwarded(&engine, ENGINE, (&deferred, DEFERRED));
         assert_eq!(missing, Some(Vec::new()), "methods of Engine that Deferred does not forward");
     }

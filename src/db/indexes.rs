@@ -273,6 +273,32 @@ impl Database {
         Arc::clone(self.snapshot()?.index_of(name)?).contents()
     }
 
+    /// \[DESIGN\] The sequence and fingerprint that stamp index `name`'s
+    /// graph, for a test to compare among the members of a group (RULES.md
+    /// D1584).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_stamp(&self, name: &str) -> Result<(Option<u64>, Option<u64>)> {
+        let index = Arc::clone(self.snapshot()?.index_of(name)?);
+        Ok((index.structure_seq(), index.fingerprint()))
+    }
+
+    /// \[DESIGN\] Makes index `name`'s fingerprint differ by `by` from
+    /// now on, for a test of a member whose copy is not the one that cut
+    /// (RULES.md D1584).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    #[cfg(feature = "test-hooks")]
+    pub fn skew_index_fingerprint(&self, name: &str, by: u64) -> Result<()> {
+        self.snapshot()?.index_of(name)?.skew_fingerprint(by);
+        Ok(())
+    }
+
     /// \[EXTENSION\] A diagnostic, as `index_entries` is (RULES.md D106). It
     /// gives the rows that index `name`, an XML index, gives for `lookup`,
     /// each once, as its table holds them now of the transactions

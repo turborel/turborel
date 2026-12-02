@@ -26,6 +26,10 @@
 //! members a server has linked are counted as the part runs, not as it is
 //! planned, so a plan kept while a member is down spreads once it is back.
 
+mod walked;
+
+pub(super) use walked::walk_of;
+
 use super::super::Plan;
 use crate::db::State;
 use crate::settings::{EXECUTOR_MORSEL_ROWS, EXECUTOR_SPREAD_MEMBERS, EXECUTOR_SPREAD_MORSEL_COST, EXECUTOR_SPREAD_WORKERS};
@@ -62,6 +66,14 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     }
     .max(1);
     let trips = cost_of(db.settings.count(EXECUTOR_SPREAD_MORSEL_COST));
+    // [DESIGN] (RULES.md D1584) A read every part of which walks its
+    // index's graph whole shares only what the walk gives.
+    if let Plan::Nearest(read) = stream
+        && let Some(walk) = walk_of(db, read)
+    {
+        let morsel_rows = db.settings.count(EXECUTOR_MORSEL_ROWS);
+        return walked::members(db, (read, walk), (asked, morsel_rows, trips), (degree, workers));
+    }
     // [DESIGN] (RULES.md D1579) Each morsel of a nearest read gives back
     // as many rows as it asks at most.
     let piped = if let Plan::Nearest(read) = stream { Some(cost_of(read.first) * cost_of(morsels)) } else { piped(stream) };

@@ -1,8 +1,8 @@
 //! A hybrid index's searches cut as its parts cut theirs (RULES.md
 //! D1579, D1582). Of a SPARSE vector part, its nearest reads are cut by
 //! row as the inverted index's are, each part that part's, of the
-//! projected key; of its text, by the full-text part; and a vector part
-//! whose method keeps its search whole keeps the hybrid's whole.
+//! projected key; of its text, by the full-text part; and of a graph
+//! part, into shares of its whole walk (D1584).
 
 use super::*;
 use crate::catalog::IndexDesc;
@@ -34,8 +34,9 @@ fn rows_of(entries: NeighbourEntries) -> Vec<RowId> {
 /// Verifies: [DESIGN] RULES.md D1579, D1582. A hybrid index of an inverted
 /// part, asked a DOT search of its vector column, cuts it as that part
 /// does, and its parts' candidates are the whole's, each once, of the
-/// projected key. A search of its text column, or of an HNSW part, is
-/// not cut. The order EXPLAIN names is the part's.
+/// projected key. A search of its text column is not cut, and one of an
+/// HNSW part is cut into shares of its whole walk. The order EXPLAIN names
+/// is the part's.
 #[test]
 fn a_hybrid_index_cuts_as_its_part_does() {
     let method = in_memory();
@@ -74,9 +75,10 @@ fn a_hybrid_index_cuts_as_its_part_does() {
     assert_eq!(all, rows_of(Arc::clone(&index).approximate(&q, &budget, None).unwrap().unwrap()));
     assert_eq!(index.nearest_cuts(&NearestQuery { column: TEXT, ..q.clone() }, 6), None);
     let hnsw: Arc<dyn Index> = Arc::from(method.create(&columns()).unwrap());
-    assert_eq!(hnsw.nearest_cuts(&query(VECTOR, &ONES, 5), 6), None);
+    let shares = hnsw.nearest_cuts(&query(VECTOR, &ONES, 5), 6).unwrap();
+    assert!(crate::index::Shares::of(&shares).is_some(), "shares of the HNSW part's walk");
     assert_eq!(nearest_cut_of(&inverted(), VECTOR), Some("row"));
-    assert_eq!(nearest_cut_of(&desc(Vec::new()), VECTOR), None);
+    assert_eq!(nearest_cut_of(&desc(Vec::new()), VECTOR), Some(crate::index::WALK_ORDER));
     assert_eq!(nearest_cut_of(&inverted(), TEXT), crate::index::nearest_cut_order(crate::index::FULLTEXT_METHOD));
 }
 

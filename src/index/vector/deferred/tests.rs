@@ -28,6 +28,7 @@ impl Engine for Counting {
     const METHOD: &'static str = "counting";
     const LIST_OPTION: &'static str = "COUNTING.LIST";
     const LINKED: bool = true;
+    const WALKS: bool = true;
     fn meta(&self) -> PageId {
         PageId(7)
     }
@@ -98,6 +99,9 @@ impl Engine for Counting {
     }
     fn structure_seq(&self) -> Option<u64> {
         Some(5)
+    }
+    fn walk(&self, ask: &Ask) -> Option<crate::index::Walk> {
+        Some(crate::index::Walk { expanded: 3, given: ask.wanted })
     }
 }
 
@@ -277,4 +281,15 @@ fn a_deferred_engine_answers_every_default_as_its_engine() {
     engine.loaded(LoadKind::Whole).unwrap();
     assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
     assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1584, D1495. A deferred engine cuts its
+/// reads into shares of a whole walk as its engine does, and its walk is
+/// its engine's, opened to give it.
+#[test]
+fn a_deferred_engine_walks_as_its_engine_does() {
+    const { assert!(<Deferred<Counting> as Engine>::WALKS) };
+    let (engine, counts) = deferred();
+    assert_eq!(engine.walk(&ask()), Some(crate::index::Walk { expanded: 3, given: 1 }));
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1, "opened to walk");
 }

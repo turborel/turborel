@@ -91,9 +91,10 @@ impl<'c> Cutting<'c> {
         Some(listed)
     }
 
-    /// \[DESIGN\] (RULES.md D1579) The split of the nearest read `read`
-    /// for `tx` as branch `n`, into parts of about `rows` rows of the rows
-    /// its table held if it is not cut where told.
+    /// \[DESIGN\] (RULES.md D1579, D1584) The split of the nearest read
+    /// `read` for `tx` as branch `n`, into parts of about `rows` rows of the
+    /// rows its table held if it is not cut where told. Cut where told, it
+    /// is none if this copy of its index is not the one that cut.
     ///
     /// # Errors
     ///
@@ -104,7 +105,7 @@ impl<'c> Cutting<'c> {
             return super::nearest::split(db, tx, read, most);
         };
         let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
-        Ok(super::nearest::split_at(db, tx, read, keys.clone()))
+        super::nearest::split_told(db, tx, read, keys.clone())
     }
 }
 

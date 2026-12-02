@@ -10,9 +10,11 @@
 mod approx;
 mod part;
 mod threshold;
+mod walked;
 
 pub(in crate::exec) use approx::cut_query;
-pub(in crate::exec) use part::{is_declined, part};
+pub(in crate::exec) use part::{Asked, is_declined, part};
+pub(in crate::exec) use walked::Walked;
 
 use std::sync::Arc;
 

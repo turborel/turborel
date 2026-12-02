@@ -20,7 +20,7 @@ use self::options::options_of;
 use super::vector::{
     Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
 };
-use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Walk};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -256,6 +256,16 @@ impl Engine for HnswEngine {
     // The sequence of its graph's last change logged or applied (D1584).
     fn structure_seq(&self) -> Option<u64> {
         Some(self.hnsw.structure_seq())
+    }
+    // [DESIGN] (RULES.md D1584) A beam walk has no part a member walks
+    // alone, so each part walks it whole and keeps its share.
+    const WALKS: bool = true;
+    // Its efSearch expanded, and the rows `nearest` gives, those wanted or
+    // more of a codec it re-ranks; of a radius, its efSearch.
+    fn walk(&self, ask: &Ask) -> Option<Walk> {
+        let ef = ask.list(self.ef.load(Ordering::Relaxed));
+        let given = if ask.radius.is_some() { ef } else { self.hnsw.given(ask.wanted) };
+        Some(Walk { expanded: ef.max(given), given })
     }
     // The log holds its graph change by change, unless it lost the
     // stream (RULES.md D1584).

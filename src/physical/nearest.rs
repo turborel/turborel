@@ -137,12 +137,16 @@ pub(crate) fn vector_measure(expr: &Expr) -> Option<(String, usize)> {
     (function.0.deterministic() && others).then(|| (metric.to_ascii_uppercase(), at))
 }
 
-/// `exprs` over `source`, through a projection of columns alone below
-/// it, as a select list naming every column it needs makes. Each column
-/// becomes the one it projects.
+/// `exprs` over `source`, through a projection below it of columns and
+/// distance calls (`distance_call`) alone, as a select list naming every
+/// column it needs makes, or one naming the vector column and the
+/// distance it orders by (RULES.md D94). Each column becomes what it
+/// projects. A distance call is deterministic and raises alike for every
+/// row of a value, so reading it where the column was read changes no row
+/// and no error, and `safe::projection` judges the calls so moved.
 fn flattened<'p>(exprs: &[Expr], source: &'p LogicalPlan) -> (Vec<Expr>, &'p LogicalPlan) {
     let LogicalPlan::Project { exprs: inner, input } = source else { return (exprs.to_vec(), source) };
-    if !inner.iter().all(|e| matches!(e, Expr::Column(_))) {
+    if !inner.iter().all(|e| matches!(e, Expr::Column(_)) || distance_call(e).is_some()) {
         return (exprs.to_vec(), source);
     }
     (exprs.iter().map(|e| through(e.clone(), inner)).collect(), input)

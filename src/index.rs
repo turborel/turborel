@@ -18,7 +18,7 @@ mod names;
 #[cfg(test)]
 pub(crate) use blink::VISITED;
 pub use key::Key;
-pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD, nearest_cut_of, nearest_cut_order, scan_cut_order};
+pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD, WALK_ORDER, nearest_cut_of, nearest_cut_order, scan_cut_order};
 mod counted;
 #[cfg(test)]
 pub(crate) mod cut_check;
@@ -40,6 +40,7 @@ mod probe;
 mod projection;
 pub mod reachability;
 mod rtree;
+mod shares;
 mod sorted_load;
 mod sparse;
 mod spread_load;
@@ -74,6 +75,7 @@ pub use probe::{ColumnComparison, KeyOrder, Predicate, Probe};
 pub use projection::KeyProjection;
 pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};
 pub use rtree::{Envelopes, KeyPairs, RTreeMethod};
+pub use shares::{Shares, Stamp, Walk, share_cuts, walks_alike};
 pub use sorted_load::{Cut, LoadKind, RangeJob, SortedLoad, bounds_of, load_by_one, range_of, whole_only};
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
 pub use spread_load::SpreadLoad;

@@ -34,10 +34,12 @@ const OUTER_ROWS: &str = ", cut by outer rows";
 /// the query as the plan alone runs it, on the statement's own node.
 const NULL_KEYS: &str = ", rows of null keys run here";
 
-/// The plural of `order`, a noun of one word, "hashes" of "hash".
+/// The plural of `order`, a noun and the words after it, "hashes" of
+/// "hash", "rows after the whole walk" of "row after the whole walk".
 fn plural(order: &str) -> String {
-    let ending = if order.ends_with('h') || order.ends_with('s') { "es" } else { "s" };
-    format!("{order}{ending}")
+    let (noun, after) = order.split_once(' ').map_or((order, None), |(noun, after)| (noun, Some(after)));
+    let ending = if noun.ends_with('h') || noun.ends_with('s') { "es" } else { "s" };
+    after.map_or_else(|| format!("{noun}{ending}"), |after| format!("{noun}{ending} {after}"))
 }
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,

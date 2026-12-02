@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use super::approx::approximate_part;
 use super::threshold::Threshold;
+use super::walked::Walked;
 use super::{Search, slotted_measure};
 use crate::catalog::IndexDesc;
 use crate::error::{Code, Result, SqlError};
@@ -46,13 +47,23 @@ pub(in crate::exec) fn is_declined(e: &SqlError) -> bool {
     e.code == declined.code && e.msg == declined.msg
 }
 
-/// \[DESIGN\] (RULES.md D1579) The rows of part `n` of `read`, its search
-/// cut at `cuts`, as `tx` sees them, each followed by its row's id.
+/// \[DESIGN\] (RULES.md D1579, D1584) Which candidates a part of a nearest
+/// read reads.
+pub(in crate::exec) enum Asked<'c> {
+    /// Part n of its index's search cut at the cuts.
+    Cut(&'c [Vec<u8>], usize),
+    /// Share n of one whole walk of its index's graph.
+    Share(&'c Walked, usize),
+}
+
+/// \[DESIGN\] (RULES.md D1579) The rows of the part `asked` of `read`, as
+/// `tx` sees them, each followed by its row's id. A certified read is not
+/// cut into shares of a walk, and declines one.
 ///
 /// # Errors
 ///
 /// As the whole read's, and `declined` of a part that cannot be read so.
-pub(in crate::exec) fn part(read: NearestRead, db: &Db, tx: TxId, (cuts, n): (&[Vec<u8>], usize)) -> Result<RowIter> {
+pub(in crate::exec) fn part(read: NearestRead, db: &Db, tx: TxId, asked: Asked<'_>) -> Result<RowIter> {
     if let Some(stop) = db.tx.stop_of(tx) {
         stop.check()?;
     }
@@ -60,8 +71,9 @@ pub(in crate::exec) fn part(read: NearestRead, db: &Db, tx: TxId, (cuts, n): (&[
     let read = slotted_measure(read, db)?;
     let Some(mut query) = read.query() else { return Err(broken("a nearest read has no constant distance operand")) };
     if read.approximate.is_some() {
-        return approximate_part(&read, &*storage, db, (tx, query), (cuts, n));
+        return approximate_part(&read, &*storage, db, (tx, query), asked);
     }
+    let Asked::Cut(cuts, n) = asked else { return Err(declined()) };
     let runner = Runner::new(db, tx);
     if read.descending && query.function.0.ranks() {
         query.statistics = runner.ranking_statistics(&read.index)?;
