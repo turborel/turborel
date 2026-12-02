@@ -28,6 +28,13 @@ use super::group::Group;
 use super::{analyzed, ordered, reader, shown, spread};
 use crate::replication::eventually;
 
+/// A vector of `dims` dimensions of FLOAT32 of row `k`, near one of 12
+/// centres.
+fn dense(k: u32, dims: u32) -> String {
+    let parts: Vec<String> = (0..dims).map(|d| format!("{}", (k % 12) * 10 + (k * 7 + d * 3) % 9)).collect();
+    format!("TO_VECTOR('[{}]', {dims}, 'FLOAT32')", parts.join(","))
+}
+
 /// What a case of a method makes and asks. `tables` is the schema
 /// statement of user Y's tables, `filled` the statements Y runs to fill
 /// them and make their indexes, each index made once the rows before it

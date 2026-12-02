@@ -1,6 +1,6 @@
 //! Fixtures over a database, through Turborel's public API alone (RULES.md
 //! R-TEST-10). They are a schema with rows, a query's rows as strings, an
-//! engine whose tables keep nothing on disk, and the file systems and
+//! engine whose tables keep nothing on disk, a sparse vector's SQL, and the file systems and
 //! checksum of files made by tests. The log suites use them (`logs.rs`), and so do the core's
 //! integration tests, which include this file (`#[path]`) as they include
 //! `types.rs`, so it is written once.
@@ -128,6 +128,14 @@ pub fn contents(db: &Database, readers: &[&str]) -> Vec<String> {
         s.commit().unwrap();
     }
     found
+}
+
+/// The SQL of `entries`, (dimension, weight) pairs, as a sparse vector of 100
+/// dimensions of FLOAT32 weights.
+pub fn sparse_vector(entries: &[(u32, f64)]) -> String {
+    let dims: Vec<String> = entries.iter().map(|(d, _)| d.to_string()).collect();
+    let weights: Vec<String> = entries.iter().map(|(_, w)| format!("{w}")).collect();
+    format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
 }
 
 /// An exact number of scale 0.

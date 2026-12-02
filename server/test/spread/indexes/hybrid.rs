@@ -3,7 +3,7 @@
 //! (`indexes.rs`). Its vector part's graph is logged, so every member's
 //! copy has the primary's fingerprint and no member declines its parts.
 
-use super::{Case, compared};
+use super::{Case, compared, dense};
 
 /// The rows of the table, as many as the full-text case's, so its text
 /// part's rows read fill the morsels a spread over two members asks.
@@ -11,12 +11,6 @@ const ROWS: u32 = 20_000;
 
 /// The words a text is made of.
 const WORDS: [&str; 6] = ["amber", "birch", "cedar", "delta", "ember", "fjord"];
-
-/// A vector of 8 dimensions of FLOAT32 of row `k`, near one of 12 centres.
-fn dense(k: u32) -> String {
-    let parts: Vec<String> = (0..8).map(|d| format!("{}", (k % 12) * 10 + (k * 7 + d * 3) % 9)).collect();
-    format!("TO_VECTOR('[{}]', 8, 'FLOAT32')", parts.join(","))
-}
 
 /// The text of row `k`.
 fn text(k: u32) -> String {
@@ -33,7 +27,7 @@ fn a_hybrid_index_spreads_its_text_searches_cut_by_row() {
     let filled = (0..ROWS)
         .step_by(500)
         .map(|first| {
-            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, '{}', {}, {})", text(k), dense(k), k % 13)).collect();
+            let values: Vec<String> = (first..first + 500).map(|k| format!("({k}, '{}', {}, {})", text(k), dense(k, 8), k % 13)).collect();
             format!("INSERT INTO T VALUES {}", values.join(", "))
         })
         .chain(["CREATE HYBRID VECTOR INDEX TH ON T (B, V)".to_owned()])

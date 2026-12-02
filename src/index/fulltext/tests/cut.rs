@@ -124,7 +124,7 @@ fn copies_added_in_other_orders_hold_the_same_parts() {
 /// few; a part past a cut of the last row holds nothing; null words and a
 /// probe it does not answer are not cut, or nothing.
 #[test]
-fn cuts_at_the_boundaries() {
+fn boundary_indexes_cut_whole_and_null_or_unanswered_probes_find_nothing() {
     let empty = dynamic(&index());
     for probe in probes() {
         let (cuts, parts) = covering(&empty, &probe, 4);

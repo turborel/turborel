@@ -8,7 +8,7 @@ use super::super::plan::{Reading, Writer};
 use super::{Put, carried, put_i16, put_i64};
 use crate::bytes::Reader;
 use crate::db::{Database, Session};
-use crate::error::Result;
+use crate::error::{Code, Result};
 use crate::exec::{Db, NoSubqueries};
 use crate::functions::{PerCall, ScalarRef};
 use crate::logical::Expr;
@@ -224,22 +224,22 @@ fn a_member_declines_a_call_it_cannot_make() {
     };
     assert!(made(&st, &json("lax $.a", &[0, 1])).is_ok(), "JSON_EXISTS FALSE ON ERROR");
     assert!(made(&st, &exists_of("//a")).is_ok(), "XMLEXISTS of //a");
-    for (bad, why) in [
-        (bytes(|out| out.put_u8(9)), "a kind of no tag"),
-        (json("lax $.a", &[7]), "an operator of no tag"),
-        (json("lax $.a", &[0, 4]), "an ON ERROR of no tag"),
-        (json("lax $.a", &[0]), "cut short"),
-        (json("lax $..", &[0, 1]), "a path that does not parse"),
-        (json("lax $ ? (@ == $v)", &[0, 1]), "a path of a variable not passed"),
-        (exists_of("//a["), "a query that does not compile"),
-        (exists_of("import schema \"http://www.w3.org/2001/XMLSchema\"; 1"), "a query importing a schema"),
+    for (bad, code, why) in [
+        (bytes(|out| out.put_u8(9)), Code::Corrupt, "a kind of no tag"),
+        (json("lax $.a", &[7]), Code::Corrupt, "an operator of no tag"),
+        (json("lax $.a", &[0, 4]), Code::Corrupt, "an ON ERROR of no tag"),
+        (json("lax $.a", &[0]), Code::Corrupt, "cut short"),
+        (json("lax $..", &[0, 1]), Code::Syntax, "a path that does not parse"),
+        (json("lax $ ? (@ == $v)", &[0, 1]), Code::SyntaxRule, "a path of a variable not passed"),
+        (exists_of("//a["), Code::Data, "a query that does not compile"),
+        (exists_of("import schema \"http://www.w3.org/2001/XMLSchema\"; 1"), Code::Data, "a query importing a schema"),
     ] {
-        assert!(made(&st, &bad).is_err(), "{why}");
+        assert_eq!(made(&st, &bad).err().map(|e| e.code), Some(code), "{why}");
     }
     let mut flagged = exists_of("//a");
     let context = flagged.iter().rposition(|&b| b == 1);
     if let Some(b) = context.and_then(|at| flagged.get_mut(at)) {
         *b = 2;
     }
-    assert!(made(&st, &flagged).is_err(), "a flag of 2");
+    assert_eq!(made(&st, &flagged).err().map(|e| e.code), Some(Code::Corrupt), "a flag of 2");
 }

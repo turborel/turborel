@@ -47,7 +47,7 @@ fn the_part_taking_the_rows_is_the_text_part() {
     part.remove(&key(Some("quick brown fox"), Some(&EAST)), 1).unwrap();
     part.remove(&key(None, Some(&NORTH)), 2).unwrap();
     assert_eq!(every_row(&index), [3]);
-    assert!(part.insert(Key(vec![Value::Null]), 9).is_err(), "a key of one column");
+    assert_eq!(part.insert(Key(vec![Value::Null]), 9).unwrap_err().code, crate::error::Code::Api, "a key of one column");
     assert!(Arc::clone(&of_ivf(&method)).unlogged_part().is_none());
     let function = ScalarRef(Arc::new(crate::fulltext::matches::TextMatches));
     let call =

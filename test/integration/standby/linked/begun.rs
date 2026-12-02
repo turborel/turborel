@@ -12,7 +12,7 @@ use turborel::error::Code;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
-use super::{LINKED, METHODS, answers, filled, kind, vector};
+use super::{DIMS, LINKED, METHODS, answers, filled, kind, vector};
 use crate::common::{Scratch, after_crash, rows};
 
 /// The position of the first record of an index's structure `log` holds.
@@ -23,7 +23,8 @@ pub(super) fn first_linked(log: &MemoryLog) -> Lsn {
 /// The nearest ten rows to one vector through `db`, approximate or exact.
 pub(super) fn nearest(db: &Database, approx: &str) -> Result<Vec<String>, Code> {
     let s = db.session("S");
-    let sql = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH {approx} FIRST 10 ROWS ONLY", vector(4_242));
+    let sql =
+        format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH {approx} FIRST 10 ROWS ONLY", vector(4_242, DIMS));
     let found = rows(&s, &sql);
     s.run("ROLLBACK").unwrap();
     found
@@ -64,7 +65,7 @@ fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
         assert_eq!(answers(&follower), answers(&primary), "{method}");
         let unfallen = follower.session("S");
         unfallen.run("SET VECTOR.APPROX_FALLBACK = 'OFF'").unwrap();
-        let sql = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(7));
+        let sql = format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(7, DIMS));
         assert_eq!(rows(&unfallen, &sql).map(|found| found.len()), Ok(10), "{method}: searched once the run ended");
         unfallen.run("ROLLBACK").unwrap();
         if let Err(e) = follower.checkpoint() {

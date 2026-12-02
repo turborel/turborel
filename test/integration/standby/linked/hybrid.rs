@@ -13,7 +13,7 @@ use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
 use super::begun::first_linked;
-use super::{following, on_threads, open, replayed, vector};
+use super::{DIMS, following_by_hand, on_threads, open, replayed, vector};
 use crate::backups::{dir_target, options, restored};
 use crate::common::{Scratch, rows};
 
@@ -29,7 +29,7 @@ fn text(n: u64) -> String {
 /// Rows `from..to` of S.D inserted through `s`, committed.
 fn insert(s: &Session, (from, to): (u64, u64)) {
     for start in (from..to).step_by(100) {
-        let values: Vec<String> = (start..to.min(start + 100)).map(|n| format!("({n}, '{}', {})", text(n), vector(n))).collect();
+        let values: Vec<String> = (start..to.min(start + 100)).map(|n| format!("({n}, '{}', {})", text(n), vector(n, DIMS))).collect();
         s.run(&format!("INSERT INTO D VALUES {}", values.join(","))).unwrap();
     }
     s.commit().unwrap();
@@ -54,7 +54,7 @@ fn changed(s: &Session) {
     s.run("DELETE FROM D WHERE N >= 100 AND N < 160").unwrap();
     s.run("UPDATE D SET B = 'changed amber' WHERE MOD(N, 89) = 5").unwrap();
     s.commit().unwrap();
-    s.run(&format!("INSERT INTO D VALUES (7000, 'undone grove2', {})", vector(7))).unwrap();
+    s.run(&format!("INSERT INTO D VALUES (7000, 'undone grove2', {})", vector(7, DIMS))).unwrap();
     s.run("ROLLBACK").unwrap();
     s.run("SAVEPOINT P").unwrap();
     s.run("DELETE FROM D WHERE N >= 300 AND N < 330").unwrap();
@@ -71,7 +71,7 @@ fn held(db: &Database) -> (Stamp, Vec<Vec<String>>) {
     let s = db.session("S");
     let words = ["grove4", "amber", "changed"].map(|w| format!("SELECT N FROM D WHERE TEXT_MATCHES(B, '{w}') ORDER BY N"));
     let near = [3, 1_000_003]
-        .map(|q| format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q)));
+        .map(|q| format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q, DIMS)));
     let plan = s.explain(&words[0], &turborel::params::Params::new()).unwrap();
     assert!(plan.contains("D_H"), "{plan}");
     let found = words.iter().chain(&near).map(|sql| rows(&s, sql).unwrap()).collect();
@@ -93,7 +93,7 @@ fn two_followers_hold_both_parts_of_a_hybrid_index() {
         primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
         made(&primary, degree);
         let built = held(&primary);
-        let (a, b) = (following(), following());
+        let (a, b) = (following_by_hand(), following_by_hand());
         let at = replayed(&a, &log, Lsn(0));
         assert_eq!(held(&a), built, "{degree}: built");
         changed(&primary.session("S"));
@@ -119,11 +119,11 @@ fn a_follower_given_a_hybrid_definition_alone_searches_its_text() {
     made(&primary, 1);
     let expected = held(&primary);
     let run = first_linked(&log);
-    let follower = following();
+    let follower = following_by_hand();
     let before = log.read_from(Lsn(0)).take_while(|read| read.as_ref().is_ok_and(|(at, _)| *at < run));
     Standby::replay(&follower, &mut before.collect::<Vec<_>>().into_iter()).unwrap();
     let s = follower.session("S");
-    let near = format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(3));
+    let near = format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(3, DIMS));
     let exact = near.replace("APPROX ", "");
     assert_eq!(rows(&s, &near), rows(&s, &exact), "the table read");
     let words = rows(&s, "SELECT N FROM D WHERE TEXT_MATCHES(B, 'grove4') ORDER BY N").unwrap();
@@ -150,7 +150,7 @@ fn recovery_holds_both_parts_of_a_hybrid_index() {
         }
         insert(&crashed.session("S"), (5_000, 5_200));
         let open_tx = crashed.session("S");
-        open_tx.run(&format!("INSERT INTO D VALUES (9999, 'grove4 unseen', {})", vector(3))).unwrap();
+        open_tx.run(&format!("INSERT INTO D VALUES (9999, 'grove4 unseen', {})", vector(3, DIMS))).unwrap();
         // A commit after syncs the log through the insert's changes.
         insert(&crashed.session("S"), (6_000, 6_001));
         let expected = held(&crashed);

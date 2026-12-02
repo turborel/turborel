@@ -120,7 +120,7 @@ fn spatial_calls_are_cut_alike_and_an_empty_geometry_is_at_the_origin() {
 /// Cuts that do not ascend, or are not an R-tree's, cut nothing, nor is a
 /// function's call of a numeric index cut.
 #[test]
-fn bounds_and_refusals() {
+fn small_or_empty_finds_are_one_part_and_bad_cuts_or_calls_cut_nothing() {
     let empty = numeric(2, &[]);
     assert_eq!(covering(&empty, &Probe::All, 8).1, vec![Vec::new()], "an empty index, one empty part");
     let one = numeric(2, &[(1, key(&[1.0_f64, 2.0_f64]))]);

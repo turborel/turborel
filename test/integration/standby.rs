@@ -15,6 +15,7 @@ use turborel::error::Code;
 use turborel::log::record::Record;
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
 use turborel::params::Load;
+use turborel::threads::JobPolicy;
 use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
@@ -42,6 +43,29 @@ fn following() -> Database {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
     db
+}
+
+/// A database following another's log, as `following` gives, its
+/// background work run only when asked.
+fn following_by_hand() -> Database {
+    let db = following();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
+    db
+}
+
+/// A vector of `dims` dimensions of row `n`, near one of `dims` centres.
+fn vector(n: u64, dims: u64) -> String {
+    let unit = |seed: u64| {
+        let x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (seed >> 7);
+        f64::from(u32::try_from(x >> 40).unwrap()) / 16_777_216.0
+    };
+    let parts: Vec<String> = (0..dims).map(|d| format!("{:.2}", unit((n % dims) * 131 + d) * 10.0 + unit(n * 977 + d) * 2.0)).collect();
+    format!("TO_VECTOR('[{}]', {dims}, 'FLOAT32')", parts.join(","))
+}
+
+/// The kind of the record `bytes` holds.
+fn kind(bytes: &[u8]) -> u8 {
+    Record::decode(bytes, &Database::new().types().unwrap()).unwrap().change.kind()
 }
 
 /// What the standby's tests compare, T's rows, a query by index V, and the

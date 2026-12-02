@@ -122,7 +122,8 @@ fn a_json_read_in_parts_gives_its_rows() {
 /// every entry and is not cut, so its read is planned whole, in no part,
 /// and EXPLAIN names no cut of it. It is a regression test (R-TEST-7). The
 /// plan named its method's order and made the read a part, which then gave
-/// way to the serial read as the index gave no cuts.
+/// way to the serial read as the index gave no cuts. The test fails
+/// without the fix.
 #[test]
 fn an_xml_read_in_parts_gives_its_rows() {
     let db = Database::new();

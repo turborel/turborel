@@ -92,7 +92,7 @@ pub(super) fn scrambled(name: &str, first: u64, index: &dyn crate::index::Index)
 pub(super) fn cut_of(name: &str) -> Option<usize> {
     #[cfg(feature = "test-hooks")]
     if let Ok(cut) = CUT.lock() {
-        return cut.as_ref().filter(|(n, _, _)| n == name).map(|(_, bytes, _)| *bytes);
+        return cut.iter().find(|(n, _, _)| n == name).map(|(_, bytes, _)| *bytes);
     }
     let _ = name;
     None
@@ -103,7 +103,7 @@ pub(super) fn cut_of(name: &str) -> Option<usize> {
 pub(super) fn reaches_log(name: &str) -> bool {
     #[cfg(feature = "test-hooks")]
     if let Ok(mut cut) = CUT.lock()
-        && let Some((_, _, first)) = cut.as_mut().filter(|(n, _, _)| n == name)
+        && let Some((_, _, first)) = cut.iter_mut().find(|(n, _, _)| n == name)
     {
         return std::mem::replace(first, false);
     }
@@ -111,18 +111,24 @@ pub(super) fn reaches_log(name: &str) -> bool {
     true
 }
 
-/// The index whose records `cut_next_run` cuts, their pieces' bytes, and
-/// whether the first is yet to come.
+/// Each index whose records `cut_next_run` cuts, their pieces' bytes, and
+/// whether the first is yet to come. It is keyed by the index's name, so
+/// tests running at once on indexes of their own names never meet each
+/// other's cuts.
 #[cfg(feature = "test-hooks")]
-static CUT: std::sync::Mutex<Option<(String, usize, bool)>> = std::sync::Mutex::new(None);
+static CUT: std::sync::Mutex<Vec<(String, usize, bool)>> = std::sync::Mutex::new(Vec::new());
 
 /// Has the records of index `name`'s structure logged from now on cut
 /// into pieces of `bytes`, of which only the first reaches the log, as a
 /// crash that synced the first records of a run and not the rest leaves
-/// it.
+/// it. A `bytes` of 0 ends the cut of `name` and leaves every other
+/// index's alone.
 #[cfg(feature = "test-hooks")]
 pub fn cut_next_run(name: &str, bytes: usize) {
     if let Ok(mut cut) = CUT.lock() {
-        *cut = Some((name.to_owned(), bytes, true));
+        cut.retain(|(n, _, _)| n != name);
+        if bytes > 0 {
+            cut.push((name.to_owned(), bytes, true));
+        }
     }
 }

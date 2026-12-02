@@ -10,7 +10,7 @@ use std::sync::Arc;
 use turborel::db::Database;
 use turborel::log::{Log, Lsn, MemoryLog};
 
-use super::{answers, filled, following, replayed};
+use super::{answers, filled, following_by_hand, replayed};
 
 /// Each method and its options, each trained at fewer rows than S.T holds.
 const BUILDS: [(&str, &str); 3] = [
@@ -41,7 +41,7 @@ fn a_build_on_a_filled_table_trains_on_every_copy() {
                 let lists = primary.index_lists("T_V").unwrap().unwrap();
                 assert!(lists.1.len() > 1, "{method} {degree}: {} lists", lists.1.len());
             }
-            let (a, b) = (following(), following());
+            let (a, b) = (following_by_hand(), following_by_hand());
             replayed(&a, &log, Lsn(0));
             replayed(&b, &log, Lsn(0));
             assert!(stamp.1.is_some(), "{method} {degree}: {stamp:?}");

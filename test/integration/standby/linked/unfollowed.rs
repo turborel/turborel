@@ -14,7 +14,7 @@ use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
-use super::{answers, built_beside, filled, following, insert, replayed};
+use super::{answers, built_beside, filled, following_by_hand, insert, replayed};
 use crate::common::{Kept, Scratch, after_crash, rows};
 
 /// The positions `kept` told a warning that index T_V lost the stream at.
@@ -53,7 +53,7 @@ fn a_follower_that_lost_the_stream_asks_and_holds_the_graph_again() {
     primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
     filled(&primary, 1);
     built_beside(&primary, "hnsw");
-    let follower = following();
+    let follower = following_by_hand();
     let kept = Kept::default();
     follower.set_diagnostics(Box::new(kept.clone())).unwrap();
     let at = replayed(&follower, &log, Lsn(0));
@@ -91,7 +91,7 @@ fn a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong() {
     let s = primary.session("S");
     s.run("CREATE INDEX T_N ON T (N)").unwrap();
     s.commit().unwrap();
-    let follower = following();
+    let follower = following_by_hand();
     replayed(&follower, &log, Lsn(0));
     assert!(!follower.whole_wanted("T_V", Lsn(u64::MAX)).unwrap(), "it follows");
     assert!(!primary.whole_wanted("T_NONE", Lsn(u64::MAX)).unwrap(), "no such index");

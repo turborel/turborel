@@ -153,6 +153,6 @@ fn a_run_of_inserts_adds_what_each_insert_adds() {
     run.remove(&flat[..dims], row(0)).unwrap();
     assert_eq!(run.rows(&flat[..dims]).unwrap(), vec![row(0)], "counted twice");
     let wrong = [(vec![1.0_f32; dims], row(9_000)), (vec![1.0_f32; 3], row(9_001))];
-    assert!(run.insert_run(&wrong).is_err());
+    assert_eq!(run.insert_run(&wrong).unwrap_err().code, Code::Api, "a vector of 3 dimensions refused");
     assert_eq!(run.rows(&wrong[0].0).unwrap(), Vec::<u64>::new(), "nothing of a refused run");
 }

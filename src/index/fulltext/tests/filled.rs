@@ -3,7 +3,8 @@
 //! a writer's remove (RULES.md D1568, R-TEST-1).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::{Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
@@ -145,15 +146,26 @@ fn adds_beside_writers_add_to_a_document_there() {
     assert_eq!(index.rows_of(&key).unwrap(), vec![row], "its rows once");
 }
 
+/// How long a piece gives a writer's remove to end while the fill holds
+/// its lock. The remove cannot end then, as it takes that lock, so the
+/// bound never decides a pass. It only lets a remove that skips the lock
+/// end before the fill writes its terms, so the test catches it.
+const REMOVE_WAIT: Duration = Duration::from_millis(200);
+
+/// How long the test waits for the remove once the fill has ended, which
+/// only turns a hang into a failure (R-TEST-5).
+const REMOVE_END: Duration = Duration::from_secs(60);
+
 /// Pieces run in turn, a writer's remove of one document begun on a
 /// thread of its own once the first batch is counted, so before its terms
-/// are written.
+/// are written. The remove's result comes back on a channel.
 struct Meddled<'a> {
     load: &'a Arc<FullTextIndex>,
     remove: (Key, RowId),
-    writer: Mutex<Option<thread::JoinHandle<Result<()>>>>,
-    /// Whether the remove had ended while the fill went on.
-    early: Mutex<Option<bool>>,
+    ended: Mutex<Option<Receiver<Result<()>>>>,
+    /// Whether the fill held its lock against removes as the remove began,
+    /// and whether the remove had ended while the fill went on.
+    early: Mutex<Option<(bool, bool)>>,
 }
 
 impl Pieces for Meddled<'_> {
@@ -162,13 +174,16 @@ impl Pieces for Meddled<'_> {
     }
     fn each(&self, job: Arc<Job>, count: usize) -> Result<()> {
         (0..count).try_for_each(|n| PreparedLoad::piece(&**self.load, &*job, n))?;
-        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
-        if writer.is_none() {
+        let mut ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
+        if ended.is_none() {
             let (index, (key, row)) = (Arc::clone(self.load), self.remove.clone());
-            let handle = thread::spawn(move || index.remove(&key, row));
-            thread::sleep(Duration::from_millis(200));
-            *self.early.lock().unwrap_or_else(PoisonError::into_inner) = Some(handle.is_finished());
-            *writer = Some(handle);
+            let (tell, told) = channel();
+            // The receiver is gone only once the test has failed.
+            thread::spawn(move || drop(tell.send(index.remove(&key, row))));
+            let held = matches!(self.load.building.try_read(), Err(TryLockError::WouldBlock));
+            let early = !matches!(told.recv_timeout(REMOVE_WAIT), Err(RecvTimeoutError::Timeout));
+            *self.early.lock().unwrap_or_else(PoisonError::into_inner) = Some((held, early));
+            *ended = Some(told);
         }
         Ok(())
     }
@@ -184,11 +199,11 @@ fn a_writers_remove_waits_for_a_fill_beside_writers() {
     let lone = (doc("solitary"), 7);
     let mut entries = vec![lone.clone(), (doc("other words"), 8)];
     entries.extend(documents().into_iter().filter(|(_, row)| *row > 8));
-    let meddled = Meddled { load: &index, remove: lone.clone(), writer: Mutex::new(None), early: Mutex::new(None) };
+    let meddled = Meddled { load: &index, remove: lone.clone(), ended: Mutex::new(None), early: Mutex::new(None) };
     index.add_batches(&mut made_ready(&index, entries), &meddled, BATCH).unwrap();
-    assert_eq!(*meddled.early.lock().unwrap(), Some(false), "the remove waited");
-    let writer = meddled.writer.lock().unwrap().take().unwrap();
-    writer.join().unwrap().unwrap();
+    assert_eq!(*meddled.early.lock().unwrap(), Some((true, false)), "the fill held its lock, and the remove waited");
+    let ended = meddled.ended.lock().unwrap().take().unwrap();
+    ended.recv_timeout(REMOVE_END).unwrap().unwrap();
     assert!(index.rows_of(&doc("solitary")).unwrap().is_empty(), "no posting left");
     let term = |(key, _): &(Vec<u8>, Vec<u8>)| key.windows(8).any(|w| w == b"solitary");
     assert_eq!(dump(&index).iter().filter(|entry| term(entry)).count(), 0, "no statistic or stem left");

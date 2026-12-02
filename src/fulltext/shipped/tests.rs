@@ -89,7 +89,7 @@ fn statistics_sent_are_read_back() {
         }
         let mut longer = written.clone();
         longer.push(0);
-        assert!(read(&longer).is_err(), "a byte past the end");
+        refused(&longer, "a byte past the end");
     }
 }
 

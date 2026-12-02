@@ -9,18 +9,10 @@ use turborel::params::Params;
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
-use crate::common::rows;
+use crate::common::{rows, sparse_vector};
 
 /// The rows of the table.
 const ROWS: u32 = 3_000;
-
-/// `entries`, (dimension, weight) pairs, as a sparse vector of 100
-/// dimensions of FLOAT32 weights.
-fn sparse(entries: &[(u32, f64)]) -> String {
-    let dims: Vec<String> = entries.iter().map(|(d, _)| d.to_string()).collect();
-    let weights: Vec<String> = entries.iter().map(|(_, w)| format!("{w}")).collect();
-    format!("TO_VECTOR('[100,[{}],[{}]]', 100, 'FLOAT32', 'SPARSE')", dims.join(","), weights.join(","))
-}
 
 /// A session of user A over table T (K, SV, C) of `ROWS` rows and its
 /// inverted index TSV, run on `degree` threads in morsels of 64 rows.
@@ -33,7 +25,7 @@ fn table(degree: u32) -> Session {
     s.run("SET SQL.FUNCTION_CALLS = 'ON'").unwrap();
     for first in (0..ROWS).step_by(250) {
         let values: Vec<String> = (first..first + 250)
-            .map(|k| format!("({k}, {}, {})", sparse(&[(k % 37, 1.0 + f64::from(k % 101) / 10.0), (k % 11 + 50, 0.5)]), k % 3))
+            .map(|k| format!("({k}, {}, {})", sparse_vector(&[(k % 37, 1.0 + f64::from(k % 101) / 10.0), (k % 11 + 50, 0.5)]), k % 3))
             .collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     }
@@ -50,7 +42,7 @@ fn table(degree: u32) -> Session {
 /// The query nearest dimensions 7 and 55 by DOT, `first` rows, of `filter`
 /// and `hint`.
 fn nearest(filter: &str, hint: &str, first: u32) -> String {
-    let near = sparse(&[(7, 1.0), (55, 0.25)]);
+    let near = sparse_vector(&[(7, 1.0), (55, 0.25)]);
     format!("SELECT {hint} K, C FROM T {filter} ORDER BY VECTOR_DISTANCE(SV, {near}, 'DOT') FETCH APPROX FIRST {first} ROWS ONLY")
 }
 

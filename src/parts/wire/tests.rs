@@ -62,7 +62,7 @@ fn every_message_of_a_part_reads_back_as_written() {
     if let Some(flag) = flagged.get_mut(9) {
         *flag = 2;
     }
-    assert!(Message::decode(&flagged).is_err(), "a tally's flag past 1 is refused");
+    assert_eq!(Message::decode(&flagged).unwrap_err().code, Code::Connection, "a tally's flag past 1 is refused");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. The error a read raises,
