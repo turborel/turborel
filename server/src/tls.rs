@@ -39,6 +39,7 @@
 
 mod direct;
 mod subject;
+mod usage;
 
 use std::io;
 use std::path::Path;
@@ -62,6 +63,7 @@ use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
 pub use subject::common_name;
+pub use usage::{CLIENT_AUTH, SERVER_AUTH, Usage, extended_key_usage};
 
 /// \[DESIGN\] The first byte of a TLS record of a handshake, its content
 /// type handshake(22) [RFC 8446 §5.1].
