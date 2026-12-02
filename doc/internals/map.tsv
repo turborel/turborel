@@ -31,8 +31,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
 01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	tree	protocol/src	edd3d2bbef523f35	
-01-system	tree	replication/src	110ff5004dbf06cd	the replication and server trees moved by the links capability registry, the offer after the hello and its tests, which the chapter does not describe
+01-system	tree	protocol/src	6f0483c51bdc4e7b	the client crate gains a certificate held in memory and the protocol crate the reading of a certificate's subject and validity, within the crates and parts the chapter tells
+01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
 01-system	tree	turboreld/src	2d4ad213a1839041	the opener of a database served beside the default begins a replica's work once the server serves it, and gains unit tests, neither of which the map of the crates describes
@@ -568,7 +568,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	c60f9a9290e46ff7	
-11-server	chapter	-	bb3758e18467e5e9	
+11-server	chapter	-	96987e238031618f	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -599,6 +599,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D255	7a6208e48f282aee	
+11-server	decision	D2561	3f3195bbd32464b2	
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
@@ -622,7 +623,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
-11-server	tree	protocol/src	edd3d2bbef523f35	
+11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
 12-replication	chapter	-	9251538320f841bc	
