@@ -215,8 +215,8 @@ impl Handed {
     fn take(&mut self) -> Option<HandOver> {
         match std::mem::take(self) {
             Handed::Answered(answer) => Some(answer),
-            other => {
-                *self = other;
+            kept @ (Handed::Idle | Handed::Waiting) => {
+                *self = kept;
                 None
             }
         }
