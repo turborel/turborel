@@ -490,7 +490,7 @@ mod tests {
             assert!(!e.msg.starts_with('['), "{message}: {}", e.msg);
         }
         let near = SqlError::new(Code::Data, "[XMLTABLE] not a citation");
-        assert_eq!((near.rule, near.msg.as_str()), (None, "[XMLTABLE] not a citation"));
+        assert_eq!((near.rule(), near.msg.as_str()), (None, "[XMLTABLE] not a citation"));
     }
 
     /// Verifies: [DESIGN] RULES.md R-ERR-2. The rule of each standard a
