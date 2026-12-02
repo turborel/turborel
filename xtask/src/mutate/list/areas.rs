@@ -193,8 +193,8 @@ pub fn core() -> [&'static [Mutation]; 40] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
-        &widths::WIDTHS,
         &access::ACCESS,
+        &widths::WIDTHS,
     ]
 }
 

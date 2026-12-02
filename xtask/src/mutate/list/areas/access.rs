@@ -1,16 +1,18 @@
 //! The mutations of who may watch, back up and reach a database (RULES.md
-//! D2480 to D2487) cover a prepared EXPLAIN refused, the role BACKUP's
+//! D2480 to D2489) cover a prepared EXPLAIN refused, the role BACKUP's
 //! statements and views, a monitor's views with paths held back, a
 //! monitor's EXPLAIN widened and its literals hidden, the role a grant
 //! with no session makes, the node's hold over the owner's switch and out
 //! of SQL's reach, the hold's refusal of logins and of open sessions but a
-//! BACKUP holder's, and a client stopping at 08T01 and reading a refusal
-//! its Hello could not be sent past.
+//! BACKUP holder's, a client stopping at 08T01 and reading a refusal its
+//! Hello could not be sent past, and SIGHUP taking the hold again from the
+//! file, a line taken out lifting it, `--set` winning, and the message set
+//! before the hold.
 
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 17] = [
+pub const ACCESS: [Mutation; 22] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -18,7 +20,7 @@ pub const ACCESS: [Mutation; 17] = [
         file: "src/db/prepared.rs",
         original: "    if explained(tokens.iter().map(|t| &t.tok)).is_some() {",
         replacement: "    if explained(tokens.iter().map(|t| &t.tok)).is_some() && tokens.is_empty() {",
-        integration: &["roles::monitor_access::a_prepared_explain_is_refused_as_direct_sql"],
+        integration: &["explain_analyze::monitored::a_prepared_explain_is_refused_as_direct_sql"],
         unit: &[],
     },
     Mutation {
@@ -48,7 +50,7 @@ pub const ACCESS: [Mutation; 17] = [
         file: "src/system/jobs.rs",
         original: "        if !seen.may_monitor() {",
         replacement: "        if !seen.is_owner() {",
-        integration: &["roles::monitor_access::a_monitor_reads_the_files_jobs_and_memory"],
+        integration: &["explain_analyze::monitored::a_monitor_reads_the_files_jobs_and_memory"],
         unit: &[],
     },
     Mutation {
@@ -58,7 +60,7 @@ pub const ACCESS: [Mutation; 17] = [
         file: "src/system/files.rs",
         original: "        let whole = seen.is_owner();",
         replacement: "        let whole = true;",
-        integration: &["roles::monitor_access::a_monitor_reads_the_files_jobs_and_memory"],
+        integration: &["explain_analyze::monitored::a_monitor_reads_the_files_jobs_and_memory"],
         unit: &[],
     },
     Mutation {
@@ -68,7 +70,7 @@ pub const ACCESS: [Mutation; 17] = [
         file: "src/db/explain/overseen.rs",
         original: "        if !refused || !may_monitor(st, &self.auth()) {",
         replacement: "        if !refused {",
-        integration: &["roles::monitor_access::a_monitor_explains_without_privileges_and_sees_no_literal"],
+        integration: &["explain_analyze::monitored::a_monitor_explains_without_privileges_and_sees_no_literal"],
         unit: &[],
     },
     Mutation {
@@ -78,7 +80,7 @@ pub const ACCESS: [Mutation; 17] = [
         file: "src/db/explain/overseen.rs",
         original: "        plan(&widened).map(|text| redacted(&text))",
         replacement: "        plan(&widened)",
-        integration: &["roles::monitor_access::a_monitor_explains_without_privileges_and_sees_no_literal"],
+        integration: &["explain_analyze::monitored::a_monitor_explains_without_privileges_and_sees_no_literal"],
         unit: &[],
     },
     Mutation {
@@ -180,5 +182,55 @@ pub const ACCESS: [Mutation; 17] = [
         replacement: "        let waiting: Option<Reply> = None;",
         integration: &["client::refused::a_refusal_written_before_hello_is_read_when_hello_cannot_be_sent"],
         unit: &[],
+    },
+    Mutation {
+        name: "hold-given-first",
+        package: Package::Turboreld,
+        breaks: "the hold is set before its message at the start, so a client may be refused without it",
+        file: "turboreld/src/config_file.rs",
+        original: "    given.sort_by_key(|g| turborel::settings::set_last(&g.name));\n",
+        replacement: "",
+        integration: &[],
+        unit: &["config_file::tests::the_hold_is_given_after_its_message"],
+    },
+    Mutation {
+        name: "hold-reload-order",
+        package: Package::Turboreld,
+        breaks: "a reload sets the hold before its message, so a client may be refused without it",
+        file: "turboreld/src/held.rs",
+        original: "        given.sort_by_key(|(name, _)| set_last(name));\n",
+        replacement: "",
+        integration: &[],
+        unit: &["held::tests::a_reload_tells_no_refusal_without_its_message"],
+    },
+    Mutation {
+        name: "hold-line-gone-kept",
+        package: Package::Turboreld,
+        breaks: "a reload leaves a setting the file no longer names as it was, so taking the line out lifts no hold (RULES.md D2488)",
+        file: "turboreld/src/held.rs",
+        original: "(name, self.db.reset_setting(name))",
+        replacement: "(name, Ok::<(), SqlError>(()))",
+        integration: &[],
+        unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
+    },
+    Mutation {
+        name: "hold-reload-over-set",
+        package: Package::Turboreld,
+        breaks: "a reload sets what `--set` gave as the file says, so the command line no longer wins (RULES.md D2488)",
+        file: "turboreld/src/held.rs",
+        original: "        let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));",
+        replacement: "        let own = HOLD.iter();",
+        integration: &[],
+        unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
+    },
+    Mutation {
+        name: "hold-retakes-together",
+        package: Package::Turboreld,
+        breaks: "the holds are let go before they are taken again, so two SIGHUPs' retakes interleave and a hold is set from a file read before a reset (RULES.md D2489)",
+        file: "turboreld/src/held.rs",
+        original: "    let held = holds.lock().unwrap_or_else(PoisonError::into_inner);\n    held.values().for_each(Held::retake);",
+        replacement: "    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();\n    held.iter().for_each(Held::retake);",
+        integration: &[],
+        unit: &["held::tests::retakes_run_one_at_a_time"],
     },
 ];

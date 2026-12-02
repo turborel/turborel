@@ -1099,6 +1099,7 @@ as the core of its verification approach (§8).
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
 | D2488 | SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it |
+| D2489 | The hold's message is set before the hold and put back after it, so no client is refused without it |
 | D2520 | The processors are counted again as the settings change and on SIGHUP, and what follows them follows |
 | D2521 | The buffer pool and a store's cache grow and shrink in place as their settings change |
 | D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
@@ -35320,6 +35321,35 @@ line out lifts the hold, as a restart without it would. A file that
 cannot be read, or a value its setting refuses, changes that setting not
 at all and is told on the database's sink as a failure, so a mistyped
 file never lifts or puts on a hold by accident.
+
+#### D2489. The hold's message is set before the hold and put back after it, so no client is refused without it
+
+DATABASE.HOLD and DATABASE.HOLD_MESSAGE are two settings, each set on
+its own. Set in the wrong order, a client that logs in between is
+refused REFUSED with the default text, and a client never retries
+08T01, so it keeps that text. A 20-run loop of the SIGHUP test showed
+it once.
+
+So the program sets the message first. As it starts, DATABASE.HOLD is
+given after every other setting, wherever the file or `--set` names it
+(`config_file::given`). On SIGHUP, `Held::retake` sets what the file
+names, the message before the hold, then puts back what it no longer
+names, the hold before the message, so a hold lifted is lifted before
+its message goes. Both take the order from one rule,
+`settings::set_last`, so it lives in one place. SQL sets neither (D2485), so no statement opens the
+window, and one SET for both is not needed. A program that embeds the
+database and sets both sets the message first, as Appendix C and the
+Operator's Guide say, as its API sets one setting a call.
+
+Each SIGHUP retakes the holds on a thread of its own, and every
+program in a process hears every SIGHUP, so two retakes may run at
+once. Interleaved, one that read the file before it changed may set
+the hold after the other put the message back, and the client is told
+the default text all the same. So `held::retake_all` takes every
+database's hold again under the lock of the holds, the file read
+under it too, and the later retake reads the file last and wins. The
+SIGHUP test, beside a test of another program that signals the same
+process, showed it.
 
 #### D2520. The processors are counted again as the settings change and on SIGHUP, and what follows them follows
 
