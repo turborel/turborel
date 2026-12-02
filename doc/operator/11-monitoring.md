@@ -45,7 +45,7 @@ OK
 OK
 ```
 
-REVOKE MONITOR FROM BOB takes it back. A role named MONITOR that another
+REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
 user created gives nothing. Any other user sees their own connections in
 CONNECTIONS, and in STATEMENT_STATISTICS every statement, other users'
 texts shown as NULL. In TABLE_STATISTICS and INDEX_STATISTICS they see
