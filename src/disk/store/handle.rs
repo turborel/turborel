@@ -254,9 +254,7 @@ impl DiskFile for StoreFile {
     fn sync(&self, durability: Durability) -> Result<()> {
         match durability {
             Durability::None => Ok(()),
-            Durability::Data | Durability::Full => {
-                self.file.sync(&self.shared, &self.space).map(|_| ())
-            }
+            Durability::Data | Durability::Full => self.file.sync(&self.shared, &self.space).map(|_| ()),
         }
     }
 }
