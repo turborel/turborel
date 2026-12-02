@@ -21,7 +21,7 @@ const MEMBERS: &str = "spread::progressed::a_spread_part_shows_each_members_rows
 const TOLD: &str = "physical::watch::tests::progress_is_told_by_batch";
 
 /// The mutations of a statement's progress, in the order they run.
-pub const PROGRESS: [Mutation; 14] = [
+pub const PROGRESS: [Mutation; 15] = [
     Mutation {
         name: "summed-zero-adds",
         package: Package::Core,
@@ -120,6 +120,16 @@ pub const PROGRESS: [Mutation; 14] = [
         original: "        let every = seen.may_monitor();",
         replacement: "        let every = seen.may_monitor() && seen.auth.is_empty();",
         integration: &[SEEN],
+        unit: &[],
+    },
+    Mutation {
+        name: "progress-unmanaged",
+        package: Package::Server,
+        breaks: "a holder of USER_ADMIN sees no progress of the users it manages",
+        file: "server/src/shown/progress.rs",
+        original: "u == seen.auth || seen.manages(u)",
+        replacement: "u == seen.auth",
+        integration: &["progress::a_holder_of_user_admin_sees_the_progress_of_those_it_manages"],
         unit: &[],
     },
     Mutation {

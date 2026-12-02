@@ -99,3 +99,56 @@ fn a_held_scan_shows_its_progress_to_who_may_see_it() {
     assert_eq!(read(&db, "OWNER", "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATEMENT_PROGRESS"), ["0"], "ended");
     x.query("ROLLBACK").unwrap();
 }
+
+/// Runs a scan of X's T as `user` over a connection to `server`, holds it
+/// after its first batch, and calls `check` while it is held.
+fn held_by(db: &Database, server: &crate::common::Running, user: &str, check: impl FnOnce()) {
+    let mut c = server.connect(user);
+    let first = Arc::new(AtomicBool::new(true));
+    let (held, holds) = sync_channel::<()>(1);
+    let (go, goes) = sync_channel::<()>(1);
+    let (held, goes) = (Mutex::new(held), Mutex::new(goes));
+    db.pace_progress(Some(Arc::new(move || {
+        if first.swap(false, Ordering::SeqCst) {
+            held.lock().unwrap().send(()).unwrap();
+            goes.lock().unwrap().recv().unwrap();
+        }
+    })))
+    .unwrap();
+    let scan = thread::spawn(move || {
+        c.query("SELECT COUNT(*) FROM X.T WHERE K >= 0").unwrap();
+        c.query("ROLLBACK").unwrap();
+    });
+    holds.recv_timeout(WAIT).unwrap();
+    check();
+    go.send(()).unwrap();
+    scan.join().unwrap();
+    db.pace_progress(None).unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D2641, D2747. A holder of USER_ADMIN
+/// sees the progress of a held scan of a user it manages, as it sees the
+/// user's connection, and not that of the database's owner or of another
+/// holder, which it does not manage.
+#[test]
+fn a_holder_of_user_admin_sees_the_progress_of_those_it_manages() {
+    let db = owned();
+    for user in ["ADM", "ADM2"] {
+        db.create_user(user, b"a").unwrap();
+    }
+    let x = db.session("X");
+    x.run("GRANT SELECT ON T TO PUBLIC").unwrap();
+    x.commit().unwrap();
+    let owner = db.session("OWNER");
+    owner.run("GRANT USER_ADMIN TO ADM").unwrap();
+    owner.run("GRANT USER_ADMIN TO ADM2").unwrap();
+    owner.commit().unwrap();
+    let server = start(&db, &[]);
+    let scans = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATEMENT_PROGRESS WHERE NODE_KIND = 'SeqScan'";
+    for (user, seen) in [("X", "1"), ("Z", "1"), ("OWNER", "0"), ("ADM2", "0")] {
+        held_by(&db, &server, user, || {
+            assert_eq!(read(&db, "OWNER", scans), ["1"], "{user}'s scan is held");
+            assert_eq!(read(&db, "ADM", scans), [seen], "ADM of {user}'s scan");
+        });
+    }
+}
