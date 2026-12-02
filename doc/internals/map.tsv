@@ -697,6 +697,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	69c18c39ae98d2a2	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	91d7f41f08a08e3e	
+12-replication	decision	D1580	49c2c24c2b347612	
 12-replication	decision	D1584	5d2dcfff7a836f23	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
