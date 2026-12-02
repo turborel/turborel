@@ -3,6 +3,7 @@
 //! packed loads give a duplicated rectangle's rows as they give ordinary
 //! entries.
 
+use super::super::node::Entry;
 use super::overflow::{markers, shared, with_shared};
 use super::*;
 use crate::spill::testing::{Held, areas};
@@ -41,7 +42,7 @@ fn a_join_pairs_every_overflow_row() {
     let left = with_shared(0..200);
     let right = tree();
     for row in 0..150 {
-        right.insert(shared(), 50_000 + row).unwrap();
+        right.insert(shared(), 50_000_u64.saturating_add(row)).unwrap();
     }
     right.insert(Bounds::new([0.0_f64, 0.0_f64], [105.0_f64, 105.0_f64]).unwrap(), 60_000).unwrap();
     assert_eq!(markers(&left).len(), 1);
@@ -54,7 +55,7 @@ fn a_join_pairs_every_overflow_row() {
     let mut expected: Vec<(u64, u64)> =
         a.iter().flat_map(|&(x, l)| b.iter().filter(move |&&(y, _)| x.intersects(y)).map(move |&(_, r)| (l, r))).collect();
     expected.sort_unstable();
-    assert!(expected.len() >= 200 * 151);
+    assert!(expected.len() >= 30_200);
     assert_eq!(joined, expected);
 }
 
@@ -65,21 +66,21 @@ fn a_join_pairs_every_overflow_row() {
 #[test]
 fn a_packed_load_makes_long_runs_overflow_rows() {
     let near = Bounds::new([300.0_f64, 300.0_f64], [301.0_f64, 301.0_f64]).unwrap();
-    for budget in [usize::MAX, 200 << 10] {
+    for budget in [usize::MAX, 200_usize << 10] {
         let tree = tree();
         let threshold = u64::try_from(tree.overflow_threshold()).unwrap();
         let mut entries = (0..4_000_u32)
             .map(|i| Ok((point(i), u64::from(i))))
-            .chain((0..900).map(|row| Ok((shared(), 10_000 + row))))
-            .chain((0..threshold).map(|row| Ok((near, 20_000 + row))));
+            .chain((0..900).map(|row| Ok((shared(), 10_000_u64.saturating_add(row)))))
+            .chain((0..threshold).map(|row| Ok((near, 20_000_u64.saturating_add(row)))));
         let (areas, area) = work(budget);
         tree.load(&mut entries, (&areas, area)).unwrap();
         assert_eq!(markers(&tree).len(), 1, "budget {budget}");
         assert_eq!(markers(&tree)[0].rows(), 900);
-        let expected: Vec<u64> = (0..4_000).chain(10_000..10_900).chain(20_000..20_000 + threshold).collect();
+        let expected: Vec<u64> = (0..4_000).chain(10_000..10_900).chain(20_000..20_000_u64.saturating_add(threshold)).collect();
         assert_eq!(ids(&tree, None), expected);
         assert!(tree.holds(shared(), 10_899).unwrap() && tree.holds(near, 20_000).unwrap());
-        assert!(tree.broken().unwrap().is_empty());
+        assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
     }
 }
 
@@ -93,7 +94,7 @@ fn a_load_over_overflow_rows_keeps_them() {
     let mut scan = tree.scan(Some(shared()));
     let first = scan.next().unwrap().unwrap().1;
     let old = markers(&tree)[0].id;
-    let mut entries = (0..300).map(|row| Ok((shared(), 30_000 + row)));
+    let mut entries = (0..300).map(|row| Ok((shared(), 30_000_u64.saturating_add(row))));
     let (areas, area) = work(usize::MAX);
     tree.load(&mut entries, (&areas, area)).unwrap();
     let mut before: Vec<u64> =
@@ -104,11 +105,11 @@ fn a_load_over_overflow_rows_keeps_them() {
     assert_eq!(rows, (10_000..10_400).chain(30_000..30_300).collect::<Vec<_>>());
     assert_eq!(markers(&tree).len(), 1);
     assert_ne!(markers(&tree)[0].id, old);
-    assert!(tree.broken().unwrap().is_empty());
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
     for n in 0..3 {
         tree.remove(point(n), u64::from(n)).unwrap();
     }
-    let gone = super::super::node::Entry { bounds: shared(), id: old, value: 0 };
+    let gone = Entry { bounds: shared(), id: old, value: 0 };
     assert_eq!(tree.overflow_rows(&gone).unwrap().count(), 0, "the old generation is dropped");
 }
 

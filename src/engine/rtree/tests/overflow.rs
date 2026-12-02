@@ -3,8 +3,11 @@
 //! ups find each once, and a look up compares as many entries however many
 //! rows share the rectangle.
 
+use super::super::node::Entry;
+use super::super::scan::Walk;
 use super::*;
 use crate::index::VISITED;
+use crate::sync::lock_builtin;
 
 /// The rectangle many rows share.
 pub(super) fn shared() -> Bounds {
@@ -12,8 +15,8 @@ pub(super) fn shared() -> Bounds {
 }
 
 /// The entries of the tree's leaves that stand for overflow rows.
-pub(super) fn markers(tree: &RTree) -> Vec<super::super::node::Entry> {
-    let mut walk = super::super::scan::Walk::new(tree.clone(), None);
+pub(super) fn markers(tree: &RTree) -> Vec<Entry> {
+    let mut walk = Walk::new(tree.clone(), None);
     let mut found = Vec::new();
     while let Some((_, node)) = walk.leaf().unwrap() {
         found.extend(node.entries.iter().filter(|e| e.overflowed()).copied());
@@ -23,10 +26,10 @@ pub(super) fn markers(tree: &RTree) -> Vec<super::super::node::Entry> {
 
 /// The ordinary entries of `bounds` in the tree's leaves.
 fn ordinary(tree: &RTree, bounds: Bounds) -> usize {
-    let mut walk = super::super::scan::Walk::new(tree.clone(), None);
-    let mut count = 0;
+    let mut walk = Walk::new(tree.clone(), None);
+    let mut count = 0_usize;
     while let Some((_, node)) = walk.leaf().unwrap() {
-        count += node.entries.iter().filter(|e| e.bounds == bounds && !e.overflowed()).count();
+        count = node.entries.iter().filter(|e| e.bounds == bounds && !e.overflowed()).fold(count, |n, _| n.saturating_add(1));
     }
     count
 }
@@ -36,7 +39,7 @@ pub(super) fn with_shared(rows: std::ops::Range<u64>) -> RTree {
     let tree = tree();
     fill(&tree, 0..2_000);
     for row in rows {
-        tree.insert(shared(), 10_000 + row).unwrap();
+        tree.insert(shared(), 10_000_u64.saturating_add(row)).unwrap();
     }
     tree
 }
@@ -59,14 +62,14 @@ fn rows_past_the_threshold_go_to_the_overflow_tree() {
     let found = markers(&tree);
     assert_eq!(found.len(), 1, "one entry stands for the rows");
     assert!(ordinary(&tree, shared()) <= tree.overflow_threshold());
-    assert_eq!(found[0].rows() + u64::try_from(ordinary(&tree, shared())).unwrap(), 500);
+    assert_eq!(found[0].rows().saturating_add(u64::try_from(ordinary(&tree, shared())).unwrap()), 500);
     let all: Vec<u64> = (0..2_000).chain(10_000..10_500).collect();
     assert_eq!(ids(&tree, None), all);
     assert_eq!(ids(&tree, Some(shared())).iter().filter(|&&r| r >= 10_000).count(), 500);
     assert!((10_000..10_500).all(|row| tree.holds(shared(), row).unwrap()));
     assert!(!tree.holds(shared(), 10_500).unwrap());
     assert!(!tree.holds(point(7), 8).unwrap() && tree.holds(point(7), 7).unwrap());
-    assert!(tree.broken().unwrap().is_empty());
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
 }
 
 /// Verifies: [DESIGN] D2752. A row of the overflow tree counts its
@@ -88,7 +91,7 @@ fn overflow_rows_count_references_and_remove() {
     let rows: Vec<u64> = ids(&tree, Some(shared())).into_iter().filter(|&r| r >= 10_000).collect();
     let expected: Vec<u64> = (10_100..10_300).filter(|&r| r != 10_150).collect();
     assert_eq!(rows, expected);
-    assert!(tree.broken().unwrap().is_empty());
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
 }
 
 /// Verifies: [DESIGN] D2752. Removes that leave the rows and ordinary
@@ -99,14 +102,15 @@ fn overflow_rows_count_references_and_remove() {
 #[test]
 fn rows_collapse_back_at_half_the_threshold() {
     let tree = with_shared(0..200);
-    let half = u64::try_from(tree.overflow_threshold() / 2).unwrap();
-    for row in 0..200 - half - 1 {
-        tree.remove(shared(), 10_000 + row).unwrap();
+    let half = u64::try_from(tree.overflow_threshold().div_euclid(2)).unwrap();
+    let last = 199_u64.saturating_sub(half);
+    for row in 0..last {
+        tree.remove(shared(), 10_000_u64.saturating_add(row)).unwrap();
     }
     assert_eq!(markers(&tree).len(), 1, "above half the threshold the rows stay");
-    tree.remove(shared(), 10_000 + 200 - half - 1).unwrap();
-    assert!(markers(&tree).is_empty(), "at half the threshold the rows come back");
-    let left: Vec<u64> = (10_000 + 200 - half..10_200).collect();
+    tree.remove(shared(), 10_000_u64.saturating_add(last)).unwrap();
+    assert_eq!(markers(&tree).len(), 0, "at half the threshold the rows come back");
+    let left: Vec<u64> = (10_001_u64.saturating_add(last)..10_200).collect();
     assert_eq!(ids(&tree, Some(shared())).into_iter().filter(|&r| r >= 10_000).collect::<Vec<_>>(), left);
     for n in 0..3 {
         // Each remove moves the epoch on once no operation of the last is left.
@@ -116,11 +120,11 @@ fn rows_collapse_back_at_half_the_threshold() {
     let keys = overflow.scan(std::ops::Bound::Unbounded, std::ops::Bound::Unbounded, crate::engine::tree::Direction::Forward).count();
     assert_eq!(keys, 1, "only the generation counter is left");
     for row in 200..400 {
-        tree.insert(shared(), 10_000 + row).unwrap();
+        tree.insert(shared(), 10_000_u64.saturating_add(row)).unwrap();
     }
     assert_eq!(markers(&tree).len(), 1);
-    assert!(tree.broken().unwrap().is_empty());
-    assert_eq!(ids(&tree, Some(shared())).into_iter().filter(|&r| r >= 10_000).count(), usize::try_from(half).unwrap() + 200);
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
+    assert_eq!(ids(&tree, Some(shared())).into_iter().filter(|&r| r >= 10_000).count(), usize::try_from(half).unwrap().saturating_add(200));
 }
 
 /// Verifies: [DESIGN] D2752. A scan that read the entry standing for the
@@ -137,7 +141,7 @@ fn a_scan_across_a_collapse_gives_each_row_once() {
     for row in 0..95 {
         tree.remove(shared(), row).unwrap();
     }
-    assert!(markers(&tree).is_empty());
+    assert_eq!(markers(&tree).len(), 0);
     let mut rows: Vec<u64> = std::iter::once(first).chain(scan.map(|e| e.unwrap().1)).filter(|&r| r >= 95).collect();
     rows.dedup();
     assert_eq!(rows, (95..100).collect::<Vec<_>>());
@@ -150,10 +154,11 @@ fn a_scan_across_a_collapse_gives_each_row_once() {
 fn a_look_up_compares_as_many_entries_however_many_rows_share_it() {
     for rows in [40_u64, 4_000] {
         let tree = with_shared(0..rows);
-        let bound = u64::try_from(tree.overflow_threshold()).unwrap() + 2;
-        let held = compared(|| assert!(tree.holds(shared(), 10_000 + rows / 2).unwrap()));
+        let bound = u64::try_from(tree.overflow_threshold()).unwrap().saturating_add(2);
+        let row = 10_000_u64.saturating_add(rows.div_euclid(2));
+        let held = compared(|| assert!(tree.holds(shared(), row).unwrap()));
         assert!(held > 0 && held <= bound, "{held} entries compared over {rows} rows");
-        let removed = compared(|| tree.remove(shared(), 10_000 + rows / 2).unwrap());
+        let removed = compared(|| tree.remove(shared(), row).unwrap());
         assert!(removed > 0 && removed <= bound, "{removed} entries compared to remove over {rows} rows");
     }
     let tree = with_shared(0..0);
@@ -169,19 +174,19 @@ fn a_reopened_tree_finds_its_overflow_tree() {
     let tree = with_shared(0..300);
     tree.inner.pool.sync(tree.inner.file, Durability::Full).unwrap();
     let reopened = RTree::open(Arc::clone(&tree.inner.pool), tree.inner.file, tree.meta()).unwrap();
-    assert!(crate::sync::lock_builtin(&reopened.inner.overflow).is_none(), "an open reads no overflow tree");
+    assert!(lock_builtin(&reopened.inner.overflow).is_none(), "an open reads no overflow tree");
     assert_eq!(ids(&reopened, None), ids(&tree, None));
-    assert!(crate::sync::lock_builtin(&reopened.inner.overflow).is_some());
+    assert!(lock_builtin(&reopened.inner.overflow).is_some());
     assert!(reopened.holds(shared(), 10_299).unwrap());
     drop(reopened);
     let plain = super::tree();
     fill(&plain, 0..10);
     let mut page = plain.inner.pool.read(plain.inner.file, plain.meta().0).unwrap().to_vec();
-    page.truncate(page.len() - 8);
+    page.truncate(page.len().saturating_sub(8));
     *plain.inner.pool.write(plain.inner.file, plain.meta()).unwrap() = page;
-    let reopened = RTree::open(Arc::clone(&plain.inner.pool), plain.inner.file, plain.meta()).unwrap();
-    assert_eq!(ids(&reopened, None), (0..10).collect::<Vec<_>>());
-    assert!(reopened.overflow().unwrap().is_none());
+    let old_format = RTree::open(Arc::clone(&plain.inner.pool), plain.inner.file, plain.meta()).unwrap();
+    assert_eq!(ids(&old_format, None), (0..10).collect::<Vec<_>>());
+    assert!(old_format.overflow().unwrap().is_none());
 }
 
 /// Verifies: [DESIGN] D2752, D139. Leaves emptied and merged around an
@@ -195,9 +200,18 @@ fn reclamation_keeps_overflow_rows_and_discard_frees_them() {
     }
     assert!(tree.reclaimed().0 > 0);
     assert_eq!(ids(&tree, None), (10_000..10_400).collect::<Vec<_>>());
-    assert!(tree.broken().unwrap().is_empty());
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
     tree.free().unwrap();
     assert_eq!(tree.inner.pool.pages_in_use(tree.inner.file).unwrap(), 0);
+}
+
+/// Row `n` of thread `thread` inserted, then removed again if a third.
+fn write(tree: &RTree, thread: u64, n: u64) {
+    let row = thread.saturating_mul(1_000).saturating_add(n);
+    tree.insert(shared(), row).unwrap();
+    if n.rem_euclid(3) == 0 {
+        tree.remove(shared(), row).unwrap();
+    }
 }
 
 /// Verifies: [DESIGN] D2752. Writers of one rectangle on eight threads
@@ -214,10 +228,7 @@ fn concurrent_writers_of_one_rectangle_keep_every_row() {
                     .name(format!("rtree-overflow-{thread}"))
                     .spawn_scoped(scope, move || {
                         for n in 0..300 {
-                            tree.insert(shared(), thread * 1_000 + n).unwrap();
-                            if n % 3 == 0 {
-                                tree.remove(shared(), thread * 1_000 + n).unwrap();
-                            }
+                            write(tree, thread, n);
                         }
                     })
                     .unwrap()
@@ -227,7 +238,9 @@ fn concurrent_writers_of_one_rectangle_keep_every_row() {
             thread.join().unwrap();
         }
     });
-    let expected: Vec<u64> = (0_u64..8).flat_map(|t| (0..300).filter(|n| n % 3 != 0).map(move |n| t * 1_000 + n)).collect();
+    let expected: Vec<u64> = (0_u64..8)
+        .flat_map(|t| (0..300).filter(|n| n.rem_euclid(3) != 0).map(move |n| t.saturating_mul(1_000).saturating_add(n)))
+        .collect();
     assert_eq!(ids(&tree, None), expected);
-    assert!(tree.broken().unwrap().is_empty());
+    assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
 }

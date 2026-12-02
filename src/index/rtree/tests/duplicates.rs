@@ -17,14 +17,14 @@ fn compared(f: impl FnOnce()) -> u64 {
 fn compared_for(rows: u64) -> (u64, u64) {
     let index: Arc<dyn Index> = Arc::from(RTreeMethod::in_memory().create(&columns(2)).unwrap());
     for n in 0_u32..2_000 {
-        index.insert(key(&[f64::from(n % 97), f64::from(n / 97) + 500.0_f64]), u64::from(n)).unwrap();
+        index.insert(key(&[f64::from(n.rem_euclid(97)), f64::from(n.div_euclid(97)) + 500.0_f64]), u64::from(n)).unwrap();
     }
     let shared = key(&[3.0_f64, 4.0_f64]);
     for row in 0..rows {
-        index.insert(shared.clone(), 10_000 + row).unwrap();
+        index.insert(shared.clone(), 10_000_u64.saturating_add(row)).unwrap();
     }
     // The last row, which a key of either count holds in its overflow tree.
-    let row = 10_000 + rows - 1;
+    let row = 9_999_u64.saturating_add(rows);
     let held = compared(|| assert!(index.holds(&shared, row).unwrap()));
     let removed = compared(|| index.remove(&shared, row).unwrap());
     assert!(!index.holds(&shared, row).unwrap());
@@ -59,7 +59,7 @@ fn a_geometry_look_up_compares_the_exact_envelope() {
         index.insert(shape("LINESTRING (0 0, 4 4)"), row).unwrap();
     }
     assert!(index.holds(&shape("LINESTRING (0 4, 4 0)"), 150).unwrap(), "one envelope, one key");
-    let apart = format!("LINESTRING (0 0, 4 {})", f64::from_bits(4.0_f64.to_bits() + 1));
+    let apart = format!("LINESTRING (0 0, 4 {})", f64::from_bits(4.0_f64.to_bits().saturating_add(1)));
     assert!(!index.holds(&shape(&apart), 150).unwrap());
     assert!(!index.holds(&Key(vec![Value::Null]), 150).unwrap());
     assert_eq!(index.rows(&shape("LINESTRING (0 0, 4 4)")).unwrap().len(), 200);
