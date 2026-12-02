@@ -347,6 +347,14 @@ one commit point, so a commit is durable in the store before it is
 acknowledged and a database whose local disk is lost is recovered from
 the store alone (D1533).
 
+A file of more leaves than its manifest holds is named through a root,
+and a root names at most 1,024 leaves or nodes, a file of more having
+nodes between, as many levels as it needs (D1631). A sync puts again
+only the leaves it changed and the node above each, so what it puts is
+bounded by the levels, never by the file's size. Each object's version
+is its claim's epoch above a count, of the widths D1630 gives, and a
+claim past either is refused, never wraps.
+
 A file's lock is never held across a fetch or a put, so a writer that
 copies a chunk to change it fetches the chunk with the lock let go. The
 copy is held only if the chunk's bytes are still in the place it
@@ -370,9 +378,9 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
-  D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
-  D1146, D1530 to D1536, D1541 and D2720, and rules R-ERR-4 and R-SAFE-1, in
-  RULES.md.
+  D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
+  D1146, D1530 to D1536, D1541, D1628, D1630, D1631 and D2720, and rules
+  R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

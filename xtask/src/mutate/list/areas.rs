@@ -136,6 +136,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod wide_parts;
+mod widths;
 mod windows_batched;
 mod xml_runs;
 mod xxhash;
@@ -143,7 +144,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 38] {
+pub fn core() -> [&'static [Mutation]; 39] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -183,6 +184,7 @@ pub fn core() -> [&'static [Mutation]; 38] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &widths::WIDTHS,
     ]
 }
 

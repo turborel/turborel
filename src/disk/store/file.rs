@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::keys::Origin;
 use super::manifest::{FileEntry, Leaves};
+use super::nodes::Tree;
 use super::tree::{CHUNK_BYTES, Ref, Refs, chunk_of, chunk_size, leaf_of};
 use super::{Shared, fetch_chunk, fetch_leaf};
 use crate::error::Result;
@@ -33,6 +34,9 @@ pub(crate) struct FileState {
     pub(crate) leaves: Arc<Refs>,
     /// The root those leaves are in, for a large file.
     pub(crate) root: Option<Ref>,
+    /// The nodes between the root and the leaves, by level from the first
+    /// (`nodes.rs`).
+    pub(crate) nodes: Vec<Refs>,
     /// Its size as of its last sync.
     pub(crate) synced_size: u64,
     /// The chunks past which nothing of the synced tree is read, once it
@@ -123,16 +127,17 @@ fn fetch(shared: &Shared, source: Source, chunk: u64) -> Result<Option<Arc<Vec<u
 }
 
 impl StoredFile {
-    /// The file of `entry`, its leaves `leaves`, of `origin`.
-    pub(crate) fn from_entry(origin: Arc<Origin>, entry: &FileEntry, leaves: Refs) -> StoredFile {
+    /// The file of `entry`, its tree `tree`, of `origin`.
+    pub(crate) fn from_entry(origin: Arc<Origin>, entry: &FileEntry, tree: Tree) -> StoredFile {
         let root = match &entry.leaves {
             Leaves::Inline(_) => None,
             Leaves::Rooted(root) => Some(root.clone()),
         };
         let state = FileState {
             size: entry.size,
-            leaves: Arc::new(leaves),
+            leaves: Arc::new(tree.leaves),
             root,
+            nodes: tree.nodes,
             synced_size: entry.size,
             cut: None,
             dirty: BTreeMap::new(),
@@ -144,7 +149,7 @@ impl StoredFile {
 
     /// A new, empty file of number `id`, of `origin`.
     pub(crate) fn empty(origin: Arc<Origin>, id: u64) -> StoredFile {
-        StoredFile::from_entry(origin, &FileEntry { id, size: 0, leaves: Leaves::Inline(Vec::new()) }, Vec::new())
+        StoredFile::from_entry(origin, &FileEntry { id, size: 0, leaves: Leaves::Inline(Vec::new()) }, Tree::default())
     }
 
     /// Its state, locked.
