@@ -33990,7 +33990,11 @@ it qualify, so the parts give fewer than asked only when fewer qualify
 in all. The read is then run alone, and widens exactly as it would. It
 is run alone too when a part declines, as when its index gives no
 candidates of it or its rows cannot be afforded, which a member's part
-says by an error of its own message (`exec/nearest/part.rs`). Only the
+says by an error of its own message (`exec/nearest/part.rs`). An index
+that searches the k nearest in rounds (D1580) is read round by round
+instead, each morsel giving its list's least candidates and its tally,
+and the read measures the candidates gathered at the serial stop as it
+would its index's. Only the
 last part reads the rows of a null distance, as the whole does once its
 candidates run out, and the sort takes them only if needed.
 
@@ -34002,7 +34006,7 @@ the statement's values. A read of Rank's greatest carries the
 statistics its statement read of its index, which the member ranks by
 (D1578). Of a partitioned table each partition's read is its own part.
 
-#### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe
+#### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by its lists, the k nearest in rounds
 
 An IVF index trains by seeded k-means on a sample of its live entries,
 and trains again as it grows fourfold, passes a fifth of tombstones or
@@ -34049,23 +34053,49 @@ are kept by distance and then row in a bounded heap, and its widening
 counts whole lists. So two copies holding the same rows in each list,
 in any order, give the same rows at the same distances.
 
-A nearest read through an IVF index is cut by the lists it probes
-(`Ivf::part_cuts`, `Ivf::part`, `engine/ivf/parts.rs`). They are the
-NPROBE whose centroids are nearest the query, in order of distance and
-then list number, cut into runs. Each cut is where its run ends in that
-order, the number of the run's last list, and the fingerprint of the
-copy that cut (D1584), so the cuts ascend as their bytes do, as every
-method's must (D1570). A member holding the same centroids orders the
-lists alike, finds each cut's list where the cut ends, and reads the
-same runs. A part ranks its rows by distance and then row and never
-widens. A search of the k nearest widens while its filter refuses an
-entry of its lists or they hold fewer than k, so a part whose filter
-refused an entry declines and the read runs alone (D1579), and parts
-merging to fewer than asked run it alone too. A quantized index that
-re-ranks is not cut for the nearest, since what a part re-ranks of its
-lists is not what the whole re-ranks of them all. A search within a
-radius scans its lists and no more, so it is cut whatever its filter
-refuses.
+A nearest read through an IVF index is cut by its lists
+(`Ivf::part_cuts`, `engine/ivf/parts.rs`), ordered by their centroids'
+distance from the query and then list number. Each cut is its run's
+start and bound in that order, where its part ends, the number of the
+part's last list, and the fingerprint of the copy that cut (D1584),
+five u64s big-endian. The cuts of a search share their run, so they
+ascend as their bytes do, as every method's must (D1570). A member
+holding the same centroids orders the lists alike, finds each cut's list
+where the cut ends, and reads the same lists.
+
+A search within a radius scans its NPROBE lists and no more, so it is
+cut into runs of them whatever its filter refuses, and its parts' rows
+merged by distance and then row are the serial search's.
+
+A search of the k nearest is searched in rounds (`engine/ivf/rounds.rs`,
+`index/rounds.rs`, `exec/parallel/rounds.rs`). The serial search scans
+its lists in order and, before each list past the first NPROBE, stops
+once its filter has taken the W its heap keeps and as many entries as
+those NPROBE lists held. W is k, or k times RERANK_FACTOR of a quantized
+index that re-ranks. In rounds each part is one list. It gives the W
+least entries its filter took of the list, by distance and then row, and
+its tally, the live entries the list held and those its filter took.
+The tally goes beside the part's rows, kept by its split
+(`Split::tally`), and from a member in the morsel's done message, not
+among its rows, so the counts EXPLAIN ANALYZE recounts are untouched
+(D378, D1515). The first round is the NPROBE lists. After each round the
+asker replays the serial stop list by list over the tallies, and while
+the serial search would scan past the lists read, the next round reads
+as many lists again. It so reads at most twice the lists the serial
+search scans. Between rounds it holds no more than the W least of the
+lists read, as they all come before the stop. At the stop the W least
+of the lists before it, by distance and then row, are the serial heap's,
+since each list's W least hold every entry of the heap from that list,
+ties alike. The lists read past the stop are dropped whole. The read
+then fetches, checks and measures those candidates as the whole read
+does its index's, so a quantized index's re-rank is the whole's too.
+Each round is a pipeline of its own, spread as any part is, so a round
+of no more morsels than this node's threads stays here (D1518). A part
+its copy cannot search declines, and the read runs alone, as it does
+when a tally is missing, the candidates' memory is refused, or fewer
+rows qualify than the read asks, which it then widens as it would.
+EXPLAIN shows the read cut by lists in rounds, and EXPLAIN ANALYZE its
+rounds.
 
 #### D1581. An inverted index's search is cut by row
 

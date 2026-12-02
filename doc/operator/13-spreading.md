@@ -94,14 +94,21 @@ The graph methods are cut at
 their keys or rows. A nearest read is cut too. An inverted index cuts
 its search at rows, and each morsel gives its own nearest rows, which
 the query's member puts in order, so a query asking the nearest 10
-reads each morsel's best 10. An IVF index cuts its search at the lists
-it probes, each morsel a run of them, nearest centroid first. Its lists
-are the same on every member, as the primary logs the centroids it
-trains and the other members place their rows by them, so a member
-cutting where it is told searches the same lists. A morsel whose filter
-turns away a row of its lists, or morsels holding fewer rows than the
-query asks, have the whole read made again on the query's own member,
-as the index alone would widen past its lists then. An HNSW or DiskANN
+reads each morsel's best 10. An IVF index cuts its search at its
+lists, nearest centroid first. Its lists are the same on every member,
+as the primary logs the centroids it trains and the other members place
+their rows by them, so a member cutting where it is told searches the
+same lists. A search within a distance is cut into runs of the lists it
+probes. A search of the nearest rows goes in rounds, each morsel one
+list giving its nearest rows and how many its filter took. The first
+round is the lists the index probes. While a filter turning rows away
+would have the index alone read further, the next round reads as many
+lists again, until the query's member finds where the index alone
+stops, so the rows are those the index alone gives. A filter refusing
+many rows so still spreads over the members. Morsels finding fewer rows
+than the query asks have the whole read made again on the query's own
+member, as the index alone would widen then. EXPLAIN shows such a read
+cut by lists in rounds, and EXPLAIN ANALYZE how many rounds it took. An HNSW or DiskANN
 index is not cut, as each member's graph follows the order its rows
 came in. A hybrid index is cut as its parts are.
 A nearest read of a score of words stays on the query's own member.
@@ -177,7 +184,8 @@ members do, and only takes longer.
 EXPLAIN shows a part that may spread, and over how many members at most.
 EXPLAIN ANALYZE notes of the operator ending it `morsels on members`, the
 morsels the members gave, and `rerun here`, those placed on a member and
-read on the query's own instead
+read on the query's own instead. A nearest read searched in rounds notes
+`rounds`, how many it took
 ([EXPLAIN](../sql/statements/explain.md)).
 
 A part spread over the two other members of a group of three, its

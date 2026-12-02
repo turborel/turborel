@@ -42,9 +42,9 @@ fn dense(parts: [u32; 4]) -> String {
 }
 
 /// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, SRC, DST,
-/// XD, XV), its shape a point at (X, Y) or, of every third row, a short
-/// line from it, its edge from SRC to DST and its order XD, a gift in
-/// every seventh, and XV the same order.
+/// XD, XV, DQ, DH), its shape a point at (X, Y) or, of every third row, a
+/// short line from it, its edge from SRC to DST and its order XD, a gift
+/// in every seventh, XV the same order, and DQ and DH the vector DV.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
@@ -57,7 +57,7 @@ fn row(k: u32) -> String {
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order}, {order}, {dense}, {dense})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -68,12 +68,16 @@ fn row(k: u32) -> String {
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
 /// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
 /// index of DV, an adjacency index of (SRC, DST), an `xml_path` index of
-/// XD and an `xml_value` index of XV, in `db`, whose log a member reads.
+/// XD, an `xml_value` index of XV, an IVF index of DQ coded by SQ8 that
+/// re-ranks, and a hybrid index of T and DH whose vector part is IVF, in
+/// `db`, whose log a member reads. A write after them asks the database's
+/// maintenance to train the IVF indexes.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
-         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT), XV XML(DOCUMENT))",
+         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT), XV XML(DOCUMENT), \
+         DQ VECTOR(4, FLOAT32), DH VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -95,9 +99,13 @@ fn made(db: &Database) {
         "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
         "CREATE INDEX D_XV ON D (XV) USING xml_value",
+        "CREATE INDEX D_DQ ON D (DQ) USING ivf WITH (IVF.METRIC = EUCLIDEAN, IVF.QUANTIZER = SQ8, IVF.RERANK = ON)",
+        "CREATE HYBRID VECTOR INDEX D_TH ON D (T, DH) PARAMETERS (VECTOR_IDX 'TYPE IVF, DISTANCE EUCLIDEAN')",
     ] {
         exec(&s, index).unwrap();
     }
+    s.commit().unwrap();
+    exec(&s, "UPDATE D SET G = G WHERE K = 0").unwrap();
     s.commit().unwrap();
 }
 
@@ -185,12 +193,7 @@ fn query(rng: &mut Rng) -> String {
             let first = 1 + rng.below(12_usize);
             format!("SELECT K, RANK(T, '{pattern}') AS R FROM D {filter} ORDER BY R DESC NULLS LAST FETCH FIRST {first} ROWS ONLY")
         }
-        5 => {
-            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
-            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
-            let first = 1 + rng.below(12_usize);
-            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
-        }
+        5 => nearest(rng, &other),
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
@@ -198,6 +201,29 @@ fn query(rng: &mut Rng) -> String {
             format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(SV, {near}, 'DOT') FETCH APPROX FIRST {first} ROWS ONLY")
         }
     }
+}
+
+/// \[DESIGN\] (RULES.md D1580) The nearest rows by EUCLIDEAN through an
+/// IVF index, plain, coded and re-ranking, or a hybrid index's IVF part,
+/// filtered by none, by `other`, or by a condition refusing few, most or
+/// all of the rows, or leaving fewer than asked, the condition asked of
+/// each candidate as the index searches, after it, or as the plan
+/// chooses. Its search of the k nearest is in rounds that widen as the
+/// filter refuses entries.
+fn nearest(rng: &mut Rng, other: &str) -> String {
+    let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+    let column = rng.pick(&["DV", "DQ", "DH"]);
+    let filter = match rng.below(6_usize) {
+        0 => String::new(),
+        1 => format!("WHERE {other}"),
+        2 => "WHERE MOD(K, 10) <> 0".to_owned(),
+        3 => "WHERE MOD(K, 9) = 0".to_owned(),
+        4 => "WHERE K < 0".to_owned(),
+        _ => "WHERE K < 4".to_owned(),
+    };
+    let hint = rng.pick(&["", " HINT (VECTOR_INFILTER)", " HINT (VECTOR_POSTFILTER)"]);
+    let first = 1 + rng.below(12_usize);
+    format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY{hint}")
 }
 
 /// Sessions of user I, alone, in parts on two threads, and spread over
