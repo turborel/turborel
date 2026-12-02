@@ -152,7 +152,7 @@ A vector is kept in its row, or out of line on pages of its own as a
 long string is, so a row of an embedding of any size is stored. A dense
 vector of a type that fixes its dimension count and format takes a byte
 and then its elements, each of 4 bytes in FLOAT32, 2 in FLOAT16, 8 in
-FLOAT64 and 1 in INT8, and of BINARY a bit. One of at most 471 bytes, as
+FLOAT64 and 1 in INT8, and of BINARY a bit. One of at most 470 bytes, as
 VECTOR(117) is, keeps a place of its own in every row, as a number does.
 A longer one is kept as a value of varying length is. It stays in its
 row while it is no longer than the table's OUT_OF_LINE, a quarter of a

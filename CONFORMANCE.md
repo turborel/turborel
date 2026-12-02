@@ -2051,6 +2051,8 @@ roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 | REVOKE of roles | §12.7 AR1b, GR1b, GR5 to GR9, GR12q, GR12s ii | The revoker holds each role WITH ADMIN OPTION (-104). The role authorizations it granted of the roles to the grantees are destroyed, or with ADMIN OPTION FOR made not grantable. Those then reached from no independent one are abandoned. Every privilege of every kind is settled against what is left, and what needs one gone is abandoned as REVOKE of privileges finds it. RESTRICT refuses an abandoned privilege or object (2B000) and keeps an abandoned role authorization. CASCADE destroys them. No warning is raised for a role not granted, as GR12ai raises one only of privileges. |
 | DROP ROLE | §12.6 AR1, GR1, GR2 | An enabled identifier holds the role WITH ADMIN OPTION (-104). The role is revoked from each grantee by any grantor, and so are the roles granted to it, the privileges granted to it, and the privileges and roles it granted, so no descriptor names it and its name is free again. RESTRICT refuses it while it granted any, or something would be abandoned (2B000). A role that owns a schema is not dropped (2B000), as no statement gives a schema another owner. |
 | SET ROLE | §19.3 SR1, GR1 to GR5 | 25001 in a transaction. The value is a character string (-103), trimmed and read as an identifier. 0P000 if the cell holds no user, or no authorization of the role is granted to the user or to PUBLIC. NONE removes the role. SET SESSION AUTHORIZATION removes it too [§19.2 GR8], and takes no role's name (28000). |
+| Default role | §4.45.2, §19.3 GR3 | [EXTENSION] A session of the standard begins with no role. A user may have a default role, set by DEFAULT ROLE and taken away by NO DEFAULT ROLE in CREATE and ALTER USER, which must be a role as it is set (-103). A session begins with it, as if SET ROLE of it ran first, where it is granted to the user or to PUBLIC then. Else it is passed over, the session begins with no role, and the diagnostics and a server's client are told, warning 01T03. It is logged and checkpointed with the user, and USERS shows it (RULES.md D2600 to D2604). A role revoked from the user stays the current role of its open sessions, and enabled [§4.42.4, §4.42.1.2, §12.7 GR], while a role dropped takes its privileges from them (RULES.md D2607). |
+| Role at sign-in | §19.3 GR2, GR3 | [EXTENSION] A connection may name a role, in Hello's or ChangeUser's tail 22, set before Ready by the rules of SET ROLE. One that is no role, or granted neither to the user nor to PUBLIC, refuses the login with 0P000 (RULES.md D2605, D2606). |
 | Grantor | §12.8, §12.2, §12.3 | GRANTED BY CURRENT_USER is the current user and CURRENT_ROLE the current role, each one that is there (-103). Omitted, the grantor is the current user, else the current role. A privilege a role granted stands while the role holds it grantably, through its applicable roles too [§12.7 GR2b i 2]. |
 | Schemas | §11.1 SR2b, §4.42.4 | CREATE SCHEMA AUTHORIZATION names a role the session has enabled. A `<schema definition>`'s CREATE ROLE and GRANT of roles run as its owner, before its other elements. |
 | Kept | §4.42.3 | Roles and role authorizations are logged with their statements, each definition's cell beside it, and kept in a checkpoint's snapshot. DEFINITION_SCHEMA.USERS lists each role. A server signs in no session as a role (28000). |
@@ -4116,7 +4118,7 @@ has no row.
 | §3.2, R3.9, R3.10 | Yes. NaN and infinities are 22003 |
 | §3.3 R3.11, R3.12 | Yes. Each refused use is -103 (D93), a vector method's UNIQUE index -900 |
 | §4.1, §4.2, R4.1, R4.2 | Yes. A repeated or descending index is 22018 |
-| §4.3 R4.3 | A vector is a value as long as its image. One of at most 471 bytes is kept in the row's fixed part, and a longer one with the values of varying length, in its row while under the threshold and the row has room, out of line past it (RULES.md D1608) |
+| §4.3 R4.3 | A vector is a value as long as its image. One of at most 470 bytes is kept in the row's fixed part, and a longer one with the values of varying length, in its row while under the threshold and the row has room, out of line past it (RULES.md D1608) |
 | §4.3 R4.4 | Yes, a version byte and the elements of a fixed dense column |
 | §4.3 R4.5 | The column store keeps a fixed vector as a fixed-width field, scanned by the same kernels |
 | §4.3 R4.6 | The image is what is logged, checkpointed, backed up, exported and replicated, as any value, wherever it is kept (D57, D1608) |
@@ -4584,6 +4586,7 @@ PARTITIONS and PARTITION_INDEXES are extensions
 | CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas |
 | STATEMENT_STATISTICS | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521) |
 | TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992) |
+| TABLE_ACTIVITY | Each table's scans and the rows they read, apart from its indexes' searches, its rows inserted, updated and deleted, and a column store's groups read, passed over and frozen, counted where the work is and summed as the view is read, with no statistics gathered (RULES.md D2680 to D2683) |
 | COLUMN_STATISTICS | What the planner's statistics hold of each column: the rows of the last pass and when it was made, the share NULL, distinct values, width, least and greatest values, most common values and their shares, and histogram bounds, each value as text, to those holding a privilege on the column (RULES.md D990, D991) |
 | FILES, FILE_FORMATS | A database's files and their formats |
 | JOBS | Its background jobs |
@@ -5537,9 +5540,9 @@ These figures assume the default 8-byte XXH3-64 checksum.
 
 | Page size | B-link tree index | Hash index |
 |---|---|---|
-| 4 KiB | 959 bytes | |
-| 8 KiB (default) | 1,983 bytes | 8,112 bytes |
-| 64 KiB | 16,319 bytes | 65,456 bytes |
+| 4 KiB | 957 bytes | |
+| 8 KiB (default) | 1,981 bytes | 8,104 bytes |
+| 64 KiB | 16,317 bytes | 65,448 bytes |
 
 A B-link node must hold at least four entries to split, and each counts a value
 of 8 bytes and a slot with its key's head (RULES.md D500). A row's long

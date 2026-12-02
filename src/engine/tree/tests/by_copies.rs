@@ -25,13 +25,19 @@ fn first(tree: &BLinkTree, k: u64) -> Option<Vec<u8>> {
     seen
 }
 
+/// The last key of `two_levels`. Filled in order, a tree of `tree`'s
+/// pages takes a third level at about the 8,500th key, so its even keys to
+/// 16,000 keep two levels with room to spare.
+const LAST: u64 = 16_000;
+
 /// A tree of two levels, its root an inner node, its keys the even
-/// numbers to 40,000.
+/// numbers to `LAST`.
 fn two_levels(test: &str) -> (BLinkTree, Scratch) {
     let (tree, scratch) = tree(test);
-    for k in (2..=40_000).step_by(2) {
+    for k in (2..=LAST).step_by(2) {
         assert!(tree.insert(&key(k), &VALUE).unwrap());
     }
+    assert_eq!(tree.height().unwrap(), 2, "two levels");
     (tree, scratch)
 }
 
@@ -46,15 +52,15 @@ fn two_levels(test: &str) -> (BLinkTree, Scratch) {
 #[test]
 fn a_read_through_the_copies_finds_what_a_descent_finds() {
     let (tree, _scratch) = two_levels("by-copies");
-    for k in 0..=40_002 {
+    for k in 0..=LAST + 2 {
         let leaf = leaf_of(&tree, k).0;
         assert_eq!(by_copies(&tree, k), Some(leaf), "key {k}");
     }
     let reads = || {
-        for k in 0..=40_002_u64 {
+        for k in 0..=LAST + 2 {
             let mut near = Near::default();
-            assert_eq!(tree.get_near(&key(k), &mut near).unwrap(), k > 0 && k <= 40_000 && k.is_multiple_of(2), "key {k}");
-            let next = k.max(1).checked_add(k.max(1) % 2).filter(|&n| n <= 40_000);
+            assert_eq!(tree.get_near(&key(k), &mut near).unwrap(), k > 0 && k <= LAST && k.is_multiple_of(2), "key {k}");
+            let next = k.max(1).checked_add(k.max(1) % 2).filter(|&n| n <= LAST);
             assert_eq!(first(&tree, k), next.map(|n| key(n).to_vec()), "a probe from {k}");
         }
     };

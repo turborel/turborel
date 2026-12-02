@@ -237,11 +237,23 @@ impl Database {
     /// As `create_user`'s, and SQLCODE -103 if it signs in by password and
     /// `verifier` is empty.
     pub fn create_user_signing_in(&self, name: &str, (verifier, sign_in): (&[u8], SignIn), limits: UserLimits) -> Result<()> {
+        self.create_signing_in(name, (verifier, sign_in), (limits, None))
+    }
+
+    /// Creates the user `name` as `create_user_signing_in` does, with the
+    /// default role `role` too, as CREATE USER does (RULES.md D2601,
+    /// D2734).
+    pub(super) fn create_signing_in(
+        &self,
+        name: &str,
+        (verifier, sign_in): (&[u8], SignIn),
+        (limits, role): (UserLimits, Option<&str>),
+    ) -> Result<()> {
         if sign_in.by_password() && verifier.is_empty() {
             return Err(refused(&format!("RULES.md D2734: {name} signs in by password, so it is given one")));
         }
         let kept = if sign_in.by_password() { verifier } else { &[] };
-        self.user((name, Some(kept)), Act::Create, (limits, Some(sign_in)))
+        self.user((name, Some(kept)), Act::Create, (limits, Some(sign_in), role))
     }
 
     /// \[EXTENSION\] How the user `name` signs in, none if it is no user

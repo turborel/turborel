@@ -179,6 +179,16 @@ pub fn bytes_of(dir: &std::path::Path, prefix: &str) -> Vec<u8> {
     all
 }
 
+/// The bytes of the log of the database in `dir`, each segment's after
+/// its header, so the logs of two databases compare by their records. A
+/// header names its database (RULES.md D1641), so two never match whole.
+pub fn records_of(dir: &std::path::Path) -> Vec<u8> {
+    let mut segments: Vec<_> = std::fs::read_dir(dir.join("log")).unwrap().map(|e| e.unwrap().path()).collect();
+    segments.sort();
+    let header = usize::try_from(turborel::disk::block::HEADER_LEN).unwrap();
+    segments.iter().flat_map(|path| std::fs::read(path).unwrap().split_off(header)).collect()
+}
+
 /// `bytes_of` the database in `dir` a test opened through `after_crash`,
 /// read as a process opening it after a crash reads them: in the tests'
 /// store when there is one, else on the disk. A path that cannot be read

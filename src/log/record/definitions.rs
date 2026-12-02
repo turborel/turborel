@@ -360,6 +360,12 @@ fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
     }
 }
 
+/// Writes an index's name and the options ALTER INDEX sets on it.
+pub(super) fn put_altered_index(out: &mut Vec<u8>, name: &str, options: &[(String, Value)]) {
+    out.put_str(name);
+    put_options(out, options);
+}
+
 /// Writes options, each a name and a value, after how many there are.
 pub(super) fn put_options(out: &mut Vec<u8>, options: &[(String, Value)]) {
     out.put_u32(u32::try_from(options.len()).unwrap_or(u32::MAX));

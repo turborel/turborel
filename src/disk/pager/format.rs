@@ -4,7 +4,8 @@
 //! ```text
 //! header, three 4 KiB sectors in as many whole pages as hold them:
 //!   at 0:    magic "TBPAGES\0" | version u16 | reserved u16 | hash id u32 |
-//!            page size u32 | reserved u32 | encodings u32 |
+//!            page size u32 | reserved u32 | requires u64 | optional u64 |
+//!            encodings u32 |
 //!            MAX_ENCODINGS encoding ids u32 (unused ones 0) |
 //!            key name (length u8, MAX_KEY_NAME bytes) |
 //!            digest of the bytes before it
@@ -13,8 +14,8 @@
 //!            key name | digest
 //! page n, at offset (header pages + n) * page size, where the header
 //! pages are 3 of 4 KiB, 2 of 8 KiB and 1 of a larger page:
-//!   body | page number u64 | key name, of a keyed hash function |
-//!   digest of the bytes before it
+//!   body | version u64 | page number u64 |
+//!   key name, of a keyed hash function | digest of the bytes before it
 //! bodies, by kind (byte 0):
 //!   data:      kind | 3 reserved | extents u32 | content length u64 |
 //!              first directory u64 | encodings u32 | MAX_ENCODINGS ids |
@@ -45,7 +46,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use super::super::earlier;
 use super::super::encoding::{self, EncodingId, Pipeline};
+use super::super::features::{FEATURES_BYTES, Features, PAGER_KNOWS};
 use super::{Extent, PageId};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, HashId, KEY_FIELD, MAX_DIGEST_BYTES, key_field, read_key_field, verifier_of};
@@ -58,9 +61,15 @@ pub const FORMAT_VERSION: u16 = 1;
 const VERSION_AT: usize = 8;
 const HASH_AT: usize = 12;
 const PAGE_SIZE_AT: usize = 16;
-const ENCODINGS_AT: usize = 24;
+/// Where the features are, after the reserved u32 (RULES.md D1640).
+const FEATURES_AT: usize = 24;
+const ENCODINGS_AT: usize = FEATURES_AT + FEATURES_BYTES;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
+/// Where a header made before the formats were settled kept its key's
+/// name, before the feature sets were placed ahead of it
+/// (`disk/earlier.rs`, RULES.md D1645).
+const EARLIER_KEY_AT: usize = KEY_AT - FEATURES_BYTES;
 /// \[DESIGN\] The largest disk sector in common use, the 4 KiB of the
 /// Advanced Format. A drive writes a sector whole or not at all, and a
 /// write that spans two may tear between them. So the header's fields and
@@ -88,6 +97,11 @@ const _: () = assert!(META_AT[0] + META_FIELDS + MAX_DIGEST_BYTES <= META_AT[1])
 const _: () = assert!(META_AT[1] + META_FIELDS + MAX_DIGEST_BYTES <= HEADER_BYTES);
 /// Bytes of the page number in a page's trailer.
 pub(super) const PAGE_NUMBER_BYTES: usize = 8;
+/// Bytes of the page's version in its trailer, before its number
+/// (`version.rs`, RULES.md D1642).
+pub(super) const VERSION_BYTES: usize = 8;
+/// Bytes of a trailer before its key name, its version and its number.
+pub(super) const TRAILER_NUMBERS: usize = VERSION_BYTES + PAGE_NUMBER_BYTES;
 /// No page.
 pub(super) const NONE: u64 = u64::MAX;
 
@@ -134,7 +148,7 @@ pub(super) fn header_len(size: usize) -> usize {
 /// `pipeline` encodes, with an empty meta slot 0. It is `header_len(size)`
 /// bytes long.
 pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u32, size: usize) -> Vec<u8> {
-    let mut h = header_fields(hash, &pipeline.ids(), page_size);
+    let mut h = header_fields(hash, &pipeline.ids(), (page_size, Features::NONE));
     h.resize(header_len(size), 0);
     let [first, _] = META_AT;
     let meta = encode_meta(hash, Meta { sequence: 0, pages: 0, trunk: NONE });
@@ -145,9 +159,10 @@ pub(super) fn header(hash: &dyn HashFunction, pipeline: &Pipeline, page_size: u3
 }
 
 /// The header's fields before its meta slots, digest included. They name
-/// the encodings `ids` and the key `hash` is keyed by. `formats.rs` writes
-/// them again once every page is in those.
-pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_size: u32) -> Vec<u8> {
+/// the encodings `ids` and the key `hash` is keyed by, and declare
+/// `features`. `formats.rs` writes them again once every page is in those,
+/// with the features read.
+pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], (page_size, features): (u32, Features)) -> Vec<u8> {
     let mut h = Vec::with_capacity(DIGEST_AT.saturating_add(MAX_DIGEST_BYTES));
     h.extend_from_slice(&MAGIC);
     h.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -155,6 +170,7 @@ pub(super) fn header_fields(hash: &dyn HashFunction, ids: &[EncodingId], page_si
     h.extend_from_slice(&hash.id().0.to_le_bytes());
     h.extend_from_slice(&page_size.to_le_bytes());
     h.extend_from_slice(&[0; 4]);
+    h.extend_from_slice(&features.to_bytes());
     h.extend_from_slice(&encoding::ids_field_of(ids));
     h.extend_from_slice(&key_field(hash.key_name()));
     let digest = hash.hash(&h);
@@ -171,6 +187,8 @@ pub(super) struct Header {
     /// The name of the key the header names, empty of a function not
     /// keyed.
     pub(super) key: String,
+    /// The features it declares, each required one known.
+    pub(super) features: Features,
 }
 
 /// The header `bytes` hold, after checking it.
@@ -190,16 +208,23 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
             format!("[DESIGN] {} is checksummed with hash function {}, which is not given", path.display(), crate::hash::described(id)),
         )
     })?;
-    let name = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed"))?;
-    let verifier = verifier_of(hash, name)?;
-    let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(verifier.digest_len()));
-    if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
-        return Err(corrupt("its header fails its checksum"));
-    }
-    let encodings = encoding::read_ids_field(bytes.get(ENCODINGS_AT..DIGEST_AT).unwrap_or_default())
+    let verified = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed")).and_then(|name| {
+        let verifier = verifier_of(hash, name)?;
+        let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(verifier.digest_len()));
+        if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
+            return Err(corrupt("its header fails its checksum"));
+        }
+        Ok(name)
+    });
+    // [DESIGN] RULES.md D1645. A header of the earlier layout is told so.
+    let name = verified.map_err(|e| earlier::refused(bytes, (hash, EARLIER_KEY_AT), path).unwrap_or(e))?;
+    // [DESIGN] RULES.md D1640. Checked once the digest holds.
+    let features = Features::from_bytes(bytes.get(FEATURES_AT..).unwrap_or_default()).unwrap_or_default();
+    features.check(PAGER_KNOWS, &format!("pager file {}", path.display()))?;
+    let encodings = encoding::read_ids_field(bytes.get(ENCODINGS_AT..KEY_AT).unwrap_or_default())
         .ok_or_else(|| corrupt("its list of encodings is malformed"))?;
     let page_size = field(bytes, PAGE_SIZE_AT).map(u32::from_le_bytes).unwrap_or_default();
-    Ok(Header { hash: Arc::clone(hash), page_size, encodings, key: name.to_owned() })
+    Ok(Header { hash: Arc::clone(hash), page_size, encodings, key: name.to_owned(), features })
 }
 
 /// What a meta slot records, the state of the last `sync`.
@@ -391,5 +416,49 @@ mod tests {
             assert!(at.checked_sub(size).unwrap() < HEADER_BYTES, "{size}: {at}, a page too far");
         }
         assert_eq!([header_len(4096), header_len(8192), header_len(65_536)], [12_288, 16_384, 65_536]);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1640. A pager file whose header, its
+    /// digest holding, requires a feature bit this release does not know
+    /// is refused with SQLCODE -916, naming the file and the bit. One
+    /// declaring the bit optional opens, its features as written.
+    #[test]
+    fn a_pager_file_of_an_unknown_required_feature_is_refused() {
+        use crate::hash::crc::{CRC32_ISCSI, Crc};
+        let crc: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let path = Path::new("later.pages");
+        let later = header_fields(&*crc, &[], (4096, Features { requires: 1 << 12, optional: 0 }));
+        let refused = read_header(&later, std::slice::from_ref(&crc), path).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("later.pages") && refused.msg.contains("bit 12"), "{}", refused.msg);
+        let optional = Features { requires: 0, optional: 1 << 12 };
+        let read = read_header(&header_fields(&*crc, &[], (4096, optional)), &[crc], path).unwrap();
+        assert_eq!((read.features, read.page_size), (optional, 4096));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1645. A pager file's header as it was
+    /// written before the formats were settled, its encodings straight
+    /// after its page size and its digest whole there, is refused with
+    /// SQLCODE -916 naming the file and saying it was made before the
+    /// formats were settled, not that it is damaged.
+    #[test]
+    fn a_header_of_the_earlier_layout_is_refused_as_made_before() {
+        use crate::hash::crc::{CRC32_ISCSI, Crc};
+        let crc: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let mut earlier = Vec::new();
+        earlier.extend_from_slice(&MAGIC);
+        earlier.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        earlier.extend_from_slice(&[0; 2]);
+        earlier.extend_from_slice(&crc.id().0.to_le_bytes());
+        earlier.extend_from_slice(&4096_u32.to_le_bytes());
+        earlier.extend_from_slice(&[0; 4]);
+        earlier.extend_from_slice(&encoding::ids_field_of(&[]));
+        earlier.extend_from_slice(&key_field(None));
+        let digest = crc.hash(&earlier);
+        earlier.extend_from_slice(digest.as_bytes());
+        earlier.resize(SECTOR, 0);
+        let refused = read_header(&earlier, &[crc], Path::new("data")).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("data") && refused.msg.contains("made before the version-1 formats"), "{}", refused.msg);
     }
 }

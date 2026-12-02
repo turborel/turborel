@@ -216,9 +216,10 @@ impl Settings {
     /// What a connection of the settings asks for as it opens. That is every
     /// capability but compression, and the program's name, if given, as
     /// the connection attribute APPLICATION (RULES.md D191, D202). It names
-    /// the database, if the settings name one (RULES.md D1550).
+    /// the database, if the settings name one (RULES.md D1550), and the
+    /// role, if they name one (RULES.md D2605).
     fn offer(&self) -> Offer {
-        let offer = Offer { database: self.database.clone(), ..Offer::default() };
+        let offer = Offer { database: self.database.clone(), role: self.role.clone(), ..Offer::default() };
         match &self.application_name {
             Some(name) => offer.attribute(APPLICATION, name),
             None => offer,

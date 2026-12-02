@@ -130,13 +130,7 @@ impl Session {
     /// user identifier \[GR2\], or if no authorization of the role is granted
     /// to it or to PUBLIC \[GR3, GR4\].
     pub(super) fn set_role(&self, role: &SetRole, params: &Params) -> Result<()> {
-        if self.transaction().is_some() {
-            return fail_with(
-                Code::TransactionState,
-                SqlState::ACTIVE_TRANSACTION,
-                "[ISO/IEC 9075-2:2023 §19.3 GR1] SET ROLE in a transaction".to_owned(),
-            );
-        }
+        no_transaction(self)?;
         let SetRole::Role(v) = role else {
             self.role.replace(None);
             self.stop.ask_as(self.authorization());
@@ -147,24 +141,61 @@ impl Session {
         if !data_type.is_character() {
             return fail(Code::SyntaxRule, "[ISO/IEC 9075-2:2023 §19.3 SR1] SET ROLE takes a character string".to_owned());
         }
+        self.enable_role(&st, &value)
+    }
+
+    /// \[EXTENSION\] SET ROLE of the character string `role`, as a
+    /// client's connection option `role` asks of its session as it signs
+    /// in (RULES.md D2605). Its rules are SET ROLE's
+    /// [ISO/IEC 9075-2:2023 §19.3], so `clerk` names the role CLERK.
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 25001 in a transaction \[GR1\]. SQLSTATE 0P000 if the
+    /// session has no current user identifier \[GR2\], or no role of the
+    /// name is granted to it or to PUBLIC \[GR3\].
+    pub fn set_role_named(&self, role: &str) -> Result<()> {
+        no_transaction(self)?;
+        let st = self.db.snapshot()?;
+        self.enable_role(&st, &Value::Char(role.into()))
+    }
+
+    /// [ISO/IEC 9075-2:2023 §19.3 GR2, GR3] Makes the role the character
+    /// string `value` names, trimmed, the current role of the top cell.
+    fn enable_role(&self, st: &State, value: &Value) -> Result<()> {
         let invalid = |why: String| fail_with(Code::Privilege, SqlState::INVALID_ROLE_SPECIFICATION, why);
         let authorization = self.authorization();
         let Some(user) = authorization.of(st.catalog.roles()).cell.user() else {
             return invalid("[ISO/IEC 9075-2:2023 §19.3 GR2] there is no current user identifier to set a role for".to_owned());
         };
-        let named = if let Value::Char(s) = &value { crate::lexer::authorization_identifier(s.trim_matches(' ')).ok() } else { None };
-        let roles = st.catalog.roles();
-        let granted = |name: &str| roles.authorizations.iter().any(|a| a.role == name && a.grantee.as_deref().is_none_or(|g| g == user));
+        let named = if let Value::Char(s) = value { crate::lexer::authorization_identifier(s.trim_matches(' ')).ok() } else { None };
         let Some(name) = named else {
             return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3] {} names no role", value.to_literal()));
         };
-        if !(roles.is_role(&name) && granted(&name)) {
+        if !granted_to(st.catalog.roles(), user, &name) {
             return invalid(format!("[ISO/IEC 9075-2:2023 §19.3 GR3, GR4] no role {name} is granted to {user} or to PUBLIC"));
         }
         self.role.replace(Some(name));
         self.stop.ask_as(self.authorization());
         Ok(())
     }
+}
+
+/// [ISO/IEC 9075-2:2023 §19.3 GR1] Refuses SET ROLE while `session` has a
+/// transaction active.
+fn no_transaction(session: &Session) -> Result<()> {
+    if session.transaction().is_none() {
+        return Ok(());
+    }
+    fail_with(Code::TransactionState, SqlState::ACTIVE_TRANSACTION, "[ISO/IEC 9075-2:2023 §19.3 GR1] SET ROLE in a transaction".to_owned())
+}
+
+/// [ISO/IEC 9075-2:2023 §19.3 GR3c] Whether `name` is a role that a role
+/// authorization descriptor grants to `user` or to PUBLIC, so a session of
+/// `user` may set it. A user's default role is so checked as its session
+/// begins (RULES.md D2603).
+pub(super) fn granted_to(roles: &Roles, user: &str, name: &str) -> bool {
+    roles.is_role(name) && roles.authorizations.iter().any(|a| a.role == name && a.grantee.as_deref().is_none_or(|g| g == user))
 }
 
 impl Session {

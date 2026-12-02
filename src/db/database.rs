@@ -566,9 +566,13 @@ impl Database {
     /// `<module authorization identifier>` [X3.135-1986 §5.4 SR2b, §5.6 GR4, §6.6 SR3].
     /// \[DESIGN\] For a role's name, its cell holds that role alone, and no
     /// current user identifier [ISO/IEC 9075-2:2023 §4.42.1.2]. The server
-    /// signs in no role (`Database::is_role`).
+    /// signs in no role (`Database::is_role`). \[EXTENSION\] A user's
+    /// session begins with the user's default role as its current role,
+    /// where the role is granted to it or to PUBLIC (RULES.md D2603).
     pub fn session(&self, auth: &str) -> Session {
-        Session::new(self.clone(), auth)
+        let session = Session::new(self.clone(), auth);
+        session.start_role();
+        session
     }
 }
 

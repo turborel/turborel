@@ -88,9 +88,11 @@ fn it_survives_losing_its_local_disk() {
     drop((open_tx, s, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D1535. The cache never holds more than its
-/// bound once what was written is synced, though the database's files are
-/// many times larger, and every read through a cache of one chunk is right.
+/// Verifies: [DESIGN] RULES.md D1535, D2720. The cache never holds more
+/// than its bound once what was written is synced, though the database's
+/// files are many times larger, and every read through a cache of one
+/// chunk is right. Once each database is closed the cache counts no byte
+/// held unsynced.
 #[test]
 fn the_cache_holds_no_more_than_its_bound() {
     let scratch = Scratch::new("store-cache");
@@ -106,12 +108,16 @@ fn the_cache_holds_no_more_than_its_bound() {
     let before = answers(&db);
     db.close().unwrap();
     drop(db);
+    assert_eq!(fs.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
     let least = on_store(&store, turborel::disk::store::CHUNK_BYTES);
     let db = opened(&(Arc::new(least.clone()) as Arc<dyn FileSystem>), &dir);
     assert_eq!(answers(&db), before);
     db.checkpoint().unwrap();
     let held = least.cached_bytes();
     assert!(held <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()), "{held} cached of one chunk");
+    db.close().unwrap();
+    drop(db);
+    assert_eq!(least.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
 }
 
 /// The bytes of `file` of `fs`, whole.
@@ -262,7 +268,8 @@ fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
     file.write_all_at(b"again", between).unwrap();
     file.sync(Durability::Full).unwrap();
     assert_eq!(objects_of(&*store, &dir).len() - before, 6, "a chunk, a leaf, two nodes, a root and a manifest");
-    let checkpoint = Checkpointed { through: 1, start: 1, wall: 0, highest: 0, image: vec![1], retain: 0, now: 0 };
+    let (streams, image) = (Vec::new(), vec![1]);
+    let checkpoint = Checkpointed { through: 1, start: 1, streams, wall: 0, highest_id: 0, highest_timestamp: 0, image, retain: 0, now: 0 };
     fs.checkpointed(&dir, &checkpoint).unwrap();
     drop((file, lock));
     let other = on_store(&store, CACHE);
