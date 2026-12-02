@@ -31,10 +31,9 @@ fn a_user_sees_the_counts_of_the_tables_it_holds_a_privilege_on() {
 /// Verifies: [EXTENSION] RULES.md D2680. Reading the counts gathers no
 /// statistics and asks for none. A table only written, its statistics
 /// never read, is read in TABLE_ACTIVITY, and the background work then
-/// done gathers nothing, so COLUMN_STATISTICS shows them not gathered. That
-/// read of COLUMN_STATISTICS asks for them, as a plan's does, and the
-/// next background work gathers them, so it would have gathered them had
-/// TABLE_ACTIVITY asked.
+/// done gathers nothing, so COLUMN_STATISTICS shows them not gathered. A
+/// query of Q then has its plan read them, and the next background work
+/// gathers them, so it would have gathered them had TABLE_ACTIVITY asked.
 #[test]
 fn reading_the_counts_gathers_no_statistics() {
     let (db, _clock) = owned();
@@ -48,8 +47,9 @@ fn reading_the_counts_gathers_no_statistics() {
     let gathered = "SELECT GATHERED IS NULL FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'Q'";
     let owner = db.session("OWNER");
     assert_eq!(rows(&owner, gathered).unwrap(), ["TRUE"], "read in TABLE_ACTIVITY, none gathered");
+    assert_eq!(rows(&x, "SELECT K FROM Q WHERE K = 5").unwrap(), ["5"]);
     db.run_due().unwrap();
-    assert_eq!(rows(&owner, gathered).unwrap(), ["FALSE"], "asked for, gathered");
+    assert_eq!(rows(&owner, gathered).unwrap(), ["FALSE"], "read by a plan, gathered");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2682. A column store table counts the
