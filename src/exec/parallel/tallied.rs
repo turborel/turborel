@@ -36,9 +36,9 @@ impl Tallied {
     /// The table's lock, with 1 scan begun of the first morsel opened and
     /// 0 of every other. The flag is read before it is set, so morsels
     /// opened after the first share no line by writing it.
-    fn table(&self) -> Option<(Arc<TableLock>, u64)> {
+    fn table(&self) -> (Arc<TableLock>, u64) {
         let first = if self.begun.load(Ordering::Relaxed) { false } else { !self.begun.swap(true, Ordering::Relaxed) };
-        Some((Arc::clone(&self.lock), u64::from(first)))
+        (Arc::clone(&self.lock), u64::from(first))
     }
 }
 
@@ -48,22 +48,22 @@ impl Split for Tallied {
     }
 
     fn morsel(&self, n: usize) -> Rows {
-        Box::new(counted_scan(self.split.morsel(n), None, |_| 1, self.table()))
+        Box::new(counted_scan(self.split.morsel(n), None, |_| 1, Some(self.table())))
     }
 
     fn morsel_batches(&self, n: usize, late: &[usize]) -> Option<Batches> {
         let batches = self.split.morsel_batches(n, late)?;
-        Some(Box::new(counted_scan(batches, None, batch_rows, self.table())))
+        Some(Box::new(counted_scan(batches, None, batch_rows, Some(self.table()))))
     }
 
     fn morsel_measured(&self, n: usize, asked: (&[usize], &[usize])) -> Option<Batches> {
         let batches = self.split.morsel_measured(n, asked)?;
-        Some(Box::new(counted_scan(batches, None, batch_rows, self.table())))
+        Some(Box::new(counted_scan(batches, None, batch_rows, Some(self.table()))))
     }
 
     fn morsel_vetted(&self, n: usize, asked: (&[usize], &[usize])) -> Option<VettedBatches> {
         let batches = self.split.morsel_vetted(n, asked)?;
-        Some(Box::new(counted_scan(batches, None, |(batch, _)| batch_rows(batch), self.table())))
+        Some(Box::new(counted_scan(batches, None, |(batch, _)| batch_rows(batch), Some(self.table()))))
     }
 
     fn told(&self, more: Conjunct) -> Option<Arc<dyn Split>> {

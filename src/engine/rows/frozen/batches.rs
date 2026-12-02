@@ -201,9 +201,9 @@ impl Batched {
         let Some(entry) = self.directory.groups.get(self.next_group).cloned() else { return Ok(false) };
         self.group = None;
         self.prepared.clear();
-        let read = entry.summary.may_match(self.condition.as_ref());
-        self.tally.group(read);
-        if !read {
+        let matches = entry.summary.may_match(self.condition.as_ref());
+        self.tally.group(matches);
+        if !matches {
             self.next_group = self.next_group.saturating_add(1);
             return Ok(true);
         }

@@ -130,9 +130,9 @@ impl Merged {
             self.next_group = self.next_group.saturating_add(1);
             // A group the condition cannot match by its summary is passed
             // over unread.
-            let read = entry.summary.may_match(self.condition.as_ref());
-            self.tally.group(read);
-            if !read {
+            let matches = entry.summary.may_match(self.condition.as_ref());
+            self.tally.group(matches);
+            if !matches {
                 continue;
             }
             let group = self.table.group_of(&entry, None)?;

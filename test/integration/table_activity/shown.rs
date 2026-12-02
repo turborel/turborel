@@ -31,9 +31,10 @@ fn a_user_sees_the_counts_of_the_tables_it_holds_a_privilege_on() {
 /// Verifies: [EXTENSION] RULES.md D2680. Reading the counts gathers no
 /// statistics and asks for none. A table only written, its statistics
 /// never read, is read in TABLE_ACTIVITY, and the maintenance then run
-/// gathers nothing, so COLUMN_STATISTICS shows them not gathered. Read in
-/// TABLE_STATISTICS, which asks for them, they are gathered by the next
-/// maintenance, so the first was the view's doing alone.
+/// gathers nothing, so COLUMN_STATISTICS shows them not gathered. That
+/// read of COLUMN_STATISTICS asks for them, as a plan's does, and the
+/// next maintenance gathers them, so the maintenance would have gathered
+/// them had TABLE_ACTIVITY asked.
 #[test]
 fn reading_the_counts_gathers_no_statistics() {
     let (db, _clock) = owned();
@@ -47,7 +48,6 @@ fn reading_the_counts_gathers_no_statistics() {
     let gathered = "SELECT GATHERED IS NULL FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'Q'";
     let owner = db.session("OWNER");
     assert_eq!(rows(&owner, gathered).unwrap(), ["TRUE"], "read in TABLE_ACTIVITY, none gathered");
-    rows(&owner, "SELECT ROW_COUNT FROM INFORMATION_SCHEMA.TABLE_STATISTICS WHERE TABLE_NAME = 'Q'").unwrap();
     db.maintain().unwrap();
     assert_eq!(rows(&owner, gathered).unwrap(), ["FALSE"], "asked for, gathered");
 }

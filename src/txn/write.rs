@@ -228,12 +228,6 @@ impl State {
             // again over the version committed, before the next waiter's.
             let e = match attempt {
                 Ok((old, history)) => {
-                    // [EXTENSION] Counted as the table's, once made (RULES.md D2681).
-                    let count: fn(&mut Wrote) = match write {
-                        Write::Update(_) => Wrote::one_updated,
-                        Write::Delete => Wrote::one_deleted,
-                    };
-                    writing.counted(count);
                     // [DESIGN] RULES.md D743. The row's line behind it moves here.
                     super::row_waits::Turn::hand_over(turn.as_ref(), tx, (table, id));
                     return self.written(tx, (old, history), stamp.as_ref()).map(Some);
@@ -455,6 +449,8 @@ impl State {
         (set, image): (Option<&[usize]>, Option<&AfterImage>),
     ) -> Result<()> {
         let (table, caps) = (writing.table(), writing.caps);
+        // [EXTENSION] Counted as the table's, its row changed (RULES.md D2681).
+        writing.counted(Wrote::one_updated);
         if caps.undo == Undo::Log {
             tx.log(UndoEntry::Updated { table: table.clone(), storage: Arc::clone(writing.storage), id, old: old.clone() })?;
         }
@@ -504,6 +500,8 @@ impl State {
     /// says.
     fn deleted(tx: &Txn, writing: &Writing<'_>, id: RowId, old: &Row) -> Result<()> {
         let (table, caps) = (writing.table(), writing.caps);
+        // [EXTENSION] Counted as the table's, its row deleted (RULES.md D2681).
+        writing.counted(Wrote::one_deleted);
         // An engine keeping versions keeps the deleted version's entries
         // until it is removed, as for an update.
         if caps.concurrency == Concurrency::Coordinator {

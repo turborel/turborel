@@ -199,10 +199,10 @@ impl Ordered {
         // [EXTENSION] Its groups counted as their table's once, as the tally
         // is dropped (RULES.md D2682).
         let mut tally = GroupTally::of(&self.table.frozen.tallies);
-        for entry in groups.iter() {
-            let read = entry.summary.may_match(self.condition.as_ref());
-            tally.group(read);
-            if !read {
+        for entry in &groups {
+            let matches = entry.summary.may_match(self.condition.as_ref());
+            tally.group(matches);
+            if !matches {
                 continue;
             }
             let group = self.table.group_of(entry, None)?;
