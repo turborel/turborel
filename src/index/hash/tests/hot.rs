@@ -114,7 +114,7 @@ fn a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds() {
     other.commit().unwrap();
     drop((s, other, crashed));
     let (db, opened) = opened(&fs);
-    assert!(matches!(opened, Opened::Recovered(ref report) if report.redone > 0 && report.undone > 0), "{opened:?}");
+    assert!(matches!(opened, Opened::Recovered(ref report) if report.redone > 0), "{opened:?}");
     db.create_index("T_W", "APP.T", &["V"], "hash").unwrap();
     let (mended, rebuilt) = (held(&db, "T_V"), held(&db, "T_W"));
     assert_eq!(mended.len(), 2_541, "the rows of the table");

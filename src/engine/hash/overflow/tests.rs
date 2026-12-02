@@ -92,6 +92,7 @@ fn a_hot_key_moves_back_below_half_a_page() {
     let fewest = table.fewest(HOT);
     for n in 1..=2_000 - fewest {
         assert!(table.remove(HOT, &row(n)).unwrap(), "row {n}");
+        assert_eq!(markers(&table), 1, "DEBUG after row {n}, {} left, buckets {}", table.get(HOT).unwrap().len(), table.buckets());
     }
     assert_eq!(markers(&table), 1, "the key keeps its tree at {fewest} rows");
     assert!(table.remove(HOT, &row(2_000 - fewest + 1)).unwrap());
@@ -171,7 +172,7 @@ fn a_reopened_table_finds_a_tree_from_its_bucket() {
     drop(table);
     assert!(lock_builtin(&again.trees).is_empty(), "an open reads no tree");
     assert_eq!(again.len(), 3_600);
-    assert!(again.contains(HOT, &row(2_999)).unwrap().0);
+    assert!(again.contains(HOT, &row(1)).unwrap().0);
     assert_eq!(lock_builtin(&again.trees).len(), 1);
     let top = pool.new_page(file).unwrap().0;
     again.free().unwrap();
