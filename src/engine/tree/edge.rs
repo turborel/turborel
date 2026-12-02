@@ -69,7 +69,7 @@ impl BLinkTree {
         if !near::trusted(&node, self.meta.0, key)? {
             return Ok(None);
         }
-        self.counters.edge_writes.add();
+        self.counters.edge_writes.add(1);
         Ok(Some(PageId(id)))
     }
 

@@ -28,6 +28,7 @@
 //!                 and as SQL writes it, strings (`declared.rs`)
 //! 20 called       a CALL's procedure and its `?`s' modes (`called.rs`)
 //! 21 database     string: the database a Hello names (RULES.md D1550)
+//! 22 role         string: the role a Hello names (RULES.md D2605)
 //! ```
 
 use turborel::bytes::{Put, Reader};
@@ -63,6 +64,9 @@ pub(crate) const CALLED: u8 = 20;
 /// \[EXTENSION\] The database a Hello names, of the server's many
 /// (RULES.md D1550).
 pub(crate) const DATABASE: u8 = 21;
+/// \[EXTENSION\] The role a Hello names, which its session sets as it
+/// signs in (RULES.md D2605).
+pub(crate) const ROLE: u8 = 22;
 
 /// \[DESIGN\] The most attributes a message takes.
 pub const MAX_ATTRIBUTES: usize = 32;

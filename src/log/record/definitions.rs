@@ -3,7 +3,7 @@
 //! statement of a transaction, a drop, and where a sequence generator's
 //! counter goes on (RULES.md D62).
 
-use super::{Change, now, put_now, put_table, table};
+use super::{Change, put_table, table};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError};
@@ -360,6 +360,12 @@ fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
     }
 }
 
+/// Writes an index's name and the options ALTER INDEX sets on it.
+pub(super) fn put_altered_index(out: &mut Vec<u8>, name: &str, options: &[(String, Value)]) {
+    out.put_str(name);
+    put_options(out, options);
+}
+
 /// Writes options, each a name and a value, after how many there are.
 pub(super) fn put_options(out: &mut Vec<u8>, options: &[(String, Value)]) {
     out.put_u32(u32::try_from(options.len()).unwrap_or(u32::MAX));
@@ -377,4 +383,23 @@ pub(super) fn options(r: &mut Reader<'_>) -> Result<Vec<(String, Value)>> {
         out.push((r.str()?, value(r)?));
     }
     Ok(out)
+}
+
+/// A time zone displacement, in minutes, as `put_i128` wrote it.
+pub(super) fn zone(r: &mut Reader<'_>) -> Result<i16> {
+    let minutes = r.i128()?;
+    i16::try_from(minutes).map_err(|_| r.corrupt("a time zone displacement is out of range"))
+}
+
+/// Writes a statement's CURRENT_TIMESTAMP, its displacement and then its instant.
+pub(super) fn put_now(out: &mut Vec<u8>, now: Now) {
+    out.put_i128(i128::from(now.zone));
+    out.put_i128(i128::from(now.utc));
+}
+
+/// What `put_now` wrote.
+pub(super) fn now(r: &mut Reader<'_>) -> Result<Now> {
+    let zone = zone(r)?;
+    let utc = i64::try_from(r.i128()?).map_err(|_| r.corrupt("an instant is out of range"))?;
+    Ok(Now { utc, zone })
 }

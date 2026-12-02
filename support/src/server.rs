@@ -189,6 +189,7 @@ impl Raw {
             capabilities: vec![],
             attributes: vec![],
             database: None,
+            role: None,
         });
     }
 }

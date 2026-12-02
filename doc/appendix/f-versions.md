@@ -44,6 +44,14 @@ database made by one minor release may not open with another
 ([VERSIONING.md](../../VERSIONING.md#format-and-protocol-versions) lists
 each, with where it is written).
 
+Files grow within their version 1 by features. The log's and catalog's
+files, the data file, the catalog image and each object of a store name
+the features a reader must know and those it may pass over. A release
+opening a file that requires a feature it does not know refuses it with
+SQLCODE -916, naming the file and the feature's bit, as a later
+release wrote it. A feature a reader may pass over is passed
+over.
+
 The native protocol grows within its version 1 by capabilities, each a
 name a client asks for and a server grants
 ([The Native Protocol](../client/05-protocol.md#capabilities)). So a
@@ -51,3 +59,11 @@ client and a server of different releases speak what both know. The
 capability `database`, a Hello naming the database it is of, is one of
 them. A client that names a database of a server of an earlier release
 has its connection failed, as that server takes no such field.
+
+The links between the members of a replica group grow within their
+version 1 the same way. Each link's first frame offers what the
+member's release can carry and names its group, and the link carries
+only what both members have, so members of different releases serve one group
+([Links between members](../operator/09-replication.md#links-between-members)).
+A member of a release that makes no offer is taken to have none of
+these and to be of group 0. A member of another group is refused.

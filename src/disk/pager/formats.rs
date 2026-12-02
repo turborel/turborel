@@ -8,7 +8,7 @@
 
 use std::sync::atomic::Ordering;
 
-use super::format::{self, KIND_DATA, PAGE_NUMBER_BYTES};
+use super::format::{self, KIND_DATA, TRAILER_NUMBERS};
 use super::{Pager, add};
 use crate::disk::encoding::EncodingId;
 use crate::error::{Code, Result, SqlError};
@@ -88,7 +88,7 @@ impl Pager {
             return false;
         }
         let Some(ids) = format::data_ids(page) else { return false };
-        let key = if keyed { read_key_field(page, self.body_size().saturating_add(PAGE_NUMBER_BYTES)) } else { Some("") };
+        let key = if keyed { read_key_field(page, self.body_size().saturating_add(TRAILER_NUMBERS)) } else { Some("") };
         key.is_some_and(|key| ids != current.encodings || key != current.key)
     }
 
@@ -113,7 +113,7 @@ impl Pager {
         let hash = self.hash.verifier(&target.key)?;
         let page_size = u32::try_from(self.page_size)
             .map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] a page of {} bytes is past a header's field", self.page_size)))?;
-        self.file.write_all_at(&format::header_fields(&*hash, &target.encodings, page_size), 0)?;
+        self.file.write_all_at(&format::header_fields(&*hash, &target.encodings, (page_size, self.features)), 0)?;
         *settled = target.clone();
         // The meta slot names its key too, so the next sync writes it again.
         self.resettled.store(true, Ordering::Release);

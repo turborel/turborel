@@ -40,6 +40,13 @@ to a megabyte past its records, written with zeros, so a commit's sync
 does not grow the file. A segment is cut back to its records when the
 next one begins.
 
+A segment grows past its size by at most as much again, as LOG.SEGMENT_BYTES
+is at most 2 GiB and a segment holds 4 GiB, and a commit past that fails
+with SQLCODE -915 until a segment can be begun. A database's log has
+4,294,967,296 segments over its life, 256 PiB at the default size. Once
+its last is full every change fails with SQLCODE -915, and the database
+is made again from its SQL ([Limits](../appendix/d-limits.md)).
+
 A database made with `--memory` has no directory, and it is gone when
 the server stops. Its pages, its temporary tables' rows and what its
 queries spill are all kept in memory, of its MEMORY.BUDGET_BYTES, and
@@ -172,7 +179,12 @@ damaged, as by a failing disk, and cutting it there would lose committed
 transactions. The database is not opened, and nothing of its log is
 cut. Opening fails with SQLCODE -916, naming the log's file and the
 offset of the damage, and the database is to be restored from a copy of
-its directory or from a backup. Invalid bytes that show a write the crash interrupted, part
+its directory or from a backup. Each database is given an id as it is
+made, which its log's segments name. A segment of another database's
+log, copied into `log/`, is refused the same way, with SQLCODE -916
+naming the segment and both databases, and its records are never
+replayed. A copy of a whole directory, or a restore, keeps the id of the
+database it was taken from. Invalid bytes that show a write the crash interrupted, part
 of them never written, are cut with what follows them, as the system
 may write a file's last pages in any order before the database syncs
 it.

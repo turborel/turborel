@@ -169,9 +169,16 @@ can change without the core knowing (D43). The server has mechanisms
 that send a password over a secure channel, prove one without sending
 it, bind that proof to the TLS connection so a relay in the middle is
 refused, accept a verified certificate, or trust a local client when the
-operator allows it. An extension may bring another mechanism, which
+operator allows it. The common name that maps a certificate to its user
+is read by the protocol crate, which a client reads the certificate it
+presents by too, so both ends read one name one way (D2561). An
+extension may bring another mechanism, which
 clients may ask for by name (D169). An unknown user is refused exactly
-as a wrong password is. Failed sign-ins slow the address they came from
+as a wrong password is. Each user takes passwords, certificates or both,
+and the core answers the mechanisms through two questions, which
+verifier a password is checked against and whether a certificate may
+name the user, so a user a mechanism may not sign in looks to it like a
+user not there and is refused the same way (D2730, D2732, D2733). Failed sign-ins slow the address they came from
 and never the user, because locking a user out would let anyone lock out
 anyone (D43).
 
@@ -222,6 +229,15 @@ and each one a statement changes, so the client reads a setting with no
 round trip (D190). One of them says whether the database takes changes,
 so a client of a replica group tells a primary from a replica without a
 query.
+
+A session begins with its user's default role where that role is still
+granted, and a role the connection names in its Hello is set over it
+before Ready, refused with the standard's 0P000 (D2603, D2605). The role
+rides in the Hello, not in a SET ROLE after it, so no statement of the
+session runs without it and a pool gets it in the login's round trip. A
+default role granted no more is passed over, never refusing the login,
+and told as a warning before Ready, its diagnostics sent as any later
+Notice's are (D2604).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement

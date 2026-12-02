@@ -13,6 +13,12 @@ use std::collections::BTreeMap;
 use turborel::bytes::{Put, Reader};
 use turborel::error::Result;
 
+// The tags of the messages, in \[VRR\]'s order, never reused, are taken
+// in the registry of the links' first bytes (RULES.md D1680).
+use crate::capabilities::tags::{
+    ASK_CHANGE, CHANGE_ANSWER, COMMIT, DO_VIEW_CHANGE, EPOCH_STARTED, GET_STATE, NEED_STATE, NEW_STATE, PREPARE, PREPARE_OK, RECOVERY,
+    RECOVERY_RESPONSE, START_VIEW, START_VIEW_CHANGE,
+};
 use crate::journal::{put_configuration, put_mark, read_configuration, read_mark};
 use crate::{Configuration, Mark, ReplicaId};
 
@@ -22,27 +28,6 @@ const FRAME: &str = "replication frame";
 const STATE: &str = "replication state";
 /// \[EXTENSION\] The format of VR's state, which stays at 1.
 const STATE_FORMAT: u8 = 1;
-
-/// Tags of the messages, in \[VRR\]'s order, never reused.
-const PREPARE: u8 = 1;
-const PREPARE_OK: u8 = 2;
-const COMMIT: u8 = 3;
-const START_VIEW_CHANGE: u8 = 4;
-const DO_VIEW_CHANGE: u8 = 5;
-const START_VIEW: u8 = 6;
-const GET_STATE: u8 = 7;
-const NEW_STATE: u8 = 8;
-/// \[EXTENSION\] NEEDSTATE tells that the state asked for is behind what the
-/// answerer retains of its log, so the asker fetches a state transfer
-/// (RULES.md D57).
-const NEED_STATE: u8 = 9;
-const RECOVERY: u8 = 10;
-const RECOVERY_RESPONSE: u8 = 11;
-const EPOCH_STARTED: u8 = 12;
-/// \[DESIGN\] ASKCHANGE and CHANGEANSWER ask the others before a view
-/// change, and answer (RULES.md D1620).
-const ASK_CHANGE: u8 = 13;
-const CHANGE_ANSWER: u8 = 14;
 
 /// The reconfigurations marked in a log, by position.
 pub(crate) type Marks = BTreeMap<u64, Mark>;

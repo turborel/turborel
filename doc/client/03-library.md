@@ -35,7 +35,9 @@ not. Each takes the user to connect as and a `Mechanism` that proves it.
 - `Certificate`, which proves the user by the certificate presented over
   TLS. `tls::presenting` makes a TLS that trusts the PEM file of
   authorities given and presents the certificate chain and key of two
-  more.
+  more. `tls::presenting_identity` presents a chain and key held in
+  memory instead ([A certificate held in
+  memory](04-library-connections.md#a-certificate-held-in-memory)).
 - `Trust`, which asks the server to trust the user as it names itself,
   as a server does only of a client of its own machine, and only if its
   setting SERVER.TRUST_LOCAL is ON, not its default.

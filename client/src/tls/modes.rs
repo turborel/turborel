@@ -5,7 +5,7 @@
 //! server in the middle. `verify-ca` checks the certificate against the
 //! authorities trusted, not its name. `verify-full` checks both, as
 //! `tls::trusting` does. Each presents the client's certificate if one is
-//! given.
+//! given, held in memory or named by files (`identity.rs`).
 
 use std::sync::Arc;
 
@@ -14,11 +14,13 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::sign::{CertifiedKey, SingleCertAndKey};
 use rustls::{CertificateError, ClientConfig, DigitallySignedStruct, SignatureScheme};
 
 use crate::connection::{Result, failed};
 use crate::settings::{TlsFiles, TlsMode};
 
+use super::identity::certified;
 use super::{builder, roots, unreadable};
 
 /// The cryptography the client's TLS is made of, aws-lc-rs's (RULES.md
@@ -120,16 +122,20 @@ fn trusted(files: &TlsFiles) -> Result<Arc<WebPkiServerVerifier>> {
     built.map_err(|e| failed(&format!("[DESIGN] cannot make TLS: {e}")))
 }
 
-/// The client's certificate chain and key `files` name, if both are.
-type Identity = (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>);
-
-/// The identity `files` name, none if they name no certificate.
-fn identity(files: &TlsFiles) -> Result<Option<Identity>> {
+/// The chain and signing key `files` present, none if they present no
+/// certificate. Credentials held in memory come before the files
+/// (RULES.md D2560), and are refused if expired (D2561).
+fn identity(files: &TlsFiles) -> Result<Option<CertifiedKey>> {
+    if let Some(held) = files.held_at(std::time::SystemTime::now())? {
+        return Ok(Some(held));
+    }
     let Some(chain) = files.certificate.as_deref() else { return Ok(None) };
     let key = files.key.as_deref().ok_or_else(|| failed("[DESIGN] a client certificate is presented with its key, and none is named"))?;
     let certificates = CertificateDer::pem_file_iter(chain).map_err(unreadable(chain))?;
     let certificates = certificates.collect::<std::result::Result<Vec<_>, _>>().map_err(unreadable(chain))?;
-    Ok(Some((certificates, PrivateKeyDer::from_pem_file(key).map_err(unreadable(key))?)))
+    let private = PrivateKeyDer::from_pem_file(key).map_err(unreadable(key))?;
+    let presented = certified(certificates, private).map_err(|e| failed(&format!("[DESIGN] cannot present the certificate: {e}")))?;
+    Ok(Some(presented))
 }
 
 /// The client's TLS of `mode`, trusting and presenting what `files` name.
@@ -139,7 +145,8 @@ fn identity(files: &TlsFiles) -> Result<Option<Identity>> {
 ///
 /// A connection failure if a file cannot be read, `verify-ca` or
 /// `verify-full` is asked for with no authority trusted, or rustls
-/// cannot make it.
+/// cannot make it. SQLSTATE 08001 if the certificate held in memory has
+/// expired. SQLCODE -910 if the credentials' lock is poisoned.
 pub fn config(mode: TlsMode, files: &TlsFiles) -> Result<Option<Arc<ClientConfig>>> {
     let verifier: Arc<dyn ServerCertVerifier> = match mode {
         TlsMode::Disable => return Ok(None),
@@ -149,9 +156,7 @@ pub fn config(mode: TlsMode, files: &TlsFiles) -> Result<Option<Arc<ClientConfig
     };
     let wants = builder()?.dangerous().with_custom_certificate_verifier(verifier);
     let config = match identity(files)? {
-        Some((chain, key)) => {
-            wants.with_client_auth_cert(chain, key).map_err(|e| failed(&format!("[DESIGN] cannot present the certificate: {e}")))?
-        }
+        Some(presented) => wants.with_client_cert_resolver(Arc::new(SingleCertAndKey::from(presented))),
         None => wants.with_no_client_auth(),
     };
     Ok(Some(Arc::new(config)))

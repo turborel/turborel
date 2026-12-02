@@ -494,6 +494,7 @@ impl Vr {
         if epoch > self.epoch && !of_any_epoch {
             return self.later_epoch(epoch, from, &message, out);
         }
+        self.asking.heard_from(from, self.timers.now);
         self.dispatch(from, (epoch, message), out);
     }
 
@@ -570,6 +571,9 @@ impl Consensus for Vr {
     }
     fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
         self.acknowledged()
+    }
+    fn spoken(&mut self, member: ReplicaId, capabilities: crate::Capabilities) {
+        self.asking.spoken(member, capabilities);
     }
 
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {

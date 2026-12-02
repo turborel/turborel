@@ -278,7 +278,10 @@ impl Copying<'_> {
         };
         // The last look before the manifest makes it a backup.
         self.check()?;
-        write_one(self.target, &format!("{}{MANIFEST}", self.prefix), self.writing, &manifest.encode()?)?;
+        // Block by block, so its length is the files' (RULES.md D1629).
+        let mut object = ObjectOut::begin(self.target, &format!("{}{MANIFEST}", self.prefix), self.writing)?;
+        manifest.write(|block| object.block(block))?;
+        object.finish()?;
         let report =
             BackupReport { id: self.id.clone(), kind: entry.kind, stop, bytes: self.bytes, chunks: self.chunks, written: self.written };
         Ok((manifest, report))

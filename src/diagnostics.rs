@@ -151,6 +151,15 @@ pub enum Event {
         /// The owner's authorization identifier.
         name: String,
     },
+    /// \[EXTENSION\] A session of `user` began with no role, as its default
+    /// role `role` is no role granted to it or to PUBLIC now, revoked or
+    /// dropped since it was set (RULES.md D2604).
+    RolePassedOver {
+        /// The user's authorization identifier.
+        user: String,
+        /// Its default role's name.
+        role: String,
+    },
     /// \[EXTENSION\] A program was asked to make a database's first user
     /// its owner as it served it, and the database had an owner already,
     /// so it kept it and nothing changed (RULES.md D1449).
@@ -405,26 +414,11 @@ impl Event {
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
             | Event::LoginFailed { .. }
-            | Event::ConnectionsRefused { .. } => Level::Warning,
+            | Event::ConnectionsRefused { .. }
+            | Event::RolePassedOver { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
-            Event::Replica { change } => match change {
-                ReplicaChange::ViewChanged { .. }
-                | ReplicaChange::Serving { .. }
-                | ReplicaChange::Stopped
-                | ReplicaChange::Connected { .. }
-                | ReplicaChange::EpochEntered { .. }
-                | ReplicaChange::Recovered { .. }
-                | ReplicaChange::StateInstalled { .. }
-                | ReplicaChange::Seeded { .. } => Level::Info,
-                ReplicaChange::FrameRefused { .. }
-                | ReplicaChange::Recovering
-                | ReplicaChange::Removed
-                | ReplicaChange::AppendRefused
-                | ReplicaChange::Disconnected { .. }
-                | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
-                ReplicaChange::Foreign { .. } => Level::Error,
-            },
+            Event::Replica { change } => change.level(),
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,
