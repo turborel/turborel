@@ -9,9 +9,26 @@
 use std::ops::Bound;
 
 use crate::engine::tree::BLinkTree;
+use crate::index::Probe;
 
 /// A range of a tree's keys, its lower bound and its upper.
 pub(crate) type KeyRange = (Bound<Vec<u8>>, Bound<Vec<u8>>);
+
+/// \[DESIGN\] (RULES.md D1570, D1576) Whether a label or reachability
+/// index cuts a probe of `probe`'s kind, a read of every entry, the one
+/// probe either answers. It is of the kind alone, as EXPLAIN shows the cut
+/// before the read (`index::scan_cut_order`).
+pub(crate) fn every_entry(probe: &Probe) -> bool {
+    match probe {
+        Probe::All => true,
+        Probe::Columns(_)
+        | Probe::Compare { .. }
+        | Probe::Prefix { .. }
+        | Probe::Range { .. }
+        | Probe::Predicate { .. }
+        | Probe::Xml(_) => false,
+    }
+}
 
 /// Up to about `most` keys of `tree`'s inner nodes within `range`, which
 /// cut it into parts of about as many entries each, in order. None if the

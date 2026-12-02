@@ -15,8 +15,8 @@
 use std::ops::Bound;
 use std::sync::Arc;
 
-use super::XmlIndex;
 use super::keys::{DOCUMENTS, MARKS, ROW};
+use super::{Method, XmlIndex};
 use crate::index::tree_cut;
 use crate::index::{Entries, Key, Probe};
 use crate::storage::RowId;
@@ -82,14 +82,33 @@ pub(super) fn spans(cuts: &[Vec<u8>]) -> Option<Vec<RowSpan>> {
     Some(out)
 }
 
-/// Whether `probe` is one an XML index cuts, every entry or a probe of
-/// lookups it does not answer from its entries alone.
-fn cut_probe(probe: &Probe) -> bool {
+/// \[DESIGN\] (RULES.md D1570, D1575) Whether an XML index of `method`
+/// cuts a probe of `probe`'s kind. It cuts every entry and a probe of
+/// lookups it does not answer from its entries alone, but not a probe of
+/// `xml_value` that reads every entry (`reads_whole`). It is of the method
+/// and the probe alone, as EXPLAIN shows the cut before the read
+/// (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(method: Method, probe: &Probe) -> bool {
+    cut_kind(probe) && !reads_whole(method, probe)
+}
+
+/// Whether `probe` is of a kind an XML index cuts, every entry or a probe
+/// of lookups it does not answer from its entries alone.
+fn cut_kind(probe: &Probe) -> bool {
     match probe {
         Probe::All => true,
         Probe::Xml(asked) => !asked.answered,
         Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Predicate { .. } => false,
     }
+}
+
+/// \[DESIGN\] (RULES.md D1575) Whether a part of `probe` would read every
+/// entry of an index of `method`, so it is not cut. An `xml_value` index
+/// keys a value before its path, and its lookup of a path compared with no
+/// value reads every entry, which each part would read again.
+fn reads_whole(method: Method, probe: &Probe) -> bool {
+    let Probe::Xml(asked) = probe else { return false };
+    method == Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())
 }
 
 impl XmlIndex {
@@ -98,7 +117,7 @@ impl XmlIndex {
     /// among its marks, sorted. The marks are in order of value, so those
     /// rows are a sample of the rows held, spread over them.
     pub(super) fn row_cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        if !cut_probe(probe) || self.reads_whole(probe) {
+        if !cut_probe(self.method, probe) {
             return None;
         }
         let marks = (Bound::Included(vec![MARKS]), Bound::Excluded(vec![DOCUMENTS]));
@@ -116,18 +135,9 @@ impl XmlIndex {
         Some(rows.into_iter().map(|r| r.to_be_bytes().to_vec()).collect())
     }
 
-    /// \[DESIGN\] (RULES.md D1575) Whether a part of `probe` would read
-    /// every entry of the index, so it is not cut. An `xml_value` index
-    /// keys a value before its path, and its lookup of a path compared
-    /// with no value reads every entry, which each part would read again.
-    pub(super) fn reads_whole(&self, probe: &Probe) -> bool {
-        let Probe::Xml(asked) = probe else { return false };
-        self.method == super::Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())
-    }
-
     /// Its search of `probe` cut at `cuts`, each part the rows of its span.
     pub(super) fn row_ranges(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
-        if !cut_probe(probe) {
+        if !cut_probe(self.method, probe) {
             return None;
         }
         let spans = spans(cuts)?;

@@ -145,3 +145,16 @@ fn a_read_of_every_entry_is_cut_into_the_same_parts_on_either_copy() {
     assert!(first.cuts(&Probe::Compare { op: CompOp::Eq, value: key(1).0[0].clone() }, 4).is_none());
     assert!(Arc::clone(&first).ranges_at(&Probe::All, &[vec![2_u8], vec![1_u8]]).is_none());
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1576. A populated label index cuts
+/// a probe of each kind exactly when its method says before the read that
+/// it does, which is every entry alone.
+#[test]
+fn a_label_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let ix = index(&LabelsMethod::in_memory());
+    for row in 0..2_000_u64 {
+        ix.insert(key(row % 97), row).unwrap();
+    }
+    let probes = crate::index::cut_check::every_kind(&key(5).0[0], vec![crate::index::cut_check::any_call()]);
+    assert_eq!(crate::index::cut_check::agrees(&ix, LABELS_METHOD, &probes), 1, "every entry alone");
+}

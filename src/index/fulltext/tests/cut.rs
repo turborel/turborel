@@ -311,3 +311,14 @@ fn a_rows_documents_are_never_cut_apart() {
         }
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1578. A populated full-text index
+/// cuts a probe of each kind exactly when its method says before the read
+/// that it does, every document and its calls alone.
+#[test]
+fn a_full_text_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let index = dynamic(&inserted(documents()));
+    let calls = vec![matching("common"), containing(r#""common" & "kind4""#)];
+    let probes = crate::index::cut_check::every_kind(&Value::Char("common".into()), calls);
+    assert_eq!(crate::index::cut_check::agrees(&index, FULLTEXT_METHOD, &probes), 3, "every document and two calls");
+}

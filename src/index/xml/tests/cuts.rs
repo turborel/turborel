@@ -92,3 +92,39 @@ fn an_xml_index_cuts_its_boundaries() {
     assert!(Arc::clone(&empty).ranges_at(&Probe::All, &[row(5), row(2)]).is_none());
     assert!(Arc::clone(&empty).ranges_at(&Probe::All, &[vec![1, 2]]).is_none());
 }
+
+/// Verifies: [EXTENSION] RULES.md D1570, D1575. A populated index of each
+/// XML method cuts a probe of each kind exactly when its method says
+/// before the read that it does. Every entry and a probe of lookups it
+/// does not answer alone are cut, but of `xml_value` a probe of a lookup
+/// compared with no value.
+#[test]
+fn an_xml_index_cuts_each_kind_of_probe_as_its_method_says() {
+    for method in [Method::Path, Method::Value, Method::Property, Method::Primary] {
+        let (index, _) = copies(method);
+        let mut probes = crate::index::cut_check::every_kind(&Value::Char("n1".into()), vec![crate::index::cut_check::any_call()]);
+        probes.extend(self::probes());
+        let cut = crate::index::cut_check::agrees(&index, method.name(), &probes);
+        assert_eq!(cut, if method == Method::Value { 4 } else { 6 }, "{method:?}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md R-TEST-8, D1570, D1575. MC/DC of
+/// `cut_probe`, a probe of a kind cut and not `xml_value`'s reading every
+/// entry, `method == Value && a lookup compared with no value`. A lookup
+/// of no value is not cut of `xml_value`, and is of `xml_path`, the method
+/// deciding. A lookup of a value is cut of `xml_value`, the comparisons
+/// deciding. A probe the index answers alone is not cut, its kind
+/// deciding.
+#[test]
+fn an_xml_probe_is_cut_by_each_condition() {
+    use Axis::Descendant;
+    let lookup = |comparisons| XmlLookup { pattern: path(&[(Descendant, "gift")], Target::Element), comparisons, row: None };
+    let bare = probe(vec![lookup(Vec::new())], false);
+    let valued = probe(vec![lookup(vec![compared(CompOp::Eq, Literal::String("x".into()))])], false);
+    let answered = Probe::Xml(Box::new(XmlProbe { queries: Vec::new(), answered: true, lookups: Vec::new(), any: false }));
+    assert!(!cut_probe(Method::Value, &bare), "reads every entry");
+    assert!(cut_probe(Method::Path, &bare), "the method decides");
+    assert!(cut_probe(Method::Value, &valued), "the comparisons decide");
+    assert!(!cut_probe(Method::Path, &answered), "the kind decides");
+}

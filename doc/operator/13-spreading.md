@@ -116,6 +116,9 @@ list does. An HNSW index of no quantizer, whose walk gives the rows
 asked, is read on the query's own member. A hybrid index is cut as its
 parts are.
 A nearest read of a score of words stays on the query's own member.
+A read of a probe its method never cuts, as a function's call through a
+B-link index or a path compared with no value through XML_VALUE, is
+planned whole, in no part, and read on the query's own member.
 
 EXPLAIN names each index a part reads and how it is cut. Here a part
 reads the 200 rows of sensor 3 through an index of a table READINGS of

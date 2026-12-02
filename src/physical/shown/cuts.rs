@@ -1,8 +1,9 @@
 //! \[DESIGN\] (RULES.md D1570) What a part's line says of how its indexes
 //! are cut into morsels. Each index scan or nearest read of the part names
-//! its index and the order its method cuts it in, as `index::cut_order`
-//! and a nearest read's `cut` say, so EXPLAIN shows the cut a member of the replica group cuts its
-//! own copy at too (RULES.md D1508).
+//! its index and the order its method cuts it in, as `index::scan_cut_order`
+//! says of the scan's probe and a nearest read's `cut` of the read, so
+//! EXPLAIN shows the cut a member of the replica group cuts its own copy at
+//! too (RULES.md D1508).
 
 use super::super::Plan;
 
@@ -25,10 +26,11 @@ fn plural(order: &str) -> String {
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,
 /// a part, in the order EXPLAIN writes them, and the order its method
-/// cuts it in if it does (`index::cut_order`, `NearestRead::cut`).
+/// cuts it in if it cuts its probe (`index::scan_cut_order`,
+/// `NearestRead::cut`).
 fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
     match plan {
-        Plan::IndexScan { index, method, .. } => out.push((index, crate::index::cut_order(method))),
+        Plan::IndexScan { index, method, probe, .. } => out.push((index, crate::index::scan_cut_order(method, probe))),
         Plan::Nearest(read) => out.push((&read.index, read.cut)),
         Plan::Filter { input, .. }
         | Plan::Project { input, .. }
@@ -67,5 +69,54 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
         | Plan::Shared(_)
         | Plan::Parallel(_)
         | Plan::Transfer(_) => {}
+    }
+}
+
+// Unit tests of the cuts a part's line names (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::QualifiedName;
+    use crate::index::Probe;
+    use crate::index::cut_check::any_call;
+    use crate::index::xml::{PathPattern, Target, XmlLookup, XmlProbe};
+
+    /// A scan of index IX of `method` by `probe`.
+    fn scan(method: &str, probe: Probe) -> Plan {
+        Plan::IndexScan {
+            table: QualifiedName { auth: "A".into(), ident: "T".into() },
+            index: "IX".into(),
+            method: method.into(),
+            probe,
+            slots: Vec::new(),
+            reverse: false,
+            columns: vec![0],
+            detail: String::new(),
+            est: 1.0_f64,
+            cost: 1.0_f64,
+            covering: false,
+            located: false,
+            decided: None,
+        }
+    }
+
+    /// A probe of one lookup of every element, compared with no value.
+    fn bare_lookup() -> Probe {
+        let lookup = XmlLookup { pattern: PathPattern { steps: Vec::new(), target: Target::Element }, comparisons: Vec::new(), row: None };
+        Probe::Xml(Box::new(XmlProbe { queries: Vec::new(), answered: false, lookups: vec![lookup], any: false }))
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1570. A part's line names the cut of a
+    /// scan whose method cuts its probe, and none of a scan whose method
+    /// never cuts it, a B-link's call, `xml_value`'s lookup of no value, or
+    /// any probe of a plug-in's method. It was named by the method alone,
+    /// though the read was not cut (R-TEST-7).
+    #[test]
+    fn a_part_names_the_cut_of_a_probe_its_method_cuts_alone() {
+        assert_eq!(cut_words(&scan(crate::index::BTREE_METHOD, Probe::All)), ", cut by keys of IX");
+        assert_eq!(cut_words(&scan(crate::index::BTREE_METHOD, any_call())), "");
+        assert_eq!(cut_words(&scan(crate::index::XML_PATH_METHOD, bare_lookup())), ", cut by rows of IX");
+        assert_eq!(cut_words(&scan(crate::index::XML_VALUE_METHOD, bare_lookup())), "");
+        assert_eq!(cut_words(&scan("a_plugin", Probe::All)), "");
     }
 }

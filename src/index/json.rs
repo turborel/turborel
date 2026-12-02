@@ -19,6 +19,7 @@
 //! of it where a scan would (D15).
 
 mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod document;
 mod keys;
 mod load;
