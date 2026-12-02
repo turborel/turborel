@@ -6,6 +6,8 @@ use super::*;
 use crate::value::Decimal;
 use crate::value::Spelled;
 
+mod wide;
+
 fn exact(units: i128, scale: u32) -> Value {
     Value::Exact(Decimal::new(units, scale))
 }

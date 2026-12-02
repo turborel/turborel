@@ -85,6 +85,11 @@ path = "bench/spilling.rs"
 harness = false
 
 [[bench]]
+name = "vectors_kept"
+path = "bench/vectors_kept.rs"
+harness = false
+
+[[bench]]
 name = "blocks"
 path = "bench/blocks.rs"
 harness = false
