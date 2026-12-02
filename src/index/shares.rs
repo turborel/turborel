@@ -76,7 +76,8 @@ impl Shares {
         let mut stamp = None;
         for cut in cuts {
             let (words, rest) = cut.as_chunks::<FIELD_BYTES>();
-            let [end, seq, print] = <[[u8; FIELD_BYTES]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
+            let [end, seq, print] =
+                <[[u8; FIELD_BYTES]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
             let ascends = ends.last().is_none_or(|last| *last < end);
             let first = *stamp.get_or_insert((seq, print));
             if !ascends || first != (seq, print) {

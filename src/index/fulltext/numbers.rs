@@ -64,7 +64,10 @@ pub(super) fn numbered(row: RowId, sequence: u64) -> Result<DocNo> {
     // The last number of all ends a search's streams (`cursor.rs`), so
     // the last row's last sequence is no document's.
     if sequence > MOST_SEQUENCE || (row == MOST_ROW && sequence == MOST_SEQUENCE) {
-        return Err(refused(&format!("a document of row {row}, as it numbers {} documents of a row at once", MOST_SEQUENCE.saturating_add(1))));
+        return Err(refused(&format!(
+            "a document of row {row}, as it numbers {} documents of a row at once",
+            MOST_SEQUENCE.saturating_add(1)
+        )));
     }
     Ok((row << SEQUENCE_BITS) | sequence)
 }
