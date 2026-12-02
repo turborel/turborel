@@ -152,20 +152,20 @@ fn committed(history: &History, writes: &BTreeMap<(Key, Value), Written>) -> Vec
 fn edges(built: &mut Built<'_>, writes: &BTreeMap<(Key, Value), Written>, orders: &Orders) {
     let mut kept = BTreeSet::new();
     let mut arcs = Vec::new();
-    let writer = |key: Key, value: Option<Value>| value.and_then(|v| writes.get(&(key, v))).map(|w| w.txn);
+    let by = |key: Key, value: Option<Value>| value.and_then(|v| writes.get(&(key, v))).map(|w| w.txn);
     for (key, before, after) in orders.pairs() {
-        if let (Some(from), Some(to)) = (writer(key, before), writer(key, Some(after))) {
+        if let (Some(from), Some(to)) = (by(key, before), by(key, Some(after))) {
             let level = built.history.txns[to].level;
             arcs.push(Arc { from, to, kind: Kind::WriteWrite, key, before, after: Some(after), level });
         }
     }
     for (reader, txn) in built.history.txns.iter().enumerate().filter(|(p, _)| built.committed[*p]) {
         for (key, read) in txn.ops.iter().filter_map(orders::version_read) {
-            if let Some(from) = writer(key, read) {
+            if let Some(from) = by(key, read) {
                 arcs.push(Arc { from, to: reader, kind: Kind::WriteRead, key, before: read, after: read, level: txn.level });
             }
             for &later in orders.after(key, read) {
-                if let Some(to) = writer(key, Some(later)) {
+                if let Some(to) = by(key, Some(later)) {
                     arcs.push(Arc { from: reader, to, kind: Kind::ReadWrite, key, before: read, after: Some(later), level: txn.level });
                 }
             }

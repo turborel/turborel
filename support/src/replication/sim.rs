@@ -17,6 +17,7 @@
 //! the core's `Standby` seam and serves SQL when its replica is primary.
 
 mod checker;
+mod cluster;
 mod databases;
 mod epochs;
 mod ground;
@@ -39,6 +40,7 @@ use turborel::log::{Log, Lsn};
 use turborel_replication::{Driver, StateTransfer, WholeFiles};
 
 pub use checker::{Checker, Violation};
+pub use cluster::{ClusterFaults, ClusterPlan, ClusterReport, cluster_plan, simulate_cluster};
 pub use databases::{AppendsReport, DatabaseReport, Replicas, simulate_appends, simulate_databases, simulate_databases_plugged};
 pub use epochs::Epochs;
 pub use ground::{Host, Runner};

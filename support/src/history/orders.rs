@@ -131,8 +131,8 @@ fn lists(built: &mut Built<'_>, writes: &BTreeMap<(Key, Value), Written>, orders
 /// ended (G1b). A list holds no element twice. A bank's audit reads its
 /// total.
 pub(super) fn check_reads(built: &mut Built<'_>, writes: &BTreeMap<(Key, Value), Written>) {
-    let history = built.history;
-    for (place, txn) in history.txns.iter().enumerate().filter(|(p, _)| built.committed[*p]) {
+    let (history, committed) = (built.history, built.committed.clone());
+    for (place, txn) in history.txns.iter().enumerate().filter(|(p, _)| committed[*p]) {
         for op in &txn.ops {
             if let Op::ReadList { key, saw } = op {
                 duplicates(built, place, *key, saw);
