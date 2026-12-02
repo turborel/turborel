@@ -93,19 +93,19 @@ fn a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds() {
     let (crashed, _) = opened(&fs);
     crashed.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL, V CHAR(8))").unwrap();
     let s = crashed.session("APP");
-    for k in 0..3_400 {
-        let v = if k < 3_000 { "same" } else { "edge" };
+    for k in 0..3_400_u32 {
+        let v = if k < 3_000_u32 { "same" } else { "edge" };
         s.run(&format!("INSERT INTO T VALUES ({k}, '{v}')")).unwrap();
     }
     s.commit().unwrap();
     crashed.create_index("T_V", "APP.T", &["V"], "hash").unwrap();
     crashed.checkpoint().unwrap();
-    for k in 10_000..12_000 {
+    for k in 10_000..12_000_u32 {
         s.run(&format!("INSERT INTO T VALUES ({k}, 'same')")).unwrap();
     }
     s.run("DELETE FROM T WHERE K < 2500 OR (K >= 3000 AND K < 3360)").unwrap();
     s.commit().unwrap();
-    for k in 20_000..20_300 {
+    for k in 20_000..20_300_u32 {
         s.run(&format!("INSERT INTO T VALUES ({k}, 'same')")).unwrap();
     }
     s.run("DELETE FROM T WHERE K >= 2500 AND K < 2700").unwrap();
@@ -119,10 +119,10 @@ fn a_hot_key_mended_after_a_crash_holds_what_a_rebuild_holds() {
     let (mended, rebuilt) = (held(&db, "T_V"), held(&db, "T_W"));
     assert_eq!(mended.len(), 2_541, "the rows of the table");
     assert_eq!(mended, rebuilt, "the mended index holds what a rebuild holds");
-    let s = db.session("APP");
-    for (v, n) in [("same", 2_500), ("edge", 40), ("other", 1)] {
+    let reader = db.session("APP");
+    for (v, n) in [("same", 2_500_u32), ("edge", 40), ("other", 1)] {
         let sql = format!("SELECT COUNT(*) FROM T WHERE V = '{v}'");
-        let count = s.open_cursor(&sql).unwrap().fetch().unwrap().unwrap();
+        let count = reader.open_cursor(&sql).unwrap().fetch().unwrap().unwrap();
         assert_eq!(count.first().map(ToString::to_string), Some(n.to_string()), "{v} by its index");
     }
 }
