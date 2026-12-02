@@ -440,7 +440,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
-08-log	decision	D1618	6e9df1868778c86f	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
+08-log	decision	D1618	519dd777c3ee29cc	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
 08-log	decision	D1628	c248b00672d10a21	
 08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
