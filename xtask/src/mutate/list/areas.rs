@@ -83,6 +83,7 @@ mod liveness;
 mod load_limits;
 mod logins;
 mod mark_joins;
+mod member_tls;
 mod monitoring;
 mod morsel_memory;
 mod narrow_totals;
@@ -407,7 +408,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 31] {
+fn grouping() -> [&'static [Mutation]; 32] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -440,6 +441,7 @@ fn grouping() -> [&'static [Mutation]; 31] {
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
         &xml_runs::XML_RUNS,
+        &member_tls::MEMBER_TLS,
     ]
 }
 
