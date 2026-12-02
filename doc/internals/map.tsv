@@ -169,7 +169,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	4bf07c0fc7fb7b1e	A physical plan node now holds a count of its progress, given as the statement runs, which 4.8 describes, and the plan the planner makes stays as this chapter says
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	77704bdc83ddcd26	
+04-execution	chapter	-	af3052ed130257ec	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -191,7 +191,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2641	1d10ace4b2c88bd0	the rows map decisions the chapter already cites, and its text stays true of them
-04-execution	decision	D2642	c6e401051364d9dd	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2642	8e5d2fe44c34cc0c	
 04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2645	a3af2382d6439fa8	D2645 now says the member counts on its part scan of its own, and 4.8 still says only that a member tells its rows read with each morsel
@@ -252,7 +252,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	d15e1d45e5de728a	
-05-catalog	chapter	-	7d8b8a8de42eb7c9	
+05-catalog	chapter	-	a4ca48070b4e9913	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -279,7 +279,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	The settings added are named in Appendix C and src/system adds the digits of a key shown, and what the catalog keeps stays as this chapter says
-05-catalog	tree	src/system	9cfc841e612fea42	src/system adds the digits of a key shown and src/db/database the pace of a test, and what the catalog keeps stays as this chapter says
+05-catalog	tree	src/system	d51cc6eecb467ea9	
 06-tables	chapter	-	73dc1403e6723b8d	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
@@ -479,11 +479,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	4aeb52a7c86156a5	An index rebuilt in recovery counts its progress as any build does, and the log and recovery stay as this chapter says
-08-log	tree	src/db/checkpoint	74e1e561d363ec57	
+08-log	tree	src/db/checkpoint	4c3f620b07bc96de	Each merged branch sealed this chapter true of its own changes, and joining them changes nothing it says
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	9dfbd95200407eac	
+09-storage	chapter	-	5fd221073c36160b	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -540,10 +540,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
-09-storage	tree	src/disk	62e7b202a4e14e6f	
-09-storage	tree	src/disk/block	8a28c3923a96ad4f	
+09-storage	tree	src/disk	3ca752decc226e05	
+09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
-09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
+09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -595,7 +595,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	src/threads gains the meter a thread keeps for its statement (D2541), and the pool, threads and jobs this chapter describes stay as it says
-11-server	chapter	-	3a53aa28d4afac96	
+11-server	chapter	-	80935e442ec5c7d9	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
