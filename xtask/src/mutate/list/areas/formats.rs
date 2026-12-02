@@ -9,7 +9,7 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const FORMATS: [Mutation; 15] = [
+pub const FORMATS: [Mutation; 16] = [
     Mutation {
         name: "features-unknown-ignored",
         package: Package::Core,
@@ -159,5 +159,15 @@ pub const FORMATS: [Mutation; 15] = [
         replacement: "let name = verified?;",
         integration: &[],
         unit: &["disk::pager::format::tests::a_header_of_the_earlier_layout_is_refused_as_made_before"],
+    },
+    Mutation {
+        name: "export-names-exporter",
+        package: Package::Core,
+        breaks: "a follower installing an export records the exporter's id, so it refuses its own log's segments as it opens again (D1641)",
+        file: "src/db/standby/import.rs",
+        original: "catalog.record(&owned(source.image(), own, &opening.state.types)?, opening.state.compact_after())?;",
+        replacement: "catalog.record(&owned(source.image(), None, &opening.state.types)?, opening.state.compact_after())?;",
+        integration: &["owners::a_follower_keeps_its_id_through_an_export", "standby::an_export_is_installed_by_a_following_database"],
+        unit: &[],
     },
 ];

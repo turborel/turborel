@@ -212,3 +212,41 @@ fn a_database_of_the_earlier_formats_is_refused_as_made_before() {
     let after: Vec<Vec<u8>> = files_of.iter().map(|p| std::fs::read(p).unwrap()).collect();
     assert!(before == after, "its files are left as they were");
 }
+
+/// Verifies: [DESIGN] RULES.md D1641, D57. A following database that
+/// installs another database's export keeps its own id, as the journal in
+/// its `log/` is its own and kept. It opens again after the export, and
+/// after it is closed, with the exporter's rows, its log's segments naming
+/// it as before.
+/// Regression test (R-TEST-7). The image installed named the exporter, so
+/// the follower refused its own log's segments as it opened again.
+#[test]
+fn a_follower_keeps_its_id_through_an_export() {
+    use turborel::db::Standby;
+    if crate::database::test_store().is_some() {
+        return;
+    }
+    let scratch = Scratch::new("owners-export");
+    let (source_dir, follower_dir) = (scratch.path("source"), scratch.path("follower"));
+    let source = Database::new();
+    source.open_files(&files(), &source_dir, &OpenOptions::default()).unwrap();
+    source.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
+    let s = source.session("A");
+    s.run("INSERT INTO T VALUES (1)").unwrap();
+    s.commit().unwrap();
+    drop(s);
+    source.checkpoint().unwrap();
+    let export = source.export().unwrap();
+    let follower = Database::new();
+    follower.open_following(&files(), &follower_dir, &OpenOptions::default()).unwrap();
+    let own = std::fs::read(&segments(&follower_dir)[0]).unwrap()[OWNER_AT..OWNER_AT + OWNER_BYTES].to_vec();
+    Standby::import(&follower, export).unwrap();
+    assert_eq!(count(&follower.session("A"), "SELECT K FROM T"), 1, "the exporter's rows");
+    follower.close().unwrap();
+    let again = Database::new();
+    again.open_following(&files(), &follower_dir, &OpenOptions::default()).unwrap();
+    assert_eq!(count(&again.session("A"), "SELECT K FROM T"), 1);
+    assert_eq!(std::fs::read(&segments(&follower_dir)[0]).unwrap()[OWNER_AT..OWNER_AT + OWNER_BYTES], own[..]);
+    again.close().unwrap();
+    source.close().unwrap();
+}
