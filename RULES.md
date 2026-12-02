@@ -1059,6 +1059,9 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
+| D2560 | A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown |
+| D2561 | A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired |
+| D2562 | Credentials held in memory are shared by their clones and replaced for the connections made after |
 
 ### The project
 
@@ -34117,6 +34120,89 @@ REPLICATION.TLS, which says whether there is TLS at all, waits for the
 next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
+
+#### D2560. A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown
+
+A program may hold its certificate and key in memory, read from the
+platform's keychain or given by a credential helper for a short time,
+and must not have to write the key to a file to sign in by `certificate`.
+So `tls::identity::Identity` takes a chain and key as PEM
+(`Identity::from_pem`) or as DER (`Identity::from_der`), beside the files
+of `tls_certificate` and `tls_key`, which work as before. The settings
+present one through `TlsFiles::credentials`, before the files where both
+are given.
+
+An identity is loaded the moment it is made, and borrows what it is
+given without keeping it. The key is loaded by rustls into a signing key
+of aws-lc-rs, which checks it to be the key of the chain's first
+certificate, so a key not its certificate's is refused then, before any
+connection, with SQLSTATE 08001 naming the certificate's subject. rustls
+wipes the bytes it loads the key from (its `Zeroizing`), and aws-lc
+wipes every allocation it frees, the signing key's among them. So no byte
+of the key as given stays in Turborel's memory, and no zeroizing crate of
+its own is needed. A raw key kept for each connection would be one more
+copy to wipe, and rustls takes it by value. Each connection's TLS shares
+the identity's chain and signing key (`SingleCertAndKey`).
+
+rustls's PEM reader keeps a working copy of a PEM key's base64 that it
+does not wipe. The manual says so and recommends DER where no copy may be
+left. A failure to read a key says only that it cannot be read, as what
+a reader cannot read may quote it, and a failure to read a chain says no
+more, as a key may sit beside it. `Debug` of an identity, of credentials,
+of `TlsFiles` and of `Settings` shows the subject and validity and never
+the key.
+
+No connection setting names a certificate held in memory. Options, a
+URI, a service file and the environment are text a program may show, log
+or pass to another process, which a key must not be. The client offers
+no C interface, so its Rust settings are where an identity is given.
+
+#### D2561. A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired
+
+A client shows whom it will sign in as and until when without an X.509
+parser of its own. `Identity::certificate` gives the `Described` of an
+identity, and `TlsFiles::presented` that of the certificate the settings
+present, held in memory or the first of the file's. It is the subject as
+RFC 4514 §2 writes a name, the subject's one common name as the server's
+mechanism reads it (D43), and the validity's notBefore and notAfter.
+
+rustls's WebPKI verifier parses a certificate but keeps the validity to
+itself, and no other parser is a dependency, so the protocol's DER
+reader (`turborel_protocol::der`), which the server and SCRAM already
+use, reads them. It walks the certificate by DER's tags and lengths, as
+it did for the server. The server's reading of the common name moves
+there too, so the client and the server read one name one way. The
+subject is written last part first, the types RFC 4514 §3 lists by their
+short names and others in dotted decimal, a value of a string type of
+UTF-8 with the characters §2.4 names escaped, and any other value in
+hexadecimal. A time is read as RFC 5280 §4.1.2.5 profiles it, to the
+second in Greenwich Mean Time. A UTCTime's year is 19YY from 50 and 20YY
+below. A GeneralizedTime is read in any year, as RFC 5280 has an
+application read either form though an authority writes years from 2050
+alone that way. A `Time` shows as `2049-12-31 23:59:59 UTC` and gives its
+seconds from the Unix epoch and the platform's time.
+
+A certificate held in memory whose notAfter is past is refused as a
+connection's TLS is made, before any is attempted, with SQLSTATE 08001
+naming the subject and the expiry. The validity runs through notAfter
+inclusive [RFC 5280 §4.1.2.5]. Otherwise the server's handshake would
+refuse it with an alert that says less. Only notAfter is checked, as a
+certificate a credential helper has just issued may begin a second
+after a client's clock. A certificate file is left as it was, refused by
+the server's handshake, so settings that name one work as they did.
+
+#### D2562. Credentials held in memory are shared by their clones and replaced for the connections made after
+
+Credentials renewed while a program runs must reach its pool without the
+other settings being made again. `Credentials` holds an identity under a
+mutex its clones share, as `Settings` clones share the SCRAM key cache
+(D205). `Settings::connect` makes a connection's TLS from the identity
+held at that moment, so after `Credentials::replace` each connection
+made, by the settings, a clone of them or a pool of them, presents the
+new identity. A connection made goes on with the one its handshake
+presented, a pool's idle ones until their lifetime ends. Replacing takes
+an identity, never bytes, so what a program gives is loaded once and
+held nowhere else. A poisoned lock is SQLCODE -910 (R-ERR-4).
 
 ## 2. Project layout
 

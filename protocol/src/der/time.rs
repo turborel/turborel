@@ -115,7 +115,7 @@ pub fn time(der: &[u8]) -> Option<(Time, &[u8])> {
         GENERALIZED_TIME => (GENERALIZED_YEAR_DIGITS, GENERALIZED_LENGTH),
         _ => return None,
     };
-    let (text, zulu) = body.split_last()?;
+    let (zulu, text) = body.split_last()?;
     if body.len() != length || *zulu != ZULU {
         return None;
     }

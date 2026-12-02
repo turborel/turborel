@@ -187,6 +187,10 @@ $ turboreld --dir db --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turbo
 $ turborel -h localhost -U ann --tls /etc/turborel/ca.pem --certificate ann.pem --key ann.key
 ```
 
+A program may instead hold its certificate and key in memory, and
+present them with no file written ([A certificate held in
+memory](../client/04-library-connections.md#a-certificate-held-in-memory)).
+
 A certificate of other authorities fails the TLS handshake. A client
 presenting none is served by a password. A certificate naming another
 user than the one asked for, or a name that is no user's, is refused.
