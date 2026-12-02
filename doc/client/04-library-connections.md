@@ -64,6 +64,7 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `tls_certificate`, `tls_key` | PEM files of the client's certificate chain and key, to present | none |
 | `server_name` | The name the server's certificate is checked against | the host's |
 | `database` | The database, of those the server serves, an `<identifier>` as SQL writes one *(extension)* | none, the server's default |
+| `role` | The role the session sets as it signs in, as SET ROLE of it would, over the user's default role *(extension)* | none, the user's default role |
 
 Settings come in layers, and each setting is taken from the first layer
 that has it.
@@ -84,7 +85,8 @@ let settings = Settings::resolve(&options)?;
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
 TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
-TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE and TURBOREL_DATABASE, each
+TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE, TURBOREL_DATABASE and
+TURBOREL_ROLE, each
 the setting of its name. A variable set but empty gives nothing. `Settings::resolve_in`
 reads the environment through a function the program gives, as a test
 does to give one of its own.
@@ -115,6 +117,7 @@ turborel://ann@db1.example,db2.example:7500/?target=read-write&connect_timeout=5
 turborel://ann@%2Frun%2Fturborel.sock
 turborel://ann@[::1]:7422/?tls_mode=disable
 turborel://ann@db1.example/sales?tls_mode=verify-full
+turborel://bob@db1.example/?role=clerk
 ```
 
 A database the server does not serve now is refused as the connection
@@ -123,6 +126,17 @@ opens, with SQLSTATE 08004, before the user is proved
 A program that opens its own connection names the database by
 `Offer::database`. A server of a release that serves one database only
 fails the connection that names one.
+
+The setting `role` names a role the session sets as it signs in, read
+as an identifier, so `clerk` is CLERK. The server sets it before the
+session's first statement, by the rules of [SET
+ROLE](../sql/statements/set-role.md), over the user's default role
+([Default role](../operator/05-users.md#default-role)). A role that is
+none, or is granted neither to the user nor to PUBLIC, refuses the
+connection with SQLSTATE 0P000, and no connection is made. The role is
+set again by `reset`. `change_user` begins with the new user's default
+role, and `change_user_as` names a role for the new user. A program
+that opens its own connection names the role by `Offer::role`.
 
 ### The service file
 

@@ -229,24 +229,19 @@ fn session() -> Vec<Sample> {
     .collect()
 }
 
+/// A ChangeUser to BOB by password, naming the role `role`.
+fn to_bob_as(role: Option<&str>) -> Request {
+    Request::ChangeUser { user: "BOB".into(), mechanism: "password".into(), initial: b"secret".to_vec(), role: role.map(str::to_owned) }
+}
+
 /// The samples of ChangeUser and of a copy.
 fn renewals() -> Vec<Sample> {
     vec![
-        client(
-            "change-user",
-            &[CHANGE_USER],
-            &Request::ChangeUser { user: "BOB".into(), mechanism: "password".into(), initial: b"secret".to_vec(), role: None },
-            "ChangeUser to BOB, mechanism password, first bytes secret",
-        ),
+        client("change-user", &[CHANGE_USER], &to_bob_as(None), "ChangeUser to BOB, mechanism password, first bytes secret"),
         client(
             "change-user-role",
             &[CHANGE_USER, ROLE],
-            &Request::ChangeUser {
-                user: "BOB".into(),
-                mechanism: "password".into(),
-                initial: b"secret".to_vec(),
-                role: Some("CLERK".into()),
-            },
+            &to_bob_as(Some("CLERK")),
             "ChangeUser to BOB, mechanism password, first bytes secret, tail 22 the role CLERK",
         ),
         client(

@@ -1059,6 +1059,13 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
+| D2600 | A user may have a default role, written DEFAULT ROLE or NO DEFAULT ROLE in CREATE and ALTER USER |
+| D2601 | A default role is kept with its user, must be a role as it is set, and changes no session already begun |
+| D2602 | A default role is logged as a record of its own kind, kept by a checkpoint, and so replicated, backed up and restored |
+| D2603 | A session begins with its user's default role where it is granted to the user or to PUBLIC then, and with no role where not |
+| D2604 | INFORMATION_SCHEMA.USERS shows the default role, and one passed over is told to the diagnostics and to the client as warning 01T03 |
+| D2605 | A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000 |
+| D2606 | ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again |
 
 ### The project
 
@@ -34117,6 +34124,119 @@ REPLICATION.TLS, which says whether there is TLS at all, waits for the
 next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
+
+#### D2600. A user may have a default role, written DEFAULT ROLE or NO DEFAULT ROLE in CREATE and ALTER USER
+
+ISO/IEC 9075-2:2023 begins every SQL-session with no SQL-session role
+name (§4.45.2), so a user given its privileges through a role alone has
+none of them until SET ROLE names it (§19.3). Every program that signs
+in must then know the role and set it. A default role spares that. It is
+an [EXTENSION] the standard leaves room for, as no part of ISO/IEC 9075
+has a statement of users (D43).
+
+A `<user property>` is a `<user limit>` (D1485) or a `<default role>`,
+which is `DEFAULT ROLE <role name>` or `NO DEFAULT ROLE`. CREATE USER
+takes any number of user properties after its password, and ALTER USER
+one or more in place of a password or CREATE ROLE, as it takes limits.
+A `<default role>` is written once in a statement, else SQLCODE -103 at
+the second. ROLE is a non-reserved word already, and DEFAULT and NO are
+reserved, so no key word is added.
+
+#### D2601. A default role is kept with its user, must be a role as it is set, and changes no session already begun
+
+The default role is a definition, as the user is, made outside any
+transaction (`db/users/default_role.rs`). The role named must be a role
+as the statement runs, else SQLCODE -103, and nothing of the statement
+is done, limits named with it included. It need not be granted to the
+user yet, so an operator may set the default and grant the role in
+either order. `Database::set_default_role` and `default_role` do the
+same by API. A user dropped loses its default role, and a user made
+again of the name has none.
+
+A change of the default role changes no session already begun. Each
+keeps the role it has, as a session that ran SET ROLE keeps its role
+when another session changes things. The next session of the user
+begins with the new one.
+
+#### D2602. A default role is logged as a record of its own kind, kept by a checkpoint, and so replicated, backed up and restored
+
+Each change is logged as a record of kind 31, USER_ROLE, of the user's
+name and the role's, or of none for NO DEFAULT ROLE. Replay sets it and
+needs nothing before it. Kinds 29 and 30 are the index structures'. A
+checkpoint image keeps every user's default role after the users'
+limits, as a count and each user's name and role's. Formats stay 1, the
+record and the image changed in place. As a log record it reaches every
+replica, a backup promoted keeps it, and a backup and its restore carry
+it, as they carry the users and their limits (D1485).
+
+#### D2603. A session begins with its user's default role where it is granted to the user or to PUBLIC then, and with no role where not
+
+`Database::session` begins every session, embedded or a server's, with
+its user's default role as its SQL-session role name, as if SET ROLE of
+it had run first. SET ROLE asks that the role be granted to the current
+user or to PUBLIC (§19.3 GR3c), and so does the default, checked as the
+session begins. A default role revoked from the user, or dropped, since
+it was set is passed over and the session begins with no role, as the
+standard's always does. The login is not refused, since a revocation
+should take away the role's privileges and never the user's access.
+The name stays with the user, so the role made again or granted again
+is set once more. SET ROLE and SET ROLE NONE change it within the
+session, and SET SESSION AUTHORIZATION takes it away as it takes any
+role (§19.2 GR8).
+
+The well-known roles are roles as any, so MONITOR (D520) and BACKUP may
+each be a user's default role. Their powers come from being applicable
+to the user, whether set or not, so a default role adds to them only
+CURRENT_ROLE and the privileges granted to the role.
+
+#### D2604. INFORMATION_SCHEMA.USERS shows the default role, and one passed over is told to the diagnostics and to the client as warning 01T03
+
+INFORMATION_SCHEMA.USERS shows each user's default role in DEFAULT_ROLE,
+null where it has none. A role passed over (D2603) is not passed over
+in silence, so an operator and the user see why privileges are missing.
+The database tells its diagnostics `Event::RolePassedOver`, of the user
+and the role, at warning level, logged by a server as
+`role_passed_over`. A server tells a client granted `notices` a Notice
+of SQLSTATE 01T03, a warning of this implementation's subclass, naming
+the role, before Ready at a Hello, a Reset and a ChangeUser.
+`Database::default_role_passed_over` says the same to an embedding
+program before it begins a session.
+
+#### D2605. A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000
+
+A connection option `role=NAME`, in the URL, in a client's settings, in
+TURBOREL_ROLE and in the program's `--role`, names a role the session
+sets as it signs in, over its user's default. The name is carried in
+the Hello and not sent as a SET ROLE after Ready, so a pool or a driver
+gets the role in the same round trip as the login, and no statement of
+the session ever runs without it. It is tail 22 of the Hello, after the
+database's tail 21 (D1550), sent where the capability `role` is granted,
+which a server of version 1 grants. A server sets it after it signs the
+user in and before Ready, by `Session::set_role_named`, whose rules are
+SET ROLE's. A role that is no role, or one granted neither to the user
+nor to PUBLIC, refuses the login with SQLSTATE 0P000 (§19.3 GR3), the
+standard's error, and the connection ends cleanly with that error as
+its reply. Reset sets the role again, and if it is granted no more,
+Reset is refused with 0P000 and the connection ends.
+
+#### D2606. ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again
+
+ChangeUser makes the connection another user's, with a new session, as
+a new connection would. So the new session begins with the new user's
+default role (D2603), and the role the Hello named is not set again, as
+it was named for the user the connection began as. A ChangeUser may
+name a role of its own in a tail 22 after its first bytes, under the
+same capability, set as a Hello's is and refused with 0P000 as a
+Hello's is, which ends the connection. Reset after a ChangeUser sets the
+role the ChangeUser named. A client's `change_user_as` names it.
+
+Tests parse and refuse each form, show the role, begin sessions with
+it, pass over one revoked or dropped and tell it, keep a session's role
+when the user is altered, keep the role across a crash, a checkpoint, a
+backup and its restore, and replicate it to every member and through a
+promotion. Server tests set and refuse a named role at sign-in, at
+Reset and at ChangeUser, and see the notice. The replication simulator
+sets the default role at random with the limits (R-TEST-11).
 
 ## 2. Project layout
 

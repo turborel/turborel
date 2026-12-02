@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER USER: give a user a new password or new limits, or allow it to create roles *(extension)*
+ALTER USER: give a user a new password, new limits or a default role, or allow it to create roles *(extension)*
 
 ## SYNOPSIS
 
@@ -12,10 +12,11 @@ ALTER USER: give a user a new password or new limits, or allow it to create role
 <alter user statement> ::=
       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
-    | ALTER USER <authorization identifier> <user limit>...
+    | ALTER USER <authorization identifier> <user property>...
 ```
 
-A `<user limit>` is as [CREATE USER](create-user.md) gives it.
+A `<user property>`, a `<user limit>` or a `<default role>`, is as
+[CREATE USER](create-user.md) gives it.
 
 ## DESCRIPTION
 
@@ -39,6 +40,14 @@ using the workers it has. What it opens or starts from then on is
 refused, or for workers waits for a place, until it holds less than the
 new limit ([Limits of a user](../../operator/05-users.md#limits-of-a-user)).
 
+ALTER USER with a `<default role>` sets the role the user's sessions
+begin with, and NO DEFAULT ROLE takes it away. Sessions of the user
+already begun keep the role they have. Those begun after take the new
+one, where it is granted to the user or to PUBLIC
+([Default role](../../operator/05-users.md#default-role)).
+INFORMATION_SCHEMA.USERS shows it in DEFAULT_ROLE. A role named with
+limits is checked first, so a role that is no role changes nothing.
+
 It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
@@ -49,6 +58,7 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 4. Of a password, the database has a credentials plug-in to make a
    verifier. A server always has one.
 5. A `<user limit>` names each resource once.
+6. A `<default role>` is written once, and names a role.
 
 ## PRIVILEGES
 
@@ -60,8 +70,8 @@ The database's owner alone.
 |---|---|---|
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -102 | PASSWORD, its literal, CREATE ROLE or a whole `<user limit>` is not written |
-| 42000 | -103 | There is no such user, or a `<user limit>` names a resource twice |
+| 42000 | -102 | PASSWORD, its literal, CREATE ROLE or a whole `<user property>` is not written |
+| 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role |
 | 42000 | -104 | Its user is not the database's owner |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
@@ -90,7 +100,7 @@ ALTER USER BOB NO;
 ```
 OK
 OK
-turborel: SQLCODE -102 (SQLSTATE 42000): expected CREATE ROLE or a <limited resource>, found end of statement (at character 17)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected CREATE ROLE, DEFAULT ROLE or a <limited resource>, found end of statement (at character 17)
 ```
 
 BOB's limits set, then changed:
@@ -114,15 +124,40 @@ OK
 turborel: SQLCODE -102 (SQLSTATE 42000): expected an <unsigned integer>, found end of statement (at character 30)
 ```
 
+BOB's default role set, shown, then taken away:
+
+```sql
+CREATE ROLE CLERK;
+COMMIT;
+ALTER USER BOB DEFAULT ROLE CLERK;
+SELECT USER_NAME, DEFAULT_ROLE FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'BOB';
+COMMIT;
+ALTER USER BOB NO DEFAULT ROLE;
+ALTER USER BOB DEFAULT ROLE CLERK NO DEFAULT ROLE;
+```
+
+```
+OK
+OK
+OK
+ USER_NAME                                                    | DEFAULT_ROLE
+--------------------------------------------------------------+--------------------------------------------------------------
+ BOB                                                          | CLERK
+(1 row)
+OK
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): a <default role> is written once (at character 35)
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement that changes a
-user, nor a limit of one. Which identifiers are authorization identifiers is
+user, nor a limit or a default role of one. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO
 
 [CREATE USER](create-user.md), [DROP USER](drop-user.md),
-[CREATE ROLE](create-role.md),
+[CREATE ROLE](create-role.md), [SET ROLE](set-role.md),
 [ALTER DATABASE](alter-database.md),
 [Users and Authentication](../../operator/05-users.md)

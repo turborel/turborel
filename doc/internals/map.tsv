@@ -591,6 +591,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D255	7a6208e48f282aee	
 11-server	decision	D26	c662ebdfebba5076	
+11-server	decision	D2603		
+11-server	decision	D2604		
+11-server	decision	D2605		
 11-server	decision	D27	aab6135718f39d8d	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	

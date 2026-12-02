@@ -11,17 +11,23 @@ CREATE USER: define a user of the database *(extension)*
 ```
 <user definition> ::=
     CREATE USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
-    [ <user limit>... ]
+    [ <user property>... ]
+
+<user property> ::= <user limit> | <default role>
 
 <user limit> ::=
       <limited resource> LIMIT <unsigned integer>
     | NO <limited resource> LIMIT
 
 <limited resource> ::= CONNECTION | STATEMENT | WORKER
+
+<default role> ::=
+      DEFAULT ROLE <role name>
+    | NO DEFAULT ROLE
 ```
 
-STATEMENT, WORKER and LIMIT are non-reserved words, and CONNECTION and
-NO are key words ([Appendix B](../../appendix/b-key-words.md)).
+STATEMENT, WORKER, LIMIT and ROLE are non-reserved words, and
+CONNECTION, DEFAULT and NO are key words ([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 
@@ -54,6 +60,15 @@ USER](alter-user.md) changes them, and [Limits of a
 user](../../operator/05-users.md#limits-of-a-user) says how each is
 enforced.
 
+A `<default role>` names the role the user's sessions begin with
+*(extension)*, as if [SET ROLE](set-role.md) of it ran first. It must
+be a role, though it need not be granted to the user yet. A session
+begins with it only where it is granted to the user or to PUBLIC then,
+and otherwise with no role, told by a warning ([Default
+role](../../operator/05-users.md#default-role)). NO DEFAULT ROLE, as
+leaving it out, gives the user none. INFORMATION_SCHEMA.USERS shows it
+in DEFAULT_ROLE.
+
 CREATE USER is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
@@ -66,6 +81,7 @@ undoes it.
    always has one.
 5. A `<user limit>` names each resource once, and its number is at most
    4294967295.
+6. A `<default role>` is written once, and names a role.
 
 ## PRIVILEGES
 
@@ -78,7 +94,7 @@ The database's owner alone.
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | PASSWORD, or its literal, is not written, or a `<user limit>` is not whole |
-| 42000 | -103 | A user, or a role, has the identifier, or a `<user limit>` names a resource twice |
+| 42000 | -103 | A user, or a role, has the identifier, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role |
 | 42000 | -104 | Its user is not the database's owner |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
@@ -139,15 +155,35 @@ OK
 turborel: SQLCODE -103 (SQLSTATE 42000): a <user limit> names each resource once (at character 45)
 ```
 
+Run by ANN, a user whose sessions begin with the role CLERK:
+
+```sql
+CREATE USER GINA PASSWORD 'x' DEFAULT ROLE CLERK;
+SELECT USER_NAME, DEFAULT_ROLE FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'GINA';
+COMMIT;
+CREATE USER HAL PASSWORD 'x' DEFAULT ROLE NOBODY;
+```
+
+```
+OK
+ USER_NAME                                                    | DEFAULT_ROLE
+--------------------------------------------------------------+--------------------------------------------------------------
+ GINA                                                         | CLERK
+(1 row)
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): there is no role NOBODY to be the default role of HAL (at character 43)
+```
+
 ## STANDARD
 
 An extension: neither SQL-86, SQL-92 nor SQL:2023 has a statement that
-makes a user, nor a limit of one. Which identifiers are authorization identifiers is
+makes a user, nor a limit or a default role of one. SQL:2023 begins
+every session with no role [ISO/IEC 9075-2:2023 §4.45.2]. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO
 
 [ALTER USER](alter-user.md), [DROP USER](drop-user.md),
 [SET SESSION AUTHORIZATION](set-session-authorization.md),
-[GRANT](grant.md), [CONNECT](connect.md),
+[GRANT](grant.md), [SET ROLE](set-role.md), [CONNECT](connect.md),
 [Users and Authentication](../../operator/05-users.md)

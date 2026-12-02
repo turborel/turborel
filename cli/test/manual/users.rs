@@ -6,9 +6,10 @@ use turborel::db::Database;
 
 use super::{Client, examples};
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485. The examples of the
-/// chapter of users and authentication run as printed, the first by ANN,
-/// which hands the database to BOB, and the limits of a user by BOB.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485, D2600. The examples of
+/// the chapter of users and authentication run as printed, the first by
+/// ANN, which hands the database to BOB, and the limits and default role
+/// of a user by BOB.
 #[test]
 fn the_users_examples_run_as_printed() {
     let db = Database::new();

@@ -57,16 +57,17 @@ fn turns(page: &str, all: &[Example], clients: &mut [Client], turns: &[(usize, u
     from
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D43, D1485. The examples of
-/// CREATE USER, of the role CLERK, then as BOB, then of limits as ANN, and
-/// those of ALTER USER and DROP USER, run as printed.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D43, D1485, D2600. The
+/// examples of CREATE USER, of the role CLERK, then as BOB, then of limits
+/// and of a default role as ANN, and those of ALTER USER and DROP USER,
+/// run as printed.
 #[test]
 fn the_user_examples_run_as_printed() {
     let db = owned(&["BOB"], &[]);
     let mut c = [Client::of(&db, "ANN"), Client::of(&db, "BOB")];
     c[0].set_up("CREATE ROLE CLERK; COMMIT");
     let page = "sql/statements/create-user.md";
-    turns(page, &examples(page), &mut c, &[(0, 1), (1, 1), (0, 1)]);
+    turns(page, &examples(page), &mut c, &[(0, 1), (1, 1), (0, 2)]);
     for page in ["sql/statements/alter-user.md", "sql/statements/drop-user.md"] {
         let db = owned(&["BOB", "CAROL"], &[]);
         assert!(Client::of(&db, "ANN").page(page) > 0, "{page} shows its examples' output");
