@@ -8,7 +8,7 @@ use crate::txn::LockWait;
 use crate::value::Decimal;
 
 /// Each built-in key and its setting's name, in the order of the keys.
-const BUILTIN: [(Key, &str); 106] = [
+const BUILTIN: [(Key, &str); 108] = [
     (TABLES_ENGINE, "TABLES.ENGINE"),
     (TABLES_UNIQUE_INDEX_METHOD, "TABLES.UNIQUE_INDEX_METHOD"),
     (TRANSACTION_STRICT, "TRANSACTION.STRICT"),
@@ -115,6 +115,8 @@ const BUILTIN: [(Key, &str); 106] = [
     (EXECUTOR_SPREAD_MEMBERS, "EXECUTOR.SPREAD_MEMBERS"),
     (EXECUTOR_SPREAD_WORKERS, "EXECUTOR.SPREAD_WORKERS"),
     (EXECUTOR_SPREAD_MORSEL_COST, "EXECUTOR.SPREAD_MORSEL_COST"),
+    (DATABASE_HOLD, "DATABASE.HOLD"),
+    (DATABASE_HOLD_MESSAGE, "DATABASE.HOLD_MESSAGE"),
 ];
 
 /// Verifies: [DESIGN] RULES.md D36. Each built-in key is its setting's
