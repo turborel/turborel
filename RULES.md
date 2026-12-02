@@ -35527,14 +35527,17 @@ is sampled.
 
 A count that is lower on a second read was reset, but one that has not
 moved may have been reset and run nothing since, or run nothing at
-all. So STATEMENT_STATISTICS, TABLE_STATISTICS and INDEX_STATISTICS
-each show COUNTING_SINCE, when the counts of the row began, by the
-database's clock (D54). The statements' tallies begin as the database
-is made, and again as STATEMENTS.KEPT goes to 0 or from it, which
-drops them. A table's times begin as the database's counts do. An
-index's searches begin as it is made or the database is. A clock
-given to the database begins each of them by it, so a test's fixed
-clock gives fixed times. All are kept with what ran (`system::Ran`)
+all. So STATEMENT_STATISTICS, TABLE_STATISTICS, INDEX_STATISTICS and
+TABLE_ACTIVITY each show COUNTING_SINCE, when the counts of the row
+began, by the database's clock (D54). The statements' tallies begin as
+the database is made, and again as STATEMENTS.KEPT goes to 0 or from
+it, which drops them. A table's times begin as the database's counts
+do. An index's searches begin as it is made or the database is. A
+table's activity (D2680) begins as the table is made or the database's
+counts do, goes with it as it is renamed and not as ALTER TABLE copies
+its rows (D2683), and a partitioned table's is the earliest of its
+partitions'. A clock given to the database begins each of them by it,
+so a test's fixed clock gives fixed times. All are kept with what ran (`system::Ran`)
 and the index's counts, so a database opened again in place keeps
 them, as it keeps the counts.
 
@@ -35803,7 +35806,8 @@ ROWS_UPDATED and ROWS_DELETED are the rows written, those of triggers
 and referential actions too. A partition has a row of its own counts,
 and a partitioned table's row sums its partitions'. A user sees the
 rows of the tables TABLE_STATISTICS shows it (D522). A count past what
-a column of counts holds is null.
+a column of counts holds is null. COUNTING_SINCE is when the row's
+counts began (D2550).
 
 #### D2681. A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done
 

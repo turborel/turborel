@@ -11,14 +11,18 @@
 //! The counts are read where they are kept, each table's stripes summed.
 //! Reading them reads no row, asks for no statistics and gathers none, so
 //! a monitor may read the view as often as it likes. A partitioned table's
-//! row sums its partitions', as TABLE_STATISTICS's does.
+//! row sums its partitions', as TABLE_STATISTICS's does. COUNTING_SINCE is
+//! when its counts began, as the table was made or the database's counts
+//! did, and moved by a clock given (RULES.md D2550), the earliest of a
+//! partitioned table's partitions.
 //!
 //! Each table is shown to the users TABLE_STATISTICS shows it to
 //! (`sizes::shown`, RULES.md D520).
 
 use std::sync::Arc;
 
-use super::sizes::{maybe, named, shown};
+use super::sizes::{maybe, named, shown, when};
+use super::statements::time_column;
 use super::{Seen, SystemTable, counted, identifier};
 use crate::catalog::{ColumnDesc, QualifiedName};
 use crate::error::Result;
@@ -40,12 +44,17 @@ pub(super) fn tables() -> [Arc<dyn SystemTable>; 1] {
 }
 
 /// The sum of the counts of `leaves`, the partitions of a table or the
-/// table alone, and of their groups' if any of them keeps its rows so.
-fn counts_of(seen: &Seen<'_>, leaves: &[QualifiedName]) -> (TableCounts, Option<GroupCounts>) {
+/// table alone, and of their groups' if any of them keeps its rows so,
+/// and when the earliest of their counts began.
+fn counts_of(seen: &Seen<'_>, leaves: &[QualifiedName]) -> (TableCounts, Option<GroupCounts>, i64) {
     let mut all = TableCounts::default();
     let mut groups: Option<GroupCounts> = None;
+    let database = seen.state.ran.counts_since.get();
+    let mut since: Option<i64> = None;
     for leaf in leaves {
         if let Ok(lock) = seen.state.lock_of(leaf) {
+            let began = lock.activity.since(database);
+            since = Some(since.map_or(began, |s| s.min(began)));
             let own = lock.activity.now();
             all.scans = all.scans.saturating_add(own.scans);
             all.rows_read = all.rows_read.saturating_add(own.rows_read);
@@ -59,7 +68,7 @@ fn counts_of(seen: &Seen<'_>, leaves: &[QualifiedName]) -> (TableCounts, Option<
         sum.groups_skipped = sum.groups_skipped.saturating_add(own.groups_skipped);
         sum.rows_frozen = sum.rows_frozen.saturating_add(own.rows_frozen);
     }
-    (all, groups)
+    (all, groups, since.unwrap_or(database))
 }
 
 impl SystemTable for TableActivity {
@@ -70,6 +79,7 @@ impl SystemTable for TableActivity {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns: Vec<ColumnDesc> = ["TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME"].iter().map(|n| identifier(n, true)).collect();
         columns.extend(COUNTS.into_iter().chain(GROUP_COUNTS).map(|n| counted(n, false)));
+        columns.push(time_column("COUNTING_SINCE"));
         columns
     }
 
@@ -77,7 +87,7 @@ impl SystemTable for TableActivity {
         let mut rows = Vec::new();
         for t in shown(seen) {
             let leaves = seen.state.catalog.partitioning().leaves(&t.name);
-            let (counts, groups) = counts_of(seen, &leaves);
+            let (counts, groups, since) = counts_of(seen, &leaves);
             let mut row = named(seen, &t.name);
             let TableCounts { scans, rows_read, inserted, updated, deleted } = counts;
             row.extend([scans, rows_read, inserted, updated, deleted].map(|n| maybe(Some(n))));
@@ -85,6 +95,7 @@ impl SystemTable for TableActivity {
                 Some(g) => row.extend([g.groups_read, g.groups_skipped, g.rows_frozen].map(|n| maybe(Some(n)))),
                 None => row.extend([Value::Null, Value::Null, Value::Null]),
             }
+            row.push(when(Some(since)));
             rows.push(row);
         }
         Ok(rows)

@@ -30,6 +30,7 @@ impl Database {
             let now = clock.now();
             st.ran.counts_since.set(now);
             st.index_uses.values().for_each(|uses| uses.restamp(now));
+            st.locks.values().for_each(|lock| lock.activity.restamp(now));
             st.ran.statements.clocked(Arc::clone(&clock));
             st.clock = clock;
             Ok(())

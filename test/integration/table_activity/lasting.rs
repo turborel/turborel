@@ -1,10 +1,14 @@
 //! How long a table's counts last: through idle time, maintenance and
 //! ALTER TABLE; carried by a rename; begun again by a table
-//! made anew and by opening the database again; and of partitions.
+//! made anew and by opening the database again; when they began; and of
+//! partitions.
 
+use std::sync::Arc;
+
+use turborel::clock::FixedClock;
 use turborel::db::Database;
 
-use super::{counts, owned, since};
+use super::{NOW, counts, owned, since};
 use crate::common::{Scratch, rows};
 
 /// Verifies: [EXTENSION] RULES.md D2683. A table's counts last as long as
@@ -55,6 +59,39 @@ fn a_table_made_again_counts_from_zero_and_one_renamed_keeps_its_counts() {
     x.run("ALTER TABLE T RENAME TO T2").unwrap();
     x.commit().unwrap();
     assert_eq!(counts(&db, "T2"), t, "renamed");
+}
+
+/// When `table` of schema X began to be counted, as OWNER reads it.
+fn began(db: &Database, table: &str) -> String {
+    let sql = format!("SELECT COUNTING_SINCE FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_SCHEMA = 'X' AND TABLE_NAME = '{table}'");
+    rows(&db.session("OWNER"), &sql).unwrap().remove(0)
+}
+
+/// Verifies: [EXTENSION] RULES.md D2550, D2683. TABLE_ACTIVITY tells when
+/// each table's counts began. A table dropped and made again later tells
+/// the later time, and the others keep theirs. A table renamed keeps its
+/// time with its counts. A clock given begins every table's at its own
+/// time.
+#[test]
+fn a_tables_counts_tell_when_they_began() {
+    let (db, clock) = owned();
+    let x = db.session("X");
+    let first = began(&db, "T");
+    assert_eq!(began(&db, "U"), first, "both made as the clock stood");
+    clock.set(NOW + 60_000_000);
+    x.run("DROP TABLE U RESTRICT").unwrap();
+    x.run("CREATE TABLE U (K INTEGER)").unwrap();
+    x.commit().unwrap();
+    let again = began(&db, "U");
+    assert!(again > first, "made again a minute on: {again} after {first}");
+    assert_eq!(began(&db, "T"), first, "T untouched");
+    x.run("ALTER TABLE T RENAME TO T2").unwrap();
+    x.commit().unwrap();
+    assert_eq!(began(&db, "T2"), first, "renamed, its time kept");
+    db.set_clock(Arc::new(FixedClock::at(NOW + 120_000_000)) as Arc<dyn turborel::clock::Clock>).unwrap();
+    let given = began(&db, "T2");
+    assert!(given > again, "begun by the clock given: {given}");
+    assert_eq!(began(&db, "U"), given, "every table's alike");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2683. The counts are kept in memory

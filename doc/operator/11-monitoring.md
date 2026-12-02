@@ -413,6 +413,7 @@ done to each table in that second.
 | GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
 | GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
 | ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
+| COUNTING_SINCE | when the counts began, as the database was opened or the table made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
 
 A row found through an index is counted in the index's SEARCHES and
 ENTRIES_READ, not here, so a table read only through its indexes shows
@@ -443,7 +444,7 @@ delete of the least, each found by a scan of T's eight rows.
 UPDATE T SET K = K + 10 WHERE K > 6;
 DELETE FROM T WHERE K = 1;
 COMMIT;
-SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
+SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED, COUNTING_SINCE
     FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_SCHEMA = 'ANN';
 ```
 
@@ -451,15 +452,16 @@ SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
 OK
 OK
 OK
- TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED
---------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------
- T                                                            |                    6 |                   32 |                    8 |                    2 |                    1
+ TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED | COUNTING_SINCE
+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------+----------------------------------
+ T                                                            |                    6 |                   32 |                    8 |                    2 |                    1 | 2026-11-20 12:00:00.000000+00:00
 (1 row)
 ```
 
 T was scanned six times. The first two scans read its two rows, the
 third its four and the last three its eight, 32 rows in all. Of the
-eight rows inserted, two were updated and one deleted.
+eight rows inserted, two were updated and one deleted, all counted
+since T was made.
 
 ## See also
 

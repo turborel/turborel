@@ -4,12 +4,13 @@
 //! morsels once, and a column store's groups read, passed over and frozen.
 //! The view sums a partitioned table's partitions and asks for no
 //! statistics. A table made again counts from 0, one renamed keeps its
-//! counts, and ALTER TABLE's copy of its rows counts none.
+//! counts, and ALTER TABLE's copy of its rows counts none. A table made
+//! tells when its counts began (RULES.md D2550).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const TABLE_ACTIVITY: [Mutation; 11] = [
+pub const TABLE_ACTIVITY: [Mutation; 12] = [
     Mutation {
         name: "activity-updates-uncounted",
         package: Package::Core,
@@ -119,5 +120,15 @@ pub const TABLE_ACTIVITY: [Mutation; 11] = [
         replacement: "        let count = if read { &mut self.skipped } else { &mut self.read };",
         integration: &["table_activity::shown::a_column_store_counts_its_groups"],
         unit: &["engine::rows::frozen::tallies::tests::a_scans_groups_are_counted_once_as_it_is_dropped"],
+    },
+    Mutation {
+        name: "activity-made-keeps-its-time",
+        package: Package::Core,
+        breaks: "a table made again tells when the counts of the table of its name dropped began (RULES.md D2550)",
+        file: "src/txn/locks/activity.rs",
+        original: "        self.restart();\n        self.begun.store(now, Ordering::Relaxed);",
+        replacement: "        self.restart();",
+        integration: &["table_activity::lasting::a_tables_counts_tell_when_they_began"],
+        unit: &["txn::locks::activity::tests::a_tables_counts_tell_when_they_began"],
     },
 ];
