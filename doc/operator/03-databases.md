@@ -544,6 +544,51 @@ OK
 OK
 ```
 
+## A hold on a database
+
+DATABASE.HOLD is the node operator's hold on the database, OFF, READ_ONLY
+or REFUSED. Where the owner's DATABASE.READ_ONLY is the database's, the
+hold is the node's, given by `--set` or the configuration file, never
+logged or kept, and never set by SQL, so the owner it holds cannot lift
+it. A change takes effect at once. SIGHUP reads the configuration file
+again and takes the hold and its message from it, for the default and
+for each database served beside it, so a hold is put on and lifted with
+no restart ([turboreld](02-turboreld.md)). It holds across a restart as
+the file gives it again.
+
+```toml
+[DATABASE]
+HOLD = 'REFUSED'
+HOLD_MESSAGE = 'The account is suspended. Call support to restore it.'
+```
+
+READ_ONLY refuses every change as DATABASE.READ_ONLY ON does, with
+SQLSTATE 25006, and the database runs its queries and its maintenance.
+The two combine as either. A change is refused while one of them holds,
+and the hold is named first. Its message names DATABASE.HOLD and says
+the change is refused whatever DATABASE.READ_ONLY says, so the owner
+knows its own switch will not lift it. Once the hold is OFF, the owner's
+switch alone decides.
+
+REFUSED holds the database read only too, and turns its clients away. A
+login is refused once its credentials are proved, with SQLSTATE 08T01,
+SQLCODE -919, and the message DATABASE.HOLD_MESSAGE gives, as the
+operator wrote it, or that the database is held if it is empty. A
+session already open is refused so at its next request and ended, its
+transaction rolled back. A client gives 08T01 as it is told and never
+tries it again, nor the next of several hosts
+([Connecting](../client/04-library-connections.md#several-servers)).
+The owner is refused too. A user granted the role BACKUP the owner
+created is not, so backups go on under the hold
+([Backups and Recovery](10-backups.md)). A replica's links to the other
+members are not logins, so the group goes on.
+
+Each member of a group of replicas has its own hold, as each has its own
+operator, and a member's hold holds its own clients alone. A backup
+promoted to primary is held as its own node's setting says, not as the
+old primary's was. To hold a whole group, its operator holds each
+member.
+
 ## Several databases in one server *(extension)*
 
 One server may serve several databases, so many small ones share one

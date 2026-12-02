@@ -141,3 +141,22 @@ fn a_connection_made_is_proved_and_secured_as_the_first() {
     assert_eq!(agent.query(&format!("CONNECT TO 'localhost:{port}' AS 'UNREAD'")).unwrap_err().sqlstate, "08001");
     agent.terminate().unwrap();
 }
+
+/// Verifies: [EXTENSION] RULES.md D2486. The program reaching a database
+/// its node holds REFUSED tells the refusal as the server told it, SQLSTATE
+/// 08T01 and the operator's message whole, and tries no other address. A
+/// CONNECT to it fails the statement alone, the connection before kept.
+#[test]
+fn a_refusal_not_to_be_retried_is_told_as_given() {
+    let (held, refusing) = served("T", 1);
+    let told = "the account is suspended, call support";
+    held.set_setting("DATABASE.HOLD_MESSAGE", &turborel::value::Value::Char(told.into())).unwrap();
+    held.set_setting("DATABASE.HOLD", &turborel::value::Value::Char("REFUSED".into())).unwrap();
+    let refused = turborel_cli::connect(&options(&refusing, Vec::new()), || Ok(String::new())).err().unwrap();
+    assert!(refused.contains("SQLSTATE 08T01") && refused.contains(told), "{refused}");
+    let (_open, first) = served("U", 2);
+    let connect = format!("CONNECT TO '{}' AS 'held'; SELECT COUNT(*) FROM U", address(&refusing));
+    let run = ran(&options(&first, vec![command(&connect)]), "", false);
+    assert!(run.err.contains(told), "{}", run.err);
+    assert!(run.out.contains("2\n(1 row)"), "{}", run.out);
+}

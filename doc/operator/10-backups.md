@@ -11,7 +11,8 @@ it ended and no other, as the database would after a crash at that
 moment. A backup is taken in three ways, all alike.
 
 - By SQL, [BACKUP DATABASE](../sql/statements/backup-database.md), run
-  by the database's owner.
+  by the database's owner or a user granted the role BACKUP
+  ([The role BACKUP](#the-role-backup)).
 - By a program that embeds the database, with `Database::backup`
   ([The Embedded Library](../client/06-embedding.md#backups)).
 - By a client of the server, which runs the statement.
@@ -270,8 +271,8 @@ last segment another member archived and never writes one over it.
 
 The database keeps the history of its backups, archived segments,
 restore points and restores, durably, beside its files. These views of
-the Information Schema show it to the database's owner. Any other user
-sees no rows.
+the Information Schema show it to the database's owner and a holder of
+the role BACKUP the owner created. Any other user sees no rows.
 
 | View | Rows |
 |---|---|
@@ -292,6 +293,34 @@ removed and of the backups completed, a backup gone no longer counted.
 It shows them to the owner and to a user granted MONITOR, beside what a
 store keeps of the database's checkpoints
 ([History kept](11-monitoring.md#history-kept)).
+
+## The role BACKUP
+
+The owner may let another user take backups without giving it the
+database. A user granted the role BACKUP, if the owner created that
+role, runs BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
+TARGET, and sees the rows of BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS
+and ARCHIVE_STATUS. It may do nothing else the owner alone does. It
+reads no table it holds no privilege on, makes no copy of the database
+and sets no setting. The role is given and taken back by the standard's
+own statements, as MONITOR is ([Monitoring](11-monitoring.md#who-sees-what)).
+
+```sql
+CREATE ROLE BACKUP;
+GRANT BACKUP TO BOB;
+```
+
+```
+OK
+OK
+```
+
+REVOKE BACKUP FROM BOB takes it back, and a role named BACKUP that
+another user created gives nothing. `turboreld user grant NAME BACKUP`
+grants it with no session, creating the role as the owner if it is not
+there ([Users](05-users.md#managing-users-from-turboreld)). A holder of
+BACKUP goes on taking backups while the node's operator holds the
+database REFUSED ([Databases](03-databases.md#a-hold-on-a-database)).
 
 ## Adding a target
 

@@ -1,5 +1,6 @@
 //! \[EXTENSION\] INFORMATION_SCHEMA.SERVER, one row of counts, for the
-//! database's owner alone (RULES.md D42, D334, D1487, D1488).
+//! database's owner and a user granted the role MONITOR the owner created
+//! (RULES.md D42, D334, D1487, D1488, D2482).
 //!
 //! It counts workers running a statement, statements waiting for one,
 //! connections, and those refused past SERVER.MAX_CONNECTIONS or their
@@ -62,7 +63,7 @@ impl SystemTable for Server {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
         let shown = &self.0;

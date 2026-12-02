@@ -1,7 +1,9 @@
 //! \[EXTENSION\] The statements of backups (RULES.md D160, D164, D166) and
 //! of copies (RULES.md D1543). They are BACKUP DATABASE, CREATE RESTORE
 //! POINT, RESCAN BACKUP TARGET, CREATE DATABASE COPY and DROP DATABASE
-//! COPY, each run by the database's owner alone, outside a transaction. A backup
+//! COPY, each run outside a transaction. The first three are run by the
+//! database's owner or a user granted the role BACKUP the owner created
+//! (RULES.md D2481), and the copies' by the owner alone. A backup
 //! run so is canceled as any statement is (`Session::canceller`), between
 //! two chunks or records. What it wrote is then removed, and the history
 //! records it canceled. A backup's id, once it is done, is in
@@ -47,22 +49,23 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction, -104 if the session's identifier is
-    /// not the owner's, and -920 if canceled. Else as `Database::backup`,
+    /// not the owner's, nor of BACKUP's of the first three, and -920 if
+    /// canceled. Else as `Database::backup`,
     /// `create_restore_point`, `rescan_target`, `create_copy` or
     /// `drop_copy` fails.
     pub(in crate::db) fn backup_statement(&self, stmt: &UserStatement) -> Result<Option<Completion>> {
         match stmt {
             UserStatement::Backup { location, incremental, label } => {
-                self.as_owner("BACKUP DATABASE")?;
+                self.as_backer("BACKUP DATABASE")?;
                 let options = BackupOptions { location: location.clone(), incremental: incremental.clone(), label: label.clone() };
                 self.db.backup_stopping(&options, Some(&self.canceller()))?;
             }
             UserStatement::RestorePoint { name: (name, at) } => {
-                self.as_owner("CREATE RESTORE POINT")?;
+                self.as_backer("CREATE RESTORE POINT")?;
                 self.db.create_restore_point(name).or_at(*at)?;
             }
             UserStatement::Rescan { location } => {
-                self.as_owner("RESCAN BACKUP TARGET")?;
+                self.as_backer("RESCAN BACKUP TARGET")?;
                 self.db.rescan_target(location)?;
             }
             UserStatement::CreateCopy { location: (location, at), point } => {
@@ -84,5 +87,25 @@ impl Session {
             | UserStatement::Primary { .. } => return Ok(None),
         }
         Ok(Some(Completion::Success))
+    }
+
+    /// \[DESIGN\] Refuses `what`, a statement of backups, in a transaction,
+    /// or of a user neither the owner nor one the role BACKUP the owner
+    /// created is applicable to (RULES.md D2481).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -917 in a transaction; -104 of another user.
+    fn as_backer(&self, what: &str) -> Result<()> {
+        if self.inner.borrow().tx.is_some() {
+            let msg = format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first");
+            return Err(SqlError::new(Code::TransactionState, msg));
+        }
+        let (st, auth) = (self.own_snapshot()?, self.auth());
+        if crate::system::holds_well_known(&st, &auth, crate::system::BACKUP) {
+            return Ok(());
+        }
+        let msg = format!("[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs {what}, and {auth} is neither");
+        Err(SqlError::new(Code::Privilege, msg))
     }
 }

@@ -85,15 +85,16 @@ impl SqlState {
     pub const DISCONNECT_ERROR: SqlState = SqlState(*b"01002");
     /// Connection exception: connection failure.
     pub const CONNECTION_FAILURE: SqlState = SqlState(*b"08006");
+    /// \[EXTENSION\] Connection exception: refused, not to be retried, as the operator holds the database (RULES.md D2486). A
+    /// subclass beginning with T is implementation-defined [ISO/IEC 9075-2:2023 §24.1, IC018].
+    pub const REFUSED_NOT_RETRIED: SqlState = SqlState(*b"08T01");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
-    /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role
-    /// specification.
+    /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role specification.
     pub const INVALID_ROLE_SPECIFICATION: SqlState = SqlState(*b"0P000");
     /// Dynamic SQL error [ISO/IEC 9075:1992 §22.1, Table 23].
     pub const DYNAMIC_SQL_ERROR: SqlState = SqlState(*b"07000");
-    /// Dynamic SQL error: using clause does not match dynamic parameter
-    /// specifications.
+    /// Dynamic SQL error: using clause does not match dynamic parameter specifications.
     pub const USING_CLAUSE_MISMATCH: SqlState = SqlState(*b"07001");
     /// Dynamic SQL error: using clause does not match target
     /// specifications.

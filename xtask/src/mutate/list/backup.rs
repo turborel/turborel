@@ -100,10 +100,10 @@ pub const BACKUP: [Mutation; 36] = [
     Mutation {
         name: "backup-views-owner",
         package: Package::Core,
-        breaks: "a non-owner sees the backup history's rows",
+        breaks: "a user neither the owner nor BACKUP's holder sees the backup history's rows",
         file: "src/system/backups.rs",
-        original: "if seen.is_owner() {",
-        replacement: "if !seen.is_owner() || seen.is_owner() {",
+        original: "if seen.may_back_up() {",
+        replacement: "if !seen.may_back_up() || seen.may_back_up() {",
         integration: &["backup_online::a_backup_statement_is_the_owner_s_and_is_cancelled"],
         unit: &[],
     },

@@ -9,6 +9,7 @@
 mod analyzed;
 mod changed;
 mod injected;
+mod overseen;
 mod unrun;
 
 use std::sync::Arc;
@@ -45,8 +46,7 @@ impl Session {
         let call = self.enter()?;
         // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
         let _running = self.admit(&call)?;
-        let planned =
-            if analyzed::changes(sql)? { self.unrun_change(call.state(), sql, params) } else { self.planned(call.state(), sql, params) };
+        let planned = self.explained_text(call.state(), sql, params);
         self.db.maintain_if_due();
         planned
     }
@@ -99,13 +99,8 @@ impl Session {
     ///
     /// As `explain`.
     pub(super) fn explain_rows(&self, sql: &str) -> Result<Cursor> {
-        let change = analyzed::changes(sql)?;
         self.open_with((commands::EXPLAIN, commands::UNRECOGNIZED), |call| {
-            let text = if change {
-                self.unrun_change(call.state(), sql, &Params::new())?
-            } else {
-                self.planned(call.state(), sql, &Params::new())?
-            };
+            let text = self.explained_text(call.state(), sql, &Params::new())?;
             self.unnamed(call, None, |st, _| plan_rows(st, &text))
         })
     }

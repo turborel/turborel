@@ -4,9 +4,10 @@
 //! those each replica presents to its group's other members (RULES.md
 //! D1627). Each database served beside the default has a sink of its own
 //! writing to the log, and each is asked to open its file again too
-//! (RULES.md D1551). Each database served counts the processors it may run
-//! on again, so a changed quota or affinity is used without a restart
-//! (RULES.md D2520).
+//! (RULES.md D1551). SIGHUP takes each database's hold again from its
+//! configuration file too (RULES.md D2488), and each database served
+//! counts the processors it may run on again, so a changed quota or
+//! affinity is used without a restart (RULES.md D2520).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +18,8 @@ use turborel_server::log::Reopener;
 use turborel_server::replication::TcpTransport;
 use turborel_server::tls::Tls;
 
+#[cfg(unix)]
+use crate::held::{self, Held, Holds};
 use crate::served::Reopeners;
 
 /// The transports of the replicas' nodes, by their databases' names, the
@@ -34,6 +37,10 @@ pub(crate) struct Retaken {
     pub(crate) reopeners: Reopeners,
     /// The transports of the replicas' nodes started.
     pub(crate) members: Members,
+    /// The databases whose hold SIGHUP takes again from their files
+    /// (RULES.md D2488).
+    #[cfg(unix)]
+    pub(crate) holds: Holds,
     /// The server's databases, once it serves.
     pub(crate) databases: Arc<Mutex<Option<Databases>>>,
 }
@@ -44,6 +51,13 @@ impl Retaken {
     fn reopen(&self) {
         let reopeners: Vec<Reopener> = self.reopeners.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();
         reopeners.iter().for_each(Reopener::reopen);
+    }
+
+    /// Has SIGHUP take the hold of the database `name` again as `held`
+    /// says, in place of any it had (RULES.md D2488).
+    #[cfg(unix)]
+    pub(crate) fn hold(&self, name: String, held: Held) {
+        self.holds.lock().unwrap_or_else(PoisonError::into_inner).insert(name, held);
     }
 
     /// Asks the transport of each replica's node to take its TLS's files
@@ -73,8 +87,9 @@ impl Retaken {
 /// file away and then signals, and so asks the sinks of the databases
 /// `retaken` holds. Each also asks the TLS `retaken` holds, the server's
 /// and its replicas' links', to take its files again, on a blocking
-/// thread, for a certificate renewed in place, and the databases it holds
-/// to count their processors again, on the same.
+/// thread, for a certificate renewed in place, and then each database's
+/// hold to be taken again from its file (RULES.md D2488), and the
+/// databases it holds to count their processors again (RULES.md D2520).
 /// SIGHUP is then no longer the end of the process it is by default.
 ///
 /// # Errors
@@ -95,8 +110,10 @@ pub(crate) fn hangups(runtime: &Runtime, reopener: Reopener, retaken: Retaken) -
                 drop(tokio::task::spawn_blocking(move || tls.reload()));
             }
             let members = retaken.clone();
+            // TLS's files first, then the hold (RULES.md D2488).
             drop(tokio::task::spawn_blocking(move || {
                 members.retake_members();
+                held::retake_all(&members.holds);
                 members.recount();
             }));
         }
