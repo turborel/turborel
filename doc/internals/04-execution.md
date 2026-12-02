@@ -223,7 +223,10 @@ are worth their links by the same count with that one thread here, each
 member weighed by the threads it stated as its link opened and the
 members sharing the threads worth asking in order, the last a share
 (D1511, D1518). So EXECUTOR.DEGREE of 1 reads serially only while no
-member is asked.
+member is asked. A nearest read its index searches in rounds is weighed
+by the measured work of its lists, not its table's rows, and takes
+threads here only as it spreads, as its parts measured slower than the
+read alone on this node's threads (D1518).
 
 A lateral derived table's query of no subquery and no routine is
 planned once with a slot for each outer reference, and becomes a step
