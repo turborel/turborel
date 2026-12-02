@@ -6,7 +6,7 @@
 //! A part is a pipeline read as one stream. That is the reads of tables
 //! and the filters, projections, hash joins' probes, LEFT joins' probes on
 //! their keys alone (RULES.md D1076) and hashed semi joins' and antijoins'
-//! probes (RULES.md D1075) over them. A part may also be an operator that
+//! probes (RULES.md D1075) over them, and lateral steps (RULES.md D1605). A part may also be an operator that
 //! ends a pipeline, over one. Such an operator is a grouping whose set
 //! functions keep states that merge, DISTINCT, a sort, window functions of
 //! a partitioning, or UNION, EXCEPT and INTERSECT. A filter that cannot
@@ -40,6 +40,7 @@
 
 mod exchange;
 mod inputs;
+pub(crate) mod lateral;
 pub(super) mod sides;
 mod spread;
 
@@ -311,7 +312,7 @@ fn filtered(plan: &Plan) -> bool {
     if let Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } = plan {
         return filtered(input);
     }
-    matches!(plan, Plan::Filter { .. } | Plan::SemiJoin(_))
+    matches!(plan, Plan::Filter { .. } | Plan::SemiJoin(_)) || lateral::filters(plan)
 }
 
 /// \[DESIGN\] (RULES.md D1113, D1133, D1184) The first grouping of
@@ -499,6 +500,9 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // pipeline (RULES.md D1075).
     if let Plan::SemiJoin(s) = plan {
         return (s.method == SemiMethod::Hash && s.cond.as_ref().is_none_or(calm_cond)).then(|| stream_in(&s.left, db)).flatten();
+    }
+    if let Plan::Unnest(u) = plan {
+        return lateral::stream(u, db);
     }
     let Plan::Append { left, right, .. } = plan else { return None };
     Some(stream_in(left, db)?.saturating_add(stream_in(right, db)?))

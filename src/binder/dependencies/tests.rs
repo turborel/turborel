@@ -298,6 +298,7 @@ fn groups_set_operations_and_collections() {
             input: scan(),
             json: None,
             graph: None,
+            lateral: None,
         };
         of(&loose, &LogicalPlan::Unnest(Box::new(u)))
     };

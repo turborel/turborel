@@ -222,7 +222,10 @@ of outer values. Each run is planned with its values as constants, and
 a plan with slots is learned once runs agree (D675). After
 EXECUTOR.DECORRELATE_AFTER_RUNS runs it is run once without its
 correlated equalities and its rows kept by their values (D790). Some
-planning therefore happens while a statement runs.
+planning therefore happens while a statement runs. A lateral derived
+table's query of pure scans, filters, sorts, limits and plain groupings
+is instead planned once with a slot for each outer reference, and run
+with each row's values on the threads of a part (D1605, 4.5).
 
 ## 3.7 Where the numbers come from
 
