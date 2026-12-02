@@ -35533,10 +35533,11 @@ began, by the database's clock (D54). The statements' tallies begin as
 the database is made, and again as STATEMENTS.KEPT goes to 0 or from
 it, which drops them. A table's times begin as the database's counts
 do. An index's searches begin as it is made or the database is. A
-table's activity (D2680) begins as the table is made or the database's
-counts do, goes with it as it is renamed and not as ALTER TABLE copies
-its rows (D2683), and a partitioned table's is the earliest of its
-partitions'. A clock given to the database begins each of them by it,
+table's activity (D2680) begins as the table is made or the database
+is opened, from its files or again in place, since its counts are kept
+in memory alone and begin again then. It goes with the table as it is
+renamed and not as ALTER TABLE copies its rows (D2683), and a
+partitioned table's is the earliest of its partitions'. A clock given to the database begins each of them by it,
 so a test's fixed clock gives fixed times. All are kept with what ran (`system::Ran`)
 and the index's counts, so a database opened again in place keeps
 them, as it keeps the counts.

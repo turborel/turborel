@@ -257,9 +257,11 @@ fn the_views_tell_when_their_counts_began() {
     assert_eq!(since(&s, "TV"), [shown_at(3), began, indexed], "the tallies begun again");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2550, D57. A following database opened
-/// again in place keeps when its statements' tallies and its tables'
-/// counts began, as it keeps the tallies, though its clock has moved on.
+/// Verifies: [EXTENSION] RULES.md D2550, D57, D2683. A following database
+/// opened again in place keeps when its statements' tallies and its
+/// tables' counts began, as it keeps the tallies, though its clock has
+/// moved on. Its tables' activity counts from 0 again, and TABLE_ACTIVITY
+/// tells they began as it was opened again.
 #[test]
 fn counts_opened_again_in_place_keep_when_they_began() {
     let log = Arc::new(MemoryLog::new());
@@ -283,4 +285,6 @@ fn counts_opened_again_in_place_keep_when_they_began() {
     assert_eq!(since(&s, "T_V")[..2], [began.clone(), began], "kept in place");
     assert_eq!(spent(&s, "CALLS", "SELECT K FROM T"), "2", "and the tallies");
     assert_eq!(db.counted().since, Some(1_000_000), "SERVER's");
+    let activity = "SELECT SCANS, COUNTING_SINCE FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_NAME = 'T'";
+    assert_eq!(rows(&s, activity).unwrap(), [format!("1,{}", shown_at(5))], "begun again as it was opened");
 }

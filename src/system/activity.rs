@@ -12,8 +12,8 @@
 //! Reading them reads no row, asks for no statistics and gathers none, so
 //! a monitor may read the view as often as it likes. A partitioned table's
 //! row sums its partitions', as TABLE_STATISTICS's does. COUNTING_SINCE is
-//! when its counts began, as the table was made or the database's counts
-//! did, and moved by a clock given (RULES.md D2550), the earliest of a
+//! when its counts began, as the table was made or the database opened,
+//! and moved by a clock given (RULES.md D2550), the earliest of a
 //! partitioned table's partitions.
 //!
 //! Each table is shown to the users TABLE_STATISTICS shows it to

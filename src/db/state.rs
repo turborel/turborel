@@ -296,7 +296,7 @@ impl State {
                 api(format!("[DESIGN] the catalog places {} in engine {}, which is not built in", desc.name, desc.engine))
             })?;
             self.storage.insert(Arc::new(desc.name.clone()), Arc::from(engine.create_table(desc)?));
-            self.locks.insert(desc.name.clone(), Arc::default());
+            self.locks.insert(desc.name.clone(), crate::txn::TableLock::opened_at(self.clock.now()));
             for ix in self.catalog.indexes(&desc.name) {
                 let method = self.methods.get(&ix.method).ok_or_else(|| {
                     api(format!("[DESIGN] the catalog's index {} uses method {}, which is not built in", ix.name, ix.method))

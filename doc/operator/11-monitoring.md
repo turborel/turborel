@@ -413,7 +413,7 @@ done to each table in that second.
 | GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
 | GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
 | ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
-| COUNTING_SINCE | when the counts began, as the database was opened or the table made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
+| COUNTING_SINCE | when the counts began, the later of when the database was opened and when the table was made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
 
 A row found through an index is counted in the index's SEARCHES and
 ENTRIES_READ, not here, so a table read only through its indexes shows

@@ -10,7 +10,7 @@
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const TABLE_ACTIVITY: [Mutation; 12] = [
+pub const TABLE_ACTIVITY: [Mutation; 13] = [
     Mutation {
         name: "activity-updates-uncounted",
         package: Package::Core,
@@ -130,5 +130,15 @@ pub const TABLE_ACTIVITY: [Mutation; 12] = [
         replacement: "        self.restart();",
         integration: &["table_activity::lasting::a_tables_counts_tell_when_they_began"],
         unit: &["txn::locks::activity::tests::a_tables_counts_tell_when_they_began"],
+    },
+    Mutation {
+        name: "activity-opened-keeps-the-databases-time",
+        package: Package::Core,
+        breaks: "a table's counts begun again as the database is opened again in place tell the time its first opening's counts began (RULES.md D2550)",
+        file: "src/txn/locks.rs",
+        original: "        let lock = Arc::<TableLock>::default();\n        lock.activity.made_at(now);",
+        replacement: "        let lock = Arc::<TableLock>::default();",
+        integration: &["statement_metering::counts_opened_again_in_place_keep_when_they_began"],
+        unit: &[],
     },
 ];

@@ -94,15 +94,18 @@ fn a_tables_counts_tell_when_they_began() {
     assert_eq!(began(&db, "U"), given, "every table's alike");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2683. The counts are kept in memory
-/// alone. A database opened again from its files counts from 0, its rows
-/// all there.
+/// Verifies: [EXTENSION] RULES.md D2683, D2550. The counts are kept in
+/// memory alone. A database opened again from its files counts from 0,
+/// its rows all there, and tells that its counts began as it was opened,
+/// later than the table was made.
 #[test]
 fn counts_begin_again_as_the_database_is_opened() {
     let scratch = Scratch::new("table-activity-reopen");
     let dir = scratch.path("db");
+    let made;
     {
         let db = Database::open(&dir).unwrap();
+        db.set_clock(Arc::new(FixedClock::at(NOW)) as Arc<dyn turborel::clock::Clock>).unwrap();
         db.create_user("OWNER", b"x").unwrap();
         db.set_owner("OWNER").unwrap();
         db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
@@ -110,9 +113,12 @@ fn counts_begin_again_as_the_database_is_opened() {
         x.run("INSERT INTO T VALUES (1), (2), (3)").unwrap();
         x.commit().unwrap();
         assert_eq!(counts(&db, "T"), [0, 0, 3, 0, 0]);
+        made = began(&db, "T");
     }
     let db = Database::open(&dir).unwrap();
     assert_eq!(counts(&db, "T"), [0; 5], "opened again");
+    let opened = began(&db, "T");
+    assert!(opened > made, "begun as it was opened, {opened}, not as T was made, {made}");
     assert_eq!(rows(&db.session("X"), "SELECT COUNT(*) FROM T").unwrap(), ["3"]);
 }
 
