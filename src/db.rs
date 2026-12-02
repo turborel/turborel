@@ -177,7 +177,7 @@ pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
 pub use users::{Credentials, SignIn, UserLimits};
-pub(crate) use users::{put_limits, put_sign_in, put_sign_ins, sign_in_change, sign_ins, user_limits};
+pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, sign_in_change, user_limits};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).

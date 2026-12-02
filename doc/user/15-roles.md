@@ -76,6 +76,15 @@ The session runs with the privileges of its user and of its role
 together. `SET ROLE NONE` sets no role again. A session sets only a role
 granted to its user, or to PUBLIC.
 
+A user may instead have a default role, which each of its sessions
+begins with as if SET ROLE of it had run first *(extension)*. The
+database's owner sets it with `ALTER USER BOB DEFAULT ROLE CLERK`, and
+a user given its privileges through that role alone then uses them
+from its first statement. A role revoked since is passed over, and the
+session begins with no role and a warning. A client may also name the
+role as it connects, with the connection option `role` or the program's
+`--role` ([Default role](../operator/05-users.md#default-role)).
+
 ## Roles of roles
 
 A role may be granted to another role. The privileges of the first are
@@ -217,6 +226,8 @@ schema runs with the role's privileges alone.
 
 Roles are of ISO/IEC 9075-2:2023, CREATE ROLE §12.4, GRANT of roles
 §12.5, DROP ROLE §12.6, REVOKE §12.7 and SET ROLE §19.3, Feature T331.
+A session of the standard begins with no role (§4.45.2), and a default
+role, and a role a client names as it connects, are extensions.
 Who may make a role is implementation-defined, and here it is the
 database's owner and the users it allows. SQL-86 and SQL-92 have no
 roles.

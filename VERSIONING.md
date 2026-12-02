@@ -83,7 +83,7 @@ version, and comes with a major release (see
 |---|---|---|---|
 | Block file (the log's segments, the catalog file, the replication journal), its feature sets and its log's owner, a stream and a database's id, among it (RULES.md D1640, D1641) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION`; `disk/block/owner.rs` |
 | Page file (tables and indexes), its feature sets and each page's version in its trailer among it (RULES.md D1640, D1642) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION`; `disk/pager/version.rs` |
-| Catalog and checkpoint image, how its users sign in last, which an older image ends before, its feature sets, the database's id, each log stream's positions and the highest id and timestamp apart among it (RULES.md D1640, D1641, D1643, D1644, D2731) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT`; `log/streams.rs` |
+| Catalog and checkpoint image, how its users sign in and then their default roles last, each of which an older image ends before, its feature sets, the database's id, each log stream's positions and the highest id and timestamp apart among it (RULES.md D1640, D1641, D1643, D1644, D2602, D2731) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT`; `log/streams.rs` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
 | Log record | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
@@ -119,6 +119,7 @@ version, and comes with a major release (see
 | Native export file | 1, the protocol's | none, its frames being the protocol's | `client/src/export.rs` |
 | Native protocol, a UUID's field (tag 27) among it | 1 | the client's Hello | `protocol/src/lib.rs`, `VERSION`; `protocol/src/fields.rs` |
 | Native protocol, the database a Hello names (tag 21, capability `database`, RULES.md D1550) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/tail.rs`, `DATABASE` |
+| Native protocol, the role a Hello or a ChangeUser names (tag 22, capability `role`, RULES.md D2605, D2606) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/request/added.rs`, `protocol/src/tail.rs`, `ROLE` |
 | Plug-in protocol | 1 | HELLO and WELCOME's first field | `plugin.rs`, `PROTOCOL` |
 | Plug-in payloads of kinds 10 to 19 (rankings to sinks of events) | 1, as the protocol | the protocol's version | `plugin/payload/` |
 | Plug-in payloads of host kinds 20 to 31 (encodings to background jobs) | 1, as the protocol | the protocol's version | `plugin/payload/hosted.rs` |

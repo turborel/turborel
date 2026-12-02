@@ -165,20 +165,6 @@ impl Database {
         self.change(|st| st.define_limits(name, limits))
     }
 
-    /// \[EXTENSION\] Sets the limits of the user `name` that `changes`
-    /// names, as ALTER USER does, the others as they are, in one change
-    /// (RULES.md D1485).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -103 if there is no such user; any error of the log.
-    pub(in crate::db) fn change_user_limits(&self, name: &str, changes: &[UserLimit]) -> Result<()> {
-        self.change(|st| {
-            let limits = st.users.limits_of(name).with(changes);
-            st.define_limits(name, limits)
-        })
-    }
-
     /// \[EXTENSION\] The limits of the user `name`, none of each if it has
     /// none or is no user (RULES.md D1485).
     ///
