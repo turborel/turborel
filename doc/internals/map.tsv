@@ -275,7 +275,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	1b6c021923d43d66	A new view of the archive in src/system and a setting description in src/settings; 5.6 and 5.7 still hold, as the view is one more of Turborel's own system tables built the same way
-06-tables	chapter	-	2bbbc79357bc9099	
+06-tables	chapter	-	bd3cc37828658ef8	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -308,7 +308,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1568	2b1b49db9240d4a6	
 06-tables	decision	D1569	94f0ff3e1b11059a	
-06-tables	decision	D1570	678845a52292bdcd	
+06-tables	decision	D1570	39707aafcf711dc6	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
 06-tables	decision	D1574	7e93cd247e2a8536	
@@ -360,7 +360,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	63c36a15a14d7c33	
+06-tables	tree	src/index	8eb87e361f5a4fc3	
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	5f76ff8f463b77ab	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -441,7 +441,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1580	1ee7ec0123ebb4ab	
-08-log	decision	D1584	4dc5c00389784caf	
+08-log	decision	D1584	9c6dc05d04e8885f	D1584 now also cuts a graph's nearest read into shares of one whole walk, which reads the graph and logs nothing, so what this chapter says of the log holds.
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -632,7 +632,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5a78241ab878e32f	
+12-replication	chapter	-	704e8d5a494fd1d7	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -667,10 +667,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1517	6565e33ecf8befaa	
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
-12-replication	decision	D1570	678845a52292bdcd	
+12-replication	decision	D1570	39707aafcf711dc6	
 12-replication	decision	D1571	4832b406d3a04250	
-12-replication	decision	D1579	8240a61fb58278e7	
-12-replication	decision	D1584	4dc5c00389784caf	what changed is when a graph run is synced, which the log chapter states; promotion and a gap read as they did
+12-replication	decision	D1579	58098a58ba267ee6	
+12-replication	decision	D1584	9c6dc05d04e8885f	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
