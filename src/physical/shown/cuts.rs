@@ -3,7 +3,8 @@
 //! its index and the order its method cuts it in, as `index::scan_cut_order`
 //! says of the scan's probe and a nearest read's `cut` of the read, so
 //! EXPLAIN shows the cut a member of the replica group cuts its own copy at
-//! too (RULES.md D1508).
+//! too (RULES.md D1508). A part with a lateral step is cut by its input's
+//! rows (RULES.md D1605).
 
 use super::super::Plan;
 
@@ -16,9 +17,24 @@ pub(super) fn cut_words(input: &Plan) -> String {
     reads(input, &mut read);
     let rounds = |rounded: bool| if rounded { " in rounds" } else { "" };
     read.into_iter()
-        .filter_map(|(index, order, rounded)| order.map(|order| format!(", cut by {} of {index}{}", plural(order), rounds(rounded))))
+        .filter_map(|(index, order, rounded)| {
+            // [DESIGN] (RULES.md D1605) A lateral step's part is cut by
+            // the rows of its input, its query run whole for each.
+            if index.is_empty() {
+                return Some(format!("{OUTER_ROWS}{}", order.unwrap_or_default()));
+            }
+            order.map(|order| format!(", cut by {} of {index}{}", plural(order), rounds(rounded)))
+        })
         .collect()
 }
+
+/// What a part's line says of a part with a lateral step.
+const OUTER_ROWS: &str = ", cut by outer rows";
+
+/// What it adds of a lateral step whose query places a slot in an index's
+/// probe or a nearest read's measure. A row whose value there is null runs
+/// the query as the plan alone runs it, on the statement's own node.
+const NULL_KEYS: &str = ", rows of null keys run here";
 
 /// The plural of `order`, a noun of one word, "hashes" of "hash".
 fn plural(order: &str) -> String {
@@ -40,6 +56,12 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>, bool)
         | Plan::Distinct { input, .. }
         | Plan::Sort { input, .. } => reads(input, out),
         Plan::Counted(c) => reads(&c.input, out),
+        Plan::Unnest(u) => {
+            if let Some(lateral) = &u.lateral {
+                out.push(("", Some(if lateral.keyed { NULL_KEYS } else { "" }), false));
+            }
+            reads(&u.input, out);
+        }
         Plan::Window { window, .. } => reads(&window.input, out),
         Plan::HashJoin { left, right, .. }
         | Plan::OuterJoin { left, right, .. }
@@ -60,7 +82,6 @@ fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>, bool)
         | Plan::RangeJoin(_)
         | Plan::MarkJoin(_)
         | Plan::Limit { .. }
-        | Plan::Unnest(_)
         | Plan::Recognize { .. }
         | Plan::Polymorphic(_)
         | Plan::MergeAppend { .. }

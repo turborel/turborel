@@ -180,8 +180,8 @@ pub use served::{ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, UserLimits};
-pub(crate) use users::{put_limits, user_limits};
+pub use users::{Credentials, SignIn, UserLimits};
+pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, sign_in_change, user_limits};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
@@ -195,6 +195,7 @@ use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;
 pub use standby::Standby;
+pub(crate) use stores::owned;
 pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},

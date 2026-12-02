@@ -24,11 +24,13 @@
 //! * `keys` names the objects.
 //! * `frame` frames and checks every object.
 //! * `tree` cuts a file into chunks and leaves.
+//! * `nodes` names a large file's leaves through levels of nodes.
 //! * `manifest` encodes manifests, checkpoints and copy descriptors.
 //! * `cache` is the local cache.
 //! * `file` and `sync` are a file and how it is made durable.
 //! * `space` is a database's directory, claimed and committed.
 //! * `handle` is a file opened, and the routing of paths.
+//! * `hooks` holds a write where a test asks, with `test-hooks` alone.
 //! * `versions` keeps checkpoints and copies (`Versions`).
 //! * `collect` sweeps the objects nothing names.
 //! * `moved` moves or removes a whole space.
@@ -42,17 +44,23 @@ mod collect;
 mod file;
 mod frame;
 mod handle;
+#[cfg(feature = "test-hooks")]
+mod hooks;
 pub(crate) mod keys;
 mod manifest;
 mod moved;
+mod nodes;
 mod space;
 mod sync;
 mod tree;
 mod versions;
 
 pub use frame::STORE_FORMAT;
+#[cfg(feature = "test-hooks")]
+pub use hooks::{Pause, pause_next_write};
 pub use keys::space_name;
 pub use manifest::Descriptor;
+pub use nodes::NODE_REFS;
 pub use tree::{CHUNK_BYTES, INLINE_LEAVES, LEAF_CHUNKS};
 pub use versions::{Branch, Checkpointed, CopyOf, KeptCheckpoint, Versions};
 

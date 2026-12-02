@@ -32,7 +32,7 @@
 use std::path::Path;
 
 use super::format::{self, HEADER_BYTES, LEN_BYTES};
-use super::{BlockFile, BlockId, BlockOptions, Found, ReadWith, Recovery, TailPolicy};
+use super::{BlockFile, BlockId, BlockOptions, Found, ReadWith, TailPolicy};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
@@ -44,6 +44,21 @@ const SECTOR: u64 = 512;
 /// \[DESIGN\] Bytes read at a time scanning invalid bytes, a multiple of
 /// `SECTOR`.
 const SCAN_CHUNK: u64 = 64 * 1024;
+
+/// What opening a block file found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recovery {
+    /// The end of the last valid block, where the next block goes.
+    pub end: BlockId,
+    /// Bytes after it that were cut off.
+    pub cut: u64,
+    /// The first valid block after those bytes, if one follows them.
+    pub follows: Option<BlockId>,
+    /// Whether those bytes show a write a crash interrupted. The signs are a
+    /// sector of zeros never written, a zero length ending them, or a block
+    /// running past the end of the file, as the module says.
+    pub interrupted: bool,
+}
 
 impl Recovery {
     /// Whether the file is damaged, so a valid block follows invalid bytes
@@ -90,7 +105,12 @@ impl BlockFile {
         file.read_exact_at(&mut header, 0).map_err(|e| {
             SqlError::new(Code::Corrupt, format!("[DESIGN] {} is too short to be a block file: {}", path.display(), e.described()))
         })?;
-        let (hash, ids) = format::read_header(&header, hashes, path)?;
+        let format::Header { hash, ids, owner } = format::read_header(&header, hashes, path)?;
+        // [DESIGN] RULES.md D1641. A file of a log that knows whose it is
+        // belongs to it, or is refused before anything of it is read.
+        if let Some(expected) = options.owner {
+            owner.check(expected, path)?;
+        }
         let mut blocks = BlockFile::new(file, path, hash, options, size);
         blocks.pipeline = Pipeline::resolve(&ids, encodings, path)?;
         let end = blocks.valid_end(blocks.known(from, size)?, size)?;

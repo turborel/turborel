@@ -15,8 +15,10 @@
 //! savepoint gone back to, which each take them back there.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::sync::Arc;
 
+use super::Wrote;
 use super::kept::key_columns;
 use super::{Concurrency, Persistence, TableLock, TxCapabilities, Txn, Undo};
 use crate::catalog::{IndexDesc, QualifiedName};
@@ -88,6 +90,9 @@ pub(crate) struct Writing<'s> {
     /// The columns its statement may change, if it said (`setting`). An
     /// update leaves every other column as it was.
     set: Option<Set>,
+    /// \[EXTENSION\] The rows written through it, added to the table's
+    /// counts once, as it is dropped (RULES.md D2681).
+    wrote: Cell<Wrote>,
 }
 
 /// \[DESIGN\] The columns a statement said it sets (RULES.md D875), and
@@ -224,10 +229,26 @@ impl<'s> Writing<'s> {
         self.name
     }
 
+    /// \[EXTENSION\] Counts a row written, in `wrote` as `count` adds to
+    /// it, until it is dropped (RULES.md D2681).
+    pub(super) fn counted(&self, count: fn(&mut Wrote)) {
+        let mut wrote = self.wrote.get();
+        count(&mut wrote);
+        self.wrote.set(wrote);
+    }
+
     /// Whether a write joins the table's engine. It does where the engine
     /// undoes its own changes, or isolates its transactions itself.
     pub(super) fn joins(&self) -> bool {
         self.caps.undo == Undo::Native || self.caps.concurrency != Concurrency::Coordinator
+    }
+}
+
+impl Drop for Writing<'_> {
+    /// Adds the rows written through it to its table's counts, once
+    /// (RULES.md D2681).
+    fn drop(&mut self) {
+        self.lock.activity.wrote(self.wrote.get());
     }
 }
 
@@ -267,6 +288,7 @@ impl State {
             checked: !self.catalog.spatial().columns().is_empty() || !self.catalog.partitioning().is_empty(),
             stamped: desc.is_some_and(|desc| desc.period_columns(crate::ast::SYSTEM_TIME).is_some()),
             set: None,
+            wrote: Cell::new(Wrote::default()),
         })
     }
 }

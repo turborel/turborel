@@ -39,6 +39,6 @@ pub use options::{ENCODINGS, Rebuild, TableOption, chosen, encodings_of, encodin
 pub use region::Region;
 pub(crate) use region::{keyed_envelope, merged};
 pub use rows::{ColumnSizes, Counts, LobLog, Near, ROW_ID, Row, RowId, Rows, ScanOrder};
-pub use rows::{Piece, Pieces, TableSizes, located, project, row_id_of, sized_row};
+pub use rows::{GroupCounts, Piece, Pieces, TableSizes, located, project, row_id_of, sized_row};
 pub use split::{Cuts, Split, Tally};
 pub use table::{History, TableStorage};

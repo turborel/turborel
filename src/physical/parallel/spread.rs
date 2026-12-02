@@ -146,6 +146,9 @@ fn scanned(plan: &Plan) -> Option<f64> {
         | Plan::HashJoin { left: input, .. }
         | Plan::OuterJoin { left: input, .. } => scanned(input),
         Plan::Window { window, .. } => scanned(&window.input),
+        // [DESIGN] (RULES.md D1605) A lateral step runs its query, at what
+        // it was priced, for each row of its input.
+        Plan::Unnest(u) => Some(scanned(&u.input)? + u.input.est()? * u.lateral.as_ref()?.cost),
         Plan::Counted(c) => scanned(&c.input),
         Plan::SemiJoin(s) => scanned(&s.left),
         Plan::SetOp { left, right, .. } | Plan::Append { left, right, .. } => Some(scanned(left)? + scanned(right)?),
@@ -162,7 +165,6 @@ fn scanned(plan: &Plan) -> Option<f64> {
         | Plan::Recursive { .. }
         | Plan::WorkTable { .. }
         | Plan::Transition { .. }
-        | Plan::Unnest(_)
         | Plan::Recognize { .. }
         | Plan::Polymorphic(_)
         | Plan::Parallel(_)

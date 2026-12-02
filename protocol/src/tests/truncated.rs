@@ -77,7 +77,7 @@ fn every_prefix_of_a_reply_is_refused() {
 /// Requests whose fields are counted, nested or of large objects.
 fn counted_requests() -> Vec<Request> {
     vec![
-        Request::ChangeUser { user: "Y".into(), mechanism: "password".into(), initial: vec![1, 2, 3] },
+        Request::ChangeUser { user: "Y".into(), mechanism: "password".into(), initial: vec![1, 2, 3], role: None },
         Request::CopyIn { table: "T".into(), columns: vec!["A".into(), "B".into()], ends: true },
         Request::CopyData(nested_rows()),
         Request::CopyColumns(Lanes { rows: 2, columns: vec![Lane { nulls: vec![0b10], ends: vec![2, 2], bytes: b"ab".to_vec() }] }),

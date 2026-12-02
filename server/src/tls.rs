@@ -38,7 +38,6 @@
 //! (`Event::TlsReloadFailed`).
 
 mod direct;
-mod subject;
 mod usage;
 
 use std::io;
@@ -62,7 +61,9 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL, end_point};
 use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
-pub use subject::common_name;
+/// The one common name of a certificate's subject, as the protocol's DER
+/// reading finds it (RULES.md D43).
+pub use turborel_protocol::der::common_name;
 pub use usage::{CLIENT_AUTH, SERVER_AUTH, Usage, extended_key_usage};
 
 /// \[DESIGN\] The first byte of a TLS record of a handshake, its content

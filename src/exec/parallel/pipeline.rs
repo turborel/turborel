@@ -44,7 +44,7 @@ use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::batch::{Told, runtime_taken as taken, wanted};
 use crate::exec::{Runner, broken, eval};
-use crate::logical::{Cond, Expr, pushed_conjuncts};
+use crate::logical::{Cond, Expr, Unnest, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
 use crate::physical::{JoinKey, NodeCount, Plan};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
@@ -81,6 +81,10 @@ pub(super) enum Step {
     /// the pass of a hash join built in parts that the probe next to it
     /// probes.
     Kept(Arc<Keep>),
+    /// \[DESIGN\] (RULES.md D1605) joined with each row its lateral
+    /// derived table's query, planned with slots, makes of it
+    /// (`exec/unnest/lateral.rs`).
+    Lateral(Arc<Unnest<()>>),
 }
 
 /// What a semi join that is a step asks beyond its keys. That is whether it is an
@@ -156,7 +160,9 @@ impl Pipeline {
     ///
     /// As building an operand fails.
     pub(super) fn told(plan: &Plan, (db, tx): (&Db, TxId), limit: &Limit, told: &[Told]) -> Result<Held<Pipeline>> {
-        let rows = db.settings.count(EXECUTOR_MORSEL_ROWS).max(1);
+        // [DESIGN] (RULES.md D1605) Of as many rows of its input as make
+        // a morsel's work, through its lateral steps.
+        let rows = crate::physical::parallel::lateral::work_rows(plan, db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
         Pipeline::made(plan, (db, tx), (limit, told), Cutting::sized(rows))
     }
 
@@ -231,6 +237,7 @@ fn scan_branch(
         told.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(ranges);
     }
     let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return false };
+    let split = super::tallied::tallied(split, db.lock_of(table).ok());
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).
@@ -274,6 +281,14 @@ fn branched(
     }
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
+    }
+    // [DESIGN] (RULES.md D1605) Rows of constants a lateral step reads,
+    // cut by their places.
+    if let Plan::Values { rows: values, .. } = plan {
+        let Ok(values) = constants(values, (db, tx)) else { return Ok(false) };
+        let Some(split) = rows.values(&values, out.len()) else { return Ok(false) };
+        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
+        return Ok(true);
     }
     // [DESIGN] (RULES.md D1579) A nearest read, the whole of its part.
     if let Plan::Nearest(read) = plan {
@@ -342,6 +357,10 @@ fn step_of<'a>(
         let Some((mut steps, table)) = joined((right, (keys, Some(widths.1)), left), (db, tx), (limit, passed))? else { return Ok(None) };
         steps.push(Step::Outer(table));
         (steps, left)
+    } else if let Plan::Unnest(u) = plan
+        && u.lateral.is_some()
+    {
+        (vec![Step::Lateral(Arc::new(u.with_input(|_| ())))], &u.input)
     } else if let Plan::SemiJoin(s) = plan {
         let Some((mut steps, table)) = joined((&s.right, (&s.keys, None), &s.left), (db, tx), (limit, passed))? else { return Ok(None) };
         // A semi join's left takes its keys' filters, an antijoin's none
@@ -404,6 +423,19 @@ pub(crate) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
     })
 }
 
+/// \[DESIGN\] (RULES.md D1605) `rows`, each expression evaluated once for
+/// the statement of `tx`, as a query vector's constructor of its text is,
+/// a slot of its kept plan given its value (RULES.md D610).
+///
+/// # Errors
+///
+/// The first an expression raises, which the serial plan then raises in
+/// its turn.
+pub(crate) fn constants(rows: &[Vec<Expr>], (db, tx): (&Db, TxId)) -> Result<Vec<Vec<Expr>>> {
+    let (runner, none) = (Runner::new(db, tx), Row::new());
+    rows.iter().map(|row| row.iter().map(|e| eval(e, &none, &runner).map(Expr::Const)).collect()).collect()
+}
+
 /// Of a branch just added to `out` of the filtered scan `input`, a
 /// counted one's rows counted before the filter's step (RULES.md D378).
 /// It returns true, as the step is no more than the scan's.
@@ -454,6 +486,7 @@ pub(super) fn copied(step: &Step) -> Step {
         Step::Runtime(told) => Step::Runtime(told.clone()),
         Step::Count(c) => Step::Count(Arc::clone(c)),
         Step::Kept(k) => Step::Kept(Arc::clone(k)),
+        Step::Lateral(u) => Step::Lateral(Arc::clone(u)),
     }
 }
 

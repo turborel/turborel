@@ -7,6 +7,7 @@ use std::sync::Arc;
 use turborel::backup::BackupTarget;
 use turborel::db::{Database, Opened};
 use turborel::disk::io::{Durability, FileSystem, OpenMode};
+use turborel::disk::store::{Checkpointed, Versions};
 use turborel::error::Code;
 
 use super::faults::FaultStore;
@@ -87,9 +88,11 @@ fn it_survives_losing_its_local_disk() {
     drop((open_tx, s, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D1535. The cache never holds more than its
-/// bound once what was written is synced, though the database's files are
-/// many times larger, and every read through a cache of one chunk is right.
+/// Verifies: [DESIGN] RULES.md D1535, D2720. The cache never holds more
+/// than its bound once what was written is synced, though the database's
+/// files are many times larger, and every read through a cache of one
+/// chunk is right. Once each database is closed the cache counts no byte
+/// held unsynced.
 #[test]
 fn the_cache_holds_no_more_than_its_bound() {
     let scratch = Scratch::new("store-cache");
@@ -105,12 +108,16 @@ fn the_cache_holds_no_more_than_its_bound() {
     let before = answers(&db);
     db.close().unwrap();
     drop(db);
+    assert_eq!(fs.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
     let least = on_store(&store, turborel::disk::store::CHUNK_BYTES);
     let db = opened(&(Arc::new(least.clone()) as Arc<dyn FileSystem>), &dir);
     assert_eq!(answers(&db), before);
     db.checkpoint().unwrap();
     let held = least.cached_bytes();
     assert!(held <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()), "{held} cached of one chunk");
+    db.close().unwrap();
+    drop(db);
+    assert_eq!(least.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
 }
 
 /// The bytes of `file` of `fs`, whole.
@@ -231,4 +238,47 @@ fn a_failing_store_fails_its_reads_and_commits() {
     let failed = rows(&db.session("APP"), "SELECT COUNT(*), SUM(AMT) FROM T");
     faulty.fail_reads(false);
     assert!(failed.is_err() || failed == expected[0], "a read fails or is cached");
+}
+
+/// The bytes of a leaf's chunks, 64 MiB.
+const LEAF_BYTES: u64 = turborel::disk::store::LEAF_CHUNKS * 65_536;
+
+/// Verifies: [DESIGN] RULES.md D1532, D1533, D1631. A file of 2^20 + 1
+/// leaves, 64 TiB written sparsely, is named through a root of three
+/// levels. Once synced, a write to one chunk of it syncs by putting that
+/// chunk, its leaf, one node of each level between, the root and the
+/// manifest, never a root naming every leaf. A sweep then keeps every
+/// node the tree names, as another process reads what was written at each
+/// end and between.
+#[test]
+fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
+    let scratch = Scratch::new("store-levels");
+    let store = store_at(&scratch, "store");
+    let dir = scratch.path("db");
+    let fs = on_store(&store, CACHE);
+    fs.create_dir_all(&dir).unwrap();
+    let lock = fs.lock(&dir.join("lock")).unwrap();
+    let far = (1 << 20) * LEAF_BYTES + 5;
+    let file = fs.open(&dir.join("big"), OpenMode::CreateNew).unwrap();
+    file.write_all_at(b"first", 0).unwrap();
+    file.write_all_at(b"far", far).unwrap();
+    file.sync(Durability::Full).unwrap();
+    let before = objects_of(&*store, &dir).len();
+    let between = far - 3 * LEAF_BYTES;
+    file.write_all_at(b"again", between).unwrap();
+    file.sync(Durability::Full).unwrap();
+    assert_eq!(objects_of(&*store, &dir).len() - before, 6, "a chunk, a leaf, two nodes, a root and a manifest");
+    let (streams, image) = (Vec::new(), vec![1]);
+    let checkpoint = Checkpointed { through: 1, start: 1, streams, wall: 0, highest_id: 0, highest_timestamp: 0, image, retain: 0, now: 0 };
+    fs.checkpointed(&dir, &checkpoint).unwrap();
+    drop((file, lock));
+    let other = on_store(&store, CACHE);
+    let _taken = other.lock(&dir.join("lock")).unwrap();
+    let read = other.open(&dir.join("big"), OpenMode::ReadOnly).unwrap();
+    for (at, expected) in [(0, &b"first"[..]), (between, b"again"), (far, b"far")] {
+        let mut got = vec![0; expected.len()];
+        read.read_exact_at(&mut got, at).unwrap();
+        assert_eq!(got, expected, "at {at}");
+    }
+    assert_eq!(read.size().unwrap(), far + 3);
 }

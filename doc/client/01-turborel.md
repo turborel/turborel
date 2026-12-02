@@ -28,6 +28,7 @@ as a table as they come, and each statement's outcome.
 | `--key FILE` | the private key of that certificate, in the PEM file FILE |
 | `-U`, `--user NAME` | who connects, the user of the environment by default |
 | `-d`, `--database NAME` | the database, of those the server serves, by default TURBOREL_DATABASE's or the server's own *(extension)* ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)) |
+| `--role NAME` | the role the session sets as it signs in, as SET ROLE of it would, by default TURBOREL_ROLE's or the user's default role; refused with SQLSTATE 0P000 if not granted *(extension)* ([Default role](../operator/05-users.md#default-role)) |
 | `-W`, `--password` | prove it by a password, typed without its echo |
 | `-c`, `--command SQL` | run SQL's statements, more than once for more |
 | `-f`, `--file FILE` | run FILE's statements, more than once for more |

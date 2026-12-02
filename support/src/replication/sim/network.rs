@@ -1,17 +1,20 @@
 //! The simulator's network. Each replica has a [`Link`], the simulator's
 //! [`Transport`]. The network delays, drops, duplicates and reorders its
 //! frames, and cuts them off by partitions, by its seed's chances. A
-//! replica made again at a new address is not reached by the others until
-//! each one's link to it is made again (`Network::moved`).
+//! partition parts two sides, or cuts links one way each, so it may have
+//! any shape. A replica made again at a new address is not reached by the
+//! others until each one's link to it is made again (`Network::moved`).
 
 use turborel_replication::SILENT_TICKS;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use turborel::error::{Code, Result, SqlError};
-use turborel_replication::{Configuration, ReplicaId, Transport};
+use turborel_replication::{Capabilities, Configuration, ReplicaId, Transport};
 
 use super::rng::Rng;
+use super::speech::Speech;
 
 /// The ticks the server's transport gives an attempt to connect, and waits
 /// after one fails (`RETRY_TICKS` of its `replication/net.rs`).
@@ -25,12 +28,31 @@ const ATTEMPT_TICKS: u64 = 3;
 pub struct Link {
     members: Mutex<Vec<ReplicaId>>,
     outbox: Mutex<Vec<(ReplicaId, Vec<u8>)>>,
+    /// \[DESIGN\] The replica it is, and what the run's replicas offer
+    /// (`sim/speech.rs`), if they offer anything.
+    speech: Option<(ReplicaId, Speech)>,
+    /// \[DESIGN\] Frames withheld from a member whose link does not
+    /// speak them.
+    strays: AtomicU64,
 }
 
 impl Link {
     /// The link of a replica of a group of `members`.
     pub fn new(members: &[ReplicaId]) -> Link {
-        Link { members: Mutex::new(members.to_vec()), outbox: Mutex::new(Vec::new()) }
+        Link { members: Mutex::new(members.to_vec()), outbox: Mutex::new(Vec::new()), speech: None, strays: AtomicU64::new(0) }
+    }
+
+    /// \[DESIGN\] The link, of replica `me`, speaking to each member what
+    /// both offer by `speech`.
+    #[must_use]
+    pub fn speaking(self, me: ReplicaId, speech: Speech) -> Link {
+        Link { speech: Some((me, speech)), ..self }
+    }
+
+    /// \[DESIGN\] The frames withheld, as a member's link did not speak
+    /// them.
+    pub fn strays(&self) -> u64 {
+        self.strays.load(Ordering::Relaxed)
     }
 
     /// The frames sent since last taken, in order.
@@ -43,6 +65,10 @@ impl Transport for Link {
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
         if !self.members.lock().unwrap().contains(&to) {
             return Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: replica {} is no member of the group", to.0)));
+        }
+        if !self.capabilities(to).is_none_or(|spoken| spoken.carries(frame)) {
+            self.strays.fetch_add(1, Ordering::Relaxed);
+            return Ok(());
         }
         self.outbox.lock().unwrap().push((to, frame.to_vec()));
         Ok(())
@@ -58,6 +84,10 @@ impl Transport for Link {
         members.extend(new);
         members.sort_unstable();
         Ok(())
+    }
+
+    fn capabilities(&self, member: ReplicaId) -> Option<Capabilities> {
+        self.speech.map(|(me, speech)| speech.between(me, member))
     }
 }
 
@@ -92,6 +122,9 @@ pub struct Network {
     /// The replicas on one side of a partition, until a moment. Frames
     /// between the sides are lost.
     partition: Option<(Vec<ReplicaId>, u64)>,
+    /// Links cut one way, each from a replica to another until a moment,
+    /// so a partition of any shape is the links it cuts (RULES.md D1881).
+    cuts: Vec<(ReplicaId, ReplicaId, u64)>,
     /// Links from a replica to one made again at a new address, each lost
     /// until a moment, kept as the faults stop, as they are the links'.
     moved: Vec<(ReplicaId, ReplicaId, u64)>,
@@ -117,6 +150,7 @@ impl Network {
         if self.partition.as_ref().is_some_and(|(_, until)| *until <= now) {
             self.partition = None;
         }
+        self.cuts.retain(|(_, _, until)| *until > now);
         let (due, waiting): (Vec<Flight>, Vec<Flight>) = self.flights.drain(..).partition(|f| f.due <= now);
         self.flights = waiting;
         self.moved.retain(|&(_, _, until)| until > now);
@@ -124,9 +158,17 @@ impl Network {
         due.into_iter().filter(|f| !self.across(f.from, f.to) && !lost(f)).map(|f| (f.from, f.to, f.frame)).collect()
     }
 
-    /// Whether a partition parts `a` from `b`.
+    /// Whether a partition parts `a` from `b`, or a cut stops what `a`
+    /// sends `b`.
     fn across(&self, a: ReplicaId, b: ReplicaId) -> bool {
-        self.partition.as_ref().is_some_and(|(side, _)| side.contains(&a) != side.contains(&b))
+        let cut = self.cuts.iter().any(|(from, to, _)| *from == a && *to == b);
+        cut || self.partition.as_ref().is_some_and(|(side, _)| side.contains(&a) != side.contains(&b))
+    }
+
+    /// Cuts the link from `from` to `to` until `until`. Frames already on
+    /// their way are lost if they arrive before then.
+    pub fn cut(&mut self, from: ReplicaId, to: ReplicaId, until: u64) {
+        self.cuts.push((from, to, until));
     }
 
     /// Replica `to`, down since `down` and made again at `now` at a new
@@ -145,14 +187,26 @@ impl Network {
         self.moved.extend(from.iter().map(|&sender| (sender, to, made)));
     }
 
+    /// \[DESIGN\] Replica `to` hears none of `from` until `until`, while
+    /// they hear it (`Faults::deaf`).
+    pub fn deafen(&mut self, to: ReplicaId, from: &[ReplicaId], until: u64) {
+        self.moved.extend(from.iter().filter(|&&sender| sender != to).map(|&sender| (sender, to, until)));
+    }
+
+    /// Whether any link is lost, to a member deaf or made again.
+    pub fn losing(&self) -> bool {
+        !self.moved.is_empty()
+    }
+
     /// Parts `side` from the rest until `until`.
     pub fn partition(&mut self, side: Vec<ReplicaId>, until: u64) {
         self.partition = Some((side, until));
     }
 
-    /// Ends any partition, and loses no more frames to it.
+    /// Ends any partition and every cut, and loses no more frames to them.
     pub fn heal(&mut self) {
         self.partition = None;
+        self.cuts.clear();
     }
 
     /// Whether a partition stands.

@@ -139,7 +139,7 @@ impl Passes {
             Step::Probe(t) => Step::Probe(of(t)),
             Step::Outer(t) => Step::Outer(of(t)),
             Step::Semi(t, semi) => Step::Semi(of(t), Arc::clone(semi)),
-            Step::Filter(_) | Step::Project(_) | Step::Runtime(_) | Step::Count(_) => copied(step),
+            Step::Filter(_) | Step::Project(_) | Step::Runtime(_) | Step::Count(_) | Step::Lateral(_) => copied(step),
         }
     }
 }

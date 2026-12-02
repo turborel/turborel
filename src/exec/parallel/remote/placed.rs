@@ -10,32 +10,35 @@
 /// The place of each of `count` morsels, None for here, where `here`
 /// threads read and each member has `each` of its place's threads.
 pub(super) fn placed(count: usize, here: usize, each: &[usize]) -> Vec<Option<usize>> {
+    (0..count).map(|n| place_of(n, here, each)).collect()
+}
+
+/// The place of morsel `n`, as `placed` deals them. A morsel past what the
+/// parts' messages number, a u32, is read here, as no member could be
+/// asked for it (RULES.md D1632).
+fn place_of(n: usize, here: usize, each: &[usize]) -> Option<usize> {
     let turn = each.iter().fold(here, |a, &w| a.saturating_add(w));
-    if turn == 0 {
-        return vec![None; count];
+    if turn == 0 || u32::try_from(n).is_err() {
+        return None;
     }
-    (0..count)
-        .map(|n| {
-            let mut at = n.checked_rem(turn).unwrap_or_default();
-            if at < here {
-                return None;
-            }
-            at = at.saturating_sub(here);
-            for (i, &w) in each.iter().enumerate() {
-                if at < w {
-                    return Some(i);
-                }
-                at = at.saturating_sub(w);
-            }
-            None
-        })
-        .collect()
+    let mut at = n.checked_rem(turn).unwrap_or_default();
+    if at < here {
+        return None;
+    }
+    at = at.saturating_sub(here);
+    for (i, &w) in each.iter().enumerate() {
+        if at < w {
+            return Some(i);
+        }
+        at = at.saturating_sub(w);
+    }
+    None
 }
 
 // Unit tests of where morsels are placed (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::placed;
+    use super::{place_of, placed};
 
     /// Verifies: [EXTENSION] RULES.md D1514. Morsels are dealt in turns,
     /// the threads here first, then each member's in order, each node a
@@ -47,5 +50,16 @@ mod tests {
         assert_eq!(placed(4, 1, &[0, 1]), [None, Some(1), None, Some(1)]);
         assert_eq!(placed(3, 0, &[]), [None, None, None]);
         assert_eq!(placed(3, 0, &[1]), [Some(0), Some(0), Some(0)]);
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1514, D1632. A morsel numbered past
+    /// what a u32 holds is read here, never placed on a member, as the
+    /// message asking a member for it could not number it, while the last
+    /// a u32 holds is still placed.
+    #[test]
+    fn a_morsel_past_a_u32_is_read_here() {
+        let last = usize::try_from(u32::MAX).unwrap();
+        assert_eq!(place_of(last, 0, &[1]), Some(0));
+        assert_eq!(place_of(last + 1, 0, &[1]), None);
     }
 }

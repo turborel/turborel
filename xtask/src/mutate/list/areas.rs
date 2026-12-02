@@ -10,6 +10,7 @@ mod btree;
 mod budget;
 mod bulk;
 mod call_modes;
+mod capabilities;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -49,10 +50,12 @@ mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
+mod client_memory;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod fulltext_cuts;
@@ -63,6 +66,7 @@ mod group_tables;
 mod grouped_parts;
 mod hand_over;
 mod handed_runs;
+mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
@@ -76,6 +80,7 @@ mod joins;
 mod kernels;
 mod lane_parse;
 mod late;
+mod lateral_steps;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
@@ -133,6 +138,7 @@ mod steady;
 mod stores;
 mod sub_part_order;
 mod subquery_plans;
+mod table_activity;
 mod text_lanes;
 mod transfer;
 mod tree_path;
@@ -143,6 +149,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod wide_parts;
+mod widths;
 mod windows_batched;
 mod xml_runs;
 mod xxhash;
@@ -150,7 +157,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 38] {
+pub fn core() -> [&'static [Mutation]; 39] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -190,6 +197,7 @@ pub fn core() -> [&'static [Mutation]; 38] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &widths::WIDTHS,
     ]
 }
 
@@ -199,7 +207,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 30] {
+fn first() -> [&'static [Mutation]; 32] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -231,6 +239,8 @@ fn first() -> [&'static [Mutation]; 30] {
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
+        &super::sign_in::SIGN_INS,
+        &super::default_roles::DEFAULT_ROLES,
     ]
 }
 
@@ -412,7 +422,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 36] {
+fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -445,11 +455,18 @@ fn grouping() -> [&'static [Mutation]; 36] {
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
+        &lateral_steps::LATERAL_STEPS,
         &scan_cuts::SCAN_CUTS,
         &xml_runs::XML_RUNS,
+        &histories::HISTORIES,
+        &histories::CLUSTER,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &capabilities::CAPABILITIES,
+        &client_memory::CLIENT_MEMORY,
+        &formats::FORMATS,
         &long_values::LONG_VALUES,
+        &table_activity::TABLE_ACTIVITY,
     ]
 }
 

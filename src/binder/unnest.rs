@@ -379,6 +379,7 @@ fn unnested(
     let names = binder.names.get(it.offset..end).ok_or_else(|| broken("the FROM row lost a column name"))?.to_vec();
     let collections = u.collections.iter().map(|e| map_expr_columns(e.clone(), &|c| c.saturating_sub(base))).collect();
     let (json, graph) = (u.json.clone(), u.graph.clone());
-    let unnest = Unnest { collections, spread: u.spread.clone(), ordinality: u.ordinality, outer, names, input, json, graph };
+    let unnest =
+        Unnest { collections, spread: u.spread.clone(), ordinality: u.ordinality, outer, names, input, json, graph, lateral: None };
     Ok(LogicalPlan::Unnest(Box::new(unnest)))
 }

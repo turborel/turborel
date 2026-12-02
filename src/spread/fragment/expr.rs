@@ -14,6 +14,7 @@
 //! 8 sort key:  expr, collation (named.rs)
 //! 9 truth:     cond
 //! 10 warned:   expr, warning (named.rs)
+//! 11 row slot: index u32, data type, of a lateral step's query alone
 //! ```
 //!
 //! An outer reference, a subquery, NEXT VALUE FOR and an invoked routine
@@ -42,6 +43,7 @@ const DOMAIN: u8 = 7;
 const SORT_KEY: u8 = 8;
 const TRUTH: u8 = 9;
 const WARNED: u8 = 10;
+const ROW_SLOT: u8 = 11;
 
 impl Writer<'_> {
     /// Writes `e`, `depth` below its part's top. None if a member cannot
@@ -57,10 +59,7 @@ impl Writer<'_> {
                 self.out.put_u8(CONSTANT);
                 self.value(v)
             }
-            Expr::Dynamic(slot) => {
-                self.out.put_u8(CONSTANT);
-                self.slot(slot)
-            }
+            Expr::Dynamic(slot) => self.dynamic(slot),
             Expr::Neg(x) => {
                 self.out.put_u8(NEGATION);
                 self.expr(x, deeper)
@@ -73,6 +72,10 @@ impl Writer<'_> {
             }
             Expr::Call(f, args) => {
                 if f.0.ranks() {
+                    // A lateral step's query ranks by no statistics sent.
+                    if self.rows {
+                        return None;
+                    }
                     self.ranks(args)?;
                 }
                 self.out.put_u8(CALL);
@@ -115,6 +118,19 @@ impl Writer<'_> {
         };
         self.ranked.push((index.to_owned(), pattern));
         Some(())
+    }
+
+    /// Writes the slot `slot`, a `?` of the statement as its value, or
+    /// \[DESIGN\] (RULES.md D1605) of a lateral step's query a slot still,
+    /// filled from each row the member reads.
+    fn dynamic(&mut self, slot: &crate::logical::Slot) -> Option<()> {
+        if self.rows {
+            self.out.put_u8(ROW_SLOT);
+            self.position(slot.index)?;
+            return self.data_type(&slot.data_type);
+        }
+        self.out.put_u8(CONSTANT);
+        self.slot(slot)
     }
 
     /// Writes the CASE of `whens` and `otherwise`.
@@ -227,6 +243,13 @@ impl Reading<'_> {
             SORT_KEY => Expr::SortKey(x(self, r)?, self.collation(r)?),
             TRUTH => Expr::Truth(Box::new(self.cond(r, deeper)?)),
             WARNED => Expr::Warned(x(self, r)?, warning(r)?),
+            ROW_SLOT => {
+                if !self.rows {
+                    return Err(r.corrupt("a row slot outside a lateral step's query"));
+                }
+                let index = position(r)?;
+                Expr::Dynamic(crate::logical::Slot { index, data_type: crate::value::types::tags::data_type(r)?, at: 0 })
+            }
             tag => return Err(r.corrupt(&format!("no expression has tag {tag}"))),
         })
     }

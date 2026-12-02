@@ -3,7 +3,8 @@
 //! object of its own. A leaf names the objects of `LEAF_CHUNKS` chunks in
 //! a row, and the file's entry in its space's manifest names its leaves,
 //! inline for a file of at most `INLINE_LEAVES` leaves and through a root
-//! object for a larger one. A chunk or leaf never written is named by
+//! object for a larger one, with levels of nodes between for a file of
+//! many (`nodes.rs`, RULES.md D1631). A chunk or leaf never written is named by
 //! nothing and reads as zeros.
 //!
 //! An object is named by its origin, the space and file it was written
@@ -15,7 +16,7 @@
 //! table:  origins u32, each space (str), file u64
 //! list:   refs u32, each origin u32 (NONE for none), version u64
 //! leaf:   table, list        (a Leaf object, `frame.rs`)
-//! root:   table, list        (a Root object)
+//! root:   level u8, table, list   (a Root object, `nodes.rs`)
 //! ```
 
 use std::collections::HashMap;

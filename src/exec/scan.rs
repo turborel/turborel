@@ -21,8 +21,8 @@ use crate::exec::Db;
 use crate::index::{Entries as IndexEntries, Index, KeyOrder, KeyProjection, Probe, Used, Uses, used};
 use crate::logical::{Cond, Most, SortKey, pushed_conjuncts};
 use crate::physical::{Plan, ProbeSlot};
-use crate::storage::{self, Condition, Conjunction, Row, RowId, ScanOrder, TableStorage};
-use crate::txn::{TxId, checked, counted};
+use crate::storage::{self, Batch, Condition, Conjunction, Row, RowId, ScanOrder, TableStorage};
+use crate::txn::{TableLock, TxId, checked, counted, counted_scan};
 use crate::value::SortOrder;
 
 /// A table to read, with its name, the columns read, and whether each row is
@@ -36,6 +36,18 @@ pub(super) fn read_row(located: bool, (id, mut row): (RowId, Row)) -> Row {
         row.push(storage::located(id));
     }
     row
+}
+
+/// \[EXTENSION\] The lock of `table`, whose counts a scan of its own rows
+/// adds to as it ends, and the one scan it begins (RULES.md D2681). The
+/// lock is found once, as the scan is opened.
+pub(super) fn of_table(db: &State, table: &QualifiedName) -> Option<(Arc<TableLock>, u64)> {
+    db.lock_of(table).ok().map(|lock| (Arc::clone(lock), 1))
+}
+
+/// The rows a batch holds, as a scan by batch counts them read.
+pub(super) fn batch_rows(batch: &Batch) -> u64 {
+    u64::try_from(batch.rows).unwrap_or(u64::MAX)
 }
 
 /// The rows of the scan `plan`.
@@ -67,7 +79,7 @@ fn ordered_scan(
     };
     let stop = db.tx.stop_of(tx);
     if let Some(rows) = Arc::clone(&storage).scan_ordered(tx, columns, (order, backward, most), condition) {
-        return Box::new(counted(rows.map(move |read| read.map(|r| read_row(located, r))), stop, |_| 1));
+        return Box::new(counted_scan(rows.map(move |read| read.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
     }
     let read = match condition {
         Some(c) => storage.scan_where(tx, columns, c),
@@ -76,7 +88,7 @@ fn ordered_scan(
     // Sorted as ORDER BY sorts, in a work area that spills (RULES.md D38).
     // A row's id, last, is no sort key.
     let keys: Vec<SortKey> = order.iter().map(|&column| SortKey::new(column, SortOrder::of(backward, None))).collect();
-    let rows: RowIter = Box::new(counted(read.map(move |r| r.map(|r| read_row(located, r))), stop, |_| 1));
+    let rows: RowIter = Box::new(counted_scan(read.map(move |r| r.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
     match most {
         Some(rows_asked) => sort::first(&keys, rows, Most { rows: rows_asked, ties: false }, db, tx),
         None => sort::sort(&keys, rows, db, tx),
@@ -94,7 +106,7 @@ fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction
                 Some(c) => storage.scan_where(tx, columns, c),
                 None => storage.scan(tx, columns),
             };
-            Box::new(counted(read.map(move |r| r.map(|r| read_row(located, r))), db.tx.stop_of(tx), |_| 1))
+            Box::new(counted_scan(read.map(move |r| r.map(|r| read_row(located, r))), db.tx.stop_of(tx), |_| 1, of_table(db, table)))
         }
         Err(e) => failed(e),
     }

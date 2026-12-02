@@ -25,6 +25,8 @@
 //!                (str)
 //! 10 counted:    input, its count made anew where it is read
 //! 11 nearest:    a nearest read (nearest.rs)
+//! 12 lateral:    a lateral step and its query's plan (lateral.rs), whose
+//!                plan alone holds 13 sorts, 14 limits and 15 groupings
 //! keys:          count u32, each left u32, right u32, nulls u8
 //! ```
 //!
@@ -32,6 +34,7 @@
 //! its slots then none. The conjunct a scan decides of each entry, as a
 //! spatial scan does (RULES.md D85), goes with it (RULES.md D1571).
 
+mod lateral;
 mod nearest;
 pub(super) mod probe;
 mod xml;
@@ -68,6 +71,9 @@ pub(super) struct Writer<'a> {
     /// The index and pattern of each call of Rank it wrote, whose
     /// statistics the part carries (RULES.md D1578).
     pub(super) ranked: Vec<(String, Value)>,
+    /// \[DESIGN\] (RULES.md D1605) Whether it writes a lateral step's
+    /// query, whose slots stay slots (`lateral.rs`).
+    pub(super) rows: bool,
 }
 
 /// The tables `plan` scans, each once, as `db` holds them. None if one is
@@ -110,6 +116,10 @@ fn scanned<'p>(plan: &'p Plan, names: &mut Vec<&'p QualifiedName>, depth: usize)
             scanned(&s.right, names, deeper)?;
         }
         Plan::Values { .. } => {}
+        Plan::Unnest(u) => {
+            scanned(&u.input, names, deeper)?;
+            lateral::inner_scanned(&u.lateral.as_ref()?.inner, names, deeper)?;
+        }
         Plan::Product { .. }
         | Plan::IndexJoin { .. }
         | Plan::MergeJoin { .. }
@@ -125,7 +135,6 @@ fn scanned<'p>(plan: &'p Plan, names: &mut Vec<&'p QualifiedName>, depth: usize)
         | Plan::Recursive { .. }
         | Plan::WorkTable { .. }
         | Plan::Transition { .. }
-        | Plan::Unnest { .. }
         | Plan::Window { .. }
         | Plan::Recognize { .. }
         | Plan::Polymorphic { .. }
@@ -144,7 +153,7 @@ pub(super) fn deeper(depth: usize) -> Option<usize> {
 impl<'a> Writer<'a> {
     /// A writer of a part of a statement executed in `db` to `out`.
     pub(super) fn new(db: &'a Db, out: &'a mut Vec<u8>) -> Writer<'a> {
-        Writer { db, out, ranked: Vec::new() }
+        Writer { db, out, ranked: Vec::new(), rows: false }
     }
 
     /// Writes `plan`, `depth` below its part's top. None if it holds
@@ -183,6 +192,12 @@ impl<'a> Writer<'a> {
             self.out.put_str(detail);
             return Some(());
         }
+        if let Plan::Unnest(u) = plan {
+            return self.lateral(u, deeper);
+        }
+        if self.rows {
+            return self.ordered(plan, deeper);
+        }
         self.join(plan, deeper)
     }
 
@@ -207,7 +222,8 @@ impl<'a> Writer<'a> {
         else {
             return None;
         };
-        let placed = self.db.probe(probe, slots).ok()?;
+        // A lateral step's query keeps its slots, placed as each row runs.
+        let placed = if self.rows { std::borrow::Cow::Borrowed(probe) } else { self.db.probe(probe, slots).ok()? };
         self.out.put_u8(INDEX_SCAN);
         put_name(self.out, table);
         self.out.put_str(index);
@@ -224,6 +240,9 @@ impl<'a> Writer<'a> {
         if let Some(decided) = decided {
             self.cond(&decided.cond, 1)?;
             self.position(decided.column)?;
+        }
+        if self.rows {
+            return self.probe_slots(slots);
         }
         Some(())
     }
@@ -355,12 +374,15 @@ pub(super) struct Reading<'a> {
     pub(super) db: &'a State,
     tables: &'a [Read],
     counts: Vec<Arc<NodeCount>>,
+    /// \[DESIGN\] (RULES.md D1605) Whether it reads a lateral step's
+    /// query, whose slots stay slots (`lateral.rs`).
+    pub(super) rows: bool,
 }
 
 impl<'a> Reading<'a> {
     /// A reading of a part that reads `tables` in `db`.
     pub(super) fn new(db: &'a State, tables: &'a [Read]) -> Reading<'a> {
-        Reading { db, tables, counts: Vec::new() }
+        Reading { db, tables, counts: Vec::new(), rows: false }
     }
 
     /// The counts it made, in the order it read their operators.
@@ -409,6 +431,10 @@ impl<'a> Reading<'a> {
                 let (left, right) = (Box::new(self.plan(r, deeper)?), Box::new(self.plan(r, deeper)?));
                 Plan::Append { left, right, est: float(r)? }
             }
+            lateral::LATERAL => self.lateral(r, deeper)?,
+            lateral::SORT => self.sort(r, deeper)?,
+            lateral::LIMIT => self.limit(r, deeper)?,
+            lateral::GROUP => self.grouping(r, deeper)?,
             tag => return Err(r.corrupt(&format!("no node of a plan has tag {tag}"))),
         })
     }
@@ -430,7 +456,7 @@ impl<'a> Reading<'a> {
         let (probe, reverse, columns, detail) = (probe::probe(self, r)?, flag(r)?, positions(r)?, r.str()?);
         let (est, cost, covering, located) = (float(r)?, float(r)?, flag(r)?, flag(r)?);
         let decided = if flag(r)? { Some(Box::new(Decided { cond: self.cond(r, 1)?, column: position(r)? })) } else { None };
-        let slots = Vec::new();
+        let slots = if self.rows { self.probe_slots(r)? } else { Vec::new() };
         Ok(Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided })
     }
 

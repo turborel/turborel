@@ -237,7 +237,7 @@ pub(super) fn grouped(
     };
     let Sets { values, bits, collections, names, appended, seeds, masked, sl2, .. } = sets;
     let spread = vec![None; collections.len()];
-    let unnest = Unnest { collections, spread, ordinality: false, outer: None, names, input: plan, json: None, graph: None };
+    let unnest = Unnest { collections, spread, ordinality: false, outer: None, names, input: plan, json: None, graph: None, lateral: None };
     let made = LogicalPlan::Unnest(Box::new(unnest));
     let rows = LogicalPlan::Project { exprs: appended, input: Box::new(made) };
     // [SR17 m iii 1 A II] A set function's argument, and its filter, read

@@ -18,7 +18,7 @@ const RUN_LENGTH: u32 = 1001;
 const SCRAMBLE: u32 = 1002;
 /// Where a pager file's header lists its encodings, their count then
 /// their ids (`disk/pager/format.rs`).
-const ENCODINGS_AT: usize = 24;
+const ENCODINGS_AT: usize = 40;
 
 /// An encoding that keeps its input as it is, of id `0` and name `1`.
 struct Same(u32, &'static str);
