@@ -460,29 +460,6 @@ impl Event {
     }
 }
 
-impl ReplicaChange {
-    /// How much the change matters.
-    pub fn level(&self) -> Level {
-        match self {
-            ReplicaChange::ViewChanged { .. }
-            | ReplicaChange::Serving { .. }
-            | ReplicaChange::Stopped
-            | ReplicaChange::Connected { .. }
-            | ReplicaChange::EpochEntered { .. }
-            | ReplicaChange::Recovered { .. }
-            | ReplicaChange::StateInstalled { .. }
-            | ReplicaChange::Seeded { .. } => Level::Info,
-            ReplicaChange::FrameRefused { .. }
-            | ReplicaChange::Recovering
-            | ReplicaChange::Removed
-            | ReplicaChange::AppendRefused
-            | ReplicaChange::Disconnected { .. }
-            | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
-            ReplicaChange::Foreign { .. } => Level::Error,
-        }
-    }
-}
-
 /// The level of a failure of `code`, if it is an event at all.
 fn worth(code: Code) -> Option<Level> {
     match code {
