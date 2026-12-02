@@ -65,7 +65,7 @@ impl Values {
     }
 
     /// The next value of the trees, or none once they are read.
-    fn from_trees(&mut self) -> Option<Result<Vec<u8>>> {
+    fn of_trees(&mut self) -> Option<Result<Vec<u8>>> {
         loop {
             if let Some((value, left)) = self.repeat.as_mut() {
                 if *left > 0 {
@@ -105,7 +105,7 @@ impl Iterator for Values {
             match self.page() {
                 Some(Ok(())) => {}
                 Some(Err(e)) => return Some(Err(e)),
-                None => return self.from_trees(),
+                None => return self.of_trees(),
             }
         }
     }

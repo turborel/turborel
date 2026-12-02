@@ -88,6 +88,10 @@ fn signed(key: &[u8], value: &[u8]) -> i64 {
     i64::try_from(bucket::size(key, value)).unwrap_or(i64::MAX)
 }
 
+/// The keys whose entries move to their trees, by key, and the markers of
+/// the trees made for them.
+type Moving = (Xxh3Map<Vec<u8>, Arc<BLinkTree>>, Vec<Entry>);
+
 /// What a walk of a chain for a remove found of its key.
 #[derive(Default)]
 pub(super) struct Taken {
@@ -270,10 +274,10 @@ impl HashTable {
 
     /// The tree of each key of `heavy`, made for a key that has none, and
     /// the markers of those made.
-    fn trees_of(&self, heavy: Xxh3Map<Vec<u8>, Option<PageId>>) -> Result<(Xxh3Map<Vec<u8>, Arc<BLinkTree>>, Vec<Entry>)> {
+    fn trees_of(&self, heavy: Xxh3Map<Vec<u8>, Option<PageId>>) -> Result<Moving> {
         let (mut trees, mut made) = (Xxh3Map::default(), Vec::new());
-        for (key, tree) in heavy {
-            if let Some(meta) = tree {
+        for (key, had) in heavy {
+            if let Some(meta) = had {
                 trees.insert(key, self.tree(meta)?);
                 continue;
             }

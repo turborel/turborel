@@ -546,8 +546,8 @@ impl HashTable {
         self.write_meta(directory, after)
     }
 
-    /// Frees every page of the table, its meta page too. It is for a table
-    /// no one reads or writes again.
+    /// Frees every page of the table, its keys' trees and its meta page too.
+    /// It is for a table no one reads or writes again.
     ///
     /// # Errors
     ///
