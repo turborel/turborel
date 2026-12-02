@@ -215,8 +215,8 @@ fn a_count_over_a_set_function_s_column_crosses_the_partitions() {
 fn workers_of_none_set_are_the_processors_counted() {
     let db = crate::db::Database::new();
     let state = db.snapshot().unwrap();
-    assert!(state.live.processors.get() >= 1, "counted as it started");
-    state.live.processors.simulate(Some(5));
+    assert!(state.jobs.processors().get() >= 1, "counted as it started");
+    state.jobs.processors().simulate(Some(5));
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(0, 0))).unwrap();
     let state = db.snapshot().unwrap();
     let asked = std::thread::scope(|s| s.spawn(|| workers_of(&state)).join().unwrap());

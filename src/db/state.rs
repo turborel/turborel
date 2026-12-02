@@ -156,10 +156,6 @@ pub struct State {
     /// in memory. Their pool is made when first needed, sized by the
     /// setting STORAGE.POOL_BYTES then (`engine.rs`).
     pub(crate) pages: Arc<MemoryPages>,
-    /// What its settings move while it runs, the processors counted among
-    /// them, shared by every snapshot (`db/settings/live.rs`, RULES.md
-    /// D2520, D2521).
-    pub(crate) live: Arc<super::settings::Live>,
     /// The sessions' instances of its temporary tables, shared by every
     /// snapshot (`db/temporary.rs`).
     pub(crate) temporaries: Arc<super::temporary::Uses>,

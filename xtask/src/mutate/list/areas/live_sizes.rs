@@ -58,7 +58,7 @@ pub const LIVE_SIZES: [Mutation; 15] = [
         package: Package::Core,
         breaks: "EXECUTOR.WORKERS of 0 plans by the processors counted (RULES.md D2520, D682)",
         file: "src/physical/parallel.rs",
-        original: "        0 => db.live.processors.get(),",
+        original: "        0 => db.jobs.processors().get(),",
         replacement: "        0 => 1,",
         integration: &[],
         unit: &["physical::parallel::tests::workers_of_none_set_are_the_processors_counted"],

@@ -272,16 +272,24 @@ struct Record {
 /// \[DESIGN\] A database's jobs. It holds those of its own, whether it is
 /// closing, the executor's workers (`threads/pool.rs`, RULES.md D290), and
 /// the members of its replica group its parallel parts may spread to
-/// (`parts.rs`, RULES.md D1515).
+/// (`parts.rs`, RULES.md D1515), and the processors counted.
 #[derive(Default)]
 pub(crate) struct Jobs {
     listed: Mutex<Vec<Arc<Job>>>,
     closing: AtomicBool,
     workers: Arc<Pool>,
     spreading: crate::parts::Spreading,
+    /// The processors the process may run on, which size the workers
+    /// (`processors.rs`, RULES.md D2520).
+    processors: Processors,
 }
 
 impl Jobs {
+    /// The processors the process may run on, as last counted.
+    pub(crate) fn processors(&self) -> &Processors {
+        &self.processors
+    }
+
     /// \[EXTENSION\] The spreader registered, if any (RULES.md D1515).
     pub(crate) fn spreading(&self) -> &crate::parts::Spreading {
         &self.spreading

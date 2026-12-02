@@ -10,23 +10,11 @@
 //! no room for is refused before it is made (SQLCODE -918), and leaves the
 //! setting as it was, as a failed statement leaves no effect.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use super::super::{Database, State};
 use crate::error::{Code, Result, SqlError};
 use crate::settings::{self, STORAGE_CACHE_BYTES};
-use crate::threads::{Follower, Processors};
+use crate::threads::Follower;
 use crate::value::{Decimal, Value};
-
-/// What a database's settings move while it runs, shared by its snapshots.
-#[derive(Debug, Default)]
-pub(crate) struct Live {
-    /// The processors the process may run on, as last counted.
-    pub(crate) processors: Processors,
-    /// Whether its files are kept in a store, with a cache that
-    /// STORAGE.CACHE_BYTES sizes, as last applied.
-    pub(crate) store_cache: AtomicBool,
-}
 
 impl State {
     /// Refuses `value` of the setting `key` if it is STORAGE.POOL_BYTES or
@@ -41,7 +29,7 @@ impl State {
             let made = self.rekey.data().is_some() || self.pages.made_bytes().is_some();
             (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
         } else if key == STORAGE_CACHE_BYTES {
-            let made = self.live.store_cache.load(Ordering::Acquire);
+            let made = self.files.caches();
             (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
         } else {
             return Ok(());
@@ -69,7 +57,7 @@ impl Database {
     /// SQLCODE -918 if a growth refused before (`room_taken`) is refused
     /// now, as when another reservation came between.
     pub(super) fn apply_live(&self, st: &State) -> Result<()> {
-        if st.live.processors.ask().is_some() {
+        if st.jobs.processors().ask().is_some() {
             self.follow_count(st)?;
         }
         let pool = settings::pool_bytes(st.settings.get(settings::POOL_BYTES));
@@ -79,7 +67,7 @@ impl Database {
         }
         if let Some(files) = self.files()? {
             let cached = files.dir.0.resize_cache(settings::pool_bytes(st.settings.get(STORAGE_CACHE_BYTES)))?;
-            st.live.store_cache.store(cached, Ordering::Release);
+            st.files.hold_cache(cached);
         }
         Ok(())
     }
@@ -87,8 +75,8 @@ impl Database {
     /// Sets the default of each setting that follows the processors to its
     /// multiple of their count now.
     fn follow_count(&self, st: &State) -> Result<()> {
-        let count = st.live.processors.get();
-        let followers = st.live.processors.followers();
+        let count = st.jobs.processors().get();
+        let followers = st.jobs.processors().followers();
         self.change(|state| {
             for f in &followers {
                 let Some(key) = state.settings.key(&f.name) else { continue };
@@ -105,7 +93,7 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn processors(&self) -> Result<usize> {
-        Ok(self.snapshot()?.live.processors.get())
+        Ok(self.snapshot()?.jobs.processors().get())
     }
 
     /// \[DESIGN\] Counts the processors the process may run on again, as
@@ -117,10 +105,10 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub fn reread_processors(&self) -> Result<usize> {
         let st = self.snapshot()?;
-        if st.live.processors.ask().is_some() {
+        if st.jobs.processors().ask().is_some() {
             self.follow_count(&st)?;
         }
-        Ok(st.live.processors.get())
+        Ok(st.jobs.processors().get())
     }
 
     /// \[DESIGN\] Makes the default of the setting `name` follow the
@@ -133,12 +121,12 @@ impl Database {
     pub fn follow_processors(&self, name: &str, each: usize, most: usize) -> Result<()> {
         let st = self.snapshot()?;
         let follower = Follower { name: name.to_owned(), each, most };
-        let default = whole(follower.of(st.live.processors.get()));
+        let default = whole(follower.of(st.jobs.processors().get()));
         self.change(|state| {
             let key = state.settings.known(name)?;
             state.settings.set_default(key, &default)
         })?;
-        st.live.processors.follow(follower);
+        st.jobs.processors().follow(follower);
         Ok(())
     }
 
@@ -151,7 +139,7 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     #[cfg(feature = "test-hooks")]
     pub fn simulate_processors(&self, count: Option<usize>) -> Result<()> {
-        self.snapshot()?.live.processors.simulate(count);
+        self.snapshot()?.jobs.processors().simulate(count);
         Ok(())
     }
 }
