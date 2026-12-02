@@ -22,6 +22,7 @@ mod crashes;
 mod faults;
 mod history;
 mod races;
+mod sweeps;
 
 /// The cache of a file system the tests make, the default of
 /// STORAGE.CACHE_BYTES.
