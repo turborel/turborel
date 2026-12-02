@@ -230,7 +230,7 @@ type Promoting = Box<dyn Fn() + Send + Sync>;
 /// A standby that holds nothing and counts its calls, doing what it was
 /// given, if anything, while it is promoted.
 #[derive(Default)]
-struct Counted(AtomicU64, Option<Promoting>);
+pub(crate) struct Counted(AtomicU64, Option<Promoting>);
 
 impl Standby for Counted {
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn> {

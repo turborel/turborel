@@ -92,6 +92,17 @@ pub struct Faults {
     pub disk_full: u32,
     /// The most moments a disk stays full.
     pub full_moments: u64,
+    /// Per mille of restarts at a new address, the old one dropping every
+    /// packet. The others' links to the replica are lost until each is
+    /// found dead and made again (`Network::moved`, RULES.md D1621).
+    pub moved: u32,
+    /// Per mille, at each moment no stall stands, that the whole group
+    /// stalls, as a process frozen or starved of a processor does. No
+    /// driver takes a turn, while frames arrive and ticks come due
+    /// (RULES.md D1624).
+    pub stall: u32,
+    /// The most moments a stall stands.
+    pub stall_moments: u64,
 }
 
 /// What a run is, its group, how long, how busy, and its faults.
@@ -162,6 +173,8 @@ pub struct Report {
     pub handed_over: u64,
     /// Members made again seeded from a backup (RULES.md D1492).
     pub seeded: u64,
+    /// Stalls of the whole group (RULES.md D1624).
+    pub stalls: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by
