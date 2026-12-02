@@ -1071,6 +1071,7 @@ as the core of its verification approach (§8).
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
+| D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
 
 ### The project
 
@@ -34504,6 +34505,30 @@ of bytes it added under the same lock, or bounds, so none can drift.
 
 Each race is made to happen in a test by hooks the `test-hooks` feature
 alone builds (`disk::store::pause_next_write`).
+
+#### D2721. A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now
+
+A read of a store's file takes where a chunk's bytes are under the
+file's lock, an object written since the last sync or a leaf of the
+synced tree, and fetches it with the lock let go (D2720). Meanwhile
+another handle may write the chunk and sync, so no manifest names that
+object or leaf any more, and a checkpoint's sweep (D1541) may remove it.
+The read then found the object gone, and a query failed with SQLCODE
+-916 under nothing but concurrency.
+
+A fetch that fails is now looked at again under the lock. If the chunk
+is still where it was taken from, the failure is the store's and is
+returned. If it moved, the object may have been swept as no longer
+named, so the read takes where the chunk is now and fetches again. A
+write that copies the chunk does the same. The first try takes no
+turn. A later one holds the file's syncing turn, as D2720's writer
+does, so no put moves the chunk and the next try ends. Where the chunk
+is now is named by the synced tree, by the manifest about to be put, or
+by an object a sync holds from the sweep, so the sweep never takes it.
+
+The sweep is not held off by readers, which would need every read to
+note what it holds in a place the sweep reads. A read pays only when it
+lost the race, and then once.
 
 ## 2. Project layout
 

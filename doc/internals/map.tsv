@@ -500,6 +500,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D251	b2a767308dfceb02	
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D2720	eb35eb5eea47ca67	
+09-storage	decision	D2721	0000000000000000	
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
 09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
