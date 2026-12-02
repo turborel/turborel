@@ -8,16 +8,18 @@
 //!          `rows/version.rs`)
 //! bitmap:  a bit per column, set if NULL, column 0 the lowest of byte 0
 //! fixed:   for each column whose type has a width in a record
-//!          (`SqlType::record_width`), in column order, its bytes as its
-//!          type writes them: an exact number's units at the column's
-//!          scale (i64, or i128 for a column of more than 18 digits), an
-//!          approximate number's IEEE-754 bits, a
-//!          datetime's instant in UTC (i64, a zone i16 after it if zoned),
-//!          an interval's units (i128), a BINARY string's octets; zeros for
-//!          NULL
-//! ends:    for each column of varying width, in column order, u32: where
-//!          its bytes end, counted from the start of the variable bytes;
-//!          the top bit set if the column is kept out of line
+//!          (`SqlType::record_width`) of at most `IN_PLACE_MOST` bytes, in
+//!          column order, its bytes as its type writes them: an exact
+//!          number's units at the column's scale (i64, or i128 for a
+//!          column of more than 18 digits), an approximate number's
+//!          IEEE-754 bits, a datetime's instant in UTC (i64, a zone i16
+//!          after it if zoned), an interval's units (i128), a BINARY
+//!          string's octets, a dense VECTOR's version and elements; zeros
+//!          for NULL
+//! ends:    for each column of varying width, and each of a fixed width
+//!          past `IN_PLACE_MOST`, in column order, u32: where its bytes
+//!          end, counted from the start of the variable bytes; the top bit
+//!          set if the column is kept out of line
 //! variable: each such column's bytes as its type writes them, a
 //!          CHARACTER string's UTF-8 without trailing spaces, a VARCHAR's
 //!          as it is; or, for a column kept out of line, a reference:
@@ -36,6 +38,9 @@
 //! record fits the most a row may take. The layout decides where values out
 //! of line are kept. It stores and fetches them through closures given to
 //! `encode_spilling` and the `_with` decoders.
+//!
+//! A column of one width past `IN_PLACE_MOST`, a long VECTOR or BINARY
+//! string, is kept as one of varying width, so it may go out of line (RULES.md D1608).
 
 use std::borrow::Cow;
 
@@ -62,6 +67,12 @@ const OUTSIDE: u32 = 1 << 31;
 const REFERENCE: usize = 12;
 /// Bits in a byte of the null bitmap.
 const BITS: usize = 8;
+
+/// \[DESIGN\] (RULES.md D1608) The most bytes a column takes in the fixed
+/// part, half of 942, the most a record may take on the smallest page
+/// under the default checksum and no encodings (`Spill::most`), so a column
+/// in place leaves a row as much room again on every page size.
+pub const IN_PLACE_MOST: usize = 471;
 
 /// Of each column of a row, the bytes of its value of varying width, as
 /// its kind encodes them, if it has one: measured, then written.
@@ -140,14 +151,15 @@ impl RecordFormat {
         &self.types
     }
 
-    /// The format for columns of `types`, in order.
+    /// The format for columns of `types`, in order, a column of one width
+    /// past `IN_PLACE_MOST` placed as varying (RULES.md D1608).
     pub fn new(types: &[DataType]) -> RecordFormat {
         let mut fixed = 0_usize;
         let mut variable = 0_usize;
         let places = types
             .iter()
             .map(|t| {
-                if let Some(width) = fixed_width(t) {
+                if let Some(width) = fixed_width(t).filter(|&w| w <= IN_PLACE_MOST) {
                     let place = Place::Fixed(fixed, width);
                     fixed = fixed.saturating_add(width);
                     return place;

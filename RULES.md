@@ -1049,6 +1049,7 @@ as the core of its verification approach (§8).
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
 | D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
+| D1608 | A column of one width past a bound is kept with the columns of varying width, so a long vector or BINARY string goes out of line |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
 | D1611 | The macOS programs and packages are signed by Developer ID, notarized through an API key, and the packages stapled, when every Apple credential is set |
 | D1612 | The Windows programs and installer are signed by Trusted Signing through a federated credential, with no secret, when every Azure variable is set |
@@ -33829,6 +33830,63 @@ versions went with the last life's store, so it is refused as D1546
 says. A version stamped later is this life's, whatever ids the database
 gave. The positions are not marked with their life, as the version
 format stays as it is (D1546).
+
+#### D1608. A column of one width past a bound is kept with the columns of varying width, so a long vector or BINARY string goes out of line
+
+A record keeps each column of one width, whose type says every value
+takes the same bytes (`SqlType::record_width`), at an offset in its fixed
+part, and moves only values of varying width out of line (D31). A dense
+VECTOR of fixed dimensions is of one width, a byte and its elements, so
+VECTOR(768, FLOAT32) took 3,073 bytes in place, more than the 1,966 a
+row may take in a leaf of an 8 KiB page. Every row of such a column was
+refused with SQLCODE -900, though embeddings of 768 and 1536 dimensions
+are the ordinary case, and the vector design asks that larger values go
+out of row like other large types (R4.3). A BINARY(n) string past the
+row's room was refused alike.
+
+So the record format places a column of one width in the fixed part only
+if that width is at most `IN_PLACE_MOST` (`engine/record.rs`), and every
+wider one with the columns of varying width. Its bytes are the same, as
+its type writes them, so `encode_record` and `decode_record` are
+unchanged. Such a value stays in its row while it is no longer than the
+table's threshold (OUT_OF_LINE) and the row has room, and goes out of
+line otherwise, as a long string does. Every reader of a record reads a
+column through the format, by `bytes_with`, `column_with` and the `_with`
+decoders, so each fetches the value from its page wherever it is kept.
+The column store's chunks keep a vector as a fixed-width field still, as
+they take its width from its type and not from the record (R4.5). A
+member running a spread part reads its vectors from its own files, and
+the node gathering the part reads the rows it gives back with the
+database's kinds of type, so a vector comes back as a value as a
+member read it (D1515).
+
+The bound is derived from the record's layout. The most a record may take
+is a leaf entry less the row id's key and the version's header
+(`rows/table.rs`). On the smallest page, 4096 bytes, under the default
+checksum and no encodings, that is 942 bytes. The bound is half of it,
+471, so that a column in place leaves a row as much room again for its
+other columns, their own fields and a reference of 12 bytes and an end of
+4 for each value out of line, about thirty of them. A row of a vector at
+the bound and twenty-nine long texts fits on that page. Every page size
+is at least as large, so the rule holds whatever the page and whatever the
+other columns are, a row of many columns in place excepted, which no
+bound on one column can make fit. VECTOR(117, FLOAT32), of 469 bytes,
+stays in place, and VECTOR(118, FLOAT32) or longer is kept as varying. A
+short vector so costs its reads nothing new, and a long one costs the read
+of its page only when it is out of line. In pages of 32 KiB or more a
+VECTOR(1536, FLOAT32) is under the default threshold and stays in its
+row, as R4.3 asks where the page allows.
+
+Tests store vectors of 768, 1536 and 4096 dimensions of FLOAT32 and 1536
+of FLOAT16, update them in and out of line and delete them, build every
+vector index kind over them and compare each nearest search with an
+exact scan, and keep them through a crash, a column store table, a
+temporary table, the embedding pipeline, a backup restored, an export
+installed, a standby's replay and a part spread over members. A test of the row store derives the
+bound from a table on the smallest page, and one of the record draws rows
+of random columns each side of the bound and reads each back. Mutations
+place every column of one width in the fixed part again and move the
+bound.
 
 #### D1610. A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run
 

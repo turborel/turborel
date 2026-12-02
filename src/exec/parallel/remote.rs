@@ -43,6 +43,7 @@ use crate::parts::{PartLink, asked};
 use crate::physical::Plan;
 use crate::storage::Row;
 use crate::txn::{Stop, TxId};
+use crate::value::types::TypeRegistry;
 
 /// \[DESIGN\] How long a thread waiting for a member's morsel waits before
 /// it looks at its statement's cancellation again. It is the wait between
@@ -90,6 +91,9 @@ struct Shared {
     notes: Option<Arc<Notes>>,
     /// Set as the part is dropped, after which no member is fed.
     ended: AtomicBool,
+    /// The kinds of type beyond the standard, as a VECTOR, of the values
+    /// of the rows members give back.
+    types: TypeRegistry,
 }
 
 /// \[EXTENSION\] A pipeline's morsels placed on members, as the module
@@ -129,6 +133,7 @@ impl Remote {
             stop: db.tx.stop_of(tx),
             notes,
             ended: AtomicBool::new(false),
+            types: db.types.clone(),
         });
         for (i, member) in members.into_iter().enumerate() {
             // A morsel placed on a member is one a u32 numbers (`placed.rs`).
