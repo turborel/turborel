@@ -82,11 +82,10 @@ fn changed(db: &Database, clock: &FixedClock, at: &mut i64) {
 /// store holds checkpoints and page versions of history, as many bytes of
 /// checkpoints as a walk of the store finds and a total of the parts. The
 /// pages of a table never changed, which the newest checkpoint reads too,
-/// are no part of it. A
-/// crash and an opening walk them afresh and find the same. Past the
-/// minute, a checkpoint lets them go and both count none, after a close
-/// past it and another opening too. A database on a store has no archive or backup here, and
-/// counts none of either.
+/// are no part of it. A crash and an opening walk them afresh and find the
+/// same. Past the minute, a checkpoint lets them go and both count none,
+/// and so after a close past it and another opening. A database on a
+/// store has no archive or backup here, and counts none of either.
 #[test]
 fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     let scratch = Scratch::new("retained-store");
