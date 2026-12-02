@@ -35,6 +35,7 @@ mod debugger_api;
 mod declared_types;
 mod keyed_loads;
 mod lane_runs;
+mod mended_lookups;
 mod open_time;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
@@ -436,6 +437,7 @@ fn grouping() -> [&'static [Mutation]; 35] {
         &fragments::FRAGMENTS,
         &spread_parts::SPREAD_PARTS,
         &open_time::OPEN_TIME,
+        &mended_lookups::MENDED_LOOKUPS,
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
         &exact_waits::EXACT_WAITS,

@@ -1,0 +1,109 @@
+//! The mutations of recovery's look ups of one entry as it mends an index
+//! (R-TEST-9, RULES.md D2750, D2753, D2754). Each built-in method answers
+//! `holds` by a look up of the row's entry, and says so, a vector engine
+//! by the row and the vector's hash. An index whose `holds` reads its
+//! key's rows has them read once a batch. A plug-in's method that
+//! SUPPORTS HOLDS is asked it.
+
+use super::super::{Mutation, Package};
+
+/// The unit test of the work mending each method's index does.
+const LINEAR: &str = "db::recovery::mend::linear::mending_each_method_compares_as_much_however_large_the_index";
+/// The unit test of a key's rows read once a batch.
+const GROUPED: &str = "db::recovery::mend::linear::mending_reads_a_keys_rows_once_a_batch_of_a_method_that_asks_them";
+/// The integration test of a plug-in's index mended by HOLDS.
+const HOLDS: &str = "plugin_kinds::indexes::an_index_of_a_method_that_supports_holds_is_mended_by_it";
+
+/// Each mechanism taken away, which its test must then fail.
+pub const MENDED_LOOKUPS: [Mutation; 9] = [
+    Mutation {
+        name: "mend-holds-one-ignored",
+        package: Package::Core,
+        breaks: "every index's look ups are grouped by key, so a key of many rows is read whole each batch",
+        file: "src/db/recovery/mend.rs",
+        original: "        let one = index.holds_one();",
+        replacement: "        let one = false;",
+        integration: &[],
+        unit: &[LINEAR, GROUPED],
+    },
+    Mutation {
+        name: "mend-grouping-off",
+        package: Package::Core,
+        breaks: "an index whose holds reads its key's rows is asked them once for each row of a batch",
+        file: "src/db/recovery/mend.rs",
+        original: ".filter(|run| run.len() > 1)",
+        replacement: ".filter(|run| run.len() > usize::MAX - 1)",
+        integration: &[],
+        unit: &[GROUPED],
+    },
+    Mutation {
+        name: "mend-grouped-answer",
+        package: Package::Core,
+        breaks: "every entry of a key grouped is answered held, so the rows it lacks are never added",
+        file: "src/db/recovery/mend.rs",
+        original: "*slot = Some(rows.binary_search(&w.row).is_ok());",
+        replacement: "*slot = Some(true);",
+        integration: &[],
+        unit: &[GROUPED],
+    },
+    Mutation {
+        name: "ivf-holds-by-list",
+        package: Package::Core,
+        breaks: "an IVF index's look up of a row's entry reads the vector's whole list",
+        file: "src/index/ivf.rs",
+        original: "        self.ivf.holds(vector, row)",
+        replacement: "        Ok(self.ivf.rows(vector)?.contains(&row))",
+        integration: &[],
+        unit: &[LINEAR],
+    },
+    Mutation {
+        name: "hnsw-holds-by-chain",
+        package: Package::Core,
+        breaks: "an HNSW index's look up of a row's entry walks the nodes of every row of the vector",
+        file: "src/index/hnsw.rs",
+        original: "        self.hnsw.holds(vector, row)",
+        replacement: "        Ok(self.hnsw.rows(vector)?.contains(&row))",
+        integration: &[],
+        unit: &[LINEAR],
+    },
+    Mutation {
+        name: "diskann-holds-by-range",
+        package: Package::Core,
+        breaks: "a DiskANN index's look up of a row's entry reads the row map's range of every row of the vector",
+        file: "src/index/diskann.rs",
+        original: "        self.ann.holds_row(vector, row)",
+        replacement: "        Ok(self.ann.rows(vector)?.contains(&row))",
+        integration: &[],
+        unit: &[LINEAR],
+    },
+    Mutation {
+        name: "sparse-holds-by-range",
+        package: Package::Core,
+        breaks: "a sparse index's look up of a row's entry reads the documents of every row of the vector",
+        file: "src/index/sparse.rs",
+        original: "            Some(hash) => self.tree.holds(&hash, row),",
+        replacement: "            Some(hash) => Ok(self.tree.rows(&hash)?.contains(&row)),",
+        integration: &[],
+        unit: &[LINEAR],
+    },
+    Mutation {
+        name: "hnsw-row-map-unused",
+        package: Package::Core,
+        breaks: "an HNSW graph finds a row's node along the chain of every node of the vector's hash",
+        file: "src/engine/hnsw/graph.rs",
+        original: "        self.of_row(hashes, (hash, row)).find(|id| self.holds(*id, vector))",
+        replacement: "        self.of_hash(hashes, hash).inspect(|_| crate::index::visited(1)).find(|id| self.row(*id) == row && self.holds(*id, vector))",
+        integration: &[],
+        unit: &[LINEAR],
+    },
+    Mutation {
+        name: "plugin-holds-answer",
+        package: Package::Core,
+        breaks: "a plug-in's HOLDS is read the other way round, so a row it lacks is taken as held",
+        file: "src/plugin/bridge/index/search.rs",
+        original: "        0 => Ok(false),\n        1 => Ok(true),",
+        replacement: "        0 => Ok(true),\n        1 => Ok(false),",
+        integration: &[HOLDS],
+        unit: &[],
+    },
+];

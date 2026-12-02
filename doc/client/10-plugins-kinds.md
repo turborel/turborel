@@ -334,7 +334,7 @@ OK
 ## Index methods
 
 ```
-INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS, ... ) [ BATCH <unsigned integer> ]
+INDEX METHOD <identifier> SUPPORTS ( EQUALITY | RANGE | NEAREST | EXPRESSIONS | HOLDS, ... ) [ BATCH <unsigned integer> ]
 ```
 
 An index method keeps each index made USING it, and serves the searches
@@ -344,11 +344,16 @@ nearest entries by a vector query's metric, an approximate search.
 SUPPORTS names at least one of the three. EXPRESSIONS beside them lets
 CREATE INDEX give the method a key part that is an expression of the
 table's columns, each key holding the expression's value as it would a
-column's. An extension's method serves no temporary table, as its
-entries are in the program's care and an instance's are dropped with
-it. Kind
-17 has eight operations here, and a ninth, STATISTICS, in [Optimizer
-Rules and Statistics](11-plugins-planner.md).
+column's. HOLDS says the method answers whether a row has an entry
+under a key by a look up of the one entry, whatever other rows share
+the key. Recovery asks it of each row it touched as it mends an index
+the program kept clean. A method that does not support HOLDS is asked
+ROWS of the key instead, once for every row of a batch that wants it,
+so its mending reads every row of a key each batch. An extension's
+method serves no temporary table, as its entries are in the program's
+care and an instance's are dropped with it. Kind 17 has nine operations
+here, and a tenth, STATISTICS, in [Optimizer Rules and
+Statistics](11-plugins-planner.md).
 
 ```text
 CREATE      columns: count u32 | type str...                  -> locator bytes
@@ -357,6 +362,7 @@ WRITE       locator bytes | count u32 | (insert u8 | id u64 | key)...   -> (noth
 SEARCH      locator bytes | probe | descending u8 | cursor bytes | max u32
                                                               -> entries | cursor bytes
 ROWS        locator bytes | key                               -> count u32 | id u64...
+HOLDS       locator bytes | key | id u64                      -> held u8
 NEAREST     locator bytes | column u32 | value | metric str | first u32 | descending u8
                                                               -> count u32 | (distance f64 | id u64 | key)...
 CHECKPOINT  locator bytes                                     -> (nothing)

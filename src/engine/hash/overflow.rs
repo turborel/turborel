@@ -259,13 +259,13 @@ impl HashTable {
         if self.scanned() {
             return Ok(0);
         }
-        let (pages, held) = self.held_chain(head)?;
-        let heavy = self.heavy(&pages, held.clone())?;
+        let (pages, entries) = self.held_chain(head)?;
+        let heavy = self.heavy(&pages, entries.clone())?;
         if heavy.is_empty() {
             return Ok(0);
         }
         self.forget_tails(&[b]);
-        self.changing(|| self.move_out(&pages, held, heavy))
+        self.changing(|| self.move_out(&pages, entries, heavy))
     }
 
     /// The tree of each key of `heavy`, made for a key that has none, and
@@ -335,12 +335,12 @@ impl HashTable {
         if self.scanned() {
             return Ok(0);
         }
-        let (pages, held) = self.held_chain(head)?;
+        let (pages, entries) = self.held_chain(head)?;
         self.forget_tails(&[b]);
         self.changing(|| {
             let mut chain = Rewriter::over(self, pages.clone());
             let mut gained = 0_i64;
-            self.each_entry((&pages, held), &mut |h, entry| {
+            self.each_entry((&pages, entries), &mut |h, entry| {
                 if entry.0 == key && self.marked(&entry.1) == Some(meta) {
                     gained = gained.saturating_sub(signed(&entry.0, &entry.1));
                     return Ok(());

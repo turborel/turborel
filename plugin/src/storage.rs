@@ -120,6 +120,17 @@ pub trait IndexMethod {
     ///
     /// The method's.
     fn rows(&mut self, locator: &[u8], key: &[Value]) -> Answer<Vec<RowId>>;
+    /// Whether the entry of `key` and `id` is there, a null equal to a
+    /// null, asked of a method whose manifest says it SUPPORTS HOLDS. A
+    /// method that keeps its entries in order of key, then id, answers by
+    /// one look up. By default, whether `rows` gives `id`.
+    ///
+    /// # Errors
+    ///
+    /// The method's.
+    fn holds(&mut self, locator: &[u8], key: &[Value], id: RowId) -> Answer<bool> {
+        Ok(self.rows(locator, key)?.contains(&id))
+    }
     /// The nearest entries, nearest first. By default none.
     ///
     /// # Errors

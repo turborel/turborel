@@ -278,7 +278,7 @@ impl DiskAnn {
     /// # Errors
     ///
     /// As `remove`.
-    pub fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
+    pub fn holds_row(&self, vector: &[f32], row: u64) -> Result<bool> {
         self.check_dims(vector)?;
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);
