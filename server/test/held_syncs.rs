@@ -29,7 +29,11 @@ const HELD: Duration = Duration::from_millis(1_500);
 #[test]
 fn a_primary_whose_disk_holds_its_syncs_keeps_its_view() {
     let held: Vec<Arc<HeldSyncs>> = (0..3).map(|_| Arc::new(HeldSyncs::over(Arc::new(OsFileSystem)))).collect();
-    let group = Group::on_disks("held-syncs", held.iter().map(|h| Arc::clone(h) as Arc<dyn FileSystem>).collect());
+    let mut disks: Vec<Arc<dyn FileSystem>> = Vec::new();
+    for disk in &held {
+        disks.push(Arc::clone(disk));
+    }
+    let group = Group::on_disks("held-syncs", disks);
     group.on_primary(|db| {
         if db.owner().map_err(|e| e.code)?.is_none() {
             Group::user(db, "OWNER")?;

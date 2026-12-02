@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -75,10 +75,10 @@ impl Log for Gated {
         self.log.append(record)
     }
     fn sync(&self, through: Lsn) -> Result<()> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.1 += 1;
         self.changed.notify_all();
-        drop(self.changed.wait_while(state, |s| s.0).unwrap());
+        drop(self.changed.wait_while(state, |s| s.0).unwrap_or_else(PoisonError::into_inner));
         self.log.sync(through)
     }
     fn read_from(&self, from: Lsn) -> Records<'_> {
@@ -157,7 +157,8 @@ impl Ticker for EveryTurn {
 fn beating(log: &Arc<Gated>, leads: bool) -> (Arc<Driver>, Arc<Counted>, Arc<Mutex<Vec<Lsn>>>) {
     let persisted = Arc::new(Mutex::new(Vec::new()));
     let sent = Arc::new(Counted::default());
-    let (journal, _) = LogJournal::open(Arc::clone(log) as Arc<dyn Log>).unwrap();
+    let gated: Arc<dyn Log> = Arc::clone(log);
+    let (journal, _) = LogJournal::open(gated).unwrap();
     let consensus = Box::new(Beating { leads, op: 0, persisted: Arc::clone(&persisted) });
     (driven(consensus, Box::new(journal), &sent), sent, persisted)
 }
@@ -172,7 +173,7 @@ fn driven(consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, sent: &Arc<C
         records: Vec::new(),
         delivered: Lsn(0_u64),
         retain_bytes: u64::MAX,
-        transport: Arc::clone(sent) as Arc<dyn Transport>,
+        transport: Arc::clone(sent),
         inbox: Arc::default(),
         ticker: Arc::new(EveryTurn),
         wait: Arc::new(Blocking { most: Duration::from_millis(1_u64) }),
@@ -221,7 +222,7 @@ fn a_primary_beats_and_appends_while_its_journal_syncs() {
     log.open();
     assert_eq!(ticked, Some(true), "a tick syncs nothing");
     assert!(began, "the sync waits on the disk");
-    assert_eq!(meanwhile.map(|appended| appended.ok()), Some(Some(Lsn(32_u64))), "ticks and an append while the sync waits");
+    assert_eq!(meanwhile.map(Result::ok), Some(Some(Lsn(32_u64))), "ticks and an append while the sync waits");
     assert_eq!(sent.0.load(Ordering::SeqCst), 31_u64, "a heartbeat at each tick");
     assert!(told.is_empty(), "nothing durable while its sync waits: {told:?}");
     syncing.join().unwrap().unwrap();
@@ -290,7 +291,8 @@ fn flown(journal: &mut LogJournal, meanwhile: impl FnOnce(&mut LogJournal)) -> V
 #[test]
 fn a_record_truncated_while_its_sync_flies_waits_for_the_next() {
     let log = Arc::new(Gated::default());
-    let (mut journal, _) = LogJournal::open(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    let gated: Arc<dyn Log> = Arc::clone(&log);
+    let (mut journal, _) = LogJournal::open(gated).unwrap();
     journal.persist(Lsn(1_u64), &record(1)).unwrap();
     assert_eq!(flown(&mut journal, |_| {}), [Lsn(1_u64)], "written before it began");
 
@@ -318,11 +320,11 @@ fn a_record_truncated_while_its_sync_flies_waits_for_the_next() {
     journal.persist(Lsn(6_u64), &record(7)).unwrap();
     let (mut flushed, mut synced) = (Vec::new(), 0_u64);
     let before = log.syncs();
-    let after = flown(&mut journal, |j| {
+    let flushed_after = flown(&mut journal, |j| {
         flushed = j.flush().unwrap();
         synced = log.syncs() - before;
     });
-    assert_eq!((flushed, synced, after), (vec![Lsn(6_u64)], 1_u64, Vec::new()), "a flush writing nothing syncs the flying records");
+    assert_eq!((flushed, synced, flushed_after), (vec![Lsn(6_u64)], 1_u64, Vec::new()), "a flush writing nothing syncs the flying records");
 }
 
 /// Verifies: [DESIGN] RULES.md D1635, D25 [VRR §4.3]. A replica alone,
@@ -335,9 +337,11 @@ fn a_record_truncated_while_its_sync_flies_waits_for_the_next() {
 #[test]
 fn a_crash_while_a_sync_flies_loses_no_commit() {
     let volatile = Arc::new(VolatileFileSystem::new());
-    let disk = Arc::new(HeldSyncs::over(Arc::clone(&volatile) as Arc<dyn FileSystem>));
+    let lasting: Arc<dyn FileSystem> = Arc::clone(&volatile);
+    let disk = Arc::new(HeldSyncs::over(Arc::clone(&lasting)));
+    let held_disk: Arc<dyn FileSystem> = Arc::clone(&disk);
     let dir = Path::new("/journal");
-    let files = FileLog::create(Arc::clone(&disk) as Arc<dyn FileSystem>, dir, crc32c(), FileLogOptions::default()).unwrap();
+    let files = FileLog::create(held_disk, dir, crc32c(), FileLogOptions::default()).unwrap();
     let (journal, _) = LogJournal::open(Arc::new(files)).unwrap();
     let alone = Vr::new(&config(1), ReplicaId(1_u32), options()).unwrap();
     let driver = driven(Box::new(alone), Box::new(journal), &Arc::new(Counted::default()));
@@ -358,14 +362,14 @@ fn a_crash_while_a_sync_flies_loses_no_commit() {
         thread::spawn(move || durable.move_durable())
     };
     assert!(disk.until_waited(1, MOST), "its sync waits on the disk");
-    for _ in 0_u32..30_u32 {
-        driver.move_inputs().unwrap();
-    }
+    let ticking = Arc::clone(&driver);
+    let ticked = within(move || (0_u32..30_u32).all(|_| ticking.move_inputs().is_ok()));
+    assert_eq!(ticked, Some(true), "ticks taken while the sync waits");
     assert!(driver.committed() < flying, "not committed while its sync waits");
 
     volatile.crash().unwrap();
-    let (kept, _) = FileLog::open(Arc::clone(&volatile) as Arc<dyn FileSystem>, dir, &[crc32c()], &[], FileLogOptions::default()).unwrap();
-    let (_, recovered) = LogJournal::open(Arc::new(kept)).unwrap();
+    let (reopened, _) = FileLog::open(lasting, dir, &[crc32c()], &[], FileLogOptions::default()).unwrap();
+    let (_, recovered) = LogJournal::open(Arc::new(reopened)).unwrap();
     let held = |r: &[u8]| recovered.records.iter().any(|kept| kept == r);
     assert!(held(b"committed"), "the record committed is kept: {:?}", recovered.records);
     assert!(!held(b"flying"), "the record whose sync never returned is not");
