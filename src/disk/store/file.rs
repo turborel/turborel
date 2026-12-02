@@ -78,9 +78,14 @@ impl Source {
         match (self, other) {
             (Source::Held(a), Source::Held(b)) => Arc::ptr_eq(a, b),
             (Source::Object(a), Source::Object(b)) => a == b,
-            (Source::InLeaf(leaf, a, place), Source::InLeaf(other_leaf, b, other_place)) => leaf == other_leaf && a == b && place == other_place,
+            (Source::InLeaf(leaf, a, place), Source::InLeaf(other_leaf, b, other_place)) => {
+                leaf == other_leaf && a == b && place == other_place
+            }
             (Source::Zeros, Source::Zeros) => true,
-            (Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros, Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros) => false,
+            (
+                Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros,
+                Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros,
+            ) => false,
         }
     }
 }

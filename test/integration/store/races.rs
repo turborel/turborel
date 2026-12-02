@@ -24,7 +24,10 @@ fn bytes_at(file: &dyn DiskFile, offset: usize, n: usize) -> Vec<u8> {
 
 /// File `f` of `dir` as another process reads it through a cache of one
 /// chunk, its size and the file opened.
-fn reopened(store: &std::sync::Arc<dyn turborel::backup::BackupTarget>, dir: &Path) -> (StoreFileSystem, Box<dyn DiskFile>, turborel::disk::io::FileLock) {
+fn reopened(
+    store: &std::sync::Arc<dyn turborel::backup::BackupTarget>,
+    dir: &Path,
+) -> (StoreFileSystem, Box<dyn DiskFile>, turborel::disk::io::FileLock) {
     let fs = on_store(store, CHUNK_BYTES);
     let lock = fs.lock(&dir.join("lock")).unwrap();
     let f = fs.open(&dir.join("f"), OpenMode::ReadOnly).unwrap();
