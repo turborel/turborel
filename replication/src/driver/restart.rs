@@ -84,7 +84,8 @@ impl Driver {
         let Some(cause) = stopped else { return false };
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let reopening = core.pending.iter().any(|e| matches!(e, Effect::Stop | Effect::Restart));
-        let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !matches!(core.handed, super::Handed::Waiting) && !reopening;
+        let waiting = matches!(core.handed, super::Handed::Waiting);
+        let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !waiting && !reopening;
         drop(core);
         if stuck {
             let why = format!(
