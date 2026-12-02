@@ -16,12 +16,13 @@ fn dense(k: u32) -> String {
 
 /// Verifies: [EXTENSION] RULES.md D1508, D1579, D1580. FETCH APPROX of a
 /// EUCLIDEAN distance through an IVF index, alone, with a condition on
-/// another column, and with that condition asked of each candidate as the
-/// index searches, which refuses two rows in three and so widens past
-/// the lists probed, gives the same rows read on one node and spread over
-/// two members, on the primary and on a backup, members giving morsels of
-/// each, and EXPLAIN shows its search cut by lists in rounds. The filtered
-/// search was read alone, as each part declined (R-TEST-7).
+/// another column, and with a condition on K asked of each candidate as
+/// the index searches, which refuses four rows in five of every list and
+/// so widens past the lists probed, gives the same rows read on one node
+/// and spread over two members, on the primary and on a backup, members
+/// giving morsels of each, and EXPLAIN shows its search cut by lists in
+/// rounds. The search widening past its lists was read alone, as each
+/// part declined (R-TEST-7).
 #[test]
 fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let filled = (0..ROWS)
@@ -36,7 +37,7 @@ fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let first = format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 5 ROWS ONLY");
     let kept = format!("SELECT K, C FROM T WHERE C = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY");
     let asked = format!(
-        "SELECT K, C FROM T WHERE C = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
+        "SELECT K, C FROM T WHERE MOD(K, 5) = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
     );
     compared(&Case {
         name: "spread-ivf",
