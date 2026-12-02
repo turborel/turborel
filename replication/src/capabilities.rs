@@ -97,7 +97,7 @@ pub mod tags {
     /// \[DESIGN\] A link's offer of its member's capabilities and group,
     /// its first frame, and the answer to it, never handed the driver
     /// (RULES.md D1680). A member of a build before offers takes it as a
-    /// frame of no message and refuses it, which costs nothing.
+    /// frame of no message and refuses it, an event told and nothing else.
     pub const OFFER: u8 = 0xF3;
 }
 

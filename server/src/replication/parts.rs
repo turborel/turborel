@@ -240,8 +240,9 @@ impl Wire {
     }
 
     /// \[DESIGN\] The link, speaking `spoken` (RULES.md D1681).
-    fn speaking(self, spoken: Capabilities) -> Wire {
-        Wire { spoken, ..self }
+    fn speaking(mut self, spoken: Capabilities) -> Wire {
+        self.spoken = spoken;
+        self
     }
 }
 

@@ -19,7 +19,7 @@
 //! frame on as the link's. One that makes a connection to such a member
 //! waits an attempt's time for an answer that never comes, and then speaks
 //! nothing on it, keeping the link. The offer it sent is refused there as a
-//! frame of no message, which changes nothing. So a member of an older
+//! frame of no message, told once as an event, which changes no state. So a member of an older
 //! build is spoken to without what it lacks, and never dropped for it. A
 //! member of another group is refused at both ends, the taker answering
 //! first, so each side says which groups met.

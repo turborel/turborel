@@ -34296,7 +34296,8 @@ offer nothing and to be of group 0, sends no answer, and hands that
 frame on as the link's. One that makes a connection to such a member
 waits an attempt's time for an answer that never comes, and then speaks
 nothing on that link and keeps it. The offer it sent is refused there as
-a frame of no message, and the next frames are read as before. So a
+a frame of no message, told once as `frame_refused`, which changes no
+state and keeps the link, and the next frames are read as before. So a
 hello with no offer and no group is accepted, as of the one group every
 such build serves. A part's connection is offered only to a member whose
 group link answered an offer, as a member of a build before offers would
