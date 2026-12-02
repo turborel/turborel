@@ -1056,6 +1056,7 @@ as the core of its verification approach (§8).
 | D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
+| D1618 | A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
 | D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
 | D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
@@ -34097,6 +34098,72 @@ three rounds of the job. The refusal is told once, no round fails the
 job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
 and a record once the database archives into a target of its own.
 Mutations tell each round, fail the job, and show neither state.
+
+#### D1618. A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place
+
+A replica serving as primary takes no record while a hand-over is
+pending (D1491). A transaction whose records reached the log, written by
+a checkpoint or by a commit's run, then has its commit refused, and its
+abort record too. An abort record that cannot be appended stops the
+database's changes until it is opened again and recovered (D1258), as
+recovery would otherwise undo it over what was committed after. Every
+change was then refused as an I/O error (SQLCODE -915), which no client
+connects again after. A writer inserting through a hand-over was so
+told SQLSTATE TB915 by the old primary, still serving as its hand-over
+waited. A sync of a commit whose service had ended was refused as an
+I/O error too, with the same effect.
+
+So the failure that stops the changes is kept with its SQLSTATE
+(`kept_as`). Once it is a connection lost, each change after is refused
+as one (SQLCODE -919, SQLSTATE 08006), so the client connects again, to
+the primary of the view then (D1413). Every other failure is refused as
+an I/O error still. A group's log refuses the sync of a record its
+service ended before committing as a connection lost
+(`GroupLog::synced`), as it refuses an append then (D1490).
+
+The stop stays. The transaction is in the group's log with no end, and
+nothing may be committed over its rows before the database is opened
+again. A hand-over that then succeeds deposes the database and opens it
+again. One that fails leaves the primary serving with its changes
+stopped, refusing every change until it was opened again by hand, a
+group with no writer. So the driver's job halts a driver whose database
+stopped taking changes while it serves, promoted, with no hand-over
+waiting for its answer and no opening again owed (`halt_stopped`). The
+job then starts it again in place, as a driver whose journal failed
+(D1429). Its consensus is made again from its journal and recovers from
+the group [VRR §4.3], and its database is deposed and opened again in
+place from its checkpoint and the records the group committed. Its
+backups hear it no more and change the view, and the primary promoted
+then aborts the transaction the log leaves open (D1413). Stepping down
+alone would need a new input of every consensus, a plug-in's included,
+while a start again is what a crash would do, which VR is safe under.
+
+A node whose replication is served by host plug-ins has no remake
+(D1429). Each plug-in's process is pinned for the replica's life, and its
+bridge answers its first failure to every later call (D270), so the node
+cannot make its parts again in place. Its primary so stopped stops the
+node, as a plug-in's failure does. The halt is told to `Driver::on_halt`
+as a turn's failure is, and the node stops (`Database::stop_node`),
+its server ending, and recovers from its files and journal as it next
+starts. The job halts a stopped primary on every node, with a remake or
+without, so even a node of neither serves as no primary once halted, and
+its backups elect another.
+
+The tests refuse a sync as a connection lost and find the next change
+refused as one, and a failed sync otherwise refused as an I/O error. A
+group of three in one process mutes its backups' frames to the primary,
+asks a hand-over as a record waits, and has a transaction whose records
+a checkpoint wrote commit. Its commit and abort record are refused, the
+database stops as of a connection lost, and the next change is refused
+as a connection lost or a commit rolled back. The other backup is heard
+again, the hand-over fails a view timeout later, and a row commits
+within a bound with no reopen by hand. Every member holds the rows told
+committed and none of the transaction refused. The same group with the
+example plug-in's journal for each member stops the primary's node, told
+why, and the other two commit within the same bound and hold the same
+rows. Mutations refuse a change after as an I/O error, leave the stopped
+primary serving, and halt a stopped primary only where a remake starts
+it again, as before.
 
 #### D1619. The work a program does on a database it opened for a server begins once the server serves it
 

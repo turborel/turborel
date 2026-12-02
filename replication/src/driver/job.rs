@@ -18,7 +18,9 @@
 //! \[DESIGN\] One given what makes its driver again (`DriverJob::restarting`)
 //! starts a driver failed of I/O again in place (RULES.md D1429), first at
 //! once and then after twice as long each time, up to `MOST_WAITS` of its
-//! interval, until it moves on again.
+//! interval, until it moves on again. Every one halts a primary whose
+//! database stopped taking changes, to be started again so where it can
+//! be, or its node stopped (RULES.md D1618).
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -129,6 +131,10 @@ impl BackgroundJob for DriverJob {
     }
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
+        // [DESIGN] RULES.md D1618. A primary whose database stopped taking
+        // changes is halted, to be started again, or its node stopped, so
+        // its group elects another writer.
+        self.driver.halt_stopped(db.log_failure());
         if let Some(remake) = &self.remake
             && let Some(wait) = self.started_again(remake)?
         {
