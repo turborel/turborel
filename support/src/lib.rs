@@ -72,6 +72,7 @@ pub mod database;
 pub mod differential;
 #[cfg(feature = "database")]
 pub mod full;
+pub mod history;
 #[cfg(feature = "database")]
 pub mod kernels;
 #[cfg(feature = "database")]
@@ -80,6 +81,7 @@ pub mod logs;
 pub mod replication;
 #[cfg(any(feature = "database", feature = "server"))]
 pub mod restores;
+pub mod rng;
 #[cfg(feature = "server")]
 pub mod server;
 #[cfg(feature = "database")]

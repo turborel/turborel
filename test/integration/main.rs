@@ -205,6 +205,7 @@ mod handed_runs;
 mod held_left;
 mod held_lobs;
 mod held_records;
+mod histories;
 mod host_plugins;
 mod hybrid_layout;
 mod hypothetical;
