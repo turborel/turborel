@@ -314,7 +314,9 @@ recovery's memory does not grow with the log (D38).
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
 images are gathered as the change is redone and looked up in batches,
-spread over the workers by row. The few still there are taken back on
+spread over the workers by row. Each look up finds the one entry,
+however many rows share its key, or reads a key's rows once for the
+batch where the method cannot find one entry (D2750). The few still there are taken back on
 one thread after, in order, so the pages a removal frees are freed as
 one thread frees them, whatever order the workers ran in. The image after of a change logged past
 the capture is left out, as the checkpoint captured nothing after its
