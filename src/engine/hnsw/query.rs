@@ -156,6 +156,7 @@ impl Hnsw {
         let hashes = graph.hashes();
         let mut rows: Vec<u64> = graph
             .of_hash(&hashes, vector_hash(vector))
+            .inspect(|_| crate::index::visited(1))
             .filter(|id| graph.is_live(*id) && graph.holds(*id, vector))
             .map(|id| graph.row(id))
             .collect();

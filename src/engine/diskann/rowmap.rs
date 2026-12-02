@@ -108,6 +108,7 @@ impl DiskAnn {
         for (from, to) in ranges {
             for entry in self.inner.rowmap.scan(from, to, Direction::Forward) {
                 let (k, value) = entry?;
+                crate::index::visited(1);
                 let node = u32_at(&value, 0);
                 if self.holds(node, stored)? {
                     found.push((row_of(&k), node));

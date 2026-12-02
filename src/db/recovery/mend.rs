@@ -430,6 +430,9 @@ impl State {
     }
 }
 
+// Unit tests of the work mending does for each method (RULES.md D2750).
+#[cfg(test)]
+mod linear;
 // Unit tests of the take back on the workers (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

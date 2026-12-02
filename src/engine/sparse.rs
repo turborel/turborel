@@ -207,7 +207,12 @@ impl SparseTree {
     ///
     /// The tree's.
     pub fn rows(&self, hash: &[u8; HASH_BYTES]) -> Result<Vec<RowId>> {
-        self.scan(keys::hash_range(hash)).map(|entry| Ok(keys::document_of(&entry?.0)?.1)).collect()
+        self.scan(keys::hash_range(hash))
+            .map(|entry| {
+                crate::index::visited(1);
+                Ok(keys::document_of(&entry?.0)?.1)
+            })
+            .collect()
     }
 
     /// What its postings take, read whole.

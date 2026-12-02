@@ -303,6 +303,7 @@ impl Index for ReachabilityIndex {
     /// One look up of the entry, kept by its ends, then row id, where
     /// `rows` reads every entry.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        crate::index::visited(1);
         Ok(self.tree.get(&self.entry(key, row)?)?.is_some())
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {

@@ -288,6 +288,7 @@ impl Ivf {
         let Some(head) = shape.heads.get(p.list).copied() else { return Ok(Vec::new()) };
         let mut rows = Vec::new();
         lists::walk(&inner.pool, inner.file, (head, shape.layout.width), &mut p.buf, &mut |_, _, e| {
+            crate::index::visited(1);
             let matching = lists::fields(e).filter(|(_, count, h)| *count > 0 && *h == hash);
             if let Some((found, _, _)) = matching.filter(|_| e.get(lists::ENTRY_HEAD..) == Some(p.payload.as_slice())) {
                 rows.push(found);
