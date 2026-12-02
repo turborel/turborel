@@ -440,7 +440,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
-08-log	decision	D1618	bd452d5ddc8bb1df	
+08-log	decision	D1618	6e9df1868778c86f	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
 08-log	decision	D1628	c248b00672d10a21	
 08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
@@ -630,7 +630,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	523b4e9e859fc5d1	
+12-replication	chapter	-	64437b49d6713053	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -666,7 +666,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
-12-replication	decision	D1618	bd452d5ddc8bb1df	
+12-replication	decision	D1618	6e9df1868778c86f	
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	

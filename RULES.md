@@ -34138,8 +34138,8 @@ committed and none of the transaction refused. The same group with the
 example plug-in's journal for each member stops the primary's node, told
 why, and the other two commit within the same bound and hold the same
 rows. Mutations refuse a change after as an I/O error, leave the stopped
-primary serving, and halt a primary of host plug-ins with its node left
-running.
+primary serving, and halt a stopped primary only where a remake starts
+it again, as before.
 
 #### D1619. The work a program does on a database it opened for a server begins once the server serves it
 
