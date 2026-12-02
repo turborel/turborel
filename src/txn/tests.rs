@@ -5,6 +5,7 @@
 use super::*;
 use crate::catalog::MemoryCatalog;
 use crate::db::State;
+use crate::error::{Code, SqlState};
 use crate::log::{Log, Lsn};
 use crate::value::Spelled;
 
@@ -352,7 +353,7 @@ impl crate::storage::TableStorage for Ends {
     }
     fn delete(&self, _tx: TxId, id: crate::storage::RowId) -> Result<()> {
         lock_builtin(&self.calls).push("delete");
-        if self.keeps == Some(id) { Err(SqlError::new(crate::error::Code::Io, "kept")) } else { Ok(()) }
+        if self.keeps == Some(id) { Err(SqlError::new(Code::Io, "kept")) } else { Ok(()) }
     }
     fn restore(&self, _tx: TxId, _id: crate::storage::RowId, _row: crate::storage::Row) -> Result<()> {
         Ok(())
@@ -374,7 +375,7 @@ impl crate::storage::TableStorage for Ends {
         if self.panics {
             std::panic::resume_unwind(Box::new("the engine's rollback panics"));
         }
-        if self.refuses { Err(SqlError::new(crate::error::Code::Io, "refused")) } else { Ok(()) }
+        if self.refuses { Err(SqlError::new(Code::Io, "refused")) } else { Ok(()) }
     }
 }
 
@@ -444,7 +445,7 @@ fn stops(table: &Arc<Ends>, dropped: impl FnOnce(Txn)) -> SqlError {
     let (st, _, lock, tx) = joined(table, false);
     dropped(tx);
     let refused = st.tx.taking_changes().unwrap_err();
-    assert!(refused.code == crate::error::Code::Io && refused.msg.contains("dropped before its end"), "{refused}");
+    assert!(refused.code == Code::Io && refused.msg.contains("dropped before its end"), "{refused}");
     assert!(lock.damage().is_some());
     refused
 }
@@ -540,4 +541,53 @@ fn a_failed_sync_is_kept_saying_what_it_stopped() {
     assert!(kept.msg.starts_with("a sync of the log failed, so the database takes no change until it is opened again"), "{}", kept.msg);
     assert!(kept.msg.contains("no position 5"), "{}", kept.msg);
     assert!(shared.taking_changes().is_err(), "stopped");
+}
+
+/// A log, in memory, whose syncs are refused as a connection lost, as a
+/// group's log refuses one once its replica stopped serving.
+#[derive(Default)]
+struct Lost(crate::log::MemoryLog);
+
+impl Log for Lost {
+    fn capabilities(&self) -> crate::log::LogCapabilities {
+        self.0.capabilities()
+    }
+    fn append(&self, record: &[u8]) -> Result<Lsn> {
+        self.0.append(record)
+    }
+    fn sync(&self, _through: Lsn) -> Result<()> {
+        Err(SqlError::new(Code::Connection, "[TOOL] the replica stopped serving").with_state(SqlState::CONNECTION_FAILURE))
+    }
+    fn read_from(&self, from: Lsn) -> crate::log::Records<'_> {
+        self.0.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> Result<()> {
+        self.0.truncate_before(before)
+    }
+    fn end(&self) -> Lsn {
+        self.0.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.0.bytes_between(from, to)
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1618, D1413. A sync its log refuses as a
+/// connection lost stops the database's changes, and each change after
+/// is refused as that connection lost (SQLCODE -919, SQLSTATE 08006), so
+/// its client connects again. A sync that fails otherwise is refused as
+/// an I/O error (SQLCODE -915). Regression test (R-TEST-7). Every change
+/// after was refused as an I/O error, which no client connects again
+/// after.
+#[test]
+fn a_change_after_a_sync_refused_as_a_connection_lost_is_refused_so() {
+    let shared = Arc::new(Transactions::default());
+    let log = Lost::default();
+    let at = log.append(b"r").unwrap();
+    assert_eq!(shared.sync(&log, at).unwrap_err().sqlstate(), SqlState::CONNECTION_FAILURE);
+    let refused = shared.taking_changes().unwrap_err();
+    assert_eq!((refused.code, refused.sqlstate()), (Code::Connection, SqlState::CONNECTION_FAILURE), "{refused}");
+    let failed = Arc::new(Transactions::default());
+    assert!(failed.sync(&crate::log::MemoryLog::default(), Lsn(5)).is_err());
+    assert_eq!(failed.taking_changes().unwrap_err().code, Code::Io);
 }

@@ -294,16 +294,20 @@ The replica's life is told in the event log as `replica` events
 ([Diagnostics](08-diagnostics.md)). They tell the view entered and its
 primary, the epoch entered and its members, this node serving, stopped
 or removed, links to the other members up and down, and frames or
-connections refused. Two jobs run the replica
+connections refused. Three jobs run the replica
 ([Background work](03-databases.md#background-work)). `turborel-replica`
-hears the other members and keeps time, and `turborel-replica-apply`
+hears the other members and keeps time, `turborel-replica-apply`
 gives the database what the group committed, promotes it or opens it
-again. While the database is opened again, the replica goes on hearing
-its primary, so that work, however long, starts no view change.
+again, and `turborel-replica-sync` makes the replica's log durable on
+its disk. While the database is opened again, or the disk is slow to
+make the log durable, the replica goes on hearing its primary and, as
+primary, sending its heartbeats, so that work, however long, starts no
+view change.
 
 A replica whose log cannot be written, as when its disk is full,
-stops taking part, and `turborel-replica` tells the failure
-(SQLCODE -915) as the job's. It then starts the replica again in place,
+stops taking part, and `turborel-replica`, or
+`turborel-replica-sync` when making the log durable failed, tells the
+failure (SQLCODE -915) as the job's. It then starts the replica again in place,
 as starting the node would. Its log is opened again from its files,
 the replica rejoins the group, and the database is opened again holding
 what the group committed. While the disk stays full each try fails, the
@@ -436,10 +440,18 @@ A member is refused, the primary serving on, if it is no member, is the
 primary itself, has not been heard from within the last lease, lacks a
 change committed, or does not come to hold every change within a view
 timeout (SQLCODE -910, SQLSTATE TBR03). The statement may be run again
-once the member has caught up. If the member is lost after the primary
-has stopped, the view change goes on as any whose primary is lost does,
-and after a view timeout the next member by view serves. REPLICAS shows
-which, and the statement may be run again there.
+once the member has caught up. A transaction whose commit was refused
+while the primary waited may leave its database taking no change, each
+change failing with SQLSTATE 08006. If the hand-over then fails, the
+node starts its replica again in place, with no restart, as it does
+after a full disk. A node whose replication plug-ins serve cannot do
+that. Its server process exits instead, as when a plug-in fails, so run
+such a node under a service supervisor that starts it again. Started
+again, it recovers from its files and joins its group as a backup. Its backups change the view meanwhile, and a client
+that connects again finds the primary of the new view. If the member is
+lost after the primary has stopped, the view change goes on as any whose
+primary is lost does, and after a view timeout the next member by view
+serves. REPLICAS shows which, and the statement may be run again there.
 
 ## The log kept
 
