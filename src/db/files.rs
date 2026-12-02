@@ -548,7 +548,8 @@ impl Database {
         };
         let st = self.snapshot()?;
         // [DESIGN] RULES.md D1642. Its pages take their versions from the clock.
-        pager.set_clock(Arc::clone(&st.tx));
+        let clock: Arc<crate::txn::Transactions> = Arc::clone(&st.tx);
+        pager.set_clock(clock);
         let sizes = (place.layout.pool_bytes, pager.page_size());
         let made =
             BufferPool::in_budget_evicting(&st.memory, sizes, "the buffer pool of the data file", &|n| st.extension_host.eviction.make(n));

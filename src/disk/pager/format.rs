@@ -408,4 +408,22 @@ mod tests {
         }
         assert_eq!([header_len(4096), header_len(8192), header_len(65_536)], [12_288, 16_384, 65_536]);
     }
+
+    /// Verifies: [DESIGN] RULES.md D1640. A pager file whose header, its
+    /// digest holding, requires a feature bit this release does not know
+    /// is refused with SQLCODE -916, naming the file and the bit. One
+    /// declaring the bit optional opens, its features as written.
+    #[test]
+    fn a_pager_file_of_an_unknown_required_feature_is_refused() {
+        use crate::hash::crc::{CRC32_ISCSI, Crc};
+        let crc: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let path = Path::new("later.pages");
+        let later = header_fields(&*crc, &[], (4096, Features { requires: 1 << 12, optional: 0 }));
+        let refused = read_header(&later, std::slice::from_ref(&crc), path).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("later.pages") && refused.msg.contains("bit 12"), "{}", refused.msg);
+        let optional = Features { requires: 0, optional: 1 << 12 };
+        let read = read_header(&header_fields(&*crc, &[], (4096, optional)), &[crc], path).unwrap();
+        assert_eq!((read.features, read.page_size), (optional, 4096));
+    }
 }

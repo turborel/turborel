@@ -8,11 +8,12 @@ use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::{Durability, OsFileSystem};
-use turborel::disk::pager::{DEFAULT_PAGE_SIZE, Extent, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PageId, Pager, PagerRecovery};
+use turborel::disk::pager::{DEFAULT_PAGE_SIZE, Extent, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PageClock, PageId, PageVersion, Pager, PagerRecovery};
 use turborel::error::{Code, Result};
 use turborel::hash::HashFunction;
 use turborel::hash::crc::{CRC64_NVME, Crc};
@@ -400,6 +401,50 @@ fn torn_corrupt_and_misdirected_pages_are_caught() {
     }
     assert_eq!(read(&pager, 0).unwrap(), content(100, 0));
     assert_eq!(pager.counts().corrupt_reads, 4);
+}
+
+/// A clock the test sets.
+struct Set(AtomicU64);
+
+impl PageClock for Set {
+    fn page_version(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1642. Each page carries the version its
+/// pager's clock gave as it was written. A page put back as an earlier
+/// write left it, its digest whole, is caught as stale by a read whose
+/// floor is the later version, with SQLCODE -916 naming the page and both
+/// versions. A plain read, its floor none, takes it, and a pager with no
+/// clock writes version 0.
+#[test]
+fn a_stale_page_is_caught_by_its_version() {
+    let scratch = Scratch::new("pages-version");
+    let path = scratch.path("p");
+    let pager = create(&path);
+    pager.allocate(2);
+    pager.write(PageId(1), b"no clock").unwrap();
+    assert_eq!(pager.version(PageId(1)).unwrap(), Some(PageVersion::NONE));
+    let clock = Arc::new(Set(AtomicU64::new(5)));
+    pager.set_clock(Arc::clone(&clock) as Arc<dyn PageClock>);
+    pager.set_clock(Arc::new(Set(AtomicU64::new(1))));
+    pager.write(PageId(0), b"first").unwrap();
+    let first = std::fs::read(&path).unwrap()[usize::try_from(offset(0)).unwrap()..usize::try_from(offset(1)).unwrap()].to_vec();
+    clock.0.store(9, Ordering::Relaxed);
+    pager.write(PageId(0), b"second").unwrap();
+    assert_eq!(pager.version(PageId(0)).unwrap(), Some(PageVersion(9)));
+    assert_eq!(pager.version(PageId(1)).unwrap(), Some(PageVersion::NONE));
+    assert_eq!(pager.version(PageId(1000)).unwrap(), None);
+    let mut content = Vec::new();
+    pager.read_at_least(PageId(0), PageVersion(9), &mut content).unwrap();
+    assert_eq!(content, b"second");
+    overwrite(&path, offset(0), &first);
+    let stale = pager.read_at_least(PageId(0), PageVersion(9), &mut content).unwrap_err();
+    assert_eq!(stale.code, Code::Corrupt);
+    assert!(stale.msg.contains("page 0") && stale.msg.contains("stale") && stale.msg.contains("is 5"), "{stale}");
+    assert_eq!(read(&pager, 0).unwrap(), b"first", "a plain read sets no floor");
+    pager.read_at_least(PageId(0), PageVersion(5), &mut content).unwrap();
 }
 
 /// Verifies: [DESIGN] RULES.md D30. Page sizes are powers of two from
