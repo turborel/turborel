@@ -127,10 +127,12 @@ taken, as its quotient always fits, but `(SALARY / ID)` is refused, as
 its divisor may be zero.
 
 ```sql
+COMMIT;
 CREATE INDEX EMPLOYEES_RATE ON EMPLOYEES ((SALARY / ID));
 ```
 
 ```
+OK
 turborel: SQLCODE -103 (SQLSTATE 42000): the key part (SALARY / ID) of index EMPLOYEES_RATE: (SALARY / ID) can raise an error or is not deterministic, so it is no key part of an index (at character 42)
 ```
 
