@@ -87,15 +87,22 @@ impl Held {
     }
 }
 
+/// \[DESIGN\] RULES.md D2489. Held while the holds are taken again, so
+/// retakes run one at a time.
+static RETAKING: Mutex<()> = Mutex::new(());
+
 /// \[DESIGN\] RULES.md D2489. Takes the hold of each database `holds`
-/// holds again, under its lock throughout. Each SIGHUP retakes on a thread
-/// of its own, so two close together would otherwise interleave, one that
+/// holds again, one retake at a time. Each SIGHUP retakes on a thread of
+/// its own, so two close together would otherwise interleave, one that
 /// read the file before it was changed setting the hold after the other
 /// put the message back, and a client would be refused without the
-/// message. One at a time, the later reads the file last and wins.
+/// message. One at a time, the later reads the file last and wins. The
+/// holds are locked only to be listed, never while a file is read, so a
+/// slow disk stalls nothing else that lists them.
 pub(crate) fn retake_all(holds: &Holds) {
-    let held = holds.lock().unwrap_or_else(PoisonError::into_inner);
-    held.values().for_each(Held::retake);
+    let _alone = RETAKING.lock().unwrap_or_else(PoisonError::into_inner);
+    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();
+    held.iter().for_each(Held::retake);
 }
 
 #[cfg(test)]
@@ -137,23 +144,25 @@ mod tests {
         assert_eq!(*changes.0.lock().unwrap(), ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"], "lifted");
     }
 
-    /// Whether `holds` was locked at each setting changed.
-    struct Locked(Holds, Arc<Mutex<Vec<bool>>>);
+    /// At each setting changed, whether retakes were held off and whether
+    /// `holds` was locked.
+    struct Locked(Holds, Arc<Mutex<Vec<(bool, bool)>>>);
 
     impl turborel::diagnostics::Diagnostics for Locked {
         fn event(&self, event: &Event) {
             if matches!(event, Event::SettingChanged { .. }) {
-                self.1.lock().unwrap().push(self.0.try_lock().is_err());
+                self.1.lock().unwrap().push((RETAKING.try_lock().is_err(), self.0.try_lock().is_err()));
             }
         }
     }
 
     /// Verifies: [DESIGN] RULES.md D2489. Every database's hold is taken
-    /// again under the lock of the holds, so retakes of two SIGHUPs close
-    /// together run one after the other and none sets a hold from a file
-    /// read before the other's reset. Regression test (R-TEST-7). The
-    /// holds were let go before the retakes, and a hold set from the file
-    /// as it was refused a client with the default text.
+    /// again holding off any other retake, its file read and its settings
+    /// set alike, so retakes of two SIGHUPs close together run one after
+    /// the other and none sets a hold from a file read before the other's
+    /// reset. The holds themselves are not locked meanwhile. Regression test
+    /// (R-TEST-7). The retakes ran at once, and a hold set from the file as
+    /// it was refused a client with the default text.
     #[test]
     fn retakes_run_one_at_a_time() {
         let scratch = Scratch::new("turboreld-held-alone");
@@ -163,7 +172,7 @@ mod tests {
         holds.lock().unwrap().insert(String::new(), Held::new(db, Some(file.clone()), &[]));
         std::fs::write(&file, "[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = 'moved'\n").unwrap();
         retake_all(&holds);
-        assert_eq!(*seen.lock().unwrap(), [true, true], "both set under the lock");
+        assert_eq!(*seen.lock().unwrap(), [(true, false), (true, false)], "both set alone, the holds free");
     }
 
     /// The value of `name` in `db`, as text.

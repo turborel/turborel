@@ -35326,8 +35326,10 @@ program in a process hears every SIGHUP, so two retakes may run at
 once. Interleaved, one that read the file before it changed may set
 the hold after the other put the message back, and the client is told
 the default text all the same. So `held::retake_all` takes every
-database's hold again under the lock of the holds, the file read
-under it too, and the later retake reads the file last and wins. The
+database's hold again under a lock of its own, the file read and the
+settings set under it, and the later retake reads the file last and
+wins. The holds are locked only to be listed, never while a file is
+read, so a slow disk stalls nothing else that lists them. The
 SIGHUP test, beside a test of another program that signals the same
 process, showed it.
 
