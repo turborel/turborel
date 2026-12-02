@@ -34396,8 +34396,9 @@ is not taken.
 A read is a system call and the kernel's formatting of the scheduler's
 line. Profiled on a query of one row by its key, it took about 5
 microseconds, and a statement reads it at each span of its work, about
-six times for such a query. Read for one statement in 15, as at first,
-it took a quarter of the query's cycles. So a session reads it for
+six times for such a query. Read at each pause of every statement, as
+an argument evaluated eagerly once made it, it took about 40% of the
+query's throughput. So a session reads it for
 about one statement in each CPU_EVERY, one second, whatever its rate
 (`txn/stop/activity/sampling.rs`, D2546). That costs a busy session
 about 30 microseconds a second, 0.003% of its thread, below any
@@ -34405,7 +34406,11 @@ benchmark's spread, and its cost is bounded by time and not by
 statements. CPU_CALLS counts the calls read. The CPU of a parallel
 part's workers is not counted, since each morsel would read the clock
 twice. A statement's CPU is then its reader's alone, as the column's
-documentation says.
+documentation says. A run not sampled never asks for the clock, and a
+test counts the asks (`db/slow.rs`). A run's metering takes the meters'
+readings from its sums as each part begins and adds the later ones as
+it pauses, wrapping, so it keeps no reading and is held in its cursor
+with no allocation.
 
 #### D2543. A session times its waits for a lock and for I/O, and the server tells it its wait for a worker
 

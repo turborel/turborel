@@ -21,7 +21,7 @@ const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 12] = [
+pub const METERING: [Mutation; 13] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -71,6 +71,16 @@ pub const METERING: [Mutation; 12] = [
         replacement: "        let read = true;\n",
         integration: &[CPU],
         unit: &["txn::stop::activity::sampling::tests::a_session_reads_about_one_statement_each_interval"],
+    },
+    Mutation {
+        name: "metering-cpu-read-eagerly",
+        package: Package::Core,
+        breaks: "a run not sampled reads the CPU clock as each part of its work pauses",
+        file: "src/db/slow.rs",
+        original: "        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now)));\n",
+        replacement: "        self.cpu = self.cpu.zip(meter::cpu_nanos()).map(|(c, now)| c.wrapping_add(now));\n",
+        integration: &[],
+        unit: &["db::slow::tests::a_run_not_sampled_reads_no_clock"],
     },
     Mutation {
         name: "metering-rate-unaveraged",
