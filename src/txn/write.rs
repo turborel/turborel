@@ -14,7 +14,7 @@ use crate::db::write::system_time::{Changed, Stamp};
 use crate::error::{Code, Result, SqlError, fail};
 use crate::log::record::{put_delete_record, put_update_record, put_update_record_image, put_update_record_of};
 use crate::storage::{AfterImage, Patch, Row, RowId};
-use crate::txn::{Concurrency, LockWait, Timestamp, TxId, Txn, Undo};
+use crate::txn::{Concurrency, LockWait, Timestamp, TxId, Txn, Undo, Wrote};
 use crate::value::Value;
 use escrowed::Guarded;
 
@@ -228,6 +228,12 @@ impl State {
             // again over the version committed, before the next waiter's.
             let e = match attempt {
                 Ok((old, history)) => {
+                    // [EXTENSION] Counted as the table's, once made (RULES.md D2681).
+                    let count: fn(&mut Wrote) = match write {
+                        Write::Update(_) => Wrote::one_updated,
+                        Write::Delete => Wrote::one_deleted,
+                    };
+                    writing.counted(count);
                     // [DESIGN] RULES.md D743. The row's line behind it moves here.
                     super::row_waits::Turn::hand_over(turn.as_ref(), tx, (table, id));
                     return self.written(tx, (old, history), stamp.as_ref()).map(Some);

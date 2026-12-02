@@ -31,10 +31,11 @@ use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::Runner;
+use crate::exec::scan::{batch_rows, of_table};
 use crate::logical::{Window, pushed_conjuncts};
 use crate::physical::{JoinKey, Plan};
 use crate::storage::{Batch, Conjunct, Conjunction, Sel};
-use crate::txn::{TxId, counted};
+use crate::txn::{TxId, scanned};
 
 /// A batch, and the rows of it a filter kept, if one did.
 pub(in crate::exec) type Kept = (Batch, Option<Sel>);
@@ -272,9 +273,7 @@ fn ordered_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
     if let Plan::SeqScan { table, columns, order, backward, most, .. } = &plan {
         let storage = Arc::clone(db.storage_of(table)?);
         if let Some(batches) = storage.scan_ordered_batches(tx, columns, (order, *backward, *most), None) {
-            return Ok(Box::new(
-                counted(batches, db.tx.stop_of(tx), |b| u64::try_from(b.rows).unwrap_or(u64::MAX)).map(|b| b.map(|b| (b, None))),
-            ));
+            return Ok(Box::new(scanned(batches, db.tx.stop_of(tx), batch_rows, of_table(db, table)).map(|b| b.map(|b| (b, None)))));
         }
     }
     let columns = layout(&plan, db).map(|l| l.0).unwrap_or_default();
@@ -576,7 +575,7 @@ fn scan_of(scan: (&QualifiedName, &[usize], Option<Filtering<'_>>), deferred: &D
     }
     let hears = scan.2.map(|(_, said)| said);
     let read = vetted::scanned(storage, tx, (scan.1, pushed.as_ref()), deferred, hears);
-    let batches = Box::new(counted(read, db.tx.stop_of(tx), |(b, _)| u64::try_from(b.rows).unwrap_or(u64::MAX)));
+    let batches = Box::new(scanned(read, db.tx.stop_of(tx), |(b, _)| batch_rows(b), of_table(db, scan.0)));
     Ok(runtime::applied(batches, told.to_vec(), scan.1, (db, true)))
 }
 

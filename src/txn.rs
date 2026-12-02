@@ -103,7 +103,7 @@ pub(crate) use collect::remove_entries;
 pub(crate) use followed::{Covered, Ended, Followed, FollowedRecords, Following};
 pub(crate) use kept::Sharing;
 pub use locks::Damage;
-pub(crate) use locks::TableLock;
+pub(crate) use locks::{TableCounts, TableLock, Wrote, counted_stripes};
 use locks::WaitsFor;
 pub(crate) use logging::Held;
 pub(crate) use marks::Mark;
@@ -113,7 +113,7 @@ pub use reading::{ReadMode, Reading};
 use stop::Stops;
 pub(crate) use stop::Window;
 pub use stop::{Activity, Counted, MAX_NOTES, Now, Served, SessionCounts, Stop, Tallied, Tallies, Tally, Waiting};
-pub(crate) use stop::{checked, counted, debuggers_attached};
+pub(crate) use stop::{checked, counted, debuggers_attached, scanned};
 use undo::UndoLog;
 
 /// How a transaction begins. It holds whether the transaction waits for

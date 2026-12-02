@@ -20,7 +20,7 @@ use crate::logical::{Cond, Truth, pushed_conjuncts};
 use crate::noted::{self, Noted, Notes};
 use crate::physical::{Decided, Plan};
 use crate::storage::{Conjunction, Near, Row, RowId, TableStorage, row_id_of};
-use crate::txn::{TxId, checked, counted};
+use crate::txn::{TxId, checked, counted, scanned};
 use crate::value::{DataType, Value};
 
 /// What the fetches of one scan of an index share, the columns they read,
@@ -254,7 +254,8 @@ fn entries_in(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
     match plan {
         Plan::Project { input, .. } => entries_in(*input, db, tx),
         Plan::SeqScan { table, columns, .. } => {
-            Ok(Box::new(counted(Arc::clone(db.storage_of(&table)?).scan(tx, &columns), db.tx.stop_of(tx), |_| 1)))
+            let rows = Arc::clone(db.storage_of(&table)?).scan(tx, &columns);
+            Ok(Box::new(scanned(rows, db.tx.stop_of(tx), |_| 1, super::scan::of_table(db, &table))))
         }
         Plan::IndexScan { table, index, probe, slots, reverse, decided, .. } => {
             let probe = super::scan::slotted(probe, &slots, db)?;
@@ -376,7 +377,8 @@ fn told_entries(input: Plan, condition: &Conjunction, db: &Db, tx: TxId) -> Resu
         return super::counted::entries_through(*c, db, |scan| told_entries(scan, condition, db, tx));
     }
     let Plan::SeqScan { table, columns, .. } = &input else { return table_entries(input, db, tx) };
-    Ok(Box::new(counted(Arc::clone(db.storage_of(table)?).scan_where(tx, columns, condition), db.tx.stop_of(tx), |_| 1)))
+    let rows = Arc::clone(db.storage_of(table)?).scan_where(tx, columns, condition);
+    Ok(Box::new(scanned(rows, db.tx.stop_of(tx), |_| 1, super::scan::of_table(db, table))))
 }
 
 /// The rows, with their ids, the probe `probe` of index `index` of `table`

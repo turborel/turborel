@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 use super::Directory;
 use super::merge::VECTOR_ROWS;
+use super::tallies::GroupTally;
 use crate::engine::columns::group::Group;
 use crate::engine::columns::prepared::Prepared;
 use crate::engine::columns::scan::{read_candidates, values};
@@ -195,7 +196,15 @@ impl Ordered {
         let tree = self.part_of_rows(delta);
         self.sources.push(Source { part: tree, runs: None });
         let groups = self.directory.groups.clone();
-        for entry in groups.iter().filter(|e| e.summary.may_match(self.condition.as_ref())) {
+        // [EXTENSION] Its groups counted as their table's once, as the tally
+        // is dropped (RULES.md D2682).
+        let mut tally = GroupTally::of(&self.table.frozen.tallies);
+        for entry in groups.iter() {
+            let read = entry.summary.may_match(self.condition.as_ref());
+            tally.group(read);
+            if !read {
+                continue;
+            }
             let group = self.table.group_of(entry, None)?;
             let pages = self.table.pages_for(&group)?;
             let ids = group.row_ids(&pages)?;

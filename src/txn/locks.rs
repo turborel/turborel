@@ -18,7 +18,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 use std::time::Instant;
 
+mod activity;
+mod builds;
 mod fast;
+
+pub(crate) use activity::{TableActivity, TableCounts, Wrote, stripes as counted_stripes};
 
 use super::owed::OwedRemovals;
 use super::{LockMode, LockWait, Timestamp, Transactions, TxId, Txn};
@@ -40,45 +44,6 @@ pub enum Damage {
     /// Rows. What they should be is in the last checkpoint and the log,
     /// which opening the database again recovers.
     Rows,
-}
-
-/// The lock waits, and the index builds under way (`Database::create_index`),
-/// which checkpoints wait for.
-impl Transactions {
-    /// How many transactions wait for others now.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the graph's lock is poisoned.
-    pub(crate) fn waiting(&self) -> Result<usize> {
-        Ok(lock(&self.waits_for)?.len())
-    }
-
-    /// Counts an index build under way, until `end_build`.
-    pub(crate) fn begin_build(&self) {
-        let mut builds = lock_builtin(&self.builds);
-        *builds = builds.saturating_add(1);
-    }
-
-    /// An index build counted by `begin_build` ended.
-    pub(crate) fn end_build(&self) {
-        let mut builds = lock_builtin(&self.builds);
-        *builds = builds.saturating_sub(1);
-        self.built.notify_all();
-    }
-
-    /// Whether an index build is under way.
-    pub(crate) fn building(&self) -> bool {
-        *lock_builtin(&self.builds) > 0
-    }
-
-    /// Waits until no index build is under way.
-    pub(crate) fn wait_for_builds(&self) {
-        let mut builds = lock_builtin(&self.builds);
-        while *builds > 0 {
-            builds = self.built.wait(builds).unwrap_or_else(std::sync::PoisonError::into_inner);
-        }
-    }
 }
 
 impl Txn {
@@ -242,6 +207,9 @@ pub(crate) struct TableLock {
     gathered: AtomicI64,
     /// The increments reserved on its rows (RULES.md D452).
     pub(crate) escrow: Arc<super::escrow::Escrow>,
+    /// \[EXTENSION\] Its scans, the rows they read and the rows written
+    /// (TABLE_ACTIVITY, RULES.md D2680).
+    pub(crate) activity: TableActivity,
 }
 
 impl TableLock {

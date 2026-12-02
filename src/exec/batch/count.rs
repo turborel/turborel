@@ -22,11 +22,12 @@ use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
+use crate::exec::scan::of_table;
 use crate::functions::{Accumulator, ColumnarKind};
 use crate::logical::AggCall;
 use crate::physical::Plan;
 use crate::storage::{Piece, Row};
-use crate::txn::{NO_TRANSACTION, TxId, checked};
+use crate::txn::{NO_TRANSACTION, TxId, scanned};
 use crate::value::{DataType, Value};
 
 /// The table whose rows the aggregation `read` reads of `input` would
@@ -46,7 +47,8 @@ pub(super) fn counted_table<'p>(read: &Read, input: &'p Plan) -> Option<&'p Qual
 pub(super) fn counted(table: &QualifiedName, aggs: &[AggCall], db: &Db, tx: TxId) -> Option<Result<Row>> {
     let counts = Arc::clone(db.storage_of(table).ok()?).count(tx)?;
     let mut states: Vec<Box<dyn Accumulator>> = aggs.iter().map(|a| a.func.0.accumulator(a.result.clone())).collect();
-    let fed = checked(counts, db.tx.stop_of(tx)).try_for_each(|count| {
+    // [EXTENSION] A scan of the table begun, of no row read (RULES.md D2681).
+    let fed = scanned(counts, db.tx.stop_of(tx), |_| 0, of_table(db, table)).try_for_each(|count| {
         let rows = usize::try_from(count?).unwrap_or(usize::MAX);
         states.iter_mut().try_for_each(|state| state.update_rows(rows))
     });
@@ -85,7 +87,7 @@ pub(super) fn bounded(table: (&QualifiedName, &[usize]), (read, aggs): (&Read, &
     let pieces = Arc::clone(db.storage_of(table.0).ok()?).summarized(tx, table.1)?;
     let runner = Runner::new(db, tx);
     let mut states: Vec<Box<dyn Accumulator>> = aggs.iter().map(|a| a.func.0.accumulator(a.result.clone())).collect();
-    let fed = checked(pieces, db.tx.stop_of(tx)).try_for_each(|piece| match piece? {
+    let fed = scanned(pieces, db.tx.stop_of(tx), |_| 0, of_table(db, table.0)).try_for_each(|piece| match piece? {
         Piece::Whole { rows, columns } => whole((rows, &columns), (read, aggs), &runner, &mut states),
         Piece::Batch(batch) => fed(&batch, (&read.taken, &runner), None, &mut states),
     });

@@ -40,6 +40,7 @@ use std::sync::Arc;
 
 use super::late::FrozenLate;
 use super::merge::VECTOR_ROWS;
+use super::tallies::GroupTally;
 use super::{Directory, Entry};
 use crate::engine::columns::ahead::GroupAhead;
 use crate::engine::columns::group::Group;
@@ -112,6 +113,8 @@ pub(in crate::engine::rows) struct Batched {
     /// and whether the group being read straddles them.
     clip: Option<(RowId, Option<RowId>)>,
     straddles: bool,
+    /// \[EXTENSION\] The groups it took up and passed over (RULES.md D2682).
+    tally: GroupTally,
 }
 
 impl Batched {
@@ -124,6 +127,7 @@ impl Batched {
         condition: Option<Conjunction>,
     ) -> Batched {
         let judgment = Judgment::of(condition.as_ref(), table.format.types());
+        let tally = GroupTally::of(&table.frozen.tallies);
         Batched {
             table,
             reader,
@@ -147,6 +151,7 @@ impl Batched {
             vetted: None,
             clip: None,
             straddles: false,
+            tally,
         }
     }
 
@@ -196,7 +201,9 @@ impl Batched {
         let Some(entry) = self.directory.groups.get(self.next_group).cloned() else { return Ok(false) };
         self.group = None;
         self.prepared.clear();
-        if !entry.summary.may_match(self.condition.as_ref()) {
+        let read = entry.summary.may_match(self.condition.as_ref());
+        self.tally.group(read);
+        if !read {
             self.next_group = self.next_group.saturating_add(1);
             return Ok(true);
         }

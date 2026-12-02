@@ -12,6 +12,7 @@ use std::iter::Peekable;
 use std::sync::Arc;
 
 use super::Directory;
+use super::tallies::GroupTally;
 use crate::engine::columns::ahead::GroupAhead;
 use crate::engine::columns::group::Group;
 use crate::engine::columns::scan::{read_candidates, rows};
@@ -61,6 +62,8 @@ pub(in crate::engine::rows) struct Merged {
     frozen: VecDeque<(RowId, Row)>,
     /// The pages of the group being read it asks to be read ahead.
     ahead: GroupAhead,
+    /// \[EXTENSION\] The groups it took up and passed over (RULES.md D2682).
+    tally: GroupTally,
 }
 
 impl Merged {
@@ -99,6 +102,7 @@ impl Merged {
         delta: Scan<TreeOf>,
     ) -> Merged {
         let delta = delta.peekable();
+        let tally = GroupTally::of(&table.frozen.tallies);
         Merged {
             table,
             merging,
@@ -111,6 +115,7 @@ impl Merged {
             runs: VecDeque::new(),
             frozen: VecDeque::new(),
             ahead: GroupAhead::default(),
+            tally,
         }
     }
 
@@ -125,7 +130,9 @@ impl Merged {
             self.next_group = self.next_group.saturating_add(1);
             // A group the condition cannot match by its summary is passed
             // over unread.
-            if !entry.summary.may_match(self.condition.as_ref()) {
+            let read = entry.summary.may_match(self.condition.as_ref());
+            self.tally.group(read);
+            if !read {
                 continue;
             }
             let group = self.table.group_of(&entry, None)?;
