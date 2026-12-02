@@ -38,7 +38,9 @@ impl Held {
     /// The sums of `entries`, oldest first.
     pub(super) fn of(entries: &[Entry]) -> Held {
         let mut held = Held::default();
-        entries.iter().for_each(|e| held.add(e));
+        for entry in entries {
+            held.add(entry);
+        }
         held
     }
 
