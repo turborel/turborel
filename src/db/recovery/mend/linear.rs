@@ -66,8 +66,8 @@ impl Index for Asked {
 /// The rows `Asked` holds after a batch mends 300 rows of one key, half
 /// held before, and how often it was asked `rows` and `holds`.
 fn asked(one: bool) -> (usize, usize, usize) {
-    let held = (0..300).filter(|r| r % 2 == 0).collect();
-    let index = Arc::new(Asked { held: Mutex::new(held), rows: AtomicUsize::new(0), holds: AtomicUsize::new(0), one });
+    let before = (0..300).filter(|r| r % 2 == 0).collect();
+    let index = Arc::new(Asked { held: Mutex::new(before), rows: AtomicUsize::new(0), holds: AtomicUsize::new(0), one });
     let as_index: Arc<dyn Index> = Arc::<Asked>::clone(&index);
     let desc = IndexDesc {
         name: "T_V".to_owned(),
@@ -137,7 +137,12 @@ fn text(n: u32, one: bool) -> String {
 
 /// The kinds of every built-in method mended.
 fn kinds() -> Vec<Kind> {
-    let mut kinds = vec![
+    keyed().into_iter().chain(documents()).chain(graphs()).chain(vectors()).collect()
+}
+
+/// The kinds of the methods of keys, text and geometry.
+fn keyed() -> Vec<Kind> {
+    vec![
         Kind {
             method: "btree",
             define: "CREATE TABLE T (N INTEGER, V CHAR(8))",
@@ -166,6 +171,12 @@ fn kinds() -> Vec<Kind> {
             table: "T",
             row: |n, one| format!("({n}, {})", if one { "'same words'".to_owned() } else { format!("'word{n} other'") }),
         },
+    ]
+}
+
+/// The kinds of the methods of documents and sparse and hybrid vectors.
+fn documents() -> Vec<Kind> {
+    vec![
         Kind {
             method: "json",
             define: "CREATE TABLE T (N INTEGER, D VARCHAR(40))",
@@ -185,7 +196,12 @@ fn kinds() -> Vec<Kind> {
             define: "CREATE TABLE T (N INTEGER, SV VECTOR(100, 257))",
             create: owned(&["CREATE VECTOR INDEX T_SV ON T (SV) ORGANIZATION INVERTED"]),
             table: "T",
-            row: |n, one| format!("({n}, TO_VECTOR('[100,[7,{}],[1,2]]', 100, 'FLOAT32', 'SPARSE'))", if one { 8 } else { 8 + n % 90 }),
+            row: |n, one| {
+                format!(
+                    "({n}, TO_VECTOR('[100,[7,{}],[1,2]]', 100, 'FLOAT32', 'SPARSE'))",
+                    if one { 8 } else { (n % 90).saturating_add(8) }
+                )
+            },
         },
         Kind {
             method: "hybrid",
@@ -194,6 +210,12 @@ fn kinds() -> Vec<Kind> {
             table: "T",
             row: |n, one| format!("({n}, {}, {})", if one { "'same words'".to_owned() } else { format!("'word{n}'") }, vector(n, one)),
         },
+    ]
+}
+
+/// The kinds of the methods of graphs.
+fn graphs() -> Vec<Kind> {
+    vec![
         Kind {
             method: "adjacency",
             define: "CREATE TABLE E (N INTEGER NOT NULL, SRC INTEGER NOT NULL, DST INTEGER NOT NULL)",
@@ -206,7 +228,7 @@ fn kinds() -> Vec<Kind> {
             define: "CREATE TABLE A (ID INTEGER PRIMARY KEY) \
                      CREATE TABLE E (N INTEGER PRIMARY KEY, SRC INTEGER REFERENCES A, DST INTEGER REFERENCES A)",
             create: vec![
-                format!("INSERT INTO A VALUES {}", (0..5000).map(|n| format!("({n})")).collect::<Vec<_>>().join(", ")),
+                format!("INSERT INTO A VALUES {}", (0_u32..5000).map(|n| format!("({n})")).collect::<Vec<_>>().join(", ")),
                 "CREATE PROPERTY GRAPH G VERTEX TABLES (A LABEL A PROPERTIES (ID)) \
                  EDGE TABLES (E SOURCE KEY (SRC) REFERENCES A (ID) DESTINATION KEY (DST) REFERENCES A (ID) LABEL E PROPERTIES (N))"
                     .to_owned(),
@@ -216,17 +238,21 @@ fn kinds() -> Vec<Kind> {
             table: "E",
             row: |n, one| format!("({n}, 1, {})", if one { 2 } else { n % 5000 }),
         },
-    ];
-    for method in ["diskann", "hnsw", "ivf"] {
-        kinds.push(Kind {
+    ]
+}
+
+/// The kinds of the vector engines.
+fn vectors() -> Vec<Kind> {
+    ["diskann", "hnsw", "ivf"]
+        .into_iter()
+        .map(|method| Kind {
             method,
             define: "CREATE TABLE T (N INTEGER, V VECTOR(4, FLOAT32))",
             create: vec![format!("CREATE INDEX T_V ON T (V) USING {method}")],
             table: "T",
             row: |n, one| format!("({n}, {})", vector(n, one)),
-        });
-    }
-    kinds
+        })
+        .collect()
 }
 
 /// `statements` owned.
@@ -266,14 +292,14 @@ fn mended_visits(kind: &Kind, rows: u32, one: bool) -> u64 {
     }
     let insert = |from: u32, to: u32| {
         for start in (from..to).step_by(250) {
-            let values: Vec<String> = (start..to.min(start + 250)).map(|n| (kind.row)(n, one)).collect();
+            let values: Vec<String> = (start..to.min(start.saturating_add(250))).map(|n| (kind.row)(n, one)).collect();
             s.run(&format!("INSERT INTO {} VALUES {}", kind.table, values.join(", "))).unwrap_or_else(|e| panic!("{}: {e}", kind.method));
         }
         s.commit().unwrap();
     };
     insert(0, rows);
     crashed.checkpoint().unwrap();
-    insert(rows, rows + TOUCHED);
+    insert(rows, rows.saturating_add(TOUCHED));
     drop((s, crashed));
     crate::index::VISITED.with(|v| v.set(0));
     let (_db, opened) = open();

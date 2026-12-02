@@ -60,13 +60,15 @@ impl LogStorage for Known {
         "known"
     }
     fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        Ok(Some(OpenedLog { log: Arc::clone(&self.0) as Arc<dyn Log>, cut: 0_u64 }))
+        let log: Arc<dyn Log> = Arc::<Knowing>::clone(&self.0);
+        Ok(Some(OpenedLog { log, cut: 0_u64 }))
     }
     fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
         Ok(false)
     }
     fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
-        Ok(Arc::clone(&self.0) as Arc<dyn Log>)
+        let log: Arc<dyn Log> = Arc::<Knowing>::clone(&self.0);
+        Ok(log)
     }
 }
 
@@ -85,7 +87,7 @@ fn last(log: &MemoryLog) -> Lsn {
 fn inserted(primary: &Database, (from, to): (u32, u32), one: bool) {
     let s = primary.session("APP");
     for start in (from..to).step_by(250) {
-        let values: Vec<String> = (start..to.min(start + 250))
+        let values: Vec<String> = (start..to.min(start.saturating_add(250)))
             .map(|n| format!("({n}, TO_VECTOR('[{}, 2, 3, 4]', 4, 'FLOAT32'))", if one { 1 } else { n }))
             .collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
@@ -102,7 +104,8 @@ fn replica_visits(method: &str, rows: u32, one: bool) -> u64 {
     let log = Arc::new(MemoryLog::new());
     let knowing = Arc::new(Knowing { log: Arc::clone(&log), committed: AtomicU64::new(0) });
     let primary = Database::new();
-    primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    let logged: Arc<dyn Log> = Arc::<MemoryLog>::clone(&log);
+    primary.set_log(logged).unwrap();
     primary.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (N INTEGER, V VECTOR(4, FLOAT32))").unwrap();
     primary.session("APP").run(&format!("CREATE INDEX T_V ON T (V) USING {method}")).unwrap();
     primary.session("APP").commit().unwrap();
@@ -119,7 +122,7 @@ fn replica_visits(method: &str, rows: u32, one: bool) -> u64 {
     let given: Vec<_> = log.read_from(Lsn(holds.0.saturating_add(1))).collect();
     Standby::replay(&replica, &mut given.into_iter()).unwrap();
     replica.checkpoint().unwrap();
-    inserted(&primary, (rows, rows + TOUCHED), one);
+    inserted(&primary, (rows, rows.saturating_add(TOUCHED)), one);
     knowing.committed.store(last(&log).0, Ordering::SeqCst);
     drop(replica);
     crate::index::VISITED.with(|v| v.set(0));
