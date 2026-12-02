@@ -226,10 +226,10 @@ pub const ACCESS: [Mutation; 22] = [
     Mutation {
         name: "hold-retakes-together",
         package: Package::Turboreld,
-        breaks: "the holds are let go before they are taken again, so two SIGHUPs' retakes interleave and a hold is set from a file read before a reset (RULES.md D2489)",
+        breaks: "retakes are not held off one another, so two SIGHUPs' retakes interleave and a hold is set from a file read before a reset (RULES.md D2489)",
         file: "turboreld/src/held.rs",
-        original: "    let held = holds.lock().unwrap_or_else(PoisonError::into_inner);\n    held.values().for_each(Held::retake);",
-        replacement: "    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();\n    held.iter().for_each(Held::retake);",
+        original: "    let _alone = RETAKING.lock().unwrap_or_else(PoisonError::into_inner);\n",
+        replacement: "",
         integration: &[],
         unit: &["held::tests::retakes_run_one_at_a_time"],
     },
