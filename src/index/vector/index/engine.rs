@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::super::ask::Ask;
+use super::EngineRounds;
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
 use crate::engine::spread::Spread;
@@ -123,7 +124,7 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     }
     /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
     /// if it searches so (`rounds.rs`). By default none.
-    fn rounds(&self) -> Option<&dyn super::EngineRounds> {
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
         None
     }
     /// \[DESIGN\] (RULES.md D1580, D1518) As `Index::nearest_round`, of

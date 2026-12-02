@@ -142,6 +142,11 @@ impl Node {
     pub(crate) fn runs(&self) -> bool {
         self.replica.is_some()
     }
+
+    /// The view it serves as primary of, if it does.
+    pub(crate) fn serving(&self) -> Option<u64> {
+        self.replica.as_ref().and_then(|r| r.driver().serving())
+    }
 }
 
 /// A group of members linked through relays, its databases in a scratch
@@ -157,12 +162,21 @@ pub(crate) struct Group {
     /// The member list each member is given, its own at its port and each
     /// other at the relay it reaches it through.
     lists: Vec<String>,
+    /// The file system each member's files are on.
+    disks: Vec<Arc<dyn FileSystem>>,
     pub(crate) nodes: Vec<Node>,
 }
 
 impl Group {
     /// A new group of `count` members named for `name`, each started.
     pub(crate) fn new(name: &str, count: usize) -> Group {
+        Group::on_disks(name, (0..count).map(|_| Arc::new(OsFileSystem) as Arc<dyn FileSystem>).collect())
+    }
+
+    /// A new group named for `name`, a member on each of `disks`, each
+    /// started.
+    pub(crate) fn on_disks(name: &str, disks: Vec<Arc<dyn FileSystem>>) -> Group {
+        let count = disks.len();
         let scratch = Scratch::new(name);
         let pki = crate::common::pki(&format!("{name}-pki"));
         let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
@@ -183,7 +197,7 @@ impl Group {
             }
             lists.push(list.join(","));
         }
-        let mut group = Group { scratch, pki, runtime, own, relays, lists, nodes: Vec::new() };
+        let mut group = Group { scratch, pki, runtime, own, relays, lists, disks, nodes: Vec::new() };
         for me in 0..count {
             let node = group.started(me, (true, &[]));
             group.nodes.push(node);
@@ -210,7 +224,7 @@ impl Group {
         }
         let dir = self.scratch.path(&format!("node{}", me + 1));
         let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
-        let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        let fs = Arc::clone(&self.disks[me]);
         let holds = db.open_following(&fs, &dir, &OpenOptions::default()).unwrap();
         crate::replication::release(self.own[me]);
         let replica = prepared.start(&db, self.runtime.handle(), holds).unwrap();

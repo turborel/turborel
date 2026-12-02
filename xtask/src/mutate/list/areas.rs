@@ -45,6 +45,7 @@ mod alloc;
 mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
+mod durable;
 mod exact_waits;
 mod exports;
 mod expr;
@@ -425,7 +426,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 46] {
+fn grouping() -> [&'static [Mutation]; 47] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -439,6 +440,7 @@ fn grouping() -> [&'static [Mutation]; 46] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &durable::DURABLE,
         &links::LINKS,
         &hand_over::HAND_OVER,
         &logins::LOGINS,

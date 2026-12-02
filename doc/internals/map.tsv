@@ -17,7 +17,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D39	3f7a3ce993de1b04	
 01-system	decision	D42	61f93e1cf64a3f8c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	decision	D57	1f2ab26ef3825143	D57 and src/db add that a call changes the definitions only in the service it was admitted under, which leaves the outline this chapter gives true
+01-system	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 01-system	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -60,7 +60,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D470	7d0c387cd246d57f	
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
-02-invariants	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, which no invariant this chapter states rests on
+02-invariants	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 02-invariants	decision	D590	f31a2ae8de695fdd	
 02-invariants	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
@@ -171,7 +171,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	3237d0ceda979f51	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	ef656d0c3d908bf3	
+04-execution	chapter	-	386a6530c8e4e9be	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -261,7 +261,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	decision	D57	1f2ab26ef3825143	
+05-catalog	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -278,7 +278,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	09f51796dd157df5	
-06-tables	chapter	-	5409b443c0e9f944	
+06-tables	chapter	-	7712704a5baba109	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -426,7 +426,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	438e0a097f946c66	
+08-log	chapter	-	b4f039f97d551e5d	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -448,8 +448,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1565	3ac8f26e4e90826d	
-08-log	decision	D1580	71dbe64dbf1cd04c	The IVF rounds and the graph shares are cut and read apart, never logged, so the trained record and the logged links stand as told (D1580, D1584)
-08-log	decision	D1584	749c03d03702fa18	The IVF rounds and the graph shares are cut and read apart, never logged, so the trained record and the logged links stand as told (D1580, D1584)
+08-log	decision	D1580	71dbe64dbf1cd04c	
+08-log	decision	D1584	749c03d03702fa18	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -461,6 +461,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
+08-log	decision	D1618	519dd777c3ee29cc	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
 08-log	decision	D1628	c248b00672d10a21	
 08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
@@ -479,7 +480,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D530	1e6c31d2609e3fc5	
 08-log	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D57	1f2ab26ef3825143	D57 and a restore point refuse a call once the service it was admitted under has ended, and what the log holds and how its records are written stay as this chapter says
+08-log	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 08-log	decision	D590	f31a2ae8de695fdd	
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
@@ -580,7 +581,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
-10-runtime	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, and the threads, jobs and budgets this chapter describes stay as they are
+10-runtime	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
@@ -662,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	f21d122bb44db738	
+12-replication	chapter	-	b72b40823cbbf3ea	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -704,11 +705,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1584	749c03d03702fa18	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
+12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
+12-replication	decision	D1635	4798e12bc8e6ef2f	
+12-replication	decision	D1636	5344d0b197bf1ab5	
+12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D1680	87007d9cc5145e17	
 12-replication	decision	D1681	10bae9b226e570dc	
@@ -730,7 +735,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
-12-replication	decision	D57	1f2ab26ef3825143	
+12-replication	decision	D57	083d60876b557f4a	
 12-replication	decision	D926	6bf8a12bf4914104	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
@@ -741,7 +746,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	110ff5004dbf06cd	
-12-replication	tree	replication/src/driver	0ae1aea7236883d3	
+12-replication	tree	replication/src/driver	3b4c6102551be379	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	c941f5511cb2cc35	
