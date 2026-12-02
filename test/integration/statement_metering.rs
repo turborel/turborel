@@ -116,8 +116,8 @@ fn latency_buckets_sum_to_the_calls() {
 
 /// Verifies: [EXTENSION] RULES.md D2545. A query's plan identifier is the
 /// same from one run to the next, its literals changed, and as a prepared
-/// statement runs it. Another plan, a scan in place of an index's search,
-/// has another. A statement that read rows by no plan has none.
+/// statement runs it. Another plan, a search of the key's index, has
+/// another. A statement that read rows by no plan has none.
 #[test]
 fn the_same_plan_has_the_same_identifier() {
     let scratch = Scratch::new("statement-metering-plans");
@@ -125,13 +125,13 @@ fn the_same_plan_has_the_same_identifier() {
     let s = db.session("APP");
     rows(&s, "SELECT K FROM T WHERE V = 3").unwrap();
     rows(&s, "SELECT K FROM T WHERE V = 4").unwrap();
-    let by_index = spent(&s, "PLAN_ID", "SELECT K FROM T WHERE V");
-    assert_eq!(by_index.len(), 16, "{by_index}");
+    let first = spent(&s, "PLAN_ID", "SELECT K FROM T WHERE V");
+    assert_eq!(first.len(), 16, "{first}");
     let prepared = s.prepare("SELECT K FROM T WHERE V = 3").unwrap();
     s.open_prepared(&prepared, &[]).unwrap().fetch().unwrap();
-    assert_eq!(spent(&s, "PLAN_ID, CALLS", "SELECT K FROM T WHERE V"), format!("{by_index},3"));
-    rows(&s, "SELECT K FROM T WHERE V + 0 = 3").unwrap();
-    assert_ne!(spent(&s, "PLAN_ID", "SELECT K FROM T WHERE V +"), by_index, "a scan");
+    assert_eq!(spent(&s, "PLAN_ID, CALLS", "SELECT K FROM T WHERE V"), format!("{first},3"));
+    rows(&s, "SELECT K FROM T WHERE K = 3").unwrap();
+    assert_ne!(spent(&s, "PLAN_ID", "SELECT K FROM T WHERE K"), first, "by the key");
     s.run("SET SCHEMA 'APP'").unwrap();
     assert_eq!(spent(&s, "PLAN_ID IS NULL", "SET SCHEMA"), "TRUE");
 }
