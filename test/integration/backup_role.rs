@@ -1,7 +1,8 @@
 //! The role BACKUP (RULES.md D2481). A user granted it, by the owner who
 //! created it, takes backups and restore points, rescans a target and
 //! reads the views of backups and of the archive, and does nothing else
-//! the owner alone does.
+//! the owner alone does. It goes on while the node's operator holds the
+//! database REFUSED (D2486).
 
 use std::sync::Arc;
 
@@ -93,4 +94,38 @@ fn a_backup_role_another_user_created_gives_nothing() {
         assert_eq!(exec(&b, &sql).unwrap_err(), Code::Privilege, "{sql}");
     }
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.BACKUPS").unwrap(), Vec::<String>::new());
+}
+
+/// Verifies: [EXTENSION] RULES.md D2486. While the node's DATABASE.HOLD is
+/// REFUSED, a session of a user granted BACKUP is not held out, and takes
+/// a backup and a restore point, while the owner's and another user's are
+/// held out with SQLSTATE 08T01, told DATABASE.HOLD_MESSAGE as written, or
+/// that the database is held if it is empty. READ_ONLY and OFF hold no
+/// session out. MC/DC of the refusal, held REFUSED and granted BACKUP:
+/// (yes, no) held out, (yes, yes) served, and (no, no) served.
+#[test]
+fn a_backup_holder_goes_on_while_the_database_is_held() {
+    let scratch = Scratch::new("backup-role-held");
+    let (db, at) = served(&scratch);
+    let owner = db.session("OWNER");
+    exec(&owner, "CREATE ROLE BACKUP").unwrap();
+    exec(&owner, "GRANT BACKUP TO B").unwrap();
+    owner.commit().unwrap();
+    let set = |name: &str, v: &str| db.set_setting(name, &turborel::value::Value::Char(v.into())).unwrap();
+    let (b, z) = (db.session("B"), db.session("Z"));
+    for hold in ["OFF", "READ_ONLY"] {
+        set("DATABASE.HOLD", hold);
+        assert!(z.held_out().is_none() && owner.held_out().is_none(), "{hold}");
+    }
+    set("DATABASE.HOLD", "REFUSED");
+    let told = z.held_out().unwrap();
+    assert_eq!((told.code, told.sqlstate()), (Code::Connection, turborel::error::SqlState::REFUSED_NOT_RETRIED));
+    assert_eq!(told.msg, "the database is held by its operator, and takes no connection");
+    set("DATABASE.HOLD_MESSAGE", "the account is suspended, call support");
+    assert_eq!(owner.held_out().unwrap().msg, "the account is suspended, call support");
+    assert!(b.held_out().is_none(), "BACKUP's holder is served");
+    for sql in statements(&at) {
+        exec(&b, &sql).unwrap();
+    }
+    assert!(exec(&b, "INSERT INTO APP.T VALUES (0)").is_err(), "nor a change");
 }

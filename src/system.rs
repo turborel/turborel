@@ -176,7 +176,14 @@ pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
 /// D2481). A role of the name another user created gives nothing.
 pub(crate) fn holds_well_known(state: &State, auth: &str, role: &str) -> bool {
     let Some(owner) = state.users.owner() else { return false };
-    owner == auth || (owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role))
+    owner == auth || granted_well_known(state, auth, role)
+}
+
+/// \[DESIGN\] Whether `role`, MONITOR or BACKUP, the owner created, is
+/// applicable to `auth` [ISO/IEC 9075-2:2023 §4.42.4], so it was granted
+/// the role, the owner or not (RULES.md D2486).
+pub(crate) fn granted_well_known(state: &State, auth: &str, role: &str) -> bool {
+    owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role)
 }
 
 /// \[DESIGN\] Whether the owner of the database `state` holds created the

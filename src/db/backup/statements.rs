@@ -101,8 +101,8 @@ impl Session {
             let msg = format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first");
             return Err(SqlError::new(Code::TransactionState, msg));
         }
-        let auth = self.auth();
-        if crate::system::holds_well_known(&self.own_snapshot()?, &auth, crate::system::BACKUP) {
+        let (st, auth) = (self.own_snapshot()?, self.auth());
+        if crate::system::holds_well_known(&st, &auth, crate::system::BACKUP) {
             return Ok(());
         }
         let msg = format!("[EXTENSION] only the database's owner, or a user granted the role BACKUP, runs {what}, and {auth} is neither");

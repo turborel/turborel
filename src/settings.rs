@@ -17,6 +17,7 @@ pub(crate) mod escrow;
 pub(crate) mod executor;
 mod extension;
 mod graph;
+mod hold;
 mod hosted;
 mod joins;
 mod kind;
@@ -61,6 +62,7 @@ pub use graph::{
     DEFAULT_MAX_SEARCH_STATES, GRAPH_DETERMINISTIC_PATHS, GRAPH_MAX_PATH_LENGTH, GRAPH_MAX_PATHS_PER_PARTITION, GRAPH_MAX_SEARCH_STATES,
     GRAPH_ON_LIMIT, GRAPH_PARALLEL_MIN_STATES, TRUNCATE,
 };
+pub use hold::{DATABASE_HOLD, DATABASE_HOLD_MESSAGE, HOLD_READ_ONLY, HOLD_REFUSED};
 pub use hosted::PLUGINS_HOST;
 pub use joins::{DP_BUDGET, ESTIMATE_MARGIN, JOIN_ENUMERATION, LINEARIZED_RELATIONS, PREDICATE_TRANSFER, RANGE_JOINS, STREAMED_GROUPING};
 pub use kind::{Kind, column_list, column_names};

@@ -2,7 +2,8 @@
 //! While it is ON every change a session asks for is refused with SQLSTATE
 //! 25006, reads, a temporary table's rows and the database's own
 //! maintenance go on, and SET DATABASE turns it off again. It is kept
-//! across a restart.
+//! across a restart. The node's DATABASE.HOLD holds the database read only
+//! over it (D2485).
 
 use std::path::Path;
 
@@ -109,4 +110,53 @@ fn the_switch_is_kept_across_a_restart() {
     again.session("APP").run("SET DATABASE DATABASE.READ_ONLY = 'OFF'").unwrap();
     assert_eq!(refused(&again, "INSERT INTO T VALUES (2)"), None);
     drop((db, again));
+}
+
+/// Verifies: [DESIGN] RULES.md D2485. The node's DATABASE.HOLD READ_ONLY
+/// refuses a change with SQLSTATE 25006, its message naming the node's
+/// setting, whether DATABASE.READ_ONLY is OFF or ON, so the owner's switch
+/// never lifts it. SQL may not set it, so the owner cannot lift it either.
+/// Reads go on. Set OFF by the node, changes are taken as the owner's
+/// switch says. The hold is the node's, so it is kept nowhere and is OFF
+/// as the database opens again. MC/DC of the refusal, held or switched on:
+/// (yes, no) refused naming the hold, (yes, yes) refused naming the hold,
+/// (no, yes) refused naming the switch, and (no, no) taken.
+#[test]
+fn the_nodes_hold_refuses_changes_over_the_owners_switch() {
+    let scratch = Scratch::new("read-only-held");
+    let dir = scratch.path("db");
+    let db = open(&dir);
+    define(&db);
+    let hold = |word: &str| db.set_setting("DATABASE.HOLD", &turborel::value::Value::Char(word.into())).unwrap();
+    let message = |db: &Database| {
+        let s = db.session("APP");
+        let msg = s.run("INSERT INTO T VALUES (2)").err().map(|e| (e.sqlstate().to_string(), e.msg));
+        s.rollback().unwrap();
+        msg
+    };
+    let own = db.session("APP");
+    hold("READ_ONLY");
+    let held = message(&db).unwrap();
+    assert_eq!(held.0, "25006");
+    assert!(held.1.contains("DATABASE.HOLD to READ_ONLY") && held.1.contains("whatever DATABASE.READ_ONLY says"), "{}", held.1);
+    assert!(!own.takes_changes());
+    assert_eq!(rows(&own, "SELECT K FROM T"), Ok(vec!["1".to_owned()]), "reads go on");
+    own.run("SET DATABASE DATABASE.READ_ONLY = 'ON'").unwrap();
+    assert!(message(&db).unwrap().1.contains("DATABASE.HOLD"), "the hold named over the switch");
+    own.run("SET DATABASE DATABASE.READ_ONLY = 'OFF'").unwrap();
+    assert!(message(&db).unwrap().1.contains("DATABASE.HOLD"), "the owner's switch lifts no hold");
+    let lifted = own.run("SET DATABASE DATABASE.HOLD = 'OFF'").unwrap_err();
+    assert_eq!(lifted.code, Code::Privilege, "{}", lifted.msg);
+    own.rollback().unwrap();
+    own.run("SET DATABASE DATABASE.READ_ONLY = 'ON'").unwrap();
+    hold("OFF");
+    assert!(message(&db).unwrap().1.contains("as DATABASE.READ_ONLY is ON"), "the switch alone");
+    own.run("SET DATABASE DATABASE.READ_ONLY = 'OFF'").unwrap();
+    assert_eq!(message(&db), None, "neither");
+    hold("READ_ONLY");
+    db.close().unwrap();
+    let again = open(&dir);
+    assert_eq!(again.setting("DATABASE.HOLD").unwrap().to_string(), "OFF", "kept nowhere");
+    assert_eq!(message(&again), None);
+    drop((own, db, again));
 }

@@ -4,10 +4,12 @@
 //! itself as they change. A completion carries the rows its last statement
 //! changed and the identity values it generated (D197, D198). A replica's
 //! session waits for the log position the database has applied before it
-//! reads.
+//! reads. A database its node's operator holds REFUSED turns its clients
+//! away (RULES.md D2486).
 
 use super::{Database, Session};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError, SqlState};
+use crate::settings::{DATABASE_HOLD_MESSAGE, HOLD_REFUSED};
 use crate::txn::Held;
 use crate::value::Value;
 
@@ -67,6 +69,18 @@ impl Session {
         self.own_snapshot().is_ok_and(|st| crate::system::may_monitor(&st, self.auth().as_str()))
     }
 
+    /// \[EXTENSION\] The refusal of its client while its node's
+    /// DATABASE.HOLD is REFUSED, SQLSTATE 08T01, told DATABASE.HOLD_MESSAGE
+    /// as the operator wrote it, if not empty (RULES.md D2486). A user
+    /// granted the role BACKUP the owner created is not refused, so backups
+    /// go on, nor is any while the hold is otherwise. A server asks it as a
+    /// client logs in and before each request after.
+    pub fn held_out(&self) -> Option<SqlError> {
+        let st = self.own_snapshot().ok()?;
+        let refused = st.hold() == Some(HOLD_REFUSED) && !crate::system::granted_well_known(&st, &self.auth(), crate::system::BACKUP);
+        refused.then(|| held_out(st.settings.word(DATABASE_HOLD_MESSAGE)))
+    }
+
     /// \[DESIGN\] Whether its database's owner created the role `role`, as
     /// MONITOR or BACKUP must be to give anything (RULES.md D520, D2481).
     pub fn owner_made_role(&self, role: &str) -> bool {
@@ -92,4 +106,12 @@ impl Database {
         }
         Ok(st.log.as_ref().map(|log| log.end().0))
     }
+}
+
+/// \[EXTENSION\] The refusal of a client of a database its operator holds,
+/// told `told` as written, or that it is held if `told` is empty (RULES.md
+/// D2486).
+fn held_out(told: &str) -> SqlError {
+    let msg = if told.is_empty() { "the database is held by its operator, and takes no connection" } else { told };
+    SqlError::new(Code::Connection, format!("[EXTENSION] {msg}")).with_state(SqlState::REFUSED_NOT_RETRIED)
 }

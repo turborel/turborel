@@ -85,6 +85,12 @@ impl SqlState {
     pub const DISCONNECT_ERROR: SqlState = SqlState(*b"01002");
     /// Connection exception: connection failure.
     pub const CONNECTION_FAILURE: SqlState = SqlState(*b"08006");
+    /// \[EXTENSION\] Connection exception: refused, not to be retried. The
+    /// server's operator holds the database, and the client is told why
+    /// in the message as the operator wrote it (RULES.md D2486). A subclass
+    /// beginning with T is implementation-defined [ISO/IEC 9075-2:2023
+    /// §24.1, IC018].
+    pub const REFUSED_NOT_RETRIED: SqlState = SqlState(*b"08T01");
     /// Invalid authorization specification.
     pub const INVALID_AUTHORIZATION: SqlState = SqlState(*b"28000");
     /// [ISO/IEC 9075-2:2023 §12.5 GR1, §19.3 GR3, GR4] Invalid role
