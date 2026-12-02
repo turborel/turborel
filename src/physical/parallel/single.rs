@@ -99,8 +99,8 @@ mod tests {
         set(&mut st, "EXECUTOR.MORSEL_ROWS", 200);
         set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 0);
         let seen = Seen::default();
-        let single = |st: &State, (most, least): (usize, usize)| {
-            Asked { db: st, seen: &seen, most, morsel: 200, least, first: false }.single(&both(), 16_000)
+        let single = |db: &State, (most, least): (usize, usize)| {
+            Asked { db, seen: &seen, most, morsel: 200, least, first: false }.single(&both(), 16_000)
         };
         assert_eq!(single(&st, (1, 0)), 2, "every condition holds");
         assert_eq!(single(&st, (2, 0)), 0, "a node of two threads");
