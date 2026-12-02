@@ -333,12 +333,11 @@ impl TcpTransport {
             if frame.is_empty() {
                 return;
             }
-            match super::wholes::read(&frame) {
-                Some(ask) => super::wholes::answer(db, ask),
-                None => {
-                    self.inbox.push(from, frame);
-                    asker.ask();
-                }
+            if let Some(ask) = super::wholes::read(&frame) {
+                super::wholes::answer(db, ask);
+            } else {
+                self.inbox.push(from, frame);
+                asker.ask();
             }
         };
         // The first frame of a member of a build before offers is its link's.
