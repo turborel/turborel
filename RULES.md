@@ -35321,6 +35321,16 @@ window, and one SET for both is not needed. A program that embeds the
 database and sets both sets the message first, as Appendix C and the
 Operator's Guide say, as its API sets one setting a call.
 
+Each SIGHUP retakes the holds on a thread of its own, and every
+program in a process hears every SIGHUP, so two retakes may run at
+once. Interleaved, one that read the file before it changed may set
+the hold after the other put the message back, and the client is told
+the default text all the same. So `held::retake_all` takes every
+database's hold again under the lock of the holds, the file read
+under it too, and the later retake reads the file last and wins. The
+SIGHUP test, beside a test of another program that signals the same
+process, showed it.
+
 #### D2560. A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown
 
 A program may hold its certificate and key in memory, read from the

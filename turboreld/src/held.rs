@@ -87,10 +87,15 @@ impl Held {
     }
 }
 
-/// Takes the hold of each database `holds` holds again.
+/// \[DESIGN\] RULES.md D2489. Takes the hold of each database `holds`
+/// holds again, under its lock throughout. Each SIGHUP retakes on a thread
+/// of its own, so two close together would otherwise interleave, one that
+/// read the file before it was changed setting the hold after the other
+/// put the message back, and a client would be refused without the
+/// message. One at a time, the later reads the file last and wins.
 pub(crate) fn retake_all(holds: &Holds) {
-    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();
-    held.iter().for_each(Held::retake);
+    let held = holds.lock().unwrap_or_else(PoisonError::into_inner);
+    held.values().for_each(Held::retake);
 }
 
 #[cfg(test)]
@@ -130,6 +135,35 @@ mod tests {
         std::fs::write(&file, "").unwrap();
         held.retake();
         assert_eq!(*changes.0.lock().unwrap(), ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"], "lifted");
+    }
+
+    /// Whether `holds` was locked at each setting changed.
+    struct Locked(Holds, Arc<Mutex<Vec<bool>>>);
+
+    impl turborel::diagnostics::Diagnostics for Locked {
+        fn event(&self, event: &Event) {
+            if matches!(event, Event::SettingChanged { .. }) {
+                self.1.lock().unwrap().push(self.0.try_lock().is_err());
+            }
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2489. Every database's hold is taken
+    /// again under the lock of the holds, so retakes of two SIGHUPs close
+    /// together run one after the other and none sets a hold from a file
+    /// read before the other's reset. Regression test (R-TEST-7). The
+    /// holds were let go before the retakes, and a hold set from the file
+    /// as it was refused a client with the default text.
+    #[test]
+    fn retakes_run_one_at_a_time() {
+        let scratch = Scratch::new("turboreld-held-alone");
+        let file = scratch.path("turboreld.toml");
+        let (db, holds, seen) = (Database::new(), Holds::default(), Arc::new(Mutex::new(Vec::new())));
+        db.set_diagnostics(Box::new(Locked(Arc::clone(&holds), Arc::clone(&seen)))).unwrap();
+        holds.lock().unwrap().insert(String::new(), Held::new(db, Some(file.clone()), &[]));
+        std::fs::write(&file, "[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = 'moved'\n").unwrap();
+        retake_all(&holds);
+        assert_eq!(*seen.lock().unwrap(), [true, true], "both set under the lock");
     }
 
     /// The value of `name` in `db`, as text.

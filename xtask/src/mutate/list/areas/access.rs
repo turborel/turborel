@@ -12,7 +12,7 @@
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 21] = [
+pub const ACCESS: [Mutation; 22] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -222,5 +222,15 @@ pub const ACCESS: [Mutation; 21] = [
         replacement: "        let own = HOLD.iter();",
         integration: &[],
         unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
+    },
+    Mutation {
+        name: "hold-retakes-together",
+        package: Package::Turboreld,
+        breaks: "the holds are let go before they are taken again, so two SIGHUPs' retakes interleave and a hold is set from a file read before a reset (RULES.md D2489)",
+        file: "turboreld/src/held.rs",
+        original: "    let held = holds.lock().unwrap_or_else(PoisonError::into_inner);\n    held.values().for_each(Held::retake);",
+        replacement: "    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();\n    held.iter().for_each(Held::retake);",
+        integration: &[],
+        unit: &["held::tests::retakes_run_one_at_a_time"],
     },
 ];
