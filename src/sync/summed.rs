@@ -88,11 +88,7 @@ mod tests {
             let threads: Vec<_> = (0..4_u64)
                 .map(|n| {
                     let summed = std::sync::Arc::clone(&summed);
-                    std::thread::spawn(move || {
-                        for _ in 0..100_u32 {
-                            summed.add(n);
-                        }
-                    })
+                    std::thread::spawn(move || (0..100_u32).for_each(|_| summed.add(n)))
                 })
                 .collect();
             for t in threads {
