@@ -273,7 +273,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	09f51796dd157df5	
-06-tables	chapter	-	73dc1403e6723b8d	
+06-tables	chapter	-	424b754cf30b5ea2	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -288,7 +288,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	5781c3d832549a2e	the decision of the open time now takes back the entries held on the mending thread after the workers look them up, which the tables chapter does not describe, so it stays true
+06-tables	decision	D1497	fb246944d86387d2	
 06-tables	decision	D15	8de599b9a4a0325a	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -312,6 +312,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D227	0e485be17e32fd20	
 06-tables	decision	D25	fb05accf539590b7	
 06-tables	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D2750	3c39e0f1d09a88df	
+06-tables	decision	D2754	526fabcc986816e6	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -347,7 +349,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	a4b5ab0db7d41bdc	
+06-tables	tree	src/index	b33b44ea5cfeb2dd	
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -408,7 +410,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	c420d0ca9096a296	
+08-log	chapter	-	8834a93ef2d57a90	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -417,7 +419,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	5781c3d832549a2e	
+08-log	decision	D1497	fb246944d86387d2	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
@@ -449,6 +451,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1644	9309704d4b513ab8	
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
+08-log	decision	D2750	3c39e0f1d09a88df	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -719,7 +722,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	
 12-replication	tree	src/spread	18603e9d526c8590	
-13-plugins	chapter	-	3044ba8b2ee0f32e	
+13-plugins	chapter	-	d1f5df1a91b29204	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	8de599b9a4a0325a	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
 13-plugins	decision	D154	99d293773746800c	
@@ -755,6 +758,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D270	991bd52a22e9645e	
 13-plugins	decision	D274	f1fc12404b087fec	
 13-plugins	decision	D275	57030eff45a3dc5f	
+13-plugins	decision	D2754	526fabcc986816e6	
 13-plugins	decision	D277	3d243e89ea02c81e	
 13-plugins	decision	D278	ca497a1fc05570bb	
 13-plugins	decision	D279	ad0b0111238f293d	
