@@ -146,6 +146,50 @@ turborel: SQLCODE -301 (SQLSTATE 22018): invalid vector literal: '' is not a num
 turborel: SQLCODE -301 (SQLSTATE 22003): 200 is not an INT8 element, an integer from -128 to 127
 ```
 
+## Storing vectors
+
+A vector is kept in its row, or out of line on pages of its own as a
+long string is, so a row of an embedding of any size is stored. A dense
+vector of a type that fixes its dimension count and format takes a byte
+and then its elements, each of 4 bytes in FLOAT32, 2 in FLOAT16, 8 in
+FLOAT64 and 1 in INT8, and of BINARY a bit. One of at most 471 bytes, as
+VECTOR(117) is, keeps a place of its own in every row, as a number does.
+A longer one is kept as a value of varying length is. It stays in its
+row while it is no longer than the table's OUT_OF_LINE, a quarter of a
+page unless the table sets it, and the row has room, and goes out of
+line otherwise. A vector of another type, a sparse one or one whose type
+leaves its shape open, is always kept so. Its value is the same where it
+is kept, and a read of one out of line reads its page as well.
+
+The table shows where a vector is kept in a row of little else, under
+the default STORAGE.CHECKSUM and no encodings, in pages of each size
+STORAGE.PAGE_BYTES allows.
+
+| Type | Bytes | 4 KiB | 8 KiB | 16 KiB | 32 KiB | 64 KiB |
+|---|---|---|---|---|---|---|
+| VECTOR(117) | 469 | in place | in place | in place | in place | in place |
+| VECTOR(384) | 1,537 | out of line | in row | in row | in row | in row |
+| VECTOR(768), VECTOR(1536, FLOAT16) | 3,073 | out of line | out of line | in row | in row | in row |
+| VECTOR(1536) | 6,145 | out of line | out of line | out of line | in row | in row |
+| VECTOR(4096) | 16,385 | out of line | out of line | out of line | out of line | out of line |
+
+```sql
+CREATE TABLE PASSAGES (ID INTEGER PRIMARY KEY, EMBEDDING VECTOR(768));
+INSERT INTO PASSAGES VALUES (1, RPAD('[', 1535, '1,') || '1]');
+SELECT ID, VECTOR_DIMENSION_COUNT(EMBEDDING) AS DIMS, VECTOR_NNZ(EMBEDDING) AS NNZ FROM PASSAGES;
+DROP TABLE PASSAGES CASCADE;
+```
+
+```
+OK
+OK
+           ID |         DIMS |          NNZ
+--------------+--------------+--------------
+            1 |          768 |          768
+(1 row)
+OK
+```
+
 ## No order and no equality
 
 Vectors have no order, and two vectors near each other are not equal
