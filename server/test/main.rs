@@ -59,6 +59,7 @@ mod lobs;
 mod logins;
 mod member_certificates;
 mod modes;
+mod moved;
 mod negotiated;
 mod numbers;
 mod passwords;
@@ -72,6 +73,8 @@ mod settings;
 mod shown;
 mod spread;
 mod stack;
+#[cfg(unix)]
+mod starved;
 mod statements;
 mod targets;
 mod timeouts;
