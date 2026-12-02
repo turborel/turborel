@@ -49,9 +49,12 @@ struct Rebuilt {
 
 impl StoredFile {
     /// Puts every chunk held unsynced as an object of its own, so it is
-    /// `written`, and the bytes it let go of what is held unsynced. The
-    /// versions of objects written before that a new one replaced are let
-    /// go to the sweep, as no manifest named them.
+    /// `written`, and the bytes it let go of what is held unsynced. It
+    /// takes them off the cache's count under the same lock as it lets the
+    /// chunks go, so whatever fails after, the count stays that of the
+    /// chunks held (RULES.md D2720). The versions of objects written
+    /// before that a new one replaced are let go to the sweep, as no
+    /// manifest named them.
     pub(crate) fn put_dirty(&self, shared: &Shared, space: &Space) -> Result<usize> {
         let (taken, size) = {
             let mut st = self.state()?;
@@ -64,7 +67,8 @@ impl StoredFile {
             match self.put_chunk(shared, space, (*chunk, bytes), size) {
                 Ok(r) => put.push((*chunk, r)),
                 Err(e) => {
-                    self.unfly()?;
+                    let dropped = self.unfly()?;
+                    shared.cache.cleaned(dropped.saturating_mul(super::tree::CHUNK_BYTES));
                     return Err(e);
                 }
             }
@@ -77,9 +81,11 @@ impl StoredFile {
                 replaced.push(old.ver);
             }
         }
+        let cleaned = taken.len().saturating_mul(super::tree::CHUNK_BYTES);
+        shared.cache.cleaned(cleaned);
         drop(st);
         space.release(&replaced)?;
-        Ok(taken.len().saturating_mul(super::tree::CHUNK_BYTES))
+        Ok(cleaned)
     }
 
     /// Puts chunk `chunk`'s `bytes`, up to `size`, the file's, as an object,
@@ -93,18 +99,26 @@ impl StoredFile {
         Ok(r)
     }
 
-    /// Puts back the chunks a failed put took, where nothing newer is held.
-    fn unfly(&self) -> Result<()> {
+    /// Puts back the chunks a failed put took, where nothing newer is held,
+    /// and how many it dropped for a newer, each counted once too many.
+    fn unfly(&self) -> Result<usize> {
         let mut st = self.state()?;
         let flying = std::mem::take(&mut st.flying);
+        let mut dropped = 0_usize;
         for (chunk, bytes) in flying {
-            st.dirty.entry(chunk).or_insert(bytes);
+            match st.dirty.entry(chunk) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(bytes);
+                }
+                std::collections::btree_map::Entry::Occupied(_) => dropped = dropped.saturating_add(1),
+            }
         }
-        Ok(())
+        Ok(dropped)
     }
 
     /// Makes what was written durable, as the module says. The bytes it
-    /// let go of what is held unsynced.
+    /// let go of what is held unsynced, taken off the cache's count as
+    /// they went (`put_dirty`).
     pub(crate) fn sync(&self, shared: &Shared, space: &Space) -> Result<usize> {
         let _turn = lock(&self.syncing)?;
         let cleaned = self.put_dirty(shared, space)?;

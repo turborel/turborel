@@ -355,6 +355,18 @@ bounded by the levels, never by the file's size. Each object's version
 is its claim's epoch above a count, of the widths D1630 gives, and a
 claim past either is refused, never wraps.
 
+A file's lock is never held across a fetch or a put, so a writer that
+copies a chunk to change it fetches the chunk with the lock let go. The
+copy is held only if the chunk's bytes are still in the place it
+fetched them from, as another writer and a put may move them on, and a
+write grows the file's size and the count of unsynced bytes under the
+same lock as it changes the chunk, so a put sees all of them or none.
+A put, a cut and a removal take what they let go off that count under
+the lock they let it go in, so the count is the chunks held whatever
+fails after.
+A writer whose chunk moved tries again holding the file's syncing turn,
+which no put can then take, so it never races puts without end (D2720).
+
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
 taken is fenced (D1534). A bounded cache of what is read, reserved of the
@@ -367,7 +379,7 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
-  D1146, D1530 to D1536, D1541, D1628, D1630 and D1631, and rules
+  D1146, D1530 to D1536, D1541, D1628, D1630, D1631 and D2720, and rules
   R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
