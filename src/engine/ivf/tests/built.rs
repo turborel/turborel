@@ -33,31 +33,53 @@ fn centroids(ivf: &Ivf) -> Vec<u32> {
     read(&ivf.inner.state).unwrap().shape.centroids.iter().map(|x| x.to_bits()).collect()
 }
 
+/// An index of the vectors of `flat`, `dims` each, inserted one by one in
+/// the order of `order`, each of its own row, and row 0's pair once more.
+fn inserted(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>, order: &[usize]) -> Ivf {
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), quantizer), &budget).unwrap();
+    for &i in order.iter().chain([0].iter()) {
+        ivf.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+    }
+    ivf
+}
+
 /// Verifies: [DESIGN] RULES.md D1565, D1580, D1569. An index of enough
-/// entries, one pair inserted twice, trained as its build ends on four
-/// threads holds what maintenance trains of the same entries on one: its
-/// centroids bit for bit, the same rows in each list in their order, each
-/// counted alike, and one fingerprint, coded or not. Trained, it trains
-/// no more as a build ends.
+/// entries, row 0's pair inserted twice, trained as its build ends holds
+/// the same index whatever order its entries came in and on any number of
+/// threads: inserted in row order and trained on one thread, or inserted
+/// last first and trained on four, its centroids are the same bit for
+/// bit, each list holds the same rows in the same order, each counted
+/// alike, and its fingerprint is one, coded or not. It is the index a
+/// whole load of the entries in row order makes. Trained, it trains no
+/// more as a build ends.
 #[test]
-fn a_build_trains_what_maintenance_trains() {
+fn a_build_trains_one_index_whatever_order_its_entries_came_in() {
     let dims = 8;
-    let flat = clustered(2_000, dims, 20, 53);
+    let n = 2_000;
+    let flat = clustered(n, dims, 20, 53);
     let sq8: Arc<dyn Quantizer> = Arc::new(Sq8);
+    let forward: Vec<usize> = (0..n).collect();
+    let backward: Vec<usize> = (0..n).rev().collect();
     for quantizer in [None, Some(sq8)] {
-        let (maintained, _) = built(&flat, dims, quantizer.clone());
-        let (trained, _) = built(&flat, dims, quantizer.clone());
-        for ivf in [&maintained, &trained] {
-            ivf.insert(&flat[..dims], row(0)).unwrap();
-        }
-        assert!(maintained.maintain().unwrap());
-        assert!(trained.train_built(&Workers::default()).unwrap(), "trained in its build");
-        assert!(trained.shape().unwrap().0 > 1);
-        assert_eq!(centroids(&trained), centroids(&maintained));
-        assert_eq!(trained.held().unwrap(), maintained.held().unwrap());
-        assert_eq!(trained.counts().unwrap(), maintained.counts().unwrap());
-        assert_eq!(trained.fingerprint().unwrap(), maintained.fingerprint().unwrap());
-        assert!(!trained.train_built(&Workers::default()).unwrap(), "trained already");
+        let alone = inserted(&flat, dims, quantizer.clone(), &forward);
+        let spread = inserted(&flat, dims, quantizer.clone(), &backward);
+        assert!(alone.train_built(&Alone).unwrap(), "trained in its build");
+        assert!(spread.train_built(&Workers::default()).unwrap(), "trained in its build");
+        assert!(spread.shape().unwrap().0 > 1);
+        assert_eq!(centroids(&spread), centroids(&alone));
+        assert_eq!(spread.held().unwrap(), alone.held().unwrap());
+        assert_eq!(spread.counts().unwrap(), alone.counts().unwrap());
+        assert_eq!(spread.fingerprint().unwrap(), alone.fingerprint().unwrap());
+        let budget = MemoryBudget::new(usize::MAX);
+        let (pool, file) = pages(&budget);
+        let whole = Ivf::create(pool, file, &config(dims), (euclidean(), quantizer.clone()), &budget).unwrap();
+        let mut entries = [0].iter().chain(forward.iter()).map(|&i| Ok((flat[i * dims..(i + 1) * dims].to_vec(), row(i))));
+        whole.load(&mut entries, &Alone).unwrap();
+        assert_eq!(whole.fingerprint().unwrap(), alone.fingerprint().unwrap(), "a whole load in row order");
+        assert_eq!(whole.held().unwrap(), alone.held().unwrap());
+        assert!(!spread.train_built(&Workers::default()).unwrap(), "trained already");
     }
 }
 

@@ -110,12 +110,8 @@ impl Ivf {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        // Maintenance runs as a job of its own, on its one thread.
-        let (centres, target) = if anew {
-            self.trained_anew(&old, counts, &Alone)?
-        } else {
-            ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target)
-        };
+        let (centres, target) =
+            if anew { self.trained_anew(&old, counts)? } else { ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target) };
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
         let mut built = self.rebuild(centres, &Source::Lists(&old))?;
@@ -139,20 +135,21 @@ impl Ivf {
 
     /// Centroids and a codec trained anew on a sample of `old`'s lists, of
     /// an index of `counts` live entries and rows trained on, and the lists
-    /// trained for. The passes run on `spread`'s threads.
+    /// trained for.
     ///
     /// # Errors
     ///
-    /// As `maintain`, and the spread's.
-    fn trained_anew(&self, old: &Shape, counts: (u64, u64), spread: &dyn Spread) -> Result<(Centres, usize)> {
+    /// As `maintain`.
+    fn trained_anew(&self, old: &Shape, counts: (u64, u64)) -> Result<(Centres, usize)> {
         let inner = &*self.inner;
         let (flat, target, codec, held) = self.sampled(old, counts)?;
         let (dims, flat) = (inner.dims, Arc::new(flat));
         let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
-        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, spread)? } else { Vec::new() };
+        // Maintenance runs as a job of its own, on its one thread.
+        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
         let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
             (Some(codec), _) => Some(codec),
-            (None, Some(quantizer)) => Some(quantizer.train_spread(&flat, dims, inner.seed, spread)?),
+            (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
             (None, None) => None,
         };
         drop((flat, held));
@@ -161,17 +158,18 @@ impl Ivf {
 
     /// \[DESIGN\] (RULES.md D1565, D1580) Trains it as a build beside
     /// writers ends, if it is untrained, keeps full vectors and holds
-    /// enough live entries to train, as maintenance trains it on its one
-    /// thread. A sample of its lists, k-means and its quantizer's codec are
-    /// trained by `spread`, the fill's workers, and each live entry is
-    /// placed by `spread` in the list of its nearest centroid. A database
-    /// following a log trains nothing. Whether it trained. A change
-    /// meanwhile lets the work go, and maintenance trains it later. What it
-    /// trained is logged after its definition (`db/trained.rs`).
+    /// enough live entries to train. Its live entries are taken in the
+    /// order of their rows and vectors, whatever order the fill's workers
+    /// added them in, and trained on as a whole load trains on them, its
+    /// passes and each entry's list run by `spread`. So a build trains the
+    /// same index at any degree. A database following a log trains
+    /// nothing. Whether it trained. A change meanwhile lets the work go,
+    /// and maintenance trains it later. What it trained is logged after its
+    /// definition (`db/trained.rs`).
     ///
     /// # Errors
     ///
-    /// As `maintain`, and the spread's.
+    /// As `load`.
     pub fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
         let inner = &*self.inner;
         let (old, changes, counts) = {
@@ -181,13 +179,9 @@ impl Ivf {
         if !untrained(counts) || old.codec.is_some() || inner.following.load(Acquire) {
             return Ok(false);
         }
-        let ((centroids, codec), target) = self.trained_anew(&old, counts, spread)?;
-        let (flat, rows, held) = self.live_flat(&old)?;
-        let flat = Arc::new(flat);
-        let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
-        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
-        drop((flat, held));
-        built.target = target;
+        let (entries, held) = self.live_sorted(&old)?;
+        let built = self.trained_whole(entries, spread)?;
+        drop(held);
         let mut state = write(&inner.state)?;
         if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
             drop(state);
@@ -200,29 +194,37 @@ impl Ivf {
     }
 
     /// Every live entry of `shape`'s lists, which keep full vectors, as its
-    /// vector, one after another, and its row, an entry counted twice given
-    /// twice, with the room they hold of the memory budget.
+    /// vector, one after another, and its row, in the order of rows and
+    /// then vector hashes, an entry counted twice given twice, with the
+    /// room they hold of the memory budget.
     ///
     /// # Errors
     ///
     /// SQLCODE -918 if the budget refuses them, and the buffer pool's.
-    fn live_flat(&self, shape: &Shape) -> Result<(Vec<f32>, Vec<u64>, Reservation)> {
+    fn live_sorted(&self, shape: &Shape) -> Result<((Vec<f32>, Vec<u64>), Reservation)> {
         let inner = &*self.inner;
+        let dims = inner.dims;
         let mut held = inner.budget.reserve(0, "an IVF index's entries trained in its build")?;
-        let (mut flat, mut rows, mut buf, mut v) = (Vec::new(), Vec::new(), Vec::new(), vec![0.0_f32; inner.dims]);
+        let (mut taken, mut found, mut buf, mut v) = (Vec::new(), Vec::new(), Vec::new(), vec![0.0_f32; dims]);
         for head in &shape.heads {
             lists::walk(&inner.pool, inner.file, (*head, shape.layout.width), &mut buf, &mut |_, _, e| {
-                let Some((row, count, _)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
+                let Some((row, count, hash)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
+                held.resize(held.bytes().saturating_add(size_of_val(v.as_slice()).saturating_mul(2)))?;
                 decoded(shape, e.get(lists::ENTRY_HEAD..).unwrap_or_default(), &mut v);
-                for _ in 0..count {
-                    held.resize(held.bytes().saturating_add(size_of_val(v.as_slice())))?;
-                    flat.extend_from_slice(&v);
-                    rows.push(row);
-                }
+                found.push((row, hash, count, taken.len()));
+                taken.extend_from_slice(&v);
                 Ok(())
             })?;
         }
-        Ok((flat, rows, held))
+        found.sort_unstable();
+        let (mut flat, mut rows) = (Vec::with_capacity(taken.len()), Vec::with_capacity(found.len()));
+        for (row, _, count, at) in found {
+            for _ in 0..count {
+                flat.extend_from_slice(taken.get(at..at.saturating_add(dims)).unwrap_or_default());
+                rows.push(row);
+            }
+        }
+        Ok(((flat, rows), held))
     }
 
     /// A sample of the live vectors, as stored, at most the target lists'
@@ -435,23 +437,15 @@ impl Ivf {
             flat.extend_from_slice(&vector);
             rows.push(row);
         }
-        let target = inner.target_lists(u64::try_from(rows.len()).unwrap_or(u64::MAX));
         // A database following a log trains nothing of its own; the log
         // gives what its primary trained (RULES.md D1580).
         if rows.len() < MIN_LISTS.saturating_mul(TRAIN_PER_LIST) || inner.following.load(Acquire) {
             return flat.chunks_exact(inner.dims).zip(rows).try_for_each(|(v, row)| self.insert(v, row));
         }
-        let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
-        let lists = target.min(rows.len().checked_div(TRAIN_PER_LIST).unwrap_or(1)).max(1);
-        let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed, spread)?;
-        let codec = inner.quantizer.as_ref().map(|q| q.train_spread(&picked, inner.dims, inner.seed, spread)).transpose()?;
-        drop(picked);
-        let flat = Arc::new(flat);
-        let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
         let changes = read(&inner.state)?.changes;
         // Built with no lock held (R-ERR-4), then put in place.
-        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
-        built.target = target;
+        let built = self.trained_whole((flat, rows), spread)?;
+        drop(held);
         let mut state = write(&inner.state)?;
         if state.changes != changes {
             drop(state);
@@ -460,6 +454,30 @@ impl Ivf {
             return Err(SqlError::new(Code::Api, "[DESIGN] an IVF index was written to during its load"));
         }
         self.swap(&mut state, built)
+    }
+
+    /// A new state trained on the vectors of `flat`, `dims` each, holding
+    /// each with its row of `rows`, in that order. A sample of them trains
+    /// the centroids and the quantizer's codec, if it has one, and each
+    /// vector's list and code are found, all on `spread`'s threads. Its
+    /// pages are freed if it fails.
+    ///
+    /// # Errors
+    ///
+    /// As `load`.
+    fn trained_whole(&self, (flat, rows): (Vec<f32>, Vec<u64>), spread: &dyn Spread) -> Result<State> {
+        let inner = &*self.inner;
+        let target = inner.target_lists(u64::try_from(rows.len()).unwrap_or(u64::MAX));
+        let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
+        let lists = target.min(rows.len().checked_div(TRAIN_PER_LIST).unwrap_or(1)).max(1);
+        let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed, spread)?;
+        let codec = inner.quantizer.as_ref().map(|q| q.train_spread(&picked, inner.dims, inner.seed, spread)).transpose()?;
+        drop(picked);
+        let flat = Arc::new(flat);
+        let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
+        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
+        built.target = target;
+        Ok(built)
     }
 }
 

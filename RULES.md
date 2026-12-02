@@ -33380,15 +33380,17 @@ load trains on every entry first, and is filled as D1569 says.
 A load beside writers then trains, before the index's definition is
 logged, what its method's maintenance would train once the index holds
 enough entries, its passes run on the fill's workers
-(`ConcurrentLoad::train`, `Engine::train_built`). IVF, untrained and
-holding `MIN_LISTS` lists of `TRAIN_PER_LIST` entries, samples its lists,
-runs its k-means and trains its quantizer's codec on the workers, places
-each live entry in the list of its nearest centroid on them, and writes
-its lists anew. An HNSW graph that keeps codes trains its quantizer once
-it holds HNSW.TRAIN_AT live nodes and codes every node in pieces of 64,
-each node's code its own, and a DiskANN index so once it holds
-DISKANN.TRAIN_AT. Each trains what its maintenance trains of the same
-entries. So an index built on a table that holds enough rows is logged
+(`ConcurrentLoad::train`, `Engine::train_built`). Each takes its live
+entries in the order of their rows and then their vectors' hashes,
+whatever order the workers added them in, so a build trains one index at
+any degree. IVF, untrained and holding `MIN_LISTS` lists of
+`TRAIN_PER_LIST` entries, trains on them as a whole load of them in that
+order does, its k-means and its quantizer's codec on the workers, places
+each in the list of its nearest centroid on them, and writes its lists
+anew. An HNSW graph that keeps codes trains its quantizer once it holds
+HNSW.TRAIN_AT live nodes and codes every node in pieces of 64, each
+node's code its own, and a DiskANN index so once it holds
+DISKANN.TRAIN_AT. So an index built on a table that holds enough rows is logged
 trained, and every copy holds it trained, by one fingerprint, before any
 write reaches it (D1580, D1584). A database following a log trains
 nothing. A write beside the training lets its work go, as a maintenance

@@ -14,6 +14,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
+use crate::engine::hnsw::random::vector_hash;
 use crate::engine::spread::{Alone, Spread};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
@@ -73,7 +74,10 @@ impl DiskAnn {
     /// following another's deltas consolidates and trains nothing of its
     /// own (RULES.md D1584).
     fn maintain_once(&self) -> Result<bool> {
-        if self.train_due(&Alone)? {
+        if self.training_due() {
+            let sample = self.sample(SAMPLE)?;
+            self.train(&sample, &Alone)?;
+            self.refresh_cache()?;
             return Ok(true);
         }
         if self.consolidation_due() {
@@ -87,25 +91,43 @@ impl DiskAnn {
         Ok(false)
     }
 
-    /// \[DESIGN\] (RULES.md D1565, D1584) Trains its codes if training is
-    /// due, the codebook's passes and the encoding run by `spread`, and
-    /// makes its hot-node cache again. Whether it trained. Maintenance
-    /// trains so on its one thread, and a build beside writers on the
-    /// fill's workers as it ends, before its definition is logged. The
+    /// \[DESIGN\] (RULES.md D1565, D1584) Trains its codes as a build
+    /// beside writers ends, if training is due, the codebook's passes and
+    /// the encoding run by `spread`, the fill's workers, and makes its
+    /// hot-node cache again. It samples the live nodes in the order of
+    /// their rows, whatever order the workers inserted them in, so a build
+    /// trains one codebook at any degree. Whether it trained. The
     /// codebook's delta is pushed, and a build logs the index whole after
     /// its definition, its codebook with it.
     ///
     /// # Errors
     ///
     /// As `train` and `refresh_cache`.
-    pub fn train_due(&self, spread: &dyn Spread) -> Result<bool> {
+    pub fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
         if !self.training_due() {
             return Ok(false);
         }
-        let sample = self.sample(SAMPLE)?;
+        let sample = self.sample_by_row(SAMPLE)?;
         self.train(&sample, spread)?;
         self.refresh_cache()?;
         Ok(true)
+    }
+
+    /// Up to `most` live vectors, evenly spread over the live nodes taken
+    /// in the order of their rows and then their vectors' hashes.
+    fn sample_by_row(&self, most: usize) -> Result<Vec<f32>> {
+        let next = lock_builtin(&self.inner.alloc).next;
+        let mut found = Vec::new();
+        let mut node = Node::default();
+        for id in 0..next {
+            self.read_node(id, &mut node)?;
+            if node.live() {
+                found.push((node.row, vector_hash(&node.vector), std::mem::take(&mut node.vector)));
+            }
+        }
+        found.sort_unstable_by_key(|(row, hash, _)| (*row, *hash));
+        let step = found.len().checked_div(most.max(1)).unwrap_or(0).max(1);
+        Ok(found.iter().step_by(step).flat_map(|(_, _, v)| v.iter().copied()).collect())
     }
 
     /// Up to `most` live vectors, evenly spread over the nodes.

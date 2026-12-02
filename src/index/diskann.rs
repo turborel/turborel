@@ -275,7 +275,7 @@ impl Engine for DiskEngine {
     // Its codebook trained as a build ends, on the fill's workers, once it
     // holds DISKANN.TRAIN_AT nodes (RULES.md D1565, D1584).
     fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
-        self.ann.train_due(spread)
+        self.ann.train_built(spread)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()

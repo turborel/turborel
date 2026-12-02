@@ -254,32 +254,32 @@ impl Hnsw {
         if graph.codec().is_some() {
             return Ok(());
         }
-        let codec = quantizer.train_spread(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed, spread)?;
+        let trained = quantizer.train_spread(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed, spread)?;
         let mut all = Vec::with_capacity(graph.len().saturating_mul(inner.dims));
         let mut buf = vec![0.0_f32; inner.dims];
         for id in 0..u32::try_from(graph.len()).unwrap_or(NONE) {
             all.extend_from_slice(graph.vector(id, &mut buf));
         }
         // Each node's code its own, so the codes are the same at any degree.
-        let (by, bytes) = (Arc::clone(&codec), codec.code_bytes());
+        let (by, bytes) = (Arc::clone(&trained), trained.code_bytes());
         let codes = per_point(spread, (&Arc::new(all), inner.dims), ENCODE_MEASURES, move |v| {
             let mut code = vec![0_u8; bytes];
             by.encode(v, &mut code);
             code
         })?;
-        graph.recode(codec, &codes.concat());
+        graph.recode(trained, &codes.concat());
         Ok(())
     }
 
-    /// Trains the quantizer on `copy`'s live vectors if it is due, its
-    /// passes and codes run by `spread`, and gives the delta of the
-    /// codebook if it trained (RULES.md D1584).
-    fn trained(&self, copy: &mut Graph, spread: &dyn Spread) -> Result<Option<Vec<u8>>> {
+    /// Trains the quantizer on `copy`'s live vectors as `taken` gives them
+    /// if it is due, its passes and codes run by `spread`, and gives the
+    /// delta of the codebook if it trained (RULES.md D1584).
+    fn trained(&self, copy: &mut Graph, taken: fn(&Graph) -> Vec<f32>, spread: &dyn Spread) -> Result<Option<Vec<u8>>> {
         let inner = &*self.inner;
         if inner.quantizer.is_none() || copy.code_bytes().is_some() || copy.live() < inner.train_rows {
             return Ok(None);
         }
-        let flat = live_vectors(copy);
+        let flat = taken(copy);
         self.train(copy, &flat, spread)?;
         Ok(book_of(copy).map(|book| linked::codec(&book)))
     }
@@ -287,8 +287,10 @@ impl Hnsw {
     /// \[DESIGN\] (RULES.md D1565, D1584) Trains the quantizer and recodes
     /// every node as a build beside writers ends, if it keeps no codes yet
     /// and holds HNSW.TRAIN_AT live nodes, the passes and codes run by
-    /// `spread`, the fill's workers, as maintenance trains on its one
-    /// thread. A copy following trains nothing. Whether it trained. A
+    /// `spread`, the fill's workers. It trains on the live vectors in the
+    /// order of their rows, whatever order the workers inserted them in, so
+    /// a build trains one codebook at any degree. A copy following trains
+    /// nothing. Whether it trained. A
     /// change meanwhile lets the work go, and maintenance trains it later.
     /// The codebook's delta is pushed, and the build logs the index whole
     /// after its definition, its codebook with it.
@@ -301,7 +303,7 @@ impl Hnsw {
             return Ok(false);
         }
         let Some((mut copy, changes, held)) = self.copied()? else { return Ok(false) };
-        let Some(delta) = self.trained(&mut copy, spread)? else { return Ok(false) };
+        let Some(delta) = self.trained(&mut copy, live_by_row, spread)? else { return Ok(false) };
         let swapped = self.swap(copy, changes, &[delta])?;
         drop(held);
         Ok(swapped)
@@ -340,7 +342,7 @@ impl Hnsw {
         if let Some((mut copy, changes, held)) = self.copied()? {
             // The deltas that make the graph the copy, so each copy of the
             // index makes it so and recomputes nothing (RULES.md D1584).
-            let mut deltas: Vec<Vec<u8>> = self.trained(&mut copy, &Alone)?.into_iter().collect();
+            let mut deltas: Vec<Vec<u8>> = self.trained(&mut copy, live_vectors, &Alone)?.into_iter().collect();
             let mut repaired = true;
             if tombstones_due(&copy) {
                 let mut s = inner.scratch.take();
@@ -470,6 +472,23 @@ fn live_vectors(graph: &Graph) -> Vec<f32> {
     let mut flat = Vec::new();
     let mut buf = vec![0.0_f32; graph.dims];
     for id in (0..u32::try_from(graph.len()).unwrap_or(u32::MAX)).filter(|id| graph.is_live(*id)) {
+        flat.extend_from_slice(graph.vector(id, &mut buf));
+    }
+    flat
+}
+
+/// The live nodes' full vectors, one after another, in the order of their
+/// rows and then their vectors' hashes, which no numbering of the nodes
+/// changes.
+fn live_by_row(graph: &Graph) -> Vec<f32> {
+    let mut buf = vec![0.0_f32; graph.dims];
+    let mut found: Vec<(u64, u64, u32)> = (0..u32::try_from(graph.len()).unwrap_or(u32::MAX))
+        .filter(|id| graph.is_live(*id))
+        .map(|id| (graph.row(id), vector_hash(graph.vector(id, &mut buf)), id))
+        .collect();
+    found.sort_unstable();
+    let mut flat = Vec::with_capacity(found.len().saturating_mul(graph.dims));
+    for (_, _, id) in found {
         flat.extend_from_slice(graph.vector(id, &mut buf));
     }
     flat
