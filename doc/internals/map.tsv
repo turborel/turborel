@@ -406,7 +406,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	226382be4264d645	
+08-log	chapter	-	3303252a0d91d407	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -473,8 +473,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/checkpoint	4c3f620b07bc96de	
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	09c217566312adfc	
-08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	39b8a2526979c392	
+08-log	tree	src/log/file	65aec4e60f539c53	
+09-storage	chapter	-	5003e9065dd50207	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
