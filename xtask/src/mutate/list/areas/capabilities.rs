@@ -201,7 +201,7 @@ pub const CAPABILITIES: [Mutation; 17] = [
         breaks: "a part is asked of a member of a build before offers with an offer, which it refuses as a part's message",
         file: "server/src/replication/net.rs",
         original: "        let offering = self.capabilities(member).is_some_and(|c| c.has(OFFERS));",
-        replacement: "        let offering = self.capabilities(member).is_none_or(|c| c.has(OFFERS));",
+        replacement: "        let offering = self.capabilities(member).is_some_and(|_| true);",
         integration: &[],
         unit: &["replication::net::alive::tests::a_part_is_asked_of_a_member_that_makes_no_offer_without_one"],
     },
