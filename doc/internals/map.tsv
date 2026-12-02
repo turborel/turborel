@@ -171,7 +171,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	3237d0ceda979f51	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	386a6530c8e4e9be	
+04-execution	chapter	-	b8c4976c82bb196e	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -184,7 +184,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D15	8de599b9a4a0325a	
 04-execution	decision	D1511	a872bff614d35f58	
 04-execution	decision	D1514	bef1799c1589e00c	
-04-execution	decision	D1518	79d9bda01df0cc9c	
+04-execution	decision	D1518	e15bd94d6f332fae	
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
@@ -278,7 +278,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	09f51796dd157df5	
-06-tables	chapter	-	7712704a5baba109	
+06-tables	chapter	-	d94310b1d51d80df	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -319,7 +319,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1576	e1f4d5c08b22582b	
 06-tables	decision	D1577	f89536fabaa60069	
 06-tables	decision	D1578	4cdcd5bffe4e07ca	
-06-tables	decision	D1580	71dbe64dbf1cd04c	
+06-tables	decision	D1580	179cb09c0b7fea5c	
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
 06-tables	decision	D1584	749c03d03702fa18	
@@ -448,7 +448,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1565	3ac8f26e4e90826d	
-08-log	decision	D1580	71dbe64dbf1cd04c	
+08-log	decision	D1580	179cb09c0b7fea5c	the price of a nearest read in rounds (D1580, D1518) decides only whether the planner cuts and spreads it; what the log holds, writes and replays is unchanged
 08-log	decision	D1584	749c03d03702fa18	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
@@ -663,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	b72b40823cbbf3ea	
+12-replication	chapter	-	b5f87b37ea06c787	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -696,12 +696,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1515	2c8407a4ee0bcb48	
 12-replication	decision	D1516	bf499199a1d312db	
 12-replication	decision	D1517	6565e33ecf8befaa	
-12-replication	decision	D1518	79d9bda01df0cc9c	
+12-replication	decision	D1518	e15bd94d6f332fae	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1570	5bed9cc860906795	
 12-replication	decision	D1571	4832b406d3a04250	
-12-replication	decision	D1579	9e68a5d88cb42ab1	
-12-replication	decision	D1580	71dbe64dbf1cd04c	
+12-replication	decision	D1579	ce39a16f94ff1f86	
+12-replication	decision	D1580	179cb09c0b7fea5c	
 12-replication	decision	D1584	749c03d03702fa18	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
