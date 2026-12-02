@@ -121,7 +121,7 @@ fn an_index_measures_its_probes_again_each_time_it_trains_anew() {
     let flat = clustered(10_000, dims, 10, 29);
     let (ivf, _budget) = built(&flat[..dims * 700], dims, None);
     assert!(ivf.maintain().unwrap());
-    let mut bytes = logged::state_bytes(&ivf.snapshot().unwrap());
+    let mut bytes = crate::engine::ivf::logged::state_bytes(&ivf.snapshot().unwrap());
     let lists = u32::try_from(ivf.shape().unwrap().0).unwrap();
     let at = bytes.len() - 4 * 100;
     for p in bytes[at..].chunks_exact_mut(4) {
