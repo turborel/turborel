@@ -169,7 +169,7 @@ mod tests {
         let read = (2..1_000_000).filter(|&t| sampling.sampled(at(t), every)).count();
         assert!((500..2_000).contains(&read), "about a thousand, {read}");
         let slow = Sampling::default();
-        let all = (0..50).all(|t| slow.sampled(at(t.saturating_mul(2_000)), every));
+        let all = (0..50_u64).all(|t| slow.sampled(at(t.saturating_mul(2_000)), every));
         assert!(all, "a statement each two intervals is read each time");
     }
 
@@ -186,7 +186,7 @@ mod tests {
         let start = Instant::now();
         let at = |micros: u64| start.checked_add(Duration::from_micros(micros)).unwrap_or(start);
         let every = Duration::from_millis(1);
-        let spell = 100_000;
+        let spell: u64 = 100_000;
         for t in 0..spell {
             assert_eq!(steady.sampled(at(t), every), idle.sampled(at(t), every), "the same before");
         }
