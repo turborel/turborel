@@ -8,12 +8,31 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use turborel::error::{Code, Result, SqlError};
-use turborel_replication::driver::{Ticker, Watch};
-use turborel_replication::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId};
+use turborel_replication::driver::{Inbox, Ticker, Watch};
+use turborel_replication::{Configuration, Lsn, Mark, Recovered, ReplicaEvent, ReplicaId};
 
 use super::super::Journal;
 use super::world::World;
-use super::{Rng, Violation};
+use super::{Link, Rng, Violation};
+
+/// A replica made again, with what its journal holds and the parts its
+/// driver is made of.
+pub struct Started {
+    /// Whether it is a new group's replica, made as the run begins. The
+    /// others are made from their journals, recovering if those hold
+    /// nothing, as a node started without `--owner`.
+    pub new_group: bool,
+    /// What its journal holds.
+    pub recovered: Recovered,
+    /// Its disk, with its journal on it.
+    pub disk: Arc<Mutex<Disk>>,
+    /// Its end of the network.
+    pub link: Arc<Link>,
+    /// Where its frames arrive.
+    pub inbox: Arc<Inbox>,
+    /// Its ticks due.
+    pub ticks: Arc<SimTicks>,
+}
 
 /// A replica's disk. It holds its journal, the moments its writes waiting
 /// become durable, and its own chance of failing.

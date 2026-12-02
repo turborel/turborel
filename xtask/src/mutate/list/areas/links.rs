@@ -1,0 +1,124 @@
+//! The mutations of a replica group's links and view changes asked first
+//! (RULES.md R-TEST-9, D1620, D1621, D1622). A replica starts a view
+//! change only once a quorum is willing, a primary a quorum answers is
+//! not, and a member told of a later view joins it. Each end of a link
+//! hears the other, drops it once silent, and the member that made it
+//! makes it again, with TCP keepalive on.
+
+use super::super::{Mutation, Package};
+
+/// The test of a backup cut off alone, which must keep the group's view.
+const ALONE: &str = "asking::a_backup_alone_not_hearing_its_primary_deposes_none";
+/// The test of a member in an old view, which must learn the group's.
+const LEARNS: &str = "asking::a_member_in_an_old_view_learns_the_view_from_another_member";
+
+/// Each mechanism of the links and the asking taken away, which its tests
+/// must then fail.
+pub const LINKS: [Mutation; 10] = [
+    Mutation {
+        name: "view-change-unasked",
+        package: Package::Replication,
+        breaks: "a replica whose timer runs out starts a view change at once, so one alone deposes the primary",
+        file: "replication/src/vr/normal.rs",
+        original: "return self.ask_change(beat, out);",
+        replacement: "return self.start_view_change(self.view.saturating_add(1), out);",
+        integration: &[ALONE],
+        unit: &[],
+    },
+    Mutation {
+        name: "primary-willing-always",
+        package: Package::Replication,
+        breaks: "a primary a quorum answers is willing to give its view up",
+        file: "replication/src/vr/asking.rs",
+        original: "                entered || echoed",
+        replacement: "                false",
+        integration: &[ALONE],
+        unit: &["vr::asking::tests::a_replica_is_willing_only_to_change_to_a_later_view_it_does_not_hold"],
+    },
+    Mutation {
+        name: "view-change-short-of-quorum",
+        package: Package::Replication,
+        breaks: "a replica starts the view change it asked for with no other member willing",
+        file: "replication/src/vr/asking.rs",
+        original: "self.asking.willing.len().saturating_add(1) >= self.quorum()",
+        replacement: "self.asking.willing.len().saturating_add(2) >= self.quorum()",
+        integration: &[ALONE],
+        unit: &["vr::asking::tests::a_view_change_starts_once_a_quorum_is_willing"],
+    },
+    Mutation {
+        name: "later-view-not-learned",
+        package: Package::Replication,
+        breaks: "a member told by an answer that the group is in a later view stays in its own",
+        file: "replication/src/vr/asking.rs",
+        original: "        if m.normal && self.behind(m.current) {",
+        replacement: "        if m.normal && self.behind(m.current) && m.willing {",
+        integration: &[LEARNS],
+        unit: &["vr::asking::tests::an_answer_normal_in_a_later_view_teaches_it"],
+    },
+    Mutation {
+        name: "link-made-never-watched",
+        package: Package::Server,
+        breaks: "a link this member made is never found silent, so one to an address dropping every packet lasts for good",
+        file: "server/src/replication/net/alive.rs",
+        original: "        why = drain(&mut reading) => why,\n        why = watch(&heard, tick) => why,",
+        replacement: "        why = drain(&mut reading) => why,",
+        integration: &[],
+        unit: &[
+            "replication::net::alive::tests::a_link_made_beats_and_ends_once_silent",
+            "replication::net::alive::tests::a_silent_link_is_made_again_at_the_address_its_name_gives_now",
+        ],
+    },
+    Mutation {
+        name: "link-taken-never-watched",
+        package: Package::Server,
+        breaks: "a link another member made is never found silent, so its reader waits for good",
+        file: "server/src/replication/net/alive.rs",
+        original: "        why = frames(&mut reading, &mut take) => why,\n        why = watch(&heard, tick) => why,",
+        replacement: "        why = frames(&mut reading, &mut take) => why,",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_link_taken_beats_back_and_ends_once_silent"],
+    },
+    Mutation {
+        name: "link-silence-off-the-clock",
+        package: Package::Server,
+        breaks: "a link's silence is read off the clock, so a member stalled longer than a few ticks drops every link as it resumes",
+        file: "server/src/replication/net/alive.rs",
+        original: "        silent = if now == seen { silent.saturating_add(1) } else { 0 };",
+        replacement: "        silent = if now == seen { u64::try_from(now.elapsed().as_millis() / tick.as_millis().max(1)).unwrap_or(u64::MAX) } else { 0 };",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_link_counts_its_own_stall_as_one_tick"],
+    },
+    Mutation {
+        name: "link-idle-unbeaten",
+        package: Package::Server,
+        breaks: "a link this member made sends no heartbeat while it has no frame, so the other end drops it",
+        file: "server/src/replication/net/alive.rs",
+        original: "            Err(_) => write_frame(writing, &[]).await,",
+        replacement: "            Err(_) => Ok(()),",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_link_made_beats_and_ends_once_silent"],
+    },
+    Mutation {
+        name: "link-dropped-for-good",
+        package: Package::Server,
+        breaks: "a link found silent is never made again, so a member restarted at a new address is never reached",
+        file: "server/src/replication/net.rs",
+        original: "                    tokio::time::sleep(self.tick).await;\n                    continue;",
+        replacement: "                    return;",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_silent_link_is_made_again_at_the_address_its_name_gives_now"],
+    },
+    Mutation {
+        name: "link-keepalive-off",
+        package: Package::Server,
+        breaks: "a link between members has no TCP keepalive, so a stopped member's links last until a write fails",
+        file: "server/src/replication/net/sockets.rs",
+        original: "    if times.apply(stream).is_err() {\n        drop(Keepalive::default().apply(stream));\n    }",
+        replacement: "    drop(times);",
+        integration: &[],
+        unit: &[
+            "replication::net::sockets::tests::a_link_has_tcp_keepalive_after_a_view_timeout_of_quiet",
+            "replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once",
+        ],
+    },
+];

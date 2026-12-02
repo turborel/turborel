@@ -76,6 +76,8 @@ pub mod full;
 pub mod kernels;
 #[cfg(feature = "database")]
 pub mod logs;
+#[cfg(feature = "server")]
+pub mod relay;
 #[cfg(feature = "replication")]
 pub mod replication;
 #[cfg(any(feature = "database", feature = "server"))]

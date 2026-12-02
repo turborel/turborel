@@ -106,6 +106,11 @@ pub enum Input {
     /// The driver's timer, a tick, at an interval the protocol's options
     /// count in.
     Tick,
+    /// \[DESIGN\] A tick the driver took late, at once with others, as it
+    /// did not run while they came due (RULES.md D1624). Time passes by it
+    /// as by a `Tick`, but a backup counts no silence of its primary in it.
+    /// A plug-in's consensus is given it as a `Tick`.
+    LateTick,
     /// The journal made the record at this position durable, one for each
     /// `Persist`, in their order.
     Persisted(Lsn),
