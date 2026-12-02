@@ -110,16 +110,32 @@ fn crowded_crash(case: &Case, dir: &Path, grown: bool) -> (Database, Session) {
     (db, open)
 }
 
+/// The lines of what `case`'s indexes hold, `lines`, each B-link entry's
+/// hint taken out. The hint is the table leaf the row was last read from,
+/// the first four bytes of the entry's value, which a read sets and a
+/// build leaves unset. It is only advice, which the table's read checks
+/// (RULES.md D500).
+fn unhinted(case: &Case, lines: Vec<String>) -> Vec<String> {
+    if case.method != "btree" {
+        return lines;
+    }
+    let unhint = |line: String| match line.rsplit_once(' ') {
+        Some((entry, value)) if value.len() >= 8 => format!("{entry} 00000000{}", value.get(8..).unwrap_or_default()),
+        _ => line,
+    };
+    lines.into_iter().map(unhint).collect()
+}
+
 /// Drops `case`'s indexes in `db`, makes them again, and asserts that
 /// they hold what `mended` holds.
-fn rebuilt_alike(case: &Case, db: &Database, mended: &[String]) {
+fn rebuilt_alike(case: &Case, db: &Database, mended: Vec<String>) {
     let s = db.session("S");
     for name in case.indexes.iter().rev() {
         exec(&s, &format!("DROP INDEX {name}")).unwrap_or_else(|e| panic!("{}: drop {name}: {e:?}", case.method));
         s.commit().unwrap();
     }
     create(case, &s);
-    alike(case, &held(case, db), mended);
+    alike(case, &unhinted(case, held(case, db)), &unhinted(case, mended));
 }
 
 /// Verifies: [DESIGN] RULES.md D1497, D2750, D2751, D2752. Each built-in
@@ -139,7 +155,7 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
             let scratch = Scratch::new(&format!("parallel-builds-crowded-{}-{grown}", case.method.replace(' ', "-")));
             let (db, open) = crowded_crash(&case, &scratch.path("db"), grown);
             let mended = held(&case, &db);
-            rebuilt_alike(&case, &db, &mended);
+            rebuilt_alike(&case, &db, mended);
             drop(open);
         }
     }
@@ -158,7 +174,7 @@ fn recovery_mends_each_index_to_what_a_rebuild_holds() {
         let scratch = Scratch::new(&format!("parallel-builds-rebuilt-{}", case.method.replace(' ', "-")));
         let (db, open) = crashed_mid_write(&case, &scratch.path("db"));
         let mended = held(&case, &db);
-        rebuilt_alike(&case, &db, &mended);
+        rebuilt_alike(&case, &db, mended);
         drop(open);
     }
 }
