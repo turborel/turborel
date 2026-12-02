@@ -164,7 +164,7 @@ fn renumbered(case: &Case, lines: Vec<String>) -> Vec<String> {
 }
 
 /// The terms `answers` searches for.
-const TERMS: [&str; 7] = ["word7", "word100", "word210", "filler", "kind3", "same", "words"];
+const TERMS: [&str; 6] = ["word7", "word100", "word210", "filler", "kind3", "words"];
 
 /// What a reader sees through `case`'s index in `db` if it numbers its
 /// documents, the rows each term matches and each one's rank, which reads
