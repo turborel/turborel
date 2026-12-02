@@ -89,7 +89,7 @@ version, and comes with a major release (see
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |
 | B-link tree | 1 | its meta page | `engine/tree.rs`, `TREE_FORMAT` |
-| Hash index | 1 | its meta page | `engine/hash.rs`, `FORMAT` |
+| Hash index, a key's B-link tree its bucket names by a marker of seven bytes among it (RULES.md D2751) | 1 | its meta page | `engine/hash.rs`, `FORMAT`; `engine/hash/overflow.rs`, `MARKER` |
 | R-link tree, its meta page and nodes | 1 | each page | `engine/rtree.rs`, `META_VERSION`; `engine/rtree/node.rs`, `FORMAT` |
 | `rtree` index locator, numeric or geometry | 1 | the locator's first byte | `index/rtree.rs`, `LOCATOR_VERSION` |
 | `labels` and `reachability` index locators | 1 | the locator's first byte | `index/counted.rs` |

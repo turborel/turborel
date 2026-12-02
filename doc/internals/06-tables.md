@@ -362,7 +362,11 @@ The families are these, and `src/index` holds the authoritative list.
 - Ordered and hashed. A B-link tree for comparisons, ranges and order,
   and a linear hash table for equality, after Litwin (1980). A hash
   table opened reads its directory of buckets a segment at a time, as a
-  bucket of the segment is first used (D1497).
+  bucket of the segment is first used (D1497). A key whose entries
+  outgrow a page keeps them in a B-link tree its bucket names, so a look
+  up or a remove of one row is a seek of that tree however many rows
+  share the key, and a key that loses most of them goes back to its
+  bucket (D2751).
 - Spatial. An R-link tree with R* splits, after Beckmann and others
   (1990), its readers following split stamps after Kornacker and Banks
   (1995). It holds coordinates exactly, or envelopes of one geometry
