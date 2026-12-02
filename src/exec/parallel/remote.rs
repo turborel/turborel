@@ -68,6 +68,10 @@ enum Slot {
     Taken,
 }
 
+/// The rows of a morsel a member gave, what its counted steps counted and
+/// then its part's rows read, and the member's number.
+type Landed = (Vec<Row>, Vec<u64>, u32);
+
 /// A member a part's morsels are placed on, and its link while it is fed.
 struct Fed {
     member: crate::parts::Member,
@@ -159,7 +163,7 @@ impl Remote {
     /// # Errors
     ///
     /// SQLCODE -920 if the statement is canceled while it waits.
-    fn take(&self, n: usize) -> Result<Option<(Vec<Row>, Vec<u64>, u32)>> {
+    fn take(&self, n: usize) -> Result<Option<Landed>> {
         let shared = &*self.shared;
         let mut slots = shared.slots();
         loop {

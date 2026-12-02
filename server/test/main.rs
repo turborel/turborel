@@ -63,6 +63,7 @@ mod negotiated;
 mod numbers;
 mod passwords;
 mod prepared;
+mod progress;
 mod reopened;
 mod replication;
 mod savepoints;

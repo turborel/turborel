@@ -43,7 +43,8 @@ impl Watching {
         }
     }
 
-    /// The count, which runs `pace` at the end of each batch.
+    /// The count, which runs `pace` at the end of each batch and as a
+    /// member tells its rows.
     #[cfg(feature = "test-hooks")]
     pub(crate) fn paced(self, pace: Option<Pace>) -> Watching {
         Watching { pace, ..self }
@@ -52,6 +53,11 @@ impl Watching {
     /// `rows` more rows done, at the end of a batch.
     pub(crate) fn add(&self, rows: u64) {
         self.rows.add(rows);
+        self.paced_now();
+    }
+
+    /// Runs its pace, if it has one, under `test-hooks` alone.
+    fn paced_now(&self) {
         #[cfg(feature = "test-hooks")]
         if let Some(pace) = &self.pace {
             pace();
@@ -66,6 +72,7 @@ impl Watching {
     /// Notes that `member` told it has done `rows` rows so far.
     pub(crate) fn member_counted(&self, member: u64, rows: u64) {
         self.members.noted(member, rows);
+        self.paced_now();
     }
 
     /// What each member told it did, by member, in the order first told.
@@ -93,13 +100,6 @@ impl Watch {
     /// Its count, if it has one.
     pub(crate) fn counted(&self) -> Option<&Arc<Watching>> {
         self.0.get()
-    }
-
-    /// `rows` more rows done, if it counts them.
-    pub(crate) fn add(&self, rows: u64) {
-        if let Some(watching) = self.0.get() {
-            watching.add(rows);
-        }
     }
 }
 

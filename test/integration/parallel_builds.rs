@@ -5,7 +5,7 @@
 //! work area each keep it so. The cases are `parallel_builds/cases.rs`.
 
 mod beside;
-mod cases;
+pub(crate) mod cases;
 mod mended;
 mod recovered;
 mod stopped;
@@ -44,7 +44,7 @@ fn readied(db: &Database, degree: i128) {
 
 /// A database in memory of `case`'s table, `ROWS` rows, its settings for a
 /// build on up to `degree` threads, and the sink keeping its events.
-fn filled(case: &Case, degree: i128) -> (Database, Kept) {
+pub(crate) fn filled(case: &Case, degree: i128) -> (Database, Kept) {
     let (db, kept) = (Database::new(), Kept::default());
     db.set_diagnostics(Box::new(kept.clone())).unwrap();
     readied(&db, degree);

@@ -5,12 +5,14 @@
 //! primary and on a backup, and EXPLAIN ANALYZE shows members gave
 //! morsels. A user who may read a table only through a view has the
 //! members decline its part, read here with the same rows. The faults of
-//! members, stopped or cut off as parts run, are in `spread/faults.rs`. On
+//! members, stopped or cut off as parts run, are in `spread/faults.rs`, and
+//! the progress members tell in `spread/progressed.rs`. On
 //! the settings' defaults no part spreads.
 
 mod faults;
 pub(crate) mod group;
 mod padded;
+mod progressed;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;

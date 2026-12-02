@@ -208,8 +208,8 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) ->
         let threads = if let Plan::Parallel(p) = node { p.degree.max(threads) } else { threads };
         stack.extend(inputs(node).into_iter().rev().map(|input| (input, threads)));
     }
-    let plan = (id != 0).then_some(id);
-    (!nodes.is_empty()).then(|| Arc::new(Watched { plan, began, nodes }))
+    let named = (id != 0).then_some(id);
+    (!nodes.is_empty()).then(|| Arc::new(Watched { plan: named, began, nodes }))
 }
 
 /// What an index's build or a load, `kind`, begun at `began`, counts, its
