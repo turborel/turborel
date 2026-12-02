@@ -21,7 +21,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 21] = [
+pub const OPEN_TIME: [Mutation; 23] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -228,11 +228,31 @@ pub const OPEN_TIME: [Mutation; 21] = [
     Mutation {
         name: "take-back-removed-on-workers",
         package: Package::Core,
-        breaks: "every worker takes back the entries it looks up, several in one tree, so the pages a B-link tree frees hang on how the threads met",
+        breaks: "every worker takes back the entries it looks up in an index that cannot hold its change of shape back, so its shape hangs on how the threads met",
         file: "src/db/recovery/mend.rs",
         original: "return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));",
         replacement: "return take_back(&**index, &w.key, w.row).map(|()| None);",
         integration: &[],
         unit: &["db::recovery::mend::tests::each_index_has_its_entries_taken_back_by_one_worker_in_order"],
+    },
+    Mutation {
+        name: "take-back-shape-not-held",
+        package: Package::Core,
+        breaks: "no index holds its change of shape back while a batch is taken back, so each index's entries are taken back by one worker",
+        file: "src/db/recovery/mend.rs",
+        original: "self.indexes.iter_mut().for_each(|m| m.held = m.index.hold_shape());",
+        replacement: "self.indexes.iter_mut().for_each(|m| m.held = false);",
+        integration: &[],
+        unit: &["db::recovery::mend::tests::an_index_holding_its_shape_back_is_taken_back_on_every_worker_and_reshaped_after"],
+    },
+    Mutation {
+        name: "tree-leaves-taken-out-while-held",
+        package: Package::Core,
+        breaks: "a delete takes out the leaf it leaves sparse though the taking out is held back, so leaves and freed pages hang on how deleting threads met",
+        file: "src/engine/tree/write.rs",
+        original: "if sparse && !self.held.noted(leaf, key) {",
+        replacement: "if sparse {",
+        integration: &[],
+        unit: &["engine::tree::tests::held::held_deletes_take_out_no_leaf_until_the_held_are_taken_out"],
     },
 ];

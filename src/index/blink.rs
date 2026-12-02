@@ -406,6 +406,33 @@ impl Index for BLinkIndex {
         Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())
     }
 
+    /// Every count of the entry, taken in one descent. A key too long for
+    /// an entry has none, as `holds` finds.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        if entry.len() > self.tree.max_key() {
+            return Ok(Some(false));
+        }
+        let mut counted = 0_u32;
+        self.tree.update_alone_into(&entry, 0, |old, _| {
+            counted = old.map(count_of).transpose()?.map_or(0, |n| n.max(1));
+            Ok(if old.is_some() { Updated::Remove } else { Updated::Keep })
+        })?;
+        (0..counted).for_each(|_| self.keys.removed());
+        Ok(Some(counted > 0))
+    }
+
+    /// Its tree's taking out of leaves, held back.
+    fn hold_shape(&self) -> bool {
+        self.tree.hold_taking_out();
+        true
+    }
+
+    fn reshape_held(&self) -> Result<()> {
+        self.tree.take_out_held()
+    }
+
     /// The key's entries, adjacent in the tree, read a leaf at a time as
     /// they are taken, as a search's are.
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {

@@ -297,10 +297,17 @@ recovery's memory does not grow with the log (D38).
 
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
-images are gathered as the change is redone and looked up in batches,
-spread over the workers by row. Those still there are taken back after,
-in order, each index's by one worker, so the pages a removal frees are
-freed as one thread frees them, whatever order the workers ran in. The image after of a change logged past
+images are gathered as the change is redone and taken back in batches,
+spread over the workers by row. A B-tree or hash index holds back the
+change of shape its removals would make while a batch is taken back, so
+they change only entries. A tree notes each leaf left empty or sparse and
+takes none out, and a hash table merges no buckets. After the batch, the
+thread mending takes out the leaves noted in page order, frees their
+pages in number order and merges the buckets back. Any other index has
+its entries looked up on the workers and those still there taken back
+after, in order, each index's by one worker. So the pages a removal
+frees are freed as one thread frees them, whatever order the workers ran
+in (D1497). The image after of a change logged past
 the capture is left out, as the checkpoint captured nothing after its
 position (D590), so an insert after it takes back nothing. The rows each
 change touched are kept in a list of
