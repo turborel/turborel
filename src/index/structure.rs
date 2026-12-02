@@ -298,7 +298,9 @@ pub trait Index: Send + Sync {
     ///
     /// As `rows`.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
-        Ok(self.rows(key)?.contains(&row))
+        let rows = self.rows(key)?;
+        crate::index::visited(rows.len());
+        Ok(rows.contains(&row))
     }
     /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry
     /// asked of, at a cost that does not grow with the rows that share its

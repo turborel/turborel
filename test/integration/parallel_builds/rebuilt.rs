@@ -43,8 +43,9 @@ fn crashed_mid_write(case: &Case, dir: &Path) -> Database {
     case.insert(&s, ROWS - 200..ROWS);
     exec(&s, &format!("UPDATE {} SET N = N + {ROWS} WHERE N >= 100 AND N < 200", case.table)).unwrap();
     exec(&s, &format!("DELETE FROM {} WHERE N >= 200 AND N < 300", case.table)).unwrap();
-    // A commit of another session syncs the log through the open
-    // transaction's changes, so recovery reads them and undoes them.
+    // The open transaction's records are written, as a checkpoint writes
+    // them, so recovery reads them and undoes them.
+    crashed.write_held().unwrap();
     let other = crashed.session("S");
     case.insert(&other, 3 * ROWS..3 * ROWS + 1);
     other.commit().unwrap();
@@ -105,6 +106,9 @@ fn crowded_crash(case: &Case, dir: &Path, grown: bool) -> Database {
         s.commit().unwrap();
         case.insert(&s, ROWS..2 * ROWS);
     }
+    // The open transaction's records are written, as a checkpoint writes
+    // them, so recovery reads them and undoes them.
+    crashed.write_held().unwrap();
     let other = crashed.session("S");
     case.insert(&other, 3 * ROWS..3 * ROWS + 1);
     other.commit().unwrap();

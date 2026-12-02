@@ -123,6 +123,11 @@ fn replica_visits(method: &str, rows: u32, one: bool) -> u64 {
     Standby::replay(&replica, &mut given.into_iter()).unwrap();
     replica.checkpoint().unwrap();
     inserted(&primary, (rows, rows.saturating_add(TOUCHED)), one);
+    // Rows the checkpoint holds are changed too, so the entries mending
+    // looks up are found as well as missed.
+    let s = primary.session("APP");
+    s.run("UPDATE T SET N = N + 1000000 WHERE N < 200").unwrap();
+    s.commit().unwrap();
     knowing.committed.store(last(&log).0, Ordering::SeqCst);
     drop(replica);
     crate::index::VISITED.with(|v| v.set(0));
@@ -136,7 +141,7 @@ fn replica_visits(method: &str, rows: u32, one: bool) -> u64 {
 
 /// Verifies: [DESIGN] RULES.md D2750, D2753, D1413. A replica's database,
 /// opened after a crash through 2000 rows its group knows committed after
-/// its checkpoint, mends its IVF, HNSW and DiskANN index comparing as many
+/// its checkpoint and an update of 200 it held, mends its IVF, HNSW and DiskANN index comparing as many
 /// entries over 4000 rows checkpointed as over 200, whether every row has
 /// one vector or each its own. Regression test (R-TEST-7). A replica of
 /// IVF indexes of a million rows read a whole list for each row it
