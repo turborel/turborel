@@ -238,6 +238,14 @@ asks a session for its service before it looks its user up, so no
 session is told its user is dropped when only its database is opened
 again.
 
+A database its node's operator holds REFUSED turns its sessions away by
+a check of the same kind, at sign-in and before each request, with a
+state of its own, 08T01, which a client never retries (D2486). The
+sign-in is refused only once its proof is checked, so the operator's
+message is told to no one who has not proved who it is, and a user
+granted the owner's BACKUP is left be, so backups go on under the hold.
+The links of a replica group are no sign-in, and the hold leaves them be.
+
 A statement is checked as it begins, and what it changes outside a
 transaction is made later. So its call keeps the service it began in. A
 change of the definitions it makes outside a transaction, a restore
