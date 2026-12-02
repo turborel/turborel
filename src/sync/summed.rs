@@ -28,12 +28,12 @@ impl<const N: usize> Sums<N> {
         Sums((0..stripes.max(1)).map(|_| Alone(std::array::from_fn(|_| AtomicU64::new(0)))).collect())
     }
 
-    /// Adds each of `n` to its count, on the thread's stripe. A count wraps
+    /// Adds each of `added` to its count, on the thread's stripe. A count wraps
     /// only past 2^64.
     #[inline]
-    pub(crate) fn add(&self, n: [u64; N]) {
+    pub(crate) fn add(&self, added: [u64; N]) {
         if let Some(stripe) = self.0.get(thread_stripe(self.0.len())) {
-            for (count, n) in stripe.iter().zip(n).filter(|(_, n)| *n != 0) {
+            for (count, n) in stripe.iter().zip(added).filter(|(_, n)| *n != 0) {
                 count.fetch_add(n, Ordering::Relaxed);
             }
         }
