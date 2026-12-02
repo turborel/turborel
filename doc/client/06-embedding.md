@@ -1636,6 +1636,14 @@ one or more rows messages, then done. A link that ends, and a message
 that cannot be read, end the part, and the asking member reads the
 morsels it was not given whole.
 
+The counts of done are those of the part's counted steps, in order,
+then the rows the part's scans have read on the member so far, which the
+asking member shows as that member's progress
+([Monitoring](../operator/11-monitoring.md#how-far-a-statement-has-gone)).
+An asker reads the counts of its own steps by place and leaves any past
+them unread, and a member that sends no count past them has its
+progress shown as not known.
+
 ## Debugging routines
 
 A session debugs another session of the same database as a debugger
