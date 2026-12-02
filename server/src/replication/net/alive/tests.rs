@@ -12,10 +12,12 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use turborel::db::Database;
+use turborel_replication::capabilities::{ASKED_CHANGES, HEARTBEATS, tags};
 use turborel_replication::driver::Inbox;
 use turborel_replication::vr::{HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS};
-use turborel_replication::{ReplicaId, SILENT_TICKS};
+use turborel_replication::{Capabilities, ReplicaId, SILENT_TICKS, Transport};
 
+use super::super::hello::{self, Hello, ONE_GROUP};
 use super::super::sockets::Names;
 use super::super::{HELLO, RETRY_TICKS, TcpTransport, read_frame, write_frame};
 use super::{carry, hear};
@@ -54,7 +56,7 @@ fn a_link_made_beats_and_ends_once_silent() {
     runtime().block_on(async {
         let (near, mut far) = tokio::io::duplex(1 << 16);
         let (tx, mut queue) = mpsc::channel(8);
-        let carried = tokio::spawn(async move { carry(near, &mut queue, TICK).await });
+        let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, Capabilities::built())).await });
         let mut empties = 0_u32;
         while empties < 3 {
             let frame = read_frame(&mut far).await.unwrap();
@@ -86,7 +88,8 @@ fn a_link_taken_beats_back_and_ends_once_silent() {
         let (near, mut far) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard = tokio::spawn(async move { hear(near, TICK, |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard =
+            tokio::spawn(async move { hear(near, (TICK, Capabilities::built()), |frame| keeping.lock().unwrap().push(frame)).await });
         write_frame(&mut far, b"one").await.unwrap();
         write_frame(&mut far, &[]).await.unwrap();
         assert!(read_frame(&mut far).await.unwrap().is_empty(), "a heartbeat back");
@@ -110,7 +113,8 @@ fn a_link_counts_its_own_stall_as_one_tick() {
         let (near, mut far) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard = tokio::spawn(async move { hear(near, TICK, |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard =
+            tokio::spawn(async move { hear(near, (TICK, Capabilities::built()), |frame| keeping.lock().unwrap().push(frame)).await });
         tokio::time::sleep(TICK / 2).await;
         std::thread::sleep(silence().saturating_mul(3));
         tokio::time::sleep(TICK / 2).await;
@@ -169,10 +173,159 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
     });
 }
 
-/// The member a connection's hello names.
+/// The member a connection's hello names, its hello answered as member 2
+/// of the one group, of a build offering every capability.
 async fn hello(stream: &mut tokio::net::TcpStream) -> u32 {
-    let mut hello = [0_u8; 12];
-    stream.read_exact(&mut hello).await.unwrap();
-    assert_eq!(&hello[..8], HELLO.as_slice());
-    u32::from_le_bytes(hello[8..].try_into().unwrap())
+    answer_as(stream, Capabilities::built()).await.from.0
+}
+
+/// The hello of a connection, answered as member 2 of the one group, of a
+/// build offering `offers`.
+async fn answer_as(stream: &mut tokio::net::TcpStream, offers: Capabilities) -> Hello {
+    let mut bytes = [0_u8; hello::LEN];
+    stream.read_exact(&mut bytes).await.unwrap();
+    let (name, theirs) = Hello::read(&bytes);
+    assert_eq!(name, HELLO.as_slice());
+    hello::answer(stream, Hello { from: ReplicaId(2), offers, group: ONE_GROUP }, theirs).await.unwrap();
+    theirs
+}
+
+/// A frame of `tag`, its body a byte.
+fn tagged(tag: u8) -> Vec<u8> {
+    vec![tag, 0]
+}
+
+/// The frames `far` reads until one of `last`, heartbeats left out.
+async fn read_until(far: &mut (impl tokio::io::AsyncRead + Unpin), last: u8) -> Vec<Vec<u8>> {
+    let mut read = Vec::new();
+    loop {
+        let frame = read_frame(far).await.unwrap();
+        let done = frame.first() == Some(&last);
+        if !frame.is_empty() {
+            read.push(frame);
+        }
+        if done {
+            return read;
+        }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1681. A link whose ends do not both speak
+/// asked view changes withholds ASKCHANGE and CHANGEANSWER, tags 13 and
+/// 14, and carries the frames around them in order. One that speaks them
+/// carries them. Neither speaks heartbeats, so the silent far end never
+/// drops them.
+#[test]
+fn a_link_withholds_tags_13_and_14_from_a_member_without_them() {
+    let frames = [tagged(tags::ASK_CHANGE), tagged(tags::PREPARE), tagged(tags::CHANGE_ANSWER), tagged(tags::ROOM)];
+    let quiet = Capabilities::built().without(HEARTBEATS);
+    for (spoken, expected) in [(quiet.without(ASKED_CHANGES), vec![tagged(tags::PREPARE), tagged(tags::ROOM)]), (quiet, frames.to_vec())] {
+        let read = runtime().block_on(async {
+            let (near, mut far) = tokio::io::duplex(1 << 16);
+            let (tx, mut queue) = mpsc::channel(8);
+            let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, spoken)).await });
+            for frame in &frames {
+                tx.send(frame.clone()).await.unwrap();
+            }
+            let read = read_until(&mut far, tags::ROOM).await;
+            carried.abort();
+            read
+        });
+        assert_eq!(read, expected, "{:?}", spoken.names());
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1681. A link whose ends do not both speak
+/// heartbeats, made or taken, sends none and is never dropped for the
+/// other end's silence, which a member without them keeps while it has
+/// nothing to send. Its frames still come and go. MC/DC against the link
+/// that speaks them, which beats and is dropped once silent
+/// (`a_link_made_beats_and_ends_once_silent`).
+#[test]
+fn a_link_without_heartbeats_beats_none_and_is_never_dropped_for_silence() {
+    let spoken = Capabilities::built().without(HEARTBEATS);
+    runtime().block_on(async {
+        let (near, mut far) = tokio::io::duplex(1 << 16);
+        let (tx, mut queue) = mpsc::channel(8);
+        let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, spoken)).await });
+        tokio::time::sleep(silence().saturating_mul(3)).await;
+        assert!(!carried.is_finished(), "a link made, kept through the silence");
+        tx.send(b"frame".to_vec()).await.unwrap();
+        assert_eq!(read_frame(&mut far).await.unwrap(), b"frame", "no heartbeat before it");
+        carried.abort();
+
+        let (near, mut far) = tokio::io::duplex(1 << 16);
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let keeping = Arc::clone(&taken);
+        let heard = tokio::spawn(async move { hear(near, (TICK, spoken), |frame| keeping.lock().unwrap().push(frame)).await });
+        tokio::time::sleep(silence().saturating_mul(3)).await;
+        assert!(!heard.is_finished(), "a link taken, kept through the silence");
+        write_frame(&mut far, b"one").await.unwrap();
+        tokio::time::sleep(TICK).await;
+        assert_eq!(*taken.lock().unwrap(), [b"one".to_vec()]);
+        let mut beat = [0_u8; 4];
+        assert!(tokio::time::timeout(TICK.saturating_mul(3), far.read_exact(&mut beat)).await.is_err(), "no heartbeat back");
+        heard.abort();
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1680, D1681. A member's transport links to
+/// a member of a build without asked view changes, agrees in the hello on
+/// the set both have and tells it (`Transport::capabilities`), and never
+/// sends that member tags 13 and 14 while it sends the rest. Before any
+/// hello nothing is known of the member. The older member offers no
+/// heartbeats either, so its silence never drops the link.
+#[test]
+fn a_transport_speaks_to_an_older_member_without_what_it_lacks() {
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let members = BTreeMap::from([(ReplicaId(1), "127.0.0.1:1".to_owned()), (ReplicaId(2), address)]);
+        let links = Arc::new(Links::new(ReplicaId(1), &members));
+        let transport = Arc::new(
+            TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
+                .unwrap(),
+        );
+        assert_eq!(transport.capabilities(ReplicaId(2)), None, "no hello yet");
+        let (tx, queue) = mpsc::channel(8);
+        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
+        let (mut older, _) = listener.accept().await.unwrap();
+        let older_offers = Capabilities::built().without(ASKED_CHANGES).without(HEARTBEATS);
+        let theirs = answer_as(&mut older, older_offers).await;
+        assert_eq!((theirs.from, theirs.offers, theirs.group), (ReplicaId(1), Capabilities::built(), ONE_GROUP));
+        for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
+            tx.send(tagged(tag)).await.unwrap();
+        }
+        assert_eq!(read_until(&mut older, tags::COMMIT).await, [tagged(tags::PREPARE), tagged(tags::COMMIT)]);
+        assert_eq!(transport.capabilities(ReplicaId(2)), Some(older_offers));
+        linking.abort();
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1683. A member's transport whose link is
+/// answered by a member of another group gives the link up, saying which
+/// groups met, and never sends that member a frame or takes a set from it.
+#[test]
+fn a_transport_refuses_a_member_of_another_group() {
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let members = BTreeMap::from([(ReplicaId(1), "127.0.0.1:1".to_owned()), (ReplicaId(2), address.clone())]);
+        let links = Arc::new(Links::new(ReplicaId(1), &members));
+        let transport = Arc::new(
+            TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
+                .unwrap(),
+        );
+        let connecting = Arc::clone(&transport);
+        let made = tokio::spawn(async move { connecting.connect((&address, ReplicaId(2)), HELLO).await.map(|(_, spoken)| spoken) });
+        let (mut other, _) = listener.accept().await.unwrap();
+        let mut bytes = [0_u8; hello::LEN];
+        other.read_exact(&mut bytes).await.unwrap();
+        let refused =
+            hello::answer(&mut other, Hello { from: ReplicaId(2), offers: Capabilities::built(), group: 4 }, Hello::read(&bytes).1).await;
+        assert_eq!(refused, Err("member 1 is of group 0, and this member of group 4".to_owned()));
+        let why = made.await.unwrap().unwrap_err();
+        assert!(why.ends_with("member 2 is of group 4, and this member of group 0"), "{why}");
+        assert_eq!(transport.capabilities(ReplicaId(2)), None);
+    });
 }

@@ -103,63 +103,6 @@ pub struct TcpTransport {
     myself: OnceLock<Weak<TcpTransport>>,
 }
 
-/// The members of the epoch, each at its address, and the queue its frames
-/// wait in. Once the transport serves, each has the task keeping its link.
-/// Before that, the queue's other end waits for the task.
-#[derive(Default)]
-struct Linked {
-    members: Vec<ReplicaId>,
-    addresses: BTreeMap<ReplicaId, String>,
-    queues: BTreeMap<ReplicaId, mpsc::Sender<Vec<u8>>>,
-    waiting: BTreeMap<ReplicaId, mpsc::Receiver<Vec<u8>>>,
-    keepers: BTreeMap<ReplicaId, JoinHandle<()>>,
-    /// Members removed, leaving the group, linked still until
-    /// `LEAVING_GRACE` passes from when each was removed.
-    leaving: BTreeMap<ReplicaId, Instant>,
-}
-
-impl Linked {
-    /// Adds member `member` at `address`. Its queue is made, and its other
-    /// end waits for a task.
-    fn add(&mut self, member: ReplicaId, address: String) {
-        let (tx, rx) = mpsc::channel(QUEUE);
-        self.queues.insert(member, tx);
-        self.waiting.insert(member, rx);
-        self.addresses.insert(member, address);
-        if !self.members.contains(&member) {
-            self.members.push(member);
-            self.members.sort_unstable();
-        }
-    }
-
-    /// Removes member `member`. It is no member from now on, but is linked
-    /// still for a while as it leaves.
-    fn remove(&mut self, member: ReplicaId) {
-        self.members.retain(|&m| m != member);
-        self.leaving.insert(member, Instant::now());
-    }
-
-    /// Lets go the links to members leaving whose grace passed. Their
-    /// queues are dropped and their tasks ended.
-    fn let_go(&mut self) {
-        let gone: Vec<ReplicaId> = self.leaving.iter().filter(|(_, since)| since.elapsed() >= LEAVING_GRACE).map(|(id, _)| *id).collect();
-        for member in gone {
-            self.leaving.remove(&member);
-            self.queues.remove(&member);
-            self.waiting.remove(&member);
-            self.addresses.remove(&member);
-            if let Some(keeper) = self.keepers.remove(&member) {
-                keeper.abort();
-            }
-        }
-    }
-
-    /// Whether `member` is linked, as a member or one leaving.
-    fn linked(&self, member: ReplicaId) -> bool {
-        self.members.contains(&member) || self.leaving.contains_key(&member)
-    }
-}
-
 /// An error of the transport's.
 fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
@@ -437,10 +380,15 @@ impl TcpTransport {
         self.connect(&address, super::parts::HELLO).await
     }
 
-    /// A connection to `address`, secured if the links are, its hello
-    /// `hello` and this member's number written. Its name is resolved now,
+    /// A connection to `member` at `address`, secured if the links are, its
+    /// hello named `hello` written and answered, with the set both have. Its
+    /// answer is given the time of an attempt too (RULES.md D1680). Its name is resolved now,
     /// and its TLS handshake is given the time of an attempt too.
-    async fn connect(&self, address: &str, hello: &[u8; 8]) -> std::result::Result<Box<dyn Stream>, String> {
+    async fn connect(
+        &self,
+        (address, member): (&str, ReplicaId),
+        hello: &[u8; 8],
+    ) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
         let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
         let mut stream: Box<dyn Stream> = match &self.security {
@@ -452,10 +400,10 @@ impl TcpTransport {
             }
             None => Box::new(stream),
         };
-        let mut hello = hello.to_vec();
-        hello.extend_from_slice(&self.me.0.to_le_bytes());
-        stream.write_all(&hello).await.map_err(|e| format!("{address}: {e}"))?;
-        Ok(stream)
+        stream.write_all(&self.hello().bytes(hello)).await.map_err(|e| format!("{address}: {e}"))?;
+        let answer = tokio::time::timeout(self.retry, hello::answered(&mut stream, self.hello(), member)).await;
+        let spoken = answer.map_err(|_| format!("{address}: no answer to the hello within {:?}", self.retry))?;
+        Ok((stream, spoken.map_err(|why| format!("{address}: {why}"))?))
     }
 }
 
@@ -510,6 +458,12 @@ impl Transport for TcpTransport {
 
     fn members(&self) -> Vec<ReplicaId> {
         self.linked.lock().unwrap_or_else(PoisonError::into_inner).members.clone()
+    }
+
+    /// What the link to `member` last agreed, kept as it goes down, as the
+    /// member is most likely of the same build once it is up again.
+    fn capabilities(&self, member: ReplicaId) -> Option<Capabilities> {
+        self.spoken.lock().unwrap_or_else(PoisonError::into_inner).get(&member).copied()
     }
 
     /// Links the members of `configuration`, each new one's link kept from

@@ -77,3 +77,15 @@ fn a_link_carries_a_gated_frame_only_if_it_speaks_its_capability() {
     assert!(PART_KINDS.iter().all(|k| none.carries_part(&[k.tag])));
     assert!(none.carries_part(&[]), "a part's heartbeat is as old as the link");
 }
+
+/// Verifies: [DESIGN] RULES.md D1681. A part's link withholds a message
+/// whose kind needs a capability it does not speak, as a later kind would,
+/// carries one it speaks, and carries every heartbeat.
+#[test]
+fn a_parts_link_carries_a_gated_kind_only_if_it_speaks_it() {
+    let table = [base(1, "OPEN"), gated(9, "LATER", WHOLE_RUNS)];
+    assert!(!Capabilities::NONE.carries_of(&table, &[9, 0]));
+    assert!(Capabilities::NONE.with(WHOLE_RUNS).carries_of(&table, &[9, 0]));
+    assert!(Capabilities::NONE.carries_of(&table, &[1]));
+    assert!(Capabilities::NONE.carries_part(&[]) && !Capabilities::NONE.carries(&[]));
+}

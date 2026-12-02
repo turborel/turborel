@@ -195,13 +195,20 @@ impl Capabilities {
     /// the set lacks is withheld. One of a tag no entry names needs none,
     /// as a plug-in consensus's frames are its own.
     pub fn carries(self, frame: &[u8]) -> bool {
-        needed(&LINK_TAGS, frame).is_none_or(|c| self.has(c))
+        self.carries_of(&LINK_TAGS, frame)
     }
 
     /// \[DESIGN\] Whether a part's link speaking this set may carry
-    /// `message` (RULES.md D1681), by `PART_KINDS`.
+    /// `message` (RULES.md D1681), by `PART_KINDS`. An empty message is a
+    /// part's heartbeat, which every part's link has had (D1519).
     pub fn carries_part(self, message: &[u8]) -> bool {
-        message.first().and_then(|&kind| needs_of(&PART_KINDS, kind)).is_none_or(|c| self.has(c))
+        message.is_empty() || self.carries_of(&PART_KINDS, message)
+    }
+
+    /// Whether a link speaking this set may carry `frame`, whose first
+    /// byte is one of `table`'s.
+    fn carries_of(self, table: &[Tag], frame: &[u8]) -> bool {
+        needed(table, frame).is_none_or(|c| self.has(c))
     }
 
     /// The names of its capabilities this build knows, for an operator.

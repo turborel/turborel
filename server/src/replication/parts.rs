@@ -3,10 +3,13 @@
 //! connection to a member's REPLICATION.LISTEN for it, as its replication
 //! links are made, secured by the same mutual TLS, so only a member of the
 //! group's authorities is ever asked one or asks. It begins with a hello
-//! naming this protocol, its version and the member asking. It then
+//! naming this protocol, its version, the member asking, the capabilities
+//! its build offers and its group, answered with the set both have, as the
+//! replication link's is (`net/hello.rs`, RULES.md D1680, D1683). It then
 //! carries the core's messages of the part (`turborel::parts::wire`), each
 //! in a frame as the replication link's are, both ways, and ends as either
-//! side closes it.
+//! side closes it. A message whose kind needs a capability the link does
+//! not speak is withheld (D1681).
 //!
 //! A side with nothing to send sends an empty frame each heartbeat of the
 //! consensus, and a side that hears nothing for a view timeout gives the
@@ -29,13 +32,14 @@ use tokio::task::JoinHandle;
 use turborel::db::Database;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::parts::{Member, PartLink, Spreader};
-use turborel_replication::{ReplicaId, VrOptions};
+use turborel_replication::{Capabilities, ReplicaId, VrOptions};
 
 use super::net::{TcpTransport, read_frame, write_frame};
 use super::shown::Links;
 
 /// \[DESIGN\] What a connection carrying a part begins with, the name of
-/// this protocol and its version, before the asking member's number.
+/// this protocol and its version, before the rest of the asking member's
+/// hello (`net/hello.rs`).
 pub(super) const HELLO: &[u8; 8] = b"TBPART\0\x01";
 
 /// \[DESIGN\] How a part's link is kept alive, from the consensus's ticks.
@@ -159,8 +163,8 @@ impl Spreader for Parts {
         // it is given up as a silent link is.
         let connected =
             self.runtime.block_on(async move { tokio::time::timeout(wait, transport.connect_part(ReplicaId(member.id))).await });
-        let stream = connected.map_err(|_| lost(&format!("nothing heard for {wait:?}")))?.map_err(|why| lost(&why))?;
-        Ok(Box::new(Wire::over(stream, (&self.runtime, self.timing), Arc::clone(self.transport.parts()))))
+        let (stream, spoken) = connected.map_err(|_| lost(&format!("nothing heard for {wait:?}")))?.map_err(|why| lost(&why))?;
+        Ok(Box::new(Wire::over(stream, (&self.runtime, self.timing), Arc::clone(self.transport.parts())).speaking(spoken)))
     }
 }
 
@@ -171,6 +175,9 @@ struct Wire {
     heard: Mutex<mpsc::Receiver<std::result::Result<Vec<u8>, String>>>,
     tasks: [JoinHandle<()>; 2],
     serving: Arc<Serving>,
+    /// \[DESIGN\] What the link speaks, as its hello agreed (RULES.md
+    /// D1680).
+    spoken: Capabilities,
 }
 
 impl Wire {
@@ -210,12 +217,22 @@ impl Wire {
                 }
             }
         });
-        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader], serving }
+        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader], serving, spoken: Capabilities::built() }
+    }
+
+    /// \[DESIGN\] The link, speaking `spoken` (RULES.md D1681).
+    fn speaking(self, spoken: Capabilities) -> Wire {
+        Wire { spoken, ..self }
     }
 }
 
 impl PartLink for Wire {
+    /// \[DESIGN\] Queued to be written, or withheld if the link does not
+    /// speak its kind (RULES.md D1681).
     fn send(&self, message: Vec<u8>) -> Result<()> {
+        if !self.spoken.carries_part(&message) {
+            return Ok(());
+        }
         self.out.send(message).map_err(|_| lost("the connection closed"))
     }
 
@@ -243,12 +260,18 @@ impl Drop for Wire {
 
 /// \[EXTENSION\] Serves the part `stream` carries, asked by a member, on
 /// a blocking thread of the runtime, as `db` serves it, until either side
-/// ends it.
-pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, db: Database, (timing, serving): (Timing, &Arc<Serving>)) {
+/// ends it. Its link speaks `spoken`, as its hello agreed.
+pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(
+    stream: S,
+    db: Database,
+    (timing, serving): (Timing, &Arc<Serving>),
+    spoken: Capabilities,
+) {
     if !serving.begin() {
         return;
     }
-    let wire: Arc<dyn PartLink> = Arc::new(Wire::over(stream, (&Handle::current(), timing), Arc::clone(serving)));
+    let wire = Wire::over(stream, (&Handle::current(), timing), Arc::clone(serving)).speaking(spoken);
+    let wire: Arc<dyn PartLink> = Arc::new(wire);
     let ending = Arc::clone(serving);
     let served = tokio::task::spawn_blocking(move || {
         // A part that fails to serve has been told it ended, and its asker reads it.

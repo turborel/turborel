@@ -70,7 +70,18 @@ fn of(replicas: u32) -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0, plain: 0 }
+    Plan {
+        replicas,
+        spares: 0,
+        faulty: 3000,
+        calm: 2000,
+        append: 100,
+        tick_moments: 5,
+        retain_bytes: u64::MAX,
+        faults,
+        spread: 0,
+        plain: 0,
+    }
 }
 
 /// A group of three.
@@ -229,7 +240,18 @@ pub fn filling() -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0, plain: 0 }
+    Plan {
+        replicas: 5,
+        spares: 0,
+        faulty: 2000,
+        calm: 2500,
+        append: 100,
+        tick_moments: 5,
+        retain_bytes: u64::MAX,
+        faults,
+        spread: 0,
+        plain: 0,
+    }
 }
 
 /// Three replicas with the faults of `databases`, whose primary is asked
