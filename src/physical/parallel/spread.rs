@@ -26,7 +26,9 @@
 //! room. Members share it in the order of their numbers, as the part runs
 //! on them, each asked for as many threads as it gives while any are left,
 //! so the last may give a share and a member of more threads than are left
-//! keeps out none after it. With every `w` alike `⌈room/w⌉` members are
+//! keeps out none after it. The part, as it runs, makes the same walk over
+//! the members linked then (`parts/asked.rs`, `shares`), and that walk
+//! decides each one's share. With every `w` alike `⌈room/w⌉` members are
 //! taken, `⌊d·c / (w·r)⌋` where `w` divides the room. Those asked past the
 //! members linked as it is planned are counted as giving as many threads
 //! as here.

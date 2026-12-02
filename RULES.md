@@ -32636,8 +32636,10 @@ until none are left or the members asked run out. So the last member
 taken may give a share of its threads, and a member stating more threads
 than are left is still taken and keeps out none after it. The plan
 carries the room and the members it allows, and the part, as it runs,
-asks each member linked then for its share, dealing morsels by those
-shares (D1514). With every w alike, ⌈room/w⌉ members are taken, no more
+makes the same walk over the members linked then, which decides each
+one's share, and deals morsels by those shares (D1514). The room is
+held only in the plan in memory, and a member is told only its share,
+as the threads its part's opening asks, so no format changes. With every w alike, ⌈room/w⌉ members are taken, no more
 than asked, and the threads asked come to min(room, asked·w), never past
 the room, so the worth bound holds. Where w divides the room that is
 ⌊d·c/(w·r)⌋ members, as one w counted for all made it, and a unit test
