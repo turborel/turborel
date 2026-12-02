@@ -75,6 +75,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] How each user whose way is kept signs in (RULES.md
     /// D2730).
     sign_ins: Arc<BTreeMap<String, SignIn>>,
+    /// \[EXTENSION\] The default role of each user that has one (RULES.md
+    /// D2601).
+    default_roles: Arc<BTreeMap<String, String>>,
 }
 
 impl Users {
