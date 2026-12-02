@@ -3,7 +3,8 @@
 //! a frame that needs what it lacks, keeps a link without heartbeats
 //! through silence, and refuses a member of another group. The consensus
 //! is told what each link speaks, and asks no member without asked view
-//! changes, counting it willing.
+//! changes, counting it willing, and never counts a silent member so. A
+//! member of a build before offers is spoken to without them.
 
 use super::super::{Mutation, Package};
 
@@ -23,12 +24,18 @@ const WITHHELD: &str = "replication::net::alive::tests::a_link_withholds_tags_13
 const UNBEATEN: &str = "replication::net::alive::tests::a_link_without_heartbeats_beats_none_and_is_never_dropped_for_silence";
 /// The unit test of a transport speaking to an older member.
 const OLDER: &str = "replication::net::alive::tests::a_transport_speaks_to_an_older_member_without_what_it_lacks";
+/// The unit test of a transport speaking to a member that never answers.
+const ELDER: &str = "replication::net::alive::tests::a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer";
+/// The unit test of a hello of a build before offers.
+const ELDER_HELLO: &str = "replication::net::hello::tests::a_hello_of_a_build_before_offers_speaks_nothing";
+/// The simulation of a lone deaf member.
+const DEAF: &str = "simulation::a_group_of_one_build_refuses_a_lone_deaf_members_change";
 /// The unit test of the asking without a member's capability.
 const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_never_asked_and_counts_as_willing";
 
 /// Each rule of the capabilities and groups taken away, which its tests
 /// must then fail.
-pub const CAPABILITIES: [Mutation; 12] = [
+pub const CAPABILITIES: [Mutation; 17] = [
     Mutation {
         name: "capability-never-needed",
         package: Package::Replication,
@@ -113,8 +120,8 @@ pub const CAPABILITIES: [Mutation; 12] = [
         package: Package::Server,
         breaks: "the member that made a link speaks all it offers, whatever the other answered",
         file: HELLO,
-        original: "    ours.agreed(Hello { from: to, offers: Capabilities::from_bits(both), group })",
-        replacement: "    ours.agreed(Hello { from: to, offers: ours.offers, group })",
+        original: "        Ok(Ok(frame)) => Offer::read(&frame).unwrap_or(Offer::ELDER),",
+        replacement: "        Ok(Ok(_)) => ours,",
         integration: &[],
         unit: &["replication::net::hello::tests::members_of_two_builds_agree_on_what_both_have", OLDER],
     },
@@ -157,5 +164,55 @@ pub const CAPABILITIES: [Mutation; 12] = [
         replacement: "(view, BTreeSet::new()); drop(unasked);",
         integration: &[],
         unit: &[UNASKED],
+    },
+    Mutation {
+        name: "elder-answered",
+        package: Package::Server,
+        breaks: "a member of a build before offers is sent an answer it reads as a frame of its link",
+        file: HELLO,
+        original: "    if theirs.is_some() {",
+        replacement: "    if theirs.is_some() || theirs.is_none() {",
+        integration: &[],
+        unit: &[ELDER_HELLO, "replication::net::alive::tests::a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer"],
+    },
+    Mutation {
+        name: "elder-first-frame-dropped",
+        package: Package::Server,
+        breaks: "the first frame of a member of a build before offers is lost, read as no offer",
+        file: "server/src/replication/net.rs",
+        original: "        if let Some(frame) = first {\n            take(frame);\n        }",
+        replacement: "        drop(first);",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer"],
+    },
+    Mutation {
+        name: "unanswered-given-up",
+        package: Package::Server,
+        breaks: "a link to a member of a build before offers, which never answers, is given up and never made",
+        file: HELLO,
+        original: "        Err(_) => Offer::ELDER,",
+        replacement: "        Err(_) => return Err(\"no answer\".to_owned()),",
+        integration: &[],
+        unit: &["replication::net::hello::tests::an_offer_unanswered_speaks_nothing", ELDER],
+    },
+    Mutation {
+        name: "part-offered-to-elder",
+        package: Package::Server,
+        breaks: "a part is asked of a member of a build before offers with an offer, which it refuses as a part's message",
+        file: "server/src/replication/net.rs",
+        original: "        let offering = self.capabilities(member).is_some_and(|c| c.has(OFFERS));",
+        replacement: "        let offering = self.capabilities(member).is_none_or(|c| c.has(OFFERS));",
+        integration: &[],
+        unit: &["replication::net::alive::tests::a_part_is_asked_of_a_member_that_makes_no_offer_without_one"],
+    },
+    Mutation {
+        name: "silence-counted-willing",
+        package: Package::Replication,
+        breaks: "every member, silent or not, is counted willing, so a lone deaf member deposes a healthy primary",
+        file: ASKING,
+        original: ".partition(|m| !self.asking.unasked.contains(m));",
+        replacement: ".partition(|_| false);",
+        integration: &[DEAF],
+        unit: &[],
     },
 ];

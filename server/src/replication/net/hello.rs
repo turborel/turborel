@@ -1,32 +1,39 @@
 //! \[DESIGN\] The hello that begins each connection between members, and
-//! its answer (RULES.md D1680, D1683). A connection of the group's link
-//! (TBREPL) and one carrying a part (TBPART) begin alike. The member that
-//! makes it writes the protocol's name and version, its number, the
-//! capabilities its build offers and the group it is a member of
+//! the offer and answer after it (RULES.md D1680, D1683). A connection of
+//! the group's link (TBREPL) and one carrying a part (TBPART) begin alike.
+//! The member that makes it writes the protocol's name and version and its
+//! number, as every build has, and then, as its first frame, an offer of
+//! the capabilities its build has and the group it is a member of.
 //!
 //! ```text
-//! name [8] | member u32 | capabilities u64 | group u64
+//! hello:  name [8] | member u32
+//! offer:  OFFER u8 | capabilities u64 | group u64      (a frame)
 //! ```
 //!
-//! and the member that takes it answers with the capabilities both have
-//! and its own group
+//! The member that takes it answers with an offer of its own, and each
+//! side then speaks the set both have. Integers are little-endian.
 //!
-//! ```text
-//! capabilities u64 | group u64
-//! ```
-//!
-//! Integers are little-endian. Each side then speaks only the set both
-//! have, so a member of a build that lacks a capability is spoken to
-//! without it and never dropped for it, and a bit a later build offers is
-//! dropped by the earlier. A member of another group is refused at both
-//! ends, the taker telling its group in its answer before it closes, so
-//! each side says which groups met. Group 0 is a database's one group.
+//! A member of a build before offers sends no offer, its first frame being
+//! one of its link's, and is taken to offer nothing and to be of the one
+//! group (D1683). The member that takes such a connection hands that first
+//! frame on as the link's. One that makes a connection to such a member
+//! waits an attempt's time for an answer that never comes, and then speaks
+//! nothing on it, keeping the link. The offer it sent is refused there as a
+//! frame of no message, which changes nothing. So a member of an older
+//! build is spoken to without what it lacks, and never dropped for it. A
+//! member of another group is refused at both ends, the taker answering
+//! first, so each side says which groups met.
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncWrite};
+use turborel_replication::capabilities::tags::OFFER;
 use turborel_replication::{Capabilities, ReplicaId};
 
-/// \[DESIGN\] The group of a node's one database, all its members' (RULES.md
-/// D1683).
+use super::{read_frame, write_frame};
+
+/// \[DESIGN\] The group of a node's one database, all its members', and of
+/// a member that names none (RULES.md D1683).
 pub(in crate::replication) const ONE_GROUP: u64 = 0;
 /// The bytes of the protocol's name and version.
 const NAME: usize = 8;
@@ -35,63 +42,86 @@ const MEMBER: usize = size_of::<u32>();
 /// The bytes of a set of capabilities, and of a group.
 const WORD: usize = size_of::<u64>();
 /// The bytes of a hello.
-pub(in crate::replication) const LEN: usize = NAME + MEMBER + 2 * WORD;
-/// The bytes of an answer.
-const ANSWER: usize = 2 * WORD;
+pub(in crate::replication) const LEN: usize = NAME + MEMBER;
 
-/// \[DESIGN\] What a member says of itself as it makes a connection, and
-/// what the member that takes it says back.
+/// \[DESIGN\] What a member offers of itself on a link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::replication) struct Hello {
-    /// The member, its number among the group's.
-    pub from: ReplicaId,
-    /// What its build offers.
+pub(in crate::replication) struct Offer {
+    /// What its build has.
     pub offers: Capabilities,
     /// The group it is a member of.
     pub group: u64,
 }
 
-impl Hello {
-    /// The hello's bytes, after the protocol's `name`.
-    pub(in crate::replication) fn bytes(self, name: &[u8; NAME]) -> Vec<u8> {
-        let mut out = name.to_vec();
-        out.extend_from_slice(&self.from.0.to_le_bytes());
+impl Offer {
+    /// \[DESIGN\] What a member of a build before offers is taken to offer,
+    /// nothing, as a member of the one group (RULES.md D1683).
+    pub(in crate::replication) const ELDER: Offer = Offer { offers: Capabilities::NONE, group: ONE_GROUP };
+
+    /// The offer as a frame.
+    pub(in crate::replication) fn frame(self) -> Vec<u8> {
+        let mut out = vec![OFFER];
         out.extend_from_slice(&self.offers.bits().to_le_bytes());
         out.extend_from_slice(&self.group.to_le_bytes());
         out
     }
 
-    /// The protocol's name a hello's `bytes` begin with, and the hello.
-    pub(in crate::replication) fn read(bytes: &[u8; LEN]) -> (&[u8], Hello) {
-        let (name, rest) = bytes.split_at(NAME);
-        let (from, rest) = rest.split_first_chunk::<MEMBER>().map_or(([0; MEMBER], rest), |(f, r)| (*f, r));
-        let (offers, group) = u64s(rest);
-        (name, Hello { from: ReplicaId(u32::from_le_bytes(from)), offers: Capabilities::from_bits(offers), group })
+    /// The offer `frame` is, if it is one. A frame of another tag, or one
+    /// cut short, is none.
+    pub(in crate::replication) fn read(frame: &[u8]) -> Option<Offer> {
+        let rest = frame.strip_prefix(&[OFFER])?;
+        let (offers, rest) = rest.split_first_chunk::<WORD>()?;
+        let (group, _) = rest.split_first_chunk::<WORD>()?;
+        Some(Offer { offers: Capabilities::from_bits(u64::from_le_bytes(*offers)), group: u64::from_le_bytes(*group) })
     }
 
-    /// The set both this member and `other` have, once they are of one
-    /// group.
+    /// The set both this member and member `from`, offering `other`, have,
+    /// once they are of one group.
     ///
     /// # Errors
     ///
-    /// Why not, as `other` is of another group.
-    pub(in crate::replication) fn agreed(self, other: Hello) -> Result<Capabilities, String> {
+    /// Why not, as `from` is of another group.
+    pub(in crate::replication) fn agreed(self, from: ReplicaId, other: Offer) -> Result<Capabilities, String> {
         if other.group != self.group {
-            return Err(format!("member {} is of group {}, and this member of group {}", other.from.0, other.group, self.group));
+            return Err(format!("member {} is of group {}, and this member of group {}", from.0, other.group, self.group));
         }
         Ok(self.offers.both(other.offers))
     }
 }
 
-/// The two u64s of `bytes`, 0 for any cut short.
-fn u64s(bytes: &[u8]) -> (u64, u64) {
-    let (first, rest) = bytes.split_first_chunk::<WORD>().map_or(([0; WORD], bytes), |(f, r)| (*f, r));
-    let second = rest.first_chunk::<WORD>().copied().unwrap_or_default();
-    (u64::from_le_bytes(first), u64::from_le_bytes(second))
+/// The hello's bytes, the protocol's `name` and member `from`.
+pub(in crate::replication) fn hello(name: &[u8; NAME], from: ReplicaId) -> Vec<u8> {
+    let mut out = name.to_vec();
+    out.extend_from_slice(&from.0.to_le_bytes());
+    out
 }
 
-/// \[DESIGN\] Answers `theirs`, the hello of a connection `stream` this
-/// member, `ours`, took, and gives the set both have (RULES.md D1680).
+/// The protocol's name a hello's `bytes` begin with, and its member.
+pub(in crate::replication) fn read_hello(bytes: &[u8; LEN]) -> (&[u8], ReplicaId) {
+    let (name, member) = bytes.split_at(NAME);
+    (name, ReplicaId(u32::from_le_bytes(member.first_chunk::<MEMBER>().copied().unwrap_or_default())))
+}
+
+/// \[DESIGN\] What a member taking a connection learns after its hello,
+/// read from `stream`. That is the other's offer, or, of a member of a
+/// build before offers, none and the first frame of its link, which is the
+/// link's to take.
+///
+/// # Errors
+///
+/// Why, as the connection ended first.
+pub(in crate::replication) async fn offered<S: AsyncRead + Unpin>(stream: &mut S) -> Result<(Option<Offer>, Option<Vec<u8>>), String> {
+    let first = read_frame(stream).await.map_err(|e| format!("nothing after the hello: {e}"))?;
+    Ok(match Offer::read(&first) {
+        Some(offer) => (Some(offer), None),
+        None => (None, Some(first)),
+    })
+}
+
+/// \[DESIGN\] Answers `theirs`, the offer of member `from` whose connection
+/// `stream` this member, offering `ours`, took, if it offered, and gives the
+/// set both have (RULES.md D1680). A member that offered nothing is taken
+/// as `Offer::ELDER`, and is sent no answer it would not read.
 ///
 /// # Errors
 ///
@@ -99,34 +129,36 @@ fn u64s(bytes: &[u8]) -> (u64, u64) {
 /// after answering, or the answer could not be written.
 pub(in crate::replication) async fn answer<S: AsyncWrite + Unpin>(
     stream: &mut S,
-    ours: Hello,
-    theirs: Hello,
+    ours: Offer,
+    (from, theirs): (ReplicaId, Option<Offer>),
 ) -> Result<Capabilities, String> {
-    let agreed = ours.agreed(theirs);
-    let mut out = agreed.as_ref().copied().unwrap_or(Capabilities::NONE).bits().to_le_bytes().to_vec();
-    out.extend_from_slice(&ours.group.to_le_bytes());
-    stream.write_all(&out).await.map_err(|e| format!("no answer to the hello written: {e}"))?;
-    stream.flush().await.map_err(|e| format!("no answer to the hello written: {e}"))?;
-    agreed
+    if theirs.is_some() {
+        write_frame(stream, &ours.frame()).await.map_err(|e| format!("no answer to the offer written: {e}"))?;
+    }
+    ours.agreed(from, theirs.unwrap_or(Offer::ELDER))
 }
 
-/// \[DESIGN\] Reads the answer to the hello this member, `ours`, wrote on
-/// a connection to `to` it made, and gives the set both have (RULES.md
-/// D1680).
+/// \[DESIGN\] Reads, for up to `wait`, the answer to the offer this member,
+/// `ours`, wrote on a connection to `to` it made, and gives the set both
+/// have (RULES.md D1680). A connection that answers nothing within the
+/// wait, or answers with another frame, is of a member of a build before
+/// offers, and speaks nothing.
 ///
 /// # Errors
 ///
-/// Why the connection is given up, as no answer came or the member is of
+/// Why the connection is given up, as it ended or the member is of
 /// another group.
 pub(in crate::replication) async fn answered<S: AsyncRead + Unpin>(
     stream: &mut S,
-    ours: Hello,
-    to: ReplicaId,
+    ours: Offer,
+    (to, wait): (ReplicaId, Duration),
 ) -> Result<Capabilities, String> {
-    let mut bytes = [0_u8; ANSWER];
-    stream.read_exact(&mut bytes).await.map_err(|e| format!("no answer to the hello: {e}"))?;
-    let (both, group) = u64s(&bytes);
-    ours.agreed(Hello { from: to, offers: Capabilities::from_bits(both), group })
+    let theirs = match tokio::time::timeout(wait, read_frame(stream)).await {
+        Ok(Ok(frame)) => Offer::read(&frame).unwrap_or(Offer::ELDER),
+        Ok(Err(e)) => return Err(format!("no answer to the offer: {e}")),
+        Err(_) => Offer::ELDER,
+    };
+    ours.agreed(to, theirs)
 }
 
 #[cfg(test)]

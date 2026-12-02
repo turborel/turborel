@@ -43,9 +43,9 @@ From 1.0.0, what a release may change follows from its number:
   SQL, settings, API items and protocol capabilities, which are exchanged
   in Hello and Ready so that a client and a server agree on the ones both
   have. The links between a replica group's members likewise offer their
-  capabilities in each link's hello, so members of two releases speak
-  what both have (RULES.md D1680). A database kept by one
-  release of a major version opens with every later release of that major
+  capabilities in each link's first frame, so members of two releases
+  speak what both have (RULES.md D1680). A database kept by one release
+  of a major version opens with every later release of that major
   version.
 - A MAJOR release (1.4.2 to 2.0.0) may change anything, whether a file
   format, the protocol's version, the Rust API or how a statement behaves. Its release
@@ -112,7 +112,7 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
-| Replication connection, its hello offering capabilities and naming a group, and the first bytes of its frames (RULES.md D1680) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
+| Replication connection, its hello and the offer after it of capabilities and a group, and the first bytes of its frames (RULES.md D1680) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
 | Connection of a query's parts between members, and its messages (RULES.md D1515, D1680) | 1, a capability added without a new version | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |

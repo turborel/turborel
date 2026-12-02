@@ -3,9 +3,11 @@
 //! connection to a member's REPLICATION.LISTEN for it, as its replication
 //! links are made, secured by the same mutual TLS, so only a member of the
 //! group's authorities is ever asked one or asks. It begins with a hello
-//! naming this protocol, its version, the member asking, the capabilities
-//! its build offers and its group, answered with the set both have, as the
-//! replication link's is (`net/hello.rs`, RULES.md D1680, D1683). It then
+//! naming this protocol, its version and the member asking, and an offer
+//! of the capabilities its build has and its group, answered with the
+//! member's own, as the replication link's is (`net/hello.rs`, RULES.md
+//! D1680, D1683). A node offers only to a member whose group link answered
+//! an offer, as one of a build before offers would refuse it. It then
 //! carries the core's messages of the part (`turborel::parts::wire`), each
 //! in a frame as the replication link's are, both ways, and ends as either
 //! side closes it. A message whose kind needs a capability the link does
@@ -38,8 +40,8 @@ use super::net::{TcpTransport, read_frame, write_frame};
 use super::shown::Links;
 
 /// \[DESIGN\] What a connection carrying a part begins with, the name of
-/// this protocol and its version, before the rest of the asking member's
-/// hello (`net/hello.rs`).
+/// this protocol and its version, before the asking member's number and
+/// offer (`net/hello.rs`).
 pub(super) const HELLO: &[u8; 8] = b"TBPART\0\x01";
 
 /// \[DESIGN\] How a part's link is kept alive, from the consensus's ticks.
@@ -184,6 +186,18 @@ impl Wire {
     /// The link over `stream`, kept alive as `timing` says, lost once the
     /// node of `serving` stops.
     fn over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, (runtime, timing): (&Handle, Timing), serving: Arc<Serving>) -> Wire {
+        Wire::after(stream, (runtime, timing), serving, None)
+    }
+
+    /// The link over `stream`, as `over` makes it, `first` heard on it
+    /// before the rest, a message of an asking member of a build before
+    /// offers read with its hello (`net/hello.rs`).
+    fn after<S: AsyncRead + AsyncWrite + Send + 'static>(
+        stream: S,
+        (runtime, timing): (&Handle, Timing),
+        serving: Arc<Serving>,
+        first: Option<Vec<u8>>,
+    ) -> Wire {
         let (mut reading, mut writing) = tokio::io::split(stream);
         let (out, mut sent) = queue::unbounded_channel::<Vec<u8>>();
         let (tell, heard) = mpsc::channel();
@@ -202,6 +216,11 @@ impl Wire {
             }
         });
         let reader = runtime.spawn(async move {
+            if let Some(message) = first.filter(|m| !m.is_empty())
+                && tell.send(Ok(message)).is_err()
+            {
+                return;
+            }
             loop {
                 let frame = match tokio::time::timeout(timing.lost, read_frame(&mut reading)).await {
                     Ok(Ok(frame)) => Ok(frame),
@@ -260,17 +279,18 @@ impl Drop for Wire {
 
 /// \[EXTENSION\] Serves the part `stream` carries, asked by a member, on
 /// a blocking thread of the runtime, as `db` serves it, until either side
-/// ends it. Its link speaks `spoken`, as its hello agreed.
+/// ends it. Its link speaks `spoken`, as its offer agreed, and `first` is
+/// the first message of an asking member that offered nothing.
 pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(
     stream: S,
     db: Database,
     (timing, serving): (Timing, &Arc<Serving>),
-    spoken: Capabilities,
+    (spoken, first): (Capabilities, Option<Vec<u8>>),
 ) {
     if !serving.begin() {
         return;
     }
-    let wire = Wire::over(stream, (&Handle::current(), timing), Arc::clone(serving)).speaking(spoken);
+    let wire = Wire::after(stream, (&Handle::current(), timing), Arc::clone(serving), first).speaking(spoken);
     let wire: Arc<dyn PartLink> = Arc::new(wire);
     let ending = Arc::clone(serving);
     let served = tokio::task::spawn_blocking(move || {

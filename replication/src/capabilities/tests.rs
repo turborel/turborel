@@ -34,7 +34,7 @@ fn tags_13_and_14_need_asked_view_changes() {
     assert_eq!(needed(&LINK_TAGS, &[tags::CHANGE_ANSWER, 0, 0]), Some(ASKED_CHANGES));
     assert_eq!(needed(&LINK_TAGS, &[tags::WHOLE_WANTED]), Some(WHOLE_RUNS));
     assert_eq!(needed(&LINK_TAGS, &[]), Some(HEARTBEATS), "an empty frame is a heartbeat");
-    let base = [tags::PREPARE, tags::EPOCH_STARTED, tags::REQUEST, tags::ANSWER, tags::ROOM];
+    let base = [tags::PREPARE, tags::EPOCH_STARTED, tags::REQUEST, tags::ANSWER, tags::ROOM, tags::OFFER];
     assert!(base.iter().all(|&tag| needed(&LINK_TAGS, &[tag]).is_none()));
     assert_eq!(LINK_TAGS.iter().filter(|t| t.needs.is_some()).count(), 3);
 }
@@ -46,7 +46,7 @@ fn tags_13_and_14_need_asked_view_changes() {
 #[test]
 fn the_set_both_have_is_what_each_offers() {
     let built = Capabilities::built();
-    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs"]);
+    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers"]);
     let older = built.without(ASKED_CHANGES);
     assert_eq!(built.both(older), older);
     assert_eq!(older.both(built), older, "the same both ways");

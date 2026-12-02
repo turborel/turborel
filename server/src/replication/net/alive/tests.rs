@@ -8,16 +8,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use turborel::db::Database;
+use turborel::threads::BackgroundJob;
 use turborel_replication::capabilities::{ASKED_CHANGES, HEARTBEATS, tags};
 use turborel_replication::driver::Inbox;
 use turborel_replication::vr::{HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS};
 use turborel_replication::{Capabilities, ReplicaId, SILENT_TICKS, Transport};
 
-use super::super::hello::{self, Hello, ONE_GROUP};
+use super::super::hello::{self, ONE_GROUP, Offer};
 use super::super::sockets::Names;
 use super::super::{HELLO, RETRY_TICKS, TcpTransport, read_frame, write_frame};
 use super::{carry, hear};
@@ -173,21 +174,26 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
     });
 }
 
-/// The member a connection's hello names, its hello answered as member 2
+/// The member a connection's hello names, its offer answered as member 2
 /// of the one group, of a build offering every capability.
 async fn hello(stream: &mut tokio::net::TcpStream) -> u32 {
-    answer_as(stream, Capabilities::built()).await.from.0
+    answer_as(stream, (Capabilities::built(), ONE_GROUP)).await.0
 }
 
-/// The hello of a connection, answered as member 2 of the one group, of a
-/// build offering `offers`.
-async fn answer_as(stream: &mut tokio::net::TcpStream, offers: Capabilities) -> Hello {
+/// The member a connection's hello names and its offer, answered as member
+/// 2 of group `group`, offering `offers`, and what member 2 makes of it.
+async fn answer_as(
+    stream: &mut tokio::net::TcpStream,
+    (offers, group): (Capabilities, u64),
+) -> (u32, Option<Offer>, Result<Capabilities, String>) {
     let mut bytes = [0_u8; hello::LEN];
     stream.read_exact(&mut bytes).await.unwrap();
-    let (name, theirs) = Hello::read(&bytes);
+    let (name, from) = hello::read_hello(&bytes);
     assert_eq!(name, HELLO.as_slice());
-    hello::answer(stream, Hello { from: ReplicaId(2), offers, group: ONE_GROUP }, theirs).await.unwrap();
-    theirs
+    let (theirs, first) = hello::offered(stream).await.unwrap();
+    assert_eq!(first, None, "an offer first");
+    let agreed = hello::answer(stream, Offer { offers, group }, (from, theirs)).await;
+    (from.0, theirs, agreed)
 }
 
 /// A frame of `tag`, its body a byte.
@@ -291,8 +297,8 @@ fn a_transport_speaks_to_an_older_member_without_what_it_lacks() {
         let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
         let (mut older, _) = listener.accept().await.unwrap();
         let older_offers = Capabilities::built().without(ASKED_CHANGES).without(HEARTBEATS);
-        let theirs = answer_as(&mut older, older_offers).await;
-        assert_eq!((theirs.from, theirs.offers, theirs.group), (ReplicaId(1), Capabilities::built(), ONE_GROUP));
+        let (from, theirs, _) = answer_as(&mut older, (older_offers, ONE_GROUP)).await;
+        assert_eq!((from, theirs), (1, Some(Offer { offers: Capabilities::built(), group: ONE_GROUP })));
         for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
             tx.send(tagged(tag)).await.unwrap();
         }
@@ -317,15 +323,122 @@ fn a_transport_refuses_a_member_of_another_group() {
                 .unwrap(),
         );
         let connecting = Arc::clone(&transport);
-        let made = tokio::spawn(async move { connecting.connect((&address, ReplicaId(2)), HELLO).await.map(|(_, spoken)| spoken) });
+        let made = tokio::spawn(async move { connecting.connect((&address, ReplicaId(2)), (HELLO, true)).await.map(|(_, spoken)| spoken) });
         let (mut other, _) = listener.accept().await.unwrap();
-        let mut bytes = [0_u8; hello::LEN];
-        other.read_exact(&mut bytes).await.unwrap();
-        let refused =
-            hello::answer(&mut other, Hello { from: ReplicaId(2), offers: Capabilities::built(), group: 4 }, Hello::read(&bytes).1).await;
+        let (_, _, refused) = answer_as(&mut other, (Capabilities::built(), 4)).await;
         assert_eq!(refused, Err("member 1 is of group 0, and this member of group 4".to_owned()));
         let why = made.await.unwrap().unwrap_err();
         assert!(why.ends_with("member 2 is of group 4, and this member of group 0"), "{why}");
         assert_eq!(transport.capabilities(ReplicaId(2)), None);
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1680, D1681. A member's transport links to
+/// a member of a build before offers, which reads the hello and the frames
+/// and never answers. Once its wait for an answer is over, the link speaks
+/// nothing and stays up. It sends the frames every build takes, withholds
+/// tags 13 and 14, sends no heartbeat, and tells that the member speaks
+/// nothing. The offer the older member read is a frame of no message to it.
+#[test]
+fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let members = BTreeMap::from([(ReplicaId(1), "127.0.0.1:1".to_owned()), (ReplicaId(2), address)]);
+        let links = Arc::new(Links::new(ReplicaId(1), &members));
+        let transport = Arc::new(
+            TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
+                .unwrap(),
+        );
+        let (tx, queue) = mpsc::channel(8);
+        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
+        let (mut elder, _) = listener.accept().await.unwrap();
+        let mut bytes = [0_u8; hello::LEN];
+        elder.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(hello::read_hello(&bytes), (HELLO.as_slice(), ReplicaId(1)));
+        let offered = read_frame(&mut elder).await.unwrap();
+        assert_eq!(offered.first(), Some(&tags::OFFER), "an offer, which this member refuses");
+        for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
+            tx.send(tagged(tag)).await.unwrap();
+        }
+        let read = tokio::time::timeout(silence().saturating_mul(10), read_until(&mut elder, tags::COMMIT)).await.unwrap();
+        assert_eq!(read, [tagged(tags::PREPARE), tagged(tags::COMMIT)]);
+        assert_eq!(transport.capabilities(ReplicaId(2)), Some(Capabilities::NONE));
+        tokio::time::sleep(silence().saturating_mul(2)).await;
+        assert!(!linking.is_finished(), "the link stays up");
+        let mut beat = [0_u8; 4];
+        assert!(tokio::time::timeout(TICK.saturating_mul(3), elder.read_exact(&mut beat)).await.is_err(), "no heartbeat");
+        linking.abort();
+    });
+}
+
+/// A job that does nothing, for a transport's asker.
+struct Idle;
+
+impl BackgroundJob for Idle {
+    fn label(&self) -> &'static str {
+        "turborel-idle"
+    }
+
+    fn run(&self, _db: &Database) -> turborel::error::Result<Option<Duration>> {
+        Ok(None)
+    }
+}
+
+/// A transport of member 1 whose member 2 is at `address`, and its inbox.
+fn member_one(address: String) -> (Arc<TcpTransport>, Arc<Inbox>) {
+    let members = BTreeMap::from([(ReplicaId(1), "127.0.0.1:1".to_owned()), (ReplicaId(2), address)]);
+    let links = Arc::new(Links::new(ReplicaId(1), &members));
+    let inbox = Arc::new(Inbox::default());
+    let made = TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::clone(&inbox), links));
+    (Arc::new(made.unwrap()), inbox)
+}
+
+/// Verifies: [DESIGN] RULES.md D1680, D1683. A member's transport takes a
+/// connection of a member of a build before offers, the exact bytes such a
+/// member writes, a hello and then its frames. Its first frame, which is
+/// no offer, is handed the driver as the link's, the frames after it too,
+/// and nothing is written back.
+#[test]
+fn a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer() {
+    runtime().block_on(async {
+        let (transport, inbox) = member_one("127.0.0.1:2".to_owned());
+        let db = Database::new();
+        let asker = db.job_asker(db.add_job(Arc::new(Idle)).unwrap());
+        let (mut elder, taken) = tokio::io::duplex(1024);
+        let mut bytes = b"TBREPL\0\x01".to_vec();
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        elder.write_all(&bytes).await.unwrap();
+        write_frame(&mut elder, &tagged(tags::PREPARE)).await.unwrap();
+        write_frame(&mut elder, &tagged(tags::COMMIT)).await.unwrap();
+        let reading = transport.read_frames(taken, &asker, &db);
+        assert!(tokio::time::timeout(silence().saturating_mul(2), reading).await.is_err(), "the link stays up");
+        assert_eq!(inbox.take(), [(ReplicaId(2), tagged(tags::PREPARE)), (ReplicaId(2), tagged(tags::COMMIT))]);
+        let mut written = Vec::new();
+        elder.read_to_end(&mut written).await.unwrap();
+        assert!(written.is_empty(), "nothing written back: {written:?}");
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1680. A member's transport asks a part of
+/// a member whose group link agreed no offers, as one of a build before
+/// them, with the hello alone, which such a member reads, and makes no
+/// offer it would refuse as a part's message.
+#[test]
+fn a_part_is_asked_of_a_member_that_makes_no_offer_without_one() {
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (transport, _) = member_one(listener.local_addr().unwrap().to_string());
+        transport.spoken.lock().unwrap().insert(ReplicaId(2), Capabilities::NONE);
+        let connecting = Arc::clone(&transport);
+        let made = tokio::spawn(async move { connecting.connect_part(ReplicaId(2)).await.map(|(_, spoken)| spoken) });
+        let (mut elder, _) = listener.accept().await.unwrap();
+        let mut bytes = [0_u8; hello::LEN];
+        elder.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(hello::read_hello(&bytes), (crate::replication::parts::HELLO.as_slice(), ReplicaId(1)));
+        assert_eq!(made.await.unwrap(), Ok(Capabilities::NONE));
+        let mut written = Vec::new();
+        elder.read_to_end(&mut written).await.unwrap();
+        assert!(written.is_empty(), "an offer made: {written:?}");
     });
 }

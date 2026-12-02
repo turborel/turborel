@@ -1,8 +1,8 @@
 //! \[DESIGN\] What the links between members can carry, and the tags of
 //! their frames (RULES.md D1680, D1681). Each link begins with a hello
-//! offering the capabilities of its member's build, and the other end
-//! answers with the set both have (`turborel-server`'s
-//! `replication/net/hello.rs`). A frame that needs a capability goes only
+//! and an offer of the capabilities of its member's build, and the other
+//! end answers with its own, each speaking the set both have
+//! (`turborel-server`'s `replication/net/hello.rs`). A frame that needs a capability goes only
 //! over a link whose both ends have it. A member of a build without one is
 //! spoken to without it, and never dropped for the lack.
 //!
@@ -13,6 +13,11 @@
 //! needs if any, so no two ever meet. A capability is a bit of a u64, taken
 //! here once and never given to another, so a later build adds one by a
 //! line of `KNOWN` and the frames that need it.
+//!
+//! A member of a build before offers sends a hello and then its frames,
+//! and is taken to offer nothing and to be of the one group. A member that
+//! offers waits a while for the answer, and speaks nothing to a member
+//! that never answers, as one of such a build never does.
 //!
 //! An empty frame is a heartbeat (RULES.md D1621), which needs
 //! `HEARTBEATS`, since a member without it would drop a link that sends
@@ -38,9 +43,14 @@ pub const HEARTBEATS: Capability = Capability { bit: 1, name: "heartbeats" };
 /// (RULES.md D1584).
 pub const WHOLE_RUNS: Capability = Capability { bit: 2, name: "whole runs" };
 
+/// \[DESIGN\] An offer as a link's first frame and an answer to it
+/// (RULES.md D1680). A member whose link lacks it, of a build before
+/// offers, is never sent an offer on a part's link, which would refuse it.
+pub const OFFERS: Capability = Capability { bit: 3, name: "offers" };
+
 /// \[DESIGN\] Every capability this build has, each once, in the order of
 /// their bits.
-pub const KNOWN: [Capability; 3] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS];
+pub const KNOWN: [Capability; 4] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS];
 
 /// \[DESIGN\] The first bytes of the group link's frames. The consensus's
 /// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
@@ -84,6 +94,11 @@ pub mod tags {
     pub const ANSWER: u8 = 0xF1;
     /// \[DESIGN\] A member's report of its room (RULES.md D1483).
     pub const ROOM: u8 = 0xF2;
+    /// \[DESIGN\] A link's offer of its member's capabilities and group,
+    /// its first frame, and the answer to it, never handed the driver
+    /// (RULES.md D1680). A member of a build before offers takes it as a
+    /// frame of no message and refuses it, which costs nothing.
+    pub const OFFER: u8 = 0xF3;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
@@ -109,7 +124,7 @@ const fn gated(tag: u8, name: &'static str, needs: Capability) -> Tag {
 }
 
 /// \[DESIGN\] Every tag of the group's link (TBREPL), each once.
-pub const LINK_TAGS: [Tag; 18] = [
+pub const LINK_TAGS: [Tag; 19] = [
     base(tags::PREPARE, "PREPARE"),
     base(tags::PREPARE_OK, "PREPAREOK"),
     base(tags::COMMIT, "COMMIT"),
@@ -128,6 +143,7 @@ pub const LINK_TAGS: [Tag; 18] = [
     base(tags::REQUEST, "REQUEST"),
     base(tags::ANSWER, "ANSWER"),
     base(tags::ROOM, "ROOM"),
+    base(tags::OFFER, "OFFER"),
 ];
 
 /// \[DESIGN\] Every kind of a part's messages (TBPART), each once, as

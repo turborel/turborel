@@ -47,10 +47,11 @@ use turborel::db::Database;
 use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobAsker;
+use turborel_replication::capabilities::OFFERS;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
-use self::hello::Hello;
+use self::hello::Offer;
 use self::linked::Linked;
 use super::member_tls::Security;
 use super::shown::Links;
@@ -335,27 +336,32 @@ impl TcpTransport {
     ) -> std::result::Result<(), String> {
         let mut bytes = [0_u8; hello::LEN];
         stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
-        let (name, theirs) = Hello::read(&bytes);
+        let (name, from) = hello::read_hello(&bytes);
         let part = name == super::parts::HELLO.as_slice();
         if name != HELLO.as_slice() && !part {
             return Err("not a replica's hello".to_owned());
         }
-        let from = theirs.from;
         if !self.linked.lock().unwrap_or_else(PoisonError::into_inner).linked(from) || from == self.me {
             return Err(format!("member {} is no other member", from.0));
         }
-        let spoken = hello::answer(&mut stream, self.hello(), theirs).await?;
+        let (theirs, first) = hello::offered(&mut stream).await?;
+        let spoken = hello::answer(&mut stream, self.offer(), (from, theirs)).await?;
         if part {
-            super::parts::serve(stream, db.clone(), (self.timing, &self.parts), spoken).await;
+            super::parts::serve(stream, db.clone(), (self.timing, &self.parts), (spoken, first)).await;
             return Ok(());
         }
-        let why = alive::hear(stream, (self.tick, spoken), |frame| {
+        let take = |frame: Vec<u8>| {
             self.links.heard(from);
             if !frame.is_empty() {
                 self.inbox.push(from, frame);
                 asker.ask();
             }
-        });
+        };
+        // The first frame of a member of a build before offers is its link's.
+        if let Some(frame) = first {
+            take(frame);
+        }
+        let why = alive::hear(stream, (self.tick, spoken), take);
         Err(format!("from member {}: {}", from.0, why.await))
     }
 
@@ -368,7 +374,7 @@ impl TcpTransport {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
         loop {
-            match self.connect((&address, member), HELLO).await {
+            match self.connect((&address, member), (HELLO, true)).await {
                 Ok((stream, spoken)) => {
                     told = None;
                     self.spoken.lock().unwrap_or_else(PoisonError::into_inner).insert(member, spoken);
@@ -396,23 +402,27 @@ impl TcpTransport {
     pub(super) async fn connect_part(&self, member: ReplicaId) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned();
         let address = address.ok_or_else(|| format!("member {} is no other member", member.0))?;
-        self.connect((&address, member), super::parts::HELLO).await
+        // A member whose group link speaks no offers, of a build before
+        // them, would refuse an offer as a part's message (RULES.md D1680).
+        let offering = self.capabilities(member).is_some_and(|c| c.has(OFFERS));
+        self.connect((&address, member), (super::parts::HELLO, offering)).await
     }
 
-    /// \[DESIGN\] What this member says of itself in a hello (RULES.md
+    /// \[DESIGN\] What this member offers of itself on a link (RULES.md
     /// D1680).
-    fn hello(&self) -> Hello {
-        Hello { from: self.me, offers: self.offers, group: self.group }
+    fn offer(&self) -> Offer {
+        Offer { offers: self.offers, group: self.group }
     }
 
     /// A connection to `member` at `address`, secured if the links are, its
-    /// hello named `hello` written and answered, with the set both have. Its
-    /// answer is given the time of an attempt too (RULES.md D1680). Its name is resolved now,
-    /// and its TLS handshake is given the time of an attempt too.
+    /// hello named `name` written and, if `offering`, its offer, with the set
+    /// both have, none if it does not offer (RULES.md D1680). Its name is
+    /// resolved now, and its TLS handshake and the answer to its offer are
+    /// each given the time of an attempt too.
     async fn connect(
         &self,
         (address, member): (&str, ReplicaId),
-        hello: &[u8; 8],
+        (name, offering): (&[u8; 8], bool),
     ) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
         let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
@@ -425,9 +435,12 @@ impl TcpTransport {
             }
             None => Box::new(stream),
         };
-        stream.write_all(&self.hello().bytes(hello)).await.map_err(|e| format!("{address}: {e}"))?;
-        let answer = tokio::time::timeout(self.retry, hello::answered(&mut stream, self.hello(), member)).await;
-        let spoken = answer.map_err(|_| format!("{address}: no answer to the hello within {:?}", self.retry))?;
+        stream.write_all(&hello::hello(name, self.me)).await.map_err(|e| format!("{address}: {e}"))?;
+        if !offering {
+            return Ok((stream, Capabilities::NONE));
+        }
+        write_frame(&mut stream, &self.offer().frame()).await.map_err(|e| format!("{address}: {e}"))?;
+        let spoken = hello::answered(&mut stream, self.offer(), (member, self.retry)).await;
         Ok((stream, spoken.map_err(|why| format!("{address}: {why}"))?))
     }
 }

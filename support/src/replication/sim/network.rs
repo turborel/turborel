@@ -174,6 +174,17 @@ impl Network {
         self.moved.extend(from.iter().map(|&sender| (sender, to, made)));
     }
 
+    /// \[DESIGN\] Replica `to` hears none of `from` until `until`, while
+    /// they hear it (`Faults::deaf`).
+    pub fn deafen(&mut self, to: ReplicaId, from: &[ReplicaId], until: u64) {
+        self.moved.extend(from.iter().filter(|&&sender| sender != to).map(|&sender| (sender, to, until)));
+    }
+
+    /// Whether any link is lost, to a member deaf or made again.
+    pub fn cut(&self) -> bool {
+        !self.moved.is_empty()
+    }
+
     /// Parts `side` from the rest until `until`.
     pub fn partition(&mut self, side: Vec<ReplicaId>, until: u64) {
         self.partition = Some((side, until));

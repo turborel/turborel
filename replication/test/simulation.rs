@@ -21,6 +21,9 @@ const SEEDS_OF_MOVES: Range<u64> = 2000..2200;
 const SEEDS_OF_STALLS: Range<u64> = 3000..3200;
 /// The seeds of each plan of mixed builds.
 const SEEDS_OF_MIXED: Range<u64> = 4000..4200;
+/// The seeds of the plans of lapsed primaries and of deaf members.
+const SEEDS_OF_LAPSES: Range<u64> = 5000..5200;
+const SEEDS_OF_DEAFNESS: Range<u64> = 6000..6200;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
 fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
@@ -110,6 +113,37 @@ fn groups_of_mixed_builds_stay_safe_and_change_views() {
         let changed = reports.iter().filter(|r| r.view > 0).count();
         assert!(changed > 50, "views hardly changed with {plain} plain: {changed}");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1620, D1682 [VRR §8.1]. Groups of three,
+/// one member of which speaks none of the capabilities, whose members
+/// crash, the primary among them, stay safe and move on. A primary that
+/// lapses is replaced, the others counting the plain member willing, and
+/// no frame that needs a capability is sent it.
+#[test]
+fn mixed_groups_replace_a_lapsed_primary_and_stay_safe() {
+    let reports = sweep(&plans::lapsing(1), SEEDS_OF_LAPSES);
+    assert_eq!(reports.iter().map(|r| r.strays).sum::<u64>(), 0, "frames sent a member that does not speak them");
+    let replaced = reports.iter().filter(|r| r.crashes > 0 && r.view > 0).count();
+    assert!(replaced > 150, "lapsed primaries hardly replaced: {replaced}");
+    assert!(reports.iter().all(|r| r.committed > 0), "every group commits");
+}
+
+/// Verifies: [DESIGN] RULES.md D1620, D1682 [VRR §8.1]. Groups of three of
+/// one build, one member at a time deaf for up to six view timeouts, keep
+/// their first view. A deaf backup times out and asks, and the others,
+/// hearing their primary, are never willing, so a lone member's timer never
+/// deposes a healthy primary. Groups with a plain member, counted willing,
+/// stay safe and converge through the same deafness, though they lose that
+/// protection.
+#[test]
+fn a_group_of_one_build_refuses_a_lone_deaf_members_change() {
+    let reports = sweep(&plans::deafening(0), SEEDS_OF_DEAFNESS);
+    assert!(reports.iter().filter(|r| r.deafened > 0).count() > 150, "members hardly went deaf");
+    let changed: Vec<(u64, u64)> = SEEDS_OF_DEAFNESS.zip(&reports).filter(|(_, r)| r.view != 0).map(|(seed, r)| (seed, r.view)).collect();
+    assert!(changed.is_empty(), "the seeds and last views of the groups that changed views: {changed:?}");
+    let mixed = sweep(&plans::deafening(1), SEEDS_OF_DEAFNESS);
+    assert!(mixed.iter().all(|r| r.committed > 0 && r.strays == 0), "every mixed group commits, sending no strays");
 }
 
 /// Verifies: [DESIGN] RULES.md D1681. A group whose last member speaks none

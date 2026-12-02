@@ -380,15 +380,19 @@ its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
 connection (D1622).
 
-Each link begins with a hello in which a member offers the capabilities
-of its build and names its group, and the member that takes it answers
-with the set both have (D1680). The link then carries a frame that needs
+Each link begins with a hello and then an offer, a frame in which a
+member names the capabilities of its build and its group, and the member
+that takes it answers with its own, each side speaking the set both have
+(D1680). A member of a build before offers makes none, and is taken to
+offer nothing and to be of group 0. The link then carries a frame that needs
 a capability only if both its ends speak it, and a link without
 heartbeats is never dropped for its silence (D1681). The first bytes of
 every frame and every capability are taken in one registry, so no two
 ever meet. The consensus is told what each link speaks, and asks no
 member for an answer its build cannot give, counting it willing to
 change views since such a member changes them by its own timer (D1682).
+Safety never rests on that count, only the asking's guard against churn
+does, which a group with such a member gives up until it is upgraded.
 So members of two releases serve one group, and the protocols grow by
 capabilities while their versions stay. A member of another group is
 refused at both ends of a link (D1683), which guards the links of a
