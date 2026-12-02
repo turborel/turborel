@@ -34,7 +34,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	6f0483c51bdc4e7b	the client crate gains a certificate held in memory and the protocol crate the reading of a certificate's subject and validity, within the crates and parts the chapter tells
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
+01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
 01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -169,7 +169,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
 03-statements	tree	src/params	9cf579aca9c052d5	
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
-03-statements	tree	src/physical	e8969315f35a63a3	the plan identifier and the parallel workers that follow the processors are told in 10-runtime under D2545 and D2520, and planning is as it was
+03-statements	tree	src/physical	9c5868f80fb8a9bd	The plan identifier and the workers that follow the processors are told in 10-runtime under D2545 and D2520, the rounds of a nearest read in 04-execution and 12-replication, and planning is as this chapter says
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	b8c4976c82bb196e	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
