@@ -356,7 +356,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D1546	ddece8125b909512	
 07-transactions	decision	D1607	4050b8d142a673e6	
 07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
-07-transactions	decision	D1889	db492a0fb3a3875c	the decisions are new, and the chapter already says what they decide for its levels
+07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -668,8 +668,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1884	28873ba85a9f97ab	
 12-replication	decision	D1885	7203cba0fe56ff0a	
 12-replication	decision	D1886	3c0180d55aa14e02	
-12-replication	decision	D1888	64cbaa46b774361d	
-12-replication	decision	D1889	db492a0fb3a3875c	
+12-replication	decision	D1888	7234e11991511436	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
+12-replication	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
 12-replication	decision	D25	fb05accf539590b7	
