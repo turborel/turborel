@@ -125,6 +125,11 @@ many rows so still spreads over the members. Morsels finding fewer rows
 than the query asks have the whole read made again on the query's own
 member, as the index alone would widen then. EXPLAIN shows such a read
 cut by lists in rounds, and EXPLAIN ANALYZE how many rounds it took.
+Such a read is spread only where the entries its lists hold, and the
+rows a filter has it fetch, outweigh what each list's part costs to
+start and its links, so a short read stays on one thread of the query's
+member. On a node's own threads alone its parts never gained, so it is
+not cut there unless it spreads.
 An HNSW or DiskANN index's search has no piece a member could walk alone, so every morsel
 walks the whole graph as the read alone does, once on each member, and
 keeps of the candidates its share, cut by the rows they are of. EXPLAIN

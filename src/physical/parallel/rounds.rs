@@ -52,7 +52,7 @@ pub(in crate::physical) const ENTRY_DIMS: f64 = 141.0;
 pub(in crate::physical) const FILTERED_ENTRY_COST: f64 = 15.4;
 
 /// \[DESIGN\] What a list read as a part of a round costs beyond its
-/// entries, in rows read: its part's start, the lists ordered by their
+/// entries, in rows read, for its part's start, the lists ordered by their
 /// centroids again, and its candidates handed to the asker. Unfiltered
 /// reads in parts on two threads took twice their time less the read
 /// alone's, over their lists, 160 to 220 µs a list, 165 µs the middle
@@ -81,7 +81,7 @@ fn kept(read: &NearestRead) -> Option<f64> {
 }
 
 /// What a read whose first round is `round`, its filter keeping `kept`
-/// if any, reads in all: its work in rows read, its lists and its rounds.
+/// if any, reads in all, its work in rows read, its lists and its rounds.
 fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize) {
     let widened = |n: usize, most: usize| kept.map_or(n, |s| crate::physical::parallel::rows_of(cost_of(n) / s).min(most).max(n));
     let (entries, lists) = (widened(round.entries, round.live), widened(round.lists, round.all));
@@ -97,7 +97,7 @@ fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize) {
 
 /// Whether a read of work `work` over `lists` lists in `rounds` rounds,
 /// `first` rows asked of each list, gains spread, its links costing
-/// `trips` a morsel: `W·(T−1) > n·p + T·L`, as the module says.
+/// `trips` a morsel, where `W·(T−1) > n·p + T·L` as the module says.
 fn gains(work: f64, (lists, rounds, first): (usize, usize, usize), trips: f64) -> bool {
     let links = cost_of(rounds) * trips * OPENED_MORSELS + cost_of(lists) * (trips + cost_of(first) * ROW_RETURNED);
     work * (SPREAD_SPEEDUP - 1.0_f64) > cost_of(lists) * LIST_PART_COST + SPREAD_SPEEDUP * links

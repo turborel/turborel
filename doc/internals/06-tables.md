@@ -414,7 +414,9 @@ row, and its Rank read carries its statement's statistics to each part
 hold the same rows on every member as its training is logged. A search
 of the k nearest goes in rounds of a list a part, each part telling its
 list's tally beside its rows, until the asker finds the serial search's
-stop (D1580). The count it probes for a target accuracy is the least it
+stop (D1580). Such a read is priced by its lists' entries, measured, and
+is cut only to spread, where that work outweighs its lists' part starts
+and links, so a short one stays serial. The count it probes for a target accuracy is the least it
 measured to meet that accuracy on its own entries each time it trained,
 logged with its centroids. An HNSW or DiskANN index's nearest read is cut into
 shares of one whole walk, every part walking the graph, which the log

@@ -32640,7 +32640,9 @@ r to take back, this node takes what the first k members give while
 ⌊d·c/r⌋. The planner takes c as the
 cost of the part's scans as it priced them, the zones and frozen chunks
 they pass by left out (D31), or the rows its tables hold where a scan
-is not a table's, the part's own estimate (D291). It takes r as the
+is not a table's, the part's own estimate (D291). A nearest read in
+rounds takes c as the measured work of its lists instead, and none where
+spreading would not gain on reading alone (D1580). It takes r as the
 rows its pipeline gives, as estimated, and for each morsel the round
 trips of its link that start, end and release it, as many rows read as
 EXECUTOR.SPREAD_MORSEL_COST says. A part's opening, its fragment sent
@@ -34128,7 +34130,7 @@ candidates run out, and the sort takes them only if needed.
 
 A nearest read is a part only when its measure and condition are calm,
 and its degree and its spread are of the rows its table held as it was
-planned, each morsel giving back at most the rows asked (D1518). It is
+planned, or of a read in rounds the work of its lists (D1580), each morsel giving back at most the rows asked (D1518). It is
 sent in a fragment under tag 11, its measure and condition placed with
 the statement's values. A read of Rank's greatest carries the
 statistics its statement read of its index, which the member ranks by
@@ -34255,8 +34257,41 @@ ties alike. The lists read past the stop are dropped whole. The read
 then fetches, checks and measures those candidates as the whole read
 does its index's, so a quantized index's re-rank is the whole's too.
 Each round is a pipeline of its own, spread as any part is, so a round
-of no more morsels than this node's threads stays here (D1518). A part
-its copy cannot search declines, and the read runs alone, as it does
+of no more morsels than this node's threads stays here (D1518).
+
+A read in rounds is priced by the work of its lists, not by its table's
+rows (`physical/parallel/rounds.rs`). Its first round's lists hold about
+the index's live entries times the lists probed over its lists. A filter
+asked as the index searches, keeping a share s of the rows, has the
+serial search scan about 1/s times those lists and entries, up to the
+index's, in 1 + ⌈log2(1/s)⌉ rounds. Each entry costs 0.69 rows read and
+a 141st of a row for each dimension of its vector to measure, and of
+such a filter 15.4 more for its row fetched and checked. Each list read
+as a part costs 3,000 rows read more for its part's start, wherever it
+runs. These were measured over three members of two threads each, on
+indexes of 1,000 lists of 1,000 entries and 64 lists of 15,625 entries
+of 8 dimensions and 223 lists of 224 entries of 256 dimensions, against
+a whole scan's time a row. An entry's cost is the slope of the
+unfiltered reads' times over their entries, the filtered entry's that of
+the filtered reads, and a list's start the time of a read in parts on
+two threads, doubled, less the read alone's, over its lists. Read on
+this node's threads alone the parts were slower than the read alone at
+every size measured, up to reads of a second, so a read in rounds is
+cut into parts only to spread. Spread over two members it ran 2.02 and
+2.08 times faster where its links and starts were small, so it counts a
+speedup of two. With work W, n lists, a list's start p, speedup T and
+links L, each round's opening and each list's trips and rows given back
+at EXECUTOR.SPREAD_MORSEL_COST, the read spreads only where W·(T−1) >
+n·p + T·L, and then shares W over the members D1518 counts, each list
+a morsel. Otherwise it shares nothing, is worth no member, and runs
+alone on one thread. So short reads, unfiltered of short lists, stay
+serial, and reads that scan many entries, filtered or of long lists,
+spread. EXECUTOR.PARALLEL_MIN_ROWS of 0 still makes every read in
+rounds a part, spread as its rows would be, so its parts can be tested.
+Unit tests hold the choice on each side of the measured crossover, the
+widening by a filter, and the gain past the starts and links.
+
+A part its copy cannot search declines, and the read runs alone, as it does
 when a tally is missing, the candidates' memory is refused, or fewer
 rows qualify than the read asks, which it then widens as it would.
 EXPLAIN shows the read cut by lists in rounds, and EXPLAIN ANALYZE its
