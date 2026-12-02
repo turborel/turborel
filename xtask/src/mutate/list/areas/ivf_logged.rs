@@ -150,7 +150,7 @@ pub const IVF_LOGGED: [Mutation; 25] = [
         original: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
         replacement: "        if theirs == !print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
         integration: &[],
-        unit: &[CUTS, "engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
+        unit: &["engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
     },
     Mutation {
         name: "ivf-part-list-unchecked",
@@ -220,10 +220,7 @@ pub const IVF_LOGGED: [Mutation; 25] = [
         original: "        if n >= probes && taken >= wanted && taken >= quota {",
         replacement: "        if taken >= wanted && taken >= quota {",
         integration: &[],
-        unit: &[
-            "engine::ivf::tests::parts::rounds_stop_where_the_serial_search_stops",
-            "engine::ivf::tests::parts::the_parts_merged_are_the_serial_search",
-        ],
+        unit: &["engine::ivf::tests::parts::rounds_stop_where_the_serial_search_stops"],
     },
     Mutation {
         name: "ivf-rounds-stop-short-of-w",
