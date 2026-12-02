@@ -90,10 +90,10 @@ fn made(group: &Group) {
         let db = &group.nodes[group.primary()].db;
         let tried = (|| {
             if db.owner()?.is_none() {
-                drop(Group::user(db, "OWNER"));
+                Group::user(db, "OWNER").unwrap_or(());
                 db.set_owner("OWNER")?;
             }
-            drop(Group::begun(db));
+            Group::begun(db).unwrap_or(());
             db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop)
         })();
         let Err(e) = tried else { return };
