@@ -98,22 +98,28 @@ statement's runs of the same text.
 | ROWS_READ | the rows their scans read from tables and indexes |
 | BYTES_SPILLED | the bytes their sorts, groupings and joins spilled past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
-| CPU_MICROS | the CPU time of the calls that read the thread's CPU clock, or NULL if none did |
-| CPU_CALLS | the calls that read it, the first of each session and one in 15 after, on Linux alone |
+| CPU_MICROS | an estimate of the CPU time of all the calls, the time of those that read the thread's CPU clock times CALLS over CPU_CALLS, or NULL if none did |
+| CPU_CALLS | the calls that read it, on Linux alone, about one statement a second of each session, chosen at random |
 | BYTES_READ, BYTES_WRITTEN | the bytes their threads read from the database's files and wrote to them, the log's among them |
 | POOL_HITS, POOL_MISSES | the pages their reads found in a buffer pool, and those it read in |
 | LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
 | IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
 | WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
-| PLAN_ID | the identifier of the plan the last call read rows by, 16 hexadecimal digits, the same for the same plan, or NULL of a statement that runs none |
+| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
 | COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
 fetch, not the time between, which is its client's. Its counts are of
 the threads that did its work, its parallel workers' among them, but
-for CPU_MICROS, which is of the thread that read its results. The CPU
-clock is read for a call in 15 because each read is a system call, so
-CPU_MICROS divided by CPU_CALLS is a call's mean. A changed PLAN_ID
+for CPU_MICROS, which is of the thread that read its results. Each
+read of the CPU clock is a system call, so a session reads it for
+about one statement a second. The statement read is chosen by a random
+count of statements, so every statement is as likely to be read, and
+CPU_MICROS scales the time read to every call. It is an estimate,
+within a quarter of the CPU run over a mixed workload of many calls,
+and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
+mean. PLAN_ID of a statement whose plan is not kept is that of its
+last call read, and of a prepared statement that of its plan. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.

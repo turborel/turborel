@@ -114,9 +114,10 @@ fn latency_buckets_sum_to_the_calls() {
     assert_eq!(one(&s, bounds), "0", "every bucket's bounds");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2545. A query's plan identifier is the
-/// same from one run to the next, its literals changed, and as a prepared
-/// statement runs it. Another plan, a search of the key's index, has
+/// Verifies: [EXTENSION] RULES.md D2545, D2546. A query's plan identifier
+/// is the same from one run to the next, its literals changed, as a
+/// session's first two statements read the CPU clock and note their plans,
+/// and as a prepared statement runs it. Another plan, a search of the key's index, has
 /// another. A statement that read rows by no plan has none.
 #[test]
 fn the_same_plan_has_the_same_identifier() {
@@ -130,18 +131,20 @@ fn the_same_plan_has_the_same_identifier() {
     let prepared = s.prepare("SELECT K FROM T WHERE V = 3").unwrap();
     s.open_prepared(&prepared, &[]).unwrap().fetch().unwrap();
     assert_eq!(spent(&s, "PLAN_ID, CALLS", "SELECT K FROM T WHERE V"), format!("{first},3"));
-    rows(&s, "SELECT K FROM T WHERE K = 3").unwrap();
+    let by_key = s.prepare("SELECT K FROM T WHERE K = 3").unwrap();
+    s.open_prepared(&by_key, &[]).unwrap().fetch().unwrap();
     assert_ne!(spent(&s, "PLAN_ID", "SELECT K FROM T WHERE K"), first, "by the key");
     s.run("SET SCHEMA 'APP'").unwrap();
     assert_eq!(spent(&s, "PLAN_ID IS NULL", "SET SCHEMA"), "TRUE");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2542. A session reads the thread's CPU
-/// time for its first statement and one in each `CPU_SAMPLED` after, on a
-/// system that tells it, and CPU_MICROS is the null value of a statement
-/// none of whose calls read it.
+/// Verifies: [EXTENSION] RULES.md D2542, D2546. A session reads the
+/// thread's CPU time for its first two statements, on a system that tells
+/// it, and then for about one statement a second, so of many quick runs
+/// few are read. On a system that tells none, no call reads it and
+/// CPU_MICROS is the null value.
 #[test]
-fn the_cpu_clock_is_read_of_one_statement_in_many() {
+fn the_cpu_clock_is_read_of_few_statements() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     let s = db.session("APP");
@@ -149,7 +152,63 @@ fn the_cpu_clock_is_read_of_one_statement_in_many() {
     rows(&s, "SELECT K + 1 FROM T").unwrap();
     let first = if cfg!(target_os = "linux") { "1,TRUE" } else { "0,FALSE" };
     assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K FROM"), first, "the first read");
-    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NULL", "SELECT K +"), "0,TRUE", "the second not");
+    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K + 1"), first, "the second read");
+    for _ in 0..200 {
+        rows(&s, "SELECT K + 2 FROM T").unwrap();
+    }
+    assert_eq!(spent(&s, "CPU_CALLS < 50, CALLS", "SELECT K + 2"), "TRUE,200", "few of many");
+}
+
+/// The CPU time this thread has run, in microseconds, as the scheduler
+/// counts it, on Linux.
+fn thread_cpu() -> i64 {
+    let line = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+    let nanos = line.split_whitespace().next().unwrap().parse::<i64>().unwrap();
+    nanos.checked_div(1_000).unwrap()
+}
+
+/// The least share of the thread's CPU the estimate may differ by, in
+/// hundredths.
+const ESTIMATE_PERCENT: i64 = 25;
+
+/// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload mixing
+/// queries of one row with queries of every row, its sessions reading the
+/// clock for some statements alone, the sum of CPU_MICROS, each statement's
+/// sampled time scaled by its calls, is within `ESTIMATE_PERCENT` of the
+/// CPU the thread ran, as the scheduler counts it. A sampling biased to
+/// one kind of statement would miss it by that kind's share.
+#[test]
+fn the_cpu_estimate_tracks_the_threads_cpu() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let db = Database::new();
+    db.set_cpu_every(Duration::from_millis(5)).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
+    let s = db.session("APP");
+    s.run("INSERT INTO T VALUES (1, 1)").unwrap();
+    for n in [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048] {
+        s.run(&format!("INSERT INTO T SELECT K + {n}, V + 1 FROM T")).unwrap();
+    }
+    s.commit().unwrap();
+    rows(&s, "SELECT COUNT(*) FROM T").unwrap();
+    let before = thread_cpu();
+    for i in 0..4_000 {
+        let sql = if i.checked_rem(8) == Some(0) {
+            "SELECT SUM(V * V) FROM T WHERE V > -1".to_owned()
+        } else {
+            format!("SELECT V FROM T WHERE K = {}", i.checked_rem(4_096).unwrap() + 1)
+        };
+        rows(&s, &sql).unwrap();
+    }
+    let ran = thread_cpu() - before;
+    let read = "SELECT SUM(CPU_MICROS), SUM(CPU_CALLS) FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS \
+                WHERE STATEMENT_TEXT LIKE 'SELECT V FROM T WHERE K%' OR STATEMENT_TEXT LIKE 'SELECT SUM(V * V)%'";
+    let shown = one(&s, read);
+    let (estimate, calls) = shown.split_once(',').unwrap();
+    let (estimate, calls): (i64, i64) = (estimate.parse().unwrap(), calls.parse().unwrap());
+    assert!((10..4_000).contains(&calls), "some calls read, not all: {shown}");
+    assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {estimate} µs of {ran} µs run, {calls} calls read");
 }
 
 /// The times, as text, of when the counts of STATEMENT_STATISTICS's

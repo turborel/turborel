@@ -1,7 +1,7 @@
 //! The mutations of what each statement spent and when the statistics
-//! views' counts began (RULES.md D2540 to D2545, D2550): the thread's
-//! meter, the waits by kind, the CPU clock's sampling, the latency's
-//! buckets, the plan identifier, and the times the counts began.
+//! views' counts began (RULES.md D2540 to D2547, D2550): the thread's
+//! meter, the waits by kind, the CPU clock's sampling and estimate, the
+//! latency's buckets, the plan identifier, and the times the counts began.
 
 use super::{Mutation, Package};
 
@@ -14,12 +14,14 @@ const WORKER: &str = "statement_metering::a_wait_for_a_worker_is_the_next_statem
 /// The core's test of the plan identifier.
 const PLAN: &str = "statement_metering::the_same_plan_has_the_same_identifier";
 /// The core's test of the CPU clock's sampling.
-const CPU: &str = "statement_metering::the_cpu_clock_is_read_of_one_statement_in_many";
+const CPU: &str = "statement_metering::the_cpu_clock_is_read_of_few_statements";
+/// The core's test of the CPU estimate.
+const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_cpu";
 /// The core's test of when the counts began.
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 10] = [
+pub const METERING: [Mutation; 11] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -63,12 +65,22 @@ pub const METERING: [Mutation; 10] = [
     Mutation {
         name: "metering-cpu-always-read",
         package: Package::Core,
-        breaks: "every statement reads the CPU clock, not one in CPU_SAMPLED",
-        file: "src/txn/stop/activity.rs",
-        original: "        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0)\n",
-        replacement: "        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0) || true\n",
+        breaks: "every statement reads the CPU clock, not about one in each interval",
+        file: "src/txn/stop/activity/sampling.rs",
+        original: "        let read = left <= 1;\n",
+        replacement: "        let read = true;\n",
         integration: &[CPU],
-        unit: &[],
+        unit: &["txn::stop::activity::sampling::tests::a_session_reads_about_one_statement_each_interval"],
+    },
+    Mutation {
+        name: "metering-cpu-unscaled",
+        package: Package::Core,
+        breaks: "CPU_MICROS is the time of the calls read alone, not scaled to every call",
+        file: "src/system/statements.rs",
+        original: "u128::from(cpu).saturating_mul(u128::from(t.calls))",
+        replacement: "u128::from(cpu).saturating_mul(u128::from(t.cpu_calls))",
+        integration: &[ESTIMATE],
+        unit: &["system::statements::tests::a_row_shows_what_its_calls_spent"],
     },
     Mutation {
         name: "metering-bucket-one-low",

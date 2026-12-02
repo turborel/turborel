@@ -32,8 +32,9 @@ mod text;
 pub(super) use latency::StatementLatency;
 pub use text::Text;
 
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
 
 use super::sizes::maybe;
 use super::{Seen, SystemTable, counted, cut_at, identifier, text, text_column};
@@ -43,7 +44,7 @@ use crate::error::Result;
 use crate::settings::{Configurable, Definition, Effect, Kind, Settings};
 use crate::storage::Row;
 use crate::sync::{lock_builtin, read_builtin, write_builtin};
-use crate::txn::{Tallies, Tally};
+use crate::txn::{CPU_EVERY, Tallies, Tally};
 use crate::value::datetime::{Moment, utc_of_unix};
 use crate::value::{DataType, Datetime, Decimal, Value};
 
@@ -74,6 +75,9 @@ pub struct Statements {
     since: AtomicI64,
     /// The database's clock, which `since` is read by.
     clock: RwLock<Arc<dyn Clock>>,
+    /// The nanoseconds a session reads the CPU clock in once, on average
+    /// (`txn::CPU_EVERY`, RULES.md D2542).
+    cpu_every: AtomicU64,
 }
 
 impl std::fmt::Debug for Statements {
@@ -90,6 +94,7 @@ impl Default for Statements {
             ended: Mutex::default(),
             since: AtomicI64::new(SystemClock.now()),
             clock: RwLock::new(Arc::new(SystemClock)),
+            cpu_every: AtomicU64::new(u64::try_from(CPU_EVERY.as_nanos()).unwrap_or(u64::MAX)),
         }
     }
 }
@@ -99,6 +104,18 @@ impl Statements {
     /// (RULES.md D2550).
     pub fn since(&self) -> i64 {
         self.since.load(Ordering::Relaxed)
+    }
+
+    /// The time a session reads the CPU clock in once, on average.
+    pub(crate) fn cpu_every(&self) -> Duration {
+        Duration::from_nanos(self.cpu_every.load(Ordering::Relaxed))
+    }
+
+    /// \[DESIGN\] Sessions read the CPU clock once in each `every` from
+    /// now, for a test that needs many reads in a short run.
+    #[cfg(feature = "test-hooks")]
+    pub(crate) fn set_cpu_every(&self, every: Duration) {
+        self.cpu_every.store(u64::try_from(every.as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
     }
 
     /// The tallies begin now, by the database's clock.
@@ -219,6 +236,14 @@ fn micros(n: u64) -> u64 {
     n.checked_div(NANOS_PER_MICRO).unwrap_or_default()
 }
 
+/// \[DESIGN\] The microseconds of CPU the calls of `t` ran, estimated from
+/// `cpu` nanoseconds of the calls that read the clock, scaled by its calls
+/// over those (RULES.md D2547).
+fn estimated(cpu: u64, t: &Tally) -> u64 {
+    let scaled = u128::from(cpu).saturating_mul(u128::from(t.calls)).checked_div(u128::from(t.cpu_calls)).unwrap_or(0);
+    micros(u64::try_from(scaled).unwrap_or(u64::MAX))
+}
+
 /// The row of `t`, its text shown if `shown`, the tallies begun at `since`.
 /// A tally past what a column of counts holds is the null value (`maybe`,
 /// RULES.md D1165).
@@ -229,7 +254,7 @@ fn row(t: &Tally, shown: bool, since: i64) -> Row {
     row.push(time(t.last));
     let s = &t.spent;
     let [lock, io, worker] = s.waits;
-    row.extend([maybe(s.cpu.map(micros)), maybe(Some(t.cpu_calls))]);
+    row.extend([maybe(s.cpu.map(|cpu| estimated(cpu, t))), maybe(Some(t.cpu_calls))]);
     row.extend([s.bytes.0, s.bytes.1, s.pool.0, s.pool.1, micros(lock), micros(io), micros(worker)].map(|n| maybe(Some(n))));
     row.extend([if s.plan == 0 { Value::Null } else { hex_key(s.plan) }, unix_time(since)]);
     row

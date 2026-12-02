@@ -83,6 +83,10 @@ impl Metering {
     fn resumed(&mut self, activity: &Activity) {
         self.worker = self.worker.saturating_add(activity.take_worker_wait());
         let cpu = self.cpu.and_then(|_| meter::cpu_nanos());
+        // A system that tells no CPU time counts the run as reading none.
+        if cpu.is_none() {
+            self.cpu = None;
+        }
         self.began = Some((meter::now(), cpu));
     }
 
@@ -138,19 +142,13 @@ impl Session {
         });
         activity.began(statement, began);
         let slow = slow(st, text, (&user, &self.stop)).map(Box::new);
+        let now = Instant::now();
         let metering = tallied.as_ref().map(|_| {
-            let mut metering = Metering::new(activity.sampled());
+            let mut metering = Metering::new(activity.sampled(now, st.ran.statements.cpu_every()));
             metering.resumed(activity);
             metering
         });
-        (slow.is_some() || tallied.is_some()).then(|| Timed {
-            slow,
-            tallied,
-            since: Some(Instant::now()),
-            busy: Duration::ZERO,
-            rows: 0,
-            metering,
-        })
+        (slow.is_some() || tallied.is_some()).then(|| Timed { slow, tallied, since: Some(now), busy: Duration::ZERO, rows: 0, metering })
     }
 }
 
@@ -191,6 +189,7 @@ impl<T: AsRef<str>> Timed<T> {
     /// to `db`'s diagnostics if it took long enough.
     pub(super) fn done(mut self, db: &Database, stop: &Stop) {
         self.paused();
+        stop.activity().sample_ended();
         if let Some(tallied) = self.tallied.take() {
             let spent = self.metering.as_ref().map(Metering::spent).unwrap_or_default();
             tallied.done(stop.activity(), (u64::try_from(self.busy.as_micros()).unwrap_or(u64::MAX), self.rows), spent);

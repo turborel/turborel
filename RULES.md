@@ -1066,10 +1066,12 @@ as the core of its verification approach (§8).
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
 | D2540 | A statement's tally keeps what its calls spent beside their time, each count kept where its work is |
 | D2541 | A thread counts its file bytes and pool pages in cells of its own |
-| D2542 | A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count |
+| D2542 | A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count |
 | D2543 | A session times its waits for a lock and for I/O, and the server tells it its wait for a worker |
 | D2544 | STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double |
 | D2545 | A plan's identifier is the XXH3-64 of its canonical shape |
+| D2546 | The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate |
+| D2547 | CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS |
 | D2550 | Each statistics view tells when its counts began |
 | D2551 | SERVER tells when the database's counts and the server's own began |
 
@@ -34281,8 +34283,9 @@ database is opened, as the node needs them to link (`read_before_open`).
 A statement that runs slowly may be waiting, reading from disk, or
 burning CPU, and its time alone does not say which. So a statement's
 tally in STATEMENT_STATISTICS (D521) keeps, beside its calls, rows and
-times, what its calls spent. CPU_MICROS is the CPU time of the calls
-that read the thread's clock (D2542), and CPU_CALLS how many did.
+times, what its calls spent. CPU_MICROS is an estimate of their CPU
+time from the calls that read the thread's clock (D2542, D2547), and
+CPU_CALLS how many did.
 BYTES_READ and BYTES_WRITTEN are the bytes its threads read from files
 and wrote to them, POOL_HITS and POOL_MISSES the pages its reads found
 in a buffer pool and had read in (D2541). LOCK_WAIT_MICROS,
@@ -34319,24 +34322,32 @@ bytes as its own. The bytes a group commit's leader writes to the log
 for others are its own statement's, since they are written on its
 thread.
 
-#### D2542. A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count
+#### D2542. A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count
 
 The CPU time a thread ran is read on Linux from the first number of
 `/proc/thread-self/schedstat`, which the scheduler keeps in
 nanoseconds. Each thread opens the file once and reads it from its
-start, so a read is one system call, with no unsafe code and no
-library. The count is behind by less than a scheduler tick, so the
-time of one short statement is coarse, and the sum over many is exact.
-Elsewhere no clock is read and CPU_MICROS stays the null value.
+start, with no unsafe code and no library. The count is behind by less
+than a scheduler tick, so the time of one short statement is coarse,
+and the sum over many is right. Elsewhere no clock is read and
+CPU_MICROS stays the null value. A system call that reads the clock in
+place of the file would need unsafe code or a library, and would still
+cost a query of one row a fifth of its time if read at each span, so it
+is not taken.
 
-Two reads a statement would cost a statement of one row by its key a
-share of its time. So a session reads the clock for its first
-statement and one in CPU_SAMPLED after, an odd number so two
-statements alternating are each read in turn, and CPU_CALLS counts
-the calls read. A reader takes CPU_MICROS over CPU_CALLS as a call's
-mean. The CPU of a parallel part's workers is not counted, since each
-morsel would read the clock twice. A statement's CPU is then its
-reader's alone, as the column's documentation says.
+A read is a system call and the kernel's formatting of the scheduler's
+line. Profiled on a query of one row by its key, it took about 5
+microseconds, and a statement reads it at each span of its work, about
+six times for such a query. Read for one statement in 15, as at first,
+it took a quarter of the query's cycles. So a session reads it for
+about one statement in each CPU_EVERY, one second, whatever its rate
+(`txn/stop/activity/sampling.rs`, D2546). That costs a busy session
+about 30 microseconds a second, 0.003% of its thread, below any
+benchmark's spread, and its cost is bounded by time and not by
+statements. CPU_CALLS counts the calls read. The CPU of a parallel
+part's workers is not counted, since each morsel would read the clock
+twice. A statement's CPU is then its reader's alone, as the column's
+documentation says.
 
 #### D2543. A session times its waits for a lock and for I/O, and the server tells it its wait for a worker
 
@@ -34388,7 +34399,47 @@ A statement notes the identifier of the first plan it runs, its query
 or the rows its UPDATE or DELETE finds, and one that runs none, a SET
 or a DDL statement, has none, the null value. A kept plan makes its
 identifier once, so an execution of a prepared statement notes it for
-a load. An identifier of 0 is taken as 1, since 0 means none.
+a load. A plan not kept is hashed only for a statement that reads the
+CPU clock (D2546), so no other statement hashes its plan, and PLAN_ID
+of such a statement is that of its last run read. An identifier of 0
+is taken as 1, since 0 means none.
+
+#### D2546. The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate
+
+Reading the clock for the first statement after a second has passed
+would favour statements that follow an idle spell, which are often of
+another kind than those of a busy one, and CPU_MICROS would be biased
+toward them. So the statement read is chosen by a countdown of the
+session's statements, not by the clock. Each countdown is drawn
+uniform from 1 to twice its mean less 1, by SplitMix64
+(`vector/random.rs`), seeded by the time of the session's first
+statement. Its mean is the statements the session ran in a CPU_EVERY
+by its rate since the last read, and at most twice the last mean and 1
+more, so a new session's first reads come quickly and its rate is
+learnt in a few. Every statement is then as likely to be read as the
+one before it, whatever came before it, and a session reads about one
+a second. A session's first two statements are read, as its rate is
+not yet known. A library's test sets the interval shorter
+(`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
+since the interval follows from the read's cost and not from a
+workload.
+
+#### D2547. CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS
+
+Only the calls chosen by D2546 read the clock, so the time of those
+calls alone would be a small share of the statement's CPU, and two
+statements read in different shares could not be compared. So
+CPU_MICROS is the CPU time of the calls read times CALLS over
+CPU_CALLS, an estimate of every call's, and null while no call read the
+clock. The tally keeps the time read and CPU_CALLS, and the view
+scales them as it is read, so two tallies merged scale as one. Since
+each call is as likely to be read, the estimate is unbiased, and its
+error falls as the calls read grow. A test runs a workload mixing
+queries of one row with queries of every row of a table, reading the
+clock about once each 5 milliseconds, and checks that the sum of the
+estimates is within 25% of the CPU the thread ran (`statement_metering`).
+The documentation of the column says that it is an estimate and how it
+is sampled.
 
 #### D2550. Each statistics view tells when its counts began
 
