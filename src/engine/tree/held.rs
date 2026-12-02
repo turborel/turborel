@@ -91,8 +91,12 @@ impl Held {
 
     /// The leaves noted, by parent, then page, none noted after.
     fn taken(&self) -> Vec<Leaf> {
-        let mut all: Vec<Leaf> =
-            self.noted.iter().flat_map(|s| std::mem::take(&mut *lock_builtin(s))).map(|(leaf, (key, parent))| (leaf, key, parent)).collect();
+        let mut all: Vec<Leaf> = self
+            .noted
+            .iter()
+            .flat_map(|s| std::mem::take(&mut *lock_builtin(s)))
+            .map(|(leaf, (key, parent))| (leaf, key, parent))
+            .collect();
         all.sort_unstable_by_key(|(leaf, _, parent)| (*parent, *leaf));
         all
     }
