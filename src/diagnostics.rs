@@ -418,23 +418,7 @@ impl Event {
             | Event::RolePassedOver { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
-            Event::Replica { change } => match change {
-                ReplicaChange::ViewChanged { .. }
-                | ReplicaChange::Serving { .. }
-                | ReplicaChange::Stopped
-                | ReplicaChange::Connected { .. }
-                | ReplicaChange::EpochEntered { .. }
-                | ReplicaChange::Recovered { .. }
-                | ReplicaChange::StateInstalled { .. }
-                | ReplicaChange::Seeded { .. } => Level::Info,
-                ReplicaChange::FrameRefused { .. }
-                | ReplicaChange::Recovering
-                | ReplicaChange::Removed
-                | ReplicaChange::AppendRefused
-                | ReplicaChange::Disconnected { .. }
-                | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
-                ReplicaChange::Foreign { .. } => Level::Error,
-            },
+            Event::Replica { change } => change.level(),
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,

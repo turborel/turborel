@@ -45,6 +45,7 @@ mod databases;
 mod debugged;
 mod debugging;
 mod declared;
+mod default_roles;
 mod diagnostics;
 mod ending;
 mod exports;

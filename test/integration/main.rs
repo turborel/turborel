@@ -115,6 +115,7 @@ mod debug_privileges;
 mod debugger;
 mod debugger_conditions;
 mod debugger_texts;
+mod default_roles;
 mod decfloat;
 mod decoded;
 mod decorrelation;
