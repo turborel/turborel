@@ -483,7 +483,9 @@ spreads a part only where the rows it reads, zones passed by left out,
 outweigh those sent back and each morsel's round trips, where its
 threads here read more than a part costs to open, and only as far as
 EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
-EXPLAIN shows where its morsels ran (D1513).
+EXPLAIN shows where its morsels ran (D1513). A node of one thread counts
+the same with its one thread here, and spreads a part of degree 1 that
+its members are worth (D1511, D1518).
 
 ## See also
 

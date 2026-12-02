@@ -217,7 +217,11 @@ On a member of a replica group a part may spread past its own node,
 some of its morsels read on other members at the statement's snapshot,
 their rows taken here as a morsel's own, so whoever reads the pipeline
 reads them unchanged (D1511, D1514). A morsel a member does not give
-back whole is read here (D1519).
+back whole is read here (D1519). A node of one thread makes a part of
+degree 1 only for its members, its one thread reading a share, when they
+are worth their links by the same count with that one thread here
+(D1511, D1518). So EXECUTOR.DEGREE of 1 reads serially only while no
+member is asked.
 
 A lateral derived table's query of no subquery and no routine is
 planned once with a slot for each outer reference, and becomes a step

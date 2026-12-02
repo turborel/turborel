@@ -80,6 +80,12 @@ fn bounded(asked: usize, costs: (f64, f64, f64), (morsels, degree, workers): (us
     asked.min(worth(costs, (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers.max(1)))
 }
 
+/// Whether a statement of `db` may spread a part, as EXECUTOR.SPREAD_MEMBERS
+/// asks members and a server gave the database its group's members.
+pub(super) fn offered(db: &State) -> bool {
+    asked(db) > 0
+}
+
 /// The members EXECUTOR.SPREAD_MEMBERS asks, if a server gave the
 /// database its group's members, or none.
 fn asked(db: &State) -> usize {

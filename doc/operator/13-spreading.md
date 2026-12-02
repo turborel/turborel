@@ -46,6 +46,14 @@ member holds, nor a hash join built in passes. A part is spread over
 the members whose links are up as it runs, so a plan kept while a
 member is down spreads once the member is back.
 
+A member of one thread, as one whose EXECUTOR.DEGREE is 1, makes no part
+for its own threads, but it still spreads a part its members are worth
+by the same count, its one thread reading a share of the morsels. EXPLAIN
+then shows `Parallel  (degree=1, spread over up to 2 members)`. So
+EXECUTOR.DEGREE of 1 reads serially only while SPREAD_MEMBERS is 0, and
+a session that sets DEGREE to 1 to read serially leaves SPREAD_MEMBERS
+at 0.
+
 A part calling JSON_EXISTS, JSON_VALUE, JSON_QUERY, XMLEXISTS or
 XMLQUERY carries each call as it was written, with the asking
 session's time zone and current time and the namespaces in scope, and

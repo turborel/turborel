@@ -206,11 +206,29 @@ pub(super) fn explained(s: &Session, sql: &str) -> String {
     text
 }
 
+/// The sessions a query is read in, as `random_queries_answer_alike_spread_over_members`
+/// compares them. They are alone, in parts on two threads, those spread
+/// over two members, and on one thread spread over two members.
+fn sessions(db: &Database) -> [Session; 4] {
+    let all = [db.session("Q"), db.session("Q"), db.session("Q"), db.session("Q")];
+    for s in &all[1..] {
+        for set in PARTS {
+            exec(s, set).unwrap();
+        }
+    }
+    exec(&all[2], "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
+    exec(&all[3], "SET EXECUTOR.DEGREE = 1").unwrap();
+    exec(&all[3], "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
+    all
+}
+
 /// Verifies: [EXTENSION] RULES.md D1511, D1514, D1518, D1519; R-TEST-11.
 /// Random queries, half of the generator's and half of the shapes whose
 /// parts the costing spreads, give the same outcome alone, in parts on two
-/// threads, and spread over two members cut off, declining, failing a
-/// morsel or lost midway at random. How many of a seed's spreadable
+/// threads, spread over two members, and on one thread spread over two
+/// members, the members cut off, declining, failing a
+/// morsel or lost midway at random. Some are planned on one thread to
+/// spread, a part of degree 1 whose members take its morsels. How many of a seed's spreadable
 /// queries the costing spreads turns on how many rows their conditions
 /// keep, so past the queries asked more spreadable ones are made until a
 /// quarter of that count have been planned to spread. Each seed then
@@ -226,14 +244,8 @@ fn random_queries_answer_alike_spread_over_members() {
     let loopback = Loopback::set_on(&db);
     let (seed, count) = plan();
     let mut seeds = Rng::new(seed ^ 0x5EED_0000_1511);
-    let alone = db.session("Q");
-    let (parts, spread) = (db.session("Q"), db.session("Q"));
-    for set in PARTS {
-        exec(&parts, set).unwrap();
-        exec(&spread, set).unwrap();
-    }
-    exec(&spread, "SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
-    let (mut spreadable_count, mut planned, mut given, mut reread) = (0_usize, 0_usize, 0_usize, 0_usize);
+    let [alone, parts, spread, single] = sessions(&db);
+    let (mut spreadable_count, mut planned, mut given, mut reread, mut alone_spread) = (0_usize, 0_usize, 0_usize, 0_usize, 0_usize);
     let target = usize::try_from(count.div_ceil(4)).unwrap();
     let mut i = 0_u64;
     while i < count || (planned < target && i < count.saturating_mul(2)) {
@@ -242,18 +254,21 @@ fn random_queries_answer_alike_spread_over_members() {
         i += 1;
         let sql = if shaped { spreadable(&mut Rng::new(own)) } else { query(&mut Rng::new(own)) };
         loopback.reseeded(own);
-        let outcomes: [Outcome; 3] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql)];
+        let outcomes: [Outcome; 4] = [rows(&alone, &sql), rows(&parts, &sql), rows(&spread, &sql), rows(&single, &sql)];
         loopback.joined();
         assert!(
             outcomes.iter().all(|o| agree(&sql, &outcomes[0], o)),
-            "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}",
+            "TURBOREL_QUERY_SEED={own}: {sql}\nalone: {:?}\nin parts: {:?}\nspread: {:?}\none thread spread: {:?}",
             outcomes[0],
             outcomes[1],
-            outcomes[2]
+            outcomes[2],
+            outcomes[3]
         );
         if shaped {
             spreadable_count += 1;
             planned += usize::from(explained(&spread, &format!("EXPLAIN {sql}")).contains("spread over up to"));
+            let one = explained(&single, &format!("EXPLAIN {sql}"));
+            alone_spread += usize::from(one.contains("degree=1,") && one.contains("spread over up to"));
             let analyzed = explained(&spread, &format!("EXPLAIN ANALYZE {sql}"));
             loopback.joined();
             given += usize::from(analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"));
@@ -266,4 +281,5 @@ fn random_queries_answer_alike_spread_over_members() {
         "TURBOREL_QUERY_SEED={seed}: {planned} of {spreadable_count} spreadable queries planned to spread, short of {target}"
     );
     assert!(given > 0 && reread > 0, "members gave morsels of {given} queries, and had them read here of {reread}");
+    assert!(alone_spread > 0, "TURBOREL_QUERY_SEED={seed}: no query planned on one thread to spread");
 }

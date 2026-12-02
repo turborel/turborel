@@ -32426,6 +32426,16 @@ the rows the morsel gives here. Nothing is resharded and no data moves
 but the rows a morsel gives. Writes stay with the primary, and a part
 of a statement on a backup spreads as one on the primary does.
 
+A node of one thread, as one whose EXECUTOR.DEGREE or EXECUTOR.WORKERS
+is 1 or whose processor gives it one, makes no part of its own threads,
+yet its members may take a part's morsels. So the planner marks a part
+of degree 1 there when members would take it (D1518), its one thread
+reading the morsels placed here and the members the rest. EXECUTOR.DEGREE
+of 1 thus reads serially only while EXECUTOR.SPREAD_MEMBERS is 0, its
+default, and a user who sets the one to read serially leaves the other
+at 0. A server test reads a part on one thread with two members and
+alone, and a unit test checks each condition of the choice.
+
 The core knows no network, as it knows no consensus. A server
 registers a `Spreader` (`Database::set_spreader`), which names the
 members linked and opens a `PartLink` to one. The core writes and reads
@@ -32608,6 +32618,14 @@ so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it
 is back. A unit test checks the bound of each case.
+
+A node of one thread counts the same bound with d of 1, as its one
+thread takes a share of the morsels, and w of EXECUTOR.SPREAD_WORKERS or,
+at 0, its own one thread. Its part reads at least
+EXECUTOR.PARALLEL_MIN_ROWS rows, as any part does, and one a serial scan
+by batch serves better stays serial. A part worth no member stays
+serial there, so a part that does not pay its links is not made one,
+and with no member asked none is (D1511).
 
 #### D1519. A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error
 
