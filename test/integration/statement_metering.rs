@@ -172,13 +172,13 @@ fn thread_cpu() -> i64 {
 const ESTIMATE_PERCENT: i64 = 25;
 
 /// The fewest calls the estimate rests on. The workload runs for
-/// `ESTIMATE_RUN` reading the clock about once each 2 milliseconds, about
-/// 1,500 calls, half of them long.
+/// `ESTIMATE_RUN` reading the clock about once each 5 milliseconds, about
+/// 800 calls, half of them long.
 const ESTIMATE_READ: i64 = 400;
 
 /// The time the workload runs, so the calls read follow from it and not
 /// from the speed of the build.
-const ESTIMATE_RUN: Duration = Duration::from_secs(3);
+const ESTIMATE_RUN: Duration = Duration::from_secs(4);
 
 /// Verifies: [EXTENSION] RULES.md D2546, D2547. Of a workload alternating
 /// a query of one row with a query of every row, its session reading the
@@ -193,7 +193,7 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
         return;
     }
     let db = Database::new();
-    db.set_cpu_every(Duration::from_millis(2)).unwrap();
+    db.set_cpu_every(Duration::from_millis(5)).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1, 1)").unwrap();
@@ -213,7 +213,7 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
     let shown = one(&s, read);
     let counts: Vec<i64> = shown.split(',').map(|n| n.parse().unwrap()).collect();
     let [estimate, sampled, calls]: [i64; 3] = counts.try_into().unwrap();
-    assert!(sampled >= ESTIMATE_READ && sampled * 2 < calls, "enough calls read, not most: {shown}");
+    assert!(sampled >= ESTIMATE_READ && sampled * 2 < calls, "enough calls read, not most: {shown}, {ran} µs run");
     assert!((estimate - ran).abs() * 100 <= ran * ESTIMATE_PERCENT, "estimated {estimate} µs of {ran} µs run, {shown}");
 }
 

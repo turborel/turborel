@@ -34502,9 +34502,9 @@ clock. The tally keeps the time read and CPU_CALLS, and the view
 scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
 error falls as the calls read grow. A test runs a workload alternating
-a query of one row with a query of every row of a table for 3 seconds,
-reading the clock about once each 2 milliseconds, and checks that at
-least 400 calls were read and fewer than half, about 1,500 as a rule,
+a query of one row with a query of every row of a table for 4 seconds,
+reading the clock about once each 5 milliseconds, and checks that at
+least 400 calls were read and fewer than half, about 800 as a rule,
 half of them long, and that the sum of the estimates is within 25% of
 the CPU the thread ran (`statement_metering`). The bound rests on those
 400 calls at the least. The run is timed, so the calls read follow from
