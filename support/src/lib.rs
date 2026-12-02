@@ -72,9 +72,9 @@ pub mod database;
 pub mod differential;
 #[cfg(feature = "database")]
 pub mod full;
-pub mod history;
 #[cfg(feature = "database")]
 pub mod held;
+pub mod history;
 #[cfg(feature = "database")]
 pub mod kernels;
 #[cfg(feature = "database")]
