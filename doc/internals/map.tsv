@@ -666,7 +666,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
-12-replication	decision	D1618	6e9df1868778c86f	
+12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	
