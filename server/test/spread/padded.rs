@@ -8,7 +8,7 @@
 use turborel_test_support::database::rows;
 
 use super::group::Group;
-use super::{analyzed, reader, spread};
+use super::{analyzed, caught_up, now, reader, spread};
 use crate::replication::eventually;
 
 /// The queries, each over A LEFT JOIN C, its right empty as no N passes 9,
@@ -77,9 +77,9 @@ fn rows_padded_in_a_spread_part_are_read_as_alone() {
         s.commit().map_err(|e| e.code)
     });
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM C") == Ok(vec!["8".to_owned()])));
-        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM A") == Ok(vec![ROWS.to_string()])));
+        for (sql, want) in [("SELECT COUNT(*) FROM C", "8".to_owned()), ("SELECT COUNT(*) FROM A", ROWS.to_string())] {
+            assert!(caught_up(&node.db, sql, &want), "{sql}: {:?}\n{:?}", now(&node.db, sql), node.kept.all());
+        }
     }
     let db = &group.nodes[group.primary()].db;
     let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));

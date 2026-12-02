@@ -5,10 +5,9 @@
 //! rows with no error. A test hook holds the members behind on one table.
 
 use turborel::parts::behind::hold_behind;
-use turborel_test_support::database::rows;
 
 use super::group::Group;
-use super::{analyzed, ordered, reader, spread};
+use super::{analyzed, caught_up, now, ordered, reader, spread};
 use crate::replication::eventually;
 
 /// The table the members are held behind on, as its name prints.
@@ -40,8 +39,8 @@ fn a_part_its_members_are_behind_on_is_read_where_it_was_asked() {
         s.commit().map_err(|e| e.code)
     });
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM LAGGED") == Ok(vec!["3000".to_owned()])), "{:?}", node.kept.all());
+        let sql = "SELECT COUNT(*) FROM LAGGED";
+        assert!(caught_up(&node.db, sql, "3000"), "{:?}\n{:?}", now(&node.db, sql), node.kept.all());
     }
     let db = &group.nodes[group.primary()].db;
     let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
