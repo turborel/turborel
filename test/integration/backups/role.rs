@@ -53,6 +53,7 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
         assert_eq!(exec(&b, &sql).unwrap_err(), Code::Privilege, "{sql} before the grant");
     }
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.ARCHIVE_STATUS").unwrap(), Vec::<String>::new());
+    b.rollback().unwrap();
     exec(&owner, "GRANT BACKUP TO B").unwrap();
     owner.commit().unwrap();
     for sql in statements(&at) {

@@ -85,7 +85,7 @@ fn a_monitor_explains_without_privileges_and_sees_no_literal() {
         assert!(!plan.contains(literal), "{literal} in {plan}");
     }
     let insert = m.explain("INSERT INTO X.T (K) VALUES (7)", &Params::new()).unwrap();
-    assert!(!insert.contains("secret") && insert.contains('?'), "{insert}");
+    assert!(!insert.contains("secret") && !insert.contains('7'), "{insert}");
     assert_eq!(direct_lines(&y, query).unwrap_err(), Code::Privilege, "not a monitor");
     let x = db.session("X");
     exec(&x, "GRANT SELECT ON W TO M").unwrap();

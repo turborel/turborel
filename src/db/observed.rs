@@ -73,11 +73,13 @@ impl Session {
     /// DATABASE.HOLD is REFUSED, SQLSTATE 08T01, told DATABASE.HOLD_MESSAGE
     /// as the operator wrote it, if not empty (RULES.md D2486). A user
     /// granted the role BACKUP the owner created is not refused, so backups
-    /// go on, nor is any while the hold is otherwise. A server asks it as a
-    /// client logs in and before each request after.
+    /// go on, nor is any while the hold is otherwise. The owner is refused,
+    /// though it holds the role it created. A server asks it as a client
+    /// logs in and before each request after.
     pub fn held_out(&self) -> Option<SqlError> {
-        let st = self.own_snapshot().ok()?;
-        let refused = st.hold() == Some(HOLD_REFUSED) && !crate::system::granted_well_known(&st, &self.auth(), crate::system::BACKUP);
+        let (st, auth) = (self.own_snapshot().ok()?, self.auth());
+        let backer = st.users.owner() != Some(auth.as_str()) && crate::system::granted_well_known(&st, &auth, crate::system::BACKUP);
+        let refused = st.hold() == Some(HOLD_REFUSED) && !backer;
         refused.then(|| held_out(st.settings.word(DATABASE_HOLD_MESSAGE)))
     }
 

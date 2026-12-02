@@ -141,6 +141,7 @@ fn the_nodes_hold_refuses_changes_over_the_owners_switch() {
     assert!(why.contains("DATABASE.HOLD to READ_ONLY") && why.contains("whatever DATABASE.READ_ONLY says"), "{why}");
     assert!(!own.takes_changes());
     assert_eq!(rows(&own, "SELECT K FROM T"), Ok(vec!["1".to_owned()]), "reads go on");
+    own.rollback().unwrap();
     own.run("SET DATABASE DATABASE.READ_ONLY = 'ON'").unwrap();
     assert!(message(&db).unwrap().1.contains("DATABASE.HOLD"), "the hold named over the switch");
     own.run("SET DATABASE DATABASE.READ_ONLY = 'OFF'").unwrap();

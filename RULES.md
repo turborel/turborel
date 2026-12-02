@@ -34242,8 +34242,11 @@ request, as a dropped user's is (D43), its transaction rolled back, so
 REFUSED holds every client out at once and not as their connections
 end. A user for whom the owner's BACKUP is applicable is not refused,
 so backups go on under the hold, and their statements are the
-database's own, which a read-only database takes. A replica's links are
-not logins and are not held.
+database's own, which a read-only database takes. The owner is refused,
+though it holds the role it created by the system's grant, as the hold
+is put on it above all. A replica's links are not logins and are not
+held. A replica sets its hold before it opens, so a backup refuses its
+clients as the primary does (`before_open`, `turboreld/src/lib.rs`).
 
 #### D2487. A client reads a refusal written before its Hello was read, and tries no other host after 08T01
 
