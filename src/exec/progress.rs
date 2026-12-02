@@ -253,16 +253,31 @@ pub(crate) fn told_rows(rows: super::RowIter, watch: &Watch) -> super::RowIter {
 }
 
 /// \[EXTENSION\] `batches`, the rows each keeps counted as done of the node
-/// `watch` counts, if it counts (RULES.md D2642).
-pub(crate) fn told_batches(batches: super::batch::Batches, watch: &Watch) -> super::batch::Batches {
-    if watch.counted().is_none() {
+/// `watching` counts, if one (RULES.md D2642), as a sort takes its input's
+/// rows or a morsel of a parallel scan reads its table's.
+pub(crate) fn told_batches(batches: super::batch::Batches, watching: Option<&Arc<Watching>>) -> super::batch::Batches {
+    if watching.is_none() {
         return batches;
     }
-    let mut telling = Telling::of(watch);
+    let mut telling = Telling::to(watching.cloned());
     Box::new(batches.inspect(move |kept| {
         if let Ok((batch, sel)) = kept {
             let rows = sel.as_ref().map_or(batch.rows, crate::storage::Sel::len);
             telling.batch(u64::try_from(rows).unwrap_or(u64::MAX));
+        }
+    }))
+}
+
+/// \[EXTENSION\] `rows`, a morsel of a parallel scan read row by row, each
+/// counted as read of the scan `watching` counts, if one (RULES.md D2642).
+pub(crate) fn told_read(rows: crate::storage::Rows, watching: Option<&Arc<Watching>>) -> crate::storage::Rows {
+    if watching.is_none() {
+        return rows;
+    }
+    let mut telling = Telling::to(watching.cloned());
+    Box::new(rows.inspect(move |row| {
+        if row.is_ok() {
+            telling.add(1);
         }
     }))
 }

@@ -46,7 +46,7 @@ use crate::exec::batch::{Told, runtime_taken as taken, wanted};
 use crate::exec::{Runner, broken, eval};
 use crate::logical::{Cond, Expr, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
-use crate::physical::{JoinKey, NodeCount, Plan};
+use crate::physical::{JoinKey, NodeCount, Plan, Watch, Watching};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::{Conjunct, Conjunction, Row, Split};
 use crate::txn::TxId;
@@ -103,6 +103,10 @@ pub(super) struct Branch {
     /// (`scan_branch`), and that condition cannot raise an error. One that
     /// can sees every row its scan gives.
     pub(super) vets: bool,
+    /// \[EXTENSION\] The count of the scan it reads, if its statement's
+    /// progress is watched, which each morsel adds the rows it reads to
+    /// (RULES.md D2642).
+    pub(super) read: Option<Arc<Watching>>,
 }
 
 impl Branch {
@@ -191,7 +195,7 @@ impl Pipeline {
 /// storage of its own, as a view of the catalog's, is read alone.
 fn scan_branch(
     db: &State,
-    (table, columns): (&QualifiedName, &[usize]),
+    (table, columns, read): (&QualifiedName, &[usize], &Watch),
     (tx, rows): (TxId, Cutting<'_>),
     (cond, filters): (Option<&Cond>, &[Told]),
     out: &mut Vec<Branch>,
@@ -207,7 +211,8 @@ fn scan_branch(
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).
     let vets = cond.is_some();
-    out.push(Branch { split, steps: cond.map(|c| Step::Filter(c.clone())).into_iter().collect(), scanned, vets });
+    let steps = cond.map(|c| Step::Filter(c.clone())).into_iter().collect();
+    out.push(Branch { split, steps, scanned, vets, read: read.counted().cloned() });
     true
 }
 
@@ -216,11 +221,11 @@ fn scan_branch(
 /// (RULES.md D610), judged by the runtime filters `told`. It returns
 /// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
-    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, .. } = plan else { return Ok(false) };
+    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, watch, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
     let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering };
     let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
-    out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false });
+    out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false, read: watch.counted().cloned() });
     Ok(true)
 }
 
@@ -240,20 +245,20 @@ fn branched(
     let (below, here) = taken(plan, told, db);
     let first = out.len();
     let mut after = Vec::new();
-    if let Plan::SeqScan { table, columns, .. } = plan {
+    if let Plan::SeqScan { table, columns, watch, .. } = plan {
         let steps = judged(above(&below).chain(here).collect());
-        return Ok(scan_branch(db, (table, columns), (tx, rows), (None, &below), out) && stepped(out, first, steps));
+        return Ok(scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out) && stepped(out, first, steps));
     }
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
     }
     if let Plan::Filter { cond, input, .. } = plan
-        && let Plan::SeqScan { table, columns, .. } = input.bare()
+        && let Plan::SeqScan { table, columns, watch, .. } = input.bare()
     {
         let (scanned, unscanned) = taken(input, &below, db);
         after.extend(judged(above(&scanned).chain(unscanned).chain(here).collect()));
         let cond = settled(cond, (db, tx))?;
-        let split = scan_branch(db, (table, columns), (tx, rows), (Some(&cond), &scanned), out);
+        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out);
         return Ok(split && counted_scan(input, out) && stepped(out, first, after));
     }
     let mut filters = below;

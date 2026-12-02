@@ -35493,7 +35493,9 @@ derived so a node done a row at a time tells as often as one done by
 batch, which tells at each batch, and a test holds the two equal. A
 scan tells through the one place that counts the session's rows read
 (`txn/stop/counted.rs`), so the count costs a compare a row and a
-relaxed add a batch. Under the feature `test-hooks` alone,
+relaxed add a batch. A parallel scan's morsels each tell their scan's
+count of the rows they read the same way, as the pipeline's branch
+holds that count (`parallel/pipeline.rs`). Under the feature `test-hooks` alone,
 `Database::pace_progress` runs a hook after each telling, so a test
 holds a statement between two batches and reads its progress with no
 timing of its own.

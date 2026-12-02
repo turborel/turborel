@@ -266,7 +266,7 @@ fn sorted_plan(plan: Plan, db: &Db, tx: TxId) -> RowIter {
         let columns: Vec<usize> = keys.iter().map(|k| k.column).collect();
         let bound = threshold.clone().zip(keys.first()).map(|(t, k)| (k.column, t));
         let made = batch::topped(*input, (&columns, late, bound), db, tx);
-        let told = |batches| progress::told_batches(batches, &watch);
+        let told = |batches| progress::told_batches(batches, watch.counted());
         return made.map_or_else(failed, |batches| sort::first_batches(&keys, told(batches), (most, threshold), db, tx));
     }
     sort::first(&keys, progress::told_rows(execute(*input, db, tx), &watch), most, db, tx)
@@ -313,7 +313,7 @@ fn grouped(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 fn sorted(keys: &[SortKey], input: Plan, watch: &crate::physical::Watch, (db, tx): (&Db, TxId)) -> RowIter {
     // A stream's batches sorted as they are, if it can be (`sort/vectors.rs`).
     if batched(db) && batch::whole_width(&input, db).is_some() {
-        let told = |batches| progress::told_batches(batches, watch);
+        let told = |batches| progress::told_batches(batches, watch.counted());
         return batch::kept(input, db, tx).map_or_else(failed, |batches| sort::sort_batches(keys, told(batches), db, tx));
     }
     let rows = progress::told_rows(execute(input, db, tx), watch);
