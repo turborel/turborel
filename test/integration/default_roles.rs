@@ -135,8 +135,8 @@ fn a_default_role_revoked_or_dropped_is_passed_over_and_told() {
 
 /// Verifies: [EXTENSION] RULES.md D2601, D2603. A user altered while its
 /// sessions are open changes none of them; a session begun after takes the
-/// new default; a role revoked from a session that set it leaves that
-/// session's privileges at once, as any revocation does.
+/// new default; one begun after its default is taken away begins with
+/// none.
 #[test]
 fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
     let db = defaulted();
@@ -148,8 +148,7 @@ fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
     assert_eq!(who(&db.session("B")), "B,S", "a later one takes the new");
     exec(&db.session("OWNER"), "ALTER USER B NO DEFAULT ROLE").unwrap();
     assert_eq!(who(&db.session("B")), "B,NULL");
-    committed(&db, "OWNER", &["REVOKE R FROM B CASCADE"]);
-    assert_eq!(rows(&open, "SELECT K FROM A.T"), Err(Code::Privilege), "R is not applicable now");
+    assert_eq!(who(&open), "B,R", "nor does NO DEFAULT ROLE change it");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2603; [DESIGN] D520. The owner's

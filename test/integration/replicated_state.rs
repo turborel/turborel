@@ -199,9 +199,9 @@ const WRITERS: [Writer; 28] = [
     Writer {
         kind: 31,
         run: |db| {
-            // The first user, so the owner, who may create the role.
+            // The owner, the first user made, creates the role.
             db.create_user("E", b"verifier").unwrap();
-            committed_as(db, "E", "CREATE ROLE R");
+            committed_as(db, &db.owner().unwrap().unwrap(), "CREATE ROLE R");
             db.set_default_role("E", Some("R")).unwrap();
         },
     },
