@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, SqlError};
+use turborel::settings::set_last;
 use turborel::value::Value;
 
 use crate::config_file;
@@ -58,11 +59,13 @@ impl Held {
             Ok(entries) => entries,
             Err(why) => return self.told(&why),
         };
-        let own = HOLD.iter().rev().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
         let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
-        let (given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
+        let (mut given, mut gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
+        given.sort_by_key(|(name, _)| set_last(name));
+        gone.sort_by_key(|(name, _)| !set_last(name));
         let set = given.into_iter().filter_map(|(name, value)| Some((name, self.db.set_setting(name, value?))));
-        let reset = gone.into_iter().rev().map(|(name, _)| (name, self.db.reset_setting(name)));
+        let reset = gone.into_iter().map(|(name, _)| (name, self.db.reset_setting(name)));
         for (name, done) in set.chain(reset) {
             if let Err(e) = done {
                 self.told(&format!("cannot set {name}: {e}"));

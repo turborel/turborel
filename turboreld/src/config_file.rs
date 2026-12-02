@@ -206,7 +206,7 @@ pub(crate) fn given(db: &Database, config: &Config, entries: Vec<Entry>) -> Resu
         }
     }
     given.extend(set.iter().map(|(name, value)| Given { name: name.clone(), value: value.clone(), from: None }));
-    given.sort_by_key(|g| g.name.trim().eq_ignore_ascii_case("DATABASE.HOLD"));
+    given.sort_by_key(|g| turborel::settings::set_last(&g.name));
     Ok(given)
 }
 

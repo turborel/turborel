@@ -36,6 +36,14 @@ pub fn is_hold(name: &str) -> bool {
     ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"].iter().any(|h| h.eq_ignore_ascii_case(name.trim()))
 }
 
+/// \[DESIGN\] Whether `name` is set after the other settings given with it,
+/// as DATABASE.HOLD is, after its message, so no client is refused
+/// without the message (RULES.md D2489). Settings given together are put
+/// in order by it, and those put back to their defaults in the reverse.
+pub fn set_last(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("DATABASE.HOLD")
+}
+
 /// The settings of the operator's hold, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 2] {
     [
@@ -56,4 +64,18 @@ pub(super) fn definitions() -> [Definition; 2] {
             )
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D2489. DATABASE.HOLD alone is set last,
+    /// in any case and with its ends trimmed, and its message and every
+    /// other setting before it.
+    #[test]
+    fn the_hold_alone_is_set_last() {
+        assert!(set_last(" database.Hold "));
+        assert!(!set_last("DATABASE.HOLD_MESSAGE") && !set_last("DATABASE.READ_ONLY") && !set_last("SERVER.PORT"));
+    }
 }

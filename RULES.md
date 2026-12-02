@@ -34299,10 +34299,11 @@ given after every other setting, wherever the file or `--set` names it
 (`config_file::given`). On SIGHUP, `Held::retake` sets what the file
 names, the message before the hold, then puts back what it no longer
 names, the hold before the message, so a hold lifted is lifted before
-its message goes. SQL sets neither (D2485), so no statement opens the
+its message goes. Both take the order from one rule,
+`settings::set_last`, so it lives in one place. SQL sets neither (D2485), so no statement opens the
 window, and one SET for both is not needed. A program that embeds the
 database and sets both sets the message first, as Appendix C and the
-Operator's Guide say.
+Operator's Guide say, as its API sets one setting a call.
 
 ## 2. Project layout
 
