@@ -390,7 +390,8 @@ heartbeats is never dropped for its silence (D1681). The first bytes of
 every frame and every capability are taken in one registry, so no two
 ever meet. The consensus is told what each link speaks, and asks no
 member for an answer its build cannot give, counting it willing to
-change views since such a member changes them by its own timer (D1682).
+change views while it is heard from, since such a member changes them by
+its own timer (D1682).
 Safety never rests on that count, only the asking's guard against churn
 does, which a group with such a member gives up until it is upgraded.
 So members of two releases serve one group, and the protocols grow by

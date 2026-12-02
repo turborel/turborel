@@ -176,15 +176,17 @@ fn asked(out: &[Output]) -> Vec<ReplicaId> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1682. A member whose link does not speak
-/// asked view changes is sent no ASKCHANGE and counts as willing, so a
-/// replica of three whose one other speaker is silent still starts the
-/// view change at once, as the member without them would by its timer.
-/// MC/DC of counting it: with its link speaking them it is asked and not
-/// counted, and the view change waits for an answer. A member told again
+/// asked view changes is sent no ASKCHANGE and counts as willing while it
+/// was heard within a view timeout, so a replica of three whose one other
+/// speaker is silent still starts the view change at once, as the member
+/// without them would by its timer. One silent for a view timeout, or
+/// never heard, counts as nothing, and the view change waits. MC/DC of
+/// counting it: with its link speaking them it is asked and not counted,
+/// and the view change waits for an answer. A member told again
 /// that it speaks them is asked again, and one told it does not is kept
 /// unasked as the replica asks again at the next beat.
 #[test]
-fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
+fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing_while_heard() {
     let built = Capabilities::built();
     let mut speaking = replica(2);
     speaking.spoken(ReplicaId(3), built);
@@ -197,10 +199,27 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
     let mut mixed = replica(2);
     mixed.spoken(ReplicaId(3), built.without(ASKED_CHANGES));
     mixed.timers.heard = mixed.options.view_timeout_ticks;
+    mixed.asking.heard_from(ReplicaId(3), mixed.timers.now);
     out.clear();
     mixed.ask_change(false, &mut out);
     assert_eq!(asked(&out), [ReplicaId(1)], "never asked");
-    assert_eq!((mixed.status, mixed.view), (Status::ViewChange, 1), "counted willing");
+    assert_eq!((mixed.status, mixed.view), (Status::ViewChange, 1), "counted willing, as heard");
+
+    let mut silent = replica(2);
+    silent.spoken(ReplicaId(3), built.without(ASKED_CHANGES));
+    silent.asking.heard_from(ReplicaId(3), silent.timers.now);
+    silent.timers.now = silent.timers.now.saturating_add(silent.options.view_timeout_ticks);
+    silent.timers.heard = silent.options.view_timeout_ticks;
+    out.clear();
+    silent.ask_change(false, &mut out);
+    assert_eq!(asked(&out), [ReplicaId(1)], "never asked");
+    assert_eq!(silent.status, Status::Normal, "silent for a view timeout, so not counted");
+    let mut unheard = replica(2);
+    unheard.spoken(ReplicaId(3), built.without(ASKED_CHANGES));
+    unheard.timers.heard = unheard.options.view_timeout_ticks;
+    out.clear();
+    unheard.ask_change(false, &mut out);
+    assert_eq!(unheard.status, Status::Normal, "never heard, so not counted");
 
     let mut again = replica(2);
     again.spoken(ReplicaId(3), Capabilities::NONE);
@@ -213,6 +232,8 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
     let mut kept = replica(2);
     kept.spoken(ReplicaId(1), Capabilities::NONE);
     kept.spoken(ReplicaId(3), Capabilities::NONE);
+    kept.asking.heard_from(ReplicaId(1), kept.timers.now);
+    kept.asking.heard_from(ReplicaId(3), kept.timers.now);
     kept.timers.heard = kept.options.view_timeout_ticks.saturating_add(1);
     out.clear();
     kept.ask_change(true, &mut out);

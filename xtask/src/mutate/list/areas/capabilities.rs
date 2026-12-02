@@ -34,11 +34,11 @@ const NOTED: &str = "replication::net::alive::tests::an_offer_unanswered_speaks_
 /// The simulation of a lone deaf member.
 const DEAF: &str = "simulation::a_group_of_one_build_refuses_a_lone_deaf_members_change";
 /// The unit test of the asking without a member's capability.
-const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_never_asked_and_counts_as_willing";
+const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_never_asked_and_counts_as_willing_while_heard";
 
 /// Each rule of the capabilities and groups taken away, which its tests
 /// must then fail.
-pub const CAPABILITIES: [Mutation; 19] = [
+pub const CAPABILITIES: [Mutation; 20] = [
     Mutation {
         name: "capability-never-needed",
         package: Package::Replication,
@@ -163,8 +163,8 @@ pub const CAPABILITIES: [Mutation; 19] = [
         package: Package::Replication,
         breaks: "a member without asked view changes is not counted willing, so the asking waits for an answer that never comes",
         file: ASKING,
-        original: "(view, unasked.into_iter().collect());",
-        replacement: "(view, BTreeSet::new()); drop(unasked);",
+        original: "            (self.asking.view, self.asking.willing) = (view, lately);",
+        replacement: "            (self.asking.view, self.asking.willing) = (view, BTreeSet::new());\n            drop(lately);",
         integration: &[],
         unit: &[UNASKED],
     },
@@ -237,5 +237,15 @@ pub const CAPABILITIES: [Mutation; 19] = [
         replacement: "            drop(member);",
         integration: &[],
         unit: &[NOTED, ELDER, "replication::net::alive::tests::a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer"],
+    },
+    Mutation {
+        name: "unasked-silent-counted",
+        package: Package::Replication,
+        breaks: "a member of an older build is counted willing though silent, so a lone replica cut off reaches a quorum by it",
+        file: ASKING,
+        original: "        self.heard.get(&member).is_some_and(|&at| now.saturating_sub(at) < within)",
+        replacement: "        self.heard.get(&member).is_none_or(|_| now >= within || now < within)",
+        integration: &[],
+        unit: &[UNASKED],
     },
 ];

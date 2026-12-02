@@ -361,3 +361,21 @@ pub fn deafening(elders: u32) -> Plan {
     plan.plain = elders;
     plan
 }
+
+/// Five replicas, the last `elders` of them speaking none of the links'
+/// capabilities, whose members crash at 2 moments in a thousand and stay
+/// down up to 600 moments, twelve view timeouts, so a member of an older
+/// build falls silent for long, while one member at a time goes deaf as
+/// `deafening` has it (RULES.md D1682). Frames take up to 10 moments, and
+/// none is lost. A replica counts a silent older member as nothing, so a
+/// deaf one never reaches a quorum by it, and a group that lost its
+/// primary still moves on.
+pub fn silencing(elders: u32) -> Plan {
+    let mut plan = of(5);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.disk_error) = (0, 0);
+    (plan.faults.crash, plan.faults.down_moments) = (2, 600);
+    (plan.faults.deaf, plan.faults.deaf_moments) = (2, 300);
+    plan.plain = elders;
+    plan
+}

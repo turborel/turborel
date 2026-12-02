@@ -34364,11 +34364,16 @@ changes, and counts each other member as willing as it asks
 lets it be. A group of mixed builds so changes views as the newer
 members ask and the older ones time out, and a replica whose every
 other member is older starts a view change as its timer runs out, as
-[VRR §4.2] does. A member not yet heard of is asked, as before, and only
-a member whose link agreed a set without asked view changes is counted
-willing, never one that is merely silent. Silence counted willing would
-let a member cut off from the others reach its quorum alone and start
-view changes it cannot finish.
+[VRR §4.2] does. A member not yet heard of is asked, as before. Only a
+member whose link agreed a set without asked view changes is counted
+willing, and only while a frame of it came within a view timeout
+(`Asking::lately`), never one that is merely silent. Silence counted
+willing would let a member cut off from the others, or a member of an
+older build that fell silent, make up the quorum of a replica alone and
+start view changes it cannot finish. A group whose primary is lost still
+moves on, as a member of the older build times out by itself and its
+STARTVIEWCHANGE starts the change, which the others notice once they
+too stop hearing the primary.
 
 Safety never rests on the asking. ASKCHANGE and CHANGEANSWER change no
 replica's view or status, and the view change that follows is VR's own
@@ -34377,17 +34382,20 @@ view and nothing committed is lost whoever was counted willing. A backup
 that heard its primary within a view timeout still ignores another
 member's STARTVIEWCHANGE (`follows`, `vr/lease.rs`, D1417). What a
 member counted willing costs is the asking's protection against churn
-(D1620). While such a member is in the group, one lone member that
-times out, cut off on its incoming links, restarted with its links not
-yet made, or slow, can again start a view change that deposes a healthy
-primary, as before D1620. Every 0.1.0 build has asked view changes, so
+(D1620). While such a member is in the group and heard, a member that
+stops hearing its primary but still hears it, as one whose link from the
+primary alone is cut, can again start a view change that deposes a
+healthy primary, as before D1620. One cut off on all its incoming links,
+or restarted with its links not yet made, hears no such member and so
+counts it as nothing. Every 0.1.0 build has asked view changes, so
 this arises only with a build made before 0.1.0, during an upgrade. The
 simulator runs groups of three with one or two members that speak no
 capability, and fails a run in which the consensus sends a frame a
 member's link withholds (`sim/speech.rs`). It runs groups with a plain
-member whose primary crashes, which stay safe and replace it, and
-groups of one build with a member deaf for a while, which keep their
-first view.
+member whose primary crashes, which stay safe and replace it, groups of
+one build with a member deaf for a while, which keep their first view,
+and groups of five whose older member falls silent for long while
+others go deaf, which stay safe and move on.
 
 #### D1683. A member of another group is refused at both ends of a link, each saying which groups met
 

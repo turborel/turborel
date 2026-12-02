@@ -494,6 +494,7 @@ impl Vr {
         if epoch > self.epoch && !of_any_epoch {
             return self.later_epoch(epoch, from, &message, out);
         }
+        self.asking.heard_from(from, self.timers.now);
         self.dispatch(from, (epoch, message), out);
     }
 

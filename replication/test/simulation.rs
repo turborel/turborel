@@ -24,6 +24,8 @@ const SEEDS_OF_MIXED: Range<u64> = 4000..4200;
 /// The seeds of the plans of lapsed primaries and of deaf members.
 const SEEDS_OF_LAPSES: Range<u64> = 5000..5200;
 const SEEDS_OF_DEAFNESS: Range<u64> = 6000..6200;
+/// The seeds of the plan of older members fallen silent, of five.
+const SEEDS_OF_SILENCE: Range<u64> = 7000..7100;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
 fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
@@ -144,6 +146,22 @@ fn a_group_of_one_build_refuses_a_lone_deaf_members_change() {
     assert!(changed.is_empty(), "the seeds and last views of the groups that changed views: {changed:?}");
     let mixed = sweep(&plans::deafening(1), SEEDS_OF_DEAFNESS);
     assert!(mixed.iter().all(|r| r.committed > 0 && r.strays == 0), "every mixed group commits, sending no strays");
+}
+
+/// Verifies: [DESIGN] RULES.md D1682 [VRR §8.1]. Groups of five, one
+/// member of which speaks none of the capabilities, whose members crash and
+/// stay down for long, that older member among them, and go deaf one at a
+/// time, stay safe and converge. A replica counts an older member willing
+/// only while it hears it, so a silent one never makes up a deaf replica's
+/// quorum, and a group whose primary crashed still changes views and
+/// commits.
+#[test]
+fn groups_with_an_older_member_fallen_silent_stay_safe_and_move_on() {
+    let reports = sweep(&plans::silencing(1), SEEDS_OF_SILENCE);
+    assert_eq!(reports.iter().map(|r| r.strays).sum::<u64>(), 0, "frames sent a member that does not speak them");
+    assert!(reports.iter().filter(|r| r.crashes > 0 && r.deafened > 0).count() > 80, "faults hardly met");
+    assert!(reports.iter().filter(|r| r.view > 0).count() > 50, "views hardly changed");
+    assert!(reports.iter().all(|r| r.committed > 0), "every group commits");
 }
 
 /// Verifies: [DESIGN] RULES.md D1681. A group whose last member speaks none

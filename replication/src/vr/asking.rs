@@ -26,12 +26,16 @@
 //! replica that hears its primary still takes no part in it (D1417).
 //!
 //! A member whose link does not speak asked view changes, of a build
-//! without them, is never sent ASKCHANGE and counts as willing (D1682).
-//! Such a member changes views as [VRR §4.2] has it, by its own timer, so
-//! it is as willing as its build lets it be, and the asking of the others
-//! never waits for an answer it cannot give.
+//! without them, is never sent ASKCHANGE, and counts as willing while a
+//! frame of it came within a view timeout (D1682). Such a member changes
+//! views as [VRR §4.2] has it, by its own timer, so it is as willing as its
+//! build lets it be, and the asking of the others never waits for an answer
+//! it cannot give. One silent for longer, down or cut off, or not heard by
+//! a replica itself cut off, counts as nothing, so a lone replica never
+//! reaches a quorum by it. Should the primary be lost, such a member times
+//! out by itself and its STARTVIEWCHANGE starts the change.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::frame::{AskChange, ChangeAnswer, Message};
 use super::{Status, Vr};
@@ -48,6 +52,9 @@ pub(super) struct Asking {
     /// \[DESIGN\] The members whose links do not speak asked view
     /// changes, kept as it asks again (RULES.md D1682).
     unasked: BTreeSet<ReplicaId>,
+    /// \[DESIGN\] The tick of `Timers::now` each member was last heard at
+    /// (RULES.md D1682).
+    heard: BTreeMap<ReplicaId, u64>,
 }
 
 impl Asking {
@@ -59,6 +66,17 @@ impl Asking {
         } else {
             self.unasked.insert(member);
         }
+    }
+
+    /// \[DESIGN\] Notes that a frame of `member` came at tick `now`
+    /// (RULES.md D1682).
+    pub(super) fn heard_from(&mut self, member: ReplicaId, now: u64) {
+        self.heard.insert(member, now);
+    }
+
+    /// Whether `member` was heard within `within` ticks of `now`.
+    fn lately(&self, member: ReplicaId, (now, within): (u64, u64)) -> bool {
+        self.heard.get(&member).is_some_and(|&at| now.saturating_sub(at) < within)
     }
 
     /// Asks nothing, its members unasked kept.
@@ -78,7 +96,9 @@ impl Vr {
         if first || beat {
             let (asked, unasked): (Vec<ReplicaId>, Vec<ReplicaId>) =
                 self.others().into_iter().partition(|m| !self.asking.unasked.contains(m));
-            (self.asking.view, self.asking.willing) = (view, unasked.into_iter().collect());
+            let timing = (self.timers.now, self.options.view_timeout_ticks);
+            let lately: BTreeSet<ReplicaId> = unasked.into_iter().filter(|&m| self.asking.lately(m, timing)).collect();
+            (self.asking.view, self.asking.willing) = (view, lately);
             for to in asked {
                 self.send(to, &Message::AskChange(AskChange { view, replica: self.me }), out);
             }
