@@ -25,7 +25,7 @@ use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
-use crate::engine::spread::{Alone, Spread};
+use crate::engine::spread::Alone;
 use crate::error::{Code, Result, SqlError};
 use crate::index::{
     Approximation, ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries,
@@ -228,9 +228,6 @@ impl<E: Engine> Index for VectorIndex<E> {
     #[cfg(any(test, feature = "test-hooks"))]
     fn skew_fingerprint(&self, by: u64) {
         self.print.skew(by);
-    }
-    fn structure_seq(&self) -> Option<u64> {
-        self.engine().structure_seq()
     }
     fn structure_seq(&self) -> Option<u64> {
         self.engine().structure_seq()

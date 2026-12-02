@@ -109,12 +109,3 @@ impl Hnsw {
         self.inner.seq.load(std::sync::atomic::Ordering::Acquire)
     }
 }
-
-impl Hnsw {
-    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
-    /// graph it logged or applied. Copies that applied the same changes in
-    /// order give the same.
-    pub fn structure_seq(&self) -> u64 {
-        self.inner.seq.load(std::sync::atomic::Ordering::Acquire)
-    }
-}

@@ -68,7 +68,7 @@ fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     let runtime = turborel_server::runtime::runtime(None).unwrap();
     let Command::Serve(mut config) = parse(&["--memory".to_owned()]).unwrap() else { panic!("not a server") };
     config.owner = Some(Owner { name: "OWNER".into(), password: Some("secret".into()) });
-    let opening = Arc::new(Opening::new(&config, runtime.handle().clone(), Reopeners::default()));
+    let opening = Arc::new(Opening::new(&config, runtime.handle().clone(), &Retaken::default()));
     let db = opening.open("SALES", &dir.display().to_string()).unwrap().database;
     let serving = || opening.nodes.lock().unwrap().get("SALES").is_some_and(|n| n.driver().serving().is_some());
     let began = Instant::now();

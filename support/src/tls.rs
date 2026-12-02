@@ -56,12 +56,44 @@ pub fn client_certificate(pki: &Pki, name: &str) -> Identity {
     let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
     params.distinguished_name.push(DnType::CommonName, name);
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
+    signed(pki, name, &params)
+}
+
+/// A certificate of `params` `pki`'s authority issued, its chain and key
+/// beside `pki`'s files as `name`.pem and `name`.key.
+fn signed(pki: &Pki, name: &str, params: &CertificateParams) -> Identity {
     let key = KeyPair::generate().unwrap();
     let certificate = params.signed_by(&key, &pki.issuer).unwrap();
     let identity = Identity { chain: pki.scratch.path(&format!("{name}.pem")), key: pki.scratch.path(&format!("{name}.key")) };
     std::fs::write(&identity.chain, certificate.pem()).unwrap();
     std::fs::write(&identity.key, key.serialize_pem()).unwrap();
     identity
+}
+
+/// The extended key usages a certificate `issued` makes lists [RFC 5280
+/// §4.2.1.12].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Usages {
+    /// serverAuth alone, as a public authority issues a server's.
+    Server,
+    /// clientAuth alone.
+    Client,
+    /// serverAuth and clientAuth, as a member of a replica group needs,
+    /// which both connects to the others and is connected to.
+    Both,
+}
+
+/// A certificate for "localhost" `pki`'s authority issued, listing
+/// `usages`, its chain and key beside `pki`'s files as `name`.pem and
+/// `name`.key.
+pub fn issued(pki: &Pki, name: &str, usages: Usages) -> Identity {
+    let mut params = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+    params.extended_key_usages = match usages {
+        Usages::Server => vec![ExtendedKeyUsagePurpose::ServerAuth],
+        Usages::Client => vec![ExtendedKeyUsagePurpose::ClientAuth],
+        Usages::Both => vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth],
+    };
+    signed(pki, name, &params)
 }
 
 /// A certificate for "localhost" signed by its own Ed25519 key, as DER. Its

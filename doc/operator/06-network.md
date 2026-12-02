@@ -105,7 +105,10 @@ leave the server with those it had. It tells the event log
 takes new ones ([Diagnostics](08-diagnostics.md)). So a certificate and
 its key changed by two statements, one after the other, may be refused
 between them, and taken after the second. SERVER.TLS itself, and so
-whether TLS is offered at all, takes effect as the server starts.
+whether TLS is offered at all, takes effect as the server starts. The
+certificate a replica presents to its group's other members is taken
+again in the same ways ([Certificates of the
+members](09-replication.md#certificates-of-the-members)).
 
 ## Limits on connections
 
