@@ -133,14 +133,18 @@ fn how_users_sign_in_survives_a_crash_and_a_checkpoint() {
     db.create_user_signing_in("DAN", (b"d", SignIn::PasswordOrCertificate), UserLimits::default()).unwrap();
     db.checkpoint().unwrap();
     db.set_sign_in("ANN", SignIn::Certificate, None).unwrap();
+    db.create_user_signing_in("EVE", (b"e", SignIn::PasswordOrCertificate), UserLimits::default()).unwrap();
     db.create_user_signing_in("BOB", (b"b", SignIn::PasswordOrCertificate), UserLimits::default()).unwrap();
     db.drop_user("BOB").unwrap();
     db.create_user("BOB", b"b").unwrap();
     drop(db);
     let expected = |db: &Database| {
-        let all: Vec<_> = ["ANN", "BOB", "DAN", "OWNER", "PLAIN"].iter().map(|u| db.sign_in(u).unwrap()).collect();
+        let all: Vec<_> = ["ANN", "BOB", "DAN", "EVE", "OWNER", "PLAIN"].iter().map(|u| db.sign_in(u).unwrap()).collect();
         let either = Some(SignIn::PasswordOrCertificate);
-        assert_eq!(all, [Some(SignIn::Certificate), Some(SignIn::Password), either, Some(SignIn::Password), Some(SignIn::Certificate)]);
+        assert_eq!(
+            all,
+            [Some(SignIn::Certificate), Some(SignIn::Password), either, either, Some(SignIn::Password), Some(SignIn::Certificate)]
+        );
         assert_eq!(db.password_verifier("ANN").unwrap(), None, "dropped with its way");
     };
     let db = open();
