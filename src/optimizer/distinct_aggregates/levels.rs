@@ -203,6 +203,7 @@ fn copied(input: LogicalPlan, copies: usize) -> LogicalPlan {
         input,
         json: None,
         graph: None,
+        lateral: None,
     }))
 }
 

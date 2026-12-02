@@ -166,10 +166,12 @@ fn probe(rng: &mut Rng) -> String {
 /// documents, which go to members as what made them (RULES.md D1509), a
 /// count by group, the nearest rows of the inverted index by DOT or of
 /// the IVF index by EUCLIDEAN, or the best ranked of the full-text index,
-/// with a condition or none.
+/// with a condition or none; or a lateral derived table of such a read
+/// for each row before it (`lateral`).
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(7_usize) {
+    match rng.below(9_usize) {
+        7 | 8 => lateral(rng, &other),
         0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         4 => format!(
             "SELECT K, JSON_VALUE(J, 'lax $.kind'), JSON_EXISTS(J, 'lax $.tags ? (@ == \"t{}\")'), \
@@ -198,6 +200,37 @@ fn query(rng: &mut Rng) -> String {
             format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(SV, {near}, 'DOT') FETCH APPROX FIRST {first} ROWS ONLY")
         }
     }
+}
+
+/// \[DESIGN\] (RULES.md D1605) A lateral derived table read for each row
+/// of D that `other` keeps, or of a batch of query vectors: a probe of the
+/// B-link by the row's G, its first rows by K or grouped by set functions,
+/// a filter of a scan by the row's N, or the IVF index's nearest rows to
+/// its vector, LEFT at times.
+fn lateral(rng: &mut Rng, other: &str) -> String {
+    let first = 1 + rng.below(4_usize);
+    let kept = other.replace('K', "D.K");
+    let (from, kept, inner) = match rng.below(5_usize) {
+        0 => {
+            let n = rng.below(101_usize);
+            ("D".to_owned(), kept, format!("SELECT E.K FROM D E WHERE E.G = D.G AND E.N < {n} ORDER BY E.K FETCH FIRST {first} ROWS ONLY"))
+        }
+        1 => ("D".to_owned(), kept, "SELECT COUNT(*) AS C, MAX(E.N) AS M FROM D E WHERE E.G = D.G AND E.K < D.K".to_owned()),
+        2 => ("D".to_owned(), kept, format!("SELECT E.K FROM D E WHERE E.N = D.N + {} AND E.K <> D.K", rng.below(3_usize))),
+        3 => {
+            let near = format!("ORDER BY VECTOR_DISTANCE(E.DV, D.DV, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY");
+            ("D".to_owned(), kept, format!("SELECT E.K FROM D E {near}"))
+        }
+        _ => {
+            let batch: Vec<String> =
+                (0..20).map(|n| format!("({n}, {})", dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap())))).collect();
+            let near = format!("ORDER BY VECTOR_DISTANCE(E.DV, B.DV, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY");
+            (format!("(VALUES {}) AS B (K, DV)", batch.join(", ")), "1 = 1".to_owned(), format!("SELECT E.K FROM D E {near}"))
+        }
+    };
+    let name = if from == "D" { "D" } else { "B" };
+    let (join, on) = if rng.chance(25_usize) { ("LEFT JOIN LATERAL", " ON TRUE") } else { (", LATERAL", "") };
+    format!("SELECT {name}.K, X.* FROM {from} {join} ({inner}) AS X{on} WHERE {kept}")
 }
 
 /// Sessions of user I, alone, in parts on two threads, and spread over
@@ -275,11 +308,12 @@ fn cut_as_shown(parts: &Session, (own, sql): (u64, &str)) -> (usize, usize) {
     (cut, scans.len() - cut)
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583; R-TEST-11.
-/// Random queries through a B-link, a hash, an R-tree, a full-text, a
-/// json, an inverted, an IVF, an adjacency, an `xml_path` and an
-/// `xml_value` index, and an R-tree of geometries deciding a window's or a
-/// distance's call, each with a filter beyond its probe, give the same
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583, D1605;
+/// R-TEST-11. Random queries through a B-link, a hash, an R-tree, a
+/// full-text, a json, an inverted, an IVF, an adjacency, an `xml_path` and
+/// an `xml_value` index, and an R-tree of geometries deciding a window's
+/// or a distance's call, each with a filter beyond its probe, and lateral
+/// derived tables of such reads for each row before them, give the same
 /// outcome alone, in parts on two threads, and spread over two members
 /// faulted at random. Some are planned to spread and have morsels given by
 /// members. EXPLAIN of each in parts names the cut of an index it scans

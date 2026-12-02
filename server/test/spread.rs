@@ -12,6 +12,7 @@ mod behind;
 mod faults;
 pub(crate) mod group;
 pub(crate) mod indexes;
+mod lateral;
 mod padded;
 
 use turborel::db::{Database, Direct};

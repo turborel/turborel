@@ -78,6 +78,19 @@ impl<'c> Cutting<'c> {
         indexed::split_at(db, tx, scanned, keys.clone())
     }
 
+    /// \[DESIGN\] (RULES.md D1605) The split of `rows`, rows of constants,
+    /// as branch `n`, into morsels of `rows` rows of the cutting, or at the
+    /// places it was told. None if a row holds anything but a constant.
+    pub(super) fn values(&self, rows: &[Vec<crate::logical::Expr>], n: usize) -> Option<Arc<dyn Split>> {
+        let cuts = match self.cuts.map(|cuts| cuts.get(n)) {
+            None => None,
+            Some(Some(Cuts::Rows(ids))) => Some(ids.as_slice()),
+            Some(Some(Cuts::Keys(_)) | None) => return None,
+        };
+        let listed: Arc<dyn Split> = Arc::new(super::listed::Listed::of(rows, self.rows, cuts)?);
+        Some(listed)
+    }
+
     /// \[DESIGN\] (RULES.md D1579) The split of the nearest read `read`
     /// for `tx` as branch `n`, into parts of about `rows` rows of the rows
     /// its table held if it is not cut where told.
