@@ -11,8 +11,19 @@
 //! (`vr/transfer.rs`).
 
 use super::frame::{DoViewChange, Marks, Message, StartView, StartViewChange};
-use super::{Candidate, Change, Lead, Status, Vr};
+use super::{Change, Lead, Status, Vr};
 use crate::{Lsn, Output, ReplicaEvent};
+
+/// A DOVIEWCHANGE's log, a window after `after`, its marks, and numbers.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Candidate {
+    after: u64,
+    log: Vec<Vec<u8>>,
+    marks: Marks,
+    normal_view: u64,
+    op: u64,
+    commit: u64,
+}
 
 impl Vr {
     /// "A replica i that notices the need for a view change advances its
@@ -46,9 +57,9 @@ impl Vr {
     /// message for a view with a larger number than its own view-number"
     /// [VRR §4.2 step 1]. \[DESIGN\] It does not notice one `starter` sent
     /// while this backup still hears its primary, whose reads a lease
-    /// confirms (`vr/lease.rs`, RULES.md D1417). Its own timer starts one
-    /// later. It answers whether the message is of the view change it takes
-    /// part in.
+    /// confirms (`vr/lease.rs`, RULES.md D1417). Its own timer has it ask
+    /// the others later (`vr/asking.rs`, D1620). It answers whether the
+    /// message is of the view change it takes part in.
     fn notice(&mut self, view: u64, starter: crate::ReplicaId, out: &mut Vec<Output>) -> bool {
         // \[DESIGN\] Behind its epoch, this replica's log does not reach the
         // mark the epoch began at. What it holds is the epoch before's,
@@ -247,7 +258,7 @@ impl Vr {
         self.status = Status::Normal;
         self.persist_state(out);
         self.commit = self.commit.max(commit).min(self.op());
-        self.lead = Lead { inherited: self.op(), ..Lead::default() };
+        self.lead = Lead { inherited: self.op(), began: self.timers.now, ..Lead::default() };
         self.change = Change::default();
         self.timers.heard = 0;
         self.asked = None;

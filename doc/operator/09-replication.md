@@ -33,7 +33,9 @@ node's own, and kept with no database.
 
 [Appendix C](../appendix/c-settings.md) gives the default of each. A
 backup replica that has not heard from its primary for a *view timeout*,
-ten ticks, starts the choice of another. The members the group has at a
+ten ticks, asks the other members whether they have lost it too, and
+starts the choice of another once a majority, itself counted, has. The
+members the group has at a
 time make an *epoch*, which ends as the members are changed
 ([Changing the members](#changing-the-members)).
 
@@ -141,6 +143,47 @@ node settings from `--set` and its configuration file, so the new names
 go there too. Files renewed in place under the names set already need no
 statement, only SIGHUP to the node's `turboreld`.
 
+## Links between members
+
+Each node keeps a link to every other member, a connection it makes to
+the host and port REPLICATION.MEMBERS names for that member, and takes
+the links the others make to it. Each attempt to make a link resolves
+the member's host name afresh, and no address once resolved is kept. So
+a member started again at a new address, its name now giving that
+address, is reached at the next attempt, and nothing need be done on the
+other nodes. An attempt has three ticks to connect and finish its TLS
+handshake, and one that fails is made again three ticks later.
+
+A link carries heartbeats both ways. Each end sends one at every tick it
+sends nothing else, and drops the link once it has heard nothing on it
+for four ticks, though its own writes still go out. The ticks are those
+the node itself runs, so a node stalled for a while, as one short of
+processor time, counts the stall as a single tick. The node that made
+the link makes it again a tick later. A member whose old address drops
+every packet, a link cut without being closed, and a peer that stopped
+reading are so found within four ticks and dialled again, and the group
+hears the member again within a view timeout, before a backup replica
+gives its primary up. The system's TCP keepalive watches each link too,
+probing it after a view timeout of quiet, in whole seconds, and dropping
+it at the first probe unanswered, should the heartbeats stop with a
+stopped node. REPLICAS shows each link as IS_CONNECTED and LAST_HEARD_MS
+([Serving](#serving)).
+
+A member started again, at its old address or a new one, takes the view
+it last knew from its log, and asks the others for a view change only
+once it hears no primary. A member that answers in a later view tells it
+so, and it then joins that view and fetches what it lacks from the
+view's primary, as a backup replica that fell behind does. It never
+chooses a primary of its own while the others follow one.
+
+A node short of processor time, as one under a tight quota or on a busy
+machine, runs its ticks late. A backup replica counts its primary's
+silence only in the ticks it ran in time, so a node that stalled counts
+the stall as one tick, and a group whose process was frozen past a view
+timeout keeps its view when it runs again. A primary that is gone is
+still noticed a view timeout of the backup replica's own ticks after it
+was last heard.
+
 ## Serving
 
 Clients connect to any node. The primary takes changes. A backup replica
@@ -184,15 +227,21 @@ The primary serves a statement only while a majority has lately
 confirmed that it follows the primary's view. Each heartbeat the backup
 replicas answer confirms it for half a view timeout, 5 ticks, so a
 primary cut off from the others stops serving within that, before they
-can choose another. Its statements then fail with SQLSTATE 08006, a
-lost connection, so the client connects again, and REPLICAS shows its
-own ROLE as UNKNOWN. Every statement checks the lease, at every
+can choose another. A statement that finds the lease lapsed waits for
+the majority to confirm it again, up to a view timeout, as a slow machine
+can take longer than the lease to answer though every node is alive.
+Only then does it fail with SQLSTATE 08006, a lost connection, so the
+client connects again, and REPLICAS shows the node's own ROLE as
+UNKNOWN. Every statement checks the lease, at every
 isolation level, and time a paused process spent stopped counts against
 it. REPLICAS
 shows a node PRIMARY only while it serves within the lease, so a node
 restarted in a view it last knew as primary shows UNKNOWN until it
 serves again. A backup replica that still hears its primary takes no
-part in choosing another, so one cut off alone does not move the group.
+part in choosing another, and a primary a majority answers is willing to
+give way to none, so one node cut off alone does not move the group. It
+asks again at each heartbeat it misses, and goes on once its links are
+made again.
 
 A backup replica applies the log a little after the primary commits, so
 a client that wrote on the primary and reads on a backup replica may not see its

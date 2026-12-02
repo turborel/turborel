@@ -257,8 +257,8 @@ its service. So no such change is made on the state an opening begins
 from, which has no log, nor logged by a later service.
 
 A primary confirms that its group still follows it before each statement
-runs, and a statement it cannot confirm fails as a connection lost too
-(D1417). The server does nothing special for either case. The class of
+runs, and a statement it cannot confirm within a view timeout fails as a
+connection lost too (D1417, D1623). The server does nothing special for either case. The class of
 the error tells the client to reconnect, and the settings it is told
 lead it to the primary. Sections 12.4 and 12.6 say why these states
 arise.

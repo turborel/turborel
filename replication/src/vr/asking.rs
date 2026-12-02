@@ -1,0 +1,128 @@
+//! \[DESIGN\] A replica asks the others before it changes views (RULES.md
+//! D1620). [VRR §4.2] has a replica that "notices the need for a view
+//! change" by its own timer advance its view-number and send STARTVIEWCHANGE
+//! at once. Then a replica that alone does not hear its primary, as its
+//! links are one-sided or it runs slowly, climbs from view to view by
+//! itself. Each STARTVIEWCHANGE it sends deposes a primary the rest of the
+//! group follows, and a member made again climbs so from the view it
+//! persisted. Here a replica whose timer runs out sends ASKCHANGE for the
+//! next view to every other member, and each answers CHANGEANSWER. One is
+//! willing unless it holds to its view (`holds_view`). That is a backup, or
+//! one fetching the log, that heard from its primary within a view
+//! timeout, or a primary a quorum followed within one. Only once a quorum
+//! is willing, this replica counted, does it start the view change. An
+//! ASKCHANGE for the view it asks for counts as willing too. While its
+//! primary stays silent it asks again at each heartbeat, counting the
+//! answers afresh, its view-number unchanged.
+//!
+//! An answer not willing tells the answerer's view. One normal in a view
+//! later than this replica's, or in the view this replica is changing to,
+//! is a later view heard of. So a member made again learns the group's
+//! view from any other member and fetches its log (`later_view`), as [VRR
+//! §5.2] has a replica that "has heard about a later view" do.
+//!
+//! Asking writes nothing and promises nothing. The view change it may lead
+//! to is [VRR §4.2]'s own, its view-number written first (D57), and a
+//! replica that hears its primary still takes no part in it (D1417).
+
+use std::collections::BTreeSet;
+
+use super::frame::{AskChange, ChangeAnswer, Message};
+use super::{Status, Vr};
+use crate::{Output, ReplicaId};
+
+/// What a replica whose primary went silent asked of the others.
+#[derive(Debug, Default)]
+pub(super) struct Asking {
+    /// The view it asks to change to, 0 while it asks nothing.
+    view: u64,
+    /// The others willing to change to it, since it last asked.
+    willing: BTreeSet<ReplicaId>,
+}
+
+impl Vr {
+    /// Its primary not heard within a view timeout, it asks every other
+    /// member to change to the next view. It asks as its timer first runs
+    /// out and at each `beat` after, and starts the change once a quorum is
+    /// willing.
+    pub(super) fn ask_change(&mut self, beat: bool, out: &mut Vec<Output>) {
+        let view = self.view.saturating_add(1);
+        let first = self.timers.heard == self.options.view_timeout_ticks;
+        if first || beat {
+            self.asking = Asking { view, willing: BTreeSet::new() };
+            self.broadcast(&Message::AskChange(AskChange { view, replica: self.me }), out);
+        }
+        self.change_if_willing(out);
+    }
+
+    /// An ASKCHANGE, answered. The asker counts as willing toward this
+    /// replica's own asking for the same view.
+    pub(super) fn on_ask_change(&mut self, m: AskChange, out: &mut Vec<Output>) {
+        let willing = m.view > self.view && !self.holds_view();
+        if willing && m.view == self.asking.view {
+            self.asking.willing.insert(m.replica);
+        }
+        let normal = self.status == Status::Normal;
+        let answer = ChangeAnswer { view: m.view, replica: self.me, willing, current: self.view, normal };
+        self.send(m.replica, &Message::ChangeAnswer(answer), out);
+        self.change_if_willing(out);
+    }
+
+    /// A CHANGEANSWER to this replica's asking. One willing is counted. One
+    /// not willing, normal in a later view or in the view this replica is
+    /// changing to, has it learn that view.
+    pub(super) fn on_change_answer(&mut self, m: ChangeAnswer, out: &mut Vec<Output>) {
+        // A view asked for is past view 0, so none answers no asking.
+        if m.view != self.asking.view {
+            return;
+        }
+        if m.willing {
+            self.asking.willing.insert(m.replica);
+            return self.change_if_willing(out);
+        }
+        if m.normal && self.behind(m.current) {
+            self.asking = Asking::default();
+            self.later_view(m.current, out);
+        }
+    }
+
+    /// Whether view `current`, which another member is normal in, is later
+    /// than this replica's, or the one it is changing to.
+    fn behind(&self, current: u64) -> bool {
+        let changing = self.status == Status::ViewChange;
+        current > self.view || (current == self.view && changing)
+    }
+
+    /// Starts the view change asked for once a quorum is willing, this
+    /// replica counted, while its primary is still not heard.
+    fn change_if_willing(&mut self, out: &mut Vec<Output>) {
+        let timed_out = self.timers.heard >= self.options.view_timeout_ticks;
+        let asked = self.asking.view == self.view.saturating_add(1);
+        if timed_out && asked && self.asking.willing.len().saturating_add(1) >= self.quorum() {
+            let view = self.asking.view;
+            self.asking = Asking::default();
+            self.start_view_change(view, out);
+        }
+    }
+
+    /// Whether it holds to its view, and so is not willing to change. A
+    /// backup normal in its view, or one fetching its log, does while it
+    /// heard from its primary within a view timeout. A primary normal in
+    /// its view does for a view timeout after it entered it, and while a
+    /// quorum, itself counted, echoed a beat sent within one (`vr/lease.rs`).
+    fn holds_view(&self) -> bool {
+        let timeout = self.options.view_timeout_ticks;
+        match self.status {
+            Status::Normal if self.is_primary() => {
+                let entered = self.timers.now.saturating_sub(self.lead.began) < timeout;
+                let echoed = self.quorum_beat().is_some_and(|beat| self.timers.now.saturating_sub(beat) < timeout);
+                entered || echoed
+            }
+            Status::Normal | Status::Transfer => self.timers.heard < timeout,
+            Status::ViewChange | Status::Recovering | Status::Leaving | Status::Removed => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

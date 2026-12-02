@@ -43,6 +43,9 @@ pub(crate) fn calm_plan() -> Plan {
         hand_over: 0,
         disk_full: 0,
         full_moments: 1,
+        moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
