@@ -107,7 +107,7 @@ fn the_cache_holds_no_more_than_its_bound() {
     let before = answers(&db);
     db.close().unwrap();
     drop(db);
-    assert_eq!(fs.unsynced_bytes(), Ok((0, 0)), "the count of unsynced bytes drifted (D2720)");
+    assert_eq!(fs.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
     let least = on_store(&store, turborel::disk::store::CHUNK_BYTES);
     let db = opened(&(Arc::new(least.clone()) as Arc<dyn FileSystem>), &dir);
     assert_eq!(answers(&db), before);
@@ -116,7 +116,7 @@ fn the_cache_holds_no_more_than_its_bound() {
     assert!(held <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()), "{held} cached of one chunk");
     db.close().unwrap();
     drop(db);
-    assert_eq!(least.unsynced_bytes(), Ok((0, 0)), "the count of unsynced bytes drifted (D2720)");
+    assert_eq!(least.unsynced_bytes().unwrap(), (0, 0), "the count of unsynced bytes drifted (D2720)");
 }
 
 /// The bytes of `file` of `fs`, whole.
