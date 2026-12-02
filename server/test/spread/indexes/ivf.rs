@@ -3,7 +3,7 @@
 //! compared (`indexes.rs`). The backups take what the primary trained from
 //! its log, so their lists hold the rows the primary's hold.
 
-use super::{Case, compared};
+use super::{Case, compared_in};
 
 /// The rows of the table.
 const ROWS: u32 = 3_000;
@@ -39,12 +39,17 @@ fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let asked = format!(
         "SELECT K, C FROM T WHERE MOD(K, 5) = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
     );
-    compared(&Case {
-        name: "spread-ivf",
-        tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
-        filled,
-        counted: "SELECT COUNT(*), SUM(C) FROM T",
-        queries: &[&first, &kept, &asked],
-        cut: "cut by lists of TV in rounds",
-    });
+    // One worker a member, so the costing finds two members worth a read
+    // whose filter it cannot estimate.
+    compared_in(
+        &Case {
+            name: "spread-ivf",
+            tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
+            filled,
+            counted: "SELECT COUNT(*), SUM(C) FROM T",
+            queries: &[&first, &kept, &asked],
+            cut: "cut by lists of TV in rounds",
+        },
+        &["SET EXECUTOR.SPREAD_WORKERS = 1"],
+    );
 }
