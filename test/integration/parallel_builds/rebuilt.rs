@@ -2,7 +2,8 @@
 //! built-in method's index, reopened as its checkpoint left it after a
 //! crash in the middle of a transaction's writes, is mended to hold what
 //! the same index built anew over the recovered table holds, entry by
-//! entry.
+//! entry. So is one whose rows all share one key, grown past a page
+//! of entries after its checkpoint, or shrunk below one.
 
 use std::path::Path;
 
@@ -53,6 +54,100 @@ fn crashed_mid_write(case: &Case, dir: &Path) -> Database {
     db
 }
 
+/// The row numbered `n` of `method`'s table, of the one key every row
+/// shares, or none if the method is not one of the cases.
+fn crowded(method: &str) -> Option<fn(u64) -> String> {
+    let row: fn(u64) -> String = match method {
+        "btree" | "hash" => |n| format!("({n}, 7, 'v{n}')"),
+        "rtree" => |n| format!("({n}, ST_POINT(3, 4, 4326))"),
+        "fulltext" => |n| format!("({n}, 'same words')"),
+        "json" => |n| format!("({n}, '{{\"kind\":\"k7\"}}')"),
+        "inverted" => |n| format!("({n}, TO_VECTOR('[100,[7,99],[1,0.5]]', 100, 'FLOAT32', 'SPARSE'))"),
+        "hybrid" => |n| format!("({n}, 'same words', TO_VECTOR('[1,2,3,4]', 4, 'FLOAT32'))"),
+        "adjacency" => |n| format!("({n}, 1, 2, 3)"),
+        "labels and reachability" => |n| format!("({n}, 'a1', 'a2', 3)"),
+        "diskann" | "hnsw" | "ivf" => |n| format!("({n}, TO_VECTOR('[{}]', 16, 'FLOAT32'))", ["1"; 16].join(",")),
+        "xml_path" | "xml_value" | "xml_property" | "xml_primary" => {
+            |n| format!("({n}, XMLPARSE(DOCUMENT '<order id=\"7\"><item price=\"9\"><name>ink</name></item></order>' STRIP WHITESPACE))")
+        }
+        _ => return None,
+    };
+    Some(row)
+}
+
+/// `case`'s table in a database of files in `dir`, every row of one key.
+/// Grown, its index is made over `FEW` rows and checkpointed, the rest
+/// inserted and committed, and a transaction left open deletes all but
+/// `FEW` again. Else its index is made over all of them and checkpointed,
+/// all but `FEW` are deleted and committed, and a transaction left open
+/// inserts as many again. Then the database crashes, as another commits,
+/// and is opened again, mended.
+fn crowded_crash(case: &Case, dir: &Path, grown: bool) -> Database {
+    const FEW: u64 = 20;
+    let (crashed, _) = on_files(dir);
+    (case.define)(&crashed);
+    let s = crashed.session("S");
+    let deleted = format!("DELETE FROM {} WHERE N >= {FEW} AND N < {ROWS}", case.table);
+    if grown {
+        case.insert(&s, 0..FEW);
+        s.commit().unwrap();
+        create(case, &s);
+        crashed.checkpoint().unwrap();
+        case.insert(&s, FEW..ROWS);
+        s.commit().unwrap();
+        exec(&s, &deleted).unwrap();
+    } else {
+        case.insert(&s, 0..ROWS);
+        s.commit().unwrap();
+        create(case, &s);
+        crashed.checkpoint().unwrap();
+        exec(&s, &deleted).unwrap();
+        s.commit().unwrap();
+        case.insert(&s, ROWS..2 * ROWS);
+    }
+    let other = crashed.session("S");
+    case.insert(&other, 3 * ROWS..3 * ROWS + 1);
+    other.commit().unwrap();
+    drop((s, other, crashed));
+    let (db, opened) = on_files(dir);
+    assert!(matches!(opened, Opened::Recovered(report) if report.redone > 0 && report.undone > 0), "{}: {opened:?}", case.method);
+    db
+}
+
+/// Drops `case`'s indexes in `db`, makes them again, and asserts that
+/// they hold what `mended` holds.
+fn rebuilt_alike(case: &Case, db: &Database, mended: &[String]) {
+    let s = db.session("S");
+    for name in case.indexes.iter().rev() {
+        exec(&s, &format!("DROP INDEX {name}")).unwrap_or_else(|e| panic!("{}: drop {name}: {e:?}", case.method));
+        s.commit().unwrap();
+    }
+    create(case, &s);
+    alike(case, &held(case, db), mended);
+}
+
+/// Verifies: [DESIGN] RULES.md D1497, D2750, D2751, D2752. Each built-in
+/// method's index over rows that all share one key, reopened after a
+/// crash, is mended to hold what the index built anew holds. Its key grew
+/// from 20 rows at the checkpoint to 3000 committed after, past a page of
+/// entries, and an open transaction deleting all but 20 is undone. Or it
+/// shrank from 3000 at the checkpoint to 20 committed after, and an open
+/// transaction inserting 3000 more is undone. So a hash or R-tree key's
+/// overflow is made and taken apart by mending as a rebuild would.
+#[test]
+fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
+    for case in cases() {
+        let row = crowded(case.method).unwrap_or_else(|| panic!("{}: no row of one key", case.method));
+        let case = Case { row, queries: Vec::new(), ..case };
+        for grown in [true, false] {
+            let scratch = Scratch::new(&format!("parallel-builds-crowded-{}-{grown}", case.method.replace(' ', "-")));
+            let db = crowded_crash(&case, &scratch.path("db"), grown);
+            let mended = held(&case, &db);
+            rebuilt_alike(&case, &db, &mended);
+        }
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D1497, D2750. Each built-in method's index,
 /// reopened as its checkpoint left it after a crash in the middle of a
 /// transaction that inserted, updated and deleted rows, after a committed
@@ -66,12 +161,6 @@ fn recovery_mends_each_index_to_what_a_rebuild_holds() {
         let scratch = Scratch::new(&format!("parallel-builds-rebuilt-{}", case.method.replace(' ', "-")));
         let db = crashed_mid_write(&case, &scratch.path("db"));
         let mended = held(&case, &db);
-        let s = db.session("S");
-        for name in case.indexes.iter().rev() {
-            exec(&s, &format!("DROP INDEX {name}")).unwrap_or_else(|e| panic!("{}: drop {name}: {e:?}", case.method));
-            s.commit().unwrap();
-        }
-        create(&case, &s);
-        alike(&case, &held(&case, &db), &mended);
+        rebuilt_alike(&case, &db, &mended);
     }
 }
