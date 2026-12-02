@@ -406,7 +406,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	7f4e2e0e0a70acf3	
+08-log	chapter	-	0a334a8df664d521	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -438,7 +438,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
-08-log	decision	D1618	0000000000000000	
+08-log	decision	D1618	bd452d5ddc8bb1df	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
 08-log	decision	D165	1b96e301ccfdfed1	
@@ -619,7 +619,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	b33abe76c5c779eb	
+12-replication	chapter	-	950773e67af34a9d	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -655,7 +655,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
-12-replication	decision	D1618	0000000000000000	
+12-replication	decision	D1618	bd452d5ddc8bb1df	
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	

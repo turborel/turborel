@@ -195,10 +195,32 @@ struct Core {
     /// \[DESIGN\] The room its members told (`driver/room.rs`).
     rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
-    handed: Option<HandOver>,
-    /// \[DESIGN\] Whether a hand-over asked waits for its answer in this
-    /// service (RULES.md D1618).
-    handing: bool,
+    handed: Handed,
+}
+
+/// \[EXTENSION\] What became of the hand-over last asked (RULES.md D1490).
+#[derive(Debug, Default)]
+enum Handed {
+    /// None waits, or its answer was taken.
+    #[default]
+    Idle,
+    /// \[DESIGN\] It waits for its answer in this service (RULES.md D1618).
+    Waiting,
+    /// Its answer, until taken.
+    Answered(HandOver),
+}
+
+impl Handed {
+    /// Its answer, taken, if it has one.
+    fn take(&mut self) -> Option<HandOver> {
+        match std::mem::take(self) {
+            Handed::Answered(answer) => Some(answer),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
 }
 
 impl Driver {
@@ -235,8 +257,7 @@ impl Driver {
             gate: Gate::new(Arc::clone(&reads)),
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
-            handed: None,
-            handing: false,
+            handed: Handed::Idle,
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -490,7 +511,7 @@ impl Core {
             }
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
-            Output::HandOver(answer) => (self.handing, self.handed) = (false, Some(answer)),
+            Output::HandOver(answer) => self.handed = Handed::Answered(answer),
             Output::Event(event) => self.tell(&event),
         }
         Ok(())
@@ -517,7 +538,10 @@ impl Core {
     fn role(&mut self, role: Role) {
         match role {
             Role::Primary { view } => {
-                (self.serving, self.handing) = (Some(view), false);
+                self.serving = Some(view);
+                if matches!(self.handed, Handed::Waiting) {
+                    self.handed = Handed::Idle;
+                }
                 self.service_start = position(self.first, self.records.len());
                 self.committed = self.committed.max(Lsn(self.service_start.0.saturating_sub(1)));
                 self.pending.push_back(Effect::Serve(view));

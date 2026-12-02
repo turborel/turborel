@@ -85,7 +85,7 @@ impl Driver {
             if core.serving.is_none() {
                 return Err(misuse("the log's replica serves as no primary"));
             }
-            (core.handed, core.handing) = (None, true);
+            core.handed = super::Handed::Waiting;
             core.step(Input::HandOver(to))?;
         }
         self.changed.notify_all();

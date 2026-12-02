@@ -84,7 +84,7 @@ impl Driver {
         let Some(cause) = stopped else { return false };
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let reopening = core.pending.iter().any(|e| matches!(e, Effect::Stop | Effect::Restart));
-        let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !core.handing && !reopening;
+        let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !matches!(core.handed, super::Handed::Waiting) && !reopening;
         drop(core);
         if stuck {
             let why = format!(
@@ -123,7 +123,7 @@ impl Core {
         self.fetching = None;
         self.source = None;
         self.failed = None;
-        self.handing = false;
+        self.handed = super::Handed::Idle;
         self.gate.caught_up();
         self.gate_reads();
     }
