@@ -59,7 +59,7 @@ pub const HASH: [Mutation; 9] = [
         replacement: "if grew && !self.rows {",
         integration: &[],
         unit: &[
-            "engine::hash::overflow::tests::a_hot_key_moves_to_its_tree_and_back",
+            "engine::hash::overflow::tests::a_hot_key_moves_to_its_tree",
             "engine::hash::overflow::tests::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key",
             "index::hash::tests::hot::a_look_up_and_a_remove_read_as_much_however_many_rows_share_a_key",
         ],
@@ -72,7 +72,7 @@ pub const HASH: [Mutation; 9] = [
         original: "            if n >= fewest {",
         replacement: "            if n < u64::MAX {",
         integration: &[],
-        unit: &["engine::hash::overflow::tests::a_hot_key_moves_to_its_tree_and_back"],
+        unit: &["engine::hash::overflow::tests::a_hot_key_moves_back_below_half_a_page"],
     },
     Mutation {
         name: "hash-tree-not-sought",
@@ -83,7 +83,7 @@ pub const HASH: [Mutation; 9] = [
         replacement: "Ok((self.tree(meta)?.get(value)?.is_none(), compared.saturating_add(1)))",
         integration: &[],
         unit: &[
-            "engine::hash::overflow::tests::a_hot_key_moves_to_its_tree_and_back",
+            "engine::hash::overflow::tests::a_hot_key_moves_to_its_tree",
             "index::hash::tests::hot::a_look_up_and_a_remove_read_as_much_however_many_rows_share_a_key",
         ],
     },

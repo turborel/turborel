@@ -65,13 +65,10 @@ fn hot_rows(table: &HashTable) -> Vec<Vec<u8>> {
 
 /// Verifies: [DESIGN] RULES.md D2751. A key of 2,000 rows keeps them in a
 /// tree its bucket names, one marker, and is found whole by `get`, by
-/// `values` and by `contains`, which finds no row it lacks. Removes leave
-/// the tree until the key holds fewer rows than half a page holds, and
-/// then its rows go back to its chain and the tree goes. Inserts after
-/// that, short of a page, leave it in its chain, so a key on the edge does
-/// not move back and forth. The counts of entries hold throughout.
+/// `values` and by `contains`, which finds no row it lacks, nor a marker.
+/// The count of entries counts the tree's.
 #[test]
-fn a_hot_key_moves_to_its_tree_and_back() {
+fn a_hot_key_moves_to_its_tree() {
     let (pool, file) = pool(32);
     let table = Arc::new(filled(&pool, file, 2_000));
     assert_eq!(markers(&table), 1, "the key is in a tree");
@@ -81,6 +78,17 @@ fn a_hot_key_moves_to_its_tree_and_back() {
     assert!(!table.contains(HOT, &row(2_001)).unwrap().0);
     assert!(!table.contains(HOT, &[0_u8; MARKER]).unwrap().0, "a marker is no row");
     assert_eq!(table.len(), 2_600);
+}
+
+/// Verifies: [DESIGN] RULES.md D2751. Removes from a key of 2,000 rows in
+/// a tree leave the tree until the key holds fewer rows than half a page
+/// holds, and then its rows go back to its chain and the tree goes.
+/// Inserts after that, short of a page, leave it in its chain, so a key on
+/// the edge does not move back and forth. The count of entries holds.
+#[test]
+fn a_hot_key_moves_back_below_half_a_page() {
+    let (pool, file) = pool(32);
+    let table = filled(&pool, file, 2_000);
     let fewest = table.fewest(HOT);
     for n in 1..=2_000 - fewest {
         assert!(table.remove(HOT, &row(n)).unwrap(), "row {n}");
@@ -112,11 +120,11 @@ fn scans_and_keys_give_a_trees_entries() {
     assert_eq!(scanned.iter().filter(|(k, _)| k == HOT).count(), 2_001);
     assert_eq!(table.keys().filter(|k| k.as_ref().unwrap() == HOT).count(), 2_001);
     assert_eq!(table.get(HOT).unwrap().iter().filter(|v| **v == row(5)).count(), 2, "a pair added twice");
-    for _ in 0..2_000 {
+    for _ in 0..2_000_u32 {
         table.insert(HOT, &row(7)).unwrap();
     }
     assert_eq!(table.values(HOT).filter(|v| *v.as_ref().unwrap() == row(7)).count(), 2_001, "counted in the tree");
-    for _ in 0..1_000 {
+    for _ in 0..1_000_u32 {
         assert!(table.remove(HOT, &row(7)).unwrap());
     }
     assert_eq!(table.values(HOT).filter(|v| *v.as_ref().unwrap() == row(7)).count(), 1_001, "taken from the tree one at a time");
@@ -179,8 +187,8 @@ fn compared(rows: u64) -> (usize, usize, usize) {
     let (pool, file) = pool(64);
     let table = filled(&pool, file, rows);
     let (held, found) = table.contains(HOT, &row(rows)).unwrap();
-    let (none, missed) = table.contains(HOT, &row(rows + 1)).unwrap();
-    let (removed, taken) = table.remove_counted(HOT, &row(rows / 2)).unwrap();
+    let (none, missed) = table.contains(HOT, &row(rows.saturating_add(1))).unwrap();
+    let (removed, taken) = table.remove_counted(HOT, &row(rows >> 1_u32)).unwrap();
     assert!(held && !none && removed);
     (found, missed, taken)
 }
@@ -192,7 +200,7 @@ fn compared(rows: u64) -> (usize, usize, usize) {
 /// of the key's chain, as many as its rows.
 #[test]
 fn a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key() {
-    let page = 4_096 / bucket::size(HOT, &row(0));
+    let page = 4_096_usize.div_euclid(bucket::size(HOT, &row(0)));
     let (few, many) = (compared(2_000), compared(20_000));
     for n in [few.0, few.1, few.2, many.0, many.1, many.2] {
         assert!(n <= 2 * page + 1, "{n} entries compared, {few:?} of 2,000 rows and {many:?} of 20,000");
@@ -258,7 +266,9 @@ fn readers_find_every_row_while_a_key_moves() {
             })
             .collect();
         writer.join().unwrap();
-        readers.into_iter().for_each(|h| h.join().unwrap());
+        for reader in readers {
+            reader.join().unwrap();
+        }
     });
     table.insert(HOT, &row(9_999)).unwrap();
     assert!(table.remove(HOT, &row(9_999)).unwrap());
