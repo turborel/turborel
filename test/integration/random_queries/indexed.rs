@@ -352,10 +352,10 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
 /// than this node's threads, and gives them none once each round holds no
 /// more, every round then read here, its rows the same each way, whatever
 /// the members' faults. Its index's 34 lists are read in rounds of at
-/// most 14, within sixteen threads. Its morsels of eight rows and members of one
-/// thread each have the planner spread it at either degree, where the
-/// morsels of four rows the other cases read cost more to take back than
-/// a read asking six rows a morsel saves.
+/// most 14, within sixteen threads. Its morsels of eight rows and members
+/// of one thread each have the planner spread it at either degree, where
+/// the morsels of four rows the other cases read cost more to take back
+/// than a read asking six rows a morsel saves.
 #[test]
 fn a_round_of_no_more_morsels_than_threads_stays_here() {
     let (db, loopback, [alone, _, spread]) = setting();
