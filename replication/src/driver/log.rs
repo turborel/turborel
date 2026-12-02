@@ -85,7 +85,7 @@ impl Driver {
             if core.serving.is_none() {
                 return Err(misuse("the log's replica serves as no primary"));
             }
-            core.handed = None;
+            core.handed = super::Handed::Waiting;
             core.step(Input::HandOver(to))?;
         }
         self.changed.notify_all();
@@ -116,8 +116,11 @@ impl Driver {
             return Some(Ok(()));
         }
         if core.serving.is_none() || through < core.service_start {
-            let why = format!("[EXTENSION] RULES.md D25, D57: the replica stopped serving before position {} was committed", through.0);
-            return Some(Err(SqlError::new(Code::Io, why)));
+            let why = format!(
+                "[EXTENSION] RULES.md D25, D57, D1618: the replica stopped serving before position {} was committed, so connect again",
+                through.0
+            );
+            return Some(Err(SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)));
         }
         None
     }

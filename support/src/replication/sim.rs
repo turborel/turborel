@@ -2,7 +2,8 @@
 //! From a seed it makes a run of moments. In them frames are delayed,
 //! dropped, duplicated and reordered, and the group is partitioned.
 //! Replicas crash and are made again from their journals. Disks are slow,
-//! lose writes not yet durable, and fail. Disks fill a while, and their
+//! lose writes not yet durable, and fail. Disks turn slow a while, each
+//! sync of their journals waiting as long. Disks fill a while, and their
 //! replicas are started again in place. The group is reconfigured, with
 //! spares joining as members leave, and its primacy handed over. The
 //! primary's database appends records. The [`Checker`] checks every step. Then, with the faults
@@ -107,6 +108,13 @@ pub struct Faults {
     pub stall: u32,
     /// The most moments a stall stands.
     pub stall_moments: u64,
+    /// Per mille of journal writes, while faulty, on which the disk turns
+    /// slow, while it is not. Its writes then become durable only once it
+    /// is quick again, and each sync of its journal waits until then,
+    /// holding the job that waits on it (RULES.md D1635).
+    pub slow_sync: u32,
+    /// The most moments a disk stays slow.
+    pub slow_moments: u64,
     /// \[DESIGN\] Per mille, at each moment no member is deaf, that one
     /// member chosen at random hears none of the others while they hear
     /// it, as one cut off on its incoming links (RULES.md D1620, D1682).
@@ -189,6 +197,9 @@ pub struct Report {
     pub seeded: u64,
     /// Stalls of the whole group (RULES.md D1624).
     pub stalls: u64,
+    /// Syncs of a journal that waited on a slow disk, holding the job that
+    /// waited (RULES.md D1635).
+    pub slowed: u64,
     /// \[DESIGN\] Frames the consensus sent a member whose link does not
     /// speak them, each withheld (`sim/speech.rs`).
     pub strays: u64,
