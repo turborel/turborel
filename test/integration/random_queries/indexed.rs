@@ -358,11 +358,14 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
                FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
     db.maintain().unwrap();
     let expected = rows(&alone, sql);
+    let last = std::cell::RefCell::new(String::new());
     let gave = |s: &Session| {
         let shown = explained(s, &format!("EXPLAIN ANALYZE {sql}"));
         loopback.joined();
         assert!(shown.contains("rounds="), "{shown}");
-        shown.contains("morsels on members=") && !shown.contains("morsels on members=0")
+        let given = shown.contains("morsels on members=") && !shown.contains("morsels on members=0");
+        last.replace(shown);
+        given
     };
     assert_eq!(rows(&spread, sql), expected);
     loopback.joined();
@@ -371,7 +374,7 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
         loopback.reseeded(seed);
         gave(&spread)
     });
-    assert!(some, "two threads here leave members morsels");
+    assert!(some, "two threads here leave members morsels:\n{}", last.borrow());
     exec(&spread, "SET EXECUTOR.DEGREE = 4096").unwrap();
     assert_eq!(rows(&spread, sql), expected);
     loopback.joined();
@@ -379,6 +382,6 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
         loopback.reseeded(seed);
         !gave(&spread)
     });
-    assert!(none, "every round within this node's threads stays here");
+    assert!(none, "every round within this node's threads stays here:\n{}", last.borrow());
     loopback.taken_off(&db);
 }
