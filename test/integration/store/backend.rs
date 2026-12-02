@@ -268,7 +268,8 @@ fn a_file_of_a_million_leaves_syncs_one_node_a_level() {
     file.write_all_at(b"again", between).unwrap();
     file.sync(Durability::Full).unwrap();
     assert_eq!(objects_of(&*store, &dir).len() - before, 6, "a chunk, a leaf, two nodes, a root and a manifest");
-    let checkpoint = Checkpointed { through: 1, start: 1, wall: 0, highest: 0, image: vec![1], retain: 0, now: 0 };
+    let (streams, image) = (Vec::new(), vec![1]);
+    let checkpoint = Checkpointed { through: 1, start: 1, streams, wall: 0, highest_id: 0, highest_timestamp: 0, image, retain: 0, now: 0 };
     fs.checkpointed(&dir, &checkpoint).unwrap();
     drop((file, lock));
     let other = on_store(&store, CACHE);

@@ -24,8 +24,9 @@ pub(super) struct Analysis {
     pub(super) cancelled: HashMap<TxId, Vec<(Lsn, Lsn)>>,
     /// Each transaction that changed a row or a large object, or ended.
     pub(super) transactions: HashSet<TxId>,
-    /// The highest transaction id or timestamp read.
-    pub(super) highest: u64,
+    /// The highest transaction id read, and apart from it the highest
+    /// commit timestamp a commit or abort record names (RULES.md D1644).
+    pub(super) highest: (TxId, Timestamp),
     /// The latest wall time of a commit read (RULES.md D164).
     pub(super) wall: i64,
     /// Each transaction committed, with its commit timestamp and its
@@ -60,10 +61,10 @@ impl Analysis {
 
     /// Notes the record `record`, logged at `lsn`.
     pub(super) fn note(&mut self, lsn: Lsn, record: &Record) {
-        self.highest = self.highest.max(record.tx);
+        self.highest.0 = self.highest.0.max(record.tx);
         match &record.change {
             Change::Commit { at, wall, floor } => {
-                self.highest = self.highest.max(*at);
+                self.highest.1 = self.highest.1.max(*at);
                 self.wall = self.wall.max(*wall);
                 self.committed.insert(record.tx, lsn);
                 self.stamps.insert(record.tx, (*at, *floor));
@@ -77,6 +78,8 @@ impl Analysis {
                 if *at != 0 {
                     self.abandoned.push(*at);
                 }
+                // A timestamp taken and not used is given never again.
+                self.highest.1 = self.highest.1.max(*at);
                 self.rolled_back.insert(record.tx, lsn);
                 self.transactions.insert(record.tx);
             }

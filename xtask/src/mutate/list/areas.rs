@@ -54,6 +54,7 @@ mod client_memory;
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod group_table;
@@ -412,7 +413,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 34] {
+fn grouping() -> [&'static [Mutation]; 35] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -446,6 +447,7 @@ fn grouping() -> [&'static [Mutation]; 34] {
         &member_tls::MEMBER_TLS,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
+        &formats::FORMATS,
         &long_values::LONG_VALUES,
         &table_activity::TABLE_ACTIVITY,
     ]

@@ -1088,6 +1088,12 @@ as the core of its verification approach (§8).
 | D2681 | A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done |
 | D2682 | A column store counts in its storage the groups its scans read and passed over and the rows it froze |
 | D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
+| D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
+| D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
+| D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
+| D1643 | A checkpoint names the positions of each log stream, its own first |
+| D1644 | The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own |
+| D1645 | A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again |
 
 ### The project
 
@@ -33881,8 +33887,8 @@ member read it (D1515).
 The bound is derived from the record's layout. The most a record may take
 is a leaf entry less the row id's key and the version's header
 (`rows/table.rs`). On the smallest page, 4096 bytes, under the default
-checksum and no encodings, that is 942 bytes. The bound is half of it,
-471, so that a column in place leaves a row as much room again for its
+checksum and no encodings, that is 940 bytes. The bound is half of it,
+470, so that a column in place leaves a row as much room again for its
 other columns, their own fields and a reference of 12 bytes and an end of
 4 for each value out of line, about thirty of them. A row of a vector at
 the bound and twenty-nine long texts fits on that page. Every page size
@@ -35165,6 +35171,115 @@ ALTER TABLE copies into new storage are no change of SQL-data, and the
 counts are set back to what they were before the copy
 (`TableActivity::begin_at`). TRUNCATE TABLE deletes no row one at a time
 and counts none.
+
+#### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
+
+The formats stay at version 1 (VERSIONING.md), so a later release that
+adds a record kind, a field or a file needs another way to say a reader
+must know it. Each block file's header, each pager file's header, each
+catalog image and each object of a store carries two sets of feature
+bits, each a u64 (`disk/features.rs`). The first holds what a reader
+must know to read the file at all, and the second what the writer used
+that a reader may pass over.
+
+A reader refuses a file requiring a bit it does not know, with SQLCODE
+-916 naming the file and the lowest such bit, as it refuses a version it
+does not know, before it reads a byte wrongly. It passes over a bit of
+the optional set. A header's bits are read once its digest holds, so
+damage is told as damage, not as a later release. This release writes
+both sets as 0 and knows no bit of either. Each kind of file has its
+own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
+`STORE_KNOWS`), so a bit of one kind means nothing to another.
+
+#### D1641. A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused
+
+A segment of one database's log copied into another's, by hand or by a
+tool that moved the wrong files, was read as the other's own, its
+records replayed into tables they were never of. So a database is given
+a random UUID as it is made (RFC 9562 version 4), kept in each catalog
+image, and a block file's header names the log stream and the database
+whose log it is (`disk/block/owner.rs`). Stream 0 is a database's one
+log. A later release gives other streams their numbers.
+
+The id is recorded in a first image before the log is made, so no log
+is found whose database is not named. The database's log storage opens
+and makes its segments for that owner (`StorePlace::owned_by`), and
+opening a segment of another stream or another database is refused with
+SQLCODE -916 naming the segment and both owners. A file of no log, as
+the catalog file and a replication journal are, names no owner, all
+zeros, and is not checked. A restored or copied database keeps the id
+of the one it was taken from, as its image does, since it is that
+database again. A replica that installs an export keeps its own id, as
+the journal in its `log/` is its own and kept, so the image it records
+names it, not the exporter.
+
+#### D1642. Each page carries the version it was written at, from the commit clock, checked on read against a floor
+
+A page a disk lost the write of, or a copy of a page put back from
+before a change, is whole by its digest and its number, and was read as
+current. So each page's trailer carries a version, a u64 before its page
+number, inside its digest (`disk/pager/version.rs`). As a page is
+sealed for write-back the pager asks its clock once, and a database's
+pager's clock is its latest commit timestamp (`PageClock`), so a page's
+version is no older than any commit whose change it may hold. A pager
+given no clock writes 0.
+
+A read names a floor (`Pager::read_at_least`), and a page whose version
+is below it is refused with SQLCODE -916 naming the page and both
+versions. A plain read sets none, as one database's pages are kept whole
+by its shadowed data file and its checkpoints. The floor is for what
+knows a page's last version, as page redo and the coherence of a
+cluster's caches will. The version is not in an encryption's associated
+data, as the digest over it, keyed where the hash function is keyed,
+already binds it. That module is the one place a page's version is
+written, read and checked.
+
+#### D1643. A checkpoint names the positions of each log stream, its own first
+
+A database with more than one log stream recovers each from its own
+position, so a checkpoint must say where each stands. The catalog image
+and a store's checkpoint object each hold a list of streams, each its
+number, the position the checkpoint holds every change of it before,
+and where recovery reads it from (`log/streams.rs`). The database's own
+stream, 0, comes first and is always there, and a list without it, or
+beginning with another, is refused as damaged. A store's checkpoint
+names its own stream's position in its object name as before. Today
+the list holds stream 0 alone.
+
+#### D1644. The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own
+
+Ids are given in strides of 64, each thread on its stripe, while commit
+timestamps go up by one. An image named one highest, the greater of the
+two, and a database opened again moved both counters past it. So each
+restart pushed the commit timestamps up to the ids, gaps of thousands
+with no commit between, and a timestamp told nothing of how many
+commits came before it.
+
+So the image names the highest id and the highest commit timestamp
+apart, as recovery finds them apart, the id from each record's
+transaction and the timestamp from each commit and abort. Opened again,
+the ids move past the highest id and the timestamps past the highest
+timestamp, each alone (`Clock::advance_past`). A store's checkpoint
+object names both.
+
+#### D1645. A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again
+
+D1640 to D1644 changed the block file's and the pager file's headers,
+each page's trailer, the catalog image and the store's objects in place,
+at version 1, as every format stays 1 until the first release
+(VERSIONING.md). No release wrote the formats before them, so no reader
+of them is kept, and a database made before them is made again and its
+data loaded into it.
+
+Such a file still says version 1, so its version cannot refuse it, and
+read as this layout it fails its header's digest, which would call it
+damaged. So a header that fails its digest, or whose key's name is
+malformed, is tried in the earlier layout (`disk/earlier.rs`). If its
+digest holds there, the file is refused with SQLCODE -916 naming it and
+saying it was made before the formats were settled. A database's catalog
+file is opened first, so such a database is refused before anything of
+it is read or changed, and opened again it is refused the same way. A
+file of this layout pays nothing for the check, as its digest holds.
 
 ## 2. Project layout
 

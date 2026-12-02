@@ -31,6 +31,7 @@ use super::frame::{Framed, frame, unframe};
 use super::tree::{Ref, Refs, Table, get_refs, get_table};
 use crate::bytes::{Put, Reader, count_of};
 use crate::error::Result;
+use crate::log::{Lsn, StreamPositions, get_streams, put_streams};
 
 /// The code of leaves named inline.
 const INLINE: u8 = 0;
@@ -205,17 +206,23 @@ fn get_leaves(r: &mut Reader<'_>, origins: &[std::sync::Arc<super::keys::Origin>
     }
 }
 
-/// \[DESIGN\] A checkpoint as its object holds it (RULES.md D1537).
+/// \[DESIGN\] A checkpoint as its object holds it (RULES.md D1537). Its
+/// name keeps the position of the database's own log stream, and its body
+/// names each stream's (`log/streams.rs`, RULES.md D1643).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CheckpointObject {
     /// The manifest of its files.
     pub(crate) seq: u64,
-    /// Where recovery from it reads the log from.
-    pub(crate) start: u64,
+    /// The position it holds every change of the database's own log
+    /// before, and where recovery from it reads that log from.
+    pub(crate) own: (Lsn, Lsn),
+    /// The other log streams, as found.
+    pub(crate) streams: Vec<StreamPositions>,
     /// The wall time of its last commit.
     pub(crate) wall: i64,
-    /// The highest transaction id or timestamp it had given.
-    pub(crate) highest: u64,
+    /// The highest transaction id and, apart, the highest commit timestamp
+    /// it had given (RULES.md D1644).
+    pub(crate) highest: (u64, u64),
     /// Its image (`db/image.rs`).
     pub(crate) image: Vec<u8>,
 }
@@ -225,9 +232,10 @@ impl CheckpointObject {
     pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.put_u64(self.seq);
-        out.put_u64(self.start);
+        put_streams(&mut out, self.own, &self.streams);
         out.put_u64(self.wall.cast_unsigned());
-        out.put_u64(self.highest);
+        out.put_u64(self.highest.0);
+        out.put_u64(self.highest.1);
         out.put_bytes(&self.image);
         frame(Framed::Checkpoint, &out)
     }
@@ -239,10 +247,12 @@ impl CheckpointObject {
     /// SQLCODE -916 if it is damaged or malformed.
     pub(crate) fn decode(name: &str, bytes: &[u8]) -> Result<CheckpointObject> {
         let mut r = Reader::new(unframe(Framed::Checkpoint, name, bytes)?, "store checkpoint");
-        let (seq, start, wall, highest) = (r.u64()?, r.u64()?, r.u64()?.cast_signed(), r.u64()?);
+        let seq = r.u64()?;
+        let (own, streams) = get_streams(&mut r)?;
+        let (wall, highest) = (r.u64()?.cast_signed(), (r.u64()?, r.u64()?));
         let image = r.bytes()?.to_vec();
         r.finish()?;
-        Ok(CheckpointObject { seq, start, wall, highest, image })
+        Ok(CheckpointObject { seq, own, streams, wall, highest, image })
     }
 }
 
@@ -321,7 +331,8 @@ mod tests {
     #[test]
     fn manifests_checkpoints_and_descriptors_read_back() {
         assert_eq!(Manifest::decode("m", &manifest().encode()).unwrap(), manifest());
-        let checkpoint = CheckpointObject { seq: 1, start: 2, wall: -3, highest: 4, image: vec![5] };
+        let streams = vec![StreamPositions { stream: 2, through: Lsn(9), start: Lsn(8) }];
+        let checkpoint = CheckpointObject { seq: 1, own: (Lsn(3), Lsn(2)), streams, wall: -3, highest: (4, 6), image: vec![5] };
         assert_eq!(CheckpointObject::decode("k", &checkpoint.encode()).unwrap(), checkpoint);
         let descriptor = Descriptor { parent: "/p".into(), checkpoint: 1, branch: 2, timeline: 3, wall: 4, log: "l".into() };
         assert_eq!(Descriptor::decode("p", &descriptor.encode()).unwrap(), descriptor);

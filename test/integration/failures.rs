@@ -25,7 +25,7 @@ const PAGE: u32 = 4096;
 /// 4 KiB sector each.
 const HEADER: u64 = 3 * 4096;
 /// The most content a page holds inline. Content past it overflows.
-const INLINE: usize = 4084 - 24;
+const INLINE: usize = 4076 - 24;
 
 fn pager(fs: &dyn FileSystem, path: &Path) -> Pager {
     Pager::create(fs, path, crc32c(), Pipeline::none(), PAGE).unwrap()
