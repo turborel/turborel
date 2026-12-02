@@ -7,13 +7,16 @@
 #[derive(Debug, Clone)]
 pub enum UserStatement {
     /// `<user definition>` ::= CREATE USER `<authorization identifier>`
-    /// \[WITH\] PASSWORD `<character string literal>` \[`<user
-    /// limit>`...\]
+    /// \[WITH\] { PASSWORD `<character string literal>` \[OR
+    /// CERTIFICATE\] | CERTIFICATE } \[`<user limit>`...\] (RULES.md
+    /// D2734)
     Create {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
-        /// The password, the literal's value.
-        password: String,
+        /// The password, the literal's value, none of CERTIFICATE alone.
+        password: Option<String>,
+        /// Whether CERTIFICATE is written.
+        certificate: bool,
         /// The `<user limit>`s, in the order written (RULES.md D1485).
         limits: Vec<UserLimit>,
     },
@@ -24,6 +27,15 @@ pub enum UserStatement {
         name: (String, usize),
         /// The new password.
         password: String,
+    },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// SIGN IN BY `<sign-in mechanisms>`. The user signs in by the
+    /// mechanisms written from then on (RULES.md D2735).
+    SignIn {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// The mechanisms written.
+        by: SignInBy,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// \[NO\] CREATE ROLE. The user is allowed, or no more, to create roles
@@ -139,3 +151,15 @@ pub enum LimitedResource {
 /// integer>` | NO `<limited resource>` LIMIT. It is the resource and its
 /// limit, none of NO (RULES.md D1485).
 pub type UserLimit = (LimitedResource, Option<u32>);
+
+/// \[EXTENSION\] `<sign-in mechanisms>` ::= PASSWORD \[`<character string
+/// literal>`\] \[OR CERTIFICATE\] | CERTIFICATE, how a user signs in
+/// (RULES.md D2735).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInBy {
+    /// PASSWORD, with its literal's value if one is written; none of
+    /// CERTIFICATE alone.
+    pub password: Option<Option<String>>,
+    /// Whether CERTIFICATE is written.
+    pub certificate: bool,
+}

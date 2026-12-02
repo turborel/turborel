@@ -9,7 +9,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use turborel::db::UserLimits;
+use turborel::db::{SignIn, UserLimits};
 use turborel::error::Code;
 use turborel::value::Value;
 use turborel_test_support::database::rows;
@@ -251,6 +251,48 @@ fn a_promoted_backup_enforces_the_users_limits() {
     let taken = UserLimits { statements: None, ..lowered };
     for index in 0..3 {
         assert_eq!(group.database(index).unwrap().user_limits("BOB").unwrap(), taken, "replica {index}");
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D2730, D2731, D57. How users sign in,
+/// set on the primary before a checkpoint of its database and changed
+/// after it, is replayed by each backup, the one crashed and opened again
+/// from its files among them. Promoted by a view change, a backup has no
+/// password to check for the certificate user, takes no certificate for
+/// the password user, and changes a user as its owner says, which the
+/// other replicas then hold.
+#[test]
+fn every_replica_keeps_how_users_sign_in() {
+    let make: Make = Arc::new(make_vr);
+    let mut group = Replicas::new(1, &calm_plan(), &make).unwrap();
+    group.moments(50).unwrap();
+    let first = group.database(0).unwrap();
+    first.create_user("OWNER", b"x").unwrap();
+    first.create_user("PAT", b"p").unwrap();
+    first.create_user("CARL", b"c").unwrap();
+    first.checkpoint().unwrap();
+    first.set_sign_in("CARL", SignIn::Certificate, None).unwrap();
+    group.moments(50).unwrap();
+    assert_eq!(group.database(1).unwrap().sign_in("CARL").unwrap(), Some(SignIn::Certificate), "replayed");
+    group.crash(2).unwrap();
+    group.moments(300).unwrap();
+    assert_eq!(group.database(2).unwrap().sign_in("CARL").unwrap(), Some(SignIn::Certificate), "opened again from its files");
+
+    group.crash(0).unwrap();
+    drop(first);
+    group.moments(300).unwrap();
+    let primary = group.primary().unwrap();
+    assert_ne!(primary, 0, "a backup serves the next view");
+    let serving = group.database(primary).unwrap();
+    assert_eq!(serving.password_verifier("CARL").unwrap(), None, "no password to check");
+    assert!(!serving.signs_in_by_certificate("PAT").unwrap(), "no certificate taken");
+    serving.set_sign_in("PAT", SignIn::PasswordOrCertificate, None).unwrap();
+    group.moments(300).unwrap();
+    for index in 0..3 {
+        let db = group.database(index).unwrap();
+        let ways = (db.sign_in("PAT").unwrap(), db.sign_in("CARL").unwrap(), db.sign_in("OWNER").unwrap());
+        assert_eq!(ways, (Some(SignIn::PasswordOrCertificate), Some(SignIn::Certificate), Some(SignIn::Password)), "replica {index}");
+        assert_eq!(db.password_verifier("CARL").unwrap(), None, "replica {index}");
     }
 }
 

@@ -21,14 +21,15 @@ fn text(db: &Database, name: &str, value: &str) {
 }
 
 /// A server of `pki`, its TLS offered, asking clients for certificates of
-/// `pki`'s authority, whose users are ANN and BOB, taken by certificate
-/// beside trust.
+/// `pki`'s authority, whose users are ANN and BOB, each signing in by
+/// certificate alone, as a user with no verifier does (RULES.md D2731),
+/// taken by certificate beside trust.
 fn served(pki: &Pki) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
     text(&db, TLS_CLIENT_CA, &pki.authority.display().to_string());
-    db.create_user("ANN", b"v").unwrap();
-    db.create_user("BOB", b"v").unwrap();
+    db.create_user("ANN", b"").unwrap();
+    db.create_user("BOB", b"").unwrap();
     let server = start_with(&db, &[], vec![Arc::new(Certified::new(db.clone()))]);
     (db, server)
 }
