@@ -4,14 +4,15 @@
 //! call names its function as an expression's call does (`named.rs`), so
 //! the member's registry gives the same one, and a function a plug-in
 //! registered or one not deterministic keeps the part home (RULES.md
-//! D1571).
+//! D1571). An XML index's queries go whole (`xml.rs`, RULES.md D1575).
 //!
 //! ```text
 //! probe: 0 every entry | 1 columns (count u32, each: position u32, a
 //!        comparison) | 2 compare (a comparison) | 3 prefix (values (count
 //!        u32, each a value), then 0, or 1 and a comparison) | 4 range
 //!        (values, low comparison, high comparison) | 5 call (function,
-//!        column u32, argument (0 none, or 1 and u32), value)
+//!        column u32, argument (0 none, or 1 and u32), value) | 6 XML
+//!        (`xml.rs`)
 //! ```
 
 use super::{Reading, Writer, flag, position};
@@ -27,6 +28,7 @@ const COMPARE: u8 = 2;
 const PREFIX: u8 = 3;
 const RANGE: u8 = 4;
 const CALL: u8 = 5;
+const XML: u8 = 6;
 
 impl Writer<'_> {
     /// Writes `probe`. None if a member cannot probe so alone.
@@ -69,7 +71,10 @@ impl Writer<'_> {
                 }
                 self.value(value)?;
             }
-            Probe::Xml(_) => return None,
+            Probe::Xml(asked) => {
+                self.out.put_u8(XML);
+                super::xml::put_xml(self.out, asked)?;
+            }
         }
         Some(())
     }
@@ -146,6 +151,7 @@ pub(super) fn probe(reading: &Reading<'_>, r: &mut Reader<'_>) -> Result<Probe> 
             let argument = if flag(r)? { Some(position(r)?) } else { None };
             Probe::Predicate { predicate: Box::new(Predicate { function, column, argument }), value: value(r)? }
         }
+        XML => Probe::Xml(Box::new(super::xml::xml(r)?)),
         tag => return Err(r.corrupt(&format!("no probe has tag {tag}"))),
     })
 }

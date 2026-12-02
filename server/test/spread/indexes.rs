@@ -8,12 +8,15 @@
 mod btree;
 mod diskann;
 mod fulltext;
+mod graph;
 mod hash;
 mod hnsw;
 mod ivf;
+mod json;
 mod rtree;
 mod sparse;
 mod walked;
+mod xml;
 
 use turborel::db::Database;
 use turborel::value::{Decimal, Value};
@@ -98,7 +101,13 @@ fn made(group: &Group, case: &Case<'_>) {
 /// backup, that EXPLAIN shows its index's cut and EXPLAIN ANALYZE that
 /// members gave morsels.
 pub(crate) fn compared(case: &Case<'_>) {
-    compared_with(case, &Extra::default()).stop_all();
+    compared_in(case, &[]);
+}
+
+/// As `compared`, each reading session having run `settings` first, which
+/// the members' own sessions have not.
+pub(crate) fn compared_in(case: &Case<'_>, settings: &[&str]) {
+    compared_with(case, &Extra { sessions: settings, ..Extra::default() }).stop_all();
 }
 
 /// As `compared`, `extra` asked too, the group kept for more.
@@ -136,8 +145,12 @@ pub(crate) fn compared_with(case: &Case<'_>, extra: &Extra<'_>) -> Group {
         for sql in case.queries {
             let expected = ordered(&alone, sql);
             assert!(!expected.is_empty(), "{}: {sql} finds rows", case.name);
-            let plan = shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
-            assert!(plan.contains(case.cut) && plan.contains("spread over up to 2 members"), "{}: {sql}:\n{plan}", case.name);
+            // The statistics the planner reads are kept as the rows and
+            // the index's entries come, so the plan is looked at until it
+            // reads through the index.
+            let planned = || shown(&spread_out, &format!("EXPLAIN {sql}")).unwrap();
+            let cut = |plan: &str| plan.contains(case.cut) && plan.contains("spread over up to 2 members");
+            assert!(eventually(|| cut(&planned())), "{} node {at}: {sql}:\n{}", case.name, planned());
             assert!(eventually(|| spread(&spread_out, sql)), "{} node {at} spreads {sql}:\n{}", case.name, analyzed(&spread_out, sql));
             assert_eq!(ordered(&spread_out, sql), expected, "{} node {at}: {sql}", case.name);
             drop((alone.rollback(), spread_out.rollback()));

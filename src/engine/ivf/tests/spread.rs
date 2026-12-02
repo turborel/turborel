@@ -73,15 +73,15 @@ fn a_pass_is_cut_by_its_points_and_gathered_in_point_order() {
     // Pieces of 4,096 points, as a point measures 4 distances, and one
     // point past three of them.
     const POINTS: usize = 3 * 4_096 + 1;
-    assert_eq!(kmeans::PIECE_DISTANCES, 16_384);
+    assert_eq!(crate::engine::spread::PIECE_DISTANCES, 16_384);
     let (dims, n) = (2, POINTS);
     let flat: Arc<Vec<f32>> = Arc::new((0..n).flat_map(|i| [f32::from(u16::try_from(i % 60_000).unwrap()), 1.0]).collect());
     let backwards = Backwards::default();
-    let got = kmeans::per_point(&backwards, (&flat, dims), 4, |v| v[0]).unwrap();
+    let got = crate::engine::spread::per_point(&backwards, (&flat, dims), 4, |v| v[0]).unwrap();
     assert_eq!(got, flat.chunks_exact(dims).map(|v| v[0]).collect::<Vec<_>>());
     assert_eq!(*backwards.ran.lock().unwrap(), 4, "3 pieces and one of a single point");
     let none = Backwards::default();
-    assert_eq!(kmeans::per_point(&none, (&Arc::new(Vec::new()), dims), 4, |v| v[0]).unwrap(), Vec::<f32>::new());
+    assert_eq!(crate::engine::spread::per_point(&none, (&Arc::new(Vec::new()), dims), 4, |v| v[0]).unwrap(), Vec::<f32>::new());
     assert_eq!(*none.ran.lock().unwrap(), 0);
 }
 

@@ -7,8 +7,10 @@ use crate::value::xml::XmlValue;
 use crate::value::xml::{Typing, XmlType};
 use crate::xml::{QName, Sequence, Syntax, Whitespace, encode, parse};
 
+mod cuts;
 mod objects;
 mod probes;
+mod runs;
 mod sequences;
 
 /// An empty tree in a pool in memory of its own.
@@ -159,7 +161,7 @@ fn a_row_asked_is_given_alone() {
 
 /// Every key of `index` from space `from` on, its marks and entries.
 fn held(index: &XmlIndex, from: u8) -> usize {
-    index.tree.scan(std::ops::Bound::Included(&[from][..]), std::ops::Bound::Unbounded, Direction::Forward).count()
+    index.tree.scan(std::ops::Bound::Included(&[from][..]), std::ops::Bound::Unbounded, crate::engine::tree::Direction::Forward).count()
 }
 
 /// Verifies: [EXTENSION] RULES.md D106, D34. An entry is counted, a pair

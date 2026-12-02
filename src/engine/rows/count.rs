@@ -40,7 +40,7 @@ impl RowTable {
     /// Whether it freezes rows or holds groups, so its zones' rows are not
     /// its rows.
     pub(super) fn holds_groups(&self) -> bool {
-        self.frozen.columns().is_some() || !self.frozen.directory().is_ok_and(|directory| directory.groups.is_empty())
+        self.frozen.columns().is_some() || !self.groups().is_ok_and(|directory| directory.groups.is_empty())
     }
 
     /// The counts of the rows `tx` sees, of the zones settled, then of the

@@ -61,7 +61,7 @@ use std::sync::Arc;
 use self::merge::{Merged, Stream};
 pub(in crate::db) use self::reopen::Opening;
 use super::export::StateSource;
-use super::recovery::Definitions;
+use super::recovery::{Definitions, RecoveryReport};
 use super::{Database, State, api};
 use crate::diagnostics::Event;
 use crate::error::{Result, SqlError};
@@ -94,7 +94,9 @@ pub trait Standby: Send + Sync {
     /// Serves as primary, writing to `log` from the next transaction on, so
     /// it takes changes again. Each transaction of the log it followed
     /// that is not ended is first rolled back, its abort record appended
-    /// to `log` and synced.
+    /// to `log` and synced. It begins no timeline, as `log` goes on with
+    /// the one it followed, and archives again once it has listed the
+    /// archive and claimed its timeline there (RULES.md D1599).
     ///
     /// # Errors
     ///
@@ -293,13 +295,15 @@ impl Standby for Database {
         // [DESIGN] RULES.md D1503. Its commits from now are past every
         // timestamp it was given, and what it applied is read.
         tx.unfollow();
+        // Where its archive stood is relisted and claimed (RULES.md D1599).
+        self.archive_forgotten()?;
         tx.hold(None);
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
         self.snapshot()?.note_due_maintenance();
         self.maintain_if_due();
-        Ok(())
+        self.archive_settings_applied()
     }
 
     fn depose(&self) -> Result<()> {
@@ -398,7 +402,7 @@ impl Database {
         // Counted toward its next checkpoint, as the changes it would log.
         let changes = u64::try_from(touched.len()).unwrap_or(u64::MAX);
         self.snapshot()?.tx.logged.fetch_add(changes, std::sync::atomic::Ordering::Relaxed);
-        self.change(|st: &mut State| st.mend_followed(&mut touched))?;
+        self.change(|st: &mut State| st.mend_indexes(&mut touched, |_| true, &mut RecoveryReport::default()).map(drop))?;
         self.snapshot()?.tx.settle_covered(last);
         // [DESIGN] The pass is asked for, for the garbage the replay left
         // (`State::note_replayed`, RULES.md D920).

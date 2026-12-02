@@ -273,8 +273,9 @@ crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
 
 The image records the definitions, where each table and index is, L,
-the first record of the oldest transaction open at L, and the covered
-timestamp with the abort records' timestamps past it (D1503). The log is cut
+the first record of the oldest transaction open at L, the covered
+timestamp with the abort records' timestamps past it (D1503), and the
+highest commit timestamp a version it holds may carry (D1607). The log is cut
 back no further than that, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
@@ -310,9 +311,45 @@ recovery's memory does not grow with the log (D38).
 
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
-images are taken back, and one entry under the row's present key is
-made, a load's group at a time (D1235). An index its method cannot
-reopen, or one defined since the image, is built again from its table.
+images are gathered as the change is redone and looked up in batches,
+spread over the workers by row. The few still there are taken back on
+one thread after, in order, so the pages a removal frees are freed as
+one thread frees them, whatever order the workers ran in. The image after of a change logged past
+the capture is left out, as the checkpoint captured nothing after its
+position (D590), so an insert after it takes back nothing. The rows each
+change touched are kept in a list of
+their own, which spills like the changes, so the changes are decoded no
+more. Once the replay ends, one entry
+under each row's present key is made, a load's group at a time (D1235).
+The list is read a segment at a time, its rows sorted and each read once
+in row order, after the store of older versions has begun its life
+(D1546, D1607). Every version read is committed by then, so no read
+walks to an older one. Each entry is asked of the index by whether the row has it
+under the key, which a method that keeps its entries by key and row id
+answers by one look up, so mending costs as many look ups as recovery
+touched rows, however many rows share a key (D1497).
+
+Nearly every entry made is one the index never had, of a row written
+after the checkpoint, so the adds run on up to EXECUTOR.WORKERS threads,
+in batches of MEMORY.WORK_BYTES (`db/recovery/mend.rs`). Each index has a
+worker of its own, adding in the order one thread would. An HNSW or
+DiskANN index's entries are spread over every worker by row and added
+through its concurrent load, and a full-text or JSON index's adds are
+prepared on the workers and made after in order. No two workers add one
+entry, so the indexes hold what a mending on one thread leaves (D1529).
+
+An index its method cannot reopen, or one defined since the image, is
+built again from its table. The open reports how long its catalog,
+replay, mending, building and image took, of the replay its decoding and
+taking back, of the mending its reads, and the entries each index method
+is given with its workers' time, so a slow open names its phase.
+
+A database closed cleanly has nothing to replay (D1164). Its open reads
+the catalog, the log from its last known end (D1143), each pager's header
+and free list, and each table's and index's meta page. What a statement
+needs past that, a vector index's structure and a table's zones, is read
+on first use or by the maintenance job, so such an open reads as much
+however much the database holds (D1497).
 
 This replay is the only code that applies records. A replica runs it as
 records arrive, and a restore runs it over a log seeded from a backup
@@ -364,7 +401,9 @@ and the database that begins a timeline records that lineage in its own
 backup history (D1598). A database restored with no archive named, or a
 copy made while its parent did not archive, claims its timeline so as it
 first archives, and archives nothing under another database's history
-of it (D1597).
+of it (D1597). Only a restore or a copy begins a timeline, so SET
+DATABASE refuses ARCHIVE.TIMELINE. A refusal is kept up a round each,
+told once as an event, and shown in ARCHIVE_STATUS (D1615).
 
 ## 8.12 Replicas
 
@@ -376,7 +415,10 @@ replay, and when promoted it aborts every transaction its log left open
 (D57). A commit record carries the floor its reader on a replica moves
 its covered timestamp by, and an abort record the timestamp its
 transaction took, so every timestamp is named by a record (D1500,
-D1501). Chapter 12 covers the rest.
+D1501). A member promoted begins no timeline, as its log goes on with
+its group's, and lists the archive again before it archives, so it goes
+on after the last segment any member archived (D1599). Chapter 12 covers
+the rest.
 
 ## 8.13 Copies as of a point
 
@@ -401,7 +443,7 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  and D1598 in RULES.md.
+  to D1599 and D1615 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

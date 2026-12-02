@@ -46,10 +46,13 @@ fn seen_entries(seen: &Seen<'_>, kept: &Kept) -> Result<Vec<Entry>> {
 }
 
 /// \[EXTENSION\] The views of the backups `kept` holds.
-/// With them is DATABASE_COPIES (`system/copies.rs`), of the files it keeps.
-pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 4] {
+/// With them are ARCHIVE_STATUS (`system/archive.rs`), of where its
+/// archiver stands, and DATABASE_COPIES (`system/copies.rs`), of the files
+/// it keeps.
+pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 5] {
     [
         Arc::new(Backups(Arc::clone(kept))),
+        Arc::new(super::archive::ArchiveStatus(Arc::clone(kept))),
         Arc::new(ArchivedSegments(Arc::clone(kept))),
         Arc::new(RestorePoints(Arc::clone(kept))),
         Arc::new(super::copies::DatabaseCopies(Arc::clone(kept))),

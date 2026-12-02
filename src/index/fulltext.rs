@@ -328,8 +328,10 @@ pub struct FullTextIndex {
     /// back with it change under its stripe's lock. So an insert of a
     /// row's document never meets the remove of its last count half done.
     /// Garbage collection's remove holds no row lock, so it may be met half
-    /// done.
-    rows: Vec<Mutex<()>>,
+    /// done. Each holds the count of documents writers numbered under it,
+    /// so a fill beside them sees whether one came since it looked
+    /// (`beside.rs`).
+    rows: Vec<Mutex<u64>>,
     /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
@@ -363,7 +365,7 @@ impl FullTextIndex {
             languages: AtomicU64::new(0),
             most_term,
             spill,
-            rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
+            rows: (0..ROW_LOCKS).map(|_| Mutex::new(0)).collect(),
             terms: (0..TERM_LOCKS).map(|_| Mutex::new(())).collect(),
             building: RwLock::new(()),
             ranking: Mutex::new(Arc::new(Bm25)),
@@ -401,9 +403,8 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
-    fn row_lock(&self, row: RowId) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let stripe = usize::try_from(row.checked_rem(ROW_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.rows.get(stripe).ok_or_else(keys::corrupt)?;
+    fn row_lock(&self, row: RowId) -> Result<std::sync::MutexGuard<'_, u64>> {
+        let lock = self.rows.get(row_stripe(row)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
 
@@ -413,11 +414,20 @@ impl FullTextIndex {
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
     fn term_lock(&self, term: &[u8]) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let hash = xxh3_64_with_seed(term, TERM_SEED);
-        let stripe = usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.terms.get(stripe).ok_or_else(keys::corrupt)?;
+        let lock = self.terms.get(term_stripe(term)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
+}
+
+/// The stripe of `row`'s lock.
+fn row_stripe(row: RowId) -> usize {
+    usize::try_from(row.checked_rem(ROW_LOCKS).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The stripe of `term`'s lock.
+fn term_stripe(term: &[u8]) -> usize {
+    let hash = xxh3_64_with_seed(term, TERM_SEED);
+    usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default()
 }
 
 /// A dropped index's pages are freed when the last reference to it goes,
@@ -508,6 +518,9 @@ impl Index for FullTextIndex {
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)
+    }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.holds_of(key, row)
     }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         search::key_rows(&self, key)

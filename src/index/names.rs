@@ -18,8 +18,20 @@ pub fn cut_order(method: &str) -> Option<&'static str> {
 }
 
 /// Each built-in method that cuts its index and the order it cuts in.
-const CUT_ORDERS: [(&str, &str); 4] =
-    [(BTREE_METHOD, "key"), (HASH_METHOD, "hash"), (RTREE_METHOD, "centre"), (crate::index::fulltext::FULLTEXT_METHOD, "row")];
+const CUT_ORDERS: [(&str, &str); 12] = [
+    (BTREE_METHOD, "key"),
+    (HASH_METHOD, "hash"),
+    (RTREE_METHOD, "centre"),
+    (crate::index::fulltext::FULLTEXT_METHOD, "row"),
+    (super::LABELS_METHOD, "row"),
+    (super::REACHABILITY_METHOD, "key"),
+    (super::ADJACENCY_METHOD, "key"),
+    (super::JSON_METHOD, "document"),
+    (super::XML_PATH_METHOD, "row"),
+    (super::XML_VALUE_METHOD, "row"),
+    (super::XML_PROPERTY_METHOD, "row"),
+    (super::XML_PRIMARY_METHOD, "row"),
+];
 
 /// \[DESIGN\] (RULES.md D1579) The order a built-in method cuts a nearest
 /// read's search in, as EXPLAIN names it, none of a method whose nearest

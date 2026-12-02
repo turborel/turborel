@@ -23,8 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use self::options::{Options, options_of};
 use super::vector::{
-    Ask, Column, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric, disk_quantizer,
-    located, plain, serves,
+    Ask, Column, Deferred, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric,
+    disk_quantizer, located, plain, serves,
 };
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Walk};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -52,7 +52,7 @@ const DIMS_PER_CODE_BYTE: u32 = 2;
 
 /// \[EXTENSION\] The DiskANN index method, in one pager file.
 pub struct DiskAnnMethod {
-    place: Place<DiskEngine>,
+    place: Place<Deferred<DiskEngine>>,
 }
 
 impl DiskAnnMethod {
@@ -104,16 +104,22 @@ impl DiskAnnMethod {
         let o = options_of(desc)?;
         let (plugins, metric) = self.plugins(&o, column)?;
         let (pool, file) = self.place.files()?;
-        let ann = if let Some(locator) = locator {
-            DiskAnn::open(pool, file, located(locator, column)?, (o.tuning, plugins), self.place.budget())?
+        let budget = self.place.budget();
+        // [DESIGN] RULES.md D1495. One opened is read on first use.
+        let engine = if let Some(locator) = locator {
+            let (meta, rerank, tuning) = (located(locator, column)?, o.rerank, o.tuning);
+            Deferred::later(
+                meta,
+                Box::new(move || {
+                    let ann = DiskAnn::open(Arc::clone(&pool), file, meta, (tuning, plugins.clone()), Arc::clone(&budget))?;
+                    DiskEngine::of(ann, column, rerank)
+                }),
+            )
         } else {
             let layout = Layout { dims: column.dims, degree: o.degree, element: o.element };
-            DiskAnn::create(pool, file, layout, (o.tuning, plugins), self.place.budget())?
+            Deferred::now(DiskEngine::of(DiskAnn::create(pool, file, layout, (o.tuning, plugins), budget)?, column, o.rerank)?)
         };
-        if ann.layout().dims != column.dims {
-            return Err(SqlError::new(Code::Corrupt, "[DESIGN] a DiskANN index's dimensions differ from its column's"));
-        }
-        let held = Held::new(DiskEngine { ann, rerank: AtomicBool::new(o.rerank) });
+        let held = Held::new(engine);
         self.place.keep(&held);
         Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
@@ -183,6 +189,18 @@ pub(crate) struct DiskEngine {
 }
 
 impl DiskEngine {
+    /// The engine of `ann`, an index of `column`, reranking as `rerank`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its dimensions are not its column's.
+    fn of(ann: DiskAnn, column: Column, rerank: bool) -> Result<DiskEngine> {
+        if ann.layout().dims != column.dims {
+            return Err(SqlError::new(Code::Corrupt, "[DESIGN] a DiskANN index's dimensions differ from its column's"));
+        }
+        Ok(DiskEngine { ann, rerank: AtomicBool::new(rerank) })
+    }
+
     /// The rows `filter` admits of a search widened until it finds
     /// `ask.wanted` of them, its list doubled each time, as the engine's
     /// own filter does. Each row is asked of once. The engine's filter must

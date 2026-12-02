@@ -5,11 +5,13 @@
 //! primary and on a backup, and EXPLAIN ANALYZE shows members gave
 //! morsels. A user who may read a table only through a view has the
 //! members decline its part, read here with the same rows. The faults of
-//! members, stopped or cut off as parts run, are in `spread/faults.rs`.
+//! members, stopped or cut off as parts run, are in `spread/faults.rs`. On
+//! the settings' defaults no part spreads.
 
 mod faults;
 pub(crate) mod group;
 pub(crate) mod indexes;
+mod padded;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;
@@ -67,7 +69,7 @@ pub(crate) fn reader(db: &Database, user: &str, members: usize) -> turborel::db:
 fn made(group: &Group) {
     group.on_primary(|db| {
         if db.owner().map_err(|e| e.code)?.is_none() {
-            db.create_user("OWNER", b"x").map_err(|e| e.code)?;
+            Group::user(db, "OWNER")?;
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
         Group::begun(db)?;
@@ -216,12 +218,12 @@ fn a_member_reads_a_part_as_the_session_that_asked_it() {
     made(&group);
     group.on_primary(|db| {
         let s = db.session("Y");
-        s.run("CREATE VIEW SOME_R AS SELECT K, V FROM R").map_err(|e| e.code)?;
+        // A try a view change cut short may have made it.
+        if rows(&s, "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_NAME = 'SOME_R'")?.is_empty() {
+            s.run("CREATE VIEW SOME_R AS SELECT K, V FROM R").map_err(|e| e.code)?;
+        }
         for (user, what) in [("VIEWER", "SOME_R"), ("READER", "R")] {
-            match db.create_user(user, b"x") {
-                Ok(()) | Err(turborel::error::SqlError { code: Code::Constraint | Code::Policy, .. }) => {}
-                Err(e) => return Err(e.code),
-            }
+            Group::user(db, user)?;
             s.run(&format!("GRANT SELECT ON {what} TO {user}")).map_err(|e| e.code)?;
         }
         s.commit().map_err(|e| e.code)
@@ -241,5 +243,48 @@ fn a_member_reads_a_part_as_the_session_that_asked_it() {
     assert!(eventually(|| spread(&reading, through_table)), "{}", analyzed(&reading, through_table));
     assert_eq!(rows(&reading, through_table), Ok(expected));
     drop((viewer, reading));
+    group.stop_all();
+}
+
+/// The shapes spreading was weighed against. They are a scan its zones
+/// pass wholly by, one of a hundredth of the rows, a text filter and
+/// a grouping of the whole table.
+const MEASURED: [&str; 4] = [
+    "SELECT K FROM C WHERE V < 0",
+    "SELECT K FROM C WHERE V < 30",
+    "SELECT COUNT(*) FROM L WHERE T LIKE '%777%'",
+    "SELECT G, COUNT(*), SUM(V) FROM R GROUP BY G ORDER BY G",
+];
+
+/// Verifies: [EXTENSION] RULES.md D1517, D1518. On the settings' defaults
+/// no part spreads. A session reading in parts of few morsels on two
+/// threads, EXECUTOR.SPREAD_MEMBERS and EXECUTOR.SPREAD_MORSEL_COST left
+/// as they are, shows no member in the plan of any shape measured, nor in
+/// what it ran. Asked two members, with the links at their default cost,
+/// the shapes are still read here, as none reads enough past what opening
+/// a part and taking its rows back cost. The same session with links costing
+/// nothing spreads a part of the same tables, so a part is there to spread.
+#[test]
+fn a_part_is_read_here_on_the_defaults() {
+    let group = Group::new("spread-defaults", 3);
+    made(&group);
+    let db = &group.nodes[group.primary()].db;
+    let s = db.session("Y");
+    for set in &PARTS[..3] {
+        s.run(set).unwrap();
+    }
+    for sql in MEASURED {
+        let plan = shown(&s, &format!("EXPLAIN {sql}")).unwrap();
+        assert!(!plan.contains("spread"), "{sql} on the defaults:\n{plan}");
+        assert!(!spread(&s, sql), "{sql} on the defaults:\n{}", analyzed(&s, sql));
+    }
+    s.run("SET EXECUTOR.SPREAD_MEMBERS = 2").unwrap();
+    for sql in MEASURED {
+        let plan = shown(&s, &format!("EXPLAIN {sql}")).unwrap();
+        assert!(!plan.contains("spread"), "{sql} asked two members:\n{plan}");
+    }
+    s.run(PARTS[3]).unwrap();
+    assert!(eventually(|| spread(&s, QUERIES[2])), "{}", analyzed(&s, QUERIES[2]));
+    drop(s);
     group.stop_all();
 }

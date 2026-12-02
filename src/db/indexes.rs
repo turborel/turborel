@@ -27,6 +27,7 @@
 //! versions, so its index is built under the table's exclusive lock.
 
 mod accuracy;
+mod consistency;
 
 use std::sync::Arc;
 
@@ -44,6 +45,7 @@ use crate::storage::{Row, TableOption, chosen, needs_rebuild};
 use crate::txn::{Concurrency, LockMode, NO_TRANSACTION, TableLock, Timestamp, Transactions, Txn};
 use crate::value::Value;
 pub use accuracy::AccuracyReport;
+pub use consistency::Consistency;
 
 /// \[EXTENSION\] An index to make. It has a name, a table, its columns by
 /// name, its method and the method's options it sets (RULES.md D41).

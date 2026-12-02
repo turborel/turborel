@@ -315,14 +315,14 @@ impl UndoStore {
     }
 
     /// \[DESIGN\] Begins its life at commit timestamp `first`, once its
-    /// database is opened and its clock moved past every timestamp its
-    /// files hold (RULES.md D1546).
+    /// database is opened, past every commit timestamp a version its files
+    /// hold may carry (RULES.md D1546, D1607).
     pub fn begin_life(&self, first: Timestamp) {
         self.life.store(first, Ordering::Release);
     }
 
     /// \[DESIGN\] The version before `version`, if it names one (RULES.md
-    /// D1546). One committed before this store's life began names a
+    /// D1546, D1607). One committed before this store's life began names a
     /// position of an earlier life's store, which did not survive and whose
     /// positions this one gives again, so none of this one is read for it.
     ///

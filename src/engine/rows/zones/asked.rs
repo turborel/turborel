@@ -97,9 +97,9 @@ fn a_sum_up_saved_is_resumed_once_asked_again() {
     };
     assert!(left >= 2, "more zones than one call sums up");
     let table = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
-    assert_eq!(stale(&table), left, "the zones summed up are known as saved");
     assert!(!table.maintenance_due() && !table.maintain(u64::MAX, false).unwrap(), "none asked for yet");
     assert!(!reads(&table, &equal(0, 5), ids[2000]), "a zone summed up before the close: skipped");
+    assert_eq!(stale(&table), left, "the zones summed up are known as saved, once read");
     assert!(table.maintenance_due() && table.maintain(u64::MAX, false).unwrap(), "asked: the rest summed up");
     assert_eq!(stale(&table), 0);
     let made = warmed(RowTable::create(&files, &TYPES, TableOptions::default()).unwrap());

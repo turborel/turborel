@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
-use super::vector::{Ask, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves};
+use super::vector::{
+    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+};
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -40,7 +42,7 @@ pub const IVF_METHOD: &str = "ivf";
 
 /// \[EXTENSION\] The IVF index method, in one pager file.
 pub struct IvfMethod {
-    place: Place<IvfEngine>,
+    place: Place<Deferred<IvfEngine>>,
 }
 
 impl IvfMethod {
@@ -81,14 +83,22 @@ impl IvfMethod {
         let (plugins, metric) = self.place.codec_plugins(&named, column, false)?;
         let (pool, file) = self.place.files()?;
         let budget = self.place.budget();
-        let ivf = match locator {
-            Some(locator) => Ivf::open(pool, (file, located(locator, column)?), &o.config, plugins, &budget)?,
-            None => Ivf::create(pool, file, &o.config, plugins, &budget)?,
+        let (probes, dims) = (o.config.probes, column.width());
+        let engine = match locator {
+            // [DESIGN] RULES.md D1495. Read on first use.
+            Some(locator) => {
+                let (meta, config) = (located(locator, column)?, o.config);
+                Deferred::later(
+                    meta,
+                    Box::new(move || {
+                        let opened = Ivf::open(Arc::clone(&pool), (file, meta), &config, plugins.clone(), &budget)?;
+                        IvfEngine::of(opened, probes, dims)
+                    }),
+                )
+            }
+            None => Deferred::now(IvfEngine::of(Ivf::create(pool, file, &o.config, plugins, &budget)?, probes, dims)?),
         };
-        if ivf.dims() != column.width() {
-            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an IVF index's dimensions differ from its column's"));
-        }
-        let held = Held::new(IvfEngine { ivf, probes: AtomicUsize::new(o.config.probes), dims: column.width() });
+        let held = Held::new(engine);
         self.place.keep(&held);
         Ok(Box::new(VectorIndex::new(held, column, metric, o.shared)))
     }
@@ -148,6 +158,19 @@ pub(crate) struct IvfEngine {
 }
 
 impl IvfEngine {
+    /// The engine of `ivf`, an index of a column of `dims` dimensions,
+    /// searching with `probes` as its options set.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its dimensions are not its column's.
+    fn of(ivf: Ivf, probes: usize, dims: usize) -> Result<IvfEngine> {
+        if ivf.dims() != dims {
+            return Err(SqlError::new(Code::Corrupt, "[DESIGN] an IVF index's dimensions differ from its column's"));
+        }
+        Ok(IvfEngine { ivf, probes: AtomicUsize::new(probes), dims })
+    }
+
     /// The lists a search of `ask` probes, its own count or its accuracy's,
     /// else the index's NPROBE, else one in eight.
     ///

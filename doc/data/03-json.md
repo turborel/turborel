@@ -319,6 +319,61 @@ OK
 (1 row)
 ```
 
+A query run on more threads than one reads a json index in parts, as it
+reads a table's rows. A call is cut by its documents, each a hash of its
+text and its row, and every member of a replica group holds the same
+documents of the same rows, so a part a member reads of its copy is the
+part read here. A part reads only its own documents of each path and
+value it looks up, and merges them as the whole call does. EXPLAIN
+names the cut on the part's line:
+
+```sql
+CREATE TABLE EVENTS (ID INTEGER PRIMARY KEY, DOC VARCHAR(100));
+INSERT INTO EVENTS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 5999)
+    SELECT I, '{"kind":"k' || CAST(MOD(I, 50) AS VARCHAR(2)) || '","n":' || CAST(I AS VARCHAR(4)) || '}' FROM N;
+COMMIT;
+CREATE INDEX EVENTS_DOC ON EVENTS (DOC) USING JSON;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*) FROM EVENTS WHERE JSON_VALUE(DOC, 'lax $.kind') = 'k7' AND ID > 1000;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000
+       Scan ANN.EVENTS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7' AND EVENTS.ID > 1000
+       Scan ANN.EVENTS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by documents of EVENTS_DOC)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter EVENTS.ID > 1000 AND JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=35)
+         IndexScan ANN.EVENTS using EVENTS_DOC [json]: JSON_VALUE 'lax $.kind' RETURNING CHARACTER VARYING(32767) NULL ON EMPTY NULL ON ERROR(EVENTS.DOC) = 'k7'  (est. rows=120, cost=1050.0)
+(17 rows)
+OK
+OK
+```
+
 The [reference](../sql/04-expressions.md#sqljson) gives each function's
 rules and errors, and [CREATE INDEX](../sql/statements/create-index.md)
 the options of the `json` method.

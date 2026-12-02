@@ -106,6 +106,28 @@ closed cleanly. Then, before it lets go of `lock`, it removes the spill
 files left in `tmp/` and closes every file of the database. A spill file
 it cannot remove, or a file still in use, is told as a `failed` event.
 
+## How long a start takes
+
+A database closed cleanly opens in about the same time however much it
+holds. It reads its catalog, the end of its log, and the first pages of
+each table and index, and leaves the rest for the statements that need
+it. A vector index is read as a query or a write first uses it, or by
+the database's maintenance soon after it opens, whichever comes first.
+A query that comes while the maintenance reads it waits for that read.
+So the first query of a large vector index after a start may take
+longer than the next, and gives the same rows. A table's zone maps are
+read a part at a time, as a statement first asks for them, and so is a
+hash index's map of its buckets. A table of
+the column store reads the summaries of its groups as a statement
+first needs them, or by the database's maintenance soon after it opens,
+so its first scan after a start may take a little longer than the next.
+
+A database that stopped without closing takes longer, as recovery reads
+its log from the last checkpoint ([Recovery after a
+crash](#recovery-after-a-crash)). The time from the start of `turboreld`
+to the `opened` event is the database's, and the `listening` event
+follows it.
+
 ## Recovery after a crash
 
 A database that stopped without closing is recovered as it opens. The
@@ -118,13 +140,28 @@ An index made since the last checkpoint, or one whose files the crash
 left unfinished, is built again from its table's rows. It is built on
 the database's workers as CREATE INDEX builds one, each taking parts of
 about EXECUTOR.MORSEL_ROWS rows, up to the database's EXECUTOR.DEGREE
-threads, and is the index one thread builds. Each such build is told as
+threads, and holds the entries one thread's build holds, an HNSW
+graph's links perhaps otherwise made. Each such build is told as
 an `index_built` event, with its threads, its parts and its entries
 ([The event log](08-diagnostics.md#the-event-log)).
 
 ```
-{"time":"2026-10-28T19:41:11.802Z","level":"warning","event":"opened","how":"recovered","records":6,"definitions":3,"committed":1,"not_committed":0,"redone":2,"undone":0,"cut":0}
+{"time":"2026-10-28T19:41:11.802Z","level":"warning","event":"opened","how":"recovered","records":6,"definitions":3,"committed":1,"not_committed":0,"redone":2,"undone":0,"cut":0,"catalog_micros":412,"replay_micros":2210,"decode_micros":140,"take_back_micros":35,"mend_micros":96,"reads_micros":22,"rebuild_micros":0,"image_micros":318}
 ```
+
+The fields ending in `_micros` tell how long each phase of the open
+took. They are reading the catalog and opening the log, replaying the
+log, mending the indexes where recovery touched rows, building anew an
+index that could not be reopened, and recording the database's image
+again. Of the replay, `decode_micros` went to decoding the changes it
+read back and `take_back_micros` to taking back their old index
+entries, and of the mending, `reads_micros` went to reading each row's
+version now. Mending looks up each entry of a row recovery touched, so
+it takes as long as the log holds changes, however many rows the
+database holds or share a key. It makes the entries on up to
+EXECUTOR.WORKERS threads, each index on a worker of its own and a vector
+or full-text index's entries on all of them. An open that takes long
+names the phase that did.
 
 A record the crash interrupted, written in part at the end of the log,
 was never synced, so no transaction it belonged to committed. It is cut
@@ -282,6 +319,9 @@ The database does some of its work in the background.
   the database opens, once a statement first asks for them by a scan
   with a condition, a count of its rows or a read of an index alone. So
   a start does no such work for a table nothing reads.
+- Its maintenance reads each vector index after the database opens, if
+  no query or write has read it first
+  ([How long a start takes](#how-long-a-start-takes)).
 - Its maintenance freezes the rows of the column store into groups
   ([The column store](../appendix/g-table-options.md#the-column-store)).
 - It runs the syncs of its log that commits of LOG.COMMIT_SYNC OFF leave
@@ -536,7 +576,9 @@ nowhere, are given there, so a database of the server may be a member of
 a replica group of its own while the default and the others are not
 ([Replication](09-replication.md)). Its group is new if the server was
 started with `--owner` and the directory holds no database yet, and that
-owner is made once it serves.
+owner is made once it serves. The server takes connections before the
+group's other members run, and the owner and the settings of the file
+are committed once one of them joins.
 
 ```toml
 [SERVER]

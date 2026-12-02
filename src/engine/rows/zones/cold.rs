@@ -26,6 +26,10 @@
 //! version collected is taken from its zone's count if that has one, else
 //! from the table's, so the two together are the versions left.
 //!
+//! A following database's replay warms the table it writes into, as its
+//! readers are the ones that scan, so each change replayed keeps its zone
+//! from the first (`rows/history.rs`).
+//!
 //! A table opened is warm if its last checkpoint saved zones, which only a
 //! warm table has. They are read, and recovery widens them. A table of the
 //! column store is warm from the first, as its scans read by zone.

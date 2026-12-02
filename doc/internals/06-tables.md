@@ -137,7 +137,12 @@ committed before every snapshot, the maintenance thread freezes them
 into an immutable group, each column's values in chunks of their own,
 and takes their entries out of the tree (D31). It takes them out only
 once no reader still holds the directory from before the group, so no
-reader misses a row.
+reader misses a row. The directory holds a summary of each group, and a
+table opened reads it only as a statement first needs it, or as the
+maintenance job reads it soon after the open, so a start does not read
+more the more groups there are. Recovery reads it before it settles the
+groups of loads a crash left open, unless its first page says it holds
+none (D1496).
 
 A frozen row has no versions, because every reader sees the same value.
 A change to it is made in the tree, over a version that holds its
@@ -210,7 +215,9 @@ chunks by their summaries, their bounds and their filters. Each engine
 also tells the planner what share of the rows it expects to read under
 the conditions, and the planner prices the scan by it. A zone is never
 narrower than what a snapshot may read, so a skip never hides a row a
-reader should see.
+reader should see. A table opened reads its saved zones a segment at a
+time, as a zone of each is first asked for, and each zone not yet read
+stands as one not known, which every scan reads (D1496).
 
 ## 6.8 Maintenance
 
@@ -254,8 +261,10 @@ table (D19). Index entries are not logged, save the stale ones a
 checkpoint lists (8.2, 8.8). In a database kept in a directory a
 built-in index keeps its pages in the data file beside the tables, and a
 checkpoint commits tables and indexes together. After a crash, recovery
-mends each reopened index for the rows it touched, and builds again any
-index its method could not reopen (D25, 8.9).
+mends each reopened index for the rows it touched, asking it whether a
+row has an entry under a key (`Index::holds`), which a method that keeps
+its entries by key and row id answers by one look up, and builds again
+any index its method could not reopen (D25, D1497, 8.9).
 
 This rules out per-entry visibility in an index, physical log records
 of index pages, and recovery code in each method. It is why a method
@@ -330,7 +339,9 @@ the envelopes they cover (D134, D138), and XQuery for its lookups
 The families are these, and `src/index` holds the authoritative list.
 
 - Ordered and hashed. A B-link tree for comparisons, ranges and order,
-  and a linear hash table for equality, after Litwin (1980).
+  and a linear hash table for equality, after Litwin (1980). A hash
+  table opened reads its directory of buckets a segment at a time, as a
+  bucket of the segment is first used (D1497).
 - Spatial. An R-link tree with R* splits, after Beckmann and others
   (1990), its readers following split stamps after Kornacker and Banks
   (1995). It holds coordinates exactly, or envelopes of one geometry
@@ -359,6 +370,9 @@ Several kinds keep a structure in memory, a compacted adjacency, a dense
 numbering, landmark labels, a graph of neighbors or a set of
 centroids. Such a structure draws on the memory budget (D38) and is
 always made again from the durable pages, never the other way round.
+A vector index of a database reopened reads its structure on first use,
+or as the maintenance job opens it soon after the database opens, so a
+start reads no more as the vectors grow (D1495, D1497).
 Every built-in index is changed as its table is, with no separate store
 of changes merged later (D94).
 
@@ -373,8 +387,18 @@ index is cut by its keys' hashes with the bits reversed and then rows,
 so a bucket is one run of that order however far its table has grown
 (D1572). An R-tree is cut in stripes by the x of each entry's centre,
 each part reading only the subtrees that may hold its stripe (D1573).
-An inverted index of sparse vectors is cut by row (D1581), and a hybrid
-index as its parts cut theirs (D1582).
+A json index is cut by its documents, a read of every entry by row and
+a call's search by hash and row, each part reading only its range of
+each posting list (D1574). An XML index is cut by row, since its paths
+are numbered on each member as it meets them, and its probe goes in
+the part (D1575). A label, reachability or adjacency index is cut at
+the keys of its tree, made of values and rows alone (D1576). A
+full-text index numbers its documents by their rows, so it is cut by
+row, and its Rank read carries its statement's statistics to each part
+(D1577, D1578). An IVF index's nearest read is cut by the lists it
+probes, which hold the same rows on every member as its training is
+logged (D1580). An inverted index of sparse vectors is cut by row
+(D1581), and a hybrid index as its parts cut theirs (D1582).
 
 ## 6.12 Indexes over row and column storage
 
@@ -418,9 +442,13 @@ the ranges joined (D1568). A b-tree beside writers has each worker load
 its own run instead, nothing merged, as batches of sorted inserts that
 add their counts (D1566). A full-text index beside writers takes its
 documents a batch at a time in the order one thread reads them, read on
-the workers. Its new documents are numbered in that order, and the
-workers count and write each batch in pieces, each term's records in one
-piece, its postings put in the order read (D1568). A method
+the workers. Each document is numbered by its row, as a writer numbers
+it (D1577). The workers look for each batch's documents and number them
+in pieces, the batch is counted a leaf at a time under every row lock,
+and the workers write it in pieces while the next batch is read, each
+term's records in one piece, its postings put in row order (D1568). A
+whole load numbers its documents in chunks of whole rows on the workers
+too. A method
 whose structure takes inserts at once has each worker insert the
 entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written
@@ -451,7 +479,7 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1570, D1572, D1573, D1581 and D1582 in RULES.md,
+  to D1529, D1565 to D1570, D1572 to D1578 and D1580 to D1582 in RULES.md,
   and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.

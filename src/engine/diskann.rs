@@ -53,6 +53,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::locks::Locks;
+use crate::engine::spread::Spread;
 use crate::engine::tree::BLinkTree;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Set;
@@ -150,6 +151,17 @@ pub trait Quantizer: Send + Sync {
     ///
     /// The sample cannot train one.
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codes>>;
+    /// \[DESIGN\] (RULES.md D1569) As `train`, its passes measured in
+    /// pieces `spread` runs, the same codebook at any degree. By default
+    /// `train`, on the calling thread.
+    ///
+    /// # Errors
+    ///
+    /// As `train`, and `Spread::each`'s.
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codes>> {
+        let _ = spread;
+        self.train(sample, dims, seed)
+    }
     /// The codebook `Codes::write` gave.
     ///
     /// # Errors

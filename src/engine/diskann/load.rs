@@ -108,7 +108,7 @@ impl DiskAnn {
         drop(loaded);
         self.note()?;
         let sample = self.sample(SAMPLE)?;
-        self.train(&sample)?;
+        self.train(&sample, spread)?;
         self.refresh_cache()
     }
 

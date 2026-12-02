@@ -1,6 +1,6 @@
-//! Integration tests. They see the library from outside, through its public API only. One test binary, one module per area (see
-//! RULES.md, "Project layout"). Every test traces to its requirements with a `/// Verifies:` line. A panic is how a test reports
-//! failure, so test code may unwrap, index and panic (RULES.md R-ERR-1 applies to production code only).
+//! Integration tests. They see the library from outside, through its public API only. One test binary, one module per area (see RULES.md,
+//! "Project layout"). Every test traces to its requirements with a `/// Verifies:` line. A panic is how a test reports failure, so test
+//! code may unwrap, index and panic (RULES.md R-ERR-1 applies to production code only).
 
 #![allow(
     clippy::unwrap_used,
@@ -47,20 +47,17 @@ mod concepts;
 /// The fixtures over a database, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
-/// The plug-in type of the tests, written once in `support/` (RULES.md
-/// R-TEST-10), included here as the core cannot depend on `support`'s
-/// build of itself.
+/// The plug-in type of the tests, written once in `support/` (RULES.md R-TEST-10), included here as the core cannot depend on
+/// `support`'s build of itself.
 #[path = "../../support/src/types.rs"]
 mod ident;
-/// The contract every implementation of the kernels keeps, written once
-/// in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
+/// The contract every implementation of the kernels keeps, written once in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
 #[path = "../../support/src/kernels.rs"]
 mod kernel_contract;
 /// The suites every log passes, written once in `support/` for the tests of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
 
-mod applied_position;
 mod array_targets;
 mod arrays;
 mod assertion_changes;
@@ -289,6 +286,7 @@ mod normal_sorts;
 mod null_ordering;
 mod numeric_functions;
 mod octets_sorts;
+mod open_bounded;
 mod open_groups;
 mod order_by;
 mod order_entry_plans;
@@ -297,7 +295,7 @@ mod outer_rejection;
 mod outer_steps;
 mod pages;
 mod pair_top;
-mod parallel_builds;
+mod parallel;
 mod parameter_defaults;
 mod partial_groups;
 mod partition_deltas;

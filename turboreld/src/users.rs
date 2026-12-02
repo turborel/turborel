@@ -98,7 +98,7 @@ fn add(db: &Database, name: &str, typed: &str, owner: bool) -> Result<(), String
 /// \[DESIGN\] How often `once_serving` looks whether its replica serves.
 /// A view change takes many ticks, so a look each tenth of a second adds
 /// little to the wait, and each look is cheap.
-const SERVING_POLL: Duration = Duration::from_millis(100);
+pub(crate) const SERVING_POLL: Duration = Duration::from_millis(100);
 
 /// \[EXTENSION\] Does `work` on the database once `node`, its replica,
 /// serves as primary (RULES.md D57), on `runtime`. It looks every

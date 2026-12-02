@@ -130,7 +130,7 @@ the archive holds. These settings govern the archive.
 | ARCHIVE.SEGMENT_BYTES | the bytes of records gathered into one segment |
 | ARCHIVE.TIMEOUT_MS | how long records wait for a segment to fill before they are archived anyway |
 | ARCHIVE.RETENTION_SECONDS | how long a segment is kept, or 0 for ever |
-| ARCHIVE.TIMELINE | the timeline archived to, which a restore sets |
+| ARCHIVE.TIMELINE | the timeline archived to, which a restore or a copy sets and SET DATABASE may not |
 
 [Appendix C](../appendix/c-settings.md) gives the default of each, and the
 example below shows them.
@@ -246,13 +246,25 @@ database keeps the backup's archive settings, so two restores of one
 backup may each take timeline 2 and archive into one archive. The first
 to archive writes the timeline's history there, naming when its timeline
 began. The other finds a history that is not its own and archives
-nothing. Each round of its archiving fails with SQLSTATE TBB03, whose
-message names the archive and the timeline, and its log is kept
-meanwhile. Restore the backup again with `--archive` naming that
+nothing. Each round of its archiving is refused with SQLSTATE TBB03,
+whose message names the archive and the timeline, and its log is kept
+meanwhile. The server log tells it once, not each round, and
+INFORMATION_SCHEMA.ARCHIVE_STATUS shows the state TIMELINE TAKEN and
+the timeline until it is archiving again. Restore the backup again with `--archive` naming that
 archive, which gives the database a timeline free there, or point the
 refused database's ARCHIVE.TARGET at an archive of its own. A copy of a
 database on a store claims its timeline the same way when its parent
 does not archive.
+
+Only a restore or a copy begins a timeline, as only they record the
+lineage the claim is made by. So SET DATABASE refuses ARCHIVE.TIMELINE,
+set or reset, and the way to a new timeline is a restore.
+
+A member of a group promoted to serve begins no timeline. Its log goes
+on with its group's, and only the member serving archives, and only the
+records its group committed. Before it first archives, it lists the
+archive again and claims its timeline there, so it goes on from the
+last segment another member archived and never writes one over it.
 
 ## The backup history
 

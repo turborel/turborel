@@ -13,14 +13,14 @@
 //! (`txn/followed/covered.rs`). It undoes nothing, as it applies a
 //! transaction's changes only once its commit record is read, and only
 //! those that stand. The versions replaced are collected, with their index
-//! entries, once no snapshot reads them, as a primary's are. So its index
-//! entries are mended by adding each row's entry under its key now, and no
-//! entry of an image is taken back (`State::mend_followed`).
+//! entries, once no snapshot reads them, as a primary's are. So no entry of
+//! such a table's images is taken back as it replays, and its index entries
+//! are mended by adding each row's entry under its key now
+//! (`Database::undone_and_redone`, `State::mend_indexes`).
 
-use super::changes::{RowChange, Touched, decode_change};
+use super::changes::RowChange;
 use super::{Analysis, current};
-use crate::catalog::IndexDesc;
-use crate::db::{Database, State};
+use crate::db::Database;
 use crate::error::Result;
 use crate::storage::TableStorage;
 use crate::txn::{Persistence, Timestamp};
@@ -93,21 +93,4 @@ fn kept_at(storage: &dyn TableStorage, analysis: &Analysis, change: &RowChange, 
         return None;
     }
     analysis.committed_at(change.tx)
-}
-
-impl State {
-    /// Makes every index hold the entry of each row a following database's
-    /// replay touched, under its key now. The entries of the images of a
-    /// table keeping history stay for the versions that still hold them,
-    /// until collection takes them back. Of any other table they are taken
-    /// back first, as `mend_indexes` takes them.
-    pub(in crate::db) fn mend_followed(&self, touched: &mut Touched) -> Result<()> {
-        let types = self.types.clone();
-        let all = |_: &IndexDesc| true;
-        touched.visit(&|record| decode_change(record, &types), &mut |change| {
-            let keeps = self.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
-            if keeps { Ok(()) } else { self.take_back_images(change, &all) }
-        })?;
-        touched.visit(&|record| decode_change(record, &types), &mut |change| self.restore_entry(change, &all))
-    }
 }

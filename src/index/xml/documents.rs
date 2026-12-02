@@ -35,7 +35,7 @@
 
 use std::ops::Bound;
 
-use super::derive::{Derived, Keyed, derive};
+use super::derive::{Keyed, derive};
 use super::dictionary::Dictionary;
 use super::keys::{
     Cursor, DOCUMENTS, ELEMENT, Indexed, MARKS, MOST_ORDINAL, OTHERS, ROW, VERSIONS, after, corrupt, count_of, counted, entries_of,
@@ -279,6 +279,25 @@ impl XmlIndex {
         Ok(rows)
     }
 
+    /// Whether it holds `value` of `row`, as `rows_of` would give it, by one
+    /// look up of its marker, kept by identity, then row id, and of a value
+    /// its row holds, of each of its entries (`Index::holds`).
+    ///
+    /// # Errors
+    ///
+    /// As `take_back`.
+    pub(super) fn holds_of(&self, value: &Value, row: RowId) -> Result<bool> {
+        let held = held(value)?;
+        let identity = identity(&held);
+        if self.tree.get(&mark_key(&identity, row))?.is_none() {
+            return Ok(false);
+        }
+        match &held {
+            Held::Octets(octets) => self.has_entries(octets, (row, &identity)),
+            Held::Object { .. } => Ok(true),
+        }
+    }
+
     /// Whether every entry of `octets` of `row` is there, and its mark if
     /// it is not one document node. Else the row's marker is of another
     /// value of the same hash.
@@ -346,32 +365,57 @@ impl XmlIndex {
     }
 
     /// Adds the entries of every node of `octets` of `row`, and its
-    /// document entries if it is held as `object`. If one fails, it takes
-    /// back those added before it. It says whether the value is one
-    /// document node.
+    /// document entries if it is held as `object`. It says whether the
+    /// value is one document node.
+    ///
+    /// \[DESIGN\] (RULES.md D31, D106) The entries are made first and
+    /// written in key order. A node's entries, of its string value and its
+    /// number value, and nodes whose paths were given ids out of document
+    /// order, come out of order. Of an `xml_property` index, keyed by row
+    /// first, rows added in order write past the end of the tree's
+    /// rightmost leaf, and an entry written just before the last there
+    /// and the next past it read as two runs taking turns, each starting a
+    /// leaf of its own (`engine/tree.rs`). Written as they come, each node
+    /// would take a leaf. In key order a value's entries are one run.
+    /// If a write fails, the writes made before it are taken back.
     fn write_all(&self, octets: &[u8], row: RowId, object: Option<u64>) -> Result<bool> {
         let dictionary = self.dictionary();
-        let mut written = 0_usize;
+        let (mut entries, mut documents) = (Vec::new(), Vec::new());
         let mut names = |n: &_| dictionary.name(n, true);
-        let done = derive(octets, self.method.prefix(), &mut names, &mut |keyed| {
-            self.write_node(keyed, (row, object), Change::Add)?;
-            written = written.saturating_add(1);
-            Ok(())
-        });
-        let error = match done {
-            Ok(Derived { document, .. }) => return Ok(document),
-            Err(error) => error,
-        };
-        let mut taken = 0_usize;
-        let mut known = |n: &_| dictionary.name(n, false);
-        // The error is the first's, and what the take-back meets is lost.
-        let _ = derive(octets, self.method.prefix(), &mut known, &mut |keyed| {
-            if taken < written {
-                taken = taken.saturating_add(1);
-                self.write_node(keyed, (row, object), Change::TakeBack)?;
+        let derived = derive(octets, self.method.prefix(), &mut names, &mut |keyed| {
+            let Some(path) = dictionary.path(keyed.path, true)? else { return Ok(()) };
+            let [string, number] = values_of(keyed.text, keyed.whole);
+            let node = Indexed { path, kind: kind_of(keyed), values: [&string, &number], ordpath: keyed.ordpath };
+            entries.extend(entries_of(self.method, &node, row));
+            if let Some(id) = object {
+                documents.push(([&documents_of(id, row)[..], keyed.ordpath, &[0]].concat(), document_body(&node)));
             }
             Ok(())
-        });
+        })?;
+        entries.sort_unstable();
+        let (mut added, mut documented) = (0_usize, 0_usize);
+        let written = entries
+            .iter()
+            .try_for_each(|key| {
+                self.bump(key, Change::Add)?;
+                added = added.saturating_add(1);
+                Ok(())
+            })
+            .and_then(|()| {
+                documents.iter().try_for_each(|(key, body)| {
+                    self.bump_document(key, body, Change::Add)?;
+                    documented = documented.saturating_add(1);
+                    Ok(())
+                })
+            });
+        let Err(error) = written else { return Ok(derived.document) };
+        // The error is the first's, and what the take-back meets is lost.
+        for key in entries.iter().take(added) {
+            let _ = self.bump(key, Change::TakeBack);
+        }
+        for (key, body) in documents.iter().take(documented) {
+            let _ = self.bump_document(key, body, Change::TakeBack);
+        }
         Err(error)
     }
 

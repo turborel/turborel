@@ -112,7 +112,7 @@ impl RowTable {
     pub(in crate::engine::rows) fn redo_extent(&self, first: RowId, extent: &[u8], made: Timestamp) -> Result<()> {
         let hashes = self.frozen.extents.placed().map_or_else(crate::hash::builtin, |(p, _)| p.hashes());
         let (head, hash) = head_any(&hashes, extent)?;
-        if head.first != first || self.frozen.directory()?.holding(first).is_some() {
+        if head.first != first || self.groups()?.holding(first).is_some() {
             return Ok(());
         }
         let length = u64::try_from(extent.len()).unwrap_or(u64::MAX);

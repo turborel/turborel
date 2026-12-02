@@ -122,11 +122,11 @@ impl RowTable {
     /// have entries or values left.
     pub(in crate::engine::rows) fn freeze_wanted(&self) -> bool {
         let Ok(Some(columns)) = read(&self.frozen.columns).map(|c| *c) else { return false };
-        let frozen = self.frozen.directory().map_or(0, |d| d.rows());
+        let frozen = self.groups().map_or(0, |d| d.rows());
         let shadowed = usize::try_from(self.frozen.shadowed.load(Ordering::Acquire)).unwrap_or(usize::MAX);
         self.rows_due(&columns, frozen)
             || super::rewrite::due(shadowed, columns.group_rows, &columns)
-            || self.frozen.directory().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
+            || self.groups().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
             || !lock_builtin(&self.frozen.retiring).is_empty()
             || !lock_builtin(&self.frozen.freeing).is_empty()
     }
@@ -154,7 +154,7 @@ impl RowTable {
     /// found too few is not tried again at the same cutoff for a second, so
     /// a table whose rows wait for the horizon is not read at every turn.
     fn freeze_rows(&self, columns: Columns, cutoff: Timestamp) -> Result<bool> {
-        if !self.rows_due(&columns, self.frozen.directory()?.rows()) || !retried(*lock_builtin(&self.frozen.tried), cutoff) {
+        if !self.rows_due(&columns, self.groups()?.rows()) || !retried(*lock_builtin(&self.frozen.tried), cutoff) {
             return Ok(false);
         }
         let fewest = usize::try_from(columns.due().min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
@@ -162,10 +162,10 @@ impl RowTable {
         // Noted before a row is read. A deletion committed after the row was
         // read, and collected before its group is published, keeps its
         // entry, so the row is not seen again (`mvcc/gc.rs`).
-        let _noted = Freezing::from(&self.frozen.freezing_from, self.frozen.directory()?.last().map_or(0, |l| l.saturating_add(1)));
+        let _noted = Freezing::from(&self.frozen.freezing_from, self.groups()?.last().map_or(0, |l| l.saturating_add(1)));
         let mut froze = false;
         for _ in 0..MOST_GROUPS {
-            let entries = self.eligible(self.frozen.directory()?.last(), cutoff, most)?;
+            let entries = self.eligible(self.groups()?.last(), cutoff, most)?;
             if entries.len() < fewest {
                 break;
             }
@@ -252,6 +252,8 @@ impl RowTable {
     /// reads the tree over the group's range whole, and misses no entry
     /// the mark has yet to find (`shadow_bits.rs`, RULES.md D1100).
     pub(super) fn put(&self, (old, made): (Option<&Arc<Entry>>, Made)) -> Result<Put> {
+        // Read first, if it is not yet, so the groups put go with the rest.
+        self.groups()?;
         let old_pages = old.map(|o| self.group_of(o, None).and_then(|g| g.pages())).transpose()?;
         let (made, made_pages) = made.unzip();
         let before = {
