@@ -34488,38 +34488,45 @@ is taken before the core's lock and never under it, and a driver
 started again (D1429) takes it first, so no sync of the journal let go
 ends after its replacement is made.
 
-VR's safety is untouched, as the order of what counts is the one it
-was. A primary appends a record and sends its PREPARE in one step under
-the lock, as before, the journal's write given and not yet durable.
-Its own sync then runs apart. Only once that sync returns is the record
-told durable (`Input::Persisted`), under the lock again, each
-`Persisted` answering its `Persist` in order as the consensus's contract
-asks. The primary counts itself among the holders of a record only once
-told so (`vr/normal.rs`, `try_commit`), and a backup acknowledges a
-PREPARE only once told so of its own journal. So a record commits only
-once a quorum holds it durably, whatever the primary's disk does
-meanwhile, and a commit never rests on a sync of this replica that has
-not returned. A crash while a sync flies loses only records no one was
-told committed, as a test shows on a disk that loses what was not
-synced. A primary truly
-stalled, its process frozen or its jobs not run, still sends no
-heartbeat, so its backups replace it as before. A journal that cannot sync apart, a host plug-in's, is synced
-under the lock as before, its call's timeout bounding it (R-ERR-4).
+VR's safety is untouched, as what counts keeps its order. A primary
+appends a record and sends its PREPARE in one step under the lock, the
+journal's write given and not yet durable. Its own sync then runs apart.
+Only once that sync returns is the record told durable
+(`Input::Persisted`), under the lock again, each `Persisted` answering
+its `Persist` in order as the consensus's contract asks. The primary
+counts itself among the holders of a record only once told so
+(`vr/normal.rs`, `try_commit`), and a backup acknowledges a PREPARE only
+once told so of its own journal. So a record commits only once a quorum
+holds it durably, whatever the primary's disk does meanwhile, and a
+commit never rests on a sync of this replica that has not returned. A
+crash while a sync flies loses only records no one was told committed,
+as a test shows on a disk that loses what was not synced. A primary
+truly stalled, its process frozen or its jobs not run, still sends no
+heartbeat, so its backups replace it as before. A journal that cannot
+sync apart, a host plug-in's, is synced under the lock, its call's
+timeout bounding it (R-ERR-4). The journal's writes are still given
+under the lock. A write goes to the file system's cache and returns at
+once, but a file system committing its own journal can hold one for
+about as long as a sync. Such a wait is far rarer than a sync and no
+longer, the backups' pre-vote (D1620) asks that both lost the primary,
+and the whole server suite run twenty times saw no view change come of
+one.
 
 A test holds a journal's sync and has a primary's driver take thirty
 ticks, each sending its heartbeat, and its database append a record,
 while the sync waits. Another crashes a replica alone while its sync
-flies, and its journal opened again holds every record committed. Another runs the driver's jobs with the disk held,
-and the job taking the ticks returns, the sync asked for on its own
-job. A server test holds a primary's disk for three view timeouts while
-it inserts rows, and asserts its view kept and the rows committed. The
-simulator turns each driver as the two jobs do, its frames and ticks
-taken apart from its journal made durable (`sim/ground.rs`). Its disks
-turn slow a while (`Faults::slow_sync`), writes durable only after, and
-a sync waiting on a slow disk holds the job that waited until the disk
-is quick. Its sweep of groups whose disks slow for up to three view
-timeouts asserts that none changes its view, and another meets them
-with crashes, partitions and lost frames and checks every commit kept.
+flies, and its journal opened again holds every record committed.
+Another runs the driver's jobs with the disk held, and the job taking
+the ticks returns, the sync asked for on its own job. A server test
+holds a primary's disk for three view timeouts while it inserts rows,
+and asserts its view kept and the rows committed. The simulator turns
+each driver as the two jobs do, its frames and ticks taken apart from
+its journal made durable (`sim/ground.rs`). Its disks turn slow a while
+(`Faults::slow_sync`), writes durable only after, and a sync waiting on
+a slow disk holds the job that waited until the disk is quick. Its sweep
+of groups whose disks slow for up to three view timeouts asserts that
+none changes its view, and another meets them with crashes, partitions
+and lost frames and checks every commit kept.
 
 #### D1636. A record whose position is truncated or let go while its sync flies is told durable only by the next sync
 
