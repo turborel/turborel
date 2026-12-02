@@ -10,7 +10,7 @@
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 16] = [
+pub const ACCESS: [Mutation; 17] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -126,8 +126,18 @@ pub const ACCESS: [Mutation; 16] = [
         package: Package::Core,
         breaks: "a BACKUP holder is turned away while the database is held, so backups stop",
         file: "src/db/observed.rs",
-        original: "        let refused = st.hold() == Some(HOLD_REFUSED) && !crate::system::granted_well_known(&st, &self.auth(), crate::system::BACKUP);",
+        original: "        let refused = st.hold() == Some(HOLD_REFUSED) && !backer;",
         replacement: "        let refused = st.hold() == Some(HOLD_REFUSED);",
+        integration: &["backups::role::a_backup_holder_goes_on_while_the_database_is_held"],
+        unit: &[],
+    },
+    Mutation {
+        name: "hold-spares-owner",
+        package: Package::Core,
+        breaks: "the owner, holding the BACKUP it made, is let in while the database is held",
+        file: "src/db/observed.rs",
+        original: "        let backer = st.users.owner() != Some(auth.as_str()) && crate::system::granted_well_known(&st, &auth, crate::system::BACKUP);",
+        replacement: "        let backer = crate::system::granted_well_known(&st, &auth, crate::system::BACKUP);",
         integration: &["backups::role::a_backup_holder_goes_on_while_the_database_is_held"],
         unit: &[],
     },
