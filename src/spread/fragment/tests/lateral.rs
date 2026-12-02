@@ -87,9 +87,9 @@ fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
         let input = Plan::Values { rows: vec![slot(0), slot(1)], detail: String::new() };
         Plan::Counted(Box::new(Counted { count: Arc::default(), input }))
     })));
-    let made = settled(&counted, (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
-    assert!(encode(&made, &slotted, &cuts()).is_some(), "counted, settled and sent");
-    let Plan::Unnest(v) = &made else { panic!("no step: {made:?}") };
+    let settled_counted = settled(&counted, (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
+    assert!(encode(&settled_counted, &slotted, &cuts()).is_some(), "counted, settled and sent");
+    let Plan::Unnest(v) = &settled_counted else { panic!("no step: {settled_counted:?}") };
     let Plan::Counted(c) = &v.input else { panic!("not counted: {v:?}") };
     assert_eq!(shown(&c.input), ["1", "3"], "each counted slot its value");
     assert!(settled(&listed(vec![slot(0), slot(2)]), (&slotted, crate::txn::NO_TRANSACTION)).is_err(), "a slot of no value");
