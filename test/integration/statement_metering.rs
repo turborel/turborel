@@ -2,13 +2,19 @@
 //! rows (RULES.md D2540 to D2545), STATEMENT_LATENCY's buckets, and when the
 //! counts of the statistics views began (RULES.md D2550).
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, OpenOptions, Session, Standby};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::log::MemoryLog;
+use turborel::value::Value;
 
 use crate::common::{Scratch, locked, number, os, rows};
+use crate::following::{Given, give, last, primary};
 
 /// One value of `sql`, read by `s`.
 fn one(s: &Session, sql: &str) -> String {
@@ -122,7 +128,7 @@ fn the_same_plan_has_the_same_identifier() {
     let by_index = spent(&s, "PLAN_ID", "SELECT K FROM T WHERE V");
     assert_eq!(by_index.len(), 16, "{by_index}");
     let prepared = s.prepare("SELECT K FROM T WHERE V = 3").unwrap();
-    s.execute_prepared(&prepared, &[]).unwrap();
+    s.open_prepared(&prepared, &[]).unwrap().fetch().unwrap();
     assert_eq!(spent(&s, "PLAN_ID, CALLS", "SELECT K FROM T WHERE V"), format!("{by_index},3"));
     rows(&s, "SELECT K FROM T WHERE V + 0 = 3").unwrap();
     assert_ne!(spent(&s, "PLAN_ID", "SELECT K FROM T WHERE V +"), by_index, "a scan");
@@ -146,48 +152,70 @@ fn the_cpu_clock_is_read_of_one_statement_in_many() {
     assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NULL", "SELECT K +"), "0,TRUE", "the second not");
 }
 
-/// The times, as text, of when the counts of STATEMENT_STATISTICS,
-/// TABLE_STATISTICS and INDEX_STATISTICS began, read by `s`.
-fn since(s: &Session) -> [String; 3] {
-    let statements = spent(s, "COUNTING_SINCE", "SELECT K");
+/// The times, as text, of when the counts of STATEMENT_STATISTICS's
+/// queries of T, of TABLE_STATISTICS's T and of INDEX_STATISTICS's
+/// `index` began, read by `s`.
+fn since(s: &Session, index: &str) -> [String; 3] {
+    let statements = spent(s, "COUNTING_SINCE", "SELECT K FROM T");
     let tables = one(s, "SELECT COUNTING_SINCE FROM INFORMATION_SCHEMA.TABLE_STATISTICS WHERE TABLE_NAME = 'T'");
-    let indexes = one(s, "SELECT COUNTING_SINCE FROM INFORMATION_SCHEMA.INDEX_STATISTICS WHERE INDEX_NAME = 'TV'");
+    let indexes = one(s, &format!("SELECT COUNTING_SINCE FROM INFORMATION_SCHEMA.INDEX_STATISTICS WHERE INDEX_NAME = '{index}'"));
     [statements, tables, indexes]
+}
+
+/// The time `seconds` from 1970 as a view shows it, under ten.
+fn shown_at(seconds: u8) -> String {
+    format!("1970-01-01 00:00:0{seconds}.000000+00:00")
 }
 
 /// Verifies: [EXTENSION] RULES.md D2550. The counts begin by the clock the
 /// database is given. An index made later begins its own then. Setting
 /// STATEMENTS.KEPT to 0 and back begins the statements' tallies again,
-/// and nothing else's. Opened again in place, the database keeps when
-/// each began, as it keeps its counts.
+/// and nothing else's.
 #[test]
 fn the_views_tell_when_their_counts_began() {
-    let scratch = Scratch::new("statement-metering-since");
     let db = Database::new();
     let clock = Arc::new(FixedClock::at(1_000_000));
     db.set_clock(Arc::clone(&clock) as Arc<dyn Clock>).unwrap();
-    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     clock.set(2_000_000);
     let s = db.session("APP");
     s.run("CREATE INDEX TV ON T (V)").unwrap();
     s.commit().unwrap();
     rows(&s, "SELECT K FROM T").unwrap();
-    let began = "1970-01-01 00:00:01.000000+00:00";
-    let indexed = "1970-01-01 00:00:02.000000+00:00";
-    assert_eq!(since(&s), [began, began, indexed]);
+    let (began, indexed) = (shown_at(1), shown_at(2));
+    assert_eq!(since(&s, "TV"), [began.clone(), began.clone(), indexed.clone()]);
     assert_eq!(db.counted().since, Some(1_000_000), "SERVER's");
     clock.set(3_000_000);
     db.set_setting("STATEMENTS.KEPT", &number(0)).unwrap();
     db.set_setting("STATEMENTS.KEPT", &number(10)).unwrap();
     rows(&s, "SELECT K FROM T").unwrap();
-    let reset = "1970-01-01 00:00:03.000000+00:00";
-    assert_eq!(since(&s), [reset, began, indexed], "the tallies begun again");
-    drop(s);
+    assert_eq!(since(&s, "TV"), [shown_at(3), began, indexed], "the tallies begun again");
+}
+
+/// Verifies: [EXTENSION] RULES.md D2550, D57. A following database opened
+/// again in place keeps when its statements' tallies and its tables'
+/// counts began, as it keeps the tallies, though its clock has moved on.
+#[test]
+fn counts_opened_again_in_place_keep_when_they_began() {
+    let log = Arc::new(MemoryLog::new());
+    let _primary = primary(&log);
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let db = Database::new();
+    let clock = Arc::new(FixedClock::at(1_000_000));
+    db.set_clock(Arc::clone(&clock) as Arc<dyn Clock>).unwrap();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    db.set_log_storage(Box::new(Given(Arc::clone(&log)))).unwrap();
+    let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
+    give(&db, &log, holds, last(&log));
+    rows(&db.session("APP"), "SELECT K FROM T").unwrap();
+    clock.set(5_000_000);
     db.depose().unwrap();
-    db.reopen().unwrap();
+    let holds = db.reopen().unwrap();
+    give(&db, &log, holds, last(&log));
     let s = db.session("APP");
     rows(&s, "SELECT K FROM T").unwrap();
-    assert_eq!(since(&s), [reset, began, indexed], "kept in place");
-    assert_eq!(spent(&s, "CALLS", "SELECT K"), "2", "and the tallies");
+    let began = shown_at(1);
+    assert_eq!(since(&s, "T_V")[..2], [began.clone(), began], "kept in place");
+    assert_eq!(spent(&s, "CALLS", "SELECT K FROM T"), "2", "and the tallies");
+    assert_eq!(db.counted().since, Some(1_000_000), "SERVER's");
 }
