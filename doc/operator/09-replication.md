@@ -413,10 +413,15 @@ A member is refused, the primary serving on, if it is no member, is the
 primary itself, has not been heard from within the last lease, lacks a
 change committed, or does not come to hold every change within a view
 timeout (SQLCODE -910, SQLSTATE TBR03). The statement may be run again
-once the member has caught up. If the member is lost after the primary
-has stopped, the view change goes on as any whose primary is lost does,
-and after a view timeout the next member by view serves. REPLICAS shows
-which, and the statement may be run again there.
+once the member has caught up. A transaction whose commit was refused
+while the primary waited may leave its database taking no change, each
+change failing with SQLSTATE 08006. If the hand-over then fails, the
+node starts its replica again in place, with no restart, as it does
+after a full disk. Its backups change the view meanwhile, and a client
+that connects again finds the primary of the new view. If the member is
+lost after the primary has stopped, the view change goes on as any whose
+primary is lost does, and after a view timeout the next member by view
+serves. REPLICAS shows which, and the statement may be run again there.
 
 ## The log kept
 

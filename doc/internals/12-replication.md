@@ -161,7 +161,10 @@ as a connection lost, as are the sessions of its service as it ends,
 and the statement that asked for the hand-over is told complete
 (D1491). A hand-over whose member is lost midway
 ends as any view change whose primary is lost does. It adds no message
-or role to the protocol.
+or role to the protocol. A transaction whose records reached the log
+before the hand-over has its commit and its abort record refused, which
+stops the database's changes, each refused after as a connection lost
+(D1618).
 
 ## 12.4 A database that follows
 
@@ -328,8 +331,10 @@ failure of I/O, the replica's job starts it again in place from its
 files, the journal opened as a crash would leave it and the consensus
 made again from that, waiting longer between tries while the disk still
 fails (D1429). Each try deposes the database and opens it again, so a
-replica that fails again before it moves on serves nothing meanwhile. A
-defect stays a halt. A node being stopped first lets the
+replica that fails again before it moves on serves nothing meanwhile.
+The job halts a primary whose database stopped taking changes, as a
+hand-over that failed leaves it, and starts it the same way, so its
+group has a writer again (D1618). A defect stays a halt. A node being stopped first lets the
 driver's turn in flight end, so nothing the driver does changes the
 database after the stop (D1225).
 
@@ -470,7 +475,7 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493 and D1500 to D1519 in RULES.md, and
+  D1490, D1491, D1492, D1493, D1500 to D1519 and D1618 in RULES.md, and
   R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.

@@ -196,6 +196,9 @@ struct Core {
     rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
     handed: Option<HandOver>,
+    /// \[DESIGN\] Whether a hand-over asked waits for its answer in this
+    /// service (RULES.md D1618).
+    handing: bool,
 }
 
 impl Driver {
@@ -233,6 +236,7 @@ impl Driver {
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
             handed: None,
+            handing: false,
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -486,7 +490,7 @@ impl Core {
             }
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
-            Output::HandOver(answer) => self.handed = Some(answer),
+            Output::HandOver(answer) => (self.handing, self.handed) = (false, Some(answer)),
             Output::Event(event) => self.tell(&event),
         }
         Ok(())
@@ -513,7 +517,7 @@ impl Core {
     fn role(&mut self, role: Role) {
         match role {
             Role::Primary { view } => {
-                self.serving = Some(view);
+                (self.serving, self.handing) = (Some(view), false);
                 self.service_start = position(self.first, self.records.len());
                 self.committed = self.committed.max(Lsn(self.service_start.0.saturating_sub(1)));
                 self.pending.push_back(Effect::Serve(view));

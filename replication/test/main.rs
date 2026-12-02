@@ -40,6 +40,7 @@ mod retention;
 mod seeded;
 mod simulation;
 mod stalls;
+mod stuck;
 mod transfer;
 mod transfer_frames;
 mod view_change;

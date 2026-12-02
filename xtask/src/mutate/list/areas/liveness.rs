@@ -1,13 +1,14 @@
 //! The mutations of a replica's liveness (RULES.md R-TEST-9, D1423,
 //! D1425, D1429). A driver steps each frame after the ticks due before it
 //! arrived, its database's work runs on a job apart from its inputs, and
-//! one whose journal failed is started again from its files.
+//! one whose journal failed is started again from its files, as is a
+//! primary whose database stopped taking changes (D1618).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 4] = [
+pub const LIVENESS: [Mutation; 6] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -47,5 +48,25 @@ pub const LIVENESS: [Mutation; 4] = [
         replacement: "        if false && matches!(event, ReplicaEvent::Removed) && !self.retired {",
         integration: &["driver::a_replica_is_told_removed_only_once_its_database_is_retired"],
         unit: &[],
+    },
+    Mutation {
+        name: "stopped-primary-serves-on",
+        package: Package::Replication,
+        breaks: "a primary whose database stopped taking changes serves on, refusing every change, a group with no writer (RULES.md D1618)",
+        file: "replication/src/driver/job.rs",
+        original: "            self.driver.halt_stopped(db.log_failure());",
+        replacement: "            self.driver.halt_stopped(None);",
+        integration: &["stuck::a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again"],
+        unit: &[],
+    },
+    Mutation {
+        name: "connection-lost-told-as-io",
+        package: Package::Core,
+        breaks: "a change after a record refused as a connection lost is refused as an I/O error, which no client connects again after (RULES.md D1618)",
+        file: "src/txn/logging.rs",
+        original: "            return Err(match kept.filter(|e| e.code == Code::Connection) {",
+        replacement: "            return Err(match kept.filter(|_| false) {",
+        integration: &[],
+        unit: &["txn::tests::a_change_after_a_sync_refused_as_a_connection_lost_is_refused_so"],
     },
 ];
