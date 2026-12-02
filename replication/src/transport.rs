@@ -5,6 +5,16 @@ use turborel::error::Result;
 
 use crate::{Configuration, ReplicaId};
 
+/// \[DESIGN\] The ticks a link of a transport over connections may hear
+/// nothing before it is dropped and made again (RULES.md D1621). Its end
+/// sends a heartbeat at each tick it sends nothing else, so a live link is
+/// heard at every tick, and 4 lets three heartbeats in a row run late. It
+/// is the most that leaves a link found dead made again within a view
+/// timeout (`vr::VIEW_TIMEOUT_TICKS`, 10), before a backup gives its
+/// primary up. The silence, a tick's wait, the server's attempt to connect
+/// of 3 ticks, and a primary's heartbeat of 2 come to the 10.
+pub const SILENT_TICKS: u64 = 4;
+
 /// \[EXTENSION\] Moves frames between the replicas of a group. The server
 /// moves them over TCP with mutual TLS (`turborel-server`'s
 /// `replication/net.rs`), and tests over the simulator's network
@@ -20,6 +30,12 @@ use crate::{Configuration, ReplicaId};
 ///   bytes sent, credited to this replica.
 /// * `send` to a replica that is no member is refused (SQLCODE -910).
 /// * Methods may be called from several threads at once.
+///
+/// \[DESIGN\] A transport over connections, as the server's is, keeps
+/// each link two-way and alive (RULES.md D1621). A link that hears nothing
+/// from the other end for `SILENT_TICKS` ticks is dropped and made again,
+/// the other member's name resolved afresh, so a member made again at a
+/// new address is reached within a view timeout.
 pub trait Transport: Send + Sync {
     /// Sends `frame` to `to`.
     ///

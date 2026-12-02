@@ -49,6 +49,7 @@
 //! `vr/recovery.rs`, reconfiguration in `vr/reconfigure.rs`, a planned
 //! hand-over in `vr/hand_over.rs`, the frames in `vr/frame.rs`.
 
+mod asking;
 mod frame;
 mod hand_over;
 mod lease;
@@ -64,10 +65,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use turborel::error::Result;
 
-use self::frame::{Marks, Message, ViewState};
+use self::asking::Asking;
+use self::frame::{Message, ViewState};
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;
+use self::view_change::Candidate;
 use self::window::Window;
 use crate::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, misuse};
 
@@ -79,7 +82,7 @@ pub const NAME: &str = "vr";
 /// ⟨COMMIT v, k⟩ message" [VRR §4.1 step 6].
 pub const HEARTBEAT_TICKS: u64 = 2;
 /// \[DESIGN\] Ticks a backup waits to hear from its primary, by default,
-/// before it starts a view change. "If a timeout expires without a
+/// before it asks the others for a view change (`vr/asking.rs`). "If a timeout expires without a
 /// communication from the primary, the replicas carry out a view change to
 /// switch to a new primary" [VRR §4.2].
 pub const VIEW_TIMEOUT_TICKS: u64 = 10;
@@ -96,7 +99,7 @@ pub struct VrOptions {
     /// change or state transfer sent again.
     pub heartbeat_ticks: u64,
     /// Ticks without word from the primary, or in a view change or state
-    /// transfer, before the next view change.
+    /// transfer, before the next view change is asked for.
     pub view_timeout_ticks: u64,
     /// Records sent again to a backup at each heartbeat.
     pub resend_records: u64,
@@ -173,17 +176,8 @@ struct Lead {
     beats: BTreeMap<ReplicaId, u64>,
     /// A hand-over asked, not yet begun (`vr/hand_over.rs`).
     handing: Option<hand_over::Handing>,
-}
-
-/// A DOVIEWCHANGE's log, a window after `after`, its marks, and numbers.
-#[derive(Debug, Clone, Default)]
-struct Candidate {
-    after: u64,
-    log: Vec<Vec<u8>>,
-    marks: Marks,
-    normal_view: u64,
-    op: u64,
-    commit: u64,
+    /// The tick it entered the view at (`vr/asking.rs`).
+    began: u64,
 }
 
 /// What a view change has gathered, for the view-number it is in.
@@ -257,6 +251,8 @@ pub struct Vr {
     source: Option<ReplicaId>,
     /// The tick its reads are confirmed until, as last told (`Lease`).
     leased: u64,
+    /// Whom it asked to change views, its primary not heard (`vr/asking.rs`).
+    asking: Asking,
 }
 
 impl Vr {
@@ -310,6 +306,7 @@ impl Vr {
             started: BTreeSet::new(),
             source: None,
             leased: 0,
+            asking: Asking::default(),
         })
     }
 
@@ -517,10 +514,11 @@ impl Vr {
             Message::Recovery(m) => m.replica,
             Message::RecoveryResponse(m) => m.replica,
             Message::EpochStarted(m) => m.replica,
+            Message::AskChange(m) => m.replica,
+            Message::ChangeAnswer(m) => m.replica,
             Message::NewState(_) | Message::NeedState(_) => from,
         };
-        let of_recovery = matches!(message, Message::Recovery(_) | Message::RecoveryResponse(_));
-        if self.status == Status::Recovering && !of_recovery {
+        if self.status == Status::Recovering && !matches!(message, Message::Recovery(_) | Message::RecoveryResponse(_)) {
             // Recovering, its members are its node's setting only. So it
             // judges no sender by them, and takes nothing but its recovery's.
             return;
@@ -554,6 +552,8 @@ impl Vr {
             Message::Recovery(m) => self.on_recovery(m, out),
             Message::RecoveryResponse(m) => self.on_recovery_response(m, epoch, out),
             Message::EpochStarted(m) => self.on_epoch_started(&m, out),
+            Message::AskChange(m) => self.on_ask_change(m, out),
+            Message::ChangeAnswer(m) => self.on_change_answer(m, out),
         }
     }
 }
@@ -576,7 +576,8 @@ impl Consensus for Vr {
         match input {
             Input::Append(record) => self.append(record, out),
             Input::Received { from, frame } => self.receive(from, &frame, out),
-            Input::Tick => self.tick(out),
+            Input::Tick => self.tick(true, out),
+            Input::LateTick => self.tick(false, out),
             Input::Persisted(at) => self.persisted(at.0, out),
             Input::Applied(at) => self.applied = self.applied.max(at.0),
             Input::Opened(at) => self.opened(at.0, out),
