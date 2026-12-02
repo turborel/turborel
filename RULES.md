@@ -1056,6 +1056,16 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1880 | The simulator runs many groups on many nodes under one seed, each generator split from it in one order |
+| D1881 | A node's faults fall on every replica it hosts, kills at any moment, links cut one way in any shape, and clocks moved past the maximum offset |
+| D1882 | Stand-ins of the page service and of page transfers run beside the groups, checked against the committed logs |
+| D1883 | The simulated store dies at a change and fails its reads a while, as the store's fault mode does |
+| D1884 | A toy store's transactions over each group's log are recorded and checked as a history |
+| D1885 | Histories are checked by a cycle checker of our own over Adya's direct serialization graph |
+| D1886 | Each isolation level is checked only for the phenomena §4.43.4 excludes at it |
+| D1887 | Version orders come from list reads, from what a store tells, and from a register read before its write |
+| D1888 | Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly |
+| D1889 | Turborel's own histories are checked at every isolation level |
 
 ### The project
 
@@ -34027,6 +34037,228 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D1880. The simulator runs many groups on many nodes under one seed, each generator split from it in one order
+
+The writes that scale of issue 84 put many groups on many nodes, ranges
+with leaders of their own and a cluster of writers over shared storage.
+A fault there falls on a node, and so on every group with a replica on
+it at once, which a run of one group never shows. So the simulator also
+runs many groups at once (`support/src/replication/sim/cluster.rs`).
+Each group is a run as D57 makes one, with the real driver over its
+consensus, and its replicas, members and spares, are placed on distinct
+nodes at random. A moment of the cluster is a moment of every group in
+turn and of every stand-in beside them (D1882 to D1884).
+
+A run is made again exactly from its seed. The run's generator gives
+each part its own, split from it in one order (`Rng::split`), the
+placement, the clocks, the store, the shards, each group and its client,
+the faults, and the stand-ins. A part's draws never move another's, so
+a part added later leaves the others' runs as they were. Nothing runs on
+another thread, reads a clock or iterates a hashed map, as recovery
+too keeps to (D57). The generator
+itself moved to `support/src/rng.rs`, shared with the histories'
+workloads (D1888). `replication/test/cluster.rs` sweeps a bounded number
+of seeds, and a failure names its seed and moment.
+
+#### D1881. A node's faults fall on every replica it hosts, kills at any moment, links cut one way in any shape, and clocks moved past the maximum offset
+
+A node killed crashes each replica it hosts, for one span the seed
+draws, and each comes back as its group's world makes it again
+(`Runner::crash_for`). Kills fall at any moment of the faults, so at
+any step of a group's commit, view change, transfer or reconfiguration.
+
+A partition is links cut, each one way, until a moment (`Network::cut`).
+It takes one of four shapes. The nodes fall in two sides or in three,
+cut both ways, or in two sides and a node between that reaches both, or
+one node is alone. A share of the time the links are instead cut one
+way at random, so a node may hear another that cannot hear it. A cut between two nodes stops every
+group's frames between their replicas, and the stand-ins' messages too.
+
+Each node's clock reads the run's time plus an offset the seed moves now
+and then, within half the maximum offset or, a share of the time, up to
+three times past it (`cluster/clock.rs`). A replica ticks faster or
+slower with its node's clock (`World::skew`), so the consensus meets
+timers that disagree. Over the clock each node keeps a hybrid clock, a
+stand-in for the commit timestamps' of the design's §8.5, and stamps
+every message by it. Nodes post each other their readings, and a
+reading bounds the difference of the two clocks, as the post's delay is
+bounded. A node certainly past the maximum offset from a majority of
+the others stops serving, and its group's primary there takes no
+transaction. The checks are that a node's stamps grow, that a stamp
+received is below the receiver's next, that no node is judged past the
+offset unless it is, and that none is left stopped once the calm sets
+the clocks right. The hybrid clock of its own work package takes this
+one's place, and the faults and checks stay.
+
+Group members change and the primacy is handed over as in D1421 and
+D1490, each group with a spare. Frames are lost, doubled and reordered
+within each group as before.
+
+#### D1882. Stand-ins of the page service and of page transfers run beside the groups, checked against the committed logs
+
+The page service and cache coherence are built in later packages, and
+their faults are to be met in this simulator from the start. So a toy
+stands in for each until then. The page service's shards each hold a run
+of a group's keys, on a node at random, follow the group's committed log
+a few positions a moment, keep every version, and now and then save what
+they hold to the store (D1883). A page is asked for at a position, and
+the shard answers the newest version at or before it, or that it has not
+reached it. A shard is lost with its node, or by itself at random, and
+made again from its newest object and the log after it
+(`cluster/pages.rs`).
+
+A node asks a page's shard for it and is sent its image, stamped by the
+sender's hybrid clock, by a post that loses, doubles, delays and so
+reorders it (`cluster/transfers.rs`, `cluster/post.rs`). A node keeps an
+image only if newer than the one it holds.
+
+The truth is the committed log replayed (D1884). Every answer must be
+the page's true version at the position asked, every image a true
+version of its page, so none forks, and no node's page may go back to
+an older version, so none is lost. After the calm every shard is up and
+holds its pages' newest versions.
+
+#### D1883. The simulated store dies at a change and fails its reads a while, as the store's fault mode does
+
+The shards save to a store in memory (`MemoryTarget`) through the fault
+mode of D1544 (`cluster/store.rs`). At a change the seed picks, a put
+finished, the store dies as a process does. That change is not kept,
+and every call fails until a new process opens the store some moments
+later, holding what was finished before. For a while at random the
+store fails its reads too, as one out of reach does. A shard that
+cannot read stays lost and tries again, and one that cannot save saves
+later. The calm ends both faults.
+
+#### D1884. A toy store's transactions over each group's log are recorded and checked as a history
+
+Each group holds its own keys, as a range would, of list-append,
+registers or a bank in turn. A transaction is one record its group's
+primary appends, unless its node stopped for its clock (D1881). Its
+reads are answered by the records committed before it, so the committed
+log is a serial history of what committed (`cluster/txns.rs`). After
+the calm the log is replayed into a history, every transaction sent and
+not committed of unknown outcome, and checked (D1885). A record committed
+twice shows as a value written twice or a list holding an element twice,
+one lost as a list read missing it, and so the replicated log's exactly
+once delivery is checked through the data. The same replay is the
+truth the page service is checked against. Transactions across groups
+come with the packages that build them, and their histories are checked
+the same way.
+
+#### D1885. Histories are checked by a cycle checker of our own over Adya's direct serialization graph
+
+A history is what clients saw, each transaction its reads with what
+they returned, its writes, and how it ended, recorded by
+`history::Recorder` (`support/src/history.rs`). Every value is written
+once to a key, so a read names the write it saw. The checker builds the
+direct serialization graph of Atul Adya, "Weak Consistency, A
+Generalized Theory and Optimistic Implementations for Distributed
+Transactions" (PhD thesis, MIT, 1999), §3.1, over the committed
+transactions and those of unknown outcome a committed one read from. Its
+edges are write-write, write-read and read-write dependencies
+(`history/graph.rs`). Building it, the reads are checked for an aborted
+writer's version (G1a), a version its writer wrote over (G1b), a value
+no one wrote there, an amount not the one written, a list holding an
+element twice, and list reads neither a prefix of the other.
+
+The cyclic classes are G0, a cycle of write-write edges; G1c, one with a
+write-read edge and no read-write; G-single, exactly one read-write
+edge; and G2, two or more (`history/cycles.rs`). For each, the graph is
+cut to the edges the class may use, Tarjan's algorithm finds its
+strongly connected components in linear time, and a breadth-first
+search from the head of an edge of the class's own kind back to its
+tail, within its component, gives the shortest cycle through it. Of the
+first few such edges the shortest cycle is kept. A history with no
+component of more than one transaction is done at once, so long correct
+histories are cheap, and `a_long_history_is_checked_whole` checks one
+of ten thousand. A failure names its class, the transactions with their
+sessions and levels, and each edge with its key and versions.
+
+The checker is our own, as no other could follow our levels' mapping
+(D1886) or run inside the simulator's seed.
+
+#### D1886. Each isolation level is checked only for the phenomena §4.43.4 excludes at it
+
+[ISO/IEC 9075-2:2023 §4.43.4] says each level runs a transaction
+completely or not at all and loses no update, and Table 11 says which
+of P1, P2 and P3 each level makes not possible. Adya's §4 generalizes
+them to the graph. The mapping is this (`history/levels.rs`).
+
+- G0, a dirty write, is excluded at every level, as an update a later
+  write undoes is lost. So are values lost or made up.
+- P1, reading what was never committed, is G1a, G1b and G1c, excluded
+  from READ COMMITTED up.
+- P2, a read made again finding another's change, is a cycle in which
+  one transaction's reads straddle another's commit, exactly one
+  read-write edge, G-single. It is excluded from REPEATABLE READ up.
+  Read skew is one, and so is a bank's audit reading a total that never
+  was.
+- P3 and every cycle of two read-write edges or more, write skew among
+  them, are G2, excluded only at SERIALIZABLE, as NOTE 98 says its
+  exclusions follow from being serializable.
+
+Adya's PL-2.99 would also exclude write skew at REPEATABLE READ. The
+standard's P2 speaks of one transaction reading a row again, which write
+skew never does, and D29 lets the levels below SERIALIZABLE allow it,
+so the checker keeps to the standard's text. In a history of mixed
+levels an edge counts for a class only if its reader's level excludes
+the class, as in Adya's mixed serialization graph (§4.4), and a
+write-write edge always counts. So `Checked::found` holds every class
+seen and `Checked::forbidden` those the levels exclude.
+
+#### D1887. Version orders come from list reads, from what a store tells, and from a register read before its write
+
+A list's versions are its prefixes, so the longest list a committed
+transaction read, its elements of writers not in the graph left out,
+orders every element in it, and every other read must be a prefix of it
+(`history/orders.rs`). A register's order is known where the store
+tells it, as the toy store does (`History::orders`), and in part where a
+transaction read a key and then wrote it, as its version follows the one
+it read. An order known only in part gives an edge to a later version
+rather than the next. That leaves every cycle and its count of
+read-write edges as it is, since the versions between add a path of
+write-write edges, so the classes are the same. Turborel tells no
+version order, so its register histories rest on the reads before
+writes, and its list histories on the lists.
+
+#### D1888. Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly
+
+The workloads are list-append, a bank whose transfers read both
+accounts and write both and whose audits read every one, and registers
+read and written, most writes after a read (`history/workloads.rs`).
+They run over the `history::Store` seam (`history/driver.rs`). Sessions
+run at once, each one transaction at a time, and at each step the seed
+picks the session that takes its next statement, so transactions
+interleave statement by statement on one thread. No session can wait on
+another, and a run is made again from its seed (R-TEST-5). Final reads
+of every key then run alone, so every list's order is known. A
+statement refused rolls its transaction back.
+
+The toy store (`history/toy.rs`) keeps each level, reading committed
+versions or its snapshot, installing writes at commit, the first
+committer winning from REPEATABLE READ up, and at SERIALIZABLE refusing
+a commit whose reads another changed since its snapshot. Its flaws
+plant the anomalies. A dirty store installs writes as they are made and
+lets every read see them (G0, G1a, G1b, G1c), fresh reads ignore the
+snapshot (G-single), and no validation lets SERIALIZABLE commit write
+skew (G2). `test/integration/histories/planted.rs` plants each class in
+each workload by a schedule written out and finds it, and finds it not
+forbidden at a level that allows it. Correct runs pass at every level.
+
+#### D1889. Turborel's own histories are checked at every isolation level
+
+`test/integration/histories/engine.rs` runs the three workloads through
+SQL at every level, in sessions of one database interleaved on one
+thread (D1888), with LOCKS.WAIT off so no statement waits. Registers and
+accounts are rows of a value and an amount, and lists are text the
+appends extend. A statement or commit refused with SQLCODE -911 rolls
+its transaction back, and any other failure fails the test. READ
+UNCOMMITTED is READ ONLY (D29), so its writers run at READ COMMITTED,
+and the mixed levels are checked as D1886 says. Its histories must show
+nothing their levels exclude. A run under contention, more sessions than
+keys, checks REPEATABLE READ and SERIALIZABLE again. A finding is a
+defect of Turborel's isolation.
 
 ## 2. Project layout
 

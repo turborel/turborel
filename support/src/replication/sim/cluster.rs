@@ -255,10 +255,10 @@ impl Cluster {
             let moments = self.faults.between(1, f.partition_moments);
             let cut = self.nodes.partition(&mut self.faults, now, moments);
             for (group, placed) in self.nodes.placement.iter().enumerate() {
-                for &(a, b) in &cut {
-                    for (i, j) in replicas_between(placed, (a, b)) {
-                        groups[group].runner.world().cut(i, j, moments);
-                    }
+                let pairs: Vec<(usize, usize)> = cut.iter().flat_map(|link| replicas_between(placed, *link)).collect();
+                let mut world = groups[group].runner.world();
+                for (i, j) in pairs {
+                    world.cut(i, j, moments);
                 }
             }
         }

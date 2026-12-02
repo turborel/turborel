@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel_replication::Transport;
-use turborel_replication::driver::{Inbox, Ticker};
+use turborel_replication::driver::Inbox;
 use turborel_replication::{Configuration, Recovered, ReplicaId};
 
 use super::super::Journal;

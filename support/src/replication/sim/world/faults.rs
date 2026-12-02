@@ -5,6 +5,7 @@
 //! node's fault does to the replica it hosts.
 
 use turborel_replication::ReplicaId;
+use turborel_replication::driver::Ticker;
 
 use super::super::super::Journal;
 use super::super::{PER_MILLE, Weather};
