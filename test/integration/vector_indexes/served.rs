@@ -74,7 +74,8 @@ fn vector_distance_is_served_by_each_method_r13_1() {
         assert!(!plan(&s, &cosine).contains("NearestScan"), "{method}");
         let found = agreement(&s, &|n| after("EXACT", n), &|n| after("APPROX", n));
         assert!(found >= LEAST_RECALL, "{method}: recall@10 {found}");
-        assert!(agreement(&s, &|n| after("EXACT", n), &before) >= LEAST_RECALL, "{method}");
+        let named_first = agreement(&s, &|n| after("EXACT", n), &before);
+        assert!(named_first >= LEAST_RECALL, "{method}: recall@10 {named_first}, the metric named first");
         drop_index(&s);
     }
 }
