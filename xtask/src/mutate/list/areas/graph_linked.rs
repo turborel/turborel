@@ -501,7 +501,7 @@ pub const GRAPH_LINKED: [Mutation; 44] = [
         file: "src/index/vector/index/parts.rs",
         original: "        if self.engine().whole_run() == Some(false) {",
         replacement: "        if self.engine().whole_run() == Some(true) {",
-        integration: &[CUT_PROMOTED],
+        integration: &[BEGUN],
         unit: &[],
     },
     Mutation {

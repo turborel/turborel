@@ -36,7 +36,8 @@ pub(super) fn nearest(db: &Database, approx: &str) -> Result<Vec<String>, Code> 
 /// it declines, so it reads the table and gives the exact rows, and with
 /// VECTOR.APPROX_FALLBACK OFF it is refused. Its checkpoint waits for the
 /// run. Given the run, it holds every entry, answers as the primary does,
-/// and the run no longer holds its checkpoint back.
+/// searches its graph with no fallback, and the run no longer holds its
+/// checkpoint back.
 #[test]
 fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
     for method in METHODS {
@@ -67,6 +68,8 @@ fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
         assert_eq!(follower.index_entries("T_V").unwrap(), 1_000, "{method}");
         assert_eq!(follower.linked_stamp("T_V").unwrap(), primary.linked_stamp("T_V").unwrap(), "{method}");
         assert_eq!(answers(&follower), answers(&primary), "{method}");
+        assert_eq!(rows(&refused, &sql).map(|found| found.len()), Ok(10), "{method}: searched once the run ended");
+        refused.run("ROLLBACK").unwrap();
         if let Err(e) = follower.checkpoint() {
             assert!(!e.msg.contains("D1584"), "{method}: {e:?}");
         }
