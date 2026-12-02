@@ -169,13 +169,12 @@ fn member(me: ReplicaId, (links, muted): (&Links, &Muted), plugin: Option<&Scrat
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
     let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     driver.join(holds).unwrap();
-    let job = match remake {
-        Some(remake) => DriverJob::restarting(&db, &driver, TICK, remake).unwrap(),
-        None => {
-            let stopping = db.clone();
-            driver.on_halt(Arc::new(move |why| drop(stopping.stop_node(&why.msg))));
-            DriverJob::add(&db, &driver, TICK).unwrap()
-        }
+    let job = if let Some(remake) = remake {
+        DriverJob::restarting(&db, &driver, TICK, remake).unwrap()
+    } else {
+        let stopping = db.clone();
+        driver.on_halt(Arc::new(move |why| drop(stopping.stop_node(&why.msg))));
+        DriverJob::add(&db, &driver, TICK).unwrap()
     };
     db.request_job(job, Duration::ZERO);
     let link = (inbox, db.job_asker(job));
