@@ -7,9 +7,11 @@
 use std::sync::Arc;
 
 use super::{cuts, database, found, planned};
-use crate::logical::{Lateral, Unnest};
+use crate::exec::Db;
+use crate::logical::{Expr, Lateral, Slot, Unnest};
 use crate::physical::Plan;
-use crate::spread::fragment::{decode, encode};
+use crate::spread::fragment::{decode, encode, settled};
+use crate::value::{DataType, Decimal, Spelled, Value};
 
 /// The lateral step of `plan`.
 fn step(plan: &Plan) -> Plan {
@@ -48,6 +50,38 @@ fn a_lateral_step_is_read_back() {
         assert!(back.gathered.is_none() && v.collections.is_empty(), "a member gathers alone");
         assert_eq!(read.cuts, cuts());
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1605, D610. A lateral step over a list
+/// of rows of its kept plan's slots, as a statement's batch of literals
+/// is kept, goes settled to their values, which a member reads without
+/// the statement's slots. MC/DC of the list's slots: each of a value is
+/// settled to it, and one of no value fails settling, which keeps the
+/// part home.
+#[test]
+fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
+    let (db, a) = database();
+    let (_, plan) = planned(&a, "SELECT B.N, X.V FROM (VALUES (1), (3)) AS B (N), LATERAL (SELECT V FROM U WHERE U.K = B.N) AS X");
+    let plan = step(&plan);
+    let (u, _) = parts(&plan);
+    let slot = |index| {
+        vec![Expr::Dynamic(Slot { index, data_type: DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer }, at: 0 })]
+    };
+    let listed =
+        |rows: Vec<Vec<Expr>>| Plan::Unnest(Box::new(u.with_input(|_| Plan::Values { rows: rows.clone(), detail: String::new() })));
+    let values: Arc<[Value]> = Arc::from(vec![Value::Exact(Decimal::new(1, 0)), Value::Exact(Decimal::new(3, 0))]);
+    let slotted = Db::slotted(&db.snapshot().unwrap(), values);
+    let made = settled(&listed(vec![slot(0), slot(1)]), (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
+    let bytes = encode(&made, &slotted, &cuts()).unwrap_or_else(|| panic!("settled and sent: {made:?}"));
+    let read = decode(&bytes, &slotted).unwrap();
+    for plan in [&made, &read.plan] {
+        let Plan::Unnest(v) = plan else { panic!("no step: {plan:?}") };
+        let Plan::Values { rows, .. } = &v.input else { panic!("no list: {v:?}") };
+        let shown: Vec<String> =
+            rows.iter().flatten().map(|e| if let Expr::Const(value) = e { value.to_string() } else { format!("{e:?}") }).collect();
+        assert_eq!(shown, ["1", "3"], "each slot its value");
+    }
+    assert!(settled(&listed(vec![slot(0), slot(2)]), (&slotted, crate::txn::NO_TRANSACTION)).is_err(), "a slot of no value");
 }
 
 /// Verifies: [DESIGN] RULES.md D1605, D1509. MC/DC of a lateral step a

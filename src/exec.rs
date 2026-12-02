@@ -60,7 +60,7 @@ pub(crate) use batch::bound_by;
 pub(crate) use batch::{storage_counted, storage_summarized};
 pub(crate) use lent::Lent;
 pub(crate) use parallel::served;
-pub(crate) use parallel::settled;
+pub(crate) use parallel::{constants, settled};
 pub use parallel::{CutPart, Recounts};
 pub(crate) use parallel::{Lead, Morsels, Work, morsel_window};
 pub(crate) use point::{AsIs, PointRead, point_operations};

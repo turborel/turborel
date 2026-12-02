@@ -1,8 +1,9 @@
 //! \[DESIGN\] (RULES.md D1605) A lateral step in a part's bytes, its
 //! query's plan with its slots, and the sorts, limits and groupings such a plan
 //! holds. The step's input and expressions are written as any node's, a
-//! list of rows of constant expressions as their values,
-//! the slots of its statement's `?`s placed with their values. Its query's
+//! list of rows of constant expressions as the values the part was
+//! settled to (`built.rs`), the slots of its statement's `?`s placed with
+//! their values. Its query's
 //! plan is written with its own slots left as slots, each a row slot
 //! (`expr.rs`), which the member fills from each row it reads. An index
 //! scan of that plan has its probe written as planned, its slots noted
@@ -38,9 +39,8 @@ use std::sync::Arc;
 use super::{Reading, Writer, deeper, flag, float, position, row_count};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
-use crate::error::{Result, Warnings};
-use crate::exec::{Heard, eval};
-use crate::logical::{AggCall, Expr, Fetch, Lateral, Limit, Most, Slot, SortKey, Unnest};
+use crate::error::Result;
+use crate::logical::{AggCall, Fetch, Lateral, Limit, Most, Slot, SortKey, Unnest};
 use crate::physical::{Place, Plan, ProbeSlot};
 use crate::value::types::tags::data_type;
 
@@ -86,7 +86,7 @@ impl Writer<'_> {
             return None;
         }
         self.out.put_u8(LATERAL);
-        self.input(&u.input, deeper)?;
+        self.plan(&u.input, deeper)?;
         self.count(u.spread.len())?;
         for spread in &u.spread {
             self.flag(spread.is_some());
@@ -111,23 +111,6 @@ impl Writer<'_> {
         let inner = self.plan(&lateral.inner, deeper);
         self.rows = false;
         inner
-    }
-
-    /// Writes `input`, a lateral step's input. A list of rows of constant
-    /// expressions, as a batch of query vectors is, goes as their values,
-    /// each evaluated once here as the part's own split evaluates them
-    /// (`exec/parallel/pipeline.rs`), so a member needs no function of
-    /// theirs. None if one raises an error or a warning, which the part
-    /// read here then raises in its turn.
-    fn input(&mut self, input: &Plan, deeper: usize) -> Option<()> {
-        let Plan::Values { rows, detail } = input else { return self.plan(input, deeper) };
-        let warnings = Warnings::default();
-        let value = |e: &Expr| eval(e, &Vec::new(), &Heard(&warnings)).ok().map(Expr::Const);
-        let values = rows.iter().map(|row| row.iter().map(value).collect()).collect::<Option<Vec<Vec<Expr>>>>()?;
-        if warnings.take().is_some() {
-            return None;
-        }
-        self.plan(&Plan::Values { rows: values, detail: detail.clone() }, deeper)
     }
 
     /// Writes `plan`, a sort or a limit of a lateral step's query.

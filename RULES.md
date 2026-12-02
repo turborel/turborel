@@ -34589,7 +34589,10 @@ once, as each is a walk of its own.
 - A fragment (D1509) carries the step, its slots' expressions, and the
   inner plan with its own slots as row slots (tag 11), an index scan's
   probe slots after it, and sorts, limits and groupings (tags 12 to
-  15), all within the format's version 1. A member reads it only as the
+  15), all within the format's version 1. A VALUES list it reads goes
+  as the values its expressions settle to on the asking node, a kept
+  plan's slots among them (D610, D1132), so a member needs neither. A
+  member reads it only as the
   query of a lateral step, and declines a morsel it cannot run alone. A
   member's step has no subquery, gathers the rows itself, and declines
   a run past the most a multiset holds.

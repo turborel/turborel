@@ -4,13 +4,14 @@
 //! call deterministic and no routine invoked. A query probing an index by
 //! an outer value is keyed. A part
 //! with the step streams its outer rows, and EXPLAIN says how it is cut.
-//! A member is sent the step whole, and no grouping it cannot run alone.
+//! A member is sent the step whole, its list of rows settled to their
+//! values, and no grouping it cannot run alone.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of a lateral step taken away, which its test must then
 /// fail.
-pub const LATERAL_STEPS: [Mutation; 6] = [
+pub const LATERAL_STEPS: [Mutation; 7] = [
     Mutation {
         name: "lateral-call-any",
         package: Package::Core,
@@ -70,5 +71,15 @@ pub const LATERAL_STEPS: [Mutation; 6] = [
         replacement: "            if self.db.functions.standard(&agg.func).is_none() {",
         integration: &[],
         unit: &["spread::fragment::tests::lateral::what_a_member_cannot_run_of_a_lateral_step_keeps_the_part_home"],
+    },
+    Mutation {
+        name: "lateral-list-unsettled",
+        package: Package::Core,
+        breaks: "a lateral step's list of rows is sent unsettled, so a kept plan's slots in it keep the part home",
+        file: "src/spread/fragment/built.rs",
+        original: "    if let (Plan::Unnest(_), Plan::Values { rows, detail }) = (plan, input) {",
+        replacement: "    if let (Plan::Filter { .. }, Plan::Values { rows, detail }) = (plan, input) {",
+        integration: &[],
+        unit: &["spread::fragment::tests::lateral::a_lateral_steps_list_of_slots_goes_settled_to_their_values"],
     },
 ];
