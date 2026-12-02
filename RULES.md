@@ -1056,8 +1056,16 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1628 | A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full |
+| D1629 | A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask |
+| D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
+| D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
+| D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
 | D2520 | The processors are counted again as the settings change and on SIGHUP, and what follows them follows |
 | D2521 | The buffer pool and a store's cache grow and shrink in place as their settings change |
+| D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
+| D2531 | The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to |
+| D2532 | A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept |
 
 ### The project
 
@@ -34040,6 +34048,132 @@ decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
 
+#### D1628. A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full
+
+A position of the file log held its segment's number in its top 24 bits
+and the block id within the segment in the low 40 (D25). A log has 2^24
+segments over its life, at the default 64 MiB exactly 1 PiB, and less
+where a segment ends early. Past that the shift lost the segment's bits,
+and positions fell back below the first segment's, which nothing saw.
+Positions order commits, versions and recovery, so a database that wrote
+a petabyte of log broke without a word. The undo store's log (D31) has
+the same split at 16 MiB segments and wrapped the same way after 256 TiB
+of older versions in one opening.
+
+So a position is 32 bits of segment and 32 of block id (`log/file/positions.rs`).
+A log has 2^32 segments, 256 PiB of records at the default size and
+64 PiB of older versions an opening at the undo log's. A segment is at
+most 2 GiB (`MAX_SEGMENT_SIZE`, LOG.SEGMENT_BYTES's maximum), half of
+what a block id holds. The other half takes the records appended past a
+segment's size while the next one is begun, or while one cannot be, and
+a block file of a limit refuses an append that would end past it
+(`BlockOptions::limit`), so a block id never loses a bit. No segment is
+begun past 2^32 - 1, `LAST_SEGMENT`. Once that segment reaches the
+segment size, every append is refused with SQLCODE -915, and a
+directory holding a segment past it is refused as damage. A log made to
+begin past it is refused too. The undo store's batched positions, a
+batch number above a 16 bit index, refuse a batch past 2^48 - 1 the same
+way.
+
+Records are still positions of the same u64, so no record, image or
+message changes. The split could have been kept with more bits of
+segment at the cost of the offset, but a segment of 2 GiB is as large as
+any setting asks, and 2^32 segments hold a petabyte at any size
+of 256 KiB or more. A database whose log is spent is made again from its
+SQL. The tests begin a log at segment 2^24 - 2, where positions rise past
+the old boundary and read back, and at 2^32 - 2, where the last segment
+fills and records are then refused. The undo store is tested at the old
+boundary, and at its last batch. Mutations let the last segment take
+records past its size, and a block file grow past its limit.
+
+#### D1629. A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask
+
+A backup's manifest was written as one block (D161), whose payload is at
+most 64 MiB. At 17 bytes a chunk of 64 KiB that is about 3.95 million
+chunks, so a backup of more than about 241 GiB of files failed as its
+manifest was written. Its counts of files and of a file's chunks were
+u32, so a file of more than 256 TiB could not be listed.
+
+So a manifest is a stream of blocks in the backup's object, a head, then
+each file's block, each followed by runs of its chunks
+(`backup/manifest.rs`). A run lists at most `RUN_CHUNKS`, 65,536 chunks,
+4 GiB of a file in a block a little over a piece, and every run of a
+file is full but its last. The counts of files and chunks are u64. It is
+written a block at a time as the backup ends, and read a block at a time
+by every reader of a backup, restore, verification, seeding a follower
+and the choice of a point in time (`db/backup/chain.rs`). A block past
+the last file's runs, a run of another length, or an object ending
+early is damage, SQLSTATE TBB01.
+
+A manifest is still held in memory whole while it is read or made, about
+17 bytes for every 64 KiB of the files. The format lets a reader stream
+it, and only the code holds it. The tests round trip a manifest of four
+million chunks, more than one block of the old form held, through a
+target as restore reads it, and a file of runs past one, and read a file
+block's count of 2^32 + 1 chunks whole.
+
+#### D1630. A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent
+
+A version of a store's object was the claim's epoch above a count of 32
+bits (D1534). A claim then gave 2^32 versions, one an object, so a
+database that put 256 TiB of chunks in one opening had its writes
+refused with SQLCODE -915 until it was opened again. A server runs for
+years.
+
+So the count is 40 bits and the epoch the 24 above it, both within the
+16 hexadecimal digits of a name (`disk/store/keys.rs`). A claim gives
+2^40 versions, 64 PiB of chunks, and a space is claimed 16,777,215
+times. A count past its last is refused with SQLCODE -915, and so is a
+claim past the last epoch, never a version that reaches into the bits
+above. The names of objects change, so a store made before is made
+again. The tests give a claim's count past 2^32 and to its last, and
+claim a space of the last epoch.
+
+#### D1631. A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed
+
+A file of more than 16 leaves was named through one root object listing
+every leaf (D1532), 12 bytes a leaf. The data file of a database of
+1 PiB has 2^24 leaves, so its root was about 192 MiB, put again whole at
+each sync that changed a leaf, and its sync visited every leaf.
+
+So a root names at most `NODE_REFS`, 1,024 refs, and a file of more
+leaves has nodes between, each a Root object naming 1,024 leaves or
+nodes of the level below, as many levels as it needs, at most four
+(`disk/store/nodes.rs`). A node's body begins with its level. A node is
+named as a root is, by its file and a version no other object shares.
+A sync puts again the leaves its chunks fall in, the node above each at
+every level, the last of a level whose count changed, and the root. So
+a sync of one chunk of a file of 1 PiB puts the chunk, its leaf, two
+nodes of about 12 KiB, a root and the manifest. The leaves a file names
+are changed in place, so a sync's work is bounded by what it changed. A
+file opened reads its root and every node to know its leaves, and the
+sweep keeps every node a kept manifest's tree names. A move of a space
+renames the origins in nodes as in roots. The test writes a file of
+2^20 + 1 leaves sparsely, and its second sync puts six objects.
+
+#### D1632. Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps
+
+The widths of the formats were checked against a database of a petabyte,
+a table of 2^50 bytes in 2^37 pages, a file of 1 PiB and a petabyte of
+log over its life. Page numbers, offsets, row ids, extents, the image's
+counts, the log's records, the replication journal and its messages,
+the store's manifest and the index structures hold, each a u64, bounded
+by a page or a record, or checked. D1628 to D1631 widen the four that
+failed. Two more are widened here. A column store's directory of frozen
+groups counted them in 31 bits, its high bit a mark, so a table of the
+least group size stopped at 2^42 rows with a wrong error of damage. It
+counts in 63 bits now (`engine/rows/frozen/stamped.rs`). A spread part's
+morsels are numbered by a u32 in the parts' messages (D1514), and a
+morsel past it was asked of no member yet left to one, so its rows were
+never read. A morsel past a u32 is now read here (`exec/parallel/remote/placed.rs`).
+
+Some limits stay, each refused cleanly or costing speed alone, and
+Appendix D lists them. A DiskANN index holds at most 2^32 - 2 vectors,
+and an HNSW index 2^32 - 1. A hash index's directory is one page, so
+past its buckets its chains grow longer. A B-link index's hint of a
+leaf's page is four bytes, and a leaf past it is found without one. A
+log record or image is at most a block of 64 MiB. A writer of a length
+of more than a u32 holds is guarded by its caller.
 #### D2520. The processors are counted again as the settings change and on SIGHUP, and what follows them follows
 
 A server in a container, or held by an operator to some processors,
@@ -34118,6 +34252,74 @@ A store's cache bound is read on each put (D1535), so it moves at once.
 Lowered, it lets go of what it read past the bound. Raised, its
 reservation grows first, refused as the pool's is. A database kept in
 memory moves its pool once made, and sizes it so when it makes it.
+
+#### D2530. INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR
+
+An operator running many databases unattended meters what each keeps
+of its past, so a point-in-time restore or a copy can reach back. Those
+bytes lie in the archive, in the backups' targets, and for a database
+kept in a store in the checkpoints it keeps and the page versions behind
+them. BACKUPS and ARCHIVED_SEGMENTS give parts, to the owner alone, and
+the store's checkpoints were counted nowhere. So one view gives them
+(`system/retained.rs`). Its name says what its row counts, the history
+retained, as ARCHIVE_STATUS and DATABASE_COPIES name theirs.
+
+It has one row. ARCHIVE_BYTES is the bytes of the archive's segments
+not removed and BACKUP_BYTES those of the backups completed (D2531).
+CHECKPOINT_BYTES is the bytes of the checkpoints a store keeps but the
+newest, their objects and manifests, and PAGE_VERSION_BYTES those of
+the page versions only they read (D2532). Both are null of a database
+in no store, and every column is null past a BIGINT's range (D1165).
+TOTAL_BYTES is the sum of those not null. The owner and a user granted
+the role MONITOR the owner created see the row, as `Seen::may_monitor`
+says (D520), and any other user none. It is the database's own, so a
+program embedding the library reads it too, and who may read a
+server's SERVER bears on it not at all.
+
+Each part is kept as what it counts is added and removed, so a read is
+a lock and a copy of each, and never a walk of the history or the
+store.
+
+#### D2531. The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to
+
+The backup history (D166) records each backup's states and each
+segment archived and removed. It is read once and then appended to, so
+its entries are folded into two sums as it is read and as each is
+appended (`db/backup/history/held.rs`). A backup counts the bytes it
+wrote once its latest entry says it completed. One running counts none
+until then, as its bytes are not known whole, and one failed,
+cancelled or found gone by a rescan counts none, as it leaves none the
+target still holds. A segment counts its bytes from its archiving to
+its removal past ARCHIVE.RETENTION_SECONDS. Each backup's and segment's
+bytes are kept by their keys, so an entry that changes one moves the
+sums by its difference. The history kept in the database's files, the
+sums are the same after a restart as before, made again as it is read.
+
+#### D2532. A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept
+
+A store keeps each checkpoint while it is the newest, younger than
+STORAGE.RETAIN_SECONDS, or pinned by a copy (D1541, D1542). The newest
+is what recovery reads, so the history is the rest. Their checkpoint
+objects and manifests count as CHECKPOINT_BYTES, and the chunks, leaves,
+roots and nodes, at every level of a root (D1631), of the space's own
+that they read and neither the newest
+checkpoint nor the space's last manifest reads count as
+PAGE_VERSION_BYTES (`disk/store/history.rs`). A version is never
+written again, so one an older checkpoint and the last manifest both
+read is read by the newest checkpoint too. The set therefore changes
+only as the checkpoints kept change, as a checkpoint is recorded. The
+count is made then, after the sweep that has just walked the space,
+in one turn with it, so a read meanwhile never sizes an object swept.
+A count that fails leaves none, and fails no checkpoint. A space
+claimed has none until it is first read, and is walked once then, so
+an opening never read pays nothing. A read is a lock and a copy.
+
+Listing names no sizes, so `BackupTarget::size` gives an object's. Its
+default reads the object, so a plug-in's target needs no change of the
+protocol, and the built-in targets say it without reading. Each size is
+asked once, as its object becomes history, and kept while it stays.
+`Versions::history` gives the count, none by default, so a file system
+keeping no versions apart has none.
 
 ## 2. Project layout
 

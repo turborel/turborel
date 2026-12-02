@@ -8,7 +8,8 @@
 //! leaf object of the space is kept if it is one of them. A chunk object
 //! is kept if a live leaf of its place names it, so memory holds the live
 //! leaves' names alone, and the leaves themselves come through the cache.
-//! A root is kept if a manifest read names it. A manifest is kept if it
+//! A root is kept if a manifest read names it, and a node if the tree
+//! of one does (`nodes.rs`). A manifest is kept if it
 //! is the last or a kept checkpoint's, or the first of a copy not yet
 //! settled, and a checkpoint's object if the checkpoint is kept.
 //!
@@ -22,14 +23,16 @@ use std::sync::Arc;
 
 use super::keys::{self, Kind, parse_tree};
 use super::manifest::{Leaves, Manifest};
+use super::nodes::tree_of;
 use super::space::Space;
 use super::tree::{Ref, leaf_of};
 use super::{Shared, fetch_leaf, get_if, list};
 use crate::error::Result;
 
-/// The live leaves of a space, by file and place, and its live roots.
+/// The live leaves of a space, by file and place, and its live roots and
+/// nodes, by file and version.
 #[derive(Default)]
-struct Live {
+pub(super) struct Live {
     leaves: BTreeMap<(u64, u64), Vec<Ref>>,
     roots: BTreeSet<(u64, u64)>,
 }
@@ -83,8 +86,9 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
     Ok(())
 }
 
-/// The live leaves and roots of `manifests`, of `space`'s own objects.
-fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Live> {
+/// The live leaves, roots and nodes of `manifests`, of `space`'s own
+/// objects.
+pub(super) fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Live> {
     let mut live = Live::default();
     for entry in manifests.iter().flat_map(|m| m.files.values()) {
         if let Leaves::Rooted(root) = &entry.leaves
@@ -92,8 +96,11 @@ fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Liv
         {
             live.roots.insert((entry.id, root.ver));
         }
-        let leaves = super::space::leaves_of(shared, &entry.leaves)?;
-        for (place, leaf) in leaves.iter().enumerate() {
+        let tree = tree_of(shared, &entry.leaves)?;
+        for node in tree.nodes.iter().flatten().flatten().filter(|n| n.origin.space == space.name) {
+            live.roots.insert((node.origin.file, node.ver));
+        }
+        for (place, leaf) in tree.leaves.iter().enumerate() {
             let Some(leaf) = leaf.as_ref().filter(|l| l.origin.space == space.name) else { continue };
             let at = (entry.id, u64::try_from(place).unwrap_or(u64::MAX));
             let refs = live.leaves.entry(at).or_default();
@@ -107,7 +114,7 @@ fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Liv
 
 /// Whether the object of `kind` of file `file` at `index` of version `ver`
 /// is live, of space `space`.
-fn is_live(shared: &Shared, (live, space): (&Live, &str), (kind, file, index, ver): (Kind, u64, u64, u64)) -> Result<bool> {
+pub(super) fn is_live(shared: &Shared, (live, space): (&Live, &str), (kind, file, index, ver): (Kind, u64, u64, u64)) -> Result<bool> {
     match kind {
         Kind::Root => Ok(live.roots.contains(&(file, ver))),
         Kind::Leaf => Ok(live.leaves.get(&(file, index)).is_some_and(|refs| refs.iter().any(|r| r.ver == ver))),

@@ -102,6 +102,7 @@ mod range_path;
 mod range_reads;
 mod release_fixes;
 mod reopened;
+mod retained;
 mod review_fixes;
 mod rewrites;
 mod row_path;
@@ -133,6 +134,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod wide_parts;
+mod widths;
 mod windows_batched;
 mod xml_runs;
 mod xxhash;
@@ -140,7 +142,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 38] {
+pub fn core() -> [&'static [Mutation]; 39] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -180,6 +182,7 @@ pub fn core() -> [&'static [Mutation]; 38] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &widths::WIDTHS,
     ]
 }
 
@@ -434,9 +437,9 @@ fn grouping() -> [&'static [Mutation]; 26] {
 }
 
 /// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's, then a following database's history's and the store's, as
-/// `last` holds no more.
-fn plugins() -> [&'static [Mutation]; 12] {
+/// protocol's, then a following database's history's, the store's and
+/// the retained history's, as `last` holds no more.
+fn plugins() -> [&'static [Mutation]; 13] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -450,6 +453,7 @@ fn plugins() -> [&'static [Mutation]; 12] {
         &debugger_api::DEBUGGER_API,
         &followed_history::FOLLOWED_HISTORY,
         &stores::STORES,
+        &retained::RETAINED,
     ]
 }
 

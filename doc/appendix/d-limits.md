@@ -112,6 +112,13 @@ type.
 | A user's connections, statements and workers at once *(extension)* | its CONNECTION LIMIT, STATEMENT LIMIT and WORKER LIMIT, each none by default and at most 4,294,967,295; past the first, SQLSTATE 08004, past the second SQLSTATE TB918, SQLCODE -918, and past the third no worker more ([Limits of a user](../operator/05-users.md#limits-of-a-user)) |
 | Savepoints of a transaction | 1,024; past it, SAVEPOINT fails with SQLSTATE 3B002, SQLCODE -917 |
 | A database's files on disk | STORAGE.MAX_BYTES, none by default; past it, a change fails with SQLSTATE 53100, SQLCODE -918 ([A storage limit](../operator/03-databases.md#a-storage-limit)) |
+| A database's log over its life | 4,294,967,296 segments of LOG.SEGMENT_BYTES, 256 PiB at the default 64 MiB; once the last segment is full every change fails with SQLCODE -915, and the database is made again from its SQL |
+| A segment of the log | LOG.SEGMENT_BYTES, at most 2 GiB |
+| Older versions kept while a database is open | 64 PiB of them in one opening; past it, a change fails with SQLCODE -915 until the database is opened again |
+| A backup | None its manifest sets, as the manifest is a stream of blocks; reading it holds about 17 bytes in memory for every 64 KiB of the database's files |
+| Objects a store database writes in one opening *(extension)* | 2^40, 64 PiB of chunks; past it, a change fails with SQLCODE -915 until the database is opened again, and it is opened 16,777,215 times over its life |
+| A DiskANN index *(extension)* | 4,294,967,294 vectors |
+| An HNSW index *(extension)* | 4,294,967,295 vectors |
 
 An index's key is compared whole in its page, so it is limited where a
 row is not. STORAGE.PAGE_BYTES, chosen as a database is made, raises the

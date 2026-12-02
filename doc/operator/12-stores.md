@@ -142,3 +142,12 @@ of the database, and the database it is a copy of if it is one, with the
 checkpoint and branch point of the log, the copy's timeline, when it was
 made, and whether it was opened yet
 ([The Information Schema](../sql/07-information-schema.md)).
+
+INFORMATION_SCHEMA.RETAINED_HISTORY shows the bytes the store keeps of
+the database's history, the checkpoints kept but the newest in
+CHECKPOINT_BYTES and the page versions only they read in
+PAGE_VERSION_BYTES, beside the archive's and the backups' bytes
+([History kept](11-monitoring.md#history-kept)). A checkpoint past
+STORAGE.RETAIN_SECONDS and no copy's lets its bytes go at the next
+checkpoint. The count is made as each checkpoint is kept, so reading it
+walks nothing of the store.

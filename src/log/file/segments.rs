@@ -4,7 +4,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use super::{FileLog, Segment, add, lsn, segment_file, segment_name, split};
+use super::{FileLog, LAST_SEGMENT, Segment, add, lsn, segment_file, segment_name, spent, split};
 use crate::diagnostics::Event;
 use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::io::Durability;
@@ -36,6 +36,7 @@ impl FileLog {
         if self.rotate_asked.load(Ordering::Acquire) {
             self.rotate_for_formats();
         }
+        self.room_left()?;
         let segment = self.take_active();
         let written = write(&segment.blocks);
         segment.finished();
@@ -46,6 +47,17 @@ impl FileLog {
             self.rotate(&segment);
         }
         Ok((segment.number, written))
+    }
+
+    /// Fails once the last segment a position holds is full, as no
+    /// segment can be begun after it (RULES.md D1628). Appends racing past
+    /// this look are held by the segment's block limit (`segment_blocks`).
+    fn room_left(&self) -> Result<()> {
+        let active = self.active.read().unwrap_or_else(PoisonError::into_inner);
+        if active.number >= LAST_SEGMENT && active.blocks.end().0 >= self.options.segment_size {
+            return Err(spent(&self.dir));
+        }
+        Ok(())
     }
 
     /// Appends `records`, in order, and returns their positions. As many as
@@ -170,9 +182,10 @@ impl FileLog {
         e
     }
 
-    /// Creates the segment after `full` and makes it current.
+    /// Creates the segment after `full` and makes it current. None is begun
+    /// past `LAST_SEGMENT` (RULES.md D1628).
     fn begin_after(&self, full: &Segment) -> Result<()> {
-        let number = full.number.saturating_add(1);
+        let number = full.number.checked_add(1).filter(|n| *n <= LAST_SEGMENT).ok_or_else(|| spent(&self.dir))?;
         let path = self.dir.join(segment_name(number));
         // A file here was left half made by a rotation that failed, and holds no record.
         if self.fs.exists(&path)? {

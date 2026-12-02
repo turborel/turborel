@@ -4589,6 +4589,7 @@ PARTITIONS and PARTITION_INDEXES are extensions
 | HOST_PLUGINS | The host plug-ins the node started, each object with its license, processes and calls, to the database's owner |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | A database's backup history (RULES.md D166) |
 | ARCHIVE_STATUS | Where the archiving of the log stands, a timeline taken among it, to the owner (RULES.md D1615) |
+| RETAINED_HISTORY | The bytes kept so a restore or a copy can reach back, by part and in all, the archive's segments, the backups completed and a store's checkpoints kept but the newest with the page versions behind them, to the owner and MONITOR (RULES.md D2530 to D2532) |
 
 ### Plans
 

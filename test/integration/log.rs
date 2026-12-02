@@ -9,7 +9,7 @@ use std::thread;
 use turborel::disk::block::HEADER_LEN;
 use turborel::disk::io::{Durability, FileSystem, OsFileSystem};
 use turborel::error::Code;
-use turborel::log::{FileLog, FileLogOptions, Log, LogRecovery, Lsn, MemoryLog};
+use turborel::log::{FileLog, FileLogOptions, Log, LogRecovery, Lsn, MemoryLog, OFFSET_BITS};
 
 use crate::common::{Scratch, crc32c, os, small_segments};
 use crate::logs::{self, BuiltIn, all, contract, record};
@@ -92,7 +92,7 @@ fn a_crashed_file_log_recovers() {
     log.sync(positions[29]).unwrap();
     // Where the records of the last segment end, as an offset in its file.
     // Zeros filled ahead of them follow to the end of the file.
-    let records_end = log.end().0 & ((1 << 40) - 1);
+    let records_end = log.end().0 & ((1 << OFFSET_BITS) - 1);
     drop(log);
     let files = segments(&dir);
     let last = files.last().unwrap();

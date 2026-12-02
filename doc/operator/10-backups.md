@@ -287,6 +287,12 @@ history the backup took with it.
 what a target holds that the history lacks, and marks GONE each backup
 the history has that the target does not hold.
 
+RETAINED_HISTORY sums from the history the bytes of the segments not
+removed and of the backups completed, a backup gone no longer counted.
+It shows them to the owner and to a user granted MONITOR, beside what a
+store keeps of the database's checkpoints
+([History kept](11-monitoring.md#history-kept)).
+
 ## Adding a target
 
 A target is a store of named objects, and a target provider opens the

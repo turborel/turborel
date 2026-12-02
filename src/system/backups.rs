@@ -47,10 +47,12 @@ fn seen_entries(seen: &Seen<'_>, kept: &Kept) -> Result<Vec<Entry>> {
 
 /// \[EXTENSION\] The views of the backups `kept` holds.
 /// With them are ARCHIVE_STATUS (`system/archive.rs`), of where its
-/// archiver stands, and DATABASE_COPIES (`system/copies.rs`), of the files
-/// it keeps.
-pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 5] {
+/// archiver stands, DATABASE_COPIES (`system/copies.rs`), of the files
+/// it keeps, and RETAINED_HISTORY (`system/retained.rs`), of the bytes
+/// its history holds.
+pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 6] {
     [
+        Arc::new(super::retained::RetainedHistory(Arc::clone(kept))),
         Arc::new(Backups(Arc::clone(kept))),
         Arc::new(super::archive::ArchiveStatus(Arc::clone(kept))),
         Arc::new(ArchivedSegments(Arc::clone(kept))),

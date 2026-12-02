@@ -20,10 +20,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::file::StoredFile;
-use super::frame::{Framed, unframe};
-use super::keys::{self, Kind, Origin, version};
-use super::manifest::{Kept, Leaves, Manifest, Pin};
-use super::tree::decode_refs;
+use super::keys::{self, Origin, version};
+use super::manifest::{Kept, Manifest, Pin};
+use super::nodes::tree_of;
 use super::{Shared, get, get_if, list, put_new};
 use crate::disk::io::{Holding, OpenMode};
 use crate::error::{Code, Result, SqlError};
@@ -32,7 +31,7 @@ use crate::sync::lock;
 /// The versions given out and those not yet named by a manifest.
 #[derive(Default)]
 struct Counter {
-    next: u32,
+    next: u64,
     pending: BTreeSet<u64>,
 }
 
@@ -65,6 +64,9 @@ pub(crate) struct Space {
     live: Mutex<Live>,
     fenced: Arc<AtomicBool>,
     committing: Mutex<()>,
+    /// The bytes of its history, counted as checkpoints are kept
+    /// (`history.rs`).
+    pub(crate) history: Mutex<super::history::Counted>,
 }
 
 /// The error of `what` failing on `path`, for `why`.
@@ -84,17 +86,6 @@ pub(crate) fn newest(shared: &Shared, name: &str) -> Result<Option<Manifest>> {
     Ok(Some(Manifest::decode(last.1, &get(shared, last.1)?)?))
 }
 
-/// The leaves `leaves` names, its root fetched if it has one.
-pub(crate) fn leaves_of(shared: &Shared, leaves: &Leaves) -> Result<super::tree::Refs> {
-    match leaves {
-        Leaves::Inline(refs) => Ok(refs.clone()),
-        Leaves::Rooted(root) => {
-            let name = root.key(Kind::Root, 0);
-            decode_refs(unframe(Framed::Root, &name, &get(shared, &name)?)?)
-        }
-    }
-}
-
 impl Space {
     /// The space of directory `dir`, loaded and claimed, as the module says.
     ///
@@ -108,7 +99,8 @@ impl Space {
             return Err(failed("open", dir, "RULES.md D1541: it is being removed, which a removal run again finishes"));
         }
         let found = newest(shared, &name)?.unwrap_or_default();
-        let epoch = found.epoch.checked_add(1).ok_or_else(|| failed("claim", dir, "its epochs are spent"))?;
+        let next = found.epoch.checked_add(1).filter(|e| *e <= keys::LAST_EPOCH);
+        let epoch = next.ok_or_else(|| failed("claim", dir, "RULES.md D1630: its epochs are spent"))?;
         let claim = Manifest { seq: found.seq.saturating_add(1), epoch, ..found };
         if !put_new(shared, &keys::manifest(&name, claim.seq), &claim.encode())? {
             return Err(crate::disk::io::locked(dir));
@@ -116,7 +108,7 @@ impl Space {
         let mut files = BTreeMap::new();
         for (path, entry) in &claim.files {
             let origin = Arc::new(Origin { space: name.clone(), file: entry.id });
-            files.insert(path.clone(), Arc::new(StoredFile::from_entry(origin, entry, leaves_of(shared, &entry.leaves)?)));
+            files.insert(path.clone(), Arc::new(StoredFile::from_entry(origin, entry, tree_of(shared, &entry.leaves)?)));
         }
         let live = Live {
             files,
@@ -134,6 +126,7 @@ impl Space {
             live: Mutex::new(live),
             fenced: Arc::new(AtomicBool::new(false)),
             committing: Mutex::new(()),
+            history: Mutex::default(),
         })
     }
 
@@ -147,11 +140,15 @@ impl Space {
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 once its claim has given every version it has.
+    /// SQLCODE -915 once its claim has given every version it has, 2^40
+    /// (RULES.md D1630).
     pub(crate) fn allocate(&self) -> Result<u64> {
         let mut counter = lock(&self.counter)?;
         let count = counter.next;
-        counter.next = count.checked_add(1).ok_or_else(|| failed("write to", &self.dir, "its claim has no version left"))?;
+        if count > keys::LAST_COUNT {
+            return Err(failed("write to", &self.dir, "RULES.md D1630: its claim has no version left"));
+        }
+        counter.next = count.saturating_add(1);
         let ver = version(self.epoch, count);
         counter.pending.insert(ver);
         Ok(ver)
@@ -171,7 +168,7 @@ impl Space {
     /// yet be named.
     pub(crate) fn held(&self) -> Result<(u64, BTreeSet<u64>)> {
         let counter = lock(&self.counter)?;
-        Ok((version(self.epoch, counter.next), counter.pending.clone()))
+        Ok((version(self.epoch, counter.next.min(keys::LAST_COUNT)), counter.pending.clone()))
     }
 
     /// Whether another opener claimed it since.
@@ -399,5 +396,63 @@ impl Space {
         let gone: Vec<PathBuf> = live.files.keys().filter(|p| p.starts_with(rel)).cloned().collect();
         live.dirs.retain(|p| !p.starts_with(rel));
         Ok(gone.iter().filter_map(|p| live.files.remove(p)).collect())
+    }
+}
+
+// Unit tests of a claim's versions (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backup::MemoryTarget;
+    use crate::disk::store::{StoreFileSystem, StoreOptions};
+
+    /// A store in memory.
+    fn store() -> StoreFileSystem {
+        let options = StoreOptions { cache_bytes: 1 << 20, local: Arc::new(crate::disk::memory::MemoryFileSystem::new()), budget: None };
+        StoreFileSystem::new(Arc::new(MemoryTarget::new("memory:versions")), options).unwrap()
+    }
+
+    /// The space of `/db` in a store in memory, claimed.
+    fn claimed() -> Space {
+        Space::claim(&store().shared, Path::new("/db")).unwrap()
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1534, D1630, a fixed defect. A claim
+    /// whose count has given 2^32 - 1 versions gives more, each past the
+    /// last and below the next epoch's first. With a count of 32 bits it
+    /// refused the 2^32nd with -915, so a store took no write after 256 TiB
+    /// in one opening, and this failed without the fix.
+    #[test]
+    fn a_claim_gives_versions_past_two_to_the_thirty_second() {
+        let space = claimed();
+        lock(&space.counter).unwrap().next = u32::MAX.into();
+        let (a, b) = (space.allocate().unwrap(), space.allocate().unwrap());
+        assert!(a < b, "{a:x} {b:x}");
+        assert!(b < u64::from(space.epoch + 1) << 40_u32, "within its epoch: {b:x}");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1630. A claim gives its last count,
+    /// 2^40 - 1, and refuses the next version with SQLCODE -915. The first
+    /// version not yet given, for a sweep, stays within its epoch.
+    #[test]
+    fn a_claim_refuses_a_version_past_its_last_count() {
+        let space = claimed();
+        lock(&space.counter).unwrap().next = keys::LAST_COUNT;
+        let last = space.allocate().unwrap();
+        assert_eq!(last, version(space.epoch, keys::LAST_COUNT));
+        assert_eq!(space.allocate().err().map(|e| e.code), Some(Code::Io));
+        assert_eq!(space.held().unwrap().0, last, "the sweep keeps it");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1630. A space whose newest manifest is
+    /// of the last epoch, 2^24 - 1, is not claimed again, SQLCODE -915, as
+    /// a version holds no epoch past it.
+    #[test]
+    fn a_space_whose_epochs_are_spent_is_not_claimed() {
+        let fs = store();
+        let name = keys::space_name(Path::new("/db"));
+        let last = Manifest { seq: 1, epoch: keys::LAST_EPOCH, ..Manifest::default() };
+        assert!(put_new(&fs.shared, &keys::manifest(&name, 1), &last.encode()).unwrap());
+        assert_eq!(Space::claim(&fs.shared, Path::new("/db")).err().map(|e| e.code), Some(Code::Io));
     }
 }

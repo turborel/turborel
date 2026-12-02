@@ -711,6 +711,7 @@ One more of ISO/IEC 9075-11 describes sequence generators.
 | ARCHIVE_STATUS | TARGET, TIMELINE, STATE, LAST_ARCHIVED | where archiving of the log stands, one row to the owner: the archive's target and the timeline archived under as the settings name them, OFF, HELD while the database follows its group or was deposed, TIMELINE TAKEN while the archive holds the timeline as another database's (SQLSTATE TBB03), or ARCHIVING, and the last record archived once the archiver listed the archive ([Backups and Recovery](../operator/10-backups.md)) |
 | RESTORE_POINTS | POINT_NAME, POSITION, CREATED | restore point, to the owner: its name, its record's position, and when it was made ([CREATE RESTORE POINT](statements/create-restore-point.md)) |
 | DATABASE_COPIES | PARENT_LOCATION, COPY_LOCATION, CHECKPOINT_POSITION, BRANCH_POSITION, TIMELINE, CREATED, SETTLED | copy relation of a database kept in a store, to the owner: the database it is a copy of, if it is one, and each copy made of it, with the parent's and the copy's directories, the position of the checkpoint its files are as of and of its branch point, its timeline, when it was made, and YES once it was opened ([CREATE DATABASE COPY](statements/create-database-copy.md)) |
+| RETAINED_HISTORY | ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, PAGE_VERSION_BYTES, TOTAL_BYTES | the bytes kept so a point-in-time restore or a copy can reach back, one row to the owner and to a user granted MONITOR: the archive's segments not removed, the backups completed, and, of a database kept in a store, the checkpoints it keeps but the newest and the page versions only they read, NULL of a database in no store, and their total ([Monitoring](../operator/11-monitoring.md#history-kept)) |
 
 VALUE_SOURCE says where a value comes from. It is DEFAULT, or the place
 it was set, which is DATABASE, SESSION, or NODE for a node's setting,
@@ -748,7 +749,9 @@ MEMORY_RESERVATIONS, FILES, JOBS, CONNECTION_ATTRIBUTES, SERVER,
 DATABASES, BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS, RESTORE_POINTS and DATABASE_COPIES show
 their rows to the database's owner alone, and a non-owner sees no rows. CONNECTIONS shows
 the owner, and a user granted the role MONITOR the owner created, every
-connection, and any other user their own
+connection, and any other user their own. RETAINED_HISTORY shows its row
+to the owner and to a user granted MONITOR, and a user of neither sees
+no row
 ([Monitoring](../operator/11-monitoring.md)).
 
 CONNECTIONS, CONNECTION_ATTRIBUTES and SERVER are a server's. A
