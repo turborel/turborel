@@ -259,9 +259,9 @@ fn each_anomaly_is_forbidden_only_where_its_level_excludes_it() {
 /// the store refuses or orders what would have made the anomaly.
 #[test]
 fn the_same_schedules_without_the_flaws_show_nothing_forbidden() {
+    type Planter = fn(Shape, Level) -> Checked;
     for shape in SHAPES {
         let workload = shape.workload();
-        type Planter = fn(Shape, Level) -> Checked;
         let schedules: [(Planter, Level); 2] = [(read_skew, Level::RepeatableRead), (write_skew, Level::Serializable)];
         for (plant, level) in schedules {
             let flawed = plant(shape, level);

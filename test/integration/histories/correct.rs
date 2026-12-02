@@ -42,8 +42,8 @@ fn correct_histories_pass_at_every_level() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.43.4, Table 11, NOTE 98] Flaws met at
 /// random are found too. A dirty store's lists show an anomaly of G0 or
-/// G1, and a bank at SERIALIZABLE that checks no reads shows G2 or a
-/// wrong total, in some seed of a few.
+/// G1, and registers at SERIALIZABLE in a store that checks no reads show
+/// G2, in some seed of a few.
 #[test]
 fn flaws_met_at_random_are_found() {
     let dirty = (0..10).any(|seed| {
@@ -53,11 +53,11 @@ fn flaws_met_at_random_are_found() {
     });
     assert!(dirty, "a dirty store's lists showed nothing in ten seeds");
     let skewed = (0..10).any(|seed| {
-        let spec = spec(Workload::Bank { accounts: 3, each: 100 }, Level::Serializable, (4, 200));
+        let spec = spec(Workload::Register { keys: 3 }, Level::Serializable, (4, 400));
         let checked = check(&toy_history(&spec, Flaw::NoValidation, seed));
-        checked.forbidden.iter().any(|a| a.class == Class::G2 || a.class == Class::Total)
+        checked.forbidden.iter().any(|a| a.class == Class::G2)
     });
-    assert!(skewed, "a bank checking no reads showed nothing in ten seeds");
+    assert!(skewed, "registers checking no reads showed nothing in ten seeds");
 }
 
 /// Verifies: [DESIGN] RULES.md D1888, R-TEST-5. A run is made again exactly

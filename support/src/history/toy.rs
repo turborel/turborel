@@ -8,6 +8,9 @@
 //! reads the newest committed version at each read, and one at REPEATABLE
 //! READ or SERIALIZABLE reads its snapshot, taken as it began. Writes wait
 //! in the transaction and are installed at its commit, in commit order. A
+//! write to a key another open transaction has written is refused at
+//! once, as a lock that does not wait would refuse it, so no transaction
+//! reads its own write of a key before another's commit there. A
 //! snapshot's commit is refused if a key it wrote was committed by
 //! another since its snapshot, the first committer winning, and at
 //! SERIALIZABLE also if a key it read was, so every commit read what was
@@ -125,6 +128,10 @@ impl Toy {
     /// Makes a write of `session`'s transaction, installed now if dirty.
     fn put(&mut self, session: u64, key: Key, (value, amount): (Value, i64)) -> Result<(), Refused> {
         let txn = self.open(session)?.txn;
+        let held = self.open.values().any(|o| o.txn != txn && o.writes.iter().any(|w| w.0 == key));
+        if held && self.flaw != Flaw::Dirty {
+            return Err(Refused(format!("key {key} is written by another open transaction")));
+        }
         if self.flaw == Flaw::Dirty {
             self.chains.entry(key).or_default().push(Version { value, amount, txn, state: State::Pending });
         } else if let Some(open) = self.open.get_mut(&session) {

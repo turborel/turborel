@@ -401,7 +401,7 @@ The simulator also runs many groups at once on many nodes, under one
 seed (D1880). A node hosts one replica of several groups, so a node
 killed crashes each of them at any step, and a partition cuts links
 between nodes one way each, in any shape (D1881). A node's clock is
-moved now and then, within the maximum offset and past it, and its
+moved at times, within the maximum offset and past it, and its
 replicas tick with it. A node that finds itself past the offset from
 most of the others stops serving until the clocks are set right. Beside
 the groups run stand-ins for what is still to be built. A toy store's

@@ -23,7 +23,7 @@ struct Engine {
 }
 
 /// The most characters a list's text holds.
-const LIST_TEXT: u32 = 60_000;
+const LIST_TEXT: u32 = 32_767;
 
 impl Engine {
     /// A database holding every key of `workload` before any write.
@@ -53,20 +53,20 @@ impl Engine {
     /// The one row of `query` in `session`, each value as text, or none
     /// for a null.
     fn row(&mut self, session: u64, query: &str) -> Result<Vec<Option<String>>, Refused> {
-        let mut cursor = self.session(session).open_cursor(query).map_err(refused)?;
-        let row = cursor.fetch().map_err(refused)?.unwrap_or_else(|| panic!("no row: {query}"));
+        let mut cursor = self.session(session).open_cursor(query).map_err(|e| refused(&e))?;
+        let row = cursor.fetch().map_err(|e| refused(&e))?.unwrap_or_else(|| panic!("no row: {query}"));
         Ok(row.iter().map(|v| (!v.is_null()).then(|| v.to_string().trim().to_owned())).collect())
     }
 
     /// Runs `sql` in `session`.
     fn change(&mut self, session: u64, sql: &str) -> Result<(), Refused> {
-        self.session(session).run(sql).map(drop).map_err(refused)
+        self.session(session).run(sql).map(drop).map_err(|e| refused(&e))
     }
 }
 
 /// A refusal, if `e` is a conflict (SQLCODE -911). Anything else fails the
 /// test, as no other failure is expected of these statements.
-fn refused(e: SqlError) -> Refused {
+fn refused(e: &SqlError) -> Refused {
     assert_eq!(e.code, Code::Conflict, "an unexpected failure: {e:?}");
     Refused(e.to_string())
 }
@@ -100,7 +100,7 @@ impl Store for Engine {
         match self.session(session).commit() {
             Ok(()) => Outcome::Committed,
             Err(e) => {
-                refused(e);
+                refused(&e);
                 Outcome::Aborted
             }
         }
