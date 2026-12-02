@@ -121,9 +121,18 @@ OK
 ```
 
 An expression is taken only if it can raise no error of any row and
-gives the same value of a row each time. So `(SALARY / 12)` is refused,
-as a division may be by zero. So an index never hides an error a reading of the whole
-table would raise.
+gives the same value of a row each time, so an index never hides an
+error a reading of the whole table would raise. `(SALARY / 12)` is
+taken, as its quotient always fits, but `(SALARY / ID)` is refused, as
+its divisor may be zero.
+
+```sql
+CREATE INDEX EMPLOYEES_RATE ON EMPLOYEES ((SALARY / ID));
+```
+
+```
+turborel: SQLCODE -103 (SQLSTATE 42000): the key part (SALARY / ID) of index EMPLOYEES_RATE: (SALARY / ID) can raise an error or is not deterministic, so it is no key part of an index (at character 42)
+```
 
 ## Changing and dropping an index
 
