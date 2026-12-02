@@ -57,7 +57,7 @@ pub const MONITORING: [Mutation; 19] = [
         name: "monitoring-rows-read-lost",
         package: Package::Core,
         breaks: "the rows a scan read are not given to its session's count once it is read through",
-        file: "src/txn/stop.rs",
+        file: "src/txn/stop/counted.rs",
         original: "                    None => self.flush(),",
         replacement: "                    None => {}",
         integration: &["statement_statistics::statements_are_tallied_by_their_normalized_text"],
