@@ -9,7 +9,8 @@
 //! It also holds the gate a checkpoint shuts (`Gate`), the stripe of each
 //! thread (`thread_stripe`), a value alone on its cache lines (`Alone`,
 //! `sync/alone.rs`), and a condition variable that counts its waiters
-//! (`Signal`, `sync/signal.rs`).
+//! (`Signal`, `sync/signal.rs`), and a count its threads add to by
+//! stripe and its reader sums (`Summed`, `sync/summed.rs`).
 
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -17,9 +18,11 @@ use crate::error::{Code, SqlError};
 
 mod alone;
 mod signal;
+mod summed;
 
 pub(crate) use alone::Alone;
 pub(crate) use signal::Signal;
+pub(crate) use summed::Summed;
 
 /// The error for a lock whose holder panicked. A condition variable's wait
 /// maps its error through it too.
