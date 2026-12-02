@@ -125,8 +125,8 @@ pub struct BlockOptions {
 
 impl Default for BlockOptions {
     fn default() -> Self {
-        let (features, owner) = (Features::NONE, None);
-        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail: TailPolicy::Truncate, ahead: 0, ahead_once_synced: false, limit: u64::MAX, features, owner }
+        let (tail, limit, features, owner) = (TailPolicy::Truncate, u64::MAX, Features::NONE, None);
+        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail, ahead: 0, ahead_once_synced: false, limit, features, owner }
     }
 }
 

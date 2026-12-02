@@ -191,8 +191,8 @@ use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;
 pub use standby::Standby;
-pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
 pub(crate) use stores::owned;
+pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,

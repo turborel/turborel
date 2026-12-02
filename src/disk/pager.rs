@@ -41,10 +41,10 @@ pub use captured::Capturing;
 pub use format::FORMAT_VERSION;
 use format::{KIND_DATA, KIND_NEW, KIND_TRUNK, META_AT, Meta, NONE};
 pub use formats::{Behind, Formats};
-pub use version::{PageClock, PageVersion};
 use free::FreeList;
 use live::Encoded;
 use named::{Keyed, Named};
+pub use version::{PageClock, PageVersion};
 
 use super::encoding::{Encoding, LivePipeline, Pipeline};
 use super::features::Features;

@@ -13,7 +13,9 @@ use std::thread;
 
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::{Durability, OsFileSystem};
-use turborel::disk::pager::{DEFAULT_PAGE_SIZE, Extent, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PageClock, PageId, PageVersion, Pager, PagerRecovery};
+use turborel::disk::pager::{
+    DEFAULT_PAGE_SIZE, Extent, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PageClock, PageId, PageVersion, Pager, PagerRecovery,
+};
 use turborel::error::{Code, Result};
 use turborel::hash::HashFunction;
 use turborel::hash::crc::{CRC64_NVME, Crc};

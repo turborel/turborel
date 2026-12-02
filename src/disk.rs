@@ -26,8 +26,8 @@
 
 pub mod block;
 pub mod buffer;
-pub mod encoding;
 mod earlier;
+pub mod encoding;
 pub mod features;
 pub mod io;
 pub mod memory;

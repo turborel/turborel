@@ -5,10 +5,10 @@
 //! a database opened again moves each counter past its own (RULES.md
 //! D1644).
 
+use super::super::State;
 use super::super::files::DatabaseFiles;
 use super::super::image::Image;
 use super::super::snapshot::Snapshot;
-use super::super::State;
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::log::Lsn;

@@ -206,7 +206,11 @@ fn a_database_of_the_earlier_formats_is_refused_as_made_before() {
         let db = Database::new();
         let refused = db.open_files(&files(), &dir, &OpenOptions::default()).err().unwrap();
         assert_eq!(refused.code, Code::Corrupt);
-        assert!(refused.msg.contains("catalog.") && refused.msg.contains("made before the version-1 formats were settled"), "{}", refused.msg);
+        assert!(
+            refused.msg.contains("catalog.") && refused.msg.contains("made before the version-1 formats were settled"),
+            "{}",
+            refused.msg
+        );
         assert!(db.session("A").run("SELECT K FROM A.T").is_err(), "nothing of it is open");
     }
     let after: Vec<Vec<u8>> = files_of.iter().map(|p| std::fs::read(p).unwrap()).collect();
