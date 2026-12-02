@@ -1056,6 +1056,7 @@ as the core of its verification approach (§8).
 | D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
+| D1618 | A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
 | D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
 | D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
@@ -1070,6 +1071,9 @@ as the core of its verification approach (§8).
 | D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
+| D1635 | A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync |
+| D1636 | A record whose position is truncated or let go while its sync flies is told durable only by the next sync |
+| D1637 | A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock |
 | D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
 | D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
 | D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
@@ -1102,6 +1106,7 @@ as the core of its verification approach (§8).
 | D2682 | A column store counts in its storage the groups its scans read and passed over and the rows it froze |
 | D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
+| D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
 
 ### The project
 
@@ -3243,8 +3248,9 @@ feature needs a change to replication.
 first consensus (`replication/src/vr.rs`). The core's seam is `Standby`
 (`db/standby.rs`), and the core never depends on the replication crate.
 `Driver` is blind to content and joins these together. The job
-`turborel-replica` moves its inputs on, and `turborel-replica-apply`
-carries out what it asks of the database (D1425). The network is in the
+`turborel-replica` moves its inputs on, `turborel-replica-apply`
+carries out what it asks of the database (D1425), and
+`turborel-replica-sync` makes its journal durable (D1635). The network is in the
 server (`server/src/replication.rs`, `server/src/replication/net.rs`),
 with mutual TLS.
 
@@ -34126,6 +34132,72 @@ job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
 and a record once the database archives into a target of its own.
 Mutations tell each round, fail the job, and show neither state.
 
+#### D1618. A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place
+
+A replica serving as primary takes no record while a hand-over is
+pending (D1491). A transaction whose records reached the log, written by
+a checkpoint or by a commit's run, then has its commit refused, and its
+abort record too. An abort record that cannot be appended stops the
+database's changes until it is opened again and recovered (D1258), as
+recovery would otherwise undo it over what was committed after. Every
+change was then refused as an I/O error (SQLCODE -915), which no client
+connects again after. A writer inserting through a hand-over was so
+told SQLSTATE TB915 by the old primary, still serving as its hand-over
+waited. A sync of a commit whose service had ended was refused as an
+I/O error too, with the same effect.
+
+So the failure that stops the changes is kept with its SQLSTATE
+(`kept_as`). Once it is a connection lost, each change after is refused
+as one (SQLCODE -919, SQLSTATE 08006), so the client connects again, to
+the primary of the view then (D1413). Every other failure is refused as
+an I/O error still. A group's log refuses the sync of a record its
+service ended before committing as a connection lost
+(`GroupLog::synced`), as it refuses an append then (D1490).
+
+The stop stays. The transaction is in the group's log with no end, and
+nothing may be committed over its rows before the database is opened
+again. A hand-over that then succeeds deposes the database and opens it
+again. One that fails leaves the primary serving with its changes
+stopped, refusing every change until it was opened again by hand, a
+group with no writer. So the driver's job halts a driver whose database
+stopped taking changes while it serves, promoted, with no hand-over
+waiting for its answer and no opening again owed (`halt_stopped`). The
+job then starts it again in place, as a driver whose journal failed
+(D1429). Its consensus is made again from its journal and recovers from
+the group [VRR §4.3], and its database is deposed and opened again in
+place from its checkpoint and the records the group committed. Its
+backups hear it no more and change the view, and the primary promoted
+then aborts the transaction the log leaves open (D1413). Stepping down
+alone would need a new input of every consensus, a plug-in's included,
+while a start again is what a crash would do, which VR is safe under.
+
+A node whose replication is served by host plug-ins has no remake
+(D1429). Each plug-in's process is pinned for the replica's life, and its
+bridge answers its first failure to every later call (D270), so the node
+cannot make its parts again in place. Its primary so stopped stops the
+node, as a plug-in's failure does. The halt is told to `Driver::on_halt`
+as a turn's failure is, and the node stops (`Database::stop_node`),
+its server ending, and recovers from its files and journal as it next
+starts. The job halts a stopped primary on every node, with a remake or
+without, so even a node of neither serves as no primary once halted, and
+its backups elect another.
+
+The tests refuse a sync as a connection lost and find the next change
+refused as one, and a failed sync otherwise refused as an I/O error. A
+group of three in one process mutes its backups' frames to the primary,
+asks a hand-over as a record waits, and has a transaction whose records
+a checkpoint wrote commit. Its commit and abort record are refused, the
+database stops as of a connection lost, and the next change is refused
+as a connection lost or a commit rolled back. The other backup is heard
+again, the hand-over fails a view timeout later, and a row commits
+within a bound with no reopen by hand. Every member holds the rows told
+committed and none of the transaction refused. The same group with the
+example plug-in's journal for each member stops the primary's node, told
+why, and the other two commit within the same bound and hold the same
+rows. Mutations refuse a change after as an I/O error, leave the stopped
+primary serving, and halt a stopped primary only where a remake starts
+it again, as before.
+
 #### D1619. The work a program does on a database it opened for a server begins once the server serves it
 
 A replica's database that `turboreld` serves beside the default sets
@@ -34523,6 +34595,97 @@ leaf's page is four bytes, and a leaf past it is found without one. A
 log record or image is at most a block of 64 MiB. A writer of a length
 of more than a u32 holds is guarded by its caller.
 
+#### D1635. A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync
+
+A healthy primary was deposed with no fault, while it wrote rows in
+large inserts on a loaded machine. It had sent heartbeats steadily, then
+sent nothing for longer than a view timeout, and both backups asked and
+started a view change (D1620). Its ticks were not late in D1624's sense,
+taken at once after a stall. They were not taken at all. The job taking
+a driver's ticks (D1425) ended each turn by syncing the journal
+(`Journal::sync`), and the core's lock was held across it. A sync of the
+file log waits on the disk, which a loaded machine can hold for longer
+than a view timeout. Meanwhile the job took no tick, so no heartbeat
+went out, and every append of the database waited on the lock, so no
+PREPARE went out either. D1425 kept the database's own work off the
+thread taking the ticks, and the journal's sync is the same case.
+
+So a sync is begun under the lock (`Journal::begin_sync`), which hands
+the driver what waits on the disk, waited for with no lock held, and
+ended under the lock again (`Journal::end_sync`), each record it made
+durable then told to the consensus (`driver/durable.rs`). It runs on a
+third job, `turborel-replica-sync`, which the job taking the ticks asks
+for after each turn, as it asks for `turborel-replica-apply`. A lock
+held while the journal is made durable lets one sync fly at a time. It
+is taken before the core's lock and never under it, and a driver
+started again (D1429) takes it first, so no sync of the journal let go
+ends after its replacement is made.
+
+VR's safety is untouched, as what counts keeps its order. A primary
+appends a record and sends its PREPARE in one step under the lock, the
+journal's write given and not yet durable. Its own sync then runs apart.
+Only once that sync returns is the record told durable
+(`Input::Persisted`), under the lock again, each `Persisted` answering
+its `Persist` in order as the consensus's contract asks. The primary
+counts itself among the holders of a record only once told so
+(`vr/normal.rs`, `try_commit`), and a backup acknowledges a PREPARE only
+once told so of its own journal. So a record commits only once a quorum
+holds it durably, whatever the primary's disk does meanwhile, and a
+commit never rests on a sync of this replica that has not returned. A
+crash while a sync flies loses only records no one was told committed,
+as a test shows on a disk that loses what was not synced. A primary
+truly stalled, its process frozen or its jobs not run, still sends no
+heartbeat, so its backups replace it as before. A journal that cannot
+sync apart, a host plug-in's, is synced under the lock, its call's
+timeout bounding it (R-ERR-4). The journal's writes are still given
+under the lock. A write goes to the file system's cache and returns at
+once, but a file system committing its own journal can hold one for
+about as long as a sync. Such a wait is far rarer than a sync and no
+longer, the backups' pre-vote (D1620) asks that both lost the primary,
+and the whole server suite run twenty times saw no view change come of
+one.
+
+A test holds a journal's sync and has a primary's driver take thirty
+ticks, each sending its heartbeat, and its database append a record,
+while the sync waits. Another crashes a replica alone while its sync
+flies, and its journal opened again holds every record committed.
+Another runs the driver's jobs with the disk held, and the job taking
+the ticks returns, the sync asked for on its own job. A server test
+holds a primary's disk for three view timeouts while it inserts rows,
+and asserts its view kept and the rows committed. The simulator turns
+each driver as the two jobs do, its frames and ticks taken apart from
+its journal made durable (`sim/ground.rs`). Its disks turn slow a while
+(`Faults::slow_sync`), writes durable only after, and a sync waiting on
+a slow disk holds the job that waited until the disk is quick. Its sweep
+of groups whose disks slow for up to three view timeouts asserts that
+none changes its view, and another meets them with crashes, partitions
+and lost frames and checks every commit kept.
+
+#### D1636. A record whose position is truncated or let go while its sync flies is told durable only by the next sync
+
+With the lock let go while a sync flies (D1635), the log can change
+under it. A view change can truncate a backup's log and write another
+record at a position the sync was for. Told durable as the sync ends,
+that record's `Persisted` would let the consensus count a record durable
+that is not yet so. So a truncation or a retention written while a sync
+flies holds back the records of the sync (`LogJournal`). The sync's end
+tells none of them, and they wait with the records written after, to be
+told by the next sync, in order. A sync made at once while one flies, as
+writing the protocol's state makes it, syncs through the writes of both,
+the flying ones among them even if it writes nothing new, and tells the
+records of both, so the one flying tells them not again.
+
+#### D1637. A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock
+
+D57's retention synced the journal at once, under the driver's lock, to
+make the retention durable before the log was cut. Each checkpoint lets
+records go, so that sync came with every checkpoint, on a statement's
+or a checkpoint's thread holding the lock, and held the ticks as D1635's
+did. Now a retention is written and the cut is kept. The next sync makes
+the retention durable and then cuts the log, apart from the lock if it
+syncs apart. The log is still never cut before a journal that says so.
+A crash before that sync keeps records the retention let go, which the
+journal holds again, and a window larger than retained is harmless.
 #### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
 
 The formats stay at version 1 (VERSIONING.md), so a later release that
@@ -35368,6 +35531,39 @@ of bytes it added under the same lock, or bounds, so none can drift.
 
 Each race is made to happen in a test by hooks the `test-hooks` feature
 alone builds (`disk::store::pause_next_write`).
+
+#### D2721. A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now
+
+A read of a store's file takes where a chunk's bytes are under the
+file's lock, an object written since the last sync or a leaf of the
+synced tree, and fetches it with the lock let go (D2720). Meanwhile
+another handle may write the chunk and sync, so no manifest names that
+object or leaf any more, and a checkpoint's sweep (D1541) may remove it.
+The read then found the object gone, and a query failed with SQLCODE
+-916 under nothing but concurrency.
+
+A fetch that fails is now looked at again under the lock. If the chunk
+is still where it was taken from, the failure is the store's and is
+returned. If it moved, the object may have been swept as no longer
+named, so the read takes where the chunk is now and fetches again. A
+write that copies the chunk does the same. The first try takes no
+turn. A later one holds the file's syncing turn, as D2720's writer
+does, so no put moves the chunk and the next try ends. Where the chunk
+is now is named by the synced tree, by the manifest about to be put, or
+by an object a sync holds from the sweep, so the sweep never takes it.
+
+The retry is safe only as a place taken is never given to other bytes.
+An object's name holds its kind, file, place and version, and a version
+is a claim's epoch above a count given once (D1630), the epoch one past
+every earlier claim's (D1534). A put is of a new name alone, as a store
+refuses a name it holds (D1531), and every object's frame carries its
+digest (D1532). So a name the sweep took is never put again, a fetch of
+it finds nothing, never other bytes, and the read looks where the chunk
+is now.
+
+The sweep is not held off by readers, which would need every read to
+note what it holds in a place the sweep reads. A read pays only when it
+lost the race, and then once.
 
 #### D2730. A user signs in by PASSWORD, by CERTIFICATE, or by PASSWORD OR CERTIFICATE, kept, logged and replicated with it and shown in USERS
 
