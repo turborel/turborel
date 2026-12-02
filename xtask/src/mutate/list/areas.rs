@@ -52,6 +52,7 @@ mod fetch_path;
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod group_table;
@@ -402,7 +403,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 26] {
+fn grouping() -> [&'static [Mutation]; 27] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -430,6 +431,7 @@ fn grouping() -> [&'static [Mutation]; 26] {
         &icons::ICONS,
         &xml_runs::XML_RUNS,
         &member_tls::MEMBER_TLS,
+        &formats::FORMATS,
     ]
 }
 
