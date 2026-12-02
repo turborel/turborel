@@ -194,6 +194,16 @@ asked is passed for the next. With none kept, the failure names each
 address and why. Its SQLSTATE is 08001, or 28000 if the last server
 refused the user.
 
+A refusal of SQLSTATE 08T01 is not to be retried, as when the node's
+operator holds the database REFUSED
+([A hold on a database](../operator/03-databases.md#a-hold-on-a-database)).
+It ends the connecting at once, with no next server tried, and is given
+as the server told it, its message whole. A pool makes one connection
+for each request, so it gives it once too, and the program tries again
+only when its operator says. A server may write its refusal before it
+reads the client's Hello, and the client reads it even when the Hello
+could not be sent ([The Protocol](05-protocol.md#a-refusal-before-hello)).
+
 `target` asks for a role ([Replication](../operator/09-replication.md)).
 `read-write` keeps a server that takes changes, which is a server alone,
 or its replicated group's primary. `read-only` keeps a backup replica,
@@ -205,11 +215,12 @@ with SQLSTATE 08006, and a connection made again with `read-write` passes
 the old primary for the new. A database whose DATABASE.READ_ONLY is ON
 takes no change either, so it is kept for `read-only` and passed for
 `read-write` until it is turned off
-([A read-only database](../operator/03-databases.md#a-read-only-database)).
+([A read-only database](../operator/03-databases.md#a-read-only-database)),
+and so does one its node's DATABASE.HOLD holds.
 
 For a server that does not tell it, the role is read from
 INFORMATION_SCHEMA.REPLICAS. That view shows it to the database's owner
-alone, so another user's session cannot see a replica's role, and a
+and a holder of MONITOR alone, so another user's session cannot see a replica's role, and a
 connection of that user asking for either role is passed. `role::role`
 gives the role a connection's session sees.
 

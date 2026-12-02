@@ -241,9 +241,17 @@ sends SIGHUP, and the lines after go to a new file at the same path, readable by
 ([Diagnostics](08-diagnostics.md#rotating-the-event-log)). SIGHUP also takes
 TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after
-([TLS](06-network.md#tls)). It does not stop the server. Windows has no
-such signal. There the event log is rotated with the server stopped, and
-TLS's files are taken again as their settings change.
+([TLS](06-network.md#tls)). SIGHUP reads each database's
+configuration file again for its hold, DATABASE.HOLD and
+DATABASE.HOLD_MESSAGE, `--config` for the default and `turboreld.toml`
+for one served beside it, and sets it as the file now says, a value
+`--set` gave kept and one the file no longer names put back to its
+default ([A hold on a database](03-databases.md#a-hold-on-a-database)).
+A file that cannot be read, or a value refused, leaves the hold as it
+was and is told in the event log as a failure. It does not stop the
+server. Windows has no such signal. There the event log is rotated with
+the server stopped, TLS's files are taken again as their settings
+change, and a hold is changed by a restart.
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once

@@ -35,21 +35,23 @@ ROLLBACK undoes it.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or holds the role BACKUP the owner created.
 3. The database has a log.
 4. No restore point of the database has the name, or is being made
    under it.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner's, or a user's granted the role BACKUP the owner
+created ([Backups and Recovery](../../operator/10-backups.md#the-role-backup)).
+A role of that name another user created gives nothing.
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of the owner's BACKUP |
 | TB910 | -910 | The database has no log, or a restore point has the name or is being made under it |
 | TB915 | -915 | The record cannot be written or synced |
 

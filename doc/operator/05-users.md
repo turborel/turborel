@@ -213,10 +213,11 @@ file](#passwords-from-a-file)).
 
 | Command | Does |
 |---|---|
-| `user add NAME [--owner]` | adds a user, the owner if asked |
+| `user add NAME [--owner \| --monitor]` | adds a user, the owner, or granted MONITOR, if asked |
 | `user password NAME` | gives a user a new password |
 | `user drop NAME` | drops a user |
 | `user owner NAME` | makes a user the owner |
+| `user grant NAME ROLE` | grants a user the role MONITOR or BACKUP |
 | `user list` | lists the users, the owner marked |
 
 ```
@@ -232,6 +233,21 @@ BOB
 A name is an identifier, so `ann` is ANN. Each change of a user, or of
 the owner, is told in the event log, as `user_changed` and
 `owner_changed`. No verifier ever is.
+
+`--monitor` and `grant` give the roles an operator hands out most,
+MONITOR, to watch the database ([Monitoring](11-monitoring.md#who-sees-what)),
+and BACKUP, to take its backups
+([Backups and Recovery](10-backups.md#the-role-backup)). Each runs as
+the owner would in SQL. The owner creates the role first if it has none
+of that name, then grants it, so it is given and taken back as any role
+is. The database needs an owner first, and no other role is granted so.
+
+```
+$ turboreld --dir /var/lib/turborel/main user add carol --monitor
+user CAROL added and granted MONITOR
+$ turboreld --dir /var/lib/turborel/main user grant bob backup
+user BOB granted BACKUP
+```
 
 ## The owner as the server starts
 

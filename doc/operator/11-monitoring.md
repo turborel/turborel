@@ -49,6 +49,22 @@ CONNECTIONS, and in STATEMENT_STATISTICS every statement, other users'
 texts shown as NULL. In TABLE_STATISTICS and INDEX_STATISTICS they see
 the tables on which they hold a privilege, and those tables' indexes.
 
+A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
+MEMORY_RESERVATIONS and REPLICAS, which other users see empty. What
+would tell how the node is laid out, or how to reach it, stays the
+owner's. A monitor sees in FILES.PATH a file's name with no directory, in
+JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
+and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
+user granted MONITOR with no session, creating the role as the owner if
+it is not there ([Users](05-users.md#managing-users-from-turboreld)).
+
+A holder of MONITOR may also see the plan of any statement by
+[EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege
+on. The plan is made as if it held them, and every literal in it is
+shown as `?`, the statement's and those of a view's text or a column's
+default, so it tells no value the monitor could not read. EXPLAIN
+ANALYZE runs its statement, so it needs the privileges as for any user.
+
 ## What each session does
 
 CONNECTIONS has, beside a connection's user, address and state, what its
