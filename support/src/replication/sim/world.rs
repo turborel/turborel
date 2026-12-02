@@ -20,7 +20,7 @@ use turborel_replication::{Configuration, ReplicaId};
 use super::super::Journal;
 use super::epochs::Epochs;
 use super::parts::{Disk, SimTicks, Started};
-use super::{Checker, Link, Network, Plan, Report, Rng, Violation, Weather};
+use super::{Checker, Link, Network, Plan, Report, Rng, Speech, Violation, Weather};
 
 /// A replica's membership of the group, as it told it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +136,7 @@ impl World {
                 Node {
                     id,
                     disk: Arc::new(Mutex::new(disk)),
-                    link: Arc::new(Link::new(&members)),
+                    link: Arc::new(Link::new(&members).speaking(id, Speech::of(&plan))),
                     inbox: Arc::default(),
                     ticks: Arc::default(),
                     up: false,
@@ -473,6 +473,7 @@ impl World {
         self.checker.check_outcomes().map_err(|why| self.fail(&why))?;
         self.report.view = self.checker.last_served().1;
         self.report.outcomes = self.checker.outcomes();
+        self.report.strays = self.nodes.iter().map(|n| n.link.strays()).sum();
         Ok(self.report)
     }
 }

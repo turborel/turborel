@@ -30,6 +30,12 @@ impl World {
             self.stalled_until = self.now + self.rng.between(1, faults.stall_moments);
             self.report.stalls += 1;
         }
+        if faults.deaf > 0 && !self.network.losing() && self.rng.chance(faults.deaf) {
+            let members = self.epochs.members().to_vec();
+            let (to, until) = (members[self.rng.index(members.len())], self.now + self.rng.between(1, faults.deaf_moments));
+            self.network.deafen(to, &members, until);
+            self.report.deafened += 1;
+        }
         let mut crashed = Vec::new();
         for index in 0..self.nodes.len() {
             if self.nodes[index].up && self.rng.chance(faults.crash) {

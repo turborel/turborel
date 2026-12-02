@@ -32,7 +32,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	edd3d2bbef523f35	
-01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
+01-system	tree	replication/src	110ff5004dbf06cd	the replication and server trees moved by the links capability registry, the offer after the hello and its tests, which the chapter does not describe
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
 01-system	tree	turboreld/src	2d4ad213a1839041	the opener of a database served beside the default begins a replica's work once the server serves it, and gains unit tests, neither of which the map of the crates describes
@@ -625,7 +625,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	c3d6ce9ba4dfb5fc	
+12-replication	chapter	-	9251538320f841bc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -675,6 +675,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1886	3c0180d55aa14e02	
 12-replication	decision	D1888	7234e11991511436	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 12-replication	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
+12-replication	decision	D1680	f8fb52ba80e51276	
+12-replication	decision	D1681	10bae9b226e570dc	
+12-replication	decision	D1682	cc455bb168068ba7	
+12-replication	decision	D1683	eb1592cbf12e0bc9	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
 12-replication	decision	D25	fb05accf539590b7	
@@ -693,8 +697,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/log.rs#Log	c4c0f054503450a3	
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-12-replication	tree	replication/src	95e108dd021c8ef5	
-12-replication	tree	replication/src/driver	168b27e0ffe76947	
+12-replication	tree	replication/src	110ff5004dbf06cd	
+12-replication	tree	replication/src/driver	0ae1aea7236883d3	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	

@@ -10,6 +10,7 @@ mod btree;
 mod budget;
 mod bulk;
 mod call_modes;
+mod capabilities;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -408,7 +409,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 31] {
+fn grouping() -> [&'static [Mutation]; 32] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -440,6 +441,7 @@ fn grouping() -> [&'static [Mutation]; 31] {
         &histories::CLUSTER,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &capabilities::CAPABILITIES,
         &long_values::LONG_VALUES,
     ]
 }

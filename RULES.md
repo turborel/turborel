@@ -34693,6 +34693,153 @@ nothing their levels exclude. A run under contention, more sessions than
 keys, checks REPEATABLE READ and SERIALIZABLE again. A finding is a
 defect of Turborel's isolation.
 
+#### D1680. Each link of a member offers its build's capabilities and names its group after the hello, and speaks the set both ends have
+
+A group's link (TBREPL, D57) and a part's (TBPART, D1515) began with the
+protocol's name and version and the member's number, and nothing more.
+Every frame either carried was so fixed at version 1, and the protocol
+versions stay 1 from 0.1.0 on. A later release that added a frame, as
+the asking of D1620 added tags 13 and 14 and the heartbeats of D1621
+added empty frames, would send it to a member of a release that refuses
+it, so two releases could not run in one group, and a rolling upgrade
+would need a new version.
+
+So the hello stays as it was, and the member that makes a connection
+then sends, as its first frame, an offer of tag 0xF3 with the
+capabilities its build has, a set of bits as a u64, and the group it is
+a member of, a u64 (`server/src/replication/net/hello.rs`). The member
+that takes the connection answers with an offer of its own, and each
+side then speaks only the set both have. A member of a build that lacks
+a capability is so spoken to without it, and never dropped for the
+lack, and a bit a later build offers is dropped by the earlier, which
+knows nothing of it.
+
+A member of a build before offers, 0.1.0's first candidates among them,
+sends its hello and then its link's frames. The member that takes its
+connection reads a first frame that is no offer, takes the member to
+offer nothing and to be of group 0, sends no answer, hands that frame
+on as the link's, and notes the member as one of a build before offers.
+One that makes a connection to a member so noted waits an attempt's
+time for an answer that never comes, and then speaks nothing on that
+link and keeps it. An offer unanswered by a member not so noted fails
+the attempt, which is made again, since a member not yet listening
+behind an address that takes connections answers nothing either, and a
+link speaking nothing has no heartbeats to find it dead by. Every member
+links to every other, so a member of a build before offers soon makes
+its own connection and is noted. The offer it sent is refused there as
+a frame of no message, told once as `frame_refused`, which changes no
+state and keeps the link, and the next frames are read as before. So a
+hello with no offer and no group is accepted, as of the one group every
+such build serves. A part's connection is offered only to a member whose
+group link answered an offer, as a member of a build before offers would
+refuse an offer there as a part's message and close the connection. Adding a capability is no new version of either
+protocol, since a member that lacks it is never sent what needs it. The
+transport keeps the set each member's link last agreed, kept while the
+link is down, as the member is most likely of the same build once it is
+up again, and tells it (`Transport::capabilities`).
+
+The first bytes of the links' frames and the capabilities are taken in
+one registry, `replication/src/capabilities.rs`, and nowhere else. The
+consensus's messages take tags 1 up, in [VRR]'s order, and the
+driver's own frames 0xF0 up, so neither meets the other as either
+grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
+and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
+structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
+answer and a member's room (D1483), and 0xF3 for the offer. A part's message kinds, 1 to 7, are
+listed there too. Each tag names the capability it needs, if any. The
+capabilities are asked view changes (bit 0), heartbeats (bit 1),
+whole runs (bit 2) and offers (bit 3). A test refuses any tag, kind or bit taken twice. A
+later package adds a capability by one line of the registry and the
+tags that need it.
+
+#### D1681. A frame that needs a capability goes only over a link both of whose ends speak it, and a link without heartbeats is never dropped for silence
+
+A link withholds a frame whose tag needs a capability the link does not
+speak, as a frame lost, which the transport's contract allows (D57). So
+ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
+link speaks asked view changes, the ask for a whole run, tag 15, only
+to one whose link speaks whole runs, and an empty frame only to one
+whose link speaks heartbeats. A frame of a tag the registry does not
+name needs nothing, as a plug-in consensus's frames are its own. A
+part's link withholds a message whose kind needs a capability it lacks
+the same way. No kind needs one yet, and a part's heartbeats are as old
+as the link (D1519), so they need none.
+
+A link whose ends do not both speak heartbeats sends none, in either
+direction, and is never dropped for the other end's silence (D1621),
+since a member of a build without them sends nothing while it has
+nothing to send. TCP keepalive still watches the link (D1622), and the
+consensus's own heartbeats still tell a backup its primary lives.
+
+#### D1682. A consensus is told what each member's link speaks, and VR never asks a member without asked view changes and counts it willing
+
+The consensus decides whom it asks. A replica that sent ASKCHANGE to a
+member whose link withheld it would wait for an answer that never comes,
+and a group of two members of the older build and one of the newer
+would never change views. So the driver tells the consensus what each
+member's link speaks, once at first and again as it changes
+(`Consensus::spoken`, `replication/src/driver/spoken.rs`), afresh to a
+consensus made again. The default is to be told nothing, for a plug-in
+consensus.
+
+VR sends ASKCHANGE only to the members whose links speak asked view
+changes, and counts each other member as willing as it asks
+(`vr/asking.rs`). A member of a build without them changes views as
+[VRR §4.2] has it, by its own timer, so it is as willing as its build
+lets it be. A group of mixed builds so changes views as the newer
+members ask and the older ones time out, and a replica whose every
+other member is older starts a view change as its timer runs out, as
+[VRR §4.2] does. A member not yet heard of is asked, as before. Only a
+member whose link agreed a set without asked view changes is counted
+willing, and only while a frame of it came within a view timeout
+(`Asking::lately`), never one that is merely silent, unless no other
+member can be asked, when the replica changes views by its own timer as
+a member of the older build does. Silence counted
+willing would let a member cut off from the others, or a member of an
+older build that fell silent, make up the quorum of a replica alone and
+start view changes it cannot finish. A group whose primary is lost still
+moves on, as a member of the older build times out by itself and its
+STARTVIEWCHANGE starts the change, which the others notice once they
+too stop hearing the primary.
+
+Safety never rests on the asking. ASKCHANGE and CHANGEANSWER change no
+replica's view or status, and the view change that follows is VR's own
+STARTVIEWCHANGE and DOVIEWCHANGE quorums, so no two primaries serve one
+view and nothing committed is lost whoever was counted willing. A backup
+that heard its primary within a view timeout still ignores another
+member's STARTVIEWCHANGE (`follows`, `vr/lease.rs`, D1417). What a
+member counted willing costs is the asking's protection against churn
+(D1620). While such a member is in the group and heard, a member that
+stops hearing its primary but still hears it, as one whose link from the
+primary alone is cut, can again start a view change that deposes a
+healthy primary, as before D1620. One cut off on all its incoming links,
+or restarted with its links not yet made, hears no such member and so
+counts it as nothing. Every 0.1.0 build has asked view changes, so
+this arises only with a build made before 0.1.0, during an upgrade. The
+simulator runs groups of three with one or two members that speak no
+capability, and fails a run in which the consensus sends a frame a
+member's link withholds (`sim/speech.rs`). It runs groups with a plain
+member whose primary crashes, which stay safe and replace it, groups of
+one build with a member deaf for a while, which keep their first view,
+and groups of five whose older member falls silent for long while
+others go deaf, which stay safe and move on.
+
+#### D1683. A member of another group is refused at both ends of a link, each saying which groups met
+
+An offer names its member's group, and the member that takes it answers
+with its own. A member that offers nothing is of group 0 (D1680). Each
+side refuses a link whose other end is of another group, the one that
+took it after answering, so the one that made it learns why. The member that took it tells `connection_refused` and the
+member that made it tells `disconnected`, each naming both groups. The
+link is tried again as any link down is, and refused again until the
+members are of one group.
+
+A node's one database is group 0, as every node's is today, so the
+refusal guards the links that a node serving many groups will make.
+A group's number goes in the offer and not in each frame, so a frame
+costs nothing more. A link that carries many groups' frames
+will name the group in its frames, behind a capability of its own.
+
 ## 2. Project layout
 
 ```

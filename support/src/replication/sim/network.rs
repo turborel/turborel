@@ -8,11 +8,13 @@
 use turborel_replication::SILENT_TICKS;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use turborel::error::{Code, Result, SqlError};
-use turborel_replication::{Configuration, ReplicaId, Transport};
+use turborel_replication::{Capabilities, Configuration, ReplicaId, Transport};
 
 use super::rng::Rng;
+use super::speech::Speech;
 
 /// The ticks the server's transport gives an attempt to connect, and waits
 /// after one fails (`RETRY_TICKS` of its `replication/net.rs`).
@@ -26,12 +28,31 @@ const ATTEMPT_TICKS: u64 = 3;
 pub struct Link {
     members: Mutex<Vec<ReplicaId>>,
     outbox: Mutex<Vec<(ReplicaId, Vec<u8>)>>,
+    /// \[DESIGN\] The replica it is, and what the run's replicas offer
+    /// (`sim/speech.rs`), if they offer anything.
+    speech: Option<(ReplicaId, Speech)>,
+    /// \[DESIGN\] Frames withheld from a member whose link does not
+    /// speak them.
+    strays: AtomicU64,
 }
 
 impl Link {
     /// The link of a replica of a group of `members`.
     pub fn new(members: &[ReplicaId]) -> Link {
-        Link { members: Mutex::new(members.to_vec()), outbox: Mutex::new(Vec::new()) }
+        Link { members: Mutex::new(members.to_vec()), outbox: Mutex::new(Vec::new()), speech: None, strays: AtomicU64::new(0) }
+    }
+
+    /// \[DESIGN\] The link, of replica `me`, speaking to each member what
+    /// both offer by `speech`.
+    #[must_use]
+    pub fn speaking(self, me: ReplicaId, speech: Speech) -> Link {
+        Link { speech: Some((me, speech)), ..self }
+    }
+
+    /// \[DESIGN\] The frames withheld, as a member's link did not speak
+    /// them.
+    pub fn strays(&self) -> u64 {
+        self.strays.load(Ordering::Relaxed)
     }
 
     /// The frames sent since last taken, in order.
@@ -44,6 +65,10 @@ impl Transport for Link {
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
         if !self.members.lock().unwrap().contains(&to) {
             return Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: replica {} is no member of the group", to.0)));
+        }
+        if !self.capabilities(to).is_none_or(|spoken| spoken.carries(frame)) {
+            self.strays.fetch_add(1, Ordering::Relaxed);
+            return Ok(());
         }
         self.outbox.lock().unwrap().push((to, frame.to_vec()));
         Ok(())
@@ -59,6 +84,10 @@ impl Transport for Link {
         members.extend(new);
         members.sort_unstable();
         Ok(())
+    }
+
+    fn capabilities(&self, member: ReplicaId) -> Option<Capabilities> {
+        self.speech.map(|(me, speech)| speech.between(me, member))
     }
 }
 
@@ -156,6 +185,17 @@ impl Network {
             made = made.saturating_add(2 * ATTEMPT_TICKS * tick);
         }
         self.moved.extend(from.iter().map(|&sender| (sender, to, made)));
+    }
+
+    /// \[DESIGN\] Replica `to` hears none of `from` until `until`, while
+    /// they hear it (`Faults::deaf`).
+    pub fn deafen(&mut self, to: ReplicaId, from: &[ReplicaId], until: u64) {
+        self.moved.extend(from.iter().filter(|&&sender| sender != to).map(|&sender| (sender, to, until)));
+    }
+
+    /// Whether any link is lost, to a member deaf or made again.
+    pub fn losing(&self) -> bool {
+        !self.moved.is_empty()
     }
 
     /// Parts `side` from the rest until `until`.
