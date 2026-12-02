@@ -239,7 +239,7 @@ fn concurrent_writers_of_one_rectangle_keep_every_row() {
         }
     });
     let expected: Vec<u64> = (0_u64..8)
-        .flat_map(|t| (0..300).filter(|n| n.rem_euclid(3) != 0).map(move |n| t.saturating_mul(1_000).saturating_add(n)))
+        .flat_map(|t| (0_u64..300).filter(|n| n.rem_euclid(3) != 0).map(move |n| t.saturating_mul(1_000).saturating_add(n)))
         .collect();
     assert_eq!(ids(&tree, None), expected);
     assert_eq!(tree.broken().unwrap(), Vec::<String>::new());
