@@ -34141,7 +34141,11 @@ trains, repairs and consolidates nothing, and only writes its pages.
   a record outside any transaction (`Change::Linked`), appended
   unsynced. Its deltas are numbered on from the index's count of them,
   which its image or meta page keeps. The commit that follows syncs
-  them with its own. A record past a gap in the count is refused.
+  them with its own. A run of the whole index and what maintenance
+  changes of it have no commit after them, so they are synced as they
+  are logged (`State::sync_linked`), since a member of a group is sent
+  only what is synced and a part asked of it waits for the log through
+  its end. A record past a gap in the count is refused.
 - A row rolled back, or rolled back to a savepoint, is taken out of the
   index as any row is, a count lowered, and that is logged too. A crash
   after an insert's deltas were logged and before its commit leaves the

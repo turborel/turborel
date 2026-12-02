@@ -7,7 +7,8 @@
 //! own. An index's deltas go to the log as records outside any transaction
 //! (`Change::Linked`), appended unsynced as they are made. The commit that
 //! follows syncs them with its own, so a row's entry is never durable after
-//! its row. A rollback takes the entry back, as a change logged too.
+//! its row. A run of an index's whole, and what maintenance changes, has
+//! no commit after it, so it is synced as it is logged (`sync_linked`). A rollback takes the entry back, as a change logged too.
 //!
 //! An index is linked to the log once it is built, its first run the whole
 //! graph, after its definition. It is linked again whenever the log is
@@ -97,7 +98,8 @@ fn piece<'a>(rest: &mut Bytes<'a>, most: usize) -> Result<(u64, &'a [u8])> {
 impl State {
     /// Links index `name`, `index`, to the log, if the log holds its
     /// structure and there is a log. If `whole`, its first run is its
-    /// whole structure, as once it is built.
+    /// whole structure, as once it is built. What it appended is synced,
+    /// as no commit follows it.
     ///
     /// # Errors
     ///
@@ -106,7 +108,27 @@ impl State {
         // One that lost the stream is linked again by a run of its whole.
         let Some(log) = self.log.as_ref().filter(|_| whole || index.logs_structure()) else { return Ok(()) };
         let sink = Sink { log: Arc::clone(log), tx: Arc::clone(&self.tx), index: name.to_owned() };
-        index.link_to(Some(Arc::new(sink)), whole)
+        let from = log.end();
+        index.link_to(Some(Arc::new(sink)), whole)?;
+        self.sync_linked(&**log, from)
+    }
+
+    /// \[DESIGN\] (RULES.md D1584) Syncs the records of `log` appended from
+    /// `from`, if any, the changes an index made of its structure outside
+    /// any transaction. A part a member reads waits for the log through
+    /// its end, and the group sends a member only what is synced, so no
+    /// record is left for a later commit to sync. A database following
+    /// another's log syncs nothing of it.
+    ///
+    /// # Errors
+    ///
+    /// As `Transactions::sync`.
+    pub(super) fn sync_linked(&self, log: &dyn Log, from: Lsn) -> Result<()> {
+        let end = log.end();
+        if end <= from || self.tx.follows() {
+            return Ok(());
+        }
+        self.tx.sync(log, Lsn(end.0.saturating_sub(1)))
     }
 
     /// Links each index to the log, as `link_index`.

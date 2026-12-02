@@ -100,7 +100,8 @@ Each change the primary's copy makes of its graph is pushed as a delta
 onto the index's queue, under the lock of what it changed, and the
 queue is drained into a LINKED record outside any transaction as the
 change ends. The record is appended unsynced, and the commit after it
-syncs it. Each delta states what its part of the graph holds after it, so a
+syncs it. A run of the whole graph and what maintenance changes of it
+have no commit after them, so they are synced as they are logged. Each delta states what its part of the graph holds after it, so a
 delta applied twice, or over pages written while it is made, leaves
 what it would once. A list a back edge pruned in its order is logged
 as the ids it kept and those it took in, with checks of the list before

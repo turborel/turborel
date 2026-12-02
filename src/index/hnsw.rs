@@ -248,7 +248,7 @@ impl Engine for HnswEngine {
         self.hnsw.tune(&o.config);
         self.ef.store(o.config.ef_search, Ordering::Relaxed);
     }
-    // Its graph's, which the copies on a group's members need not share
+    // Its graph's, alike on every copy, as the log holds its links
     // (RULES.md D1584).
     fn fingerprint(&self) -> Option<u64> {
         self.hnsw.fingerprint().ok()

@@ -24,6 +24,7 @@ use crate::common::{Scratch, after_crash, rows};
 mod cut;
 mod hybrid;
 mod loaded;
+mod synced;
 mod unfollowed;
 
 /// The tag of a record of changes of an index's structure.

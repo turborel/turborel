@@ -63,13 +63,15 @@ const CUT_GAP: &str = "standby::linked::cut::a_follower_past_a_gap_after_a_whole
 const MENDED: &str = "parallel::builds::mended::recovery_mends_each_index_on_many_threads_as_on_one";
 /// The test of a run of a whole graph a crash cut.
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
+/// The test of a graph changed outside a transaction, synced.
+const SYNCED: &str = "standby::linked::synced::a_graph_changed_outside_a_transaction_is_synced";
 /// The test of what a deferred engine keeps until it opens.
 const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_what_it_is_told_until_it_opens";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 38] = [
+pub const GRAPH_LINKED: [Mutation; 40] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -448,6 +450,26 @@ pub const GRAPH_LINKED: [Mutation; 38] = [
         original: "        taken.and(self.write_meta(*lock_builtin(&inner.alloc), false))",
         replacement: "        taken",
         integration: &[MENDED],
+        unit: &[],
+    },
+    Mutation {
+        name: "linked-run-unsynced",
+        package: Package::Core,
+        breaks: "a run of a whole graph, which no commit follows, is never synced, so no member is sent it",
+        file: "src/db/linked.rs",
+        original: "        if end <= from || self.tx.follows() {",
+        replacement: "        if end >= from || self.tx.follows() {",
+        integration: &[SYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "maintained-links-unsynced",
+        package: Package::Core,
+        breaks: "what maintenance changes of a graph's links is left unsynced until some later commit",
+        file: "src/db/maintenance.rs",
+        original: "        let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());",
+        replacement: "        let from = self.log.as_ref().filter(|_| !logged).map(|log| log.end());",
+        integration: &[SYNCED],
         unit: &[],
     },
 ];
