@@ -350,10 +350,10 @@ those a reader must know and those it may pass over (D1640). A reader
 refuses a file requiring a feature it does not know, naming the file and
 the feature, and passes over an optional one. So a later release adds a
 record kind, a field or a file behind a feature, and the version stays.
-A file written before the features, the owner and the page versions
-were placed fails its digest where this layout keeps it, and holds it
-where the earlier layout did, so it is refused as made before the
-formats were settled, not as damaged (D1645).
+A file of the layout before the features, the owner and the page
+versions fails its digest where this layout keeps it, and holds it where
+the earlier layout keeps it, so it is refused as a file of the earlier
+formats, not as damaged (D1645).
 The byte layouts are in the documentation of the modules that write
 them.
 

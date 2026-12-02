@@ -266,7 +266,7 @@ the database's id (D1641), and the positions of each log stream, the
 database's own first (D1643). It names the highest transaction id and
 the highest commit timestamp apart, and a database opened again moves
 each counter past its own, so the timestamps stay dense whatever ids
-were given (D1644). The log is cut back no further than that oldest
+it gave (D1644). The log is cut back no further than that oldest
 transaction's first record, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
