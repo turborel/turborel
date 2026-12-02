@@ -12,8 +12,8 @@ fn compared(f: impl FnOnce()) -> u64 {
     VISITED.with(std::cell::Cell::get)
 }
 
-/// The entries `holds` and then `remove` compare for one row of a key
-/// `rows` rows share, beside 2,000 keys of one row each.
+/// The entries `holds` and then `remove` compare for the last row of a
+/// key `rows` rows share, beside 2,000 keys of one row each.
 fn compared_for(rows: u64) -> (u64, u64) {
     let index: Arc<dyn Index> = Arc::from(RTreeMethod::in_memory().create(&columns(2)).unwrap());
     for n in 0_u32..2_000 {
@@ -23,7 +23,8 @@ fn compared_for(rows: u64) -> (u64, u64) {
     for row in 0..rows {
         index.insert(shared.clone(), 10_000 + row).unwrap();
     }
-    let row = 10_000 + rows / 2;
+    // The last row, which a key of either count holds in its overflow tree.
+    let row = 10_000 + rows - 1;
     let held = compared(|| assert!(index.holds(&shared, row).unwrap()));
     let removed = compared(|| index.remove(&shared, row).unwrap());
     assert!(!index.holds(&shared, row).unwrap());
