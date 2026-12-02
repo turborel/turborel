@@ -40,7 +40,7 @@ fn inserted(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>, or
     let (pool, file) = pages(&budget);
     let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), quantizer), &budget).unwrap();
     for &i in order.iter().chain([0].iter()) {
-        ivf.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        ivf.insert(flat.chunks_exact(dims).nth(i).unwrap(), row(i)).unwrap();
     }
     ivf
 }

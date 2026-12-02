@@ -163,7 +163,7 @@ fn framing_refused(bytes: &[u8], floats: usize, corrupt: &dyn Fn(&[u8]) -> Optio
     }
     assert_eq!(corrupt(&[bytes, &[0]].concat()), Some(Code::Corrupt), "a byte after");
     let mut tag = bytes.to_vec();
-    tag[floats * 4 + 4] = 2;
+    tag[floats.checked_mul(4).and_then(|n| n.checked_add(4)).unwrap()] = 2;
     assert_eq!(corrupt(&tag), Some(Code::Corrupt), "an unknown codec");
 }
 
@@ -171,15 +171,16 @@ fn framing_refused(bytes: &[u8], floats: usize, corrupt: &dyn Fn(&[u8]) -> Optio
 /// its first probe none or more than its lists, or its probes one short
 /// of every accuracy.
 fn probes_refused(bytes: &[u8], lists: u32, corrupt: &dyn Fn(&[u8]) -> Option<Code>) {
-    let probes_at = bytes.len() - 4 * 100;
-    for (bad, why) in [(0_u32, "no probes"), (lists + 1, "more probes than lists")] {
+    let probes_at = bytes.len().checked_sub(400).unwrap();
+    let (count_at, last_at) = (probes_at.checked_sub(4).unwrap(), bytes.len().checked_sub(4).unwrap());
+    for (bad, why) in [(0_u32, "no probes"), (lists.checked_add(1).unwrap(), "more probes than lists")] {
         let mut wrong = bytes.to_vec();
-        wrong[probes_at..probes_at + 4].copy_from_slice(&bad.to_le_bytes());
+        wrong[probes_at..].as_chunks_mut::<4>().0[0] = bad.to_le_bytes();
         assert_eq!(corrupt(&wrong), Some(Code::Corrupt), "{why}");
     }
     let mut short = bytes.to_vec();
-    short[probes_at - 4..probes_at].copy_from_slice(&99_u32.to_le_bytes());
-    short.truncate(bytes.len() - 4);
+    short[count_at..probes_at].copy_from_slice(&99_u32.to_le_bytes());
+    short.truncate(last_at);
     assert_eq!(corrupt(&short), Some(Code::Corrupt), "a probe short of every accuracy");
 }
 

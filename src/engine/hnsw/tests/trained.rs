@@ -46,7 +46,7 @@ fn inserted(flat: &[f32], dims: usize, quantizer: &Arc<dyn Quantizer>, order: &[
     let (pool, file) = pages(&budget);
     let hnsw = Hnsw::create(pool, file, &config(dims), (euclidean(), Some(Arc::clone(quantizer))), &budget).unwrap();
     for &i in order {
-        hnsw.insert(&flat[i * dims..(i + 1) * dims], row(i)).unwrap();
+        hnsw.insert(flat.chunks_exact(dims).nth(i).unwrap(), row(i)).unwrap();
     }
     hnsw
 }

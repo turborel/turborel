@@ -19,17 +19,17 @@ use crate::sync::read;
 #[test]
 fn the_least_probes_that_meet_each_accuracy_are_kept() {
     let alike = vec![(1..=10).collect::<Vec<usize>>(); 4];
-    let kept = table(&alike, 12);
-    assert_eq!(kept.len(), 100);
-    let at = |kept: &[u32], accuracy: usize| kept[accuracy - 1];
-    assert_eq!([at(&kept, 1), at(&kept, 10), at(&kept, 11)], [1, 1, 2], "a tenth found by each probe");
-    assert_eq!([at(&kept, 90), at(&kept, 91), at(&kept, 100)], [9, 10, 10], "exactly 90% is enough");
-    assert!(kept.windows(2).all(|w| w[0] <= w[1]), "more accuracy never fewer probes");
+    let even = table(&alike, 12);
+    assert_eq!(even.len(), 100);
+    let at = |table: &[u32], accuracy: usize| table[accuracy - 1];
+    assert_eq!([at(&even, 1), at(&even, 10), at(&even, 11)], [1, 1, 2], "a tenth found by each probe");
+    assert_eq!([at(&even, 90), at(&even, 91), at(&even, 100)], [9, 10, 10], "exactly 90% is enough");
+    assert!(even.windows(2).all(|w| w[0] <= w[1]), "more accuracy never fewer probes");
     let half = [vec![1; 5], vec![10; 5]].concat();
     let spread = vec![vec![1; 10], vec![1; 10], half.clone(), half];
-    let kept = table(&spread, 12);
-    assert_eq!(at(&kept, 46), 1, "a mean of 0.75 less 1.96 × 0.144 is 0.467");
-    assert_eq!([at(&kept, 47), at(&kept, 75)], [10, 10], "the spread asks every probe past it");
+    let apart = table(&spread, 12);
+    assert_eq!(at(&apart, 46), 1, "a mean of 0.75 less 1.96 × 0.144 is 0.467");
+    assert_eq!([at(&apart, 47), at(&apart, 75)], [10, 10], "the spread asks every probe past it");
     assert_eq!(table(&[vec![1, 2]], 4)[50 - 1], 1, "one query's recall alone");
     assert_eq!(table(&[vec![1, 2]], 4)[51 - 1], 2);
     assert_eq!(table(&[vec![2]], 1), vec![1; 100], "no more than the lists");
@@ -91,9 +91,9 @@ fn a_query_never_counts_its_own_entry_and_finds_its_true_nearest() {
         other.insert(v, row(i)).unwrap();
     }
     assert!(other.maintain().unwrap());
-    let state = read(&other.inner.state).unwrap();
+    let other_state = read(&other.inner.state).unwrap();
     let rows = |f: &[(calibrate::Query, Vec<calibrate::Found>)]| f.iter().map(|(q, _)| (q.row, q.hash)).collect::<Vec<_>>();
-    assert_eq!(rows(&other.neighbours(&state, &Alone).unwrap()), rows(&found), "the same queries, whatever order");
+    assert_eq!(rows(&other.neighbours(&other_state, &Alone).unwrap()), rows(&found), "the same queries, whatever order");
 }
 
 /// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1580. The
@@ -130,10 +130,10 @@ fn an_index_measures_its_probes_again_each_time_it_trains_anew() {
     let (ivf, _budget) = built(&flat[..dims * 700], dims, None);
     assert!(ivf.maintain().unwrap());
     let mut bytes = crate::engine::ivf::logged::state_bytes(&ivf.snapshot().unwrap());
-    let lists = u32::try_from(ivf.shape().unwrap().0).unwrap();
+    let every = u32::try_from(ivf.shape().unwrap().0).unwrap();
     let at = bytes.len() - 4 * 100;
-    for p in bytes[at..].chunks_exact_mut(4) {
-        p.copy_from_slice(&lists.to_le_bytes());
+    for p in bytes[at..].as_chunks_mut::<4>().0 {
+        *p = every.to_le_bytes();
     }
     ivf.train_as(&bytes).unwrap();
     assert_eq!(ivf.probes_for(90), Some(ivf.shape().unwrap().0), "the state's probes taken");
