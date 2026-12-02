@@ -11,15 +11,18 @@
 //! `1/s` times them, and the rounds double the lists they read until they
 //! cover those, in `1 + ⌈log2(1/s)⌉` rounds.
 //!
-//! Each list read as a part costs, beyond its entries, its part's start
-//! (`LIST_PART_COST`), wherever it runs. Read on this node's threads alone,
-//! the parts measured slower than the read alone at every size, so a read
-//! in rounds is cut into parts only to spread. Spread over members it runs
-//! about `SPREAD_SPEEDUP` times faster, its work and its parts' starts
-//! shared, besides its links, each round's opening and each list's trips
-//! and rows given back. So it spreads only where its work `W`, its lists
-//! `n`, parts' start `p`, speedup `T` and links `L` give `W·(T−1) > n·p +
-//! T·L`, and then over the members `spread.rs` counts.
+//! Read on this node's threads alone, the parts measured slower than the
+//! read alone at every size, up to reads of a second, so a read in rounds
+//! is cut into parts only to spread. Spread over members its work runs
+//! about `SPREAD_SPEEDUP` times faster, though the rounds of a filter read
+//! `READ_AGAIN` times the entries the serial search reads, as their last
+//! round reads past its stop, unless they read every list. Each round is a
+//! pipeline of its own, costing its start (`ROUND_COST`) and its opening
+//! on the members, and each list a morsel's trips and the rows it gives
+//! back. So with work `W`, read again `R` times, speedup `T`, rounds `r`
+//! and lists `n`, it spreads only where `W·(1 − R/T)` outweighs
+//! `r·(ROUND_COST + opening) + n·(trips + rows)`, and then over the members
+//! `spread.rs` counts.
 
 use super::super::Plan;
 use super::spread::{OPENED_MORSELS, ROW_RETURNED, members};
@@ -51,17 +54,24 @@ pub(in crate::physical) const ENTRY_DIMS: f64 = 141.0;
 /// middle one, 16.2 rows read, of which measuring is 0.75.
 pub(in crate::physical) const FILTERED_ENTRY_COST: f64 = 15.4;
 
-/// \[DESIGN\] What a list read as a part of a round costs beyond its
-/// entries, in rows read, for its part's start, the lists ordered by their
-/// centroids again, and its candidates handed to the asker. Unfiltered
-/// reads in parts on two threads took twice their time less the read
-/// alone's, over their lists, 160 to 220 µs a list, 165 µs the middle
-/// one, about 3,000 rows read.
-pub(in crate::physical) const LIST_PART_COST: f64 = 3_000.0;
+/// \[DESIGN\] What a round spread costs beyond its work shared, its
+/// opening and its lists' links, in rows read, for its pipeline started,
+/// its candidates gathered and its kept rows fetched by the asker.
+/// Unfiltered reads probing 6 to 48 lists, spread over two members, took
+/// half their time alone and their links at EXECUTOR.SPREAD_MORSEL_COST's
+/// default plus 7,600 to 37,000 rows read more, 28,000 the middle of the
+/// six.
+pub(in crate::physical) const ROUND_COST: f64 = 28_000.0;
+
+/// \[DESIGN\] How many times the entries the serial search reads the
+/// rounds of a filter read, short of every list, as their last round reads
+/// past where the serial search stops. Five filtered reads in parts read
+/// 1.18 to 1.33 times their entries alone, 1.26 the middle one.
+pub(in crate::physical) const READ_AGAIN: f64 = 1.26;
 
 /// \[DESIGN\] How many times faster a read in rounds runs spread over two
-/// members of two threads each than alone, where its parts' starts and
-/// links are a small share of it. Such reads, of 0.94 and 1.0 s alone,
+/// members of two threads each than alone, where its rounds' starts and
+/// links are a small share of it and it reads every list. Such reads, of 0.94 and 1.0 s alone,
 /// took 2.02 and 2.08 times less spread.
 pub(in crate::physical) const SPREAD_SPEEDUP: f64 = 2.0;
 
@@ -81,8 +91,9 @@ fn kept(read: &NearestRead) -> Option<f64> {
 }
 
 /// What a read whose first round is `round`, its filter keeping `kept`
-/// if any, reads in all, its work in rows read, its lists and its rounds.
-fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize) {
+/// if any, reads in all, its work in rows read, its lists and its rounds,
+/// and how many times its rounds read its entries.
+fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize, f64) {
     let widened = |n: usize, most: usize| kept.map_or(n, |s| crate::physical::parallel::rows_of(cost_of(n) / s).min(most).max(n));
     let (entries, lists) = (widened(round.entries, round.live), widened(round.lists, round.all));
     let each = ENTRY_COST + cost_of(round.dims) / ENTRY_DIMS + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
@@ -92,15 +103,17 @@ fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize) {
         read = read.saturating_mul(2);
         rounds = rounds.saturating_add(1);
     }
-    (cost_of(entries) * each, lists, rounds)
+    let again = if kept.is_some() && lists < round.all { READ_AGAIN } else { 1.0_f64 };
+    (cost_of(entries) * each, lists, rounds, again)
 }
 
-/// Whether a read of work `work` over `lists` lists in `rounds` rounds,
-/// `first` rows asked of each list, gains spread, its links costing
-/// `trips` a morsel, where `W·(T−1) > n·p + T·L` as the module says.
-fn gains(work: f64, (lists, rounds, first): (usize, usize, usize), trips: f64) -> bool {
-    let links = cost_of(rounds) * trips * OPENED_MORSELS + cost_of(lists) * (trips + cost_of(first) * ROW_RETURNED);
-    work * (SPREAD_SPEEDUP - 1.0_f64) > cost_of(lists) * LIST_PART_COST + SPREAD_SPEEDUP * links
+/// Whether a read of work `work`, read `again` times, over `lists` lists
+/// in `rounds` rounds, `first` rows asked of each list, gains spread, its
+/// links costing `trips` a morsel, as the module says.
+fn gains((work, again): (f64, f64), (lists, rounds, first): (usize, usize, usize), trips: f64) -> bool {
+    let rounds_cost = cost_of(rounds) * (ROUND_COST + trips * OPENED_MORSELS);
+    let lists_cost = cost_of(lists) * (trips + cost_of(first) * ROW_RETURNED);
+    work * (1.0_f64 - again / SPREAD_SPEEDUP) > rounds_cost + lists_cost
 }
 
 /// Whether EXECUTOR.PARALLEL_MIN_ROWS of 0 asks every part be read on
@@ -136,8 +149,8 @@ pub(super) fn costs_of(db: &State, (read, round): (&NearestRead, Round), trips: 
 /// keeping `kept` if any and `first` rows asked, a morsel taken back
 /// costing `trips`: all of it if it gains spread, else none.
 fn shared(round: Round, (kept, first): (Option<f64>, usize), trips: f64) -> f64 {
-    let (work, lists, rounds) = read_in_all(round, kept);
-    if gains(work, (lists, rounds, first), trips) { work } else { 0.0_f64 }
+    let (work, lists, rounds, again) = read_in_all(round, kept);
+    if gains((work, again), (lists, rounds, first), trips) { work } else { 0.0_f64 }
 }
 
 /// What the parts of a read in rounds share, take back and cost to open on

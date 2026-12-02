@@ -34266,30 +34266,39 @@ asked as the index searches, keeping a share s of the rows, has the
 serial search scan about 1/s times those lists and entries, up to the
 index's, in 1 + ⌈log2(1/s)⌉ rounds. Each entry costs 0.69 rows read and
 a 141st of a row for each dimension of its vector to measure, and of
-such a filter 15.4 more for its row fetched and checked. Each list read
-as a part costs 3,000 rows read more for its part's start, wherever it
-runs. These were measured over three members of two threads each, on
+such a filter 15.4 more for its row fetched and checked. Read on this
+node's threads alone the parts were slower than the read alone at every
+size measured, up to reads of a second, so a read in rounds is cut into
+parts only to spread. Spread over two members of two threads its work
+ran 2.02 and 2.08 times faster where it read every list, so it counts a
+speedup of two. The rounds of a filter short of every list read 1.26
+times the entries the serial search reads, as their last round reads
+past its stop. Each round is a pipeline of its own and costs 28,000 rows
+read to start, gather and fetch, besides its opening on the members, and
+each list a morsel's trips and the rows it gives back, at
+EXECUTOR.SPREAD_MORSEL_COST. With work W read again R times, speedup T,
+r rounds and n lists, the read spreads only where W·(1 − R/T) outweighs
+r·(28,000 + opening) + n·(trips + rows), and then shares W over the
+members D1518 counts, each list a morsel. Otherwise it shares nothing,
+is worth no member, and runs alone on one thread. So short reads,
+unfiltered of short lists or filtered over few, stay serial, and reads
+that scan many entries, filtered widely or of long lists, spread.
+
+The prices were measured over three members of two threads each, on
 indexes of 1,000 lists of 1,000 entries and 64 lists of 15,625 entries
-of 8 dimensions and 223 lists of 224 entries of 256 dimensions, against
-a whole scan's time a row. An entry's cost is the slope of the
-unfiltered reads' times over their entries, the filtered entry's that of
-the filtered reads, and a list's start the time of a read in parts on
-two threads, doubled, less the read alone's, over its lists. Read on
-this node's threads alone the parts were slower than the read alone at
-every size measured, up to reads of a second, so a read in rounds is
-cut into parts only to spread. Spread over two members it ran 2.02 and
-2.08 times faster where its links and starts were small, so it counts a
-speedup of two. With work W, n lists, a list's start p, speedup T and
-links L, each round's opening and each list's trips and rows given back
-at EXECUTOR.SPREAD_MORSEL_COST, the read spreads only where W·(T−1) >
-n·p + T·L, and then shares W over the members D1518 counts, each list
-a morsel. Otherwise it shares nothing, is worth no member, and runs
-alone on one thread. So short reads, unfiltered of short lists, stay
-serial, and reads that scan many entries, filtered or of long lists,
-spread. EXECUTOR.PARALLEL_MIN_ROWS of 0 still makes every read in
-rounds a part, spread as its rows would be, so its parts can be tested.
-Unit tests hold the choice on each side of the measured crossover, the
-widening by a filter, and the gain past the starts and links.
+of 8 dimensions and 223 lists of 224 entries of 256 dimensions, each
+read's median of seven runs, against a whole scan's time a row. An
+entry's cost is the slope of the unfiltered reads' times over their
+entries, a filtered entry's that of the filtered reads, the reading
+again the entries counted in parts over those alone, and a round's
+start the spread time of unfiltered reads of 6 to 48 lists less half
+their time alone and their links, the middle of six. With these prices
+the planner chose as the measurement did for all sixteen reads timed,
+serial below the crossover and spread above it. EXECUTOR.PARALLEL_MIN_ROWS
+of 0 still makes every read in rounds a part, spread as its rows would
+be, so its parts can be tested. Unit tests hold the choice on each side
+of the measured crossover, the widening by a filter, and the gain past
+the rounds' starts and links.
 
 A part its copy cannot search declines, and the read runs alone, as it does
 when a tally is missing, the candidates' memory is refused, or fewer

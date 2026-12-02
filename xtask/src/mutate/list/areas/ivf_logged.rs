@@ -6,8 +6,9 @@
 //! stops where the serial search stops and keeps what it keeps, and a
 //! part declines a cut of another copy's fingerprint. A graph's
 //! fingerprint does not follow the ids its copy gave its nodes. A read in
-//! rounds is priced by its entries, its filter's fetches, its lists' part
-//! starts and its speedup spread, each as measured (D1518).
+//! rounds is priced by its entries, its filter's fetches, its rounds'
+//! starts, what its rounds read again and its speedup spread, each as
+//! measured (D1518).
 
 use super::super::{Mutation, Package};
 
@@ -25,13 +26,13 @@ const CUTS: &str = "engine::ivf::tests::parts::cuts_not_of_the_copys_order_are_r
 const CROSSOVER: &str = "physical::parallel::rounds::tests::a_read_in_rounds_spreads_only_past_the_measured_crossover";
 /// The test of a filter widening a read in rounds.
 const WIDENED: &str = "physical::parallel::rounds::tests::a_filter_widens_a_read_in_rounds_as_its_serial_search_widens";
-/// The test of a read in rounds gaining spread past its parts and links.
-const GAINS: &str = "physical::parallel::rounds::tests::a_read_in_rounds_gains_spread_past_its_parts_and_links";
+/// The test of a read in rounds gaining spread past its rounds and links.
+const GAINS: &str = "physical::parallel::rounds::tests::a_read_in_rounds_gains_spread_past_its_rounds_and_links";
 /// The file of a read in rounds' prices.
 const PRICES: &str = "src/physical/parallel/rounds.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 29] = [
+pub const IVF_LOGGED: [Mutation; 30] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -309,12 +310,12 @@ pub const IVF_LOGGED: [Mutation; 29] = [
         unit: &[CROSSOVER, WIDENED],
     },
     Mutation {
-        name: "ivf-rounds-part-starts-free",
+        name: "ivf-rounds-starts-free",
         package: Package::Core,
-        breaks: "a read in rounds prices its lists' part starts at nothing",
+        breaks: "a read in rounds prices its rounds' starts at nothing",
         file: PRICES,
-        original: "> cost_of(lists) * LIST_PART_COST + SPREAD_SPEEDUP * links",
-        replacement: "> SPREAD_SPEEDUP * links",
+        original: "    let rounds_cost = cost_of(rounds) * (ROUND_COST + trips * OPENED_MORSELS);",
+        replacement: "    let rounds_cost = cost_of(rounds) * trips * OPENED_MORSELS;",
         integration: &[],
         unit: &[CROSSOVER, GAINS],
     },
@@ -323,9 +324,19 @@ pub const IVF_LOGGED: [Mutation; 29] = [
         package: Package::Core,
         breaks: "a read in rounds counts its whole work gained spread",
         file: PRICES,
-        original: "    work * (SPREAD_SPEEDUP - 1.0_f64) >",
-        replacement: "    work * SPREAD_SPEEDUP >",
+        original: "    work * (1.0_f64 - again / SPREAD_SPEEDUP) > rounds_cost + lists_cost",
+        replacement: "    work > rounds_cost + lists_cost",
         integration: &[],
         unit: &[CROSSOVER, GAINS],
+    },
+    Mutation {
+        name: "ivf-rounds-read-once",
+        package: Package::Core,
+        breaks: "a filter's rounds are priced as reading their entries once",
+        file: PRICES,
+        original: "    let again = if kept.is_some() && lists < round.all { READ_AGAIN } else { 1.0_f64 };",
+        replacement: "    let again = 1.0_f64;",
+        integration: &[],
+        unit: &[CROSSOVER, WIDENED],
     },
 ];
