@@ -224,7 +224,9 @@ fn a_holder_revoked_mid_session_is_refused_from_its_next_statement() {
 /// dropped holder's name, whose grant of USER_ADMIN stays, nor of any
 /// identifier the database knows, a schema's owner or a grantee. The owner
 /// makes the user again, and it owns its schema as before. A name the
-/// database knows of nothing is made.
+/// database knows of nothing is made. MC/DC pairs of the refusal: a name
+/// known against one not (both created), creating against dropping (both
+/// of CAROL, known), and a name no role's against a role's (both known).
 #[test]
 fn a_holder_makes_no_user_of_a_name_the_database_knows() {
     let db = managed();
