@@ -34334,13 +34334,14 @@ database is opened, as the node needs them to link (`read_before_open`).
 
 An operator watching which tables are read and written, and how, wants
 counts that rise as the work is done and that a monitor may read every
-second. TABLE_STATISTICS is not that view. Reading it asks for the
-planner's statistics of each table shown, which the maintenance then
-gathers, and its counts are of what a table holds. So the counts of
-what is done to a table are a view of their own, TABLE_ACTIVITY
-(`system/activity.rs`), which reads no row of a table and asks for no
-statistics. A test reads it and then runs the maintenance, which finds
-nothing asked.
+second. TABLE_STATISTICS is not that view. Its counts are of what a
+table holds, and reading it measures each table's bytes, which reads the
+nodes of its tree above the leaves and the headers of its frozen groups.
+So the counts of what is done to a table are a view of their own,
+TABLE_ACTIVITY (`system/activity.rs`), which reads only the counts, no
+page and no row of a table, and asks for no statistics. A test reads it,
+ends its transaction and does the background work due, which gathers
+none.
 
 A row of it is of a base table. SCANS is the scans of the table begun,
 by queries and by the searches of data changes, and ROWS_READ the rows
