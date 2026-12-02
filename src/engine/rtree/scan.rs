@@ -47,7 +47,7 @@ impl Scan {
         if row.is_none() {
             self.rows = None;
         }
-        row.map(|found| found.map(|(row, _)| (bounds, row)))
+        row.map(|found| found.map(|(found_row, _)| (bounds, found_row)))
     }
 }
 

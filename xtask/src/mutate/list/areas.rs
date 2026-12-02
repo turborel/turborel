@@ -415,7 +415,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 36] {
+fn grouping() -> [&'static [Mutation]; 37] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -453,6 +453,7 @@ fn grouping() -> [&'static [Mutation]; 36] {
         &formats::FORMATS,
         &long_values::LONG_VALUES,
         &table_activity::TABLE_ACTIVITY,
+        &super::rtree_overflow::RTREE_OVERFLOW,
     ]
 }
 
@@ -478,7 +479,7 @@ fn plugins() -> [&'static [Mutation]; 12] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 49] {
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -488,7 +489,6 @@ fn last() -> [&'static [Mutation]; 49] {
         &super::rtree_costs::RTREE_COSTS,
         &super::rtree_pack::RTREE_PACK,
         &super::rtree_joins::RTREE_JOINS,
-        &super::rtree_overflow::RTREE_OVERFLOW,
         &super::geometry::GEOMETRY,
         &super::geometry::orientation::ORIENTATION,
         &super::geometry::cells::CELLS,
