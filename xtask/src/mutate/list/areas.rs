@@ -349,7 +349,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The areas run after `last`, in order, in a list of their own as `last`
 /// holds no more.
-fn closing() -> [&'static [Mutation]; 45] {
+fn closing() -> [&'static [Mutation]; 46] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -424,6 +424,7 @@ fn grouping() -> [&'static [Mutation]; 25] {
         &open_time::OPEN_TIME,
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
+        &super::metering::METERING,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,

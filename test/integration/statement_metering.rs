@@ -8,7 +8,7 @@ use std::time::Duration;
 use turborel::clock::{Clock, FixedClock};
 use turborel::db::{Database, OpenOptions, Session, Standby};
 
-use crate::common::{Scratch, number, os, rows};
+use crate::common::{Scratch, locked, number, os, rows};
 
 /// One value of `sql`, read by `s`.
 fn one(s: &Session, sql: &str) -> String {
@@ -69,6 +69,20 @@ fn a_wait_for_a_worker_is_the_next_statements() {
     rows(&s, "SELECT K FROM T").unwrap();
     let read = "WORKER_WAIT_MICROS, LOCK_WAIT_MICROS, IO_WAIT_MICROS, CALLS";
     assert_eq!(spent(&s, read, "SELECT K"), "7,0,0,2", "the first call's alone, the last told");
+}
+
+/// Verifies: [EXTENSION] RULES.md D2543. A statement that waited for a
+/// table's lock, until LOCKS.TIMEOUT_MS refused it, counts the wait as one
+/// for a lock and none for I/O, its call tallied though it failed.
+#[test]
+fn a_wait_for_a_lock_is_counted_as_one() {
+    let (db, holder) = locked();
+    let waiter = db.session("X");
+    waiter.run("SET LOCKS.TIMEOUT_MS = 30").unwrap();
+    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "refused past its timeout");
+    holder.commit().unwrap();
+    let waited = "LOCK_WAIT_MICROS >= 30000, IO_WAIT_MICROS, CALLS";
+    assert_eq!(spent(&waiter, waited, "INSERT INTO L"), "TRUE,0,2", "the holder's insert and the waiter's");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2544. STATEMENT_LATENCY shows each

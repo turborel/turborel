@@ -329,3 +329,6 @@ impl Tallied {
         lock_builtin(&activity.tallies).ran(self.key, &run, self.kept, named);
     }
 }
+
+#[cfg(test)]
+mod tests;

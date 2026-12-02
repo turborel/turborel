@@ -60,6 +60,7 @@ mod limits;
 mod listagg;
 mod lobs;
 mod merge;
+mod metering;
 mod modules;
 mod multisets;
 mod near;
