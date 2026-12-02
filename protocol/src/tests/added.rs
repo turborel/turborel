@@ -58,6 +58,7 @@ fn added_requests_read_back_as_written() {
             capabilities: vec![capability::PING.into()],
             attributes: attributes(MAX_ATTRIBUTES),
             database: None,
+            role: None,
         },
         Request::Query { sql: "SELECT 1; SELECT 2".into(), ends: true, attributes: attributes(1), multi: true },
         Request::Query { sql: "S".into(), ends: false, attributes: Vec::new(), multi: true },

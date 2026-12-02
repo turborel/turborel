@@ -6,11 +6,15 @@
 //! ```text
 //! <user definition> ::=
 //!       CREATE USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
-//!       [ <user limit>... ]
+//!       [ <user property>... ]
 //! <alter user statement> ::=
 //!       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
-//!     | ALTER USER <authorization identifier> <user limit>...
+//!     | ALTER USER <authorization identifier> <user property>...
+//! <user property> ::= <user limit> | <default role>
+//! <default role> ::=
+//!       DEFAULT ROLE <role name>
+//!     | NO DEFAULT ROLE
 //! <user limit> ::=
 //!       <limited resource> LIMIT <unsigned integer>
 //!     | NO <limited resource> LIMIT
@@ -26,10 +30,11 @@
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
 //! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER and LIMIT
 //! are `<non-reserved word>`s of these extensions. A `<user limit>` names
-//! each resource at most once (RULES.md D1485).
+//! each resource at most once (RULES.md D1485), and a `<default role>` is
+//! written at most once (RULES.md D2600).
 
 use super::Parser;
-use crate::ast::{LimitedResource, SqlStatement, UserLimit, UserStatement};
+use crate::ast::{DefaultRole, LimitedResource, SqlStatement, UserLimit, UserStatement};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, kw};
 
@@ -44,8 +49,8 @@ const REPLICATION: &str = "REPLICATION";
 /// The `<non-reserved word>` after REPLICATION, before the members.
 const MEMBERS: &str = "MEMBERS";
 
-/// The `<non-reserved word>` after CREATE of an `<alter user statement>`,
-/// and of the statements of roles [ISO/IEC 9075-2:2023 §12.4].
+/// The `<non-reserved word>` after CREATE or DEFAULT of an `<alter user
+/// statement>`, and of the statements of roles [ISO/IEC 9075-2:2023 §12.4].
 pub(super) const ROLE: &str = "ROLE";
 
 /// The `<non-reserved word>`s of a `<user limit>`, its resources that are
@@ -54,14 +59,18 @@ const STATEMENT: &str = "STATEMENT";
 const WORKER: &str = "WORKER";
 const LIMIT: &str = "LIMIT";
 
+/// What a statement of users sets beside a password, its `<user limit>`s
+/// and its `<default role>` if written.
+type Properties = (Vec<UserLimit>, Option<DefaultRole>);
+
 impl Parser {
     /// `<user definition>`, after CREATE USER.
     pub(super) fn user_definition(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         let name = (self.identifier()?, at);
         let password = self.password()?;
-        let limits = self.user_limits(false)?;
-        Ok(SqlStatement::User(UserStatement::Create { name, password, limits }))
+        let (limits, role) = self.user_properties(false)?;
+        Ok(SqlStatement::User(UserStatement::Create { name, password, limits, role }))
     }
 
     /// `<alter user statement>` or `<drop user statement>`, after ALTER
@@ -72,9 +81,9 @@ impl Parser {
         if !alter {
             return Ok(SqlStatement::User(UserStatement::Drop { name }));
         }
-        if self.at_user_limit() {
-            let limits = self.user_limits(true)?;
-            return Ok(SqlStatement::User(UserStatement::Limits { name, limits }));
+        if self.at_user_property() {
+            let (limits, role) = self.user_properties(true)?;
+            return Ok(SqlStatement::User(UserStatement::Properties { name, limits, role }));
         }
         let allowed = !self.accept_kw(kw::NO);
         if self.accept_kw(kw::CREATE) {
@@ -84,7 +93,7 @@ impl Parser {
             return Ok(SqlStatement::User(UserStatement::RoleCreator { name, allowed }));
         }
         if !allowed {
-            return Err(self.syntax("expected CREATE ROLE or a <limited resource>"));
+            return Err(self.syntax("expected CREATE ROLE, DEFAULT ROLE or a <limited resource>"));
         }
         let password = self.password()?;
         Ok(SqlStatement::User(UserStatement::Alter { name, password }))
@@ -118,11 +127,11 @@ impl Parser {
         Ok(SqlStatement::User(UserStatement::Owner { name }))
     }
 
-    /// Whether a `<user limit>` is next: a `<limited resource>`, or NO
-    /// before one.
-    fn at_user_limit(&self) -> bool {
+    /// Whether a `<user property>` is next: a `<limited resource>` or
+    /// DEFAULT, or NO before one.
+    fn at_user_property(&self) -> bool {
         let resource = |t: &Tok| match t {
-            Tok::KeyWord(k) => *k == kw::CONNECTION,
+            Tok::KeyWord(k) => *k == kw::CONNECTION || *k == kw::DEFAULT,
             Tok::Identifier(w) => w == STATEMENT || w == WORKER,
             Tok::ExactNumeric(_)
             | Tok::ApproximateNumeric(_)
@@ -136,20 +145,48 @@ impl Parser {
         resource(self.peek()) || (self.is_kw(kw::NO) && resource(self.peek_at(1)))
     }
 
-    /// `<user limit>`..., at least one if `required`, else none or more,
-    /// up to the end of the statement. A resource named twice is refused
-    /// (SQLCODE -103).
-    fn user_limits(&mut self, required: bool) -> Result<Vec<UserLimit>> {
-        let mut limits: Vec<UserLimit> = Vec::new();
-        while (required && limits.is_empty()) || self.at_user_limit() {
+    /// `<user property>`..., at least one if `required`, else none or
+    /// more, up to the end of the statement. A resource named twice, or a
+    /// second `<default role>`, is refused (SQLCODE -103).
+    fn user_properties(&mut self, required: bool) -> Result<Properties> {
+        let (mut limits, mut role): Properties = (Vec::new(), None);
+        while (required && limits.is_empty() && role.is_none()) || self.at_user_property() {
             let at = self.here();
+            if self.at_default_role() {
+                if role.is_some() {
+                    return Err(SqlError::at(Code::SyntaxRule, at, "[EXTENSION] RULES.md D2600: a <default role> is written once"));
+                }
+                role = Some(self.default_role()?);
+                continue;
+            }
             let limit = self.user_limit()?;
             if limits.iter().any(|(had, _)| *had == limit.0) {
                 return Err(SqlError::at(Code::SyntaxRule, at, "[EXTENSION] RULES.md D1485: a <user limit> names each resource once"));
             }
             limits.push(limit);
         }
-        Ok(limits)
+        Ok((limits, role))
+    }
+
+    /// Whether a `<default role>` is next: DEFAULT, or NO before it.
+    fn at_default_role(&self) -> bool {
+        self.is_kw(kw::DEFAULT) || (self.is_kw(kw::NO) && self.next_is_kw(kw::DEFAULT))
+    }
+
+    /// `<default role>`, the role's name and where it begins, or none of
+    /// NO and where NO begins.
+    fn default_role(&mut self) -> Result<DefaultRole> {
+        let at = self.here();
+        let none = self.accept_kw(kw::NO);
+        self.expect_kw(kw::DEFAULT)?;
+        if !self.accept_word(ROLE) {
+            return Err(self.syntax("expected ROLE"));
+        }
+        if none {
+            return Ok((None, at));
+        }
+        let named = self.here();
+        Ok((Some(self.identifier()?), named))
     }
 
     /// `<user limit>`.

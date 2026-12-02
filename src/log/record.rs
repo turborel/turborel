@@ -93,7 +93,7 @@ pub use batch::{
 pub use definitions::DropTarget;
 use definitions::{
     create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_options, put_schema,
-    put_sequence, put_user, schema, sequence, user,
+    put_sequence, put_user, schema, sequence, user, zone,
 };
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
@@ -102,7 +102,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS,
+    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS, USER_ROLE,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -405,6 +405,15 @@ pub enum Change {
         /// Its limits, all of them.
         limits: crate::db::UserLimits,
     },
+    /// \[EXTENSION\] A user's default role set, or taken away for none
+    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
+    /// transaction.
+    UserRole {
+        /// The user's authorization identifier.
+        name: String,
+        /// The role's name, none taken away.
+        role: Option<String>,
+    },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
     /// names them (RULES.md D57). It is the last record of its epoch,
@@ -486,6 +495,7 @@ impl Record {
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
+            Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
         }
     }
@@ -538,6 +548,7 @@ impl Record {
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
+            USER_ROLE => crate::db::default_role_change(&mut r)?,
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
@@ -545,25 +556,6 @@ impl Record {
         r.finish()?;
         Ok(Record { tx, change })
     }
-}
-
-/// A time zone displacement, in minutes, as `put_i128` wrote it.
-pub(super) fn zone(r: &mut Reader<'_>) -> Result<i16> {
-    let minutes = r.i128()?;
-    i16::try_from(minutes).map_err(|_| r.corrupt("a time zone displacement is out of range"))
-}
-
-/// Writes a statement's CURRENT_TIMESTAMP, its displacement and then its instant.
-pub(super) fn put_now(out: &mut Vec<u8>, now: Now) {
-    out.put_i128(i128::from(now.zone));
-    out.put_i128(i128::from(now.utc));
-}
-
-/// What `put_now` wrote.
-pub(super) fn now(r: &mut Reader<'_>) -> Result<Now> {
-    let zone = zone(r)?;
-    let utc = i64::try_from(r.i128()?).map_err(|_| r.corrupt("an instant is out of range"))?;
-    Ok(Now { utc, zone })
 }
 
 /// Writes a row change's table, generation and row id, then its images.

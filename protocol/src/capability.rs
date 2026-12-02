@@ -9,7 +9,8 @@
 //! before anything is granted, so every server of version 1 reads them,
 //! and the client asks for `CONNECTION_ATTRIBUTES` only to say so. The
 //! database a Hello names is one too, and the client asks for `DATABASE`
-//! to say so (RULES.md D1550).
+//! to say so (RULES.md D1550). So is the role a Hello names, and the
+//! client asks for `ROLE` to say so (RULES.md D2605).
 
 /// The server sends a Notice for each completion condition of class 01 a
 /// statement raises, and for its own notices, before the statement's
@@ -83,8 +84,13 @@ pub const COLUMNS: &str = "columns";
 /// server's default database (RULES.md D1550).
 pub const DATABASE: &str = "database";
 
+/// \[EXTENSION\] Hello names the role the session's user sets as it signs
+/// in, in its tail, as SET ROLE would. A role not granted to the user
+/// fails the login (RULES.md D2605).
+pub const ROLE: &str = "role";
+
 /// Every capability of version 1, in the order of their bits.
-pub const ALL: [&str; 23] = [
+pub const ALL: [&str; 24] = [
     NOTICES,
     STATUS,
     DIAGNOSTICS,
@@ -108,6 +114,7 @@ pub const ALL: [&str; 23] = [
     DEBUGGER,
     COLUMNS,
     DATABASE,
+    ROLE,
 ];
 
 /// \[DESIGN\] A set of capabilities, one bit for each of `ALL`.

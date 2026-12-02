@@ -69,6 +69,7 @@ impl Database {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
+            | Change::UserRole { .. }
             | Change::Spatial(_)
             | Change::Reconfiguration { .. } => Ok(()),
         }

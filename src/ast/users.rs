@@ -8,7 +8,7 @@
 pub enum UserStatement {
     /// `<user definition>` ::= CREATE USER `<authorization identifier>`
     /// \[WITH\] PASSWORD `<character string literal>` \[`<user
-    /// limit>`...\]
+    /// property>`...\]
     Create {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
@@ -16,6 +16,8 @@ pub enum UserStatement {
         password: String,
         /// The `<user limit>`s, in the order written (RULES.md D1485).
         limits: Vec<UserLimit>,
+        /// The `<default role>`, if written (RULES.md D2600).
+        role: Option<DefaultRole>,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
     /// \[WITH\] PASSWORD `<character string literal>`
@@ -35,13 +37,16 @@ pub enum UserStatement {
         allowed: bool,
     },
     /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
-    /// `<user limit>`... The limits named are set, or taken away, and the
-    /// others stay (RULES.md D1485).
-    Limits {
+    /// `<user property>`... The limits named are set, or taken away, and the
+    /// others stay (RULES.md D1485). So is the default role, if written
+    /// (RULES.md D2600).
+    Properties {
         /// The `<authorization identifier>`, and where it begins.
         name: (String, usize),
         /// The `<user limit>`s, in the order written, each named once.
         limits: Vec<UserLimit>,
+        /// The `<default role>`, if written.
+        role: Option<DefaultRole>,
     },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
     Drop {
@@ -139,3 +144,8 @@ pub enum LimitedResource {
 /// integer>` | NO `<limited resource>` LIMIT. It is the resource and its
 /// limit, none of NO (RULES.md D1485).
 pub type UserLimit = (LimitedResource, Option<u32>);
+
+/// \[EXTENSION\] `<default role>` ::= DEFAULT ROLE `<role name>` | NO DEFAULT
+/// ROLE. It is the role its user's sessions start with, none of NO, and
+/// where the role's name begins, or NO (RULES.md D2600).
+pub type DefaultRole = (Option<String>, usize);

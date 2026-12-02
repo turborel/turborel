@@ -78,6 +78,7 @@ fn hello_by(database: &str, mechanism: &str) -> Request {
         capabilities: vec![],
         attributes: Vec::new(),
         database: Some(database.into()),
+        role: None,
     }
 }
 

@@ -45,6 +45,7 @@ impl Record {
             | Change::User { .. }
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
+            | Change::UserRole { .. }
             | Change::Spatial(_) => Ok(()),
         }
     }

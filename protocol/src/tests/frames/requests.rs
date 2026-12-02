@@ -8,7 +8,7 @@ use turborel::value::lob::LobKind;
 use super::{Sample, Side, client, raw};
 use crate::capability::{
     CHANGE_USER, COLUMNS, COMPRESSION, CONNECTION_ATTRIBUTES, COPY, CURSORS, DATABASE, DECLARED_TYPES, DESCRIBE, MULTI_STATEMENT, PING,
-    QUERY_ATTRIBUTES, RESET, STATUS,
+    QUERY_ATTRIBUTES, RESET, ROLE, STATUS,
 };
 use crate::compress::compress_frames;
 use crate::{CancelKey, Described, KEY_BYTES, LobRequest, MAX_ATTRIBUTE_NAME, MAX_ATTRIBUTE_VALUE, MAX_ATTRIBUTES, Request, VERSION};
@@ -23,6 +23,7 @@ fn hello(capabilities: &[&str], attributes: Vec<(String, String)>) -> Request {
         capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         attributes,
         database: None,
+        role: None,
     }
 }
 
@@ -36,6 +37,22 @@ fn of_sales() -> Request {
         capabilities: Vec::new(),
         attributes: Vec::new(),
         database: Some("SALES".into()),
+        role: None,
+    }
+}
+
+/// A Hello as ANN by `trust`, asking nothing, naming the role CLERK
+/// (RULES.md D2605).
+fn as_clerk() -> Request {
+    Request::Hello {
+        version: VERSION,
+        user: "ANN".into(),
+        mechanism: "trust".into(),
+        initial: Vec::new(),
+        capabilities: Vec::new(),
+        attributes: Vec::new(),
+        database: None,
+        role: Some("CLERK".into()),
     }
 }
 
@@ -56,6 +73,7 @@ fn opening() -> Vec<Sample> {
         capabilities: Vec::new(),
         attributes: Vec::new(),
         database: None,
+        role: None,
     };
     vec![
         client(
@@ -89,6 +107,12 @@ fn opening() -> Vec<Sample> {
             &[DATABASE],
             &of_sales(),
             "Hello, version 1, user ANN, mechanism trust, asking no capability, tail 21 the database SALES",
+        ),
+        client(
+            "hello-role",
+            &[ROLE],
+            &as_clerk(),
+            "Hello, version 1, user ANN, mechanism trust, asking no capability, tail 22 the role CLERK",
         ),
         client("answer", &[], &Request::Answer(b"c=biws,r=abc,p=xyz".to_vec()), "Answer, the bytes c=biws,r=abc,p=xyz"),
         client("answer-empty", &[], &Request::Answer(Vec::new()), "Answer of no bytes, as SCRAM's last step"),

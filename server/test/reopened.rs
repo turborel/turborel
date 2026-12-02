@@ -201,6 +201,7 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
                 capabilities: vec![],
                 attributes: vec![],
                 database: None,
+                role: None,
             });
         }
         Way::ChangeUser => {
@@ -213,6 +214,7 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
                 capabilities,
                 attributes: vec![],
                 database: None,
+                role: None,
             };
             raw.send(&hello);
             assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
@@ -317,6 +319,7 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
         capabilities,
         attributes: vec![],
         database: None,
+        role: None,
     };
     raw.send(&hello);
     assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");

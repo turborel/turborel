@@ -40,13 +40,15 @@ pub(super) const INSERT_ROWS: u8 = 26;
 pub(super) const GROUP_LOADED: u8 = 27;
 /// \[EXTENSION\] A user's limits (RULES.md D1485).
 pub(super) const USER_LIMITS: u8 = 28;
+/// \[EXTENSION\] A user's default role (RULES.md D2602).
+pub(super) const USER_ROLE: u8 = 29;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 28] = [
+pub const KINDS: [u8; 29] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -75,6 +77,7 @@ pub const KINDS: [u8; 28] = [
     INSERT_ROWS,
     GROUP_LOADED,
     USER_LIMITS,
+    USER_ROLE,
 ];
 
 /// \[DESIGN\] The kinds written only through a replicated log (RULES.md
@@ -114,6 +117,7 @@ impl Change {
             Change::Sequence { .. } => SEQUENCE,
             Change::RoleCreator { .. } => ROLE_CREATOR,
             Change::UserLimits { .. } => USER_LIMITS,
+            Change::UserRole { .. } => USER_ROLE,
             Change::Spatial(_) => SPATIAL,
             Change::RestorePoint { .. } => RESTORE_POINT,
         }

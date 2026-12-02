@@ -71,7 +71,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 27] = [
+const WRITERS: [Writer; 28] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -196,7 +196,23 @@ const WRITERS: [Writer; 27] = [
             db.set_user_limits("D", UserLimits { connections: Some(2), statements: Some(0), workers: None }).unwrap();
         },
     },
+    Writer {
+        kind: 29,
+        run: |db| {
+            // The first user, so the owner, who may create the role.
+            db.create_user("E", b"verifier").unwrap();
+            committed_as(db, "E", "CREATE ROLE R");
+            db.set_default_role("E", Some("R")).unwrap();
+        },
+    },
 ];
+
+/// Runs `sql` as `auth` and commits it.
+fn committed_as(db: &Database, auth: &str, sql: &str) {
+    let s = db.session(auth);
+    exec(&s, sql).unwrap();
+    s.commit().unwrap();
+}
 
 /// A group a load writes straight to a segment of a table of the column
 /// store of no index (RULES.md D1146).
@@ -226,11 +242,12 @@ fn large_object(db: &Database, name: &str) {
 }
 
 /// What the database holds, as its users see it, through a session of each
-/// of `READERS`, and each user's limits (RULES.md D1485).
+/// of `READERS`, and each user's limits and default role (RULES.md D1485,
+/// D2602).
 fn state(db: &Database) -> Vec<String> {
     let mut found = contents(db, &READERS);
     for user in db.users().unwrap() {
-        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
+        found.push(format!("user {user}: {:?} {:?}", db.user_limits(&user).unwrap(), db.default_role(&user).unwrap()));
     }
     found
 }
@@ -251,7 +268,8 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
 /// and a database crashed after it and recovered, by the replay of its
 /// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
-/// and users and their limits among them; the statements listed cover every kind.
+/// and users and their limits and default roles among them; the statements
+/// listed cover every kind.
 #[test]
 fn every_kind_of_record_is_written_and_replayed() {
     let mut covered: Vec<u8> = WRITERS.iter().map(|w| w.kind).chain(REPLICATED).collect();
