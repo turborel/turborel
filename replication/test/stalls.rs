@@ -132,7 +132,7 @@ fn a_statement_waits_a_while_for_its_lease_confirmed_again() {
 
     confirm.store(false, Ordering::SeqCst);
     thread::sleep(TICK * 4_u32);
-    let confirming = Arc::clone(&confirm);
+    let after = Arc::clone(&confirm);
     let stalling = {
         let later = Arc::clone(&driver);
         thread::spawn(move || {
@@ -141,10 +141,10 @@ fn a_statement_waits_a_while_for_its_lease_confirmed_again() {
             later.step_inputs().unwrap();
         })
     };
-    let turning = stepped(&driver, 19, move || confirming.store(true, Ordering::SeqCst));
+    let resumed = stepped(&driver, 19, move || after.store(true, Ordering::SeqCst));
     assert_eq!(asked(&driver), Some(true), "a stall within the wait is one of its ticks");
     stalling.join().unwrap();
-    turning.join().unwrap();
+    resumed.join().unwrap();
 
     confirm.store(false, Ordering::SeqCst);
     thread::sleep(TICK * 4_u32);
