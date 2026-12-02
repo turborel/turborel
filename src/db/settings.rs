@@ -200,7 +200,8 @@ impl Database {
     /// the setting says. It is kept with the definitions, so it holds when
     /// the database is opened again. A node's setting (`Definition::node`)
     /// is kept nowhere, so its value lasts while the database runs
-    /// (RULES.md D57).
+    /// (RULES.md D57). A value it has already is set again untold, as a
+    /// replica's presented files are once it serves (D40).
     ///
     /// # Errors
     ///
@@ -210,8 +211,11 @@ impl Database {
     /// method, hash function or encodings not registered.
     pub fn set_setting(&self, name: &str, value: &Value) -> Result<()> {
         self.timeline_refused(name, Code::Api)?;
+        let before = self.setting(name).map(|v| v.to_literal()).ok();
         self.change(|st| st.define_setting(name, Some(value)))?;
-        self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: Some(value.clone()) });
+        if self.setting(name).map(|v| v.to_literal()).ok() != before {
+            self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: Some(value.clone()) });
+        }
         self.apply_job_policy();
         self.apply_settings()
     }

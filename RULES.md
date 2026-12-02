@@ -3962,6 +3962,12 @@ Anything that may flood is reported at most once a minute, with a count.
 A failure of a statement's own SQL goes to its client, and is not an
 event.
 
+A setting's change is told once. A value given before the database opens
+is set again over its definitions' as it opens, untold, and a setting set
+to the value it has already is not told, as a replica's presented files
+are set again once it serves (D57). So each `--set` of `turboreld` is told
+once as the program starts.
+
 No lock is held while an event is delivered. An event carries no row data
 except a slow statement's text, and no wall-clock time. A sink never calls
 back into the database. `Event` is non-exhaustive, so a sink takes events

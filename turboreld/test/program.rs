@@ -353,3 +353,37 @@ fn the_program_stops_cleanly_when_terminated() {
     assert!(child.wait().unwrap().success());
     assert_eq!(state(&c.query("SELECT K FROM T").unwrap_err()).0, "08006", "cut off as it stopped");
 }
+
+/// How many `setting_changed` lines of `told` name each of `names`.
+fn told_changed(told: &str, names: &[&str]) -> Vec<usize> {
+    let count = |name: &&str| told.lines().filter(|l| l.contains(&format!(r#""event":"setting_changed","name":"{name}""#))).count();
+    names.iter().map(count).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D36, D57. Each `--set` is told once as
+/// `setting_changed` as the program starts, whether the setting is read as
+/// the database opens, as SERVER.HOST and SERVER.PORT are, and set again
+/// over its definitions then, or set once it is open, as
+/// SERVER.IDLE_TIMEOUT_MS is. Started again with the same values, the one
+/// kept with the database is set to the value it has and not told, and
+/// those read as it opens are told once more, as changed from their
+/// defaults before it opened.
+///
+/// Regression test (R-TEST-7): a setting read as the database opens was
+/// told twice, as given and as set again when the database opened.
+#[test]
+fn each_setting_given_is_told_once_as_the_program_starts() {
+    let scratch = Scratch::new("program-told-once");
+    let (dir, log) = (scratch.path("db").display().to_string(), scratch.path("log"));
+    let given = ["SERVER.HOST=localhost", "SERVER.PORT=0", "SERVER.IDLE_TIMEOUT_MS=60000"];
+    let mut line = vec!["--dir".to_owned(), dir, "--log".into(), log.display().to_string()];
+    line.extend(given.iter().flat_map(|g| ["--set".to_owned(), (*g).to_owned()]));
+    let names = ["SERVER.HOST", "SERVER.PORT", "SERVER.IDLE_TIMEOUT_MS"];
+    for expected in [[1, 1, 1], [2, 2, 1]] {
+        let (_, stop, thread) = running(config(&line));
+        stop.send(()).unwrap();
+        thread.join().unwrap().unwrap();
+        let told = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(told_changed(&told, &names), expected, "{told}");
+    }
+}

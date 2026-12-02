@@ -153,7 +153,8 @@ SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTING
 ```
 
 A change of the database's value is told in the event log,
-`setting_changed`.
+`setting_changed`. Each `--set` is told once as the server starts, and
+a setting set to the value it has already is not told.
 
 ## A session's own
 
