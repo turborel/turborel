@@ -37,7 +37,10 @@ costs this member the decoding of the rows it sends back. A part whose
 filters keep a fraction of what it reads spreads over at most as many
 members as that fraction leaves this member's threads time to decode,
 each member counted by the threads it gives, and never more than
-SPREAD_MEMBERS. Each morsel a member gives back
+SPREAD_MEMBERS. Members are taken in order, each asked for as many of
+the threads the part can use as it gives, so the last one asked may give
+only some of its threads, and a large member is never left out for
+having more threads than the part can use. Each morsel a member gives back
 also costs the round trips of its link, EXECUTOR.SPREAD_MORSEL_COST
 rows read, a part's opening twenty times that, so a part whose morsels
 read little, as a scan its zone maps cut short, keeps them here. The

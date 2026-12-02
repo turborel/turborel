@@ -138,7 +138,7 @@ impl Plan {
             }
             Plan::Polymorphic(p) => writeln!(out, "{pad}Polymorphic table function {}", p.function()),
             Plan::Parallel(p) => {
-                writeln!(out, "{pad}Parallel  (degree={}{}{})", p.degree, cuts::cut_words(&p.input), spread_word(p.spread))
+                writeln!(out, "{pad}Parallel  (degree={}{}{})", p.degree, cuts::cut_words(&p.input), spread_word(p.spread.members))
             }
             Plan::Counted(c) => return write_counted(c, out, depth),
             Plan::Transfer(t) => writeln!(out, "{pad}{}", t.line()),

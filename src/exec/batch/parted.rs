@@ -192,7 +192,7 @@ mod tests {
 
     /// `input` as a part run in parallel.
     fn part(input: Plan) -> Plan {
-        Plan::Parallel(Box::new(Parallel { degree: 4, input, spread: 0 }))
+        Plan::Parallel(Box::new(Parallel { degree: 4, input, spread: crate::physical::Spread::NONE }))
     }
 
     /// Verifies: [DESIGN] (RULES.md D1221) A join's keys find at most one group

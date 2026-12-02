@@ -51,7 +51,7 @@ pub use nearest::{ApproximateRead, NearestRead};
 mod order;
 mod ordered;
 pub(crate) mod parallel;
-pub use parallel::Parallel;
+pub use parallel::{Parallel, Spread};
 mod plannings;
 pub(crate) use parallel::{calm_cond, first_level, parallel, parallel_run, rows_of as parallel_rows, system_threads, workers_of};
 pub use plannings::plannings;

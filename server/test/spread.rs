@@ -45,12 +45,15 @@ pub(crate) fn now(db: &Database, sql: &str) -> Result<Vec<String>, Code> {
 
 /// What a session reading in parts of few morsels sets, so even a small
 /// table is read in many morsels on two threads, its links counted as
-/// costing nothing, so its parts spread.
-pub(crate) const PARTS: [&str; 4] = [
+/// costing nothing, so its parts spread. Each member is asked for two
+/// threads, so what spreads does not turn on the threads a member's
+/// machine has, which it states as its link opens (RULES.md D1518).
+pub(crate) const PARTS: [&str; 5] = [
     "SET EXECUTOR.MORSEL_ROWS = 64",
     "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
     "SET EXECUTOR.DEGREE = 2",
     "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
+    "SET EXECUTOR.SPREAD_WORKERS = 2",
 ];
 
 /// The queries compared, one of each kind of part.

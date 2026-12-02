@@ -32628,12 +32628,20 @@ memory. A part whose morsels cost as much to take back as to read gains
 nothing and is not spread. Nor is one whose threads here each read no
 more than a part costs to open, nor one of no more morsels than its threads here,
 and no member is asked more threads than leave each a morsel, the
-members' threads together at most the morsels less d. Members are taken
-in the order of their numbers, as the part runs on them, while the next
-one's threads still fit both bounds. With every w alike the two bounds
-are ⌊d·c/(w·r)⌋ and ⌊(morsels − d)/w⌋ members, so a group of members
-alike plans as it did when one w was counted for all, and a unit test
-holds the two counts equal.
+threads asked of members together at most the morsels less d. The
+lesser bound is the part's room, the threads its members are asked for
+in all. Members share it in the order of their numbers, as the part runs
+on them, member i asked for min(w_i, left) of the threads still left,
+until none are left or the members asked run out. So the last member
+taken may give a share of its threads, and a member stating more threads
+than are left is still taken and keeps out none after it. The plan
+carries the room and the members it allows, and the part, as it runs,
+asks each member linked then for its share, dealing morsels by those
+shares (D1514). With every w alike, ⌈room/w⌉ members are taken, no more
+than asked, and the threads asked come to min(room, asked·w), never past
+the room, so the worth bound holds. Where w divides the room that is
+⌊d·c/(w·r)⌋ members, as one w counted for all made it, and a unit test
+holds these counts.
 
 A member's w is EXECUTOR.SPREAD_WORKERS where it is not 0. At 0 it is
 the threads the member stated as its link opened, its EXECUTOR.WORKERS
@@ -32648,7 +32656,8 @@ allows, whatever it stated or was asked. So a small node spreading to
 large members asks each its own threads, as the part asks each member
 for its w and the morsels are dealt by every node's share of all the
 threads (D1514). Unit tests check the count of each w, stated, not
-stated and set, and that members are taken in order while they fit. Every member holds every partition,
+stated and set, and that members share the room in order, the last a
+share. Every member holds every partition,
 so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it

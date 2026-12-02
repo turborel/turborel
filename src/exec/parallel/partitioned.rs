@@ -74,7 +74,7 @@ enum Split {
 pub(super) fn windowed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
     let Plan::Window { window, detail, ordered, .. } = plan else { return Err(broken("not a window run in parallel")) };
     let by_batch = crate::exec::window::admits_batches(window) && crate::exec::batch::reads_by_batch(&window.input, db);
-    if crate::exec::batched(db) && db.spread() == 0 && by_batch {
+    if crate::exec::batched(db) && db.spread().members == 0 && by_batch {
         let batches = crate::exec::window::window_batches_on(plan.clone(), (db, tx), degree)?;
         return Ok(Held::Kept(Box::new(batches.flat_map(|kept| match kept {
             Ok((batch, _)) => crate::exec::sort::rows_of_batches(&[batch]).into_iter().map(Ok).collect::<Vec<_>>(),

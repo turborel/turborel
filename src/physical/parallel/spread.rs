@@ -12,7 +12,7 @@
 //! `d` threads here, `w_i` on member `i`, a morsel costing `c` here and `r`
 //! to take back, this node takes what the first `k` members give it while
 //! `(w_1 + … + w_k)/c ≤ d/r`, so their threads together are at most
-//! `⌊d·c/r⌋`. With every `w` alike that is `⌊d·c / (w·r)⌋` members. A
+//! `⌊d·c/r⌋`. A
 //! member's `w` is EXECUTOR.SPREAD_WORKERS, or else the threads it stated
 //! as its link opened, or else as many as here (`parts/asked.rs`). The
 //! cost `c` is that of the part's scans, as the
@@ -21,12 +21,15 @@
 //! is not spread. Nor is one whose threads here read less than a part
 //! costs to open on members (`OPENED_MORSELS`), or one with no more morsels
 //! than its own threads, which leave a member no morsel to take. And no
-//! more members are asked than leave each of their threads a morsel, their
-//! threads together at most the morsels past those of the threads here,
-//! `⌊(morsels − d)/w⌋` members of `w` threads each. Members are taken in
-//! the order of their numbers, as the part runs on them, while the next
-//! one's threads still fit. Those asked past the members linked as it is
-//! planned are counted as giving as many threads as here.
+//! more threads are asked of members than leave each a morsel, at most the
+//! morsels past those of the threads here. The lesser bound is the part's
+//! room. Members share it in the order of their numbers, as the part runs
+//! on them, each asked for as many threads as it gives while any are left,
+//! so the last may give a share and a member of more threads than are left
+//! keeps out none after it. With every `w` alike `⌈room/w⌉` members are
+//! taken, `⌊d·c / (w·r)⌋` where `w` divides the room. Those asked past the
+//! members linked as it is planned are counted as giving as many threads
+//! as here.
 //!
 //! Every member holds every table and partition (RULES.md D57), so a
 //! partitioned table's part reads there the partitions its plan admitted
@@ -55,14 +58,31 @@ const ROW_RETURNED: f64 = 1.0;
 /// that. A part whose threads here each read no more is kept here.
 const OPENED_MORSELS: f64 = 20.0;
 
-/// The most members of its group a part whose pipeline is `stream`,
-/// reading `rows` rows of its tables on `degree` threads here, spreads to.
-/// It is none unless EXECUTOR.SPREAD_MEMBERS asks some and a server gave
-/// the database its group's members (`Database::set_spreader`).
-pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize)) -> usize {
+/// \[EXTENSION\] (RULES.md D1518) How far a part spreads. It spreads over
+/// at most `members` members of its group, asking them `room` threads in
+/// all, each member in turn as many as it gives while they last, the last
+/// one a share of its own (`parts/asked.rs`, `shares`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spread {
+    /// The most members it spreads over, 0 for none.
+    pub members: usize,
+    /// The threads its members are asked for in all.
+    pub room: usize,
+}
+
+impl Spread {
+    /// A part spread over no member.
+    pub const NONE: Spread = Spread { members: 0, room: 0 };
+}
+
+/// How far a part whose pipeline is `stream`, reading `rows` rows of its
+/// tables on `degree` threads here, spreads over the members of its group.
+/// It spreads over none unless EXECUTOR.SPREAD_MEMBERS asks some and a
+/// server gave the database its group's members (`Database::set_spreader`).
+pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize)) -> Spread {
     let asked = asked(db);
     if asked == 0 {
-        return 0;
+        return Spread::NONE;
     }
     let morsels = rows.div_ceil(db.settings.count(EXECUTOR_MORSEL_ROWS).max(1));
     let set = db.settings.count(EXECUTOR_SPREAD_WORKERS);
@@ -74,22 +94,27 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
     let read = scanned(stream).unwrap_or_else(|| cost_of(rows));
     let linked = db.jobs.spreading().get().map(|s| s.members()).unwrap_or_default();
     let stated: Vec<usize> = linked.iter().take(asked).map(|m| threads(set, m.threads, degree)).collect();
-    taken(asked, (&stated, threads(set, None, degree)), room((read, given, trips * OPENED_MORSELS), (morsels, degree)))
+    let room = room((read, given, trips * OPENED_MORSELS), (morsels, degree));
+    let members = taken(asked, (&stated, threads(set, None, degree)), room);
+    if members == 0 {
+        return Spread::NONE;
+    }
+    Spread { members, room }
 }
 
-/// How many of `asked` members fit in `room` threads, the first giving
-/// the threads `stated` and the rest `each`. They are taken in order while
-/// the next one's threads still fit.
+/// How many of `asked` members share `room` threads, the first giving the
+/// threads `stated` and the rest `each`. Each in turn takes as many as it
+/// gives while any are left, the last a share, as `shares` asks them.
 fn taken(asked: usize, (stated, each): (&[usize], usize), room: usize) -> usize {
     let mut left = room;
     for (k, &w) in stated.iter().enumerate() {
-        if w > left {
+        if left == 0 {
             return k;
         }
         left = left.saturating_sub(w);
     }
     let rest = asked.saturating_sub(stated.len());
-    stated.len().saturating_add(rest.min(left.div_euclid(each.max(1))))
+    stated.len().saturating_add(rest.min(left.div_ceil(each.max(1))))
 }
 
 /// Whether a statement of `db` may spread a part, as EXECUTOR.SPREAD_MEMBERS
@@ -260,9 +285,9 @@ mod tests {
         set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 0);
         let both = |est: f64| Plan::Append { left: scan(8_000, 20_000.0_f64), right: scan(8_000, 20_000.0_f64), est };
         st.jobs.spreading().set(Some(Arc::new(Each(vec![Some(8)]))));
-        assert_eq!(members(&st, &both(13_000.0_f64), (16_000, 1)), 1, "a member of eight in a room of three");
+        assert_eq!(members(&st, &both(13_000.0_f64), (16_000, 1)).members, 1, "a member of eight in a room of three");
         st.jobs.spreading().set(Some(Arc::new(Each(vec![Some(8), Some(4)]))));
-        assert_eq!(members(&st, &both(4_000.0_f64), (16_000, 1)), 2, "members of eight and four in a room of ten");
+        assert_eq!(members(&st, &both(4_000.0_f64), (16_000, 1)).members, 2, "members of eight and four in a room of ten");
     }
 
     impl Spreader for Stating {
@@ -310,13 +335,12 @@ mod tests {
     /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A part whose morsels
     /// cost what reading them costs to take back is worth no member; one
     /// taking back a tenth of what it reads is worth ten members of as many
-    /// threads, and five of twice as many; and the floor is taken. A part
+    /// threads, and five of twice as many; and of room for 13 threads, the
+    /// floor of 13.3, four of four threads, the last asked for one. A part
     /// whose two threads here each read no more than the 14,000 a part
     /// costs to open is worth none, where one reading 40,000, giving back
     /// as little, is worth four hundred, so the opening decides. A part of
-    /// no thread here is worth less than one thread, so none. Of members
-    /// alike, the sum of their threads counts as many as the bound
-    /// `⌊d·c/(w·r)⌋` of one `w` did.
+    /// no thread here is worth less than one thread, so none.
     #[test]
     fn a_part_is_worth_the_members_its_rows_given_back_leave_room_for() {
         let (read, many) = (1_000_000.0_f64, (usize::MAX, usize::MAX));
@@ -326,7 +350,7 @@ mod tests {
         assert_eq!(worth((read, 2.0_f64 * read), (4, 4)), 0, "more given back than read");
         assert_eq!(worth((read, 100_000.0_f64), (4, 4)), 10);
         assert_eq!(worth((read, 100_000.0_f64), (4, 8)), 5);
-        assert_eq!(worth((read, 300_000.0_f64), (4, 4)), 3, "the floor of 3.3");
+        assert_eq!(worth((read, 300_000.0_f64), (4, 4)), 4, "13 threads, the last member a share");
         assert_eq!(worth((40_000.0_f64, 100.0_f64), (2, 2)), 400, "more than two openings read");
         assert_eq!(worth((20_000.0_f64, 100.0_f64), (2, 2)), 0, "no more than two openings read");
         assert_eq!(worth((read, 100_000.0_f64), (0, 1)), 0, "no thread here, less than one worth");
@@ -335,38 +359,57 @@ mod tests {
     /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A part spreads, to
     /// one member or more, only if members are asked, its rows given back
     /// cost less than reading them, it is worth a member, and its morsels
-    /// leave a member's threads one past the threads here. Asked two, a
-    /// part reading 1,000,000 and giving back 100,000 of 20 morsels on two
-    /// threads here and two on each member spreads to two. Each condition made false
-    /// alone keeps it home: none asked, as much given back as read, a member
-    /// not worth it as each has eleven times the threads here, and three
-    /// morsels, one past the threads here and too few for a member's two.
+    /// leave a morsel past the threads here. Asked two, a part reading
+    /// 1,000,000 and giving back 100,000 of 20 morsels on two threads here
+    /// and two on each member spreads to two. Each condition made false
+    /// alone keeps it home: none asked, as much given back as read, and two
+    /// morsels, none past the threads here. A member of eleven times the
+    /// threads here is asked for the twenty its room holds, and of three
+    /// morsels a member is asked for the one past the threads here.
     #[test]
     fn a_part_spreads_only_as_each_bound_leaves_a_member() {
         let (read, returned) = (1_000_000.0_f64, 100_000.0_f64);
         assert_eq!(alike(2, (read, returned, OPENED), (20, 2, 2)), 2, "every condition holds");
         assert_eq!(alike(0, (read, returned, OPENED), (20, 2, 2)), 0, "none asked");
         assert_eq!(alike(2, (read, read, OPENED), (20, 2, 2)), 0, "as much given back as read");
-        assert_eq!(alike(2, (read, returned, OPENED), (200, 2, 22)), 0, "not worth a member of eleven times the threads");
-        assert_eq!(alike(2, (read, returned, OPENED), (3, 2, 2)), 0, "too few morsels for a member's threads");
+        assert_eq!(alike(2, (read, returned, OPENED), (2, 2, 2)), 0, "no morsel past the threads here");
+        assert_eq!(alike(2, (read, returned, OPENED), (200, 2, 22)), 1, "a member of eleven times the threads, a share");
+        assert_eq!(alike(2, (read, returned, OPENED), (3, 2, 2)), 1, "one morsel past the threads here, a share");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). Members are counted
-    /// by the threads each gives, taken in order while the next fits. Of
-    /// room for twelve threads, members giving four and eight both fit,
-    /// and of eleven only the first, as the second no longer does. A first
-    /// member of thirteen fits none, though the next would, as members are
-    /// taken in order. Past the members stated, the rest count as giving
-    /// the threads here, so a member of eight and two of four fit sixteen,
-    /// and no more are taken than asked.
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). Members share a
+    /// part's room in order, each as many threads as it gives while any are
+    /// left, the last a share. Of room for twelve threads, members giving
+    /// four and eight are both taken, and of eleven too, the second giving
+    /// seven. Of four only the first is taken, as none are left. A first
+    /// member of thirteen takes all twelve. Past the members stated, the
+    /// rest count as giving the threads here, so a member of eight and two
+    /// of four share sixteen, and no more are taken than asked. A room of
+    /// none takes none.
     #[test]
-    fn members_are_taken_in_order_while_their_threads_fit() {
-        assert_eq!(taken(2, (&[4, 8], 1), 12), 2, "both fit");
-        assert_eq!(taken(2, (&[4, 8], 1), 11), 1, "the second past the room");
-        assert_eq!(taken(2, (&[13, 1], 1), 12), 0, "the first past the room");
+    fn members_share_the_room_in_order() {
+        assert_eq!(taken(2, (&[4, 8], 1), 12), 2, "both whole");
+        assert_eq!(taken(2, (&[4, 8], 1), 11), 2, "the second a share");
+        assert_eq!(taken(2, (&[4, 8], 1), 4), 1, "none left for the second");
+        assert_eq!(taken(2, (&[13, 1], 1), 12), 1, "the first takes all");
         assert_eq!(taken(3, (&[8], 4), 16), 3, "the rest as the threads here");
         assert_eq!(taken(2, (&[8], 4), 16), 2, "no more than asked");
-        assert_eq!(taken(5, (&[], 4), 16), 4, "of members alike, ⌊room/w⌋");
+        assert_eq!(taken(2, (&[4], 1), 0), 0, "no room");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1518. Of members alike, each giving
+    /// `w` threads, ⌈room/w⌉ are taken, no more than asked, and the threads
+    /// they are asked for come to min(room, asked·w), never past the room.
+    /// With `w` dividing the room that is ⌊d·c/(w·r)⌋ members, as one `w`
+    /// counted for all made it.
+    #[test]
+    fn members_alike_take_the_room_rounded_up() {
+        for (asked, w, room) in [(5, 4, 16), (5, 4, 17), (2, 4, 17), (3, 1, 2), (4, 8, 40)] {
+            let members = taken(asked, (&[], w), room);
+            assert_eq!(members, asked.min(room.div_ceil(w)), "members of {w} in {room}, {asked} asked");
+            let threads: usize = crate::parts::asked::shares(room, std::iter::repeat_n(w, members)).iter().sum();
+            assert_eq!(threads, room.min(asked * w), "threads of {members} members of {w} in {room}");
+        }
     }
 
     /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). With
@@ -374,9 +417,9 @@ mod tests {
     /// threads it stated. A part of 16,000 rows in 80 morsels on two
     /// threads here, giving back 100 with its links costing nothing, spreads
     /// to two members stating two threads each, and to one where they state
-    /// sixty each, as the second no longer fits. Stating none they count as
-    /// the two here and both are taken, so the statement decides. With the
-    /// setting at 2 members stating sixty count as two, so the setting
+    /// eighty each, as the first takes all 78 of its room. Stating none they
+    /// count as the two here and both are taken, so the statement decides. With the
+    /// setting at 2 members stating eighty count as two, so the setting
     /// decides.
     #[test]
     fn a_part_counts_each_member_by_the_threads_it_stated() {
@@ -387,13 +430,13 @@ mod tests {
         let both = Plan::Append { left: scan(8_000, 20_000.0_f64), right: scan(8_000, 20_000.0_f64), est: 100.0_f64 };
         let stating = |db: &State, threads: Option<u32>| {
             db.jobs.spreading().set(Some(Arc::new(Stating(threads))));
-            members(db, &both, (16_000, 2))
+            members(db, &both, (16_000, 2)).members
         };
         assert_eq!(stating(&st, Some(2)), 2, "two threads stated");
-        assert_eq!(stating(&st, Some(60)), 1, "sixty threads stated");
+        assert_eq!(stating(&st, Some(80)), 1, "eighty threads stated");
         assert_eq!(stating(&st, None), 2, "none stated");
         set(&mut st, "EXECUTOR.SPREAD_WORKERS", 2);
-        assert_eq!(stating(&st, Some(60)), 2, "the setting over what they stated");
+        assert_eq!(stating(&st, Some(80)), 2, "the setting over what they stated");
     }
 
     /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A part's rows read
@@ -412,10 +455,10 @@ mod tests {
         set(&mut st, "EXECUTOR.MORSEL_ROWS", 200);
         let both = |cost: f64, est: f64| Plan::Append { left: scan(8_000, cost), right: scan(8_000, cost), est };
         set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 0);
-        assert_eq!(members(&st, &both(20_000.0_f64, 100.0_f64), (16_000, 2)), 2, "links costing nothing");
-        assert_eq!(members(&st, &both(50.0_f64, 200.0_f64), (16_000, 2)), 0, "scans priced past their zones");
-        assert_eq!(members(&st, &both(8_000.0_f64, 200.0_f64), (16_000, 2)), 2, "scans priced whole");
+        assert_eq!(members(&st, &both(20_000.0_f64, 100.0_f64), (16_000, 2)).members, 2, "links costing nothing");
+        assert_eq!(members(&st, &both(50.0_f64, 200.0_f64), (16_000, 2)).members, 0, "scans priced past their zones");
+        assert_eq!(members(&st, &both(8_000.0_f64, 200.0_f64), (16_000, 2)).members, 2, "scans priced whole");
         set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 700);
-        assert_eq!(members(&st, &both(20_000.0_f64, 100.0_f64), (16_000, 2)), 0, "links of 700 rows a morsel");
+        assert_eq!(members(&st, &both(20_000.0_f64, 100.0_f64), (16_000, 2)).members, 0, "links of 700 rows a morsel");
     }
 }

@@ -35,6 +35,21 @@ pub(crate) fn workers(db: &Db, degree: usize, member: Member) -> usize {
     threads(db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS), member.threads, degree)
 }
 
+/// \[EXTENSION\] (RULES.md D1518) The threads each member is asked for of
+/// a part's `room`, the members giving the threads `each` in turn. Each
+/// is asked for as many as it gives while any are left, the last a share,
+/// and the members past the room are asked for none and left out.
+pub(crate) fn shares(room: usize, each: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut left = room;
+    each.into_iter()
+        .map_while(|w| {
+            let share = w.min(left);
+            left = left.saturating_sub(share);
+            (share > 0).then_some(share)
+        })
+        .collect()
+}
+
 /// \[EXTENSION\] (RULES.md D1518) The threads a member gives a part run
 /// on `degree` threads here. They are `set`, EXECUTOR.SPREAD_WORKERS, if it
 /// is not 0, else those the member `stated` as its link opened, else as
@@ -167,7 +182,20 @@ fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
 // Unit tests of a member's look at a part's position (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::{looked, threads};
+    use super::{looked, shares, threads};
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). Members share a
+    /// part's room in turn. Of twelve threads, members giving four and
+    /// eight are asked for both, and of eleven the second for seven, its
+    /// share. Of four the second is left out, as none are left, and of
+    /// none every member is.
+    #[test]
+    fn members_are_asked_for_their_share_of_the_room() {
+        assert_eq!(shares(12, [4, 8]), [4, 8], "both whole");
+        assert_eq!(shares(11, [4, 8]), [4, 7], "the second a share");
+        assert_eq!(shares(4, [4, 8]), [4], "none left for the second");
+        assert_eq!(shares(0, [4, 8]), [0_usize; 0], "no room");
+    }
 
     /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A member of a part on
     /// one thread here gives the four threads it stated with

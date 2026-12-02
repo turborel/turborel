@@ -58,6 +58,7 @@ use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_M
 use crate::value::Value;
 use crate::value::collation::CollationRef;
 
+pub use self::spread::Spread;
 pub(crate) use self::threads::{system_threads, workers_of};
 
 /// \[DESIGN\] How deep a plan is walked for its parts (RULES.md R-CF-6). It
@@ -73,10 +74,9 @@ pub struct Parallel {
     pub degree: usize,
     /// The part.
     pub input: Plan,
-    /// \[EXTENSION\] The most other members of its replica group its
-    /// pipeline spreads to, 0 for none (`parallel/spread.rs`, RULES.md
-    /// D1518).
-    pub spread: usize,
+    /// \[EXTENSION\] How far its pipeline spreads over the other members
+    /// of its replica group (`parallel/spread.rs`, RULES.md D1518).
+    pub spread: Spread,
 }
 
 /// What the settings ask of a statement's parallel parts, and the
@@ -227,14 +227,15 @@ fn walk(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
         return;
     }
     let degree = rooted.map_or(1, |rows| asked.degree(plan, rows));
-    let single = if degree < 2 { rooted.map_or(0, |rows| asked.single_part(plan, rows)) } else { 0 };
+    let single = if degree < 2 { rooted.map_or(Spread::NONE, |rows| asked.single_part(plan, rows)) } else { Spread::NONE };
     let deeper = depth.saturating_add(1);
-    if degree < 2 && single == 0 {
+    if degree < 2 && single.members == 0 {
         return serial(asked, plan, deeper);
     }
     outside(asked.rest(), plan, deeper);
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    let spread = if single > 0 { single } else { rooted.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree))) };
+    let spread =
+        if single.members > 0 { single } else { rooted.map_or(Spread::NONE, |rows| spread::members(asked.db, &input, (rows, degree))) };
     *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
 }
 
@@ -296,13 +297,14 @@ fn outside(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
 fn built(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
     let rows = stream_in(plan, Some(asked.db)).filter(|_| depth < MAX_DEPTH);
     let degree = rows.map_or(1, |rows| asked.by_rows(rows));
-    let single = if degree < 2 { rows.map_or(0, |rows| asked.single(plan, rows)) } else { 0 };
-    if degree < 2 && single == 0 {
+    let single = if degree < 2 { rows.map_or(Spread::NONE, |rows| asked.single(plan, rows)) } else { Spread::NONE };
+    if degree < 2 && single.members == 0 {
         return walk(asked, plan, depth);
     }
     outside(asked, plan, depth.saturating_add(1));
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    let spread = if single > 0 { single } else { rows.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree))) };
+    let spread =
+        if single.members > 0 { single } else { rows.map_or(Spread::NONE, |rows| spread::members(asked.db, &input, (rows, degree))) };
     *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
 }
 

@@ -39,7 +39,7 @@ pub const SPREAD_PARTS: [Mutation; 25] = [
         package: Package::Server,
         breaks: "a window part that spreads reads its stream whole here by batch, so no member reads its morsels",
         file: "src/exec/parallel/partitioned.rs",
-        original: "    if crate::exec::batched(db) && db.spread() == 0 && by_batch {",
+        original: "    if crate::exec::batched(db) && db.spread().members == 0 && by_batch {",
         replacement: "    if crate::exec::batched(db) && by_batch {",
         integration: &[SAME_ROWS],
         unit: &[],

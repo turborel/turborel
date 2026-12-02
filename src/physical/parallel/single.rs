@@ -8,27 +8,27 @@
 //! EXECUTOR.DEGREE of 1 reads serially unless EXECUTOR.SPREAD_MEMBERS asks
 //! members.
 
-use super::{Asked, Plan, spread};
+use super::{Asked, Plan, Spread, spread};
 
 impl Asked<'_> {
-    /// The members the part `plan` reading `rows` rows spreads to from a
-    /// node of one thread, as `single` counts them, none if a serial scan
+    /// How far the part `plan` reading `rows` rows spreads from a node of
+    /// one thread, as `single` counts it, none if a serial scan
     /// by batch serves it better (`Asked::batch_serves`).
-    pub(super) fn single_part(self, plan: &Plan, rows: usize) -> usize {
+    pub(super) fn single_part(self, plan: &Plan, rows: usize) -> Spread {
         if self.batch_serves(plan) {
-            return 0;
+            return Spread::NONE;
         }
         self.single(plan, rows)
     }
 
-    /// The members the part `plan` reading `rows` rows spreads to from a
-    /// node of one thread. None if the node has more threads, whose own
+    /// How far the part `plan` reading `rows` rows spreads from a node of
+    /// one thread. Over none if the node has more threads, whose own
     /// degree decides, if the part reads fewer rows than a part reads
     /// (EXECUTOR.PARALLEL_MIN_ROWS), or if no member is worth its links
     /// with one thread here.
-    pub(super) fn single(self, plan: &Plan, rows: usize) -> usize {
+    pub(super) fn single(self, plan: &Plan, rows: usize) -> Spread {
         if self.most > 1 || rows < self.least {
-            return 0;
+            return Spread::NONE;
         }
         spread::members(self.db, plan, (rows, 1))
     }
@@ -100,7 +100,7 @@ mod tests {
         set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 0);
         let seen = Seen::default();
         let single = |db: &State, (most, least): (usize, usize)| {
-            Asked { db, seen: &seen, most, morsel: 200, least, first: false }.single(&both(), 16_000)
+            Asked { db, seen: &seen, most, morsel: 200, least, first: false }.single(&both(), 16_000).members
         };
         assert_eq!(single(&st, (1, 0)), 2, "every condition holds");
         assert_eq!(single(&st, (2, 0)), 0, "a node of two threads");
