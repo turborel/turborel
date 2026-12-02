@@ -125,24 +125,28 @@ fn forced(db: &State) -> bool {
 /// The threads the read in rounds `read`, the part `plan` reading `rows`
 /// rows, runs on, of `degree` the settings give. It keeps them only to
 /// spread, or as EXECUTOR.PARALLEL_MIN_ROWS of 0 asks, no more than the
-/// lists of its first round, and is read alone otherwise. A read whose
-/// index searches it in no rounds keeps `degree`.
+/// lists of its index, which its rounds may widen to, and is read alone
+/// otherwise. A read whose index searches it in no rounds keeps
+/// `degree`.
 pub(super) fn degree(db: &State, (plan, read): (&Plan, &NearestRead), (rows, degree): (usize, usize)) -> usize {
     let Some(round) = round_of(db, read) else { return degree };
-    let threads = degree.min(round.lists).max(1);
+    let threads = degree.min(round.all).max(1);
     if forced(db) || members(db, plan, (rows, threads)).members > 0 { threads } else { 1 }
 }
 
 /// The morsels of a read in rounds whose first round is `round`, and what
 /// they share, take back and cost to open on members, a morsel taken back
 /// costing `trips` (`spread.rs`). Each list is a morsel giving back the
-/// rows the read asks at most, and the read's opening costs its links as
-/// any part's does. A read that gains nothing spread shares nothing, so
-/// it is worth no member, unless EXECUTOR.PARALLEL_MIN_ROWS of 0 asks it
-/// spread.
+/// rows the read asks at most, the lists it reads in all taken back, and
+/// the read's opening costs its links as any part's does. Its rounds may
+/// widen to every list of the index where its filter refuses more than
+/// estimated, so its morsels are the index's lists, which bound its room.
+/// A read that gains nothing spread shares nothing, so it is worth no
+/// member, unless EXECUTOR.PARALLEL_MIN_ROWS of 0 asks it spread.
 pub(super) fn costs_of(db: &State, (read, round): (&NearestRead, Round), trips: f64) -> (usize, (f64, f64, f64)) {
-    let shared = if forced(db) { read_in_all(round, kept(read)).0 } else { shared(round, (kept(read), read.first), trips) };
-    (round.lists, costs(shared, (read.first, round.lists), trips))
+    let (work, lists, _, _) = read_in_all(round, kept(read));
+    let shared = if forced(db) { work } else { shared(round, (kept(read), read.first), trips) };
+    (round.all, costs(shared, (read.first, lists), trips))
 }
 
 /// The work a read whose first round is `round` shares spread, its filter

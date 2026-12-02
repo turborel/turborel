@@ -34284,7 +34284,9 @@ each list a morsel's trips and the rows it gives back, at
 EXECUTOR.SPREAD_MORSEL_COST. With work W read again R times, speedup T,
 r rounds and n lists, the read spreads only where W·(1 − R/T) outweighs
 r·(28,000 + opening) + n·(trips + rows), and then shares W over the
-members D1518 counts, each list a morsel. Otherwise it shares nothing,
+members D1518 counts, each list a morsel. Its rounds may widen to every
+list of the index where its filter refuses more than estimated, so its
+threads here and its room are bounded by the index's lists. Otherwise it shares nothing,
 is worth no member, and runs alone on one thread. So short reads,
 unfiltered of short lists or filtered over few, stay serial, and reads
 that scan many entries, filtered widely or of long lists, spread.
