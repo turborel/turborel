@@ -61,11 +61,9 @@ fn query(sql: &str, ends: bool) -> Request {
     Request::Query { sql: sql.into(), ends, attributes: Vec::new(), multi: false }
 }
 
-/// The samples of Hello, Answer and Cancel, before a session.
-fn opening() -> Vec<Sample> {
-    let longest = vec![("a".repeat(MAX_ATTRIBUTE_NAME), "v".repeat(MAX_ATTRIBUTE_VALUE))];
-    let most = (0..MAX_ATTRIBUTES).map(|i| (format!("a{i}"), String::new())).collect();
-    let scram = Request::Hello {
+/// A Hello of ANN by SCRAM, its first bytes a client-first message.
+fn scram() -> Request {
+    Request::Hello {
         version: VERSION,
         user: "ANN".into(),
         mechanism: "scram-sha-256".into(),
@@ -74,7 +72,13 @@ fn opening() -> Vec<Sample> {
         attributes: Vec::new(),
         database: None,
         role: None,
-    };
+    }
+}
+
+/// The samples of Hello, Answer and Cancel, before a session.
+fn opening() -> Vec<Sample> {
+    let longest = vec![("a".repeat(MAX_ATTRIBUTE_NAME), "v".repeat(MAX_ATTRIBUTE_VALUE))];
+    let most = (0..MAX_ATTRIBUTES).map(|i| (format!("a{i}"), String::new())).collect();
     vec![
         client(
             "hello-ping",
@@ -101,7 +105,7 @@ fn opening() -> Vec<Sample> {
             &hello(&[], most),
             "Hello, tail 1 the most attributes (32), a0 to a31, each value the empty string",
         ),
-        client("hello-scram", &[], &scram, "Hello, mechanism scram-sha-256, first bytes the client-first message n,,n=,r=abc"),
+        client("hello-scram", &[], &scram(), "Hello, mechanism scram-sha-256, first bytes the client-first message n,,n=,r=abc"),
         client(
             "hello-database",
             &[DATABASE],
@@ -233,6 +237,17 @@ fn renewals() -> Vec<Sample> {
             &[CHANGE_USER],
             &Request::ChangeUser { user: "BOB".into(), mechanism: "password".into(), initial: b"secret".to_vec(), role: None },
             "ChangeUser to BOB, mechanism password, first bytes secret",
+        ),
+        client(
+            "change-user-role",
+            &[CHANGE_USER, ROLE],
+            &Request::ChangeUser {
+                user: "BOB".into(),
+                mechanism: "password".into(),
+                initial: b"secret".to_vec(),
+                role: Some("CLERK".into()),
+            },
+            "ChangeUser to BOB, mechanism password, first bytes secret, tail 22 the role CLERK",
         ),
         client(
             "copy-in",

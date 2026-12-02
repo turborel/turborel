@@ -35,12 +35,12 @@ impl Replicas {
 }
 
 /// What `db` holds that a run compares, its readers' rows and indexes and
-/// each user's limits, read through the API so no session of a user ends
+/// each user's limits and default role, read through the API so no session of a user ends
 /// as its database is opened again (RULES.md D1485).
 pub(super) fn held(db: &Database) -> Vec<String> {
     let mut found = contents(db, &READERS);
     for user in db.users().unwrap() {
-        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
+        found.push(format!("user {user}: {:?}, {:?}", db.user_limits(&user).unwrap(), db.default_role(&user).unwrap()));
     }
     found
 }

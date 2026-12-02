@@ -5,8 +5,9 @@ use super::super::Rng;
 
 /// The kinds of action the primary's database takes, by weight. They are
 /// insert, update, delete, a statement undone, commit, rollback, a table
-/// defined in a transaction, an index, a setting, and a user's limits
-/// (RULES.md D1485), each of the last four rare as a definition is.
+/// defined in a transaction, an index, a setting, and a user's limits and
+/// default role (RULES.md D1485, D2602), each of the last four rare as a
+/// definition is.
 const ACTIONS: [(Action, u64); 10] = [
     (Action::Insert, 14),
     (Action::Update, 4),

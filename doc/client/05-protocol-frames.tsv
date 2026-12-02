@@ -41,6 +41,7 @@ client	describe-cursor	describe	5909000000010100000007000000	Describe a cursor, 
 client	ping	ping	4700000000	Ping, a header alone
 client	reset	reset	5700000000	Reset, a header alone
 client	change-user	change-user	551D00000003000000424F420800000070617373776F726406000000736563726574	ChangeUser to BOB, mechanism password, first bytes secret
+client	change-user-role	change-user,role	552700000003000000424F420800000070617373776F7264060000007365637265741605000000434C45524B	ChangeUser to BOB, mechanism password, first bytes secret, tail 22 the role CLERK
 client	copy-in	copy	491A00000003000000532E5402000000020000004944040000004E414D4501	CopyIn table S.T, columns ID and NAME, ends 1
 client	copy-in-every-column	copy	490A00000001000000540000000000	CopyIn table T, no columns for every column, ends 0
 client	copy-data	copy	4A1F00000002000000020000000101000000310002000000010100000032010100000062	CopyData of two rows, 1 and null, 2 and b

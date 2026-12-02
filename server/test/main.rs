@@ -64,6 +64,7 @@ mod numbers;
 mod passwords;
 mod prepared;
 mod reopened;
+mod replicated_roles;
 mod replication;
 mod savepoints;
 mod scram;

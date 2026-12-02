@@ -9,8 +9,8 @@
 //! The primary's database takes SQL at random, and its transactions span
 //! moments. So a backup is given records that end inside transactions, a
 //! view change leaves some open, and a commit waits on the group. The
-//! databases take checkpoints at random, and a user's limits are set at
-//! random. The primary's database is asked reconfigurations
+//! databases take checkpoints at random, and a user's limits and default
+//! role are set at random. The primary's database is asked reconfigurations
 //! (`Database::reconfigure`), and hand-overs of the primacy
 //! (`databases/handing.rs`). At the end every backup must
 //! hold the primary's rows and catalog, and every database whose replica
@@ -48,6 +48,9 @@ use crate::volatile::VolatileFileSystem;
 
 /// The users whose sessions a database's contents are read through.
 const READERS: [&str; 1] = ["APP"];
+/// The role LIMITED makes, and sets as its default role at random, or
+/// none (RULES.md D2602).
+const DEFAULTED: &str = "DEFAULTED";
 /// The user whose limits the primary's database sets at random.
 const LIMITED: &str = "LIMITED";
 /// The directory of each replica's database.
@@ -362,12 +365,18 @@ impl Replicas {
         let Some((index, _)) = serving_primary(&self.runner) else { return Ok(()) };
         let Some(db) = self.database(index) else { return Ok(()) };
         if rows(&db.session("APP"), "SELECT COUNT(*) FROM T").is_err() {
-            // LIMITED is a user whose limits change at random, a
-            // definition each replica keeps (RULES.md D1485). No session
-            // is its, so none ends as its database is opened again. A
+            // LIMITED is a user whose limits and default role change at
+            // random, definitions each replica keeps (RULES.md D1485,
+            // D2602). It makes the role DEFAULTED, and no session of its
+            // stays open, so none ends as its database is opened again. A
             // change refused, as by a primary no longer serving, is in no
             // log, and the end compares what the log holds.
             let _ = db.create_user(LIMITED, b"limited");
+            let owner = db.session(LIMITED);
+            if owner.run(&format!("CREATE ROLE {DEFAULTED}")).is_ok() {
+                let _ = owner.commit();
+            }
+            drop(owner);
             let _ = db.schema(SCHEMA);
             return self.runner.world().check();
         }
@@ -388,6 +397,7 @@ impl Replicas {
                 let most = u32::try_from(key % 3).unwrap() + 1;
                 let limits = UserLimits { connections: Some(most), statements: Some(most), workers: key.is_multiple_of(2).then_some(most) };
                 let _ = db.set_user_limits(LIMITED, limits);
+                let _ = db.set_default_role(LIMITED, key.is_multiple_of(3).then_some(DEFAULTED));
             }
             Action::Insert | Action::Update | Action::Delete | Action::Undone | Action::Table => {
                 let sql = self.statement(action, key);
