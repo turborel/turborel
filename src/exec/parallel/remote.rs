@@ -131,6 +131,7 @@ impl Remote {
             ended: AtomicBool::new(false),
         });
         for (i, member) in members.into_iter().enumerate() {
+            // A morsel placed on a member is one a u32 numbers (`placed.rs`).
             let morsels = places.iter().enumerate().filter(|(_, p)| **p == Some(i)).filter_map(|(m, _)| u32::try_from(m).ok()).collect();
             let open = Open { workers: u32::try_from(workers).unwrap_or(u32::MAX), morsels, ..asking.open.clone() };
             let (shared_for, spreader_for) = (Arc::clone(&shared), Arc::clone(&spreader));

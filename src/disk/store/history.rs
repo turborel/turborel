@@ -1,8 +1,8 @@
 //! \[DESIGN\] The bytes a store keeps of a space's history (RULES.md D2532).
 //! They are the bytes of the space's own objects that only its kept
 //! checkpoints other than the newest name. That is each such checkpoint's
-//! object and manifest, and the chunks, leaves and roots of the page
-//! versions they read that neither the newest checkpoint nor the space's
+//! object and manifest, and the chunks, leaves, roots and nodes of every
+//! level of a root (RULES.md D1631) of the page versions they read that neither the newest checkpoint nor the space's
 //! last manifest reads. Those are the bytes STORAGE.RETAIN_SECONDS, and a
 //! copy's pin, keep so a copy can reach back. The newest checkpoint is
 //! what recovery needs, so it is no history.

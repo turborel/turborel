@@ -21,7 +21,7 @@
 //! committed.
 //!
 //! ```text
-//! directory:  count u32, the high bit set if stamps follow; each group's
+//! directory:  count u64, the high bit set if stamps follow; each group's
 //!             stamp u64, its transaction with the high bit set, else 0;
 //!             each group's summary (`group/header.rs`)
 //! ```
@@ -49,8 +49,11 @@ use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 
 /// The high bit of a stamp, set if the rest is the group's open transaction.
 const OPEN: u64 = 1 << 63;
-/// The high bit of a stored directory's count, set if stamps follow it.
-const STAMPED: u32 = 1 << 31;
+/// The high bit of a stored directory's count, set if stamps follow it. A
+/// count of 63 bits numbers every group a table's row ids could fill, where
+/// one of 31 bits stopped a table of the least groups at 2^42 rows
+/// (RULES.md D1632).
+const STAMPED: u64 = 1 << 63;
 
 /// A table's loads straight to groups.
 #[derive(Default)]
@@ -92,7 +95,7 @@ impl Directory {
 /// The count of a stored `directory`, and the stamps of its groups made
 /// by a transaction open, if any is.
 pub(super) fn count_of(directory: &Directory) -> Result<Vec<u8>> {
-    let count = u32::try_from(directory.groups.len()).ok().filter(|c| c & STAMPED == 0);
+    let count = u64::try_from(directory.groups.len()).ok().filter(|c| c & STAMPED == 0);
     let count = count.ok_or_else(|| corrupt("it has too many groups"))?;
     let open: Vec<u64> = directory.groups.iter().map(|e| e.stamp()).map(|s| if s & OPEN == 0 { 0 } else { s }).collect();
     if open.iter().all(|&s| s == 0) {
@@ -109,13 +112,13 @@ pub(super) fn count_of(directory: &Directory) -> Result<Vec<u8>> {
 /// by a transaction open, as `count_of` marks its count. A page too short
 /// to say is taken to, so the whole read judges it.
 pub(super) fn stamped_head(content: &[u8]) -> bool {
-    content.get(super::LINK..).and_then(|rest| rest.first_chunk::<4>()).is_none_or(|c| u32::from_le_bytes(*c) & STAMPED != 0)
+    content.get(super::LINK..).and_then(|rest| rest.first_chunk::<8>()).is_none_or(|c| u64::from_le_bytes(*c) & STAMPED != 0)
 }
 
 /// The count `count_of` wrote, the stamps if any, and the bytes after.
 pub(super) fn counted(bytes: &[u8]) -> Result<(usize, Vec<u64>, &[u8])> {
-    let (count, mut rest) = bytes.split_first_chunk::<4>().ok_or_else(|| corrupt("its groups' directory is too short"))?;
-    let count = u32::from_le_bytes(*count);
+    let (count, mut rest) = bytes.split_first_chunk::<8>().ok_or_else(|| corrupt("its groups' directory is too short"))?;
+    let count = u64::from_le_bytes(*count);
     let groups = usize::try_from(count & !STAMPED).map_err(|_| corrupt("its groups' directory is too long"))?;
     let mut stamps = Vec::new();
     if count & STAMPED != 0 {
