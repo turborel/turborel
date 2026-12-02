@@ -459,7 +459,10 @@ own, at row ids and index keys, which the log makes the same everywhere
 (D1508). An index of any method is cut in an order every member shares
 whatever shape its copy has, and a nearest read in the parts its index
 gives, each morsel's best rows merged by distance and row (D1570,
-D1579). What a member cannot evaluate alone keeps the part home
+D1579). An IVF index's search of the k nearest is read in rounds of a
+list a morsel, and a member's morsel tells its list's tally in the
+message that ends it, beside its rows, from which the asking node
+decides where the serial search stops (D1580). What a member cannot evaluate alone keeps the part home
 (D1509). A value of a kind built in goes, as a geometry or a vector
 does, and so does a prepared call, as the function it is prepared
 from. The rows a member gives back are read among the asking
@@ -489,7 +492,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571 and D1579
+  D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579 and
+  D1580
   in RULES.md, and
   R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
