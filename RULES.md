@@ -34326,6 +34326,108 @@ next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
 
+#### D2730. A user signs in by PASSWORD, by CERTIFICATE, or by PASSWORD OR CERTIFICATE, kept, logged and replicated with it and shown in USERS
+
+A deployment that issues certificates to some users, as services or
+people whose certificates an identity provider mints, would otherwise
+leave two paths open. A trusted certificate whose common name names a
+person's password user signs in as that person, and a password signs in
+as a user meant to sign in by certificate alone. So each user carries
+the mechanisms it takes. PASSWORD takes the mechanisms of passwords,
+`password`, `scram-sha-256` and `scram-sha-256-plus`. CERTIFICATE takes
+the mechanism `certificate`. PASSWORD OR CERTIFICATE takes both. Trust
+of a client of the server's own machine (SERVER.TRUST_LOCAL) and a
+mechanism an extension brings decide for themselves, as before, since
+neither proves a password nor reads a certificate of the server's
+authorities.
+
+The way is a definition kept with the user (`db/users/sign_in.rs`), as
+its limits are (D1485). Each change is logged as a record of its own
+kind, USER_SIGN_IN, of the user's name and one byte, so replay needs
+nothing before it, and as a log record it reaches every replica. A user
+dropped loses its way. INFORMATION_SCHEMA.USERS shows it in SIGN_IN, in
+the words SIGN IN BY writes. The stricter mappings of a certificate to a
+user, by a subject alternative name or an authority of the user's own,
+are not made. One common name, compared whole, stays the mapping (D43).
+
+#### D2731. A user nothing says signs in by PASSWORD if it has a verifier and by CERTIFICATE if it has none, and an image keeps the ways at its end, so an older one reads whole
+
+Users made before there were ways of signing in, and users the host
+program's API makes with nothing said, need a way. A user with a
+verifier was made with a password and meant to sign in by it. A user
+with none had nothing a password could prove, so a certificate was its
+only way already. So that default keeps every deployment working and
+closes the path across mechanisms at once. Only a way set is kept, and
+a user with none kept takes the default each time it is asked.
+
+Formats stay 1. The record is a new kind, which an older log never
+holds. An image keeps the ways set as its last field, after the indexes
+(`db/image.rs`), so an image written before them ends where they would
+begin and reads whole, with none kept, and each of its users takes the
+default.
+
+#### D2732. The mechanism `certificate` signs in only a user that takes certificates, and refuses any other as it refuses a certificate of another user
+
+A certificate naming a user that signs in by password alone is refused
+with the words, SQLSTATE and SQLCODE of a certificate naming another user
+than the one asked for, or a name that is no user's. So a client
+presenting a trusted certificate learns nothing of how a user signs in
+that it would not learn of a user not there. The check is one read of
+the user's way, as the check that the user exists was.
+
+#### D2733. Every mechanism of passwords finds no verifier for a user that signs in by certificate alone, and refuses it as a user not there
+
+A user that signs in by certificate alone keeps no verifier, and
+`Database::password_verifier` gives none for it, as for a user not
+there or one whose verifier is empty. The mechanisms read the verifier
+through it alone. So `password` checks the password against its decoy,
+after as long as against a verifier, and `scram-sha-256` and its PLUS
+form answer with the salt and keys made of the user's name and the
+server's secret. Each then refuses with the words of a wrong password,
+the same reply on the wire byte for byte. Neither the answer nor its
+time tells a client how a user signs in.
+
+#### D2734. CREATE USER names how its user signs in, PASSWORD and a literal, with OR CERTIFICATE or without, or CERTIFICATE
+
+The grammar of D43 is kept and widened. After the user's name, and an
+optional WITH, comes `PASSWORD <character string literal> [ OR
+CERTIFICATE ]` or `CERTIFICATE`, and then any `<user limit>`s. A user of
+CERTIFICATE is made with no verifier, so no credentials plug-in is
+asked for one. CERTIFICATE and SIGN are non-reserved words, and OR is
+the key word. The API's `create_user_signing_in` refuses a user that
+signs in by password with an empty verifier (SQLCODE -103), and keeps
+none given for a user of CERTIFICATE.
+
+#### D2735. ALTER USER ... SIGN IN BY changes how a user signs in. By certificate alone it drops the verifier, and by password it takes the password written, or keeps the user's own only if it signed in by password already
+
+`ALTER USER <name> SIGN IN BY <sign-in mechanisms>` sets the way, where
+the mechanisms are `PASSWORD [ <character string literal> ] [ OR
+CERTIFICATE ]` or `CERTIFICATE`. A way of certificate alone drops the
+user's verifier in the same change, so no password of it is kept to be
+proven later. A way that takes passwords needs a password the user can
+prove. It takes the literal written, as a new password. Without one it
+keeps the user's own verifier, but only if the user signed in by
+password before the statement and has one. A user of certificate alone
+has none, so its statement is refused (SQLCODE -103), nothing changed.
+
+So PASSWORD OR CERTIFICATE follows the same two rules. From PASSWORD it
+keeps the verifier and adds certificates. From CERTIFICATE it needs a
+password written. From PASSWORD OR CERTIFICATE, PASSWORD keeps the
+verifier and stops taking certificates, and CERTIFICATE drops it. The
+verifier and the way change in one change of the definitions, logged as
+the user's record and the way's, so no replica sees one without the
+other. Sessions already signed in go on, as for a new password.
+
+#### D2736. A user that signs in by certificate alone takes no new verifier but by SIGN IN BY PASSWORD
+
+ALTER USER ... PASSWORD, `Database::set_verifier` and `turboreld user
+password` each give a user a new verifier. Given to a user of
+certificate alone, the verifier would be kept and never checked, and a
+later change of the way would bring back a password no one chose for
+it. So each is refused for such a user (SQLCODE -103), and a password is
+given only with the way that takes it. A user of PASSWORD OR
+CERTIFICATE takes a new password as a user of PASSWORD does.
+
 ## 2. Project layout
 
 ```

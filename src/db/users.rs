@@ -492,14 +492,14 @@ impl Session {
         match stmt {
             UserStatement::Create { name: (name, at), password, certificate, limits } => {
                 let limits = UserLimits::default().with(limits);
-                let verifier = password.as_ref().map(|p| verified(name, p)).transpose()?.unwrap_or_default();
-                let way = sign_in::written(password.is_some(), *certificate);
-                self.db.create_user_signing_in(name, (&verifier, way), limits).or_at(*at)?;
+                let proof = password.as_ref().map(|p| verified(name, p)).transpose()?.unwrap_or_default();
+                let way = sign_in::written((password.is_some(), *certificate));
+                self.db.create_user_signing_in(name, (&proof, way), limits).or_at(*at)?;
             }
             UserStatement::SignIn { name: (name, at), by } => {
-                let verifier = by.password.as_ref().and_then(Option::as_ref).map(|p| verified(name, p)).transpose()?;
-                let way = sign_in::written(by.password.is_some(), by.certificate);
-                self.db.set_sign_in(name, way, verifier.as_deref()).or_at(*at)?;
+                let proof = by.password.as_ref().and_then(Option::as_ref).map(|p| verified(name, p)).transpose()?;
+                let way = sign_in::written((by.password.is_some(), by.certificate));
+                self.db.set_sign_in(name, way, proof.as_deref()).or_at(*at)?;
             }
             UserStatement::Limits { name: (name, at), limits } => self.db.change_user_limits(name, limits).or_at(*at)?,
             UserStatement::Alter { name: (name, at), password } => self.db.set_verifier(name, &verified(name, password)?).or_at(*at)?,

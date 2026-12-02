@@ -95,7 +95,7 @@ impl SignIn {
 
 /// \[EXTENSION\] RULES.md D2734, D2735. The way of signing in a statement
 /// writes, by whether it writes PASSWORD and CERTIFICATE.
-pub(super) fn written(password: bool, certificate: bool) -> SignIn {
+pub(super) fn written((password, certificate): (bool, bool)) -> SignIn {
     match (password, certificate) {
         (true, true) => SignIn::PasswordOrCertificate,
         (true, false) => SignIn::Password,
@@ -124,7 +124,9 @@ pub(crate) fn sign_in_change(r: &mut Reader<'_>) -> Result<Change> {
 /// end.
 pub(crate) fn put_sign_ins(out: &mut Vec<u8>, all: &[(String, SignIn)]) {
     out.put_u32(count_of(all.len()));
-    all.iter().for_each(|(name, sign_in)| put_sign_in(out, name, *sign_in));
+    for (name, sign_in) in all {
+        put_sign_in(out, name, *sign_in);
+    }
 }
 
 /// What `put_sign_ins` wrote, or none of an older image that ends before
@@ -217,8 +219,8 @@ impl State {
             let why = format!("RULES.md D2735: {name} has no password, so SIGN IN BY {} gives it one", sign_in.words());
             return Err(refused(&why));
         }
-        if let Some(verifier) = kept {
-            self.define_user(name, Some(verifier), Act::Change)?;
+        if let Some(new) = kept {
+            self.define_user(name, Some(new), Act::Change)?;
         }
         self.define_sign_in(name, sign_in)
     }
