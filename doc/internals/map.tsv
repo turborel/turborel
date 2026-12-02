@@ -498,6 +498,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D246	81375788cc55419a	
 09-storage	decision	D25	fb05accf539590b7	
 09-storage	decision	D251	b2a767308dfceb02	
+09-storage	decision	D2521		
+09-storage	decision	D2532		
+09-storage	decision	D2533		
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
@@ -538,17 +541,28 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
+10-runtime	decision	D2520		
+10-runtime	decision	D2540		
+10-runtime	decision	D2541		
+10-runtime	decision	D2542		
+10-runtime	decision	D2543		
+10-runtime	decision	D2544		
+10-runtime	decision	D2545		
+10-runtime	decision	D2546		
+10-runtime	decision	D2547		
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	65642b6e6406c49f	
+10-runtime	decision	D405		
 10-runtime	decision	D44	b9b90085ec7f7425	
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
 10-runtime	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, and the threads, jobs and budgets this chapter describes stay as they are
+10-runtime	decision	D682		
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
@@ -574,6 +588,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	1ca900e4b9713e98	
 11-server	decision	D1427	800c58c872318315	
+11-server	decision	D1453		
 11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D1487	05ad7fa232c57ca6	
 11-server	decision	D1550	b31008321c8e36b4	
@@ -596,8 +611,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D234	2e930636268ac15f	
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D2486	063abc2883d409a6	
+11-server	decision	D2520		
 11-server	decision	D254	60adeabba9632a61	
+11-server	decision	D2543		
 11-server	decision	D255	7a6208e48f282aee	
+11-server	decision	D2551		
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
@@ -752,10 +770,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-09-storage	decision	D2521		
-09-storage	decision	D2532		
-10-runtime	decision	D2520		
-10-runtime	decision	D405		
-10-runtime	decision	D682		
-11-server	decision	D1453		
-11-server	decision	D2520		
