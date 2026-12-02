@@ -33,9 +33,9 @@ fn a_tally_past_a_bigint_is_shown_as_null() {
 fn a_row_shows_what_its_calls_spent() {
     use crate::txn::Spent;
     let mut tally = Tally::new(Arc::new(Text::of("SELECT 1")), Arc::from("U"), 0);
-    let shown = row(&tally, true, 0);
-    assert!(shown[11].is_null(), "CPU_MICROS of none read");
-    assert!(shown[20].is_null(), "PLAN_ID of none noted");
+    let unspent = row(&tally, true, 0);
+    assert!(unspent[11].is_null(), "CPU_MICROS of none read");
+    assert!(unspent[20].is_null(), "PLAN_ID of none noted");
     tally.spent = Spent { cpu: Some(2_999), bytes: (8, 9), pool: (3, 1), waits: [1_000, 2_000, 5_500], plan: 0xab };
     tally.cpu_calls = 1;
     let shown: Vec<String> = row(&tally, true, 0).iter().map(ToString::to_string).collect();
