@@ -15,9 +15,9 @@ fn gone(k: u64) -> bool {
 const KEYS: u64 = 3_000;
 
 /// What deleting the keys `gone` chooses on `threads` threads, the taking
-/// out held back, leaves: the tree, the leaves taken out and the pages
-/// in use before the deletes, after them, and once the held leaves are
-/// taken out.
+/// out held back, then taking the held leaves out on as many, leaves: the
+/// tree, the leaves taken out while held, and the pages in use before the
+/// deletes, after them, and once the held leaves are taken out.
 fn deleted(test: &str, threads: u64) -> (BLinkTree, Scratch, u64, [u64; 3]) {
     let (tree, scratch) = tree(test);
     fill(&tree, KEYS);
@@ -35,7 +35,7 @@ fn deleted(test: &str, threads: u64) -> (BLinkTree, Scratch, u64, [u64; 3]) {
     });
     let held = tree.counts().unlinked;
     let after = tree.pool.pages_in_use(tree.file).unwrap();
-    tree.take_out_held().unwrap();
+    tree.take_out_held(usize::try_from(threads).unwrap()).unwrap();
     let out = tree.pool.pages_in_use(tree.file).unwrap();
     (tree, scratch, held, [before, after, out])
 }
@@ -57,9 +57,10 @@ fn held_deletes_take_out_no_leaf_until_the_held_are_taken_out() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1497. The same deletes made on eight
-/// threads at once, the taking out held back, leave the tree as one
-/// thread does: the same leaves taken out and merged, the same pages in
-/// use, and each key kept in the same leaf.
+/// threads at once, the taking out held back, and the held leaves taken
+/// out on eight, leave the tree as one thread does: the same leaves taken
+/// out and merged, the same pages in use, and each key kept in the same
+/// leaf.
 #[test]
 fn leaves_taken_out_after_deletes_on_threads_are_those_of_one_thread() {
     let (one, _one_scratch, _, one_pages) = deleted("held-alone", 1);

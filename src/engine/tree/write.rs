@@ -262,7 +262,7 @@ impl BLinkTree {
         let sparse = self.underfull(&Node::parse(&page)?);
         drop(page);
         drop(held);
-        if sparse && !self.held.noted(leaf, key) { self.unlink(within, (leaf, key), path) } else { Ok(()) }
+        if sparse && !self.held.noted(leaf, key, path.stack.last().copied()) { self.unlink(within, (leaf, key), path) } else { Ok(()) }
     }
 
     /// Changes `key`'s entry as `change` says, given its value, or none if

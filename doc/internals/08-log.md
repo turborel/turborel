@@ -302,8 +302,9 @@ spread over the workers by row. A B-tree or hash index holds back the
 change of shape its removals would make while a batch is taken back, so
 they change only entries. A tree notes each leaf left empty or sparse and
 takes none out, and a hash table merges no buckets. After the batch, the
-thread mending takes out the leaves noted in page order, frees their
-pages in number order and merges the buckets back. Any other index has
+workers take out the leaves noted, each parent's in page order on one
+worker, as no two parents' leaves share a page. The pages are then freed
+in number order and the buckets merged back. Any other index has
 its entries looked up on the workers and those still there taken back
 after, in order, each index's by one worker. So the pages a removal
 frees are freed as one thread frees them, whatever order the workers ran

@@ -40,7 +40,7 @@ impl Index for Noted {
         }
         self.shaped
     }
-    fn reshape_held(&self) -> Result<()> {
+    fn reshape_held(&self, _threads: usize) -> Result<()> {
         locked(&self.steps).push("reshape");
         Ok(())
     }

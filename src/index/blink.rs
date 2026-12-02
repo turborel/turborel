@@ -429,8 +429,8 @@ impl Index for BLinkIndex {
         true
     }
 
-    fn reshape_held(&self) -> Result<()> {
-        self.tree.take_out_held()
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        self.tree.take_out_held(threads)
     }
 
     /// The key's entries, adjacent in the tree, read a leaf at a time as

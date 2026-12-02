@@ -394,7 +394,8 @@ impl Index for HashIndex {
         true
     }
 
-    fn reshape_held(&self) -> Result<()> {
+    /// Its buckets merged back on this thread, one after another.
+    fn reshape_held(&self, _threads: usize) -> Result<()> {
         self.table.reshape_held()
     }
 

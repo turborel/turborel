@@ -32019,12 +32019,18 @@ back (`Index::hold_shape`), and its removals change only entries, which
 are left the same whatever their order. A B-link tree notes each leaf a
 delete leaves empty or sparse, with the least key deleted from it, and
 takes none out. A hash table keeps its shape, as a scan of its buckets
-does. Once the batch is taken back, the thread mending makes the change
-held back, index by index: the tree takes out the leaves noted in the
-order of their pages, each found again by its key, and frees the pages
-taken out in the order of their numbers (`engine/tree/held.rs`), and the
-hash table merges its buckets back. No other operation is under way, so
-each makes what one thread would, however the removals ran. An index
+does. Once the batch is taken back, each index makes the change held
+back. The tree notes with each leaf the parent its delete's descent
+passed. A leaf is taken out under its parent alone, with its neighbours
+under that parent, so the leaves of each parent are taken out in the
+order of their pages by one worker, the parents spread over the workers,
+and the pages taken out are freed after in the order of their numbers
+(`engine/tree/held.rs`). The hash table merges its buckets back on the
+thread mending. No other operation is under way, so each makes what one
+thread would, however the removals ran. Taking the leaves out on the
+thread mending alone left the workers idle through a pass as long as the
+removals, and the open after a crash of heavy deletes was slower than
+before. An index
 that cannot hold its shape back has its entries only looked up on the
 workers, and those it holds taken back after, in the order the batch met
 them, by one worker of its own. Taking back every index's entries so

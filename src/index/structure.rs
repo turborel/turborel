@@ -322,13 +322,15 @@ pub trait Index: Send + Sync {
     fn hold_shape(&self) -> bool {
         false
     }
-    /// Makes the change of shape held back since `hold_shape`, on this
-    /// thread, with no other operation on it under way.
+    /// Makes the change of shape held back since `hold_shape`, on up to
+    /// `threads` threads, the caller's own among them, so the result is the
+    /// same however many, with no other operation on it under way.
     ///
     /// # Errors
     ///
     /// Its storage fails.
-    fn reshape_held(&self) -> Result<()> {
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        let _ = threads;
         Ok(())
     }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as

@@ -250,7 +250,7 @@ pub const OPEN_TIME: [Mutation; 23] = [
         package: Package::Core,
         breaks: "a delete takes out the leaf it leaves sparse though the taking out is held back, so leaves and freed pages hang on how deleting threads met",
         file: "src/engine/tree/write.rs",
-        original: "if sparse && !self.held.noted(leaf, key) {",
+        original: "if sparse && !self.held.noted(leaf, key, path.stack.last().copied()) {",
         replacement: "if sparse {",
         integration: &[],
         unit: &["engine::tree::tests::held::held_deletes_take_out_no_leaf_until_the_held_are_taken_out"],

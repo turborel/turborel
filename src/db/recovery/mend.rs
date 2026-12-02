@@ -17,10 +17,10 @@
 //! holds its change of shape back while a batch is taken back
 //! (`Index::hold_shape`). Its removals then change only entries, and the
 //! entries left are the same whatever the order. Once the batch is taken
-//! back, each such index makes the change held back on this thread, in an
-//! order of its pages, as a tree takes out the leaves noted in the order of
-//! their pages and frees their pages in the order of their numbers
-//! (`engine/tree/held.rs`). Of an index that cannot, the workers only look
+//! back, each such index makes the change held back, as a tree takes out
+//! the leaves noted, each parent's in the order of their pages on one
+//! worker, as no two parents' leaves share a page, and frees their pages
+//! in the order of their numbers on this thread (`engine/tree/held.rs`). Of an index that cannot, the workers only look
 //! the entries up (`Index::holds`), and those it holds are taken back
 //! after, in the order the batch met them, by one worker of its own. So a
 //! database's pages and the room it reports are the same however its
@@ -243,7 +243,7 @@ impl Batch {
     /// workers, then ends what they left in the batch's order: adds those
     /// prepared on this thread. Of a batch taking back, each index that can
     /// holds its change of shape back while the workers take back its
-    /// entries, and makes it after on this thread. Each entry held by an
+    /// entries, and makes it after. Each entry held by an
     /// index that cannot is then taken back, each index's on one worker
     /// (`taken_back`).
     fn run(&mut self) -> Result<()> {
@@ -296,11 +296,13 @@ impl Batch {
     }
 
     /// Makes each change of shape held back while the batch was taken
-    /// back, index by index in the order of their slots, on this thread.
+    /// back, index by index in the order of their slots, each on the
+    /// workers as its method can (`Index::reshape_held`).
     fn reshaped(&mut self) -> Result<()> {
+        let threads = self.threads;
         for mended in self.indexes.iter_mut().filter(|m| m.held) {
             mended.held = false;
-            timed(&mended.spent, || mended.index.reshape_held())?;
+            timed(&mended.spent, || mended.index.reshape_held(threads))?;
         }
         Ok(())
     }
