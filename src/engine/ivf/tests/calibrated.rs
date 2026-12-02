@@ -1,0 +1,129 @@
+//! Tests of the probes an IVF index measures as it trains (RULES.md
+//! D1580): the stop rule that keeps the least probes of each accuracy,
+//! the queries' true neighbours never their own entries, the accuracy
+//! the measured probes reach on queries it never saw, and probes measured
+//! again each time it trains anew.
+
+use super::calibrate::{NEAREST, QUERIES, table};
+use super::*;
+use crate::sync::read;
+
+/// Verifies: [DESIGN] RULES.md D1580, the stop rule. For each accuracy
+/// the least probes kept are those that find at least that share of the
+/// neighbours, each found by the probes it needs or more: the share is
+/// rounded up, so a neighbour short of it asks one more; one neighbour
+/// is enough for the least accuracy; no count is more than the lists or
+/// less than one; and no neighbours measure nothing.
+#[test]
+fn the_least_probes_that_meet_each_accuracy_are_kept() {
+    let mut needs = vec![3, 1, 2, 2, 5, 1, 4, 2, 3, 1];
+    let kept = table(&mut needs, 6);
+    assert_eq!(kept.len(), 100);
+    let at = |accuracy: usize| kept[accuracy - 1];
+    assert_eq!([at(1), at(10), at(30)], [1, 1, 1], "three of ten need one probe");
+    assert_eq!([at(31), at(60)], [2, 2], "past 30%, a fourth neighbour asks two");
+    assert_eq!([at(61), at(80), at(81)], [3, 3, 4]);
+    assert_eq!([at(90), at(91), at(100)], [4, 5, 5], "the last neighbour asks five");
+    assert!(kept.windows(2).all(|w| w[0] <= w[1]), "more accuracy never fewer probes");
+    assert_eq!(table(&mut [5, 5], 3), vec![3; 100], "no more than the lists");
+    assert_eq!(table(&mut [1], 0), vec![1; 100], "no fewer than one");
+    assert!(table(&mut [], 6).is_empty(), "no neighbours, nothing measured");
+}
+
+/// Verifies: [DESIGN] RULES.md D1580, the queries and their neighbours.
+/// A trained index takes `QUERIES` of its entries as queries, the same of
+/// any order of its entries, and each query's neighbours are its
+/// `NEAREST` true nearest among the other entries, by distance and then
+/// row. Its own entry, nearest of all at distance 0, is never one, though
+/// another row of the same vector is. An index of the same entries
+/// inserted last first takes the same queries in the same order.
+#[test]
+fn a_query_never_counts_its_own_entry_and_finds_its_true_nearest() {
+    let dims = 16;
+    let mut flat = clustered(3_000, dims, 20, 3);
+    let twin = flat[..dims].to_vec();
+    flat.extend_from_slice(&twin);
+    let (ivf, _budget) = built(&flat, dims, None);
+    assert!(ivf.maintain().unwrap());
+    let state = read(&ivf.inner.state).unwrap();
+    let found = ivf.neighbours(&state, &Alone).unwrap();
+    assert_eq!(found.len(), QUERIES);
+    let metric = euclidean();
+    for (query, best) in &found {
+        assert!(best.iter().all(|f| f.1 != query.row), "row {} counted itself", query.row);
+        let mut truth: Vec<(f32, u64)> = flat
+            .chunks_exact(dims)
+            .enumerate()
+            .filter(|(i, _)| row(*i) != query.row)
+            .map(|(i, v)| (metric.distance(&query.vector, v), row(i)))
+            .collect();
+        truth.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let rows: Vec<u64> = best.iter().map(|f| f.1).collect();
+        let true_rows: Vec<u64> = truth.iter().take(NEAREST).map(|t| t.1).collect();
+        assert_eq!(rows, true_rows, "row {}", query.row);
+    }
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let other = Ivf::create(pool, file, &config(dims), (euclidean(), None), &budget).unwrap();
+    for (i, v) in flat.chunks_exact(dims).enumerate().rev() {
+        other.insert(v, row(i)).unwrap();
+    }
+    assert!(other.maintain().unwrap());
+    let state = read(&other.inner.state).unwrap();
+    let rows = |f: &[(calibrate::Query, Vec<calibrate::Found>)]| f.iter().map(|(q, _)| (q.row, q.hash)).collect::<Vec<_>>();
+    assert_eq!(rows(&other.neighbours(&state, &Alone).unwrap()), rows(&found), "the same queries, whatever order");
+}
+
+/// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1580. The
+/// least probes an index measured for an accuracy find at least that
+/// share, within the measure's two points, of the ten true nearest of
+/// queries it never saw, and fewer probes find less at 90%. Untrained it
+/// measures none.
+#[test]
+fn the_probes_measured_meet_their_accuracy_on_other_queries() {
+    let dims = 32;
+    let flat = clustered(3_000, dims, 20, 3);
+    let (ivf, _budget) = built(&flat, dims, None);
+    assert_eq!(ivf.probes_for(90), None, "untrained, none measured");
+    assert!(ivf.maintain().unwrap());
+    for accuracy in [50_u8, 80, 90, 95] {
+        let probes = ivf.probes_for(accuracy).unwrap();
+        let reached = mean_recall(&probing(&ivf, Some(probes)), &flat, dims, &|_| true);
+        assert!(reached + 0.02_f64 >= f64::from(accuracy) / 100.0_f64, "{accuracy}%: {probes} probes reach {reached}");
+    }
+    let probes = ivf.probes_for(90).unwrap();
+    if probes > 1 {
+        let short = mean_recall(&probing(&ivf, Some(probes - 1)), &flat, dims, &|_| true);
+        assert!(short < mean_recall(&probing(&ivf, Some(probes)), &flat, dims, &|_| true));
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1580, probes measured again on training.
+/// An index whose state was given probes of every list, as a log might
+/// hold, takes them; grown until it trains anew, it measures its probes
+/// again of its new lists, and they are fewer.
+#[test]
+fn an_index_measures_its_probes_again_each_time_it_trains_anew() {
+    let dims = 8;
+    let flat = clustered(10_000, dims, 10, 29);
+    let (ivf, _budget) = built(&flat[..dims * 700], dims, None);
+    assert!(ivf.maintain().unwrap());
+    let mut bytes = logged::state_bytes(&ivf.snapshot().unwrap());
+    let lists = u32::try_from(ivf.shape().unwrap().0).unwrap();
+    let at = bytes.len() - 4 * 100;
+    for p in bytes[at..].chunks_exact_mut(4) {
+        p.copy_from_slice(&lists.to_le_bytes());
+    }
+    ivf.train_as(&bytes).unwrap();
+    assert_eq!(ivf.probes_for(90), Some(ivf.shape().unwrap().0), "the state's probes taken");
+    for (i, v) in flat.chunks_exact(dims).enumerate().skip(700) {
+        ivf.insert(v, row(i)).unwrap();
+    }
+    assert!(ivf.maintain().unwrap());
+    let (measured, held, lists) = {
+        let state = read(&ivf.inner.state).unwrap();
+        (ivf.calibrated(&state, &Alone).unwrap(), state.shape.probes.clone(), state.shape.heads.len())
+    };
+    assert_eq!(held, measured, "measured again");
+    assert!(ivf.probes_for(90).is_some_and(|p| p < lists), "fewer than every list");
+}

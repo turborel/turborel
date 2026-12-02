@@ -37,6 +37,9 @@ const DEAD_SHARE: u64 = 5;
 /// sample is dropped.
 type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>, Reservation);
 
+/// Vectors, one after another, and the row of each.
+type Entries = (Vec<f32>, Vec<u64>);
+
 /// A rebuild's buffers. They hold an entry's stored bytes, the vector
 /// they stand for, a decoded vector and a page.
 struct Carry {
@@ -44,6 +47,15 @@ struct Carry {
     stored: Vec<f32>,
     v: Vec<f32>,
     buf: Vec<u8>,
+}
+
+/// Where a rebuilt state's least probes of each accuracy come from.
+pub(super) enum Probes<'a> {
+    /// Those given, as the log holds them or the state it replaces kept.
+    Given(Vec<u32>),
+    /// Measured of its lists once written, on a spread's threads
+    /// (`calibrate.rs`).
+    Measured(&'a dyn Spread),
 }
 
 /// Where a rebuild's entries come from.
@@ -112,9 +124,11 @@ impl Ivf {
         };
         let (centres, target) =
             if anew { self.trained_anew(&old, counts)? } else { ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target) };
+        // Trained anew, its probes are measured again; else it keeps them.
+        let probes = if anew { Probes::Measured(&Alone) } else { Probes::Given(old.probes.clone()) };
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
-        let mut built = self.rebuild(centres, &Source::Lists(&old))?;
+        let mut built = self.rebuild(centres, &Source::Lists(&old), probes)?;
         built.target = target;
         let mut state = write(&inner.state)?;
         if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
@@ -201,7 +215,7 @@ impl Ivf {
     /// # Errors
     ///
     /// SQLCODE -918 if the budget refuses them, and the buffer pool's.
-    fn live_sorted(&self, shape: &Shape) -> Result<((Vec<f32>, Vec<u64>), Reservation)> {
+    fn live_sorted(&self, shape: &Shape) -> Result<(Entries, Reservation)> {
         let inner = &*self.inner;
         let dims = inner.dims;
         let mut held = inner.budget.reserve(0, "an IVF index's entries trained in its build")?;
@@ -264,8 +278,9 @@ impl Ivf {
     }
 
     /// A new state of `centroids`' lists, coded by `codec`, holding the
-    /// entries of `source`; its pages freed if it fails.
-    pub(super) fn rebuild(&self, (centroids, codec): (Vec<f32>, Option<Arc<dyn Codec>>), source: &Source<'_>) -> Result<State> {
+    /// entries of `source`, its least probes of each accuracy `probes`;
+    /// its pages freed if it fails.
+    pub(super) fn rebuild(&self, (centroids, codec): Centres, source: &Source<'_>, probes: Probes<'_>) -> Result<State> {
         let inner = &*self.inner;
         let (pool, file) = (&*inner.pool, inner.file);
         let layout = Layout::new(pool, file, codec.as_ref().map_or(inner.dims.saturating_mul(F32_BYTES), |c| c.code_bytes()))?;
@@ -284,7 +299,6 @@ impl Ivf {
             generation: 0,
         };
         let filled = (|| {
-            state.centres = write_centres(pool, file, &state.shape.centroids, state.shape.codec.as_ref())?;
             for _ in 0..state.shape.centroids.len().checked_div(inner.dims).unwrap_or(0).max(1) {
                 state.lists.push(lists::new_list(pool, file)?);
             }
@@ -296,6 +310,15 @@ impl Ivf {
             state.directory = lists::write_directory(pool, file, &state.shape.layout, &state.lists)?;
             self.fill(&mut state, source)?;
             state.trained_on = if state.shape.centroids.is_empty() { 0 } else { state.live };
+            let measured = match probes {
+                Probes::Given(given) => given,
+                Probes::Measured(spread) => self.calibrated(&state, spread)?,
+            };
+            if let Some(shape) = Arc::get_mut(&mut state.shape) {
+                shape.probes = measured;
+            }
+            let shape = &*state.shape;
+            state.centres = write_centres(pool, file, (&shape.centroids, shape.codec.as_ref()), &shape.probes)?;
             lists::rewrite_directory(pool, file, (&state.shape.layout, &state.directory), &state.lists)
         })();
         if let Err(error) = filled {
@@ -465,7 +488,7 @@ impl Ivf {
     /// # Errors
     ///
     /// As `load`.
-    fn trained_whole(&self, (flat, rows): (Vec<f32>, Vec<u64>), spread: &dyn Spread) -> Result<State> {
+    fn trained_whole(&self, (flat, rows): Entries, spread: &dyn Spread) -> Result<State> {
         let inner = &*self.inner;
         let target = inner.target_lists(u64::try_from(rows.len()).unwrap_or(u64::MAX));
         let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
@@ -475,7 +498,7 @@ impl Ivf {
         drop(picked);
         let flat = Arc::new(flat);
         let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
-        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
+        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed), Probes::Measured(spread))?;
         built.target = target;
         Ok(built)
     }

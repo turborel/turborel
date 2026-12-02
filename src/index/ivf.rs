@@ -171,8 +171,9 @@ impl IvfEngine {
         Ok(IvfEngine { ivf, probes: AtomicUsize::new(probes), dims })
     }
 
-    /// The lists a search of `ask` probes, its own count or its accuracy's,
-    /// else the index's NPROBE, else one in eight.
+    /// The lists a search of `ask` probes, its own count, else the least
+    /// the index measured for its accuracy (RULES.md D1580), else the
+    /// index's NPROBE, else one in eight.
     ///
     /// # Errors
     ///
@@ -183,7 +184,7 @@ impl IvfEngine {
             0 => lists.div_ceil(AUTO_PROBE_SHARE),
             set => set,
         };
-        Ok(ask.probes(lists, own))
+        Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))
     }
 }
 

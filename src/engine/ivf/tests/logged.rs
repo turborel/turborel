@@ -159,13 +159,15 @@ fn a_copy_following_loads_untrained() {
 /// written, coded or not, and its fingerprint is the XXH3 of it. Bytes
 /// that are not a state are refused with SQLCODE -916: a state cut at any
 /// byte or with a byte after it, floats no whole count of centroids, a
-/// codec of no quantizer the index has or of an unknown tag. A copy given
+/// codec of no quantizer the index has or of an unknown tag, and probes of
+/// none, of more than its lists, or short of one for every accuracy. A copy given
 /// one is left as it was.
 #[test]
 fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
     let dims = 8;
     let flat = clustered(1_000, dims, 8, 79);
     let sq8: Arc<dyn Quantizer> = Arc::new(Sq8);
+    let corrupt_of = |b: &[u8], q: Option<&Arc<dyn Quantizer>>| state_of(b, dims, q).err().map(|e| e.code);
     for quantizer in [None, Some(Arc::clone(&sq8))] {
         let ivf = empty(dims, quantizer.clone(), false);
         for (i, v) in flat.chunks_exact(dims).enumerate() {
@@ -173,11 +175,24 @@ fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
         }
         ivf.maintain().unwrap();
         let bytes = state_bytes(&ivf.snapshot().unwrap());
-        let (centroids, codec) = state_of(&bytes, dims, quantizer.as_ref()).unwrap();
+        let ((centroids, codec), probes) = state_of(&bytes, dims, quantizer.as_ref()).unwrap();
         assert_eq!(centroids, ivf.snapshot().unwrap().centroids);
         assert_eq!(codec.is_some(), quantizer.is_some());
+        assert_eq!(probes, ivf.snapshot().unwrap().probes);
+        assert_eq!(probes.len(), 100, "a count of probes for each accuracy");
+        let lists = u32::try_from(centroids.len() / dims).unwrap();
+        let probes_at = bytes.len() - 4 * 100;
+        for (bad, why) in [(0_u32, "no probes"), (lists + 1, "more probes than lists")] {
+            let mut wrong = bytes.clone();
+            wrong[probes_at..probes_at + 4].copy_from_slice(&bad.to_le_bytes());
+            assert_eq!(corrupt_of(&wrong, quantizer.as_ref()), Some(Code::Corrupt), "{why}");
+        }
+        let mut short = bytes.clone();
+        short[probes_at - 4..probes_at].copy_from_slice(&99_u32.to_le_bytes());
+        short.truncate(bytes.len() - 4);
+        assert_eq!(corrupt_of(&short, quantizer.as_ref()), Some(Code::Corrupt), "a probe short of every accuracy");
         assert_eq!(ivf.fingerprint().unwrap(), crate::hash::xxhash::xxh3_64(&bytes));
-        let corrupt = |b: &[u8], q: Option<&Arc<dyn Quantizer>>| state_of(b, dims, q).err().map(|e| e.code);
+        let corrupt = corrupt_of;
         for cut in 0..bytes.len() {
             assert_eq!(corrupt(&bytes[..cut], quantizer.as_ref()), Some(Code::Corrupt), "cut at {cut}");
         }

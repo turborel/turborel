@@ -37,7 +37,7 @@ impl Ivf {
         if m.metric != metric.name() || m.quantizer != quantizer.as_ref().map(|q| q.name()).unwrap_or_default() {
             return Err(super::corrupt("its metric or quantizer is not the one it was made with"));
         }
-        let (centroids, codec) = read_centres(&pool, file, m.centres, (m.dims, quantizer.as_ref()))?;
+        let ((centroids, codec), probes) = read_centres(&pool, file, m.centres, (m.dims, quantizer.as_ref()))?;
         let trained = centroids.len().checked_div(m.dims).unwrap_or(0);
         if (trained != 0 || m.lists != 1) && trained != m.lists {
             return Err(super::corrupt("its centroids and lists differ in count"));
@@ -47,6 +47,7 @@ impl Ivf {
         let (lists, directory) = lists::read_directory(&pool, file, m.directory, m.lists)?;
         let mut shape = Shape::new(centroids, codec, layout);
         shape.heads = lists.iter().map(|l| l.head).collect();
+        shape.probes = probes;
         let mut state = State {
             shape: Arc::new(shape),
             lists,

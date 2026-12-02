@@ -1,7 +1,7 @@
 //! A build in parallel under a small work area, and one canceled.
 
 use super::cases::{Case, cases};
-use super::{WORKERS, answers, create, filled, number};
+use super::{RECALL_FALL, WORKERS, answers, create, filled, number, recall};
 use crate::common::{Counted, exec, rows};
 use crate::spilling::Cancelling;
 use turborel::db::Database;
@@ -28,19 +28,32 @@ fn small(case: &Case, spill: Box<dyn turborel::spill::Spill>) -> Database {
 }
 
 /// What `case`'s index built on four threads, its work area the default,
-/// answers.
-fn in_memory(case: &Case) -> Vec<String> {
+/// answers, its approximate rows only if it is exact, and its recall.
+fn in_memory(case: &Case) -> (Vec<String>, f64) {
     let (db, _) = filled(case, WORKERS);
     let s = db.session("S");
     create(case, &s);
-    answers(case, (&db, &s), true)
+    (answers(case, (&db, &s), case.exact), recall(case, &s))
+}
+
+/// Asserts `case`'s index read through `s` answers as its build in memory
+/// does. An approximate one built on four threads twice holds two graphs
+/// of the same rows, which a search guided by codes trained in its build
+/// may walk to other near rows, so its recall is compared, no lower but by
+/// `RECALL_FALL`.
+fn as_in_memory(case: &Case, (db, s): (&Database, &turborel::db::Session)) {
+    let (rows, found) = in_memory(case);
+    assert_eq!(answers(case, (db, s), case.exact), rows, "{}", case.method);
+    let here = recall(case, s);
+    assert!(here >= found - RECALL_FALL, "{}: recall {here}, {found} in memory", case.method);
 }
 
 /// Verifies: [DESIGN] RULES.md D1522, D1525, D1565, D38. An index of each
 /// built-in method built on four threads in the least work area spills,
 /// its runs or its parts written to spill areas, unless its fill inserts
-/// each entry as it is made and so holds none, and answers each of its
-/// queries with the rows its build in memory gives.
+/// each entry as it is made and so holds none, and answers as its build in
+/// memory does, an exact one each query's rows, and every one its entries
+/// and its recall (`as_in_memory`).
 #[test]
 fn a_build_in_parallel_spills_within_a_small_work_area() {
     for case in cases() {
@@ -50,7 +63,7 @@ fn a_build_in_parallel_spills_within_a_small_work_area() {
         create(&case, &s);
         let holds = !INSERTED.contains(&case.method);
         assert_eq!(counted.taken() > 0, holds, "{}: spilled as it holds entries", case.method);
-        assert_eq!(answers(&case, (&db, &s), true), in_memory(&case), "{}", case.method);
+        as_in_memory(&case, (&db, &s));
     }
 }
 
@@ -83,6 +96,6 @@ fn a_build_in_parallel_is_canceled() {
         }
         exec(&s, "COMMIT").unwrap();
         create(&case, &s);
-        assert_eq!(answers(&case, (&db, &s), true), in_memory(&case), "{}", case.method);
+        as_in_memory(&case, (&db, &s));
     }
 }

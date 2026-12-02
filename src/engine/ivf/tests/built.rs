@@ -113,6 +113,7 @@ fn a_build_trains_only_an_untrained_index_of_enough_entries() {
     sq8.train(&flat, dims, 7).unwrap().write(&mut book);
     state.extend_from_slice(&u32::try_from(book.len()).unwrap().to_le_bytes());
     state.extend_from_slice(&book);
+    state.extend_from_slice(&0_u32.to_le_bytes());
     coded.train_as(&state).unwrap();
     for (i, v) in flat.chunks_exact(dims).enumerate() {
         coded.insert(v, row(i)).unwrap();

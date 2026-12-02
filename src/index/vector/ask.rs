@@ -9,9 +9,11 @@
 //! TARGET ACCURACY is mapped to them, \[DESIGN\] as the share of the
 //! candidates a search may miss. The list is `first × 100 / (101 −
 //! accuracy)`, about nine times the rows at 90% and fifty at 99%. The
-//! probes are in the same proportion, so a 90% target scans about one
-//! list in nine, near IVF's default of one in eight. Else the index's own
-//! option serves. A
+//! probes are the least that IVF measured to meet that accuracy as it
+//! trained (`engine/ivf/calibrate.rs`, RULES.md D1580), since a share of
+//! the lists fixed ahead met a target on some data and missed it on
+//! other, and every list for an index that measured none, its one list
+//! untrained. Else the index's own option serves. A
 //! widened search (R9.3) multiplies the list and the probes, and a
 //! post-filter's selectivity divides the rows the engine is asked for.
 
@@ -21,9 +23,6 @@ use crate::index::{Approximation, FilterHint};
 const PERCENT: usize = 100;
 /// One past it, so an accuracy of 100% maps to a hundred times the rows.
 const PAST_PERCENT: usize = 101;
-/// The lists a search scans at an accuracy's share of `PERCENT`, divided
-/// by this, about one in nine at 90%.
-const PROBE_SHARE: usize = 80;
 /// The most candidates a search asks for, as DISKANN.SEARCH_LIST's and
 /// HNSW.EF_SEARCH's greatest.
 pub(crate) const MOST_LIST: usize = 10_000;
@@ -102,15 +101,14 @@ impl Ask {
         base.saturating_mul(self.widening()).max(self.wanted).min(MOST_LIST.max(self.wanted))
     }
 
-    /// The lists scanned of `lists`. They are the query's, else its
-    /// accuracy's or the index's, else the index's `own`. They are
-    /// widened, at least 1, and at most `lists`.
-    pub(crate) fn probes(&self, lists: usize, own: usize) -> usize {
+    /// The lists scanned of `lists`. They are the query's, else the least
+    /// that `measured` gives for its accuracy or the index's, or every
+    /// list if it gives none, else the index's `own`. They are widened, at
+    /// least 1, and at most `lists`.
+    pub(crate) fn probes(&self, lists: usize, own: usize, measured: &dyn Fn(u8) -> Option<usize>) -> usize {
         let base = match (self.probes, self.aim()) {
             (Some(probes), None | Some(_)) => usize::try_from(probes).unwrap_or(lists),
-            (None, Some(accuracy)) => {
-                lists.saturating_mul(PERCENT).checked_div(missed(accuracy).saturating_mul(PROBE_SHARE)).unwrap_or(lists).max(1)
-            }
+            (None, Some(accuracy)) => measured(accuracy).unwrap_or(lists),
             (None, None) => own,
         };
         base.saturating_mul(self.widening()).clamp(1, lists.max(1))
@@ -177,21 +175,25 @@ mod tests {
         assert_eq!(asked(None, None, 1, FilterHint::None).of_index(None).list(64), 64);
     }
 
-    /// Verifies: [EXTENSION] vector_standard §9.2 R9.4 IVF's probes come
-    /// from the query, then its accuracy, about one list in nine at 90%,
-    /// then the index's accuracy, then the index's own probes; widened, at
-    /// least one, at most every list.
+    /// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1580.
+    /// IVF's probes come from the query, then the least the index measured
+    /// for its accuracy, then for the index's accuracy, every list if it
+    /// measured none, then the index's own probes; widened, at least one,
+    /// at most every list.
     #[test]
     fn probes_come_from_the_query_its_accuracy_or_the_index() {
+        let measured = |accuracy: u8| Some(usize::from(accuracy) + 1);
+        let none = |_: u8| None;
         let mut a = asked(None, Some(90), 1, FilterHint::None);
-        assert_eq!(a.probes(900, 7), 102);
+        assert_eq!(a.probes(900, 7, &measured), 91);
+        assert_eq!(a.probes(900, 7, &none), 900, "every list, none measured");
         a.probes = Some(3);
-        assert_eq!(a.probes(900, 7), 3);
-        assert_eq!(asked(None, None, 2, FilterHint::None).probes(900, 7), 14);
-        assert_eq!(asked(None, None, 1, FilterHint::None).probes(4, 0), 1);
-        assert_eq!(asked(None, Some(100), 8, FilterHint::None).probes(16, 7), 16);
-        assert_eq!(asked(None, None, 1, FilterHint::None).of_index(Some(90)).probes(900, 7), 102);
-        assert_eq!(asked(None, None, 1, FilterHint::None).of_index(None).probes(900, 7), 7);
+        assert_eq!(a.probes(900, 7, &measured), 3);
+        assert_eq!(asked(None, None, 2, FilterHint::None).probes(900, 7, &measured), 14);
+        assert_eq!(asked(None, None, 1, FilterHint::None).probes(4, 0, &measured), 1);
+        assert_eq!(asked(None, Some(100), 8, FilterHint::None).probes(16, 7, &measured), 16);
+        assert_eq!(asked(None, None, 1, FilterHint::None).of_index(Some(80)).probes(900, 7, &measured), 81);
+        assert_eq!(asked(None, None, 1, FilterHint::None).of_index(None).probes(900, 7, &measured), 7);
     }
 
     /// Verifies: [EXTENSION] vector_standard R13.2 A post-filter keeping a

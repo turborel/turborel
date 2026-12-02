@@ -11,10 +11,15 @@
 //! chooses, so every copy then holds the same rows in each list, whatever
 //! order they came in. Recovery takes the record as a copy following does.
 //!
+//! The probes it measured as it trained, the least that meet each target
+//! accuracy (`calibrate.rs`), are logged with them, so every copy probes
+//! alike.
+//!
 //! The state logged is a count u32 of the centroids' floats, each float's
-//! bits u32, and a codec u8, 1 for one and then its bytes as its quantizer
-//! writes them, 0 for none. Integers are little-endian, and bytes are a
-//! length u32 and the bytes.
+//! bits u32, a codec u8, 1 for one and then its bytes as its quantizer
+//! writes them, 0 for none, and a count u32 of probes, 0 or 100, each a
+//! u32, the least probes of accuracy 1 to 100 percent in turn. Integers
+//! are little-endian, and bytes are a length u32 and the bytes.
 //!
 //! Its fingerprint is the XXH3 of that state. Two copies of one fingerprint
 //! and one log place every row alike, so a member of a replica group
@@ -24,8 +29,9 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering::{Acquire, Release};
 
+use super::calibrate::ACCURACIES;
 use super::open::free_state;
-use super::train::Source;
+use super::train::{Probes, Source};
 use super::{Centres, F32_BYTES, Ivf, MAX_LISTS, Shape, contended};
 use crate::bytes::{Put, Reader};
 use crate::engine::hnsw::{Codec, Quantizer, TRIES};
@@ -82,14 +88,14 @@ impl Ivf {
     /// The buffer pool's; the codec's.
     pub fn train_as(&self, bytes: &[u8]) -> Result<()> {
         let inner = &*self.inner;
-        let (centroids, codec) = state_of(bytes, inner.dims, inner.quantizer.as_ref())?;
+        let ((centroids, codec), probes) = state_of(bytes, inner.dims, inner.quantizer.as_ref())?;
         for _ in 0..TRIES {
             let (old, changes) = {
                 let state = read(&inner.state)?;
                 (Arc::clone(&state.shape), state.changes)
             };
             let codec = same_codec(&old, codec.as_ref());
-            let mut built = self.rebuild((centroids.clone(), codec), &Source::Lists(&old))?;
+            let mut built = self.rebuild((centroids.clone(), codec), &Source::Lists(&old), Probes::Given(probes.clone()))?;
             built.target = inner.target_lists(built.live);
             let mut state = write(&inner.state)?;
             if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
@@ -151,18 +157,22 @@ pub(super) fn state_bytes(shape: &Shape) -> Vec<u8> {
         }
         None => out.put_u8(0),
     }
+    out.put_u32(u32::try_from(shape.probes.len()).unwrap_or(u32::MAX));
+    shape.probes.iter().for_each(|p| out.put_u32(*p));
     out
 }
 
-/// The centroids and codec of `bytes`, a state of an index of `dims`
-/// dimensions and `quantizer`, as `state_bytes` wrote it.
+/// The centroids, codec and probes of `bytes`, a state of an index of
+/// `dims` dimensions and `quantizer`, as `state_bytes` wrote it.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 if they are cut short or run on, their floats are no
-/// whole count of centroids or more than `MAX_LISTS`, or their codec is
-/// unknown or of no quantizer the index has. The quantizer's.
-pub(super) fn state_of(bytes: &[u8], dims: usize, quantizer: Option<&Arc<dyn Quantizer>>) -> Result<Centres> {
+/// whole count of centroids or more than `MAX_LISTS`, their codec is
+/// unknown or of no quantizer the index has, or their probes are neither
+/// none nor one for each accuracy, each of 1 to its lists. The
+/// quantizer's.
+pub(super) fn state_of(bytes: &[u8], dims: usize, quantizer: Option<&Arc<dyn Quantizer>>) -> Result<(Centres, Vec<u32>)> {
     let mut r = Reader::new(bytes, "an IVF index's trained state");
     let floats = usize::try_from(r.u32()?).map_err(|_| r.corrupt("its centroids are too many"))?;
     let lists = floats.checked_div(dims).filter(|n| floats.checked_rem(dims) == Some(0) && *n <= MAX_LISTS);
@@ -177,6 +187,13 @@ pub(super) fn state_of(bytes: &[u8], dims: usize, quantizer: Option<&Arc<dyn Qua
         (1, Some(quantizer)) => Some(quantizer.read(r.bytes()?, dims)?),
         (_, _) => return Err(r.corrupt("its codec is unknown, or of no quantizer the index has")),
     };
+    let count = usize::try_from(r.u32()?).ok().filter(|n| *n == 0 || *n == ACCURACIES);
+    let count = count.ok_or_else(|| r.corrupt("its probes are not one for each accuracy"))?;
+    let most = lists.unwrap_or(0).max(1);
+    let probes = (0..count).map(|_| r.u32()).collect::<Result<Vec<u32>>>()?;
+    if probes.iter().any(|p| *p == 0 || usize::try_from(*p).ok().is_none_or(|p| p > most)) {
+        return Err(r.corrupt("its probes are none, or more than its lists"));
+    }
     r.finish()?;
-    Ok((centroids, codec))
+    Ok(((centroids, codec), probes))
 }

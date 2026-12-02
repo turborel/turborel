@@ -323,6 +323,46 @@ fn random_queries_through_each_index_answer_alike_spread() {
     assert!(cut > 0 && whole > 0, "{cut} index scans cut, {whole} not");
 }
 
+/// The least recall at 10 of each vector index at default options, the
+/// target accuracy of 90% less the two points an IVF index's measure of
+/// its probes may err by (RULES.md D1580).
+const LEAST_RECALL: f64 = 0.88;
+
+/// The searches of each vector index whose recall is measured.
+const SEARCHES: usize = 40;
+
+/// The distances `sql` answers, its one column, in order.
+fn distances(s: &Session, sql: &str) -> Vec<f64> {
+    rows(s, sql).unwrap().iter().map(|d| d.parse().unwrap_or_else(|_| panic!("{sql}: {d} is no distance"))).collect()
+}
+
+/// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1565,
+/// D1580; R-TEST-11. Each vector index of dense vectors, built on the
+/// table filled and trained so, at its default options, finds at least
+/// 88% of the ten nearest of random vectors, a row counted found if it
+/// is as near as the tenth exact one. An IVF index probes the least lists
+/// it measured to meet the target accuracy of 90% as it trained.
+#[test]
+fn each_vector_index_meets_its_target_accuracy_at_default_options() {
+    let (db, loopback, [alone, ..]) = setting();
+    let mut rng = Rng::new(plan().0 ^ 0xACC0_0000_1580);
+    for column in ["DV", "HV", "AV"] {
+        let (mut found, mut asked) = (0_usize, 0_usize);
+        for _ in 0..SEARCHES {
+            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+            let distance = format!("VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN')");
+            let sql = |how: &str| format!("SELECT {distance} FROM D ORDER BY {distance} FETCH {how} FIRST 10 ROWS ONLY");
+            let exact = distances(&alone, &sql("EXACT"));
+            let tenth = exact.last().copied().unwrap_or(f64::INFINITY);
+            asked += exact.len();
+            found += distances(&alone, &sql("APPROX")).iter().filter(|d| **d <= tenth).count().min(exact.len());
+        }
+        let recall = f64::from(u32::try_from(found).unwrap()) / f64::from(u32::try_from(asked.max(1)).unwrap());
+        assert!(recall >= LEAST_RECALL, "{column}: recall@10 {recall}");
+    }
+    loopback.taken_off(&db);
+}
+
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. A range of a B-link read
 /// in parts under EXPLAIN ANALYZE, spread over members of which one's
 /// link is lost midway as seed 13089481818611526540 draws, ends with the
