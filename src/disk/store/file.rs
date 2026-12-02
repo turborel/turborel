@@ -78,7 +78,7 @@ impl Source {
         match (self, other) {
             (Source::Held(a), Source::Held(b)) => Arc::ptr_eq(a, b),
             (Source::Object(a), Source::Object(b)) => a == b,
-            (Source::InLeaf(l, a, p), Source::InLeaf(m, b, q)) => l == m && a == b && p == q,
+            (Source::InLeaf(leaf, a, place), Source::InLeaf(other_leaf, b, other_place)) => leaf == other_leaf && a == b && place == other_place,
             (Source::Zeros, Source::Zeros) => true,
             (Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros, Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros) => false,
         }
@@ -159,7 +159,7 @@ impl StoredFile {
 
     /// Chunk `chunk`'s present bytes, a whole chunk, none if zeros.
     pub(crate) fn chunk(&self, shared: &Shared, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
-        let source = source_in(&self.state()?, chunk);
+        let source = source_in(&*self.state()?, chunk);
         fetch(shared, source, chunk)
     }
 
