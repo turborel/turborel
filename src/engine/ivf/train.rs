@@ -33,10 +33,11 @@ use crate::sync::{lock, lock_builtin, read, write};
 /// (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
 
-/// A training sample, the lists to train, the codec now, and the room the
-/// sample holds of the memory budget. The room is given back only when the
+/// A training sample, the lists to train and the vectors sampled before
+/// the queries were held out, the codec now, and the room the sample
+/// holds of the memory budget. The room is given back only when the
 /// sample is dropped.
-type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>, Reservation);
+type Sampled = (Vec<f32>, (usize, usize), Option<Arc<dyn Codec>>, Reservation);
 
 /// Vectors, one after another, and the row of each.
 type Entries = (Vec<f32>, Vec<u64>);
@@ -157,9 +158,9 @@ impl Ivf {
     /// As `maintain`.
     fn trained_anew(&self, old: &Shape, counts: (u64, u64)) -> Result<(Centres, usize)> {
         let inner = &*self.inner;
-        let (flat, target, codec, held) = self.sampled(old, counts)?;
+        let (flat, (target, sampled), codec, held) = self.sampled(old, counts)?;
         let (dims, flat) = (inner.dims, Arc::new(flat));
-        let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
+        let lists = target.min(sampled.checked_div(TRAIN_PER_LIST).unwrap_or(0)).max(1);
         // Maintenance runs as a job of its own, on its one thread.
         let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
         let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
@@ -244,8 +245,8 @@ impl Ivf {
 
     /// A sample of the live vectors, as stored, at most the target lists'
     /// sample and `SAMPLE_MOST`, by reservoir sampling seeded, less the
-    /// queries its probes will be measured by; the lists
-    /// to train; the codec now; the sample's room. Read from `state`'s lists, of an index of
+    /// queries its probes will be measured by; the lists to train and the
+    /// vectors sampled with the queries; the codec now; the sample's room. Read from `state`'s lists, of an index of
     /// `live` entries trained on `trained_on`, with no lock held.
     fn sampled(&self, state: &Shape, (live, trained_on): (u64, u64)) -> Result<Sampled> {
         let inner = &*self.inner;
@@ -279,9 +280,10 @@ impl Ivf {
             })?;
         }
         // The queries its probes are measured by are held out (`calibrate.rs`).
+        // The lists trained are those the whole sample could train.
         let kept = flat.chunks_exact(dims.max(1)).zip(&keys).filter(|(_, k)| queries.binary_search(k).is_err());
-        let flat = kept.flat_map(|(v, _)| v.iter().copied()).collect();
-        Ok((flat, target, state.codec.clone(), held))
+        let trained = kept.flat_map(|(vector, _)| vector.iter().copied()).collect();
+        Ok((trained, (target, keys.len()), state.codec.clone(), held))
     }
 
     /// A new state of `centroids`' lists, coded by `codec`, holding the
