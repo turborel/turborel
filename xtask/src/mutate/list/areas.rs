@@ -48,6 +48,7 @@ mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
+mod access;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
@@ -179,6 +180,7 @@ pub fn core() -> [&'static [Mutation]; 38] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &access::ACCESS,
     ]
 }
 

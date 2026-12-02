@@ -136,9 +136,9 @@ fn the_nodes_hold_refuses_changes_over_the_owners_switch() {
     };
     let own = db.session("APP");
     hold("READ_ONLY");
-    let held = message(&db).unwrap();
-    assert_eq!(held.0, "25006");
-    assert!(held.1.contains("DATABASE.HOLD to READ_ONLY") && held.1.contains("whatever DATABASE.READ_ONLY says"), "{}", held.1);
+    let (state, why) = message(&db).unwrap();
+    assert_eq!(state, "25006");
+    assert!(why.contains("DATABASE.HOLD to READ_ONLY") && why.contains("whatever DATABASE.READ_ONLY says"), "{why}");
     assert!(!own.takes_changes());
     assert_eq!(rows(&own, "SELECT K FROM T"), Ok(vec!["1".to_owned()]), "reads go on");
     own.run("SET DATABASE DATABASE.READ_ONLY = 'ON'").unwrap();
