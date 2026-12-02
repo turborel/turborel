@@ -264,9 +264,10 @@ impl StoredFile {
 
     /// Makes it `size` bytes. What lay past a cut reads as zeros if it
     /// grows again, and the chunk it is cut within keeps its bytes before
-    /// the cut alone. Whether a chunk it made unsynced passed the cache's
-    /// bound, and how many unsynced it let go.
-    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<(bool, usize)> {
+    /// the cut alone. The unsynced chunks it lets go are taken off the
+    /// cache's count under the same lock (RULES.md D2720). Whether a chunk
+    /// it made unsynced passed the cache's bound.
+    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<bool> {
         let (chunk, within) = chunk_of(size);
         let keep = if within == 0 { chunk } else { chunk.saturating_add(1) };
         let shrinks = size < self.state()?.size;
@@ -284,6 +285,7 @@ impl StoredFile {
             st.cut = Some(st.cut.map_or(keep, |cut| cut.min(keep)));
         }
         st.size = size;
-        Ok((past, before.saturating_sub(st.dirty.len())))
+        shared.cache.cleaned(before.saturating_sub(st.dirty.len()).saturating_mul(CHUNK_BYTES));
+        Ok(past)
     }
 }

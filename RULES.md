@@ -34358,8 +34358,12 @@ so a put between took the chunk and cleaned bytes not yet counted. The
 count, which never goes below zero, then lost the put and kept the
 write, and the cache held a chunk too many for good. A chunk is now
 counted under the same lock as it is made unsynced, so a put only ever
-cleans what was counted. A put that fails puts its chunks back, and one
-dropped for a newer write of the same chunk is cleaned then. The count
+cleans what was counted. What is let go is taken off the count under
+the lock it is let go in, by the put, by a cut and by a file's removal,
+which drops its unsynced chunks. A sync that fails after its put so
+leaves the count right, as it once kept the chunks put for good. A put
+that fails puts its chunks back, and one dropped for a newer write of
+the same chunk is cleaned then. The count
 still stops at zero rather than fail a write, so a drift is silent in
 the product. The `test-hooks` feature gives the count beside the chunks
 the open files hold (`StoreFileSystem::unsynced_bytes`), and the store's
