@@ -257,7 +257,7 @@ impl Engine for DiskEngine {
         self.ann.rows(vector)
     }
     fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
-        self.ann.holds(vector, row)
+        self.ann.holds_row(vector, row)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         self.ann.load_on(entries, spread)

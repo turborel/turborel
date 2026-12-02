@@ -11,7 +11,7 @@ use crate::error::Result;
 use crate::index::{Entries, Index, Key, KeyOrder, NearestQuery, NeighbourEntries, Probe, RowFilter};
 use crate::plugin::errors::violation;
 use crate::plugin::payload::index::{Near, Probed, Write, entries, neighbours, put_near, put_probe};
-use crate::plugin::payload::{INDEX_DROP, INDEX_NEAREST, INDEX_ROWS, INDEX_SEARCH};
+use crate::plugin::payload::{INDEX_DROP, INDEX_HOLDS, INDEX_NEAREST, INDEX_ROWS, INDEX_SEARCH};
 use crate::plugin::values::put_values;
 use crate::storage::RowId;
 use crate::value::{Value, compare};
@@ -106,6 +106,22 @@ impl PluginIndex {
         Ok(got)
     }
 
+    /// Whether `row` has an entry under `key`, of a method that SUPPORTS
+    /// HOLDS, every write given first (RULES.md D2754).
+    fn holds_of(&self, key: &Key, row: RowId) -> Result<bool> {
+        self.0.give()?;
+        let mut payload = Vec::new();
+        crate::bytes::Put::put_bytes(&mut payload, &self.0.locator);
+        put_values(&mut payload, &key.0)?;
+        crate::bytes::Put::put_u64(&mut payload, row);
+        let held = answer(&self.0.link.plain(INDEX_HOLDS, payload)?, |r| r.u8())?;
+        match held {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(violation("its HOLDS answered neither 0 nor 1")),
+        }
+    }
+
     /// The nearest entries `query` asks, at most `first`.
     fn near(&self, query: &NearestQuery, first: usize) -> Result<Option<NeighbourEntries>> {
         let Some(metric) = query.metric.clone() else { return Ok(None) };
@@ -131,8 +147,14 @@ impl Index for PluginIndex {
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.0.write(Write { insert: false, id: row, key: key.0.clone() })
     }
-    /// `holds` is left to its default, as protocol 1 asks a plug-in for a
-    /// key's rows and has no ask of one entry.
+    /// Whether its method SUPPORTS HOLDS (RULES.md D2754).
+    fn holds_one(&self) -> bool {
+        self.0.holds
+    }
+    /// HOLDS of a method that SUPPORTS it, else whether ROWS gives the row.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        if self.0.holds { self.holds_of(key, row) } else { Ok(self.rows_of(key)?.contains(&row)) }
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         self.rows_of(key)
     }
