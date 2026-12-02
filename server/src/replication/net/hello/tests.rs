@@ -31,7 +31,7 @@ fn met(one: Offer, two: Offer) -> (Result<Capabilities, String>, Result<Capabili
         let (theirs, first) = offered(&mut second_end).await.unwrap();
         assert_eq!((theirs, first), (Some(one), None), "the offer read back");
         let took = answer(&mut second_end, two, (ReplicaId(1), theirs)).await;
-        (took, answered(&mut first_end, one, (ReplicaId(2), WAIT)).await)
+        (took, answered(&mut first_end, one, (ReplicaId(2), WAIT)).await.map(Option::unwrap))
     })
 }
 
@@ -108,11 +108,11 @@ fn a_hello_of_a_build_before_offers_speaks_nothing() {
     assert_eq!(refused, Err("member 2 is of group 0, and this member of group 3".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D1680. A member that offers to a member of a
-/// build before offers, which never answers, speaks nothing once its wait
-/// is over, and keeps the connection. One answered by another frame, as a
-/// heartbeat, speaks nothing too. A connection that ends before an answer
-/// is given up.
+/// Verifies: [DESIGN] RULES.md D1680. A member that offers on a connection
+/// that answers nothing within its wait, as a member of a build before
+/// offers never does, has no set agreed, and nor has one answered by
+/// another frame, as a heartbeat, so its transport tells the two kinds of
+/// member apart. A connection that ends before an answer is given up.
 #[test]
 fn an_offer_unanswered_speaks_nothing() {
     let ours = offer(Capabilities::built(), ONE_GROUP);
@@ -126,7 +126,7 @@ fn an_offer_unanswered_speaks_nothing() {
         write_frame(&mut beater, &[]).await.unwrap();
         (silent, closed, answered(&mut beating, ours, (ReplicaId(2), WAIT)).await)
     });
-    assert_eq!(silent, Ok(Capabilities::NONE));
-    assert_eq!(beaten, Ok(Capabilities::NONE));
+    assert_eq!(silent, Ok(None));
+    assert_eq!(beaten, Ok(None));
     assert!(closed.unwrap_err().starts_with("no answer to the offer"));
 }

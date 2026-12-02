@@ -34292,10 +34292,16 @@ knows nothing of it.
 A member of a build before offers, 0.1.0's first candidates among them,
 sends its hello and then its link's frames. The member that takes its
 connection reads a first frame that is no offer, takes the member to
-offer nothing and to be of group 0, sends no answer, and hands that
-frame on as the link's. One that makes a connection to such a member
-waits an attempt's time for an answer that never comes, and then speaks
-nothing on that link and keeps it. The offer it sent is refused there as
+offer nothing and to be of group 0, sends no answer, hands that frame
+on as the link's, and notes the member as one of a build before offers.
+One that makes a connection to a member so noted waits an attempt's
+time for an answer that never comes, and then speaks nothing on that
+link and keeps it. An offer unanswered by a member not so noted fails
+the attempt, which is made again, since a member not yet listening
+behind an address that takes connections answers nothing either, and a
+link speaking nothing has no heartbeats to find it dead by. Every member
+links to every other, so a member of a build before offers soon makes
+its own connection and is noted. The offer it sent is refused there as
 a frame of no message, told once as `frame_refused`, which changes no
 state and keeps the link, and the next frames are read as before. So a
 hello with no offer and no group is accepted, as of the one group every

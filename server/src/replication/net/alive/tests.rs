@@ -334,8 +334,8 @@ fn a_transport_refuses_a_member_of_another_group() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1680, D1681. A member's transport links to
-/// a member of a build before offers, which reads the hello and the frames
-/// and never answers. Once its wait for an answer is over, the link speaks
+/// a member of a build before offers, noted as one by its own connection,
+/// which reads the hello and the frames and never answers. Once its wait for an answer is over, the link speaks
 /// nothing and stays up. It sends the frames every build takes, withholds
 /// tags 13 and 14, sends no heartbeat, and tells that the member speaks
 /// nothing. The offer the older member read is a frame of no message to it.
@@ -350,6 +350,7 @@ fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
             TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
                 .unwrap(),
         );
+        transport.linked.lock().unwrap().offered(ReplicaId(2), false);
         let (tx, queue) = mpsc::channel(8);
         let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
         let (mut elder, _) = listener.accept().await.unwrap();
@@ -398,7 +399,8 @@ fn member_one(address: String) -> (Arc<TcpTransport>, Arc<Inbox>) {
 /// connection of a member of a build before offers, the exact bytes such a
 /// member writes, a hello and then its frames. Its first frame, which is
 /// no offer, is handed the driver as the link's, the frames after it too,
-/// and nothing is written back.
+/// and nothing is written back. The member is noted as one of such a
+/// build.
 #[test]
 fn a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer() {
     runtime().block_on(async {
@@ -414,6 +416,7 @@ fn a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer() {
         let reading = transport.read_frames(taken, &asker, &db);
         assert!(tokio::time::timeout(silence().saturating_mul(2), reading).await.is_err(), "the link stays up");
         assert_eq!(inbox.take(), [(ReplicaId(2), tagged(tags::PREPARE)), (ReplicaId(2), tagged(tags::COMMIT))]);
+        assert!(transport.linked.lock().unwrap().elders.contains(&ReplicaId(2)), "noted as of a build before offers");
         let mut written = Vec::new();
         elder.read_to_end(&mut written).await.unwrap();
         assert!(written.is_empty(), "nothing written back: {written:?}");
@@ -440,5 +443,32 @@ fn a_part_is_asked_of_a_member_that_makes_no_offer_without_one() {
         let mut written = Vec::new();
         elder.read_to_end(&mut written).await.unwrap();
         assert!(written.is_empty(), "an offer made: {written:?}");
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D1680. A connection whose offer is not
+/// answered within an attempt's time fails, as one to a member not yet
+/// listening behind an address that takes connections, so it is made
+/// again and never speaks nothing for good. Once that member's own
+/// connection made no offer, so it is of a build before offers, the same
+/// silence is spoken to without any capability. MC/DC of the two ways an
+/// unanswered offer ends.
+#[test]
+fn an_offer_unanswered_speaks_nothing_only_to_a_member_noted_older() {
+    runtime().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (transport, _) = member_one(address.clone());
+        let attempt = |transport: Arc<TcpTransport>, address: String| {
+            tokio::spawn(async move { transport.connect((&address, ReplicaId(2)), (HELLO, true)).await.map(|(_, spoken)| spoken) })
+        };
+        let unknown = attempt(Arc::clone(&transport), address.clone());
+        let (_held, _) = listener.accept().await.unwrap();
+        let why = unknown.await.unwrap().unwrap_err();
+        assert!(why.contains("no answer to the offer within"), "{why}");
+        transport.linked.lock().unwrap().offered(ReplicaId(2), false);
+        let older = attempt(Arc::clone(&transport), address);
+        let (_kept, _) = listener.accept().await.unwrap();
+        assert_eq!(older.await.unwrap(), Ok(Capabilities::NONE));
     });
 }

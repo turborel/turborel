@@ -16,8 +16,8 @@
 //!
 //! A member of a build before offers sends a hello and then its frames,
 //! and is taken to offer nothing and to be of the one group. A member that
-//! offers waits a while for the answer, and speaks nothing to a member
-//! that never answers, as one of such a build never does.
+//! offers to one so noted waits a while for the answer that never comes,
+//! and then speaks nothing to it.
 //!
 //! An empty frame is a heartbeat (RULES.md D1621), which needs
 //! `HEARTBEATS`, since a member without it would drop a link that sends

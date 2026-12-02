@@ -345,6 +345,7 @@ impl TcpTransport {
             return Err(format!("member {} is no other member", from.0));
         }
         let (theirs, first) = hello::offered(&mut stream).await?;
+        self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, theirs.is_some());
         let spoken = hello::answer(&mut stream, self.offer(), (from, theirs)).await?;
         if part {
             super::parts::serve(stream, db.clone(), (self.timing, &self.parts), (spoken, first)).await;
@@ -440,8 +441,18 @@ impl TcpTransport {
             return Ok((stream, Capabilities::NONE));
         }
         write_frame(&mut stream, &self.offer().frame()).await.map_err(|e| format!("{address}: {e}"))?;
-        let spoken = hello::answered(&mut stream, self.offer(), (member, self.retry)).await;
-        Ok((stream, spoken.map_err(|why| format!("{address}: {why}"))?))
+        let answered = hello::answered(&mut stream, self.offer(), (member, self.retry)).await;
+        let spoken = answered.map_err(|why| format!("{address}: {why}"))?;
+        // An offer unanswered is of a member of a build before offers only
+        // if that member's own connection here made none. Any other may be
+        // one not yet listening behind an address that takes connections,
+        // which a link speaking nothing would never find again.
+        let elder = self.linked.lock().unwrap_or_else(PoisonError::into_inner).elders.contains(&member);
+        match (spoken, elder) {
+            (Some(spoken), _) => Ok((stream, spoken)),
+            (None, true) => Ok((stream, Capabilities::NONE)),
+            (None, false) => Err(format!("{address}: no answer to the offer within {:?}", self.retry)),
+        }
     }
 }
 

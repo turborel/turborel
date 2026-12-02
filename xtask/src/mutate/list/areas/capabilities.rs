@@ -28,6 +28,9 @@ const OLDER: &str = "replication::net::alive::tests::a_transport_speaks_to_an_ol
 const ELDER: &str = "replication::net::alive::tests::a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer";
 /// The unit test of a hello of a build before offers.
 const ELDER_HELLO: &str = "replication::net::hello::tests::a_hello_of_a_build_before_offers_speaks_nothing";
+/// The unit test of an unanswered offer, by whether its member is noted
+/// older.
+const NOTED: &str = "replication::net::alive::tests::an_offer_unanswered_speaks_nothing_only_to_a_member_noted_older";
 /// The simulation of a lone deaf member.
 const DEAF: &str = "simulation::a_group_of_one_build_refuses_a_lone_deaf_members_change";
 /// The unit test of the asking without a member's capability.
@@ -35,7 +38,7 @@ const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_neve
 
 /// Each rule of the capabilities and groups taken away, which its tests
 /// must then fail.
-pub const CAPABILITIES: [Mutation; 17] = [
+pub const CAPABILITIES: [Mutation; 19] = [
     Mutation {
         name: "capability-never-needed",
         package: Package::Replication,
@@ -188,12 +191,12 @@ pub const CAPABILITIES: [Mutation; 17] = [
     Mutation {
         name: "unanswered-given-up",
         package: Package::Server,
-        breaks: "a link to a member of a build before offers, which never answers, is given up and never made",
+        breaks: "an offer unanswered is taken for a member of a build before offers, so a member not yet listening is spoken nothing for good",
         file: HELLO,
-        original: "        Err(_) => Offer::ELDER,",
-        replacement: "        Err(_) => return Err(\"no answer\".to_owned()),",
+        original: "        Err(_) => None,",
+        replacement: "        Err(_) => Some(Offer::ELDER),",
         integration: &[],
-        unit: &["replication::net::hello::tests::an_offer_unanswered_speaks_nothing", ELDER],
+        unit: &["replication::net::hello::tests::an_offer_unanswered_speaks_nothing", NOTED],
     },
     Mutation {
         name: "part-offered-to-elder",
@@ -214,5 +217,25 @@ pub const CAPABILITIES: [Mutation; 17] = [
         replacement: ".partition(|_| false);",
         integration: &[DEAF],
         unit: &[],
+    },
+    Mutation {
+        name: "silence-taken-elder",
+        package: Package::Server,
+        breaks: "every member that leaves an offer unanswered is spoken nothing, a link never made again",
+        file: "server/src/replication/net.rs",
+        original: "        let elder = self.linked.lock().unwrap_or_else(PoisonError::into_inner).elders.contains(&member);",
+        replacement: "        let elder = true;",
+        integration: &[],
+        unit: &[NOTED],
+    },
+    Mutation {
+        name: "elder-never-noted",
+        package: Package::Server,
+        breaks: "a member whose connection made no offer is never noted older, so a link to it is never made",
+        file: "server/src/replication/net/linked.rs",
+        original: "            self.elders.insert(member);",
+        replacement: "            drop(member);",
+        integration: &[],
+        unit: &[NOTED, ELDER, "replication::net::alive::tests::a_transport_takes_the_first_frame_of_a_member_that_makes_no_offer"],
     },
 ];

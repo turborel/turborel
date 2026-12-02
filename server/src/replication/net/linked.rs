@@ -3,7 +3,7 @@
 //! D57). A member removed by a reconfiguration is linked for a while yet,
 //! as it leaves.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use tokio::sync::mpsc;
@@ -25,6 +25,10 @@ pub(super) struct Linked {
     /// Members removed, leaving the group, linked still until
     /// `LEAVING_GRACE` passes from when each was removed.
     pub(super) leaving: BTreeMap<ReplicaId, Instant>,
+    /// \[DESIGN\] The members whose last connection to this one made no
+    /// offer, of a build before offers, which never answer one (RULES.md
+    /// D1680).
+    pub(super) elders: BTreeSet<ReplicaId>,
 }
 
 impl Linked {
@@ -38,6 +42,16 @@ impl Linked {
         if !self.members.contains(&member) {
             self.members.push(member);
             self.members.sort_unstable();
+        }
+    }
+
+    /// Notes whether member `member`'s connection to this one made an
+    /// offer (RULES.md D1680).
+    pub(super) fn offered(&mut self, member: ReplicaId, offered: bool) {
+        if offered {
+            self.elders.remove(&member);
+        } else {
+            self.elders.insert(member);
         }
     }
 

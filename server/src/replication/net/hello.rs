@@ -16,9 +16,12 @@
 //! A member of a build before offers sends no offer, its first frame being
 //! one of its link's, and is taken to offer nothing and to be of the one
 //! group (D1683). The member that takes such a connection hands that first
-//! frame on as the link's. One that makes a connection to such a member
-//! waits an attempt's time for an answer that never comes, and then speaks
-//! nothing on it, keeping the link. The offer it sent is refused there as a
+//! frame on as the link's, and notes the member as one of such a build.
+//! One that makes a connection to a member so noted waits an attempt's
+//! time for an answer that never comes, and then speaks nothing on it,
+//! keeping the link. An offer unanswered by a member not so noted fails the
+//! attempt, which is made again, as that member may not yet be listening
+//! behind an address that takes connections. The offer it sent is refused there as a
 //! frame of no message, told once as an event, which changes no state. So a member of an older
 //! build is spoken to without what it lacks, and never dropped for it. A
 //! member of another group is refused at both ends, the taker answering
@@ -141,9 +144,10 @@ pub(in crate::replication) async fn answer<S: AsyncWrite + Unpin>(
 
 /// \[DESIGN\] Reads, for up to `wait`, the answer to the offer this member,
 /// `ours`, wrote on a connection to `to` it made, and gives the set both
-/// have (RULES.md D1680). A connection that answers nothing within the
-/// wait, or answers with another frame, is of a member of a build before
-/// offers, and speaks nothing.
+/// have (RULES.md D1680), or none if no offer came back within the wait.
+/// A member of a build before offers never answers, and nor does one not
+/// yet listening behind an address that takes connections, so the caller
+/// tells them apart.
 ///
 /// # Errors
 ///
@@ -153,13 +157,13 @@ pub(in crate::replication) async fn answered<S: AsyncRead + Unpin>(
     stream: &mut S,
     ours: Offer,
     (to, wait): (ReplicaId, Duration),
-) -> Result<Capabilities, String> {
+) -> Result<Option<Capabilities>, String> {
     let theirs = match tokio::time::timeout(wait, read_frame(stream)).await {
-        Ok(Ok(frame)) => Offer::read(&frame).unwrap_or(Offer::ELDER),
+        Ok(Ok(frame)) => Offer::read(&frame),
         Ok(Err(e)) => return Err(format!("no answer to the offer: {e}")),
-        Err(_) => Offer::ELDER,
+        Err(_) => None,
     };
-    ours.agreed(to, theirs)
+    theirs.map(|theirs| ours.agreed(to, theirs)).transpose()
 }
 
 #[cfg(test)]
