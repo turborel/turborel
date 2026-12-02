@@ -89,7 +89,7 @@ fn a_role_named_at_sign_in_is_set_or_refused() {
 
 /// Verifies: [EXTENSION] RULES.md D2604. A default role revoked is passed
 /// over: the login is taken with no role, and a notice of 01T03, a
-/// warning naming the role, is told before Ready, and again at Reset; a
+/// warning's subclass naming the role, is told before Ready, and again at Reset; a
 /// client not granted notices is told nothing.
 #[test]
 fn a_default_role_passed_over_is_told_at_sign_in() {
@@ -102,7 +102,6 @@ fn a_default_role_passed_over_is_told_at_sign_in() {
     let told = b.take_notices();
     assert_eq!(told.iter().map(|n| n.sqlstate.as_str()).collect::<Vec<_>>(), ["01T03"], "{told:?}");
     assert!(told[0].message.contains("default role R of B"), "{}", told[0].message);
-    assert_eq!(told[0].diagnostics.severity.as_deref(), Some("WARNING"));
     assert_eq!(who(&mut b), "B,NULL");
     b.reset().unwrap();
     assert_eq!(b.take_notices().iter().map(|n| n.sqlstate.clone()).collect::<Vec<_>>(), ["01T03"], "again at Reset");

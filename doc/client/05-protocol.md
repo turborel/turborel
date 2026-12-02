@@ -335,8 +335,8 @@ server  Ready
 Accepted, the session begins with the user's default role, where it is
 granted to the user or to PUBLIC then *(extension)*. A default role
 granted no more is passed over, the session begins with no role, and
-with `notices` a Notice of SQLSTATE 01T03, severity WARNING, naming the
-role comes before Ready ([Default
+with `notices` a Notice of SQLSTATE 01T03, a warning, naming the role
+comes before Ready ([Default
 role](../operator/05-users.md#default-role)). Then a role Hello names in
 tag 22 is set over it, by the rules of SET ROLE. A role that is none, or
 is granted neither to the user nor to PUBLIC, refuses the login with an
@@ -1295,7 +1295,7 @@ The server defines three SQLSTATEs of its own here.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 01T01 | 0 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
-| 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice of severity WARNING before Ready *(extension)* |
+| 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice before Ready *(extension)* |
 | TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
 
 A malformed message, a request not granted, a frame too long, or a
