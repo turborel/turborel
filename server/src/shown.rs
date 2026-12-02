@@ -54,8 +54,8 @@ use turborel::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, Spelled, V
 use crate::auth::Peer;
 
 pub(crate) use attributes::ConnectionAttributes;
-pub(crate) use progress::StatementProgress;
 use attributes::application;
+pub(crate) use progress::StatementProgress;
 pub(crate) use requests::{QueryAttribute, Requests, trace};
 pub(crate) use server::Server;
 pub(crate) use traffic::Traffic;

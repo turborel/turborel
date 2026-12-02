@@ -27,9 +27,11 @@ use crate::catalog::{ConstraintDesc, ConstraintKind, IndexDesc, QualifiedName, T
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::HeldRows;
+use crate::exec::progress::LOAD;
 use crate::index::{Index, Key};
 use crate::log::record::{group_record_head, insert_rows_record};
 use crate::params::Load;
+use crate::physical::Telling;
 use crate::spill::row_bytes;
 use crate::storage::lanes::Records;
 use crate::storage::{Loaded, Row, RowId, TableStorage};
@@ -383,16 +385,26 @@ pub(super) fn insert_held(
     load: Option<Load>,
 ) -> Result<()> {
     let load = load.or_else(|| (rows.len() >= BATCH_ROWS).then_some(Load::Alone));
+    // [EXTENSION] A load's rows written are its statement's progress, against the rows it holds (RULES.md D2644).
+    let watched = load.map(|_| tx.stop.activity().watch_one(LOAD, (u64::try_from(rows.len()).ok(), 1), &st.ran.pace));
+    let mut told = Telling::to(watched.as_ref().and_then(|w| w.first()).cloned());
     if rows.len() < 2 || !st.inserts_together(table)? {
         // [DESIGN] RULES.md D872. In a table that is not partitioned, each
         // row goes alone, written by what its writes need of the table,
         // found once. In a partitioned one, each goes where it is routed.
         if st.catalog.partitioning().is_partitioned(table) {
-            rows.visit(&mut |row| st.insert_routed(tx, table, row).and_then(|(leaf, id)| effects.inserted(&leaf, id, row)))?;
+            rows.visit(&mut |row| {
+                told.add(1);
+                st.insert_routed(tx, table, row).and_then(|(leaf, id)| effects.inserted(&leaf, id, row))
+            })?;
         } else {
             let writing = st.writing(table)?;
-            rows.visit(&mut |row| st.insert_row_in(tx, &writing, row).and_then(|id| effects.inserted(table, id, row)))?;
+            rows.visit(&mut |row| {
+                told.add(1);
+                st.insert_row_in(tx, &writing, row).and_then(|id| effects.inserted(table, id, row))
+            })?;
         }
+        told.tell();
         return load::end(st, tx, load);
     }
     // Checked as each goes in where it may be, so most need no note.
@@ -405,9 +417,11 @@ pub(super) fn insert_held(
     rows.visit_slices(&mut |held| {
         for batch in held.chunks(each) {
             inserted(st, (tx, &together), batch, (&mut checked, &mut *effects))?;
+            told.add(u64::try_from(batch.len()).unwrap_or(u64::MAX));
         }
         Ok(())
     })?;
+    told.tell();
     load::end(st, tx, load)
 }
 
