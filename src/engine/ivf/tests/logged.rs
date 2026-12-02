@@ -155,6 +155,22 @@ fn a_copy_following_loads_untrained() {
     }
 }
 
+/// Asserts that `corrupt` refuses `bytes`, a state of `lists` lists, with
+/// its first probe none or more than its lists, or its probes one short
+/// of every accuracy.
+fn probes_refused(bytes: &[u8], lists: u32, corrupt: &dyn Fn(&[u8]) -> Option<Code>) {
+    let probes_at = bytes.len() - 4 * 100;
+    for (bad, why) in [(0_u32, "no probes"), (lists + 1, "more probes than lists")] {
+        let mut wrong = bytes.to_vec();
+        wrong[probes_at..probes_at + 4].copy_from_slice(&bad.to_le_bytes());
+        assert_eq!(corrupt(&wrong), Some(Code::Corrupt), "{why}");
+    }
+    let mut short = bytes.to_vec();
+    short[probes_at - 4..probes_at].copy_from_slice(&99_u32.to_le_bytes());
+    short.truncate(bytes.len() - 4);
+    assert_eq!(corrupt(&short), Some(Code::Corrupt), "a probe short of every accuracy");
+}
+
 /// Verifies: [DESIGN] RULES.md D1580, the state's format. It reads back as
 /// written, coded or not, and its fingerprint is the XXH3 of it. Bytes
 /// that are not a state are refused with SQLCODE -916: a state cut at any
@@ -180,17 +196,8 @@ fn a_trained_state_reads_back_and_malformed_ones_are_refused() {
         assert_eq!(codec.is_some(), quantizer.is_some());
         assert_eq!(probes, ivf.snapshot().unwrap().probes);
         assert_eq!(probes.len(), 100, "a count of probes for each accuracy");
-        let lists = u32::try_from(centroids.len() / dims).unwrap();
-        let probes_at = bytes.len() - 4 * 100;
-        for (bad, why) in [(0_u32, "no probes"), (lists + 1, "more probes than lists")] {
-            let mut wrong = bytes.clone();
-            wrong[probes_at..probes_at + 4].copy_from_slice(&bad.to_le_bytes());
-            assert_eq!(corrupt_of(&wrong, quantizer.as_ref()), Some(Code::Corrupt), "{why}");
-        }
-        let mut short = bytes.clone();
-        short[probes_at - 4..probes_at].copy_from_slice(&99_u32.to_le_bytes());
-        short.truncate(bytes.len() - 4);
-        assert_eq!(corrupt_of(&short, quantizer.as_ref()), Some(Code::Corrupt), "a probe short of every accuracy");
+        let lists = u32::try_from(centroids.len().checked_div(dims).unwrap()).unwrap();
+        probes_refused(&bytes, lists, &|b| corrupt_of(b, quantizer.as_ref()));
         assert_eq!(ivf.fingerprint().unwrap(), crate::hash::xxhash::xxh3_64(&bytes));
         let corrupt = corrupt_of;
         for cut in 0..bytes.len() {
