@@ -127,6 +127,7 @@ mod shared_chunks;
 mod shared_lines;
 mod shared_work;
 mod similar;
+mod single_spread;
 mod skipping;
 mod sorts;
 mod spilled_joins;
@@ -424,7 +425,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 45] {
+fn grouping() -> [&'static [Mutation]; 46] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -471,6 +472,7 @@ fn grouping() -> [&'static [Mutation]; 45] {
         &long_values::LONG_VALUES,
         &walk_shares::WALK_SHARES,
         &table_activity::TABLE_ACTIVITY,
+        &single_spread::SINGLE_SPREAD,
     ]
 }
 

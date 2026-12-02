@@ -18,7 +18,11 @@ fn part(slots: Vec<Slot>, answers: &[u8], stop: Option<Arc<Stop>>) -> Remote {
     let fed = answers
         .iter()
         .enumerate()
-        .map(|(i, &a)| Fed { member: Member { id: u32::try_from(i).unwrap() }, link: Mutex::new(None), answer: AtomicU8::new(a) })
+        .map(|(i, &a)| Fed {
+            member: Member { id: u32::try_from(i).unwrap(), threads: None },
+            link: Mutex::new(None),
+            answer: AtomicU8::new(a),
+        })
         .collect();
     let shared = Shared {
         slots: Mutex::new(slots),
@@ -112,7 +116,7 @@ struct Refusing;
 
 impl crate::parts::Spreader for Refusing {
     fn members(&self) -> Vec<Member> {
-        vec![Member { id: 0 }]
+        vec![Member { id: 0, threads: None }]
     }
 
     fn open(&self, _: Member) -> crate::error::Result<Box<dyn crate::parts::PartLink>> {

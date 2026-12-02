@@ -185,14 +185,15 @@ impl Group {
         }
         let mut group = Group { scratch, pki, runtime, own, relays, lists, nodes: Vec::new() };
         for me in 0..count {
-            let node = group.started(me, true);
+            let node = group.started(me, (true, &[]));
             group.nodes.push(node);
         }
         group
     }
 
-    /// Member `me`, started, told the group is new if `new_group`.
-    fn started(&self, me: usize, new_group: bool) -> Node {
+    /// Member `me`, started, told the group is new if `new_group`, with
+    /// each of `set` set before it follows the group.
+    fn started(&self, me: usize, (new_group, set): (bool, &[(&str, Value)])) -> Node {
         let db = Database::new();
         let kept = Kept::default();
         db.set_diagnostics(Box::new(kept.clone())).unwrap();
@@ -204,6 +205,9 @@ impl Group {
         db.set_setting(REPLICA, &number(me + 1)).unwrap();
         db.set_setting(MEMBERS, &text(&self.lists[me])).unwrap();
         db.set_setting(TICK_MS, &number(50)).unwrap();
+        for (name, value) in set {
+            db.set_setting(name, value).unwrap();
+        }
         let dir = self.scratch.path(&format!("node{}", me + 1));
         let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
@@ -260,10 +264,16 @@ impl Group {
 
     /// Starts member `me` again from its files.
     pub(crate) fn restart(&mut self, me: usize) {
+        self.restart_with(me, &[]);
+    }
+
+    /// Starts member `me` again from its files, with each of `set` set
+    /// before it follows the group, as a member's own settings are.
+    pub(crate) fn restart_with(&mut self, me: usize, set: &[(&str, Value)]) {
         if self.nodes[me].runs() {
             return;
         }
-        self.nodes[me] = self.started(me, false);
+        self.nodes[me] = self.started(me, (false, set));
     }
 
     /// The place of the member serving as primary, once one serves.

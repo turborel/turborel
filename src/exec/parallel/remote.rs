@@ -114,14 +114,16 @@ impl Remote {
             return None;
         }
         let spreader = db.jobs.spreading().get()?;
-        let members: Vec<_> = spreader.members().into_iter().take(db.spread()).collect();
+        let spread = db.spread();
+        let mut members: Vec<_> = spreader.members().into_iter().take(spread.members).collect();
+        // Each member asked for its share of the part's room (RULES.md D1518).
+        let each = asked::shares(spread.room, members.iter().map(|&member| asked::workers(db, degree, member)));
+        members.truncate(each.len());
         if members.is_empty() {
             return None;
         }
         let fragment = pipeline.fragment(plan, (db, tx))?;
         let asking = asked::asking(fragment, (db, tx))?;
-        let workers = asked::workers(db, degree);
-        let each = vec![workers; members.len()];
         let places = placed::placed(count, degree, &each);
         let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
         let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None), answer: AtomicU8::new(ASKING) }).collect();
@@ -138,6 +140,7 @@ impl Remote {
         for (i, member) in members.into_iter().enumerate() {
             // A morsel placed on a member is one a u32 numbers (`placed.rs`).
             let morsels = places.iter().enumerate().filter(|(_, p)| **p == Some(i)).filter_map(|(m, _)| u32::try_from(m).ok()).collect();
+            let workers = each.get(i).copied().unwrap_or(1);
             let open = Open { workers: u32::try_from(workers).unwrap_or(u32::MAX), morsels, ..asking.open.clone() };
             let (shared_for, spreader_for) = (Arc::clone(&shared), Arc::clone(&spreader));
             let started = crate::threads::part_thread(&member.id.to_string(), move || feed::feed(&shared_for, i, &*spreader_for, open));
@@ -277,7 +280,7 @@ impl Pipeline {
     /// A pipeline over a hash join built in passes is not spread, as its
     /// passes' morsels are its own (RULES.md D1240).
     pub(super) fn spread(mut self, plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Pipeline {
-        if db.spread() > 0 && self.passes.is_none() && self.remote.is_none() {
+        if db.spread().members > 0 && self.passes.is_none() && self.remote.is_none() {
             self.remote = Remote::start(plan, &self, (db, tx), degree).map(Arc::new);
         }
         self
