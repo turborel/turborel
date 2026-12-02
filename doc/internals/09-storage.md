@@ -378,14 +378,16 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 The checkpoints kept but the newest, and the page versions only they
 read, are the history the store holds. Which objects those are changes
 only as the checkpoints kept change, so the space counts their bytes
-right after each sweep and keeps the count, and a meter reads it with
-no walk of the store (D2532).
+as each sweep walks it and keeps the count, and a meter reads it with
+no walk of the store (D2532). After an opening, a job walks the space
+once in the background to make the first count, and a sweep's count
+made meanwhile supersedes it (D2533).
 
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
-  D1146, D1530 to D1536, D1541, D1628, D1630, D1631 and D2532, and
+  D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D2532 and D2533, and
   rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.

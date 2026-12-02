@@ -149,5 +149,9 @@ CHECKPOINT_BYTES and the page versions only they read in
 PAGE_VERSION_BYTES, beside the archive's and the backups' bytes
 ([History kept](11-monitoring.md#history-kept)). A checkpoint past
 STORAGE.RETAIN_SECONDS and no copy's lets its bytes go at the next
-checkpoint. The count is made as each checkpoint is kept, so reading it
-walks nothing of the store.
+checkpoint. The count is made by each checkpoint's sweep as it walks
+the store, so reading it walks nothing of the store and a checkpoint
+walks it no more than its sweep did. After the database opens, the job
+`turborel-history` walks the store once in the background to make the
+first count. Until it ends, or a checkpoint counts first, the two
+columns are NULL and COUNTED is NO, and a reader never waits for it.

@@ -288,23 +288,29 @@ owner sees it, and so does a user granted MONITOR.
 | BACKUP_BYTES | the bytes the backups completed wrote, a backup counted once it completes, and no longer once a rescan finds it gone |
 | CHECKPOINT_BYTES | of a database kept in a store, the bytes of the checkpoints it keeps but the newest, as STORAGE.RETAIN_SECONDS and its copies keep them ([Stores and Copies](12-stores.md)), or NULL of a database in no store |
 | PAGE_VERSION_BYTES | of a database kept in a store, the bytes of the page versions only those checkpoints read, or NULL |
-| TOTAL_BYTES | the sum of the others |
+| TOTAL_BYTES | the sum of the parts counted |
+| COUNTED | YES once every part is counted, NO while a store's are not yet |
 
 Each part is counted as what it counts is added and removed, a backup
 or a segment as the backup history records it, and a store's as each
 checkpoint is kept. So reading it walks neither the history nor the
-store, and it may be read as often as a meter asks. The database here is
-kept in memory, so it has no history and is in no store.
+store, and it may be read as often as a meter asks. A store's parts are
+first counted by the job `turborel-history`, which walks the store once
+in the background after the database opens. Until it ends they are
+NULL, COUNTED is NO and TOTAL_BYTES sums the archive and the backups
+alone. A reader never waits for the walk. The database here is kept in
+memory, so it has no history, is in no store, and has nothing left to
+count.
 
 ```sql
-SELECT ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, TOTAL_BYTES
+SELECT ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, TOTAL_BYTES, COUNTED
     FROM INFORMATION_SCHEMA.RETAINED_HISTORY;
 ```
 
 ```
-        ARCHIVE_BYTES |         BACKUP_BYTES |     CHECKPOINT_BYTES |          TOTAL_BYTES
-----------------------+----------------------+----------------------+----------------------
-                    0 |                    0 |                 NULL |                    0
+        ARCHIVE_BYTES |         BACKUP_BYTES |     CHECKPOINT_BYTES |          TOTAL_BYTES | COUNTED
+----------------------+----------------------+----------------------+----------------------+---------
+                    0 |                    0 |                 NULL |                    0 | YES
 (1 row)
 ```
 

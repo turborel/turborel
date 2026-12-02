@@ -6,7 +6,8 @@
 //! kept totals (`db/assertions/fold.rs`), the sweep writing its files again
 //! in the formats its settings name (`db/rekey.rs`), the queue of
 //! embeddings after commit (`db/embedding/queue.rs`) and the archive of its
-//! log (`db/backup/archive.rs`). This file also says how a program runs
+//! log (`db/backup/archive.rs`), and the count of the history its store
+//! keeps (`disk/store/history.rs`). This file also says how a program runs
 //! them, sees them, and sets the policy.
 
 use std::sync::Arc;
@@ -48,6 +49,9 @@ const REKEY: &str = "turborel-rekey";
 /// The label of a database's job and thread archiving its log (RULES.md
 /// D163, `db/backup/archive.rs`).
 const ARCHIVE: &str = "turborel-archive";
+/// The label of a database's job and thread counting the bytes of the
+/// history its store keeps, once after it opens (RULES.md D2533).
+const HISTORY: &str = "turborel-history";
 /// \[DESIGN\] How long after a failure, or a round that did no work while
 /// some is still due, maintenance looks again unasked. It is a second,
 /// as a freeze may be waiting out COLUMNSTORE.FREEZE_DELAY.
@@ -65,6 +69,7 @@ pub(super) struct Background {
     rekey: JobId,
     embedding: JobId,
     archive: JobId,
+    history: JobId,
     pub(super) maintenance_turn: Turn,
     /// Its backups, archive and history (`db/backup.rs`).
     pub(super) backups: Arc<Backups>,
@@ -73,7 +78,7 @@ pub(super) struct Background {
 impl Background {
     /// The background work of a database whose snapshots share `jobs`, with
     /// its checkpoint, maintenance, log sync, read-ahead, folding, rekey,
-    /// embedding and archive jobs added.
+    /// embedding, archive and history jobs added.
     pub(super) fn over(jobs: Arc<Jobs>, backups: Arc<Backups>) -> Background {
         let checkpoint = jobs.add(CHECKPOINT, Work::Own(checkpointed), None);
         let maintenance = jobs.add(MAINTENANCE, Work::Own(maintained), Some(AGAIN));
@@ -83,6 +88,7 @@ impl Background {
         let rekey = jobs.add(REKEY, Work::Own(rekeyed), Some(AGAIN));
         let embedding = jobs.add(EMBEDDING, Work::Own(embedded), None);
         let archive = jobs.add(ARCHIVE, Work::Own(archived), Some(AGAIN));
+        let history = jobs.add(HISTORY, Work::Own(history_counted), Some(AGAIN));
         let turn = Turn::default();
         Background {
             jobs,
@@ -94,6 +100,7 @@ impl Background {
             rekey,
             embedding,
             archive,
+            history,
             maintenance_turn: turn,
             backups,
         }
@@ -104,6 +111,14 @@ impl Background {
 /// asked for into their pools (`AheadReader::read_queued`).
 fn read_queued(db: &Database) -> Result<Option<Duration>> {
     db.snapshot()?.ahead.read_queued();
+    Ok(None)
+}
+
+/// The history job's work. It walks the store the database is kept on
+/// and counts the bytes of its history, never on a reader's thread
+/// (RULES.md D2533).
+fn history_counted(db: &Database) -> Result<Option<Duration>> {
+    db.background().backups.count_store_history()?;
     Ok(None)
 }
 
@@ -226,7 +241,8 @@ impl Database {
     /// What is due as the database opens. That is the maintenance its tables
     /// have due, as of rows to freeze, and their zones' once one is asked
     /// for (`engine/rows/zones/cold.rs`, RULES.md D1212). It is also the
-    /// queue of embeddings after commit, if a column waits for it.
+    /// queue of embeddings after commit, if a column waits for it, and the
+    /// count of the history a store keeps (RULES.md D2533).
     ///
     /// # Errors
     ///
@@ -238,6 +254,9 @@ impl Database {
         if st.queue_due() {
             st.embedders.watch();
             self.request_embedding();
+        }
+        if self.background().backups.on_store() {
+            self.background().jobs.request(self.background().history, self, self.job_policy());
         }
         Ok(())
     }

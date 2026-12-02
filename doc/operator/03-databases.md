@@ -417,6 +417,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-rekey` | writing the files again in the formats their settings name ([The files' formats](07-encryption.md#the-files-formats)) |
 | `turborel-replica`, `turborel-replica-apply` | the database's replica ([Replication](09-replication.md)) |
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
+| `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in

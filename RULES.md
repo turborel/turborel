@@ -1069,6 +1069,7 @@ as the core of its verification approach (§8).
 | D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
 | D2531 | The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to |
 | D2532 | A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept |
+| D2533 | A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it |
 
 ### The project
 
@@ -34355,8 +34356,12 @@ not removed and BACKUP_BYTES those of the backups completed (D2531).
 CHECKPOINT_BYTES is the bytes of the checkpoints a store keeps but the
 newest, their objects and manifests, and PAGE_VERSION_BYTES those of
 the page versions only they read (D2532). Both are null of a database
-in no store, and every column is null past a BIGINT's range (D1165).
-TOTAL_BYTES is the sum of those not null. The owner and a user granted
+in no store, and while a store's walk after opening has not ended
+(D2533), and every column is null past a BIGINT's range (D1165).
+TOTAL_BYTES is the sum of those not null, so of the parts counted.
+COUNTED, YES or NO as the Information Schema says whether one is, is
+NO while the store's parts are not yet counted, and YES once they are
+and of a database in no store, which has nothing to count. The owner and a user granted
 the role MONITOR the owner created see the row, as `Seen::may_monitor`
 says (D520), and any other user none. It is the database's own, so a
 program embedding the library reads it too, and who may read a
@@ -34394,18 +34399,49 @@ PAGE_VERSION_BYTES (`disk/store/history.rs`). A version is never
 written again, so one an older checkpoint and the last manifest both
 read is read by the newest checkpoint too. The set therefore changes
 only as the checkpoints kept change, as a checkpoint is recorded. The
-count is made then, after the sweep that has just walked the space,
-in one turn with it, so a read meanwhile never sizes an object swept.
-A count that fails leaves none, and fails no checkpoint. A space
-claimed has none until it is first read, and is walked once then, so
-an opening never read pays nothing. A read is a lock and a copy.
+count is made then, of the objects the sweep walks past and keeps
+(D2533). A count that fails leaves none, and fails no checkpoint. A
+read is a lock and a copy.
 
 Listing names no sizes, so `BackupTarget::size` gives an object's. Its
 default reads the object, so a plug-in's target needs no change of the
 protocol, and the built-in targets say it without reading. Each size is
 asked once, as its object becomes history, and kept while it stays.
-`Versions::history` gives the count, none by default, so a file system
-keeping no versions apart has none.
+`Versions::history` gives the count, and by default says the file
+system keeps no versions apart.
+
+#### D2533. A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it
+
+A space claimed has no count until a sweep or a walk makes one. A
+walk of a store a petabyte large takes long, and a reader that made it
+would wait that long, so no reader walks. The database's job
+`turborel-history` (D55), run as JOBS.POLICY says through the thread
+manager (R-SAFE-5), walks the space once after it opens
+(`Versions::count_history`). It finds the objects of the history as a
+sweep does but takes nothing, and holds no lock as it walks or asks the
+sizes, so a reader meanwhile reads at once that the store's parts are
+not counted (D2530). Only a database on a store asks for it, and one
+holding no claim, a standby's, counts nothing.
+
+A checkpoint's sweep may run while the walk is under way. Its count is
+made of a newer set of checkpoints, so it stands. Each count a sweep
+makes or fails is numbered, and a walk keeps its sums only if none was
+made since it began and none is kept. Else it is dropped whole, its
+error too, so no count is ever half one walk's and half a sweep's. A
+walk that fails otherwise leaves none, and the job tries again after
+a second. A sweep that fails leaves none, and the next checkpoint's
+sweep makes one.
+
+The count after a checkpoint takes no walk of its own. The sweep lists
+the space's tree objects and asks of each whether a kept manifest reads
+it, which it must to take the rest. Of each it keeps, it asks too
+whether the newest checkpoint or the last manifest reads it, and notes
+it as history if not (`collect.rs`). That is one more look in a set
+already made in memory for each object kept, and no listing or read of
+an object more. With no checkpoint kept but the newest there is no
+history, and the sweep asks nothing more. The sizes are then asked as
+D2532 says, of the objects newly history alone, outside the lock a
+reader takes.
 
 ## 2. Project layout
 

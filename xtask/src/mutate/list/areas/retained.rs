@@ -1,14 +1,18 @@
 //! Mutations of the bytes a database keeps of its history, as
 //! INFORMATION_SCHEMA.RETAINED_HISTORY shows them (RULES.md R-TEST-9,
-//! D2530 to D2532), each breaking one mechanism.
+//! D2530 to D2533), each breaking one mechanism.
 
 use super::super::{Mutation, Package};
 
 /// The test of the archive's and the backups' counts.
 const HELD: &str = "backups::held::the_archive_and_backups_are_counted_as_a_walk_finds";
 
+/// The test of the store's count, as checkpoints are kept and let go and
+/// after openings.
+const STORE: &str = "store::history::a_store_counts_the_checkpoints_it_keeps_and_lets_go";
+
 /// Each mechanism of the count broken alone, and the tests that fail.
-pub const RETAINED: [Mutation; 6] = [
+pub const RETAINED: [Mutation; 10] = [
     Mutation {
         name: "retained-owner-alone",
         package: Package::Core,
@@ -54,8 +58,8 @@ pub const RETAINED: [Mutation; 6] = [
         package: Package::Core,
         breaks: "a checkpoint kept leaves the store's count as it was (D2532)",
         file: "src/disk/store/versions.rs",
-        original: "            let _ = history.recount(&self.shared, &space);\n",
-        replacement: "",
+        original: "        super::history::swept(&self.shared, &space, sweep(&self.shared, &space))?;",
+        replacement: "        sweep(&self.shared, &space)?;",
         integration: &["store::history::a_store_counts_each_checkpoint_kept_as_it_is_taken"],
         unit: &[],
     },
@@ -64,9 +68,49 @@ pub const RETAINED: [Mutation; 6] = [
         package: Package::Core,
         breaks: "a page version the newest checkpoint still reads counts as history (D2532)",
         file: "src/disk/store/history.rs",
-        original: " && !is_live(shared, (&now, &space.name), object)?",
+        original: "            && !is_live(shared, (now, &space.name), object)?",
+        replacement: "            && !is_live(shared, (now, &space.name), object).is_err()",
+        integration: &[STORE],
+        unit: &[],
+    },
+    Mutation {
+        name: "retained-reader-walks",
+        package: Package::Core,
+        breaks: "a reader of the count walks the store itself when none is made, so it waits on a walk (D2533)",
+        file: "src/disk/store/versions.rs",
+        original: "        Ok(lock(&space.history)?.read())",
+        replacement: "        let _ = super::history::walk(&self.shared, &space);\n        Ok(lock(&space.history)?.read())",
+        integration: &[STORE],
+        unit: &[],
+    },
+    Mutation {
+        name: "retained-no-walk-at-open",
+        package: Package::Core,
+        breaks: "an opening asks for no walk, so a store's count stays not counted until a checkpoint (D2533)",
+        file: "src/db/background.rs",
+        original: "            self.background().jobs.request(self.background().history, self, self.job_policy());\n",
         replacement: "",
-        integration: &["store::history::a_store_counts_the_checkpoints_it_keeps_and_lets_go"],
+        integration: &[STORE],
+        unit: &[],
+    },
+    Mutation {
+        name: "retained-uncounted-shown-counted",
+        package: Package::Core,
+        breaks: "COUNTED says YES of a store whose walk has not ended (D2533)",
+        file: "src/system/retained.rs",
+        original: "row.push(yes(count != HistoryCount::Uncounted));",
+        replacement: "row.push(yes(true));",
+        integration: &[STORE],
+        unit: &[],
+    },
+    Mutation {
+        name: "retained-walk-not-superseded",
+        package: Package::Core,
+        breaks: "a walk under way as a checkpoint's sweep counts keeps its own older count over the sweep's (D2533)",
+        file: "src/disk/store/history.rs",
+        original: "        Some(made) if history.made != made || history.bytes.is_some() => return Ok(()),",
+        replacement: "        Some(_) if false => return Ok(()),",
+        integration: &["store::history::a_checkpoint_during_the_walk_supersedes_it"],
         unit: &[],
     },
 ];

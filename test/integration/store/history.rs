@@ -1,14 +1,16 @@
 //! The bytes a store keeps of a database's history, its checkpoints kept
 //! but the newest and the page versions only they read (RULES.md D2530,
-//! D2532).
+//! D2532), first counted by a walk in the background after opening
+//! (D2533).
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 
 use turborel::backup::BackupTarget;
 use turborel::clock::FixedClock;
 use turborel::db::{Database, OpenOptions};
-use turborel::disk::store::space_name;
+use turborel::disk::store::{hold_walk, space_name};
 use turborel::threads::JobPolicy;
 
 use super::{base, fs_of, owned, store_at};
@@ -24,6 +26,7 @@ fn opened_at(store: &Arc<dyn BackupTarget>, dir: &Path, clock: &Arc<FixedClock>)
     db.register_engine(Box::new(crate::database::LockingEngine)).unwrap();
     db.set_clock(Arc::clone(clock) as Arc<dyn turborel::clock::Clock>).unwrap();
     db.set_setting("CHECKPOINT.AFTER_CHANGES", &number(i64::MAX)).unwrap();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
     db.open_files(&fs_of(store), dir, &OpenOptions::default()).unwrap();
     db.set_job_policy(JobPolicy::Manual).unwrap();
     owned(&db);
@@ -36,6 +39,39 @@ fn retained(db: &Database, user: &str) -> Vec<Vec<Option<u64>>> {
     let shown = "SELECT ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, PAGE_VERSION_BYTES, TOTAL_BYTES \
                  FROM INFORMATION_SCHEMA.RETAINED_HISTORY";
     rows(&db.session(user), shown).unwrap().iter().map(|r| r.split(',').map(|c| c.parse().ok()).collect()).collect()
+}
+
+/// RETAINED_HISTORY's COUNTED as the owner sees it.
+fn counted(db: &Database) -> String {
+    rows(&db.session("OWNER"), "SELECT TRIM(COUNTED) FROM INFORMATION_SCHEMA.RETAINED_HISTORY").unwrap().concat()
+}
+
+/// The count of a database just opened, which its walk has yet to make:
+/// the store's parts null and not counted, the total of the rest. Then
+/// the walk, held on a thread of its own while the owner reads the same
+/// without waiting and `during` runs, and let go. Returns
+/// RETAINED_HISTORY's row after.
+fn walked_held(db: &Database, during: impl FnOnce()) -> Vec<Vec<Option<u64>>> {
+    let uncounted = vec![vec![Some(0), Some(0), None, None, Some(0)]];
+    assert_eq!((retained(db, "OWNER"), counted(db)), (uncounted.clone(), "NO".to_owned()), "before the walk");
+    let ((began, begun), (go, wait)) = (channel(), channel::<()>());
+    let walker = {
+        let db = db.clone();
+        std::thread::spawn(move || {
+            hold_walk(Box::new(move || {
+                began.send(()).unwrap();
+                wait.recv().unwrap();
+            }));
+            db.run_due().unwrap();
+        })
+    };
+    begun.recv().unwrap();
+    assert_eq!((retained(db, "OWNER"), counted(db)), (uncounted, "NO".to_owned()), "a reader during the walk");
+    during();
+    go.send(()).unwrap();
+    walker.join().unwrap();
+    assert_eq!(counted(db), "YES");
+    retained(db, "OWNER")
 }
 
 /// The bytes of the checkpoints of `dir` in `store` but the newest, their
@@ -82,10 +118,12 @@ fn changed(db: &Database, clock: &FixedClock, at: &mut i64) {
 /// store holds checkpoints and page versions of history, as many bytes of
 /// checkpoints as a walk of the store finds and a total of the parts. The
 /// pages of a table never changed, which the newest checkpoint reads too,
-/// are no part of it. A crash and an opening walk them afresh and find the
-/// same. Past the minute, a checkpoint lets them go and both count none,
-/// and so after a close past it and another opening. A database on a
-/// store has no archive or backup here, and counts none of either.
+/// are no part of it. After a crash and an opening the store's parts are
+/// null and not counted, to a reader during the walk too, which it never
+/// waits for (D2533), and the walk finds the same. Past the minute, a
+/// checkpoint lets them go and both count none, and so after a close past
+/// it and another opening and walk. A database on a store has no archive
+/// or backup here, and counts none of either.
 #[test]
 fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     let scratch = Scratch::new("retained-store");
@@ -110,7 +148,7 @@ fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     assert_eq!(total, Some(checkpoints.unwrap() + versions.unwrap()));
     drop(db);
     let db = opened_at(&store, &dir, &clock);
-    assert_eq!(retained(&db, "OWNER"), kept, "walked afresh after a crash");
+    assert_eq!(walked_held(&db, || {}), kept, "walked afresh after a crash");
     at += 120 * SECOND;
     changed(&db, &clock, &mut at);
     let none = vec![vec![Some(0), Some(0), Some(0), Some(0), Some(0)]];
@@ -122,7 +160,7 @@ fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     db.close().unwrap();
     drop(db);
     let db = opened_at(&store, &dir, &clock);
-    assert_eq!(retained(&db, "OWNER"), none, "and after an opening");
+    assert_eq!(walked_held(&db, || {}), none, "and after an opening");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2532. The count follows the checkpoints
@@ -149,4 +187,32 @@ fn a_store_counts_each_checkpoint_kept_as_it_is_taken() {
         assert!(checkpoints > last, "one more kept: {checkpoints} after {last}");
         last = checkpoints;
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D2533. A checkpoint taken while the
+/// walk after an opening is held counts the history as its sweep walks
+/// it, and that count stands. The walk, which found the checkpoints kept
+/// before it, is dropped whole as it is let go, so the count is as many
+/// bytes of checkpoints as a walk of the store finds after the checkpoint.
+#[test]
+fn a_checkpoint_during_the_walk_supersedes_it() {
+    let scratch = Scratch::new("retained-superseded");
+    let store = store_at(&scratch, "store");
+    let dir = scratch.path("db");
+    let mut at = SECOND;
+    let clock = Arc::new(FixedClock::at(at));
+    let db = opened_at(&store, &dir, &clock);
+    db.set_setting("STORAGE.RETAIN_SECONDS", &number(3_600)).unwrap();
+    base(&db, 100);
+    db.checkpoint().unwrap();
+    for _ in 0..2 {
+        changed(&db, &clock, &mut at);
+    }
+    let before = retained(&db, "OWNER")[0][2].unwrap();
+    drop(db);
+    let db = opened_at(&store, &dir, &clock);
+    let after = walked_held(&db, || changed(&db, &clock, &mut at));
+    assert_eq!(counted(&db), "YES");
+    assert_eq!(after[0][2], Some(walked_checkpoints(&*store, &dir)), "as the checkpoint's sweep counted");
+    assert!(after[0][2].unwrap() > before, "one more kept than the walk found");
 }

@@ -106,15 +106,35 @@ impl Backups {
     }
 
     /// The bytes the store the database open is kept on holds of its
-    /// history, none if it is closed or not on a store (RULES.md D2532).
+    /// history, as last counted (RULES.md D2532, D2533). There are none
+    /// apart if it is closed or not on a store.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if the store cannot be read.
-    pub(crate) fn store_history(&self) -> Result<Option<crate::disk::store::StoreHistory>> {
-        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(None) };
+    /// SQLCODE -910 if the store has no space of the database open.
+    pub(crate) fn store_history(&self) -> Result<crate::disk::store::HistoryCount> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(crate::disk::store::HistoryCount::NoStore) };
         let (fs, dir) = (&files.dir.0, &files.dir.1);
-        fs.versions().map_or(Ok(None), |versions| versions.history(dir))
+        fs.versions().map_or(Ok(crate::disk::store::HistoryCount::NoStore), |versions| versions.history(dir))
+    }
+
+    /// Whether the database open is kept on a store, whose history its job
+    /// `turborel-history` counts as it opens (RULES.md D2533).
+    pub(crate) fn on_store(&self) -> bool {
+        lock_builtin(&self.files).upgrade().is_some_and(|files| files.dir.0.versions().is_some())
+    }
+
+    /// Walks the store the database open is kept on and counts the bytes
+    /// of its history, unless they are counted (RULES.md D2533).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read; -916 if a manifest or leaf
+    /// read is damaged.
+    pub(crate) fn count_store_history(&self) -> Result<()> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(()) };
+        let (fs, dir) = (&files.dir.0, &files.dir.1);
+        fs.versions().map_or(Ok(()), |versions| versions.count_history(dir))
     }
 }
 

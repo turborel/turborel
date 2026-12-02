@@ -17,12 +17,17 @@
 //! under way, is never taken, as a manifest may yet name it. A copy names
 //! only the objects of its parent's checkpoint it was pinned to, so the
 //! parent keeps every one of them, and a copy's sweep takes only its own.
+//!
+//! The objects it walks past that are live are those its count of the
+//! space's history weighs (`history.rs`, RULES.md D2533), so a checkpoint
+//! walks the space once for both.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::history::Found;
 use super::keys::{self, Kind, parse_tree};
-use super::manifest::{Leaves, Manifest};
+use super::manifest::{Kept, Leaves, Manifest};
 use super::nodes::tree_of;
 use super::space::Space;
 use super::tree::{Ref, leaf_of};
@@ -37,14 +42,16 @@ pub(super) struct Live {
     roots: BTreeSet<(u64, u64)>,
 }
 
-/// Sweeps `space`, as the module says.
-///
-/// # Errors
-///
-/// SQLCODE -915 if the store cannot be read or an object removed; -916 if
-/// a manifest or leaf read is damaged.
-pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
-    let (floor, held) = space.held()?;
+/// The manifests a sweep reads, the space's last first, and the
+/// checkpoints it keeps.
+pub(super) struct Read {
+    pub(super) durable: Arc<Manifest>,
+    pub(super) kept: Vec<Kept>,
+    pub(super) manifests: Vec<Manifest>,
+}
+
+/// The manifests of `space` a sweep reads, as the module says.
+pub(super) fn read_kept(shared: &Shared, space: &Space) -> Result<Read> {
     let (durable, kept) = {
         let live = space.live()?;
         (Arc::clone(&live.durable), live.kept.clone())
@@ -56,16 +63,43 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
             manifests.push(Manifest::decode(&name, &bytes)?);
         }
     }
-    let live = live_of(shared, space, &manifests)?;
+    Ok(Read { durable, kept, manifests })
+}
+
+/// Sweeps `space`, as the module says, and returns the names of the
+/// objects of its history it walked past (`history.rs`, RULES.md D2533).
+///
+/// # Errors
+///
+/// SQLCODE -915 if the store cannot be read or an object removed; -916 if
+/// a manifest or leaf read is damaged.
+pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<Vec<(String, bool)>> {
+    let (floor, held) = space.held()?;
+    let read = read_kept(shared, space)?;
+    let live = live_of(shared, space, &read.manifests)?;
+    let mut found = Found::begin(shared, space, &read)?;
     let taken = |ver: u64| ver < floor && !held.contains(&ver);
     for prefix in keys::tree_prefixes(&space.name) {
         for name in list(shared, &prefix)? {
-            let Some((kind, file, index, ver)) = parse_tree(&space.name, &name) else { continue };
-            if taken(ver) && !is_live(shared, (&live, &space.name), (kind, file, index, ver))? {
+            let Some(object) = parse_tree(&space.name, &name) else { continue };
+            if !taken(object.3) {
+                continue;
+            }
+            if is_live(shared, (&live, &space.name), object)? {
+                found.note(shared, space, name, object)?;
+            } else {
                 shared.store.remove(&name)?;
             }
         }
     }
+    sweep_records(shared, space, &read)?;
+    Ok(found.names)
+}
+
+/// Sweeps the manifests and checkpoint objects of `space` that `read`
+/// keeps none of, as the module says.
+fn sweep_records(shared: &Shared, space: &Space, read: &Read) -> Result<()> {
+    let (durable, kept) = (&read.durable, &read.kept);
     let mut seqs: BTreeSet<u64> = kept.iter().map(|k| k.seq).chain([durable.seq]).collect();
     // A copy not yet settled keeps its first manifest (RULES.md D1539).
     let copy = get_if(shared, &keys::marked(&space.name, keys::DESCRIPTOR))?.is_some();

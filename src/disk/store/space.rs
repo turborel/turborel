@@ -64,8 +64,8 @@ pub(crate) struct Space {
     live: Mutex<Live>,
     fenced: Arc<AtomicBool>,
     committing: Mutex<()>,
-    /// The bytes of its history, counted as checkpoints are kept
-    /// (`history.rs`).
+    /// The bytes of its history, counted by each checkpoint's sweep and by
+    /// a walk after opening (`history.rs`).
     pub(crate) history: Mutex<super::history::Counted>,
 }
 

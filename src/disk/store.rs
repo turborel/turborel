@@ -32,7 +32,8 @@
 //! * `handle` is a file opened, and the routing of paths.
 //! * `versions` keeps checkpoints and copies (`Versions`).
 //! * `collect` sweeps the objects nothing names.
-//! * `history` counts the bytes of the checkpoints kept but the newest.
+//! * `history` counts the bytes of the checkpoints kept but the newest,
+//!   as each sweep walks and once after opening.
 //! * `moved` moves or removes a whole space.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,7 +56,9 @@ mod tree;
 mod versions;
 
 pub use frame::STORE_FORMAT;
-pub use history::StoreHistory;
+#[cfg(feature = "test-hooks")]
+pub use history::hold_walk;
+pub use history::{HistoryCount, StoreHistory};
 pub use keys::space_name;
 pub use manifest::Descriptor;
 pub use nodes::NODE_REFS;
