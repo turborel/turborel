@@ -325,7 +325,8 @@ walk in the order that numbers the plan's nodes for its identifier
 (D2545), so a part cloned for its threads shares its node's count. A
 thread gathers its rows in a local and adds them to its own stripe of
 the count once a batch, and a reader sums the stripes with no lock
-(D2640). A point read of a kept plan runs no operators and counts
+(D2640). A parallel scan's pipeline holds its scan's count in each
+branch, so every morsel adds what it reads. A point read of a kept plan runs no operators and counts
 nothing. An index's build and a load are counted alone (D2643, D2644),
 and a member reading morsels of a spread part tells its rows read with
 each morsel's counts (D2645). The session holds the counts weakly, so a
