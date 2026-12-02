@@ -58,6 +58,8 @@ impl State {
             tx: Arc::new(Transactions::default()),
             memory: Arc::clone(memory),
             pages: MemoryPages::new(crate::db::POOL_BYTES),
+            processors: Arc::default(),
+            store_cache: Arc::default(),
             temporaries: Arc::default(),
             sequences: Arc::default(),
             work: Arc::clone(&work),

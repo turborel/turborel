@@ -64,6 +64,14 @@ holding a thread that other connections need. Every thread the server
 makes is made in one place and named as the server's, so an operator's
 tools tell them from the database's own (D55).
 
+The runtime cannot add or drop I/O threads once made, and a connection
+stays with the reactor it was taken on. So the I/O threads are made for
+the machine's processors, the most the process could be allowed, and
+those past an allowance that shrinks park and cost nothing. The blocking
+workers are made as statements need them and let go when idle, and
+SERVER.WORKERS, whose default follows the processors counted, bounds
+them, so they grow and shrink with the allowance (D1453, D2520).
+
 ## 11.3 A connection's session and its home
 
 Each connection has one session, and each statement it runs is a direct

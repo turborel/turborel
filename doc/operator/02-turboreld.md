@@ -241,14 +241,21 @@ sends SIGHUP, and the lines after go to a new file at the same path, readable by
 ([Diagnostics](08-diagnostics.md#rotating-the-event-log)). SIGHUP also takes
 TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after
-([TLS](06-network.md#tls)). It does not stop the server. Windows has no
+([TLS](06-network.md#tls)). It has each database served count again the
+processors the server may run on, by its affinity, as `taskset -p` sets
+it, and its control group's quota. The default of SERVER.WORKERS and the
+threads parallel statements use follow the count, so a container given
+more or fewer processors uses them without a restart
+([Limits on connections](06-network.md#limits-on-connections)). It does not stop the server. Windows has no
 such signal. There the event log is rotated with the server stopped, and
 TLS's files are taken again as their settings change.
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once
 ([Limits on connections](06-network.md#limits-on-connections)), and the
-thread that writes the event log is `turborel-server-log`. The
+thread that writes the event log is `turborel-server-log`. The server
+has one I/O thread for every two processors of the machine, made as it
+starts, and those the processors allowed do not reach wait idle. The
 database's own threads are told in
 [Background work](03-databases.md#background-work).
 

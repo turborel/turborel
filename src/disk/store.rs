@@ -92,7 +92,7 @@ pub(crate) struct Shared {
     /// The directories made outside any space.
     pub(crate) outside: Mutex<BTreeSet<PathBuf>>,
     /// The cache's bytes, held of the budget while it lives.
-    _held: Option<Reservation>,
+    held: Mutex<Option<Reservation>>,
 }
 
 /// \[DESIGN\] A file system over an object store, as the module says.
@@ -119,7 +119,7 @@ impl StoreFileSystem {
             local: options.local,
             spaces: Mutex::new(BTreeMap::new()),
             outside: Mutex::new(BTreeSet::new()),
-            _held: held,
+            held: Mutex::new(held),
         };
         Ok(StoreFileSystem { shared: Arc::new(shared) })
     }
@@ -132,6 +132,21 @@ impl StoreFileSystem {
     /// The bound of its cache.
     pub fn cache_limit(&self) -> usize {
         self.shared.cache.limit()
+    }
+
+    /// \[DESIGN\] Makes its cache hold `bytes` at most, as
+    /// STORAGE.CACHE_BYTES changes (RULES.md D2521). Its share of the
+    /// budget is reserved first, so a growth refused leaves it as it was.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget cannot grant a growth.
+    pub fn resize(&self, bytes: usize) -> Result<()> {
+        if let Some(held) = lock(&self.shared.held)?.as_mut() {
+            held.resize(bytes)?;
+        }
+        self.shared.cache.set_limit(bytes);
+        Ok(())
     }
 }
 

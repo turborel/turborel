@@ -73,6 +73,7 @@ mod late;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
+mod live_sizes;
 mod liveness;
 mod load_limits;
 mod logins;
@@ -401,7 +402,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 25] {
+fn grouping() -> [&'static [Mutation]; 26] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -428,6 +429,7 @@ fn grouping() -> [&'static [Mutation]; 25] {
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
         &xml_runs::XML_RUNS,
+        &live_sizes::LIVE_SIZES,
     ]
 }
 

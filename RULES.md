@@ -488,7 +488,7 @@ as the core of its verification approach (§8).
 | D644 | A mark join is not reordered with the joins around it, and its rows are estimated as its left's |
 | D650 | A filter judges its conjuncts in ascending order of rank, and the planner's weights are measured |
 | D675 | A correlated subquery learns its plan with its outer references as slots, keeps it once its runs agree, and fills it at each later run |
-| D682 | The system's threads are asked once, by the thread starting the first database |
+| D682 | The system's threads are the process's, not the asking thread's |
 | D683 | Work grants share half of what the buffer pools leave of the budget |
 | D651 | Costs count what an operator spills past its grant, at its rows' width |
 | D652 | A join's method is chosen seeing the degree its part will run at |
@@ -944,7 +944,7 @@ as the core of its verification approach (§8).
 | D1450 | FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written |
 | D1451 | ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction |
 | D1452 | A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them |
-| D1453 | The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins |
+| D1453 | The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins |
 | D1454 | CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts |
 | D1455 | `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
@@ -1056,6 +1056,8 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D2520 | The processors are counted again as the settings change and on SIGHUP, and what follows them follows |
+| D2521 | The buffer pool and a store's cache grow and shrink in place as their settings change |
 
 ### The project
 
@@ -13706,8 +13708,9 @@ by both columns, as it would by any other equality of theirs.
 
 Planning a statement sizes parallel parts by how many threads the
 system runs (D291). Asking the system opens and reads its files, about
-a dozen calls each time. So it is asked once, as the system's threads
-do not change while the database runs (`SYSTEM_THREADS`,
+a dozen calls each time. So it is asked as the database starts and
+again only as its settings change or a program asks (D2520), and a
+statement reads the count kept (`threads/processors.rs`,
 `physical/parallel.rs`).
 
 The catalog's lists sorted by name are read at each statement's end to
@@ -16163,16 +16166,17 @@ statement, and waiting for decorrelation costs nothing.
 EXECUTOR.KEEP_SUBQUERY_PLANS, ON by default and of a session's scope,
 turns it off, so the two can be compared.
 
-#### D682. The system's threads are asked once, by the thread starting the first database
+#### D682. The system's threads are the process's, not the asking thread's
 
 EXECUTOR.WORKERS of 0 sizes the workers and every parallel part's
-degree by the threads the system runs at once (D290, D291), asked once
-(D405). A thread held to fewer processors than its process, as a
-session's thread may be, sees only those. Were the system asked by the
-thread planning the first statement, every part after could be planned
-for those few. So it is asked as the first database starts
-(`Database::over`, `db/database.rs`), by the thread starting it, and
-kept for every statement after (`physical::system_threads`).
+degree by the threads the system runs at once (D290, D291), asked
+outside any statement (D405). A thread held to fewer processors than
+its process, as a session's thread may be, sees only those. Were the
+system asked by such a thread, every part after could be planned for
+those few. So on Linux the count is the process's, read of its first
+thread's affinity and its control groups' quotas whatever thread asks,
+and elsewhere it is asked as the database starts, by the thread
+starting it (D2520, `threads/processors.rs`).
 
 #### D683. Work grants share half of what the buffer pools leave of the budget
 
@@ -30914,12 +30918,14 @@ back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
 log is told of both, at most once a minute (`told.rs`).
 
-#### D1453. The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins
+#### D1453. The server has one I/O thread for every two processors of the machine, and a blocking pool for its workers, the waits of connections and its logins
 
 The server's tasks only move requests and replies, and statements run
 on blocking threads (D42). So the runtime has one I/O thread for every
-two processors, rounded up, and leaves the processors to the workers
-(`server/src/runtime.rs`). A program that makes the runtime may name
+two processors of the machine online, rounded up, and leaves the
+processors to the workers (`server/src/runtime.rs`). They are the
+machine's, not those the process is allowed now, because the runtime
+cannot change them once made (D2520). A program that makes the runtime may name
 another count, as the tests do. Its blocking pool may grow to twice
 MAX_WORKERS, 1,024, with MOST_LOGINS, 64, for the checks of logins, and
 4 spare threads for the steps of a session that are neither, such as its
@@ -32906,7 +32912,7 @@ on one store, in one process or two, is so kept by one.
 
 What is read of the store, chunks and leaves, is kept in a cache of
 STORAGE.CACHE_BYTES, reserved of MEMORY.BUDGET_BYTES as the database is
-opened (D38). Entries are named by their object, never by a file's
+opened (D38), and moved with it while the database runs (D2521). Entries are named by their object, never by a file's
 place, so an entry is never stale. They are let go by CLOCK, the entry
 used since the hand last passed kept once more. The bytes written and
 not yet synced count against the bound, and past it a writer puts its
@@ -34033,6 +34039,85 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D2520. The processors are counted again as the settings change and on SIGHUP, and what follows them follows
+
+A server in a container, or held by an operator to some processors,
+may be given more or fewer while it runs, as its quota or affinity
+changes. A count asked once as it starts (D405) would size its workers
+for an allowance gone. Asking as each statement is planned costs the
+reads of a few files each time, which D405 refused.
+
+So the count is kept with the database and asked again as any of its
+settings changes and as a program asks, as `turboreld` does on SIGHUP
+(`threads/processors.rs`, `db/settings/live.rs`,
+`Database::reread_processors`). On Linux it is the process's, whatever thread asks
+(D682). That is the processors its first thread may run on, which
+`taskset -p` sets (`Cpus_allowed_list` of `/proc/self/status`), no more
+than the least quota of its control group and each parent's, rounded
+up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
+`cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
+files cannot be read, it is the standard library's count. A test may
+give a count in place of the system's (`Database::simulate_processors`,
+behind `test-hooks`), so what a changed allowance does is tested where
+no affinity can be changed.
+
+What is sized by the count follows it. EXECUTOR.WORKERS of 0 reads the
+count as each statement is planned (`physical::workers_of`), so the
+next statements use the count changed. A setting whose default is a
+multiple of the count is named by the program that declares it
+(`Database::follow_processors`), and its default is set again as the
+count changes. A server names SERVER.WORKERS, four for each processor
+up to MAX_WORKERS (D1453), so a value set stands over it and the
+permits taken next follow the new default. The blocking pool's threads
+are made as statements need them and let go when idle, so with
+SERVER.WORKERS it grows and shrinks as the count does.
+
+The runtime's I/O threads cannot be added or dropped once it is made,
+and each connection stays with the reactor it was taken on, so a
+runtime made anew could not take them over. So they are made for the
+machine's processors online, the most the process could be allowed
+(`threads::online`, D1453). An allowance that grows has them, and with
+one that shrinks those past it park on their reactor, costing no
+processor. That is the smallest mechanism that serves both directions;
+a pool of I/O threads that grows and shrinks would need a reactor that
+moves connections, which the runtime does not have. On SIGHUP the
+server has each database it serves count again, on a blocking thread
+beside the one that takes TLS's files again (`turboreld/src/signals.rs`,
+`Databases::reread_processors`).
+
+#### D2521. The buffer pool and a store's cache grow and shrink in place as their settings change
+
+STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES took effect at the next
+start (D36), so an operator giving a server more memory or taking some
+back had to restart it. They now take effect at once, as statements
+run, and nothing waits for a restart.
+
+The pool's frames are read by index on every hit, without a lock, and a
+frame is never moved while a thread holds it. So the pool keeps them in
+a list that grows in place (`disk/buffer/grown.rs`): the frames it was
+made with in one slice, and each growth in a segment of its own,
+doubling, never moved or freed while the pool lives. The eviction
+policies' marks by frame and the hints of where a page is grow with it
+(`Eviction::resized`, `hits.rs`). A growth reserves its bytes of the
+memory budget first (D38), so one the budget cannot grant is refused,
+SQLCODE -918, before the setting changes, and leaves the setting and the
+pool as they were. The frames it adds are empty and taken first.
+
+A shrink lowers the pool's bound at once and gives its bytes back to
+the budget. A frame past the bound is let go only when nothing holds
+it, clean, unpinned and unlatched, and is otherwise left for a claim or
+the next flush to let go. A dirty one is written back first by the
+flush or evicted as any other. So a shrink never takes a page a
+statement holds, and never loses one. A claim that finds every frame
+below the bound held takes back a frame let go, rather than refuse the
+page a running statement needs, and that frame is let go again as it is
+next free. A pool never shrunk refuses as before (D38).
+
+A store's cache bound is read on each put (D1535), so it moves at once.
+Lowered, it lets go of what it read past the bound. Raised, its
+reservation grows first, refused as the pool's is. A database kept in
+memory moves its pool once made, and sizes it so when it makes it.
 
 ## 2. Project layout
 

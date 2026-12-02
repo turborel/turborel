@@ -178,6 +178,9 @@ impl FileSystem for StoreFileSystem {
     fn versions(&self) -> Option<&dyn super::Versions> {
         Some(self)
     }
+    fn resize_cache(&self, bytes: usize) -> Result<bool> {
+        self.resize(bytes).map(|()| true)
+    }
 }
 
 /// The lock of a space, which lets the space go as it is dropped.

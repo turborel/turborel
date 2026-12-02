@@ -2,24 +2,29 @@
 //! Ctrl-C everywhere, stops the server, and a second hurries it. SIGHUP
 //! opens the log files again and takes TLS's files again. Each database
 //! served beside the default has a sink of its own writing to the log, and
-//! each is asked to open its file again too (RULES.md D1551).
+//! each is asked to open its file again too (RULES.md D1551). Each
+//! database served counts the processors it may run on again, so a
+//! changed quota or affinity is used without a restart (RULES.md D2520).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::runtime::Runtime;
+use turborel_server::databases::Databases;
 use turborel_server::log::Reopener;
 use turborel_server::tls::Tls;
 
 use crate::served::Reopeners;
 
-/// What SIGHUP takes again: the server's TLS, once it serves, and the
-/// sinks of the databases served beside the default.
+/// What SIGHUP takes again: the server's TLS and databases, once it
+/// serves, and the sinks of the databases served beside the default.
 #[derive(Clone, Default)]
 pub(crate) struct Retaken {
     /// The server's TLS, once it serves.
     pub(crate) tls: Arc<Mutex<Option<Arc<Tls>>>>,
     /// The reopeners of the other databases' sinks, by name.
     pub(crate) reopeners: Reopeners,
+    /// The server's databases, once it serves.
+    pub(crate) databases: Arc<Mutex<Option<Databases>>>,
 }
 
 impl Retaken {
@@ -35,7 +40,8 @@ impl Retaken {
 /// `reopener` to open the log file again, for a rotation, which moves the
 /// file away and then signals, and so asks the sinks of the databases
 /// `retaken` holds. Each also asks the TLS `retaken` holds to take its
-/// files again, on a blocking thread, for a certificate renewed in place.
+/// files again, on a blocking thread, for a certificate renewed in place,
+/// and the databases it holds to count their processors again, on another.
 /// SIGHUP is then no longer the end of the process it is by default.
 ///
 /// # Errors
@@ -54,6 +60,10 @@ pub(crate) fn hangups(runtime: &Runtime, reopener: Reopener, retaken: Retaken) -
             if let Some(tls) = tls {
                 // Told either way (`Tls::reload`).
                 drop(tokio::task::spawn_blocking(move || tls.reload()));
+            }
+            let databases = retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            if let Some(databases) = databases {
+                drop(tokio::task::spawn_blocking(move || databases.reread_processors()));
             }
         }
     });

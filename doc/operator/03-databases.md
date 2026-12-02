@@ -50,7 +50,11 @@ ROLLBACK, takes what it needs to undo, even past the budget, until it
 gives back what the undone changes held.
 
 The data file's pages are read through a buffer pool of
-STORAGE.POOL_BYTES. What a query spills is read through a pool of its
+STORAGE.POOL_BYTES. A change of it grows or shrinks the pool at once. A
+growth the budget cannot hold is refused with SQLCODE -918 and leaves
+the setting as it was. A shrink lets each page go once nothing holds
+it, writing back those changed first, so no statement running loses a
+page or is refused one. What a query spills is read through a pool of its
 own, taken from its grant of MEMORY.WORK_BYTES
 ([Parallel queries](04-settings.md#parallel-queries)) and at most 4 MiB, over a
 spill file of its own. So is a session's instance of a temporary table

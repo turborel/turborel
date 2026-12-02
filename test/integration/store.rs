@@ -98,3 +98,37 @@ pub fn as_owner(db: &Database, sql: &str) -> turborel::error::Result<()> {
     s.run(sql)?;
     Ok(())
 }
+
+/// Verifies: [DESIGN] RULES.md D2521. A store's cache takes
+/// STORAGE.CACHE_BYTES while the database runs, lowered and raised, and
+/// the database reads and writes on through it whole, kept as it opens
+/// again.
+#[test]
+fn a_stores_cache_moves_with_its_setting() {
+    let scratch = Scratch::new("store-cache-live");
+    let store = store_at(&scratch, "store");
+    let kept = Arc::new(on_store(&store, CACHE));
+    let fs: Arc<dyn FileSystem> = Arc::clone(&kept) as Arc<dyn FileSystem>;
+    let db = opened(&fs, &scratch.path("db"));
+    base(&db, 2_000);
+    let whole = state(&db);
+    let bytes = |n: i128| turborel::value::Value::Exact(turborel::value::Decimal::new(n, 0));
+    db.set_setting("STORAGE.CACHE_BYTES", &bytes(1 << 16)).unwrap();
+    assert_eq!(kept.cache_limit(), 1 << 16, "lowered at once");
+    assert_eq!(state(&db), whole, "read through the smaller cache");
+    db.set_setting("STORAGE.CACHE_BYTES", &bytes(64 << 20)).unwrap();
+    assert_eq!(kept.cache_limit(), 64 << 20, "raised at once");
+    base_more(&db);
+    let more = state(&db);
+    assert_ne!(more, whole);
+    db.close().unwrap();
+    drop(db);
+    assert_eq!(state(&opened(&fs_of(&store), &scratch.path("db"))), more, "what it wrote kept");
+}
+
+/// One more row of T, committed.
+fn base_more(db: &Database) {
+    let s = db.session("APP");
+    s.run("INSERT INTO T VALUES (2000, 1, 'p')").unwrap();
+    s.commit().unwrap();
+}

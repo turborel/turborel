@@ -125,6 +125,10 @@ whether TLS is offered at all, takes effect as the server starts.
 | SERVER.MAX_REFUSALS | refusals of connections past SERVER.MAX_CONNECTIONS made at once |
 
 [Appendix C](../appendix/c-settings.md) gives the default of each.
+SERVER.WORKERS is four for each processor the server may run on, at
+most 1,024. The processors are counted again as any setting changes,
+and on SIGHUP, so its default follows a quota or affinity changed while
+the server runs. A value set stands over it.
 
 Each connection's statements run on one thread of the server's, the
 connection's own while its requests keep coming, so what a statement

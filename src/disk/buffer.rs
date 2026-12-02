@@ -27,6 +27,7 @@
 
 mod ahead;
 mod eviction;
+mod grown;
 mod hits;
 mod noted;
 mod owned;
@@ -274,7 +275,13 @@ impl Frame {
 
 /// \[DESIGN\] A buffer pool. It may be shared between threads.
 pub struct BufferPool {
-    frames: Vec<Frame>,
+    /// Its frames, grown in place (`grown.rs`). Those at `usable` and past
+    /// are let go as nothing holds them (`pool/resize.rs`, RULES.md D2521).
+    frames: grown::Grown<Frame>,
+    /// The frames it may fill, STORAGE.POOL_BYTES's share now.
+    usable: AtomicUsize,
+    /// What its size moves with, and its frames let go (`pool/resize.rs`).
+    sized: pool::Sized,
     /// The page table, by shard. A frame is evicted only under the shard
     /// of the page it holds. It is pinned under that shard, or under its own
     /// latch when its hint finds it (`hits.rs`).
@@ -301,7 +308,7 @@ pub struct BufferPool {
     owed: pool::Owed,
     /// Its share of the database's memory budget, if it was made in one,
     /// held while it lives and given back as it is dropped.
-    reservation: Option<Reservation>,
+    reservation: Mutex<Option<Reservation>>,
 }
 
 /// A pin on a frame, released when dropped.

@@ -207,19 +207,20 @@ fn a_count_over_a_set_function_s_column_crosses_the_partitions() {
     assert!(!crosses(&pair(vec![0], vec![count(false)], first())), "by the first's grouping column");
 }
 
-/// Verifies: [DESIGN] RULES.md D405, D682. Once a database starts, the
-/// system's threads are kept, and EXECUTOR.WORKERS of 0 is planned by
-/// them, however many times and from whichever thread it is asked.
+/// Verifies: [DESIGN] RULES.md D405, D682, D2520. EXECUTOR.WORKERS of 0
+/// is planned by the processors the database counted, from whichever
+/// thread it is asked. A count that changes is planned by once a setting
+/// changes, and a setting is what it says.
 #[test]
-fn workers_of_none_set_are_the_threads_kept_as_a_database_starts() {
+fn workers_of_none_set_are_the_processors_counted() {
     let db = crate::db::Database::new();
-    let kept = SYSTEM_THREADS.get().copied();
-    assert!(kept.is_some_and(|n| n >= 1), "kept as it started");
+    let state = db.snapshot().unwrap();
+    assert!(state.processors.get() >= 1, "counted as it started");
+    state.processors.simulate(Some(5));
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(0, 0))).unwrap();
     let state = db.snapshot().unwrap();
     let asked = std::thread::scope(|s| s.spawn(|| workers_of(&state)).join().unwrap());
-    assert_eq!(Some(asked), kept);
-    assert_eq!(Some(workers_of(&state)), kept);
+    assert_eq!((asked, workers_of(&state)), (5, 5));
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(3, 0))).unwrap();
     assert_eq!(workers_of(&db.snapshot().unwrap()), 3, "a setting is what it says");
 }

@@ -170,9 +170,9 @@ const MOST_TICK_MS: i128 = 60_000;
 /// \[DESIGN\] The most workers, the blocking threads a server's runtime
 /// allows. It is fixed as the runtime is made, so not a setting (RULES.md D36).
 pub const MAX_WORKERS: usize = 1024;
-/// \[DESIGN\] The default workers for each processor the system reports at
-/// start. Four let clients past the processors run as they come, not queue
-/// for a permit, and keep statements at once and their memory bounded.
+/// \[DESIGN\] The default workers for each processor the process may run on
+/// (RULES.md D2520). Four let clients past the processors run as they come,
+/// not queue for a permit, and keep statements at once and memory bounded.
 pub const WORKERS_PER_PROCESSOR: usize = 4;
 /// \[DESIGN\] The default host, this machine only, until the operator says.
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -477,18 +477,18 @@ fn waits() -> [Definition; 5] {
 }
 
 /// Declares the server's settings on `db` that are not declared already,
-/// because a database may be served again, by another server.
+/// as a database may be served again, with SERVER.WORKERS following (D2520).
 ///
 /// # Errors
 ///
-/// `Database::declare_setting`'s.
+/// `Database::declare_setting`'s and `Database::follow_processors`'.
 pub fn declare(db: &Database) -> Result<()> {
     for definition in definitions() {
         if db.setting(&definition.name).is_err() {
             db.declare_setting(definition)?;
         }
     }
-    Ok(())
+    db.follow_processors(WORKERS, WORKERS_PER_PROCESSOR, MAX_WORKERS)
 }
 
 /// `db`'s value of the setting `name`, declared by `declare`. It is its

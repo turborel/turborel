@@ -277,8 +277,9 @@ own process, one call per page, never inside a critical section (D246).
 
 ## 9.7 The buffer pool
 
-The buffer pool keeps a fixed number of frames, each holding a page of a
-pager file or a block of a block file (D30). A written page is dirty
+The buffer pool keeps a number of frames, each holding a page of a
+pager file or a block of a block file (D30). The number follows
+STORAGE.POOL_BYTES while the database runs (D2521). A written page is dirty
 until the pool writes it back, on a flush, a sync, or when its frame is
 wanted. Blocks are cached for reading only, since a block never changes.
 
@@ -305,7 +306,19 @@ evictor reads with no lock (D284). If the plug-in dies, the node stops,
 and until then the pool goes on by the last policy.
 
 A pool reserves its frames' memory of the database's budget as it is
-made (D38, D683). A page wanted while every frame is held is refused,
+made (D38, D683), and again as it grows or shrinks (D2521). Its frames
+are kept in a list that grows in place, a segment for each growth,
+doubling, never moved while the pool lives (`disk/buffer/grown.rs`), so
+a hit finds its frame by index with no lock as before. A growth reserves
+its bytes first, so the budget refuses it before the setting changes,
+and its frames are empty for the next pages. A shrink lowers the bound
+at once and gives the bytes back. Frames past the bound are let go only
+when nothing holds them, dirty ones once written back, by a claim or the
+next flush. A claim that finds every frame below the bound held takes
+back a frame let go rather than refuse, so a shrink never fails a
+running statement. The eviction policies and the hints of where a page
+is grow with the frames (`Eviction::resized`). A store's cache moves its
+bound with STORAGE.CACHE_BYTES the same way (D1535). A page wanted while every frame is held is refused,
 after a bounded wait for frames busy only for a moment. It cannot wait
 longer, because the latch it waits for may be its own thread's (D30). An
 undo waits longer, but also only for a bounded while (D19).

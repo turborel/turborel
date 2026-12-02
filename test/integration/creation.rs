@@ -171,9 +171,11 @@ fn settings_fixed_at_creation_stay_fixed() {
     assert_eq!(bad.err().map(|e| e.code), Some(Code::Api), "not a power of two");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38. The buffer pool is STORAGE.POOL_BYTES
-/// given as the database opens, kept for the next; set while it is open,
-/// it holds from the next.
+/// Verifies: [DESIGN] RULES.md D36, D38, D2521. The buffer pool is
+/// STORAGE.POOL_BYTES given as the database opens, kept for the next; set
+/// while it is open, it holds at once, growing and shrinking, and nothing
+/// waits for a restart. A growth past the memory budget is refused
+/// (SQLCODE -918) and leaves the setting as it was.
 #[test]
 fn the_pool_is_given_as_the_database_opens() {
     let scratch = Scratch::new("creation-pool");
@@ -192,10 +194,16 @@ fn the_pool_is_given_as_the_database_opens() {
     drop(db);
     let db = pooled(None);
     assert_eq!(db.memory().unwrap().1, 16 * 8192, "kept");
-    assert_eq!(rows(&db.session("X"), STARTED), Ok(vec!["131072,131072,NO".to_owned()]));
+    assert_eq!(rows(&db.session("X"), STARTED), Ok(vec!["131072,NULL,NO".to_owned()]));
     db.set_setting("STORAGE.POOL_BYTES", &number(24 * 8192)).unwrap();
-    assert_eq!(db.memory().unwrap().1, 16 * 8192, "until it opens again");
-    assert_eq!(rows(&db.session("X"), STARTED), Ok(vec!["196608,131072,YES".to_owned()]), "waits for it");
+    assert_eq!(db.memory().unwrap().1, 24 * 8192, "grown at once");
+    assert_eq!(rows(&db.session("X"), STARTED), Ok(vec!["196608,NULL,NO".to_owned()]), "nothing waits");
+    db.set_setting("STORAGE.POOL_BYTES", &number(8 * 8192)).unwrap();
+    assert_eq!(db.memory().unwrap().1, 8 * 8192, "shrunk at once");
+    let refused = db.set_setting("STORAGE.POOL_BYTES", &number(1 << 40)).err().map(|e| e.code);
+    assert_eq!(refused, Some(Code::Resources), "past the budget");
+    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap(), number(8 * 8192), "as it was");
+    db.set_setting("STORAGE.POOL_BYTES", &number(24 * 8192)).unwrap();
     db.close().unwrap();
     drop(db);
     assert_eq!(pooled(None).memory().unwrap().1, 24 * 8192);
@@ -231,19 +239,20 @@ fn the_budget_given_as_the_database_opens_holds_its_pool() {
 const STARTED: &str = "SELECT TRIM(SETTING_VALUE), COALESCE(TRIM(STARTED_VALUE), 'NULL'), IS_PENDING \
                        FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'STORAGE.POOL_BYTES'";
 
-/// Verifies: [DESIGN] RULES.md D36, D38. A database kept in memory makes
-/// its pool of STORAGE.POOL_BYTES with its first table; till then a
-/// change is taken, and none is waiting; after, the size it was made of is
-/// the one it started with, and a change waits.
+/// Verifies: [DESIGN] RULES.md D36, D38, D2521. A database kept in memory
+/// makes its pool of STORAGE.POOL_BYTES with its first table; a change is
+/// taken before and after, at once, and none waits.
 #[test]
-fn a_pool_in_memory_says_a_change_waits() {
+fn a_pool_in_memory_takes_a_change_at_once() {
     let db = Database::new();
     let s = db.session("X");
     db.set_setting("STORAGE.POOL_BYTES", &number(16 * 8192)).unwrap();
     assert_eq!(rows(&s, STARTED), Ok(vec!["131072,NULL,NO".to_owned()]), "no pool made");
     fill(&db);
+    let made = db.memory().unwrap().1;
     db.set_setting("STORAGE.POOL_BYTES", &number(24 * 8192)).unwrap();
-    assert_eq!(rows(&s, STARTED), Ok(vec!["196608,131072,YES".to_owned()]), "made with its first table");
+    assert_eq!(rows(&s, STARTED), Ok(vec!["196608,NULL,NO".to_owned()]), "taken at once");
+    assert_eq!(db.memory().unwrap().1, made + 8 * 8192, "the pool made grown");
 }
 
 /// Verifies: [DESIGN] RULES.md D36. A database kept in memory, holding a

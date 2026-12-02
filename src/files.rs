@@ -575,6 +575,10 @@ impl FileSystem for FileManager {
     fn versions(&self) -> Option<&dyn crate::disk::store::Versions> {
         self.inner.versions()
     }
+    /// Its file system's (RULES.md D2521).
+    fn resize_cache(&self, bytes: usize) -> Result<bool> {
+        self.inner.resize_cache(bytes)
+    }
 }
 
 mod classes;

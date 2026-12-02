@@ -225,6 +225,48 @@ fn sighup_takes_tls_again() {
     assert!(std::fs::read_to_string(&log).unwrap().contains(r#""event":"tls_reloaded""#));
 }
 
+/// Verifies: [DESIGN] RULES.md D2520. On Linux, SIGHUP has the server
+/// count again the processors it may run on, so the default of
+/// SERVER.WORKERS follows an affinity narrowed to one processor while it
+/// runs, four workers, and widened again, the count before. It is set by
+/// `taskset` on the process, as an operator does. A machine of one
+/// processor, or without `taskset`, has no affinity to narrow, and the
+/// unit tests count simulated ones instead.
+#[cfg(target_os = "linux")]
+#[test]
+fn sighup_counts_the_processors_again() {
+    let pid = std::process::id().to_string();
+    let affinity =
+        |list: &str| std::process::Command::new("taskset").args(["-p", "-c", list, &pid]).output().is_ok_and(|o| o.status.success());
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let before = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_owned();
+    if before == "0" || !affinity(&before) {
+        return;
+    }
+    let line = ["--memory", "--set", "SERVER.PORT=0", "--set", "SERVER.TRUST_LOCAL=ON"];
+    let (at, stop, thread) = running(config(&line.map(str::to_owned)));
+    let mut c = connection::connect(at[0].parse::<SocketAddr>().unwrap(), "X", &mut Trust).unwrap();
+    let workers = "SELECT TRIM(DEFAULT_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.WORKERS'";
+    let mut default = || rows(&c.query(workers).unwrap()).concat();
+    let first = default();
+    let hup = || assert!(std::process::Command::new("kill").args(["-HUP", &pid]).status().unwrap().success());
+    let mut becomes = |want: &str| {
+        hup();
+        (0..10_000_u32).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            default() == want
+        })
+    };
+    assert!(affinity("0"));
+    let narrowed = becomes("4");
+    assert!(affinity(&before));
+    let widened = becomes(&first);
+    assert!(narrowed && widened, "four workers on one processor, then {first} again");
+    c.terminate().unwrap();
+    stop.send(()).unwrap();
+    thread.join().unwrap().unwrap();
+}
+
 /// Verifies: [DESIGN] RULES.md D36, D42. The program stops, saying why,
 /// when it cannot open its database, set a setting, listen at its address
 /// or at its socket, or open its log, or is set to listen nowhere. It

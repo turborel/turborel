@@ -154,7 +154,8 @@ pub struct Listed {
 /// fixed at creation or taken at the next start, and the formats of its
 /// files. A database made takes STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY
 /// for its first files, and one opened for what it writes from then on
-/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
+/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES, and it and
+/// a store's cache are made of their sizes (D2521).
 pub fn read_as_opened(definition: &Definition) -> bool {
     matches!(definition.effect, Effect::Creation | Effect::Start) || started::OPENED.contains(&definition.name.as_str())
 }

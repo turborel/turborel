@@ -29,12 +29,14 @@ mod capture;
 mod claim;
 mod dirty;
 mod passing;
+mod resize;
 
 pub(super) use ahead::Queued;
 pub use ahead::READ_AHEAD_PAGES;
 pub use capture::Capture;
 pub(super) use capture::Owed;
 pub(super) use dirty::Dirtied;
+pub(super) use resize::Sized;
 
 use super::hits::Kept;
 use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, PageRef, Pin, PoolCounts, SHARDS, Shard, Source, count};
@@ -103,7 +105,9 @@ impl BufferPool {
             return Err(SqlError::new(Code::Api, "[DESIGN] a buffer pool needs at least one frame"));
         }
         Ok(BufferPool {
-            frames: (0..frames).map(Frame::empty).collect(),
+            frames: super::grown::Grown::new(frames, Frame::empty),
+            usable: AtomicUsize::new(frames),
+            sized: Sized::default(),
             shards: (0..SHARDS).map(|_| Shard::default()).collect(),
             empty: Mutex::new((0..frames).rev().collect()),
             sources: super::sources::Sources::new(),
@@ -115,7 +119,7 @@ impl BufferPool {
             queued: Queued::default(),
             dirtied: Dirtied::default(),
             owed: Owed::default(),
-            reservation: None,
+            reservation: Mutex::new(None),
         })
     }
 
@@ -146,7 +150,7 @@ impl BufferPool {
         let frames = bytes.checked_div(page_size).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a page has at least one byte"))?.max(1);
         let reservation = budget.reserve(frames.saturating_mul(page_size), what)?;
         let pool = BufferPool::new(frames, eviction(frames))?;
-        Ok(BufferPool { reservation: Some(reservation), ..pool })
+        Ok(BufferPool { reservation: Mutex::new(Some(reservation)), sized: Sized::of(page_size), ..pool })
     }
 
     /// The pool, its reservation standing while the database is open
@@ -154,7 +158,7 @@ impl BufferPool {
     /// area's.
     #[must_use]
     pub fn standing(mut self) -> BufferPool {
-        if let Some(held) = &mut self.reservation {
+        if let Some(held) = self.reservation.get_mut().unwrap_or_else(PoisonError::into_inner) {
             held.stand();
         }
         self
@@ -228,9 +232,9 @@ impl BufferPool {
         Ok(self.pager(file)?.counts())
     }
 
-    /// Frames in the pool.
+    /// Frames in the pool, those it may fill now (`resize.rs`).
     pub fn frames(&self) -> usize {
-        self.frames.len()
+        self.usable.load(Ordering::Acquire)
     }
 
     /// The counters now.
@@ -566,35 +570,5 @@ impl BufferPool {
         self.pager(key.file)?.write(PageId(key.id), content)?;
         count(&self.counters.write_backs);
         Ok(())
-    }
-
-    /// Puts frame `index` back holding `old`, dirty, after writing it back
-    /// failed. `key`, which claimed it, is unmapped, and `old`, still
-    /// mapped, is mapped to it again.
-    fn restore(&self, index: usize, key: Key, old: Key, content: Vec<u8>) {
-        let Some(frame) = self.frames.get(index) else { return };
-        if let Ok((mut map, mut old_map)) = self.maps(key, old) {
-            map.remove(&key);
-            old_map.as_mut().unwrap_or(&mut map).insert(old, index);
-            let mut latch = frame.latched();
-            frame.set_key(Some(old));
-            *latch = content;
-        }
-        self.made_dirty(frame);
-        frame.ready();
-        drop(Pin(frame));
-    }
-
-    /// Empties frame `index` after reading `key` into it failed.
-    fn restore_empty(&self, index: usize, key: Key) {
-        let Some(frame) = self.frames.get(index) else { return };
-        if let Ok(mut map) = self.map(key) {
-            map.remove(&key);
-            let _latch = frame.latched();
-            frame.set_key(None);
-            lock_builtin(&self.empty).push(index);
-        }
-        frame.ready();
-        drop(Pin(frame));
     }
 }

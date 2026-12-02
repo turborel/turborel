@@ -25,13 +25,15 @@
 //! reads go on. The other bound is a longer while in all, so a latch the
 //! claiming thread holds is refused in the end however busy the pool. An
 //! undo (`Undoing`) is not refused then but waits for a frame, for a
-//! bounded while too (`all_held`).
+//! bounded while too (`all_held`). A pool shrunk lends a claim a frame it
+//! let go before either (`resize.rs`, RULES.md D2521).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{Claim, Latch};
+use crate::disk::buffer::Pin;
 use crate::disk::buffer::hits::Kept;
 use crate::disk::buffer::{BufferPool, Key, UNDO_WAITS, all_held, count};
 use crate::error::Result;
@@ -163,12 +165,24 @@ impl BufferPool {
                 let declined = (0..self.frames.len()).any(evictable);
                 if (tried.latched || declined) && busy.wait(self.work()) {
                     self.counters.held_waits.fetch_add(1, Ordering::Relaxed);
+                } else if let Some(attempt) = self.claim_lent(key)? {
+                    return Ok(attempt);
                 } else {
-                    all_held(self.frames.len(), &mut waited, UNDO_WAITS)?;
+                    all_held(self.frames(), &mut waited, UNDO_WAITS)?;
                 }
                 tried = Tried::default();
                 continue;
             };
+            // A frame past a shrunk pool's bound is let go, not filled, if
+            // nothing holds it. One dirty is evicted as any other, so its
+            // page is written back, and let go once proposed again clean
+            // (`resize.rs`, RULES.md D2521).
+            if index >= self.frames() {
+                let retired = self.retire(index)?;
+                if retired {
+                    continue;
+                }
+            }
             match self.evict(key, index)? {
                 Attempt::Taken(claim) => return Ok(Some(self.placed(claim, key))),
                 Attempt::Mapped => return Ok(None),
@@ -195,11 +209,29 @@ impl BufferPool {
     /// An empty frame claimed for `key`, under its shard. The result is
     /// `Taken`, `Mapped` if `key` is mapped already, or `NoneEmpty`.
     fn claim_empty(&self, key: Key) -> Result<Attempt> {
+        self.claim_from(key, BufferPool::pop_empty)
+    }
+
+    /// A frame a shrink let go claimed for `key`, every frame below the
+    /// bound held (`resize.rs`, RULES.md D2521). It is `None` if there is
+    /// none, and otherwise what `claim` gives.
+    fn claim_lent(&self, key: Key) -> Result<Option<Option<Claim>>> {
+        match self.claim_from(key, BufferPool::pop_retired)? {
+            Attempt::Taken(claim) => Ok(Some(Some(self.placed(claim, key)))),
+            Attempt::Mapped => Ok(Some(None)),
+            Attempt::NoneEmpty | Attempt::Held | Attempt::Latched => Ok(None),
+        }
+    }
+
+    /// An empty frame `pop` gives claimed for `key`, under its shard. The
+    /// result is `Taken`, `Mapped` if `key` is mapped already, or
+    /// `NoneEmpty`.
+    fn claim_from(&self, key: Key, pop: fn(&BufferPool) -> Option<usize>) -> Result<Attempt> {
         let mut map = self.map(key)?;
         if map.contains_key(&key) {
             return Ok(Attempt::Mapped);
         }
-        let Some(index) = lock_builtin(&self.empty).pop() else { return Ok(Attempt::NoneEmpty) };
+        let Some(index) = pop(self) else { return Ok(Attempt::NoneEmpty) };
         // An empty frame's latch is held only by a read that found it holds
         // no page, and lets go at once.
         let frame = self.frame(index)?;
@@ -252,5 +284,37 @@ impl BufferPool {
         drop(latch);
         let dirty = frame.dirty.swap(false, Ordering::AcqRel);
         Ok(Claim { frame: index, write_back: old.filter(|_| dirty || owed), owed, evicted: old.is_some() })
+    }
+}
+
+impl BufferPool {
+    /// Puts frame `index` back holding `old`, dirty, after writing it back
+    /// failed. `key`, which claimed it, is unmapped, and `old`, still
+    /// mapped, is mapped to it again.
+    pub(super) fn restore(&self, index: usize, key: Key, old: Key, content: Vec<u8>) {
+        let Some(frame) = self.frames.get(index) else { return };
+        if let Ok((mut map, mut old_map)) = self.maps(key, old) {
+            map.remove(&key);
+            old_map.as_mut().unwrap_or(&mut map).insert(old, index);
+            let mut latch = frame.latched();
+            frame.set_key(Some(old));
+            *latch = content;
+        }
+        self.made_dirty(frame);
+        frame.ready();
+        drop(Pin(frame));
+    }
+
+    /// Empties frame `index` after reading `key` into it failed.
+    pub(super) fn restore_empty(&self, index: usize, key: Key) {
+        let Some(frame) = self.frames.get(index) else { return };
+        if let Ok(mut map) = self.map(key) {
+            map.remove(&key);
+            let _latch = frame.latched();
+            frame.set_key(None);
+            lock_builtin(&self.empty).push(index);
+        }
+        frame.ready();
+        drop(Pin(frame));
     }
 }

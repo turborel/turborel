@@ -508,8 +508,8 @@ pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. Its TLS, if any, is put in
-/// `retaken`, for SIGHUP to take again.
+/// `hurry`. `ready` is told where it listens. Its TLS, if any, and its
+/// databases are put in `retaken`, for SIGHUP to take again.
 async fn serve(
     server: Server,
     ready: impl FnOnce(&[String]),
@@ -519,6 +519,7 @@ async fn serve(
     let native: Arc<dyn Protocol> = Arc::new(Native);
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
+    *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation

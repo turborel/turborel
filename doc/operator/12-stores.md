@@ -31,7 +31,7 @@ refused, SQLCODE -915, so it never writes over the newer's.
 | Setting | Takes effect | What it says |
 |---|---|---|
 | STORAGE.STORE | at the next start | the store's location; empty keeps the files in the directory |
-| STORAGE.CACHE_BYTES | at the next start | the bytes of the cache, reserved of MEMORY.BUDGET_BYTES |
+| STORAGE.CACHE_BYTES | at once | the bytes of the cache, reserved of MEMORY.BUDGET_BYTES, grown or shrunk while the database runs |
 | STORAGE.RETAIN_SECONDS | at once | how long each checkpoint is kept for copies, with the log after it |
 
 The cache holds what was read and what was written and not yet synced.

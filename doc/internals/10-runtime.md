@@ -78,7 +78,14 @@ pool slows a query without stopping it (D1246). A user's WORKER LIMIT is a
 share of the pool for all its statements, a count alone on its cache
 lines, which slows them and never refuses one (D1486). The pool knows nothing of
 sockets or memory nodes, because the core reads no system's topology
-(D3). The rest is told in 4.5.
+(D3). EXECUTOR.WORKERS of 0 means the processors the process may run
+on. They are counted as the database starts and again as any setting
+changes or a program asks, as `turboreld` does on SIGHUP, never as a
+statement is planned (D405). On Linux the count is the process's
+affinity and its control group's quota, whatever thread asks, since a
+session's thread may be held to fewer (D682, D2520). A setting a
+program names, as the server names SERVER.WORKERS, has a default that
+follows the count (`threads/processors.rs`). The rest is told in 4.5.
 
 A few kinds of work are scoped to the call that needs them, the graph
 algorithms and parallel path search among them. Their threads are named,

@@ -3,7 +3,8 @@
 //! synced, by the objects they are, and holds no more than STORAGE.CACHE_BYTES. What a file holds
 //! unsynced is counted against the same bound (`dirty`), so the clean
 //! part shrinks as it grows. Past the bound, CLOCK, after Corbató (1968),
-//! as the buffer pool's own policy, chooses what goes. A chunk is always
+//! as the buffer pool's own policy, chooses what goes. The bound moves
+//! as STORAGE.CACHE_BYTES does (RULES.md D2521). A chunk is always
 //! in the store too, so what the cache lets go costs a fetch, never data.
 //!
 //! An object never changes once put, so nothing cached can be stale. A
@@ -106,7 +107,9 @@ impl Slots {
 
 /// \[DESIGN\] The cache, as the module says.
 pub(crate) struct Cache {
-    limit: usize,
+    /// Its bound, which STORAGE.CACHE_BYTES moves while it runs (RULES.md
+    /// D2521).
+    limit: AtomicUsize,
     dirty: AtomicUsize,
     slots: Mutex<Slots>,
 }
@@ -114,12 +117,20 @@ pub(crate) struct Cache {
 impl Cache {
     /// An empty cache of `limit` bytes.
     pub(crate) fn new(limit: usize) -> Cache {
-        Cache { limit, dirty: AtomicUsize::new(0), slots: Mutex::new(Slots::default()) }
+        Cache { limit: AtomicUsize::new(limit), dirty: AtomicUsize::new(0), slots: Mutex::new(Slots::default()) }
     }
 
     /// Its bound, in bytes.
     pub(crate) fn limit(&self) -> usize {
-        self.limit
+        self.limit.load(Ordering::Acquire)
+    }
+
+    /// Makes `limit` its bound, letting go of what it read past it at once
+    /// (RULES.md D2521). What files hold unsynced stays until they are
+    /// synced, as a writer past the bound writes back what it holds.
+    pub(crate) fn set_limit(&self, limit: usize) {
+        self.limit.store(limit, Ordering::Release);
+        lock_builtin(&self.slots).shrink_to(limit.saturating_sub(self.dirty.load(Ordering::Acquire)));
     }
 
     /// What is at `place`, marked used.
@@ -139,7 +150,7 @@ impl Cache {
             slots.drop_slot(n);
         }
         let bytes = value.bytes();
-        let bound = self.limit.saturating_sub(self.dirty.load(Ordering::Acquire)).saturating_sub(bytes);
+        let bound = self.limit().saturating_sub(self.dirty.load(Ordering::Acquire)).saturating_sub(bytes);
         slots.shrink_to(bound);
         let slot = Some(Slot { place: place.clone(), value, used: false });
         let n = if let Some(n) = slots.free.pop() {
@@ -159,8 +170,9 @@ impl Cache {
     /// passed, so the writer writes back what it holds.
     pub(crate) fn dirtied(&self, bytes: usize) -> bool {
         let dirty = self.dirty.fetch_add(bytes, Ordering::AcqRel).saturating_add(bytes);
-        lock_builtin(&self.slots).shrink_to(self.limit.saturating_sub(dirty));
-        dirty > self.limit
+        let limit = self.limit();
+        lock_builtin(&self.slots).shrink_to(limit.saturating_sub(dirty));
+        dirty > limit
     }
 
     /// Counts `bytes` fewer held unsynced.
@@ -212,5 +224,18 @@ mod tests {
         assert!(cache.held() <= 300);
         let leaf = Place { leaf: true, ..at(0) };
         assert_ne!(leaf, at(0));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2521. A cache's bound lowered lets go
+    /// of what it read past it at once, and raised keeps more.
+    #[test]
+    fn a_caches_bound_moves() {
+        let cache = Cache::new(400);
+        (0..4).for_each(|n| cache.put(at(n), chunk(100)));
+        cache.set_limit(200);
+        assert_eq!((cache.held(), cache.limit()), (200, 200));
+        cache.set_limit(500);
+        (4..9).for_each(|n| cache.put(at(n), chunk(100)));
+        assert_eq!(cache.held(), 500);
     }
 }
