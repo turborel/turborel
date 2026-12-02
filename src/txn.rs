@@ -113,8 +113,8 @@ pub use reading::{ReadMode, Reading};
 use stop::Stops;
 pub(crate) use stop::Window;
 pub use stop::{
-    Activity, BUCKETS, CPU_EVERY, Counted, MAX_NOTES, Now, Served, SessionCounts, Spent, Stop, Tallied, Tallies, Tally, Waiting,
-    bucket_of, bucket_upper,
+    Activity, BUCKETS, CPU_EVERY, Counted, MAX_NOTES, Now, Served, SessionCounts, Spent, Stop, Tallied, Tallies, Tally, Waiting, bucket_of,
+    bucket_upper,
 };
 pub(crate) use stop::{checked, counted, debuggers_attached};
 use undo::UndoLog;
