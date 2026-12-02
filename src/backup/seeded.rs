@@ -126,7 +126,7 @@ impl LogStorage for SeededLogs {
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
         let Some(seed) = lock(&self.seed)?.take() else { return self.files.open(place) };
-        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..self.files.options.clone() };
+        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..crate::db::owned(&self.files.options, place) };
         let log = FileLog::create_at(Arc::clone(place.fs), &log_dir(place), (Arc::clone(&place.formats.hash), options), self.first)?;
         let start = log.end();
         Ok(Some(OpenedLog { log: Arc::new(SeededLog::new(seed, Arc::new(log), start)), cut: 0 }))

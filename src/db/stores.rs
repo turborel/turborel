@@ -38,6 +38,7 @@ use super::Database;
 use super::catalog_file::CatalogFiles;
 use super::formats::FileFormats;
 use crate::diagnostics::{Diagnostics, Event, Extension};
+use crate::disk::block::{BlockOptions, Owner};
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::FileSystem;
 use crate::error::Result;
@@ -64,13 +65,23 @@ pub struct StorePlace<'a> {
     /// Where the database's events go, for a failure its store goes on
     /// past, if it is told one (RULES.md D40, D56).
     pub events: Option<&'a Arc<dyn Diagnostics>>,
+    /// \[DESIGN\] Whose log it keeps, its database's id and stream, if it
+    /// is known. A log of files names it in each segment, and refuses a
+    /// segment that names another (RULES.md D1641).
+    pub owner: Option<Owner>,
 }
 
 impl<'a> StorePlace<'a> {
     /// The place in `dir` of `fs`, its files of `formats`, nothing of its
     /// log known.
     pub fn new(fs: &'a Arc<dyn FileSystem>, dir: &'a Path, formats: &'a FileFormats) -> StorePlace<'a> {
-        StorePlace { fs, dir, formats, through: Lsn(0), events: None }
+        StorePlace { fs, dir, formats, through: Lsn(0), events: None, owner: None }
+    }
+
+    /// The same place, its log `owner`'s.
+    #[must_use]
+    pub fn owned_by(self, owner: Owner) -> StorePlace<'a> {
+        StorePlace { owner: Some(owner), ..self }
     }
 
     /// The same place, its stores telling `events` of the failures they go
@@ -165,15 +176,22 @@ impl LogStorage for FileLogs {
             return Ok(None);
         }
         let formats = (place.formats.hashes.as_slice(), place.formats.encodings.as_slice());
-        let (log, recovery) = FileLog::open_through(Arc::clone(place.fs), &dir, formats, self.options.clone(), place.through)?;
+        let (log, recovery) = FileLog::open_through(Arc::clone(place.fs), &dir, formats, owned(&self.options, place), place.through)?;
         Ok(Some(OpenedLog { log: Arc::new(told(log, place)), cut: recovery.cut }))
     }
 
     fn create(&self, place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
-        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..self.options.clone() };
+        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..owned(&self.options, place) };
         let log = FileLog::create(Arc::clone(place.fs), &log_dir(place), Arc::clone(&place.formats.hash), options)?;
         Ok(Arc::new(told(log, place)))
     }
+}
+
+/// `options`, its segments made and opened as `place`'s log's, if it
+/// names whose that is (RULES.md D1641).
+pub(crate) fn owned(options: &FileLogOptions, place: &StorePlace<'_>) -> FileLogOptions {
+    let blocks = BlockOptions { owner: place.owner.or(options.blocks.owner), ..options.blocks };
+    FileLogOptions { blocks, ..options.clone() }
 }
 
 /// `log`, telling the events of `place`, if it has any.

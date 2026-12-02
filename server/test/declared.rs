@@ -74,6 +74,7 @@ fn described(server: &Running, capabilities: &[&str], sql: &str) -> (Vec<u8>, Ve
         capabilities,
         attributes: vec![],
         database: None,
+        role: None,
     };
     raw.send(&hello);
     assert!(matches!(raw.receive(), Some(Reply::Ready { .. })));

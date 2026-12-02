@@ -15,12 +15,15 @@ use std::path::Path;
 
 use super::super::export::StateSource;
 use super::super::files::{LOCK, Mode};
+use super::super::image::Image;
 use super::super::stores::StorePlace;
 use super::super::{Database, api};
+use crate::disk::block::DATABASE_ID_BYTES;
 use crate::disk::io::{Durability, FileSystem, OpenMode, walk};
 use crate::error::Result;
 use crate::files::FileKind;
 use crate::log::Lsn;
+use crate::value::types::TypeRegistry;
 
 /// \[DESIGN\] The bytes read from an export's file at a time.
 const PIECE: usize = 1 << 20;
@@ -76,17 +79,32 @@ fn write_files(fs: &dyn FileSystem, dir: &Path, source: &mut dyn StateSource) ->
     Ok(())
 }
 
+/// \[DESIGN\] RULES.md D1641. The export's `image` as this database
+/// records it, naming its `own` id, if it has one, not the exporter's. The
+/// journal in `log/` is this replica's and is kept, and its segments name
+/// this database, so the image does too.
+///
+/// # Errors
+///
+/// The image's decoding and encoding errors.
+fn owned(image: &[u8], own: Option<[u8; DATABASE_ID_BYTES]>, types: &TypeRegistry) -> Result<Vec<u8>> {
+    let Some(own) = own else { return Ok(image.to_vec()) };
+    Image { database: own, ..Image::decode(image, types)? }.encode()
+}
+
 impl Database {
     /// Installs `source`, as the module's documentation tells.
     pub(in crate::db) fn import_state(&self, mut source: Box<dyn StateSource>) -> Result<Lsn> {
         let opening = self.first_opening("takes an export")?;
+        // Its own id, which its log's segments name, before its files go.
+        let own = self.files()?.map(|files| files.database);
         self.end_service(&opening, "it takes an export")?;
         let (fs, dir) = (&opening.fs, opening.dir.as_path());
         clear_state_files(&**fs, dir)?;
         write_files(&**fs, dir, &mut *source)?;
         let formats = opening.state.layout(&opening.state.settings)?.formats;
         let catalog = self.catalog_storage()?.create(&StorePlace::new(fs, dir, &formats))?;
-        catalog.record(source.image(), opening.state.compact_after())?;
+        catalog.record(&owned(source.image(), own, &opening.state.types)?, opening.state.compact_after())?;
         drop(catalog);
         fs.sync_dir(dir)?;
         self.open_managed(fs, dir, &opening.options, Mode::Follow)?;

@@ -55,6 +55,7 @@ mod client_memory;
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod fulltext_cuts;
@@ -137,6 +138,7 @@ mod steady;
 mod stores;
 mod sub_part_order;
 mod subquery_plans;
+mod table_activity;
 mod text_lanes;
 mod transfer;
 mod tree_path;
@@ -206,7 +208,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 31] {
+fn first() -> [&'static [Mutation]; 32] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -239,6 +241,7 @@ fn first() -> [&'static [Mutation]; 31] {
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
         &super::sign_in::SIGN_INS,
+        &super::default_roles::DEFAULT_ROLES,
     ]
 }
 
@@ -420,7 +423,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 42] {
+fn grouping() -> [&'static [Mutation]; 44] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -462,8 +465,10 @@ fn grouping() -> [&'static [Mutation]; 42] {
         &member_tls::MEMBER_TLS,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
+        &formats::FORMATS,
         &long_values::LONG_VALUES,
         &walk_shares::WALK_SHARES,
+        &table_activity::TABLE_ACTIVITY,
     ]
 }
 

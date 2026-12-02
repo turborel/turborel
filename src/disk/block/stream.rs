@@ -9,8 +9,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::super::encoding::{Encoding, Pipeline};
+use super::super::features::Features;
 use super::DEFAULT_MAX_BLOCK;
 use super::format::{self, HEADER_BYTES, LEN_BYTES, le_u32};
+use super::owner::Owner;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 
@@ -30,7 +32,7 @@ impl BlockWriter {
 
     /// The header the stream begins with.
     pub fn header(&self) -> Vec<u8> {
-        format::header(&*self.hash, &self.pipeline)
+        format::header(&*self.hash, &self.pipeline, (Features::NONE, Owner::NONE))
     }
 
     /// The bytes of a block holding `payload`, encoded.
@@ -71,7 +73,7 @@ impl BlockReader {
     /// digest; -910 if a function or encoding it names is not available,
     /// or a key it names is not in the keyring.
     pub fn new(header: &[u8], name: &Path, (hashes, encodings): Available<'_>) -> Result<BlockReader> {
-        let (hash, ids) = format::read_header(header, hashes, name)?;
+        let format::Header { hash, ids, .. } = format::read_header(header, hashes, name)?;
         let pipeline = Pipeline::resolve(&ids, encodings, name)?;
         Ok(BlockReader { hash, pipeline })
     }

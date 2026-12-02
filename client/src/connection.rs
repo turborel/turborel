@@ -215,6 +215,7 @@ impl<S: Read + Write> Connection<S> {
             capabilities: offer.capabilities,
             attributes: offer.attributes,
             database: offer.database,
+            role: offer.role,
         };
         connection.send(&hello)?;
         connection.logged_in(mechanism, offer.compress_from)
@@ -309,8 +310,7 @@ impl<S: Read + Write> Connection<S> {
         Connection::open_within_offering(stream, login, (timeouts, Offer::default()))
     }
 
-    /// Opens a connection over `stream` as `open_within` does, asking for
-    /// what `offer` asks, as `open_offering`.
+    /// A connection as `open_within` opens one, asking what `offer` asks.
     ///
     /// # Errors
     ///

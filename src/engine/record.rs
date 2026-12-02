@@ -69,10 +69,10 @@ const REFERENCE: usize = 12;
 const BITS: usize = 8;
 
 /// \[DESIGN\] (RULES.md D1608) The most bytes a column takes in the fixed
-/// part, half of 942, the most a record may take on the smallest page
+/// part, half of 940, the most a record may take on the smallest page
 /// under the default checksum and no encodings (`Spill::most`), so a column
 /// in place leaves a row as much room again on every page size.
-pub const IN_PLACE_MOST: usize = 471;
+pub const IN_PLACE_MOST: usize = 470;
 
 /// Of each column of a row, the bytes of its value of varying width, as
 /// its kind encodes them, if it has one: measured, then written.

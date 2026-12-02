@@ -216,3 +216,19 @@ fn a_uri_path_names_the_database() {
     assert_eq!(named("turborel://ann@h/sales", &[("TURBOREL_DATABASE", "hr")]).as_deref(), Some("sales"), "the URI's first");
     assert_eq!(named("turborel://ann@h/?database=hr", &[]).as_deref(), Some("hr"));
 }
+
+/// Verifies: [EXTENSION] RULES.md D2605, D202. The setting `role` names
+/// the role the session sets as it signs in, from a URI's query, the
+/// program or TURBOREL_ROLE, the program's over the environment's; none
+/// named is none.
+#[test]
+fn the_setting_role_names_the_role_set_at_sign_in() {
+    let named = |uri: &str, variables: &[(&str, &str)]| {
+        Settings::resolve_in(&Options::from_uri(uri).unwrap(), environment(variables)).unwrap().role
+    };
+    assert_eq!(named("turborel://ann@h/?role=clerk", &[]).as_deref(), Some("clerk"));
+    assert_eq!(named("turborel://ann@h/sales?role=%22Mixed%20Case%22", &[]).as_deref(), Some("\"Mixed Case\""));
+    assert_eq!(named("turborel://ann@h", &[("TURBOREL_ROLE", "auditor")]).as_deref(), Some("auditor"));
+    assert_eq!(named("turborel://ann@h?role=clerk", &[("TURBOREL_ROLE", "auditor")]).as_deref(), Some("clerk"), "the URI's first");
+    assert_eq!(named("turborel://ann@h", &[]), None);
+}

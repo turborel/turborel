@@ -250,6 +250,10 @@ fn a_servers_events_are_lines_of_json() {
             Event::OwnerKept { name: "bob".into(), owner: "ANN".into() },
             r#""level":"info","event":"owner_kept","name":"bob","owner":"ANN"}"#,
         ),
+        (
+            Event::RolePassedOver { user: "BOB".into(), role: "CLERK".into() },
+            r#""level":"warning","event":"role_passed_over","user":"BOB","role":"CLERK"}"#,
+        ),
     ];
     for (event, rest) in cases {
         assert_eq!(shown(&event), format!("{head}{rest}"));

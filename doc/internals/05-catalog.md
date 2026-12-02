@@ -200,9 +200,9 @@ This gives the standard's answers with no second description of the
 catalog to keep in step. A hand-written Information Schema, or stored
 system catalogs updated with every change, would each be a copy that
 could drift, and are ruled out. Turborel's own system tables, of
-settings, memory, jobs, files, statistics and storage, sit beside the
-standard's views in the same schema, as the standard allows, and are
-built the same way. `src/system.rs` holds their list.
+settings, memory, jobs, files, statistics, activity and storage, sit
+beside the standard's views in the same schema, as the standard allows,
+and are built the same way. `src/system.rs` holds their list.
 
 ## 5.7 Settings
 
