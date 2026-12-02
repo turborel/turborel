@@ -245,7 +245,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
-05-catalog	chapter	-	7d8b8a8de42eb7c9	
+05-catalog	chapter	-	a4ca48070b4e9913	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -272,7 +272,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
-05-catalog	tree	src/system	9cfc841e612fea42	the views RETAINED_HISTORY and the statements' new columns are told in 09-storage and 10-runtime under D2530 and D2540, and the catalog is as it was
+05-catalog	tree	src/system	d51cc6eecb467ea9	
 06-tables	chapter	-	73dc1403e6723b8d	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
@@ -472,11 +472,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	4aeb52a7c86156a5	the backup history's bytes folded for RETAINED_HISTORY are told in 09-storage under D2531, and the log and its backups are as they were
-08-log	tree	src/db/checkpoint	74e1e561d363ec57	
+08-log	tree	src/db/checkpoint	4c3f620b07bc96de	the checkpoint tree moved only by the work merged from the release line, which left the log, its checkpoints and its backups as told
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	9dfbd95200407eac	
+09-storage	chapter	-	5fd221073c36160b	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -533,10 +533,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
-09-storage	tree	src/disk	62e7b202a4e14e6f	
-09-storage	tree	src/disk/block	8a28c3923a96ad4f	
+09-storage	tree	src/disk	3ca752decc226e05	
+09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	7c1b93114c790a98	
-09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
+09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -590,7 +590,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	3a53aa28d4afac96	
+11-server	chapter	-	80935e442ec5c7d9	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
