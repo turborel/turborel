@@ -21,6 +21,14 @@
 //! * The tally of its statements, by text and user (`Tallies`). Only the
 //!   session writes it, so a statement's end takes a lock no other session
 //!   takes but while STATEMENT_STATISTICS is read.
+//! * The time it waited, by kind, from its start (RULES.md D2543). A lock's
+//!   wait and the log's sync are timed on the thread that waits, from
+//!   `waits_for_lock` or `waits_for_io` to `woke`. A server's wait for a
+//!   worker is told by the server before the request it ran is done
+//!   (`worker_waited`), and taken by the statement whose work begins next.
+//! * The plan its statement running read or changed rows by, as a plan
+//!   identifier (`planned`, RULES.md D2545), and which of its statements
+//!   read the thread's CPU clock (`sampled`, RULES.md D2542).
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,12 +37,15 @@ use super::TxId;
 use crate::hash::xxhash::{Xxh3Map, xxh3_64};
 use crate::sync::lock_builtin;
 use crate::system::Text;
+use crate::threads::meter;
 
 mod counts;
+mod sampling;
 mod tallies;
 
 pub use counts::{Counted, SessionCounts};
-pub use tallies::{Tallied, Tallies, Tally};
+pub use sampling::CPU_EVERY;
+pub use tallies::{BUCKETS, Spent, Tallied, Tallies, Tally, bucket_of, bucket_upper};
 
 /// \[DESIGN\] How many texts run directly a session keeps the normalization
 /// of. Past them all are dropped at once, as a session running many texts
@@ -103,6 +114,16 @@ pub struct Activity {
     texts: Mutex<Xxh3Map<u64, Arc<Text>>>,
     /// The user its statements last ran as.
     user: tallies::User,
+    /// The nanoseconds it waited for a lock, and for the log's sync.
+    waited: [AtomicU64; 2],
+    /// The nanoseconds a server's request waited for a worker, told and not
+    /// yet taken by a statement's work.
+    worker: AtomicU64,
+    /// The plan identifier of the rows its running statement read or
+    /// changed first, 0 for none yet.
+    plan: AtomicU64,
+    /// Which of its statements read the CPU clock.
+    sampling: sampling::Sampling,
 }
 
 impl Activity {
@@ -150,20 +171,87 @@ impl Activity {
         let _ = self.transaction.compare_exchange(tx, 0, Ordering::AcqRel, Ordering::Relaxed);
     }
 
-    /// A wait for `what`, which `holder` holds, begins.
+    /// A wait for `what`, which `holder` holds, begins, on this thread.
     pub(crate) fn waits_for_lock(&self, what: String, holder: TxId) {
         *lock_builtin(&self.lock) = Some((what, holder));
+        meter::wait_began();
         self.waiting.store(WAITING_LOCK, Ordering::Release);
     }
 
-    /// A wait for the log's sync begins.
+    /// A wait for the log's sync begins, on this thread.
     pub(crate) fn waits_for_io(&self) {
+        meter::wait_began();
         self.waiting.store(WAITING_IO, Ordering::Release);
     }
 
-    /// The wait ended.
+    /// The wait ended, on the thread it began on, and its time is added to
+    /// those of its kind (RULES.md D2543).
     pub(crate) fn woke(&self) {
-        self.waiting.store(NOT_WAITING, Ordering::Release);
+        let kind = self.waiting.swap(NOT_WAITING, Ordering::AcqRel);
+        let Some(took) = meter::wait_ended() else { return };
+        let at = match kind {
+            WAITING_LOCK => 0,
+            WAITING_IO => 1,
+            _ => return,
+        };
+        if let Some(waited) = self.waited.get(at) {
+            waited.fetch_add(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
+        }
+    }
+
+    /// The nanoseconds it waited for locks and for the log's sync, from its
+    /// start.
+    pub fn waited(&self) -> (u64, u64) {
+        let [lock, io] = &self.waited;
+        (lock.load(Ordering::Relaxed), io.load(Ordering::Relaxed))
+    }
+
+    /// \[EXTENSION\] A server's request of the session waited `nanos` for a
+    /// worker before it ran, in place of a wait told before and not taken
+    /// (RULES.md D2543).
+    pub fn worker_waited(&self, nanos: u64) {
+        self.worker.store(nanos, Ordering::Relaxed);
+    }
+
+    /// The nanoseconds told by `worker_waited` and not yet taken, taken now.
+    pub(crate) fn take_worker_wait(&self) -> u64 {
+        if self.worker.load(Ordering::Relaxed) == 0 { 0 } else { self.worker.swap(0, Ordering::Relaxed) }
+    }
+
+    /// \[EXTENSION\] The statement running read or changed rows by a kept
+    /// plan of identifier `plan`, kept if it is its first (RULES.md D2545).
+    pub(crate) fn planned(&self, plan: u64) {
+        if self.plan.load(Ordering::Relaxed) == 0 {
+            self.plan.store(plan.max(1), Ordering::Relaxed);
+        }
+    }
+
+    /// \[EXTENSION\] The statement running read or changed rows by a plan
+    /// not kept, whose identifier `id` makes. It is made only if the
+    /// statement is one that reads the CPU clock and noted no plan before,
+    /// so no other statement hashes its plan (RULES.md D2545).
+    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) {
+        if self.sampling.reading() && self.plan.load(Ordering::Relaxed) == 0 {
+            self.plan.store(id().max(1), Ordering::Relaxed);
+        }
+    }
+
+    /// The plan identifier its running statement noted, 0 for none, and
+    /// none noted from now.
+    pub(crate) fn take_plan(&self) -> u64 {
+        if self.plan.load(Ordering::Relaxed) == 0 { 0 } else { self.plan.swap(0, Ordering::Relaxed) }
+    }
+
+    /// Whether the statement timed at `now` reads the thread's CPU clock,
+    /// about one in each `every` (`activity/sampling.rs`, RULES.md D2542,
+    /// D2546).
+    pub(crate) fn sampled(&self, now: std::time::Instant, every: std::time::Duration) -> bool {
+        self.sampling.sampled(now, every)
+    }
+
+    /// The statement running has ended, and reads the CPU clock no more.
+    pub(crate) fn sample_ended(&self) {
+        self.sampling.ended();
     }
 
     /// `rows` more rows read by its scans.

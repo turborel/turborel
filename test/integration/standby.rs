@@ -526,3 +526,27 @@ fn a_reconfiguration_committed_is_done_though_the_epoch_ended_first() {
     assert_eq!((refused.code, refused.sqlstate().as_str()), (Code::TransactionState, "25000"));
     assert!(refused.msg.contains("deposed"), "{refused}");
 }
+
+/// Verifies: [EXTENSION] RULES.md D2741, D57. A standby replays the grants
+/// of USER_ADMIN and their revokes, as every role authorization, so while
+/// it follows it holds the primary's holders, and promoted, a holder
+/// manages a user there and is refused the owner (SQLSTATE 42T01).
+#[test]
+fn a_standby_keeps_the_holders_of_user_admin() {
+    let log = Arc::new(MemoryLog::new());
+    let primary = Database::new();
+    primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    for user in ["OWNER", "ADM", "ADM2", "CAROL"] {
+        primary.create_user(user, b"").unwrap();
+    }
+    crate::roles::committed(&primary, "OWNER", &["GRANT USER_ADMIN TO adm, adm2", "REVOKE USER_ADMIN FROM adm2 CASCADE"]);
+    let standby = following();
+    Standby::replay(&standby, &mut log.read_from(Lsn(0))).unwrap();
+    let held: Vec<bool> = ["OWNER", "ADM", "ADM2", "CAROL"].iter().map(|u| standby.holds_user_admin(u).unwrap()).collect();
+    assert_eq!(held, [false, true, false, false]);
+    standby.promote(Arc::new(MemoryLog::new())).unwrap();
+    let adm = standby.session("ADM");
+    adm.run("ALTER USER carol CONNECTION LIMIT 2").unwrap();
+    assert_eq!(standby.user_limits("CAROL").unwrap().connections, Some(2));
+    assert_eq!(adm.run("DROP USER owner").unwrap_err().sqlstate().as_str(), "42T01");
+}

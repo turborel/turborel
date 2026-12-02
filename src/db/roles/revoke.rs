@@ -26,7 +26,7 @@ use super::super::{State, rule};
 use super::refuse_unknown;
 use super::settle::Lost;
 use crate::ast::DropBehavior;
-use crate::catalog::{QualifiedName, RoleAuthorization, Roles, SYSTEM_GRANTOR, Who};
+use crate::catalog::{QualifiedName, RoleAuthorization, Roles, SYSTEM_GRANTOR, USER_ADMIN, Who};
 use crate::error::{At, Code, Result, SqlError, SqlState};
 use crate::txn::LockMode;
 
@@ -64,9 +64,13 @@ fn dropping(name: &str) -> impl Fn(&RoleAuthorization) -> bool + '_ {
 
 /// What REVOKE of `revoked` from `grantees` by `a` identifies
 /// [ISO/IEC 9075-2:2023 §12.7 GR1b]. That is each authorization of a role
-/// named, to a grantee named, by `a`.
+/// named, to a grantee named, by `a`. \[EXTENSION\] One of USER_ADMIN is
+/// identified whichever owner granted it, as only the owner revokes it
+/// and the owner may have changed since (RULES.md D2741).
 fn revoking<'a>(a: &'a str, revoked: &'a [(String, usize)], grantees: &'a [Option<String>]) -> impl Fn(&RoleAuthorization) -> bool + 'a {
-    move |x: &RoleAuthorization| x.grantor == a && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
+    move |x: &RoleAuthorization| {
+        (x.grantor == a || x.role == USER_ADMIN) && grantees.contains(&x.grantee) && revoked.iter().any(|(named, _)| *named == x.role)
+    }
 }
 
 /// [ISO/IEC 9075-2:2023 §12.7 GR5] Whether `d` directly depends on `rd`,
@@ -118,7 +122,10 @@ impl State {
         let roles = self.catalog.roles();
         for (role, at) in revoked {
             refuse_unknown(roles, role).or_at(*at)?;
-            if !roles.administers(a, role) {
+            // [EXTENSION] The owner alone revokes USER_ADMIN, which no one
+            // holds WITH ADMIN OPTION, as the statement was checked to be
+            // the owner's as it ran (`Session::role_access`, RULES.md D2741).
+            if role != USER_ADMIN && !roles.administers(a, role) {
                 let msg = format!("[ISO/IEC 9075-2:2023 §12.7 AR1b] {a} holds {role} WITH ADMIN OPTION by none of its applicable roles");
                 return Err(SqlError::new(Code::Privilege, msg).or_at(*at));
             }
@@ -140,6 +147,9 @@ impl State {
     pub(super) fn drop_role(&mut self, cell: Who<'_>, name: &str, behavior: DropBehavior) -> Result<Defined> {
         let roles = self.catalog.roles();
         refuse_unknown(roles, name)?;
+        if name == USER_ADMIN {
+            return Err(rule("[EXTENSION] RULES.md D2740: USER_ADMIN is a role of every database, which no one drops".to_owned()));
+        }
         let admin = |x: &RoleAuthorization| x.role == name && x.grantable && x.grantee.as_deref().is_some_and(|g| cell.includes(g));
         if !roles.authorizations.iter().any(admin) {
             let msg = format!(

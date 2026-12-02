@@ -14,10 +14,12 @@ SCRAM-SHA-256's StoredKey and ServerKey. Nothing in the database tells
 the password, and nothing lets anyone who has read the verifier sign in.
 
 One user is the database's owner. It is the first user made, unless
-another is made the owner. The owner alone manages the users in SQL, by [CREATE
+another is made the owner. The owner manages the users in SQL, by [CREATE
 USER](../sql/statements/create-user.md), [ALTER
 USER](../sql/statements/alter-user.md) and [DROP
 USER](../sql/statements/drop-user.md), and sets the database's settings.
+A user the owner grants the role USER_ADMIN manages the other users too
+([Managing users without the owner](#managing-users-without-the-owner)).
 The owner cannot be dropped until another owns the database.
 
 The owner hands the database on to another user, on a running server,
@@ -326,6 +328,99 @@ OK
 OK
 ```
 
+## Managing users without the owner
+
+USER_ADMIN is a role of every database, made with it, which no one
+creates or drops. The owner grants it to a user, and revokes it, by
+[GRANT](../sql/statements/grant.md) and
+[REVOKE](../sql/statements/revoke.md), as any role. A program that keeps
+a database's users in step with a directory then signs in as that user,
+and never as the owner. The owner's password may change, and the
+program goes on, since it never held it.
+
+A holder of USER_ADMIN runs CREATE USER, ALTER USER and DROP USER for
+every user but the owner, the holders of USER_ADMIN and itself. It sets
+a user's password, how it signs in, its limits and its default role. It
+grants and revokes the roles it holds WITH ADMIN OPTION, as any user
+does. It ends and cancels the connections of the users it manages
+([Connections](06-network.md#ending-a-connection)), and sees their rows
+of INFORMATION_SCHEMA.USERS and CONNECTIONS beside its own. It cannot
+change the owner, touch the owner's password or connections, or alter
+or drop another holder. A statement that tries is refused, SQLSTATE
+42T01, and so is ALTER USER or DROP USER of the holder itself, which is
+the owner's to manage.
+
+A holder gives no user more than it has. It allows a user to create
+roles only if it may create roles itself, which the owner allows by
+ALTER USER ... CREATE ROLE. It makes a user's default role only a role
+granted to the user or to PUBLIC, and never USER_ADMIN. It creates no
+user of a name the database knows already, as a schema's owner or the
+grantee of a privilege or a role, so a user it drops leaves what it
+owned to the owner, and no holder takes over a dropped holder's grant
+by making a user of its name.
+
+Only the owner grants and revokes USER_ADMIN, to users alone. It is
+granted without the admin option, and never to PUBLIC or to a role, so
+the holders are the users it is granted to. A holder's power is read
+from the grant at each statement. Once the owner revokes it, the
+holder's next statement is refused, though its session set USER_ADMIN
+as its role. The owner revokes a grant whichever owner made it. The
+grant is kept, logged and replicated as every role's is, so every
+replica, a backup promoted, and a backup and its restore have the same
+holders.
+
+A holder can set the password of any user it manages, and so sign in
+as that user. Grant USER_ADMIN as you would grant the privileges of
+those users.
+
+Run by BOB, the owner, who makes ANN a holder and lets it grant AUDITOR:
+
+```sql
+GRANT USER_ADMIN TO ANN;
+GRANT AUDITOR TO ANN WITH ADMIN OPTION;
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+```
+
+Run by ANN, a user that signs in by certificate made, granted a role and
+dropped, and the owner and USER_ADMIN refused:
+
+```sql
+CREATE USER DAVE CERTIFICATE CONNECTION LIMIT 2;
+GRANT AUDITOR TO DAVE;
+COMMIT;
+SELECT USER_NAME, SIGN_IN, CONNECTION_LIMIT FROM INFORMATION_SCHEMA.USERS ORDER BY USER_NAME;
+COMMIT;
+DROP USER DAVE;
+ALTER USER BOB CONNECTION LIMIT 1;
+GRANT USER_ADMIN TO CAROL;
+```
+
+```
+OK
+OK
+OK
+ USER_NAME                                                    | SIGN_IN                 |     CONNECTION_LIMIT
+--------------------------------------------------------------+-------------------------+----------------------
+ ANN                                                          | PASSWORD                |                 NULL
+ CAROL                                                        | CERTIFICATE             |                    4
+ DAVE                                                         | CERTIFICATE             |                    2
+(3 rows)
+OK
+OK
+turborel: SQLCODE -104 (SQLSTATE 42T01): ANN holds USER_ADMIN, which manages every user but the owner, the holders and itself, and BOB is the database's owner (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 0P000): only the database's owner grants and revokes USER_ADMIN, and ANN is not it (at character 6)
+```
+
+ANN sees itself and the users it manages, and not BOB. `turboreld
+user` manages users with no server running, outside SQL, and so outside
+USER_ADMIN.
+
 ## Trusted local clients
 
 With SERVER.TRUST_LOCAL ON, the server takes a client of its own machine
@@ -344,10 +439,11 @@ file](#passwords-from-a-file)).
 
 | Command | Does |
 |---|---|
-| `user add NAME [--owner]` | adds a user, the owner if asked |
+| `user add NAME [--owner \| --monitor]` | adds a user, the owner, or granted MONITOR, if asked |
 | `user password NAME` | gives a user a new password |
 | `user drop NAME` | drops a user |
 | `user owner NAME` | makes a user the owner |
+| `user grant NAME ROLE` | grants a user the role MONITOR or BACKUP |
 | `user list` | lists the users, the owner marked |
 
 ```
@@ -363,6 +459,21 @@ BOB
 A name is an identifier, so `ann` is ANN. Each change of a user, or of
 the owner, is told in the event log, as `user_changed` and
 `owner_changed`. No verifier ever is.
+
+`--monitor` and `grant` give the roles an operator hands out most,
+MONITOR, to watch the database ([Monitoring](11-monitoring.md#who-sees-what)),
+and BACKUP, to take its backups
+([Backups and Recovery](10-backups.md#the-role-backup)). Each runs as
+the owner would in SQL. The owner creates the role first if it has none
+of that name, then grants it, so it is given and taken back as any role
+is. The database needs an owner first, and no other role is granted so.
+
+```
+$ turboreld --dir /var/lib/turborel/main user add carol --monitor
+user CAROL added and granted MONITOR
+$ turboreld --dir /var/lib/turborel/main user grant bob backup
+user BOB granted BACKUP
+```
 
 ## The owner as the server starts
 
@@ -426,6 +537,7 @@ turboreld: the password file /run/secrets/bob is one others may read: let its ow
 ## See also
 
 - [CREATE USER](../sql/statements/create-user.md)
+- [GRANT](../sql/statements/grant.md)
 - [ALTER DATABASE](../sql/statements/alter-database.md)
 - [Connections](06-network.md)
 - [The turborel Command](../client/01-turborel.md)

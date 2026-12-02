@@ -440,6 +440,7 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
         ObjectRows::Filled(logical) => (Some(logical), None),
         ObjectRows::Kept(plan, reads) => (None, Some((plan, reads))),
         ObjectRows::Point(kept, reads, _) => {
+            tx.stop.activity().planned(kept.plan_id());
             let entries = pointed::object_row(st, tx, (&bound, &kept, &reads), (&db, slots.as_deref().unwrap_or_default()))?;
             return Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries));
         }
@@ -463,6 +464,8 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
             (physical, Some(optimized))
         }
     };
+    // [EXTENSION] The plan its statement found its rows by (RULES.md D2545).
+    tx.stop.activity().planned_by(|| crate::physical::plan_id(&physical));
     let entries = row_entries(super::explain::analyzing(tx, st, (physical, optimized.as_ref())), &db, tx.id)?;
     Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries))
 }

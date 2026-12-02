@@ -64,6 +64,8 @@ impl Stream {
     /// A lock is not granted; as `open`.
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
+        tx.stop.activity().planned_by(|| crate::physical::plan_id(&physical));
         // [DESIGN] Of the columns it reads, its increments reserved are
         // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
@@ -83,6 +85,11 @@ impl Stream {
     ///
     /// A lock is not granted; as `open`.
     pub(super) fn run(st: &Arc<State>, tx: &Txn, run: Run, (reads, slots): (Arc<[QualifiedName]>, Option<Slots>)) -> Result<Stream> {
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
+        match &run {
+            Run::Plan(physical) => tx.stop.activity().planned_by(|| crate::physical::plan_id(physical)),
+            Run::Point(kept) => tx.stop.activity().planned(kept.plan_id()),
+        }
         let (physical, slots, subqueries) = match run {
             Run::Plan(physical) => (*physical, slots, None),
             Run::Point(kept) => {
@@ -237,6 +244,10 @@ impl Stream {
 /// \[EXTENSION\] What a `<direct SQL statement>` gives (`Session::direct`).
 /// That is the rows of a `<direct select statement: multiple rows>`, or the
 /// completion of any other [ISO/IEC 9075:1992 §20.1, §20.2].
+#[expect(
+    clippy::large_enum_variant,
+    reason = "R-DEV-1 deviation: Rows is the variant of every query and Done of a change, so boxing the cursor would allocate for each query to save a change's stack bytes"
+)]
 pub enum Direct {
     /// Its rows, as a cursor reads them.
     Rows(Cursor),
@@ -288,7 +299,7 @@ impl Cursor {
     pub fn fetch(&mut self) -> Result<Option<Row>> {
         let _window = self.stop.window();
         if let Some(timed) = self.timed.as_mut() {
-            timed.resumed();
+            timed.resumed(self.stop.activity());
         }
         let next = match lock_builtin(&self.rows).as_mut() {
             Some(rows) => rows.next(),

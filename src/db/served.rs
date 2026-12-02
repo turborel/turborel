@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 pub use databases::ServedDatabases;
 
+use super::users::{Act, Asker, not_managed};
 use super::{Completion, Database, Session};
 use crate::ast::ServedStatement;
 use crate::diagnostics::{Event, Extension};
@@ -42,6 +43,26 @@ pub trait ServedConnections: Send + Sync {
     /// Cancels what the connection `id` runs; false if none of `id` is
     /// served.
     fn cancel(&self, id: u64) -> bool;
+    /// \[EXTENSION\] Whose the connection `id` is, so a holder of
+    /// USER_ADMIN ends the connections of the users it manages alone
+    /// (RULES.md D2746). By default it tells none, and a holder then asks
+    /// no connection.
+    fn user_of(&self, id: u64) -> ConnectionUser {
+        let _ = id;
+        ConnectionUser::Untold
+    }
+}
+
+/// \[EXTENSION\] Whose a served connection is, as `ServedConnections`
+/// tells it (RULES.md D2746).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionUser {
+    /// No connection of the ID is served, or the server tells no user.
+    Untold,
+    /// The connection is still logging in, and has no user yet.
+    LoggingIn,
+    /// The connection's user, once it has signed in.
+    User(String),
 }
 
 impl Database {
@@ -86,10 +107,10 @@ impl Session {
             ServedStatement::Open { name, at } => return self.served_database((name, *at), true),
             ServedStatement::Close { name, at } => return self.served_database((name, *at), false),
         };
-        self.served_by_owner(what)?;
         let served = self.db.served_connections()?;
+        let asked = self.served_by_manager(what, served.as_deref().map_or(ConnectionUser::Untold, |s| s.user_of(id)))?;
         let end = matches!(stmt, ServedStatement::End { .. });
-        let done = served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
+        let done = asked && served.is_some_and(|s| if end { s.end(id) } else { s.cancel(id) });
         if !done {
             let msg = format!("[EXTENSION] no connection {id} is served");
             return Err(SqlError::at(Code::Connection, at, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST));
@@ -109,5 +130,35 @@ impl Session {
             return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
         }
         Ok(())
+    }
+
+    /// \[EXTENSION\] Checks that `what`, END or CANCEL CONNECTION of a
+    /// connection of the user `user`, is run by the owner, or by a holder
+    /// of USER_ADMIN that manages the user (RULES.md D2746). It is whether
+    /// the connection is asked. A holder asks no connection whose user is
+    /// not told, so it is told none is served, and one still logging in
+    /// has no user a holder manages.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -104 if the session's identifier is neither the owner's nor
+    /// a holder's; -104, SQLSTATE 42T01, if it is a holder's and the user
+    /// is not one it manages.
+    fn served_by_manager(&self, what: &str, user: ConnectionUser) -> Result<bool> {
+        let st = self.db.snapshot()?;
+        let me = self.auth();
+        if st.users.owner() == Some(me.as_str()) {
+            return Ok(true);
+        }
+        if !st.user_admin(&me) {
+            return self.served_by_owner(what).map(|()| true);
+        }
+        match user {
+            ConnectionUser::Untold => Ok(false),
+            ConnectionUser::LoggingIn => Err(not_managed(&format!(
+                "RULES.md D2746: the connection {what} names is still logging in, so its user is none {me} manages"
+            ))),
+            ConnectionUser::User(user) => st.may_manage(Asker::Session(&me), &user, Act::Change).map(|()| true),
+        }
     }
 }

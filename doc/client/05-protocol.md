@@ -353,6 +353,33 @@ user name that is not an identifier, or a mechanism it does not serve,
 before any exchange (SQLSTATE 28000). A connection has
 SERVER.LOGIN_TIMEOUT_MS to authenticate.
 
+### A refusal before Hello
+
+The server may refuse a connection before it reads the Hello. Past
+SERVER.MAX_CONNECTIONS it does, with SQLSTATE 08004, as soon as the
+connection is made and TLS, if any, is done. It writes one Error, with
+no tail, reads nothing, and waits a short time for the client to close
+before it closes. A program standing in the server's place may refuse
+so too.
+
+So a client reads the server's first frame even when its Hello could
+not be written, as the server may have closed already. When the write of
+Hello fails, the client reads one frame before it reports the failure,
+and if that frame is an Error, it reports the Error. A client treats a
+refusal before Hello and one in reply to it alike.
+
+### A refusal not to be retried
+
+SQLSTATE 08T01, with SQLCODE -919, refuses a connection that is not to
+be retried. A client gives it as the server told it, its message whole,
+never tries the same server again on its own, and never tries the next
+of several hosts. 08004 and 08006 a client may retry or pass for the next
+host. The server sends 08T01 while the node's operator holds the
+database REFUSED, once the credentials are proved, in place of Ready,
+and to a session already open in reply to its next request. The message
+is DATABASE.HOLD_MESSAGE as the operator wrote it
+([Databases](../operator/03-databases.md)).
+
 ### Mechanisms
 
 | Mechanism | First bytes | Exchange |
@@ -1297,6 +1324,7 @@ The server defines three SQLSTATEs of its own here.
 | 01T01 | 0 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
 | 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice of severity WARNING before Ready *(extension)* |
 | TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
+| 08T01 | -919 | the connection is refused and is not to be retried, at login or at the next request, while the database is held REFUSED |
 
 A malformed message, a request not granted, a frame too long, or a
 request out of turn fails the connection with SQLCODE -919 and SQLSTATE

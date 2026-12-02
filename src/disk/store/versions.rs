@@ -160,6 +160,28 @@ pub trait Versions: Send + Sync {
     /// SQLCODE -910 if the checkpoint is not kept or the file was not
     /// there; -915 if the store cannot be read.
     fn open_as_of(&self, dir: &Path, through: u64, path: &Path) -> Result<Box<dyn DiskFile>>;
+    /// The bytes the store keeps of `dir`'s history, its checkpoints kept
+    /// but the newest and the page versions only they read (RULES.md
+    /// D2532), as last counted. It never walks the store (D2533). The
+    /// default keeps no versions' bytes apart.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `dir` is not open.
+    fn history(&self, _dir: &Path) -> Result<super::HistoryCount> {
+        Ok(super::HistoryCount::NoStore)
+    }
+    /// Walks `dir` and counts the bytes of its history, unless they are
+    /// counted, as a database's job does once after it opens (RULES.md
+    /// D2533). The default counts nothing.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read; -916 if a manifest or leaf
+    /// read is damaged.
+    fn count_history(&self, _dir: &Path) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -217,7 +239,7 @@ impl Versions for StoreFileSystem {
             image: checkpointed.image.clone(),
         };
         put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through, seq), &object.encode())?;
-        sweep(&self.shared, &space)?;
+        super::history::swept(&self.shared, &space, sweep(&self.shared, &space))?;
         let since = checkpointed.now.saturating_sub(checkpointed.retain);
         let live = space.live()?;
         Ok(live.kept.iter().filter(|k| k.taken >= since && checkpointed.retain > 0).map(|k| k.start).min())
@@ -321,6 +343,17 @@ impl Versions for StoreFileSystem {
         let origin = Arc::new(keys::Origin { space: space.name.clone(), file: entry.id });
         let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, tree));
         Ok(super::handle::read_only(file, space, Arc::clone(&self.shared), path))
+    }
+
+    fn history(&self, dir: &Path) -> Result<super::HistoryCount> {
+        let space = self.locked_space(dir)?;
+        Ok(lock(&space.history)?.read())
+    }
+
+    fn count_history(&self, dir: &Path) -> Result<()> {
+        // A database that holds no claim here, a standby's, has none to count.
+        let Ok(space) = self.locked_space(dir) else { return Ok(()) };
+        super::history::walk(&self.shared, &space)
     }
 }
 

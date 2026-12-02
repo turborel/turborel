@@ -5,8 +5,10 @@
 /// it starts, and its limits for each statement. A value out of range is
 /// refused (SQLCODE -910). A database served again keeps them declared
 /// once. Its built-in protocol is named "native". SERVER.WORKERS is
-/// `WORKERS_PER_PROCESSOR` for each processor the system reports, at most
-/// `MAX_WORKERS`.
+/// `WORKERS_PER_PROCESSOR` for each processor the process may run on, at
+/// most `MAX_WORKERS`. RULES.md D2520. As the count changes, here
+/// simulated, its default follows once a setting changes or the server's
+/// databases count again, and a value set stands over it.
 #[test]
 fn the_servers_settings_are_the_databases() {
     use turborel::settings::Effect;
@@ -20,9 +22,21 @@ fn the_servers_settings_are_the_databases() {
     assert_eq!((effect(HOST), effect(PORT), effect(WORKERS)), (Some(Effect::Start), Some(Effect::Start), Some(Effect::Statement)));
     assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 28);
     assert_eq!(db.setting(PORT).unwrap().to_string(), "7422");
-    let processors = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-    let workers = processors.saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);
+    let workers = db.processors().unwrap().saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);
     assert_eq!(db.setting(WORKERS).unwrap().to_string(), workers.to_string());
+    let number = |n: i128| turborel::value::Value::Exact(turborel::value::Decimal::new(n, 0));
+    db.simulate_processors(Some(3)).unwrap();
+    db.set_setting("EXECUTOR.WORKERS", &number(0)).unwrap();
+    assert_eq!(db.setting(WORKERS).unwrap().to_string(), "12", "on a setting changed");
+    db.simulate_processors(Some(300)).unwrap();
+    let server = Server::new(db.clone()).unwrap();
+    server.databases().reread_processors();
+    assert_eq!(db.setting(WORKERS).unwrap().to_string(), MAX_WORKERS.to_string(), "at most MAX_WORKERS");
+    db.set_setting(WORKERS, &number(5)).unwrap();
+    db.simulate_processors(Some(2)).unwrap();
+    server.databases().reread_processors();
+    assert_eq!(db.setting(WORKERS).unwrap().to_string(), "5", "a value set stands");
+    db.simulate_processors(None).unwrap();
     assert_eq!(turborel_server::server::Protocol::name(&turborel_server::native::Native), "native");
     let refused = db.set_setting(WORKERS, &turborel::value::Value::Exact(turborel::value::Decimal::new(0, 0))).unwrap_err();
     assert_eq!(refused.code, turborel::error::Code::Api);

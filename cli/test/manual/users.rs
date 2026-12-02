@@ -4,12 +4,13 @@
 
 use turborel::db::Database;
 
-use super::{Client, examples};
+use super::{Client, Example, examples};
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485, D2600, D2735. The
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D1485, D2600, D2735, D2743. The
 /// examples of the chapter of users and authentication run as printed, the
 /// first by ANN, which hands the database to BOB, and the limits and
-/// default role of a user and how a user signs in by BOB.
+/// default role of a user and how a user signs in by BOB, who grants ANN
+/// USER_ADMIN. ANN, a holder, then manages a user of its own.
 #[test]
 fn the_users_examples_run_as_printed() {
     let db = Database::new();
@@ -20,6 +21,8 @@ fn the_users_examples_run_as_printed() {
     db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
     let page = "operator/05-users.md";
     let all = examples(page);
+    let granted = all.iter().position(|e| matches!(e, Example::Sql { sql, .. } if sql.starts_with("GRANT USER_ADMIN"))).unwrap();
     assert_eq!(Client::of(&db, "ANN").run(page, &all[..1], None), 1, "ANN hands the database on");
-    assert_eq!(Client::of(&db, "BOB").run(page, &all[1..], None), all.len() - 1, "BOB's");
+    assert_eq!(Client::of(&db, "BOB").run(page, &all[1..=granted], None), granted, "BOB's");
+    assert_eq!(Client::of(&db, "ANN").run(page, &all[granted + 1..], None), all.len() - granted - 1, "ANN's, a holder");
 }

@@ -27,21 +27,21 @@ const GRANTED: &str = "roles::granting_a_role_takes_its_admin_option_12_5";
 /// The test of a schema a role owns.
 const OWNED: &str = "roles::a_role_owns_a_schema_and_defines_with_its_roles_12_4";
 /// The test of a role applicable through another.
-const CHAIN: &str = "roles_session::a_role_granted_to_a_role_is_applicable_4_42_4";
+const CHAIN: &str = "roles::session::a_role_granted_to_a_role_is_applicable_4_42_4";
 /// The test of SET ROLE.
-const SET: &str = "roles_session::set_role_enables_a_role_granted_19_3";
+const SET: &str = "roles::session::set_role_enables_a_role_granted_19_3";
 /// The test of a trigger of a role's schema.
-const TRIGGER: &str = "roles_session::a_trigger_of_a_role_runs_as_the_role_alone_15_21";
+const TRIGGER: &str = "roles::session::a_trigger_of_a_role_runs_as_the_role_alone_15_21";
 /// The test of a CURRENT_ROLE default.
-const DEFAULT: &str = "roles_session::current_role_as_a_default_11_5";
+const DEFAULT: &str = "roles::session::current_role_as_a_default_11_5";
 /// The test of a privilege a role granted.
-const FALLS: &str = "roles_revoke::a_privilege_a_role_granted_falls_with_its_role_12_7";
+const FALLS: &str = "roles::revoke::a_privilege_a_role_granted_falls_with_its_role_12_7";
 /// The test of ADMIN OPTION FOR.
-const ADMIN: &str = "roles_revoke::admin_option_for_abandons_what_it_granted_12_7";
+const ADMIN: &str = "roles::revoke::admin_option_for_abandons_what_it_granted_12_7";
 /// The test of DROP ROLE.
-const DROPPED: &str = "roles_revoke::drop_role_takes_every_grant_naming_it_12_6";
+const DROPPED: &str = "roles::revoke::drop_role_takes_every_grant_naming_it_12_6";
 /// The test of roles kept.
-const KEPT: &str = "roles_revoke::roles_are_kept_as_the_database_opens_again";
+const KEPT: &str = "roles::revoke::roles_are_kept_as_the_database_opens_again";
 /// The unit test of applicable roles.
 const APPLICABLE: &str = "catalog::roles::tests::applicable_roles_follow_chains_and_public";
 /// The unit test of the enabled identifiers.
@@ -49,9 +49,9 @@ const ENABLED: &str = "catalog::roles::tests::enabled_identifiers_of_each_cell";
 /// The file of the Information Schema's views of roles.
 const VIEWS: &str = "src/system/information/roles.rs";
 /// The test of the views of roles.
-const ROLE_VIEWS: &str = "role_views::enabled_applicable_and_administrable_roles_5_30";
+const ROLE_VIEWS: &str = "roles::views::enabled_applicable_and_administrable_roles_5_30";
 /// The test of the other views as they read the enabled roles.
-const READ: &str = "role_views::views_read_the_enabled_roles_5_61";
+const READ: &str = "roles::views::views_read_the_enabled_roles_5_61";
 
 /// The mutations of roles.
 pub const ROLES: [Mutation; 20] = [

@@ -57,7 +57,11 @@ ROLLBACK, takes what it needs to undo, even past the budget, until it
 gives back what the undone changes held.
 
 The data file's pages are read through a buffer pool of
-STORAGE.POOL_BYTES. What a query spills is read through a pool of its
+STORAGE.POOL_BYTES. A change of it grows or shrinks the pool at once. A
+growth the budget cannot hold is refused with SQLCODE -918 and leaves
+the setting as it was. A shrink lets each page go once nothing holds
+it, writing back those changed first, so no statement running loses a
+page or is refused one. What a query spills is read through a pool of its
 own, taken from its grant of MEMORY.WORK_BYTES
 ([Parallel queries](04-settings.md#parallel-queries)) and at most 4 MiB, over a
 spill file of its own. So is a session's instance of a temporary table
@@ -418,6 +422,7 @@ is each failure of its work. The threads are named for their work.
 | `turborel-rekey` | writing the files again in the formats their settings name ([The files' formats](07-encryption.md#the-files-formats)) |
 | `turborel-replica`, `turborel-replica-apply`, `turborel-replica-sync` | the database's replica ([Replication](09-replication.md)) |
 | `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
+| `turborel-history` | counting the bytes of history a store keeps, once after the database opens ([History kept](11-monitoring.md#history-kept)) |
 | `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
 
 The server's own threads, which serve connections, are told in
@@ -544,6 +549,53 @@ turborel: SQLCODE -917 (SQLSTATE 25006): the database is read only, as DATABASE.
 OK
 OK
 ```
+
+## A hold on a database
+
+DATABASE.HOLD is the node operator's hold on the database, OFF, READ_ONLY
+or REFUSED. Where the owner's DATABASE.READ_ONLY is the database's, the
+hold is the node's, given by `--set` or the configuration file, never
+logged or kept, and never set by SQL, so the owner it holds cannot lift
+it. A change takes effect at once. SIGHUP reads the configuration file
+again and takes the hold and its message from it, for the default and
+for each database served beside it, so a hold is put on and lifted with
+no restart ([turboreld](02-turboreld.md)). It holds across a restart as
+the file gives it again. The message is set before the hold, as the
+program starts and on SIGHUP, and the hold is lifted before the message
+is put back, so no client is refused without the message.
+
+```toml
+[DATABASE]
+HOLD = 'REFUSED'
+HOLD_MESSAGE = 'The account is suspended. Call support to restore it.'
+```
+
+READ_ONLY refuses every change as DATABASE.READ_ONLY ON does, with
+SQLSTATE 25006, and the database runs its queries and its maintenance.
+The two combine as either. A change is refused while one of them holds,
+and the hold is named first. Its message names DATABASE.HOLD and says
+the change is refused whatever DATABASE.READ_ONLY says, so the owner
+knows its own switch will not lift it. Once the hold is OFF, the owner's
+switch alone decides.
+
+REFUSED holds the database read only too, and turns its clients away. A
+login is refused once its credentials are proved, with SQLSTATE 08T01,
+SQLCODE -919, and the message DATABASE.HOLD_MESSAGE gives, as the
+operator wrote it, or that the database is held if it is empty. A
+session already open is refused so at its next request and ended, its
+transaction rolled back. A client gives 08T01 as it is told and never
+tries it again, nor the next of several hosts
+([Connecting](../client/04-library-connections.md#several-servers)).
+The owner is refused too. A user granted the role BACKUP the owner
+created is not, so backups go on under the hold
+([Backups and Recovery](10-backups.md)). A replica's links to the other
+members are not logins, so the group goes on.
+
+Each member of a group of replicas has its own hold, as each has its own
+operator, and a member's hold holds its own clients alone. A backup
+promoted to primary is held as its own node's setting says, not as the
+old primary's was. To hold a whole group, its operator holds each
+member.
 
 ## Several databases in one server *(extension)*
 
