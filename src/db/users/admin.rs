@@ -101,7 +101,7 @@ impl State {
         }
         if let Some(who) = self.unmanaged(by, target) {
             return Err(not_managed(&format!(
-                "RULES.md D2743: {by} holds USER_ADMIN, which manages no user that is {who}, so {target} is not"
+                "RULES.md D2743: {by} holds USER_ADMIN, which manages every user but the owner, the holders and itself, and {target} is {who}"
             )));
         }
         let fresh = !self.users.exists(target) && !self.catalog.roles().is_role(target);

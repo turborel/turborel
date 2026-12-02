@@ -125,6 +125,7 @@ mod temporal_references;
 mod transport;
 mod triggers;
 mod truncate;
+mod user_admin;
 mod user_limits;
 mod vector;
 mod vector_embed;

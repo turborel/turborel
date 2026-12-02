@@ -82,6 +82,8 @@ mod targets;
 mod timeouts;
 mod tls;
 mod transport;
+mod user_admin;
+mod user_admin_replicated;
 mod user_limits;
 mod uuids;
 mod waiting;

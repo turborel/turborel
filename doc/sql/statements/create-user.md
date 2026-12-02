@@ -58,7 +58,8 @@ it says it is ([Users and Authentication](../../operator/05-users.md)).
 The authorization identifier is an identifier. A regular one, such as
 `carol`, is folded to upper case, CAROL. A delimited one, such as
 `"carol"`, is taken as written. INFORMATION_SCHEMA.USERS lists the users
-to the owner, and to any other user itself alone.
+to the owner, to a holder of USER_ADMIN itself and the users it manages,
+and to any other user itself alone.
 
 A `<user limit>` gives the user a limit *(extension)*. CONNECTION LIMIT
 is the most connections of a server it may hold at once, STATEMENT LIMIT
@@ -80,23 +81,36 @@ role](../../operator/05-users.md#default-role)). NO DEFAULT ROLE, as
 leaving it out, gives the user none. INFORMATION_SCHEMA.USERS shows it
 in DEFAULT_ROLE.
 
+The owner makes users, and so does a holder of USER_ADMIN, a role the
+owner grants *(extension)*. A holder makes no user of a name the
+database knows already, as a schema's owner or a grantee of a privilege
+or a role, so no user it makes takes over what such a name holds
+([Managing users without the
+owner](../../operator/05-users.md#managing-users-without-the-owner)).
+
 CREATE USER is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or a holder of USER_ADMIN.
 3. No user has the identifier, and no role ([CREATE ROLE](create-role.md)).
 4. Of a password, the database has a credentials plug-in to make a
    verifier. A server always has one.
 5. A `<user limit>` names each resource once, and its number is at most
    4294967295.
 6. A `<default role>` is written once, and names a role.
+7. Of a holder of USER_ADMIN, the identifier is none the database knows
+   already, as a schema's owner or a grantor or grantee of a privilege or
+   a role, and a `<default role>` names a role granted to PUBLIC and not
+   USER_ADMIN.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner, or a holder of USER_ADMIN, the role the owner
+grants ([Managing users without the
+owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
 ## ERRORS
 
@@ -105,8 +119,9 @@ The database's owner alone.
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | Neither PASSWORD nor CERTIFICATE is written, PASSWORD's literal is not, OR is not followed by CERTIFICATE, or a `<user limit>` or `<default role>` is not whole |
-| 42000 | -103 | A user, or a role, has the identifier, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -103 | A user, or a role, has the identifier, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role, or of a holder a role not granted to PUBLIC |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder makes USER_ADMIN the default role |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the identifier is one the database knows already |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES
@@ -144,7 +159,7 @@ CREATE USER DAVE PASSWORD 'x';
 ```
 
 ```
-turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs a user statement, and BOB is not it
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner and a holder of USER_ADMIN run a user statement, and BOB is neither
 ```
 
 Run by ANN, a user of limits:

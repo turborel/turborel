@@ -243,6 +243,18 @@ mod tests {
         assert!(user.holds(None) && !user.holds(Some("B")));
     }
 
+    /// Verifies: [EXTENSION] RULES.md D2740, D2742. USER_ADMIN is a role of
+    /// every set of roles, none created, and a name holds it only by an
+    /// authorization of it to that name itself, not through another role,
+    /// nor another role's to it.
+    #[test]
+    fn user_admin_is_a_role_held_only_by_its_own_grant() {
+        let r = roles(&["R"], vec![granted(USER_ADMIN, Some("ADM")), granted("R", Some("BOB")), granted("R", Some("ADM"))]);
+        assert!(r.is_role(USER_ADMIN) && r.is_role("R") && !r.is_role("ADM"));
+        assert!(Roles::default().is_role(USER_ADMIN), "of every set of roles");
+        assert!(r.holds_user_admin("ADM") && !r.holds_user_admin("BOB") && !r.holds_user_admin("R"));
+    }
+
     /// Verifies: [DESIGN] RULES.md D75, ISO/IEC 9075-2:2023 §12.1 GR2: the
     /// WITH ADMIN OPTION is held through a grantable authorization to the
     /// identifier or to a role applicable for it, not through one that is
