@@ -11,7 +11,7 @@ use super::super::{Mutation, Package};
 
 /// Mechanisms of a vector index trained in a build whose removal must fail
 /// its tests.
-pub const TRAINED_BUILDS: [Mutation; 20] = [
+pub const TRAINED_BUILDS: [Mutation; 21] = [
     Mutation {
         name: "parallel-builds-hnsw-quantized-spread",
         package: Package::Core,
@@ -211,5 +211,15 @@ pub const TRAINED_BUILDS: [Mutation; 20] = [
         replacement: "n.iter().filter(|p| **p < probes).count()",
         integration: &[],
         unit: &["engine::ivf::tests::calibrated::the_least_probes_that_meet_each_accuracy_are_kept"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-held-out",
+        package: Package::Core,
+        breaks: "the queries the probes are measured by are trained on, so the centroids are drawn toward them (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "keys.get(*at).is_some_and(|k| held.binary_search(k).is_err())",
+        replacement: "true",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_queries_are_held_out_of_the_training_sample"],
     },
 ];

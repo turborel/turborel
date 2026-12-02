@@ -34065,7 +34065,10 @@ to meet each target accuracy (`engine/ivf/calibrate.rs`), since a share
 of the lists fixed ahead met a target on some data and missed it on
 other. Once its lists are written it takes as queries the 87 live
 entries of the least XXH3 of their row and vector hash, the same of any
-order of its entries. It finds each query's ten true nearest among the
+order of its entries. Its k-means and quantizer train on a sample that
+holds those entries out, so its centroids are not drawn toward them and
+they stand for queries it never saw, which a measure of entries it
+trained on would overstate. It finds each query's ten true nearest among the
 other entries, never the query's own entry, and ranks the lists by
 their centroids' distance from the query as a search does. A neighbour
 is found by as many probes as its list's rank and one, and a query's

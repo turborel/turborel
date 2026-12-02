@@ -4,7 +4,7 @@
 //! the measured probes reach on queries it never saw, and probes measured
 //! again each time it trains anew.
 
-use super::calibrate::{NEAREST, QUERIES, Z, table};
+use super::calibrate::{NEAREST, QUERIES, Z, table, training_sample};
 use super::*;
 use crate::sync::read;
 
@@ -147,4 +147,25 @@ fn an_index_measures_its_probes_again_each_time_it_trains_anew() {
     };
     assert_eq!(held, measured, "measured again");
     assert!(ivf.probes_for(90).is_some_and(|p| p < lists), "fewer than every list");
+}
+
+/// Verifies: [DESIGN] RULES.md D1580, the queries held out. The sample a
+/// build or load trains its centroids on holds every entry but the
+/// queries its probes are then measured by, so those stand for queries it
+/// never saw.
+#[test]
+fn the_queries_are_held_out_of_the_training_sample() {
+    let dims = 16;
+    let flat = clustered(3_000, dims, 20, 3);
+    let rows: Vec<u64> = (0..3_000).map(row).collect();
+    let picked = training_sample(&flat, &rows, (dims, config(dims).seed));
+    assert_eq!(picked.len(), (3_000 - QUERIES) * dims, "all but the queries");
+    let (ivf, _budget) = built(&flat, dims, None);
+    assert!(ivf.maintain().unwrap());
+    let state = read(&ivf.inner.state).unwrap();
+    let queries = ivf.neighbours(&state, &Alone).unwrap();
+    let sampled: Vec<&[f32]> = picked.chunks_exact(dims).collect();
+    for (query, _) in &queries {
+        assert!(!sampled.contains(&query.vector.as_slice()), "row {} trained on", query.row);
+    }
 }

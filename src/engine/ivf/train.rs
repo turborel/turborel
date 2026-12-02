@@ -12,6 +12,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
+use super::calibrate::{least_keys, query_key, training_sample};
 use super::lists::{self, Layout};
 use super::open::{free_state, used};
 use super::write::{Found, floats_of};
@@ -21,7 +22,7 @@ use super::{
 };
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
-use crate::engine::hnsw::{Codec, Metric, NO_PAGE, SAMPLE_MOST, grow, sample};
+use crate::engine::hnsw::{Codec, Metric, NO_PAGE, SAMPLE_MOST, grow};
 use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
@@ -242,7 +243,8 @@ impl Ivf {
     }
 
     /// A sample of the live vectors, as stored, at most the target lists'
-    /// sample and `SAMPLE_MOST`, by reservoir sampling seeded; the lists
+    /// sample and `SAMPLE_MOST`, by reservoir sampling seeded, less the
+    /// queries its probes will be measured by; the lists
     /// to train; the codec now; the sample's room. Read from `state`'s lists, of an index of
     /// `live` entries trained on `trained_on`, with no lock held.
     fn sampled(&self, state: &Shape, (live, trained_on): (u64, u64)) -> Result<Sampled> {
@@ -252,16 +254,17 @@ impl Ivf {
         let held = inner.budget.reserve(most.saturating_mul(inner.dims).saturating_mul(F32_BYTES), "an IVF index's training sample")?;
         let mut rng = Rng::new(inner.seed ^ trained_on);
         let (mut flat, mut seen, mut buf, mut v) = (Vec::new(), 0_usize, Vec::new(), vec![0.0_f32; inner.dims]);
-        let dims = inner.dims;
+        let (dims, mut keys, mut queries) = (inner.dims, Vec::new(), Vec::new());
         for head in &state.heads {
             lists::walk(&inner.pool, inner.file, (*head, state.layout.width), &mut buf, &mut |_, _, e| {
-                if lists::fields(e).is_none_or(|f| f.1 == 0) {
-                    return Ok(());
-                }
+                let Some((row, _, hash)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
+                let key = query_key(inner.seed, row, hash);
+                least_keys(&mut queries, key);
                 decoded(state, e.get(lists::ENTRY_HEAD..).unwrap_or_default(), &mut v);
                 seen = seen.saturating_add(1);
                 if flat.len() < most.saturating_mul(dims) {
                     flat.extend_from_slice(&v);
+                    keys.push(key);
                     return Ok(());
                 }
                 // Reservoir sampling (Vitter's Algorithm R). The n-th
@@ -270,10 +273,14 @@ impl Ivf {
                 if j < most {
                     let slot = flat.get_mut(j.saturating_mul(dims)..j.saturating_add(1).saturating_mul(dims)).unwrap_or_default();
                     slot.iter_mut().zip(&v).for_each(|(s, x)| *s = *x);
+                    keys.get_mut(j).into_iter().for_each(|k| *k = key);
                 }
                 Ok(())
             })?;
         }
+        // The queries its probes are measured by are held out (`calibrate.rs`).
+        let kept = flat.chunks_exact(dims.max(1)).zip(&keys).filter(|(_, k)| queries.binary_search(k).is_err());
+        let flat = kept.flat_map(|(v, _)| v.iter().copied()).collect();
         Ok((flat, target, state.codec.clone(), held))
     }
 
@@ -491,7 +498,7 @@ impl Ivf {
     fn trained_whole(&self, (flat, rows): Entries, spread: &dyn Spread) -> Result<State> {
         let inner = &*self.inner;
         let target = inner.target_lists(u64::try_from(rows.len()).unwrap_or(u64::MAX));
-        let picked = Arc::new(sample(&flat, inner.dims, inner.seed));
+        let picked = Arc::new(training_sample(&flat, &rows, (inner.dims, inner.seed)));
         let lists = target.min(rows.len().checked_div(TRAIN_PER_LIST).unwrap_or(1)).max(1);
         let centroids = kmeans::train(&inner.metric, &picked, (inner.dims, lists), inner.seed, spread)?;
         let codec = inner.quantizer.as_ref().map(|q| q.train_spread(&picked, inner.dims, inner.seed, spread)).transpose()?;
