@@ -48,6 +48,25 @@ fn walked_checkpoints(store: &dyn BackupTarget, dir: &Path) -> u64 {
     kept.iter().map(|k| bytes(k) + bytes(&format!("{space}/-m/{}", k.rsplit('.').next().unwrap()))).sum()
 }
 
+/// The bytes of the trees of `dir`'s files in `store`, its chunks, leaves
+/// and roots.
+fn tree_bytes(store: &dyn BackupTarget, dir: &Path) -> u64 {
+    let space = space_name(dir);
+    let names = ["-c", "-l", "-t"].iter().flat_map(|kind| store.list(&format!("{space}/{kind}/")).unwrap()).collect::<Vec<_>>();
+    names.iter().map(|n| u64::try_from(store.read(n, 0, u32::MAX).unwrap().len()).unwrap()).sum()
+}
+
+/// Table B of `n` rows beside T, never changed after.
+fn unchanged(db: &Database, n: i64) {
+    let s = db.session("APP");
+    s.run("CREATE TABLE B (K INTEGER NOT NULL, FILLER CHAR(200))").unwrap();
+    for first in (0..n).step_by(500) {
+        let values: Vec<String> = (first..n.min(first + 500)).map(|k| format!("({k}, 'b')")).collect();
+        s.run(&format!("INSERT INTO B VALUES {}", values.join(", "))).unwrap();
+    }
+    s.commit().unwrap();
+}
+
 /// Changes every row of T, commits and checkpoints, a second later.
 fn changed(db: &Database, clock: &FixedClock, at: &mut i64) {
     *at += SECOND;
@@ -61,7 +80,9 @@ fn changed(db: &Database, clock: &FixedClock, at: &mut i64) {
 /// Verifies: [EXTENSION] RULES.md D2530, D2532. With checkpoints kept a
 /// minute, each checkpoint of changed pages keeps the last one's, so the
 /// store holds checkpoints and page versions of history, as many bytes of
-/// checkpoints as a walk of the store finds and a total of the parts. A
+/// checkpoints as a walk of the store finds and a total of the parts. The
+/// pages of a table never changed, which the newest checkpoint reads too,
+/// are no part of it. A
 /// crash and an opening walk them afresh and find the same. Past the
 /// minute, a checkpoint lets them go and both count none, after another
 /// opening too. A database on a store has no archive or backup here, and
@@ -76,6 +97,7 @@ fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     let db = opened_at(&store, &dir, &clock);
     db.set_setting("STORAGE.RETAIN_SECONDS", &number(60)).unwrap();
     base(&db, 300);
+    unchanged(&db, 4_000);
     db.checkpoint().unwrap();
     for _ in 0..3 {
         changed(&db, &clock, &mut at);
@@ -85,6 +107,7 @@ fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     assert_eq!((archive, backup), (Some(0), Some(0)));
     assert_eq!(checkpoints, Some(walked_checkpoints(&*store, &dir)), "as a walk finds");
     assert!(versions.unwrap() > 0, "pages changed since the oldest");
+    assert!(versions.unwrap() * 2 < tree_bytes(&*store, &dir), "B's pages, which every checkpoint reads, are none of it");
     assert_eq!(total, Some(checkpoints.unwrap() + versions.unwrap()));
     drop(db);
     let db = opened_at(&store, &dir, &clock);

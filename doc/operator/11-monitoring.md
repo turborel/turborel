@@ -6,8 +6,9 @@ A database shows what its sessions are doing and what its statements
 have done, in views of the Information Schema. A server's connections are in
 CONNECTIONS, and the statements run since the database was opened are in
 STATEMENT_STATISTICS. What each table holds and takes is in
-TABLE_STATISTICS, and how each index is used in INDEX_STATISTICS. All
-four are this implementation's own
+TABLE_STATISTICS, and how each index is used in INDEX_STATISTICS. What
+it keeps of its history is in RETAINED_HISTORY. All five are this
+implementation's own
 ([The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension)).
 
 Each view an operator reads is told in a chapter of its own.
@@ -24,6 +25,7 @@ Each view an operator reads is told in a chapter of its own.
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
+| RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
 | HOST_PLUGINS, EXTENSION_OBJECTS | the host plug-ins running and what each installed extension declares | [Host Plug-ins](../client/12-plugins-host.md), [Plug-ins](../client/07-plugins.md) |
 
 ## Who sees what
@@ -273,6 +275,38 @@ greatest values, its most common values and its histogram.
 A user sees there the columns on which they hold a privilege. How the
 statistics are gathered is told in
 [Background work](03-databases.md#background-work).
+
+## History kept
+
+RETAINED_HISTORY has one row of the bytes the database keeps so a
+point-in-time restore or a copy can reach back, by part and in all. The
+owner sees it, and so does a user granted MONITOR.
+
+| Column | |
+|---|---|
+| ARCHIVE_BYTES | the bytes of the archive's segments not removed ([Backups and Recovery](10-backups.md)) |
+| BACKUP_BYTES | the bytes the backups completed wrote, a backup counted once it completes, and no longer once a rescan finds it gone |
+| CHECKPOINT_BYTES | of a database kept in a store, the bytes of the checkpoints it keeps but the newest, as STORAGE.RETAIN_SECONDS and its copies keep them ([Stores and Copies](12-stores.md)), or NULL of a database in no store |
+| PAGE_VERSION_BYTES | of a database kept in a store, the bytes of the page versions only those checkpoints read, or NULL |
+| TOTAL_BYTES | the sum of the others |
+
+Each part is counted as what it counts is added and removed, a backup
+or a segment as the backup history records it, and a store's as each
+checkpoint is kept. So reading it walks neither the history nor the
+store, and it may be read as often as a meter asks. The database here is
+kept in memory, so it has no history and is in no store.
+
+```sql
+SELECT ARCHIVE_BYTES, BACKUP_BYTES, CHECKPOINT_BYTES, TOTAL_BYTES
+    FROM INFORMATION_SCHEMA.RETAINED_HISTORY;
+```
+
+```
+        ARCHIVE_BYTES |         BACKUP_BYTES |     CHECKPOINT_BYTES |          TOTAL_BYTES
+----------------------+----------------------+----------------------+----------------------
+                    0 |                    0 |                 NULL |                    0
+(1 row)
+```
 
 ## See also
 

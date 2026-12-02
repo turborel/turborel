@@ -354,12 +354,17 @@ budget, keeps the hot chunks (D1535), and the files never synced stay on
 the local file system (D1536). Because no object is ever changed, a kept
 checkpoint's manifest reads every page as that checkpoint wrote it,
 which is how a copy is made (8.13) and what the sweep keeps (D1541).
+The checkpoints kept but the newest, and the page versions only they
+read, are the history the store holds. Which objects those are changes
+only as the checkpoints kept change, so the space counts their bytes
+right after each sweep and keeps the count, and a meter reads it with
+no walk of the store (D2532).
 
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
-  D1146, D1530 to D1536 and D1541, and rules R-ERR-4 and R-SAFE-1, in
+  D1146, D1530 to D1536, D1541 and D2532, and rules R-ERR-4 and R-SAFE-1, in
   RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
