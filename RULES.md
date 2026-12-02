@@ -34526,6 +34526,15 @@ does, so no put moves the chunk and the next try ends. Where the chunk
 is now is named by the synced tree, by the manifest about to be put, or
 by an object a sync holds from the sweep, so the sweep never takes it.
 
+The retry is safe only as a place taken is never given to other bytes.
+An object's name holds its kind, file, place and version, and a version
+is a claim's epoch above a count given once (D1630), the epoch one past
+every earlier claim's (D1534). A put is of a new name alone, as a store
+refuses a name it holds (D1531), and every object's frame carries its
+digest (D1532). So a name the sweep took is never put again, a fetch of
+it finds nothing, never other bytes, and the read looks where the chunk
+is now.
+
 The sweep is not held off by readers, which would need every read to
 note what it holds in a place the sweep reads. A read pays only when it
 lost the race, and then once.
