@@ -13,6 +13,7 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 mod fingerprint;
 mod fresh;
 mod guided;
+mod linked;
 mod merged;
 mod pq;
 mod recall;

@@ -60,6 +60,7 @@ impl State {
         if !reopening.unbuilt.iter().any(|n| n == name) {
             reopening.unbuilt.push(name.to_owned());
         }
+        reopening.replayed.push(name.to_owned());
         true
     }
 
@@ -77,10 +78,14 @@ impl State {
         if let Some(reopening) = self.reopening.as_mut() {
             let found = reopening.indexes.get(&(index.name.clone(), table.generation));
             let reopened = found.map(|locator| method.open_on(types, locator, (table, index))).transpose()?.flatten();
+            let imaged = found.is_some();
             if let Some(structure) = reopened {
                 return Ok((Arc::from(structure), true));
             }
             reopening.unbuilt.push(index.name.clone());
+            if !imaged {
+                reopening.replayed.push(index.name.clone());
+            }
             // Built once the database is reopened (`Database::reopen`).
             return Ok((Arc::from(method.create_on(types, (table, index))?), true));
         }

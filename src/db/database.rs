@@ -126,6 +126,10 @@ struct Shared {
     /// \[EXTENSION\] What each user's sessions hold now under its limits
     /// (`users/limits.rs`, RULES.md D1486).
     gauges: super::users::Gauges,
+    /// \[DESIGN\] (RULES.md D1584) Where the log stood as each index's last
+    /// run of its whole structure asked for was logged, so asks made
+    /// before it are taken as answered (`Database::whole_wanted`).
+    wholes: Mutex<std::collections::HashMap<String, crate::log::Lsn>>,
 }
 
 impl Default for Database {
@@ -174,6 +178,7 @@ impl Database {
             counts: counts::Counts::default(),
             prepared: super::prepared::Shared::default(),
             gauges: super::users::Gauges::default(),
+            wholes: Mutex::default(),
         });
         db.serve_read_ahead();
         db
@@ -229,6 +234,12 @@ impl Database {
     /// Its background work.
     pub(super) fn background(&self) -> &Background {
         &self.0.background
+    }
+
+    /// Where the log stood as each index's last run of its whole structure
+    /// asked for was logged (`Database::whole_wanted`).
+    pub(super) fn wholes(&self) -> &Mutex<std::collections::HashMap<String, crate::log::Lsn>> {
+        &self.0.wholes
     }
 
     /// Refuses every call from now on.
@@ -479,7 +490,8 @@ impl Database {
         self.change(|st| {
             st.declare_plugin(log.name(), log.configurable())?;
             st.log = Some(log);
-            Ok(())
+            // [DESIGN] RULES.md D1584. Its indexes' structure goes to it.
+            st.link_indexes(false)
         })?;
         self.tell_plugin(told.configurable())?;
         self.tell_durability()

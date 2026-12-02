@@ -321,7 +321,8 @@ impl Database {
         self.build_index(spec, &|st, tx| {
             st.log_definition(Some(tx), spec.change())?;
             st.log_built(&spec.table);
-            Ok(())
+            // [DESIGN] RULES.md D1584. Its structure is logged after it.
+            st.link_built(&spec.name)
         })
     }
 
@@ -483,7 +484,7 @@ impl Database {
                 st.swap_index((&built, name))?;
                 st.log_definition(Some(tx), change.clone())?;
                 st.log_built(&ix.table);
-                Ok(())
+                st.link_built(name)
             });
         }
         let tx = current.begin();

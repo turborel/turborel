@@ -244,6 +244,7 @@ impl DiskEngine {
 impl Engine for DiskEngine {
     const METHOD: &'static str = DISKANN_METHOD;
     const LIST_OPTION: &'static str = options::SEARCH_LIST;
+    const LINKED: bool = true;
     fn meta(&self) -> PageId {
         self.ann.meta()
     }
@@ -325,10 +326,36 @@ impl Engine for DiskEngine {
             let _ = self.ann.retune(o.tuning);
         }
     }
-    // Its graph's, which the copies on a group's members need not share
+    // Its graph's, alike on every copy, as the log holds its links
     // (RULES.md D1584).
     fn fingerprint(&self) -> Option<u64> {
         self.ann.fingerprint().ok()
+    }
+    // The sequence of its graph's last change logged or applied (D1584).
+    fn structure_seq(&self) -> Option<u64> {
+        Some(self.ann.structure_seq())
+    }
+    // The log holds its graph change by change (RULES.md D1584).
+    fn logs_structure(&self) -> bool {
+        true
+    }
+    fn follow(&self, following: bool) {
+        self.ann.follow(following);
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.ann.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.ann.apply_linked(first, deltas)
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.ann.whole_run()
+    }
+    fn await_whole(&self) {
+        self.ann.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.ann.awaits_whole()
     }
 }
 

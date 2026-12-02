@@ -218,7 +218,8 @@ fn scope(record: &Record) -> Scope {
         | Change::RestorePoint { .. }
         | Change::Stale { .. }
         | Change::LobStale { .. }
-        | Change::Trained { .. } => false,
+        | Change::Trained { .. }
+        | Change::Linked { .. } => false,
     };
     if of_transaction && tx != NO_TRANSACTION { Scope::Open(tx) } else { Scope::Now }
 }
@@ -291,6 +292,9 @@ impl Standby for Database {
             open.iter().filter_map(|id| followed.remove(id)).collect()
         };
         self.replay_now(ends, held, last.unwrap_or_default())?;
+        // [DESIGN] RULES.md D1584. A run of the whole a crash cut ends in
+        // no log it will follow, so its index is built of its rows.
+        let cut = self.build_cut_runs()?;
         self.set_log(log)?;
         // [DESIGN] RULES.md D1503. Its commits from now are past every
         // timestamp it was given, and what it applied is read.
@@ -301,6 +305,7 @@ impl Standby for Database {
         // [DESIGN] RULES.md D1580. Its indexes train again, as maintenance
         // finds them due.
         self.follow_indexes(false)?;
+        self.log_wholes(&cut)?;
         self.snapshot()?.note_due_maintenance();
         self.maintain_if_due();
         self.archive_settings_applied()

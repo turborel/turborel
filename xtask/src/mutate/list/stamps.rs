@@ -34,7 +34,7 @@ pub const STAMPS: [Mutation; 7] = [
         name: "stamps-record-instant",
         package: Package::Core,
         breaks: "a definition's record loses its instant",
-        file: "src/log/record.rs",
+        file: "src/log/record/fields.rs",
         original: "    Ok(Now { utc, zone })",
         replacement: "    Ok(Now { utc: 0, zone })",
         integration: &[

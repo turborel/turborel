@@ -57,6 +57,7 @@ mod found_tail;
 mod fragments;
 mod fulltext_cuts;
 mod graph_json_xml_cuts;
+mod graph_linked;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -406,7 +407,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 30] {
+fn grouping() -> [&'static [Mutation]; 31] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -434,6 +435,7 @@ fn grouping() -> [&'static [Mutation]; 30] {
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
         &ivf_logged::IVF_LOGGED,
+        &graph_linked::GRAPH_LINKED,
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,

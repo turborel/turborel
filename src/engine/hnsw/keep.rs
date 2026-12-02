@@ -10,6 +10,7 @@ use std::sync::{Arc, RwLockReadGuard};
 
 use super::chain::{Reader as ChainReader, Tail, Writer as ChainWriter, free_pages};
 use super::graph::{Graph, NONE};
+use super::linked;
 use super::log::{MEMORY_STEP, grow};
 use super::random::{Rng, vector_hash};
 use super::view::{TRIES, contended};
@@ -59,13 +60,21 @@ impl Hnsw {
         // is read as some writer left it.
         let _appends = graph.hashes();
         let mut log = lock(&inner.log)?;
+        // The deltas made are logged first, so the image holds each of
+        // them its sequence counts (RULES.md D1584). The queue is held
+        // until the image is written, so a list changed meanwhile has its
+        // delta waiting, its writer holding its lock, and the image holds
+        // at most that one change of it, which its delta passes over.
+        let mut pending = inner.pending.hold();
+        self.logged_held(&mut log, &mut pending)?;
+        let seq = inner.seq.load(std::sync::atomic::Ordering::Acquire);
         let mut image_head = lock(&inner.image)?;
         let old = [
             ChainReader::new(&inner.pool, inner.file, *image_head)?.pages()?,
             ChainReader::new(&inner.pool, inner.file, log.0.head)?.pages()?,
         ];
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
-        if let Err(error) = image::write(&graph, &codec, &mut w) {
+        if let Err(error) = image::write(&graph, (&codec, seq), &mut w) {
             // Unpublished pages, so a failed free leaks pages only.
             let _ = w.abandon();
             return Err(error);
@@ -94,7 +103,7 @@ impl Hnsw {
     /// The graph, read, and its codec's bytes, written by the codec with
     /// no lock held (R-ERR-4). The graph is read again if maintenance
     /// changed the codec meanwhile.
-    fn codec_bytes(&self) -> Result<(RwLockReadGuard<'_, Graph>, Vec<u8>)> {
+    pub(super) fn codec_bytes(&self) -> Result<(RwLockReadGuard<'_, Graph>, Vec<u8>)> {
         let inner = &*self.inner;
         for _ in 0..TRIES {
             let codec = read(&inner.graph)?.codec().cloned();
@@ -259,7 +268,9 @@ impl Hnsw {
         let nodes = u64::try_from(graph.len()).unwrap_or(u64::MAX);
         let dead = tombstones_due(&graph);
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live() >= inner.train_rows;
-        dead || untrained || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
+        // A copy following repairs and trains nothing of its own.
+        let own = (dead || untrained) && !self.following();
+        own || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
     }
 
     /// Does the maintenance due, and whether it did any.
@@ -272,23 +283,34 @@ impl Hnsw {
             return Ok(false);
         }
         let inner = &*self.inner;
+        if self.following() {
+            self.save()?;
+            return Ok(true);
+        }
         // Past `MOST_LOST` swaps lost to writers, they wait for this one.
         let _fenced = if inner.lost.load(Relaxed) >= fence::MOST_LOST { Some(inner.fence.raise()?) } else { None };
         if let Some((mut copy, changes, held)) = self.copied()? {
-            let mut changed = false;
+            // The deltas that make the graph the copy, so each copy of the
+            // index makes it so and recomputes nothing (RULES.md D1584).
+            let mut deltas = Vec::new();
             if inner.quantizer.is_some() && copy.code_bytes().is_none() && copy.live() >= inner.train_rows {
                 let flat = live_vectors(&copy);
                 self.train(&mut copy, &flat, &Alone)?;
-                changed = true;
+                deltas.extend(book_of(&copy).map(|book| linked::codec(&book)));
             }
+            let mut repaired = true;
             if tombstones_due(&copy) {
                 let mut s = inner.scratch.take();
                 copy.repair(&inner.metric, &inner.build(), &mut s);
                 inner.scratch.give(s);
+                let graph = read(&inner.graph)?;
+                repaired = graph.changes() == changes;
+                deltas.extend(linked::changed_lists(&graph, &copy));
+                drop(graph);
                 copy = copy.compacted();
-                changed = true;
+                deltas.push(linked::compact());
             }
-            let swapped = !changed || self.swap(copy, changes)?;
+            let swapped = deltas.is_empty() || (repaired && self.swap(copy, changes, &deltas)?);
             drop(held);
             if !swapped {
                 // Changed meanwhile, so the work is let go. Maintenance
@@ -328,12 +350,17 @@ impl Hnsw {
     /// had no change since `changes` and no writer is past the fence. Gives
     /// whether it did. A writer past the fence may yet link its node's back
     /// edges, which a renumbered graph would lose.
-    fn swap(&self, built: Graph, changes: u64) -> Result<bool> {
+    fn swap(&self, built: Graph, changes: u64, deltas: &[Vec<u8>]) -> Result<bool> {
         let inner = &*self.inner;
         let mut graph = write(&inner.graph)?;
         if graph.changes() != changes || !inner.fence.idle()? {
             return Ok(false);
         }
+        let mut pending = inner.pending.hold();
+        for d in deltas {
+            pending.push(d);
+        }
+        drop(pending);
         let mut built = built;
         built.epoch = graph.epoch.wrapping_add(1);
         built.set_changes(changes.wrapping_add(1));
@@ -361,9 +388,22 @@ impl Hnsw {
     }
 }
 
+/// Reserves what `graph` holds now, as a replay of its deltas leaves it,
+/// and counts it as the reservation's use (`settle`).
+///
+/// # Errors
+///
+/// SQLCODE -918 if the budget refuses.
+pub(super) fn reserve_for(memory: &mut (Reservation, usize), graph: &Graph) -> Result<()> {
+    let used: usize = graph.levels().into_iter().map(|level| graph.node_bytes(level)).sum();
+    grow(memory, used.saturating_sub(memory.1))?;
+    settle(memory, graph);
+    Ok(())
+}
+
 /// Counts what `graph` holds now as the reservation's use, giving back
 /// what it no longer needs past a step.
-fn settle(memory: &mut (Reservation, usize), graph: &Graph) {
+pub(super) fn settle(memory: &mut (Reservation, usize), graph: &Graph) {
     let used: usize = graph.levels().into_iter().map(|level| graph.node_bytes(level)).sum();
     memory.1 = used;
     let enough = used.saturating_add(MEMORY_STEP);
@@ -373,6 +413,16 @@ fn settle(memory: &mut (Reservation, usize), graph: &Graph) {
 }
 
 /// The live nodes' full vectors, one after another, for training.
+/// The bytes of `graph`'s codec, if it keeps codes, written with no lock
+/// held, as the codec may be a plug-in's.
+fn book_of(graph: &Graph) -> Option<Vec<u8>> {
+    graph.codec().map(|codec| {
+        let mut bytes = Vec::new();
+        codec.write(&mut bytes);
+        bytes
+    })
+}
+
 fn live_vectors(graph: &Graph) -> Vec<f32> {
     let mut flat = Vec::new();
     let mut buf = vec![0.0_f32; graph.dims];
