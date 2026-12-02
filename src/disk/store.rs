@@ -24,6 +24,7 @@
 //! * `keys` names the objects.
 //! * `frame` frames and checks every object.
 //! * `tree` cuts a file into chunks and leaves.
+//! * `nodes` names a large file's leaves through levels of nodes.
 //! * `manifest` encodes manifests, checkpoints and copy descriptors.
 //! * `cache` is the local cache.
 //! * `file` and `sync` are a file and how it is made durable.
@@ -45,6 +46,7 @@ mod handle;
 pub(crate) mod keys;
 mod manifest;
 mod moved;
+mod nodes;
 mod space;
 mod sync;
 mod tree;
@@ -53,6 +55,7 @@ mod versions;
 pub use frame::STORE_FORMAT;
 pub use keys::space_name;
 pub use manifest::Descriptor;
+pub use nodes::NODE_REFS;
 pub use tree::{CHUNK_BYTES, INLINE_LEAVES, LEAF_CHUNKS};
 pub use versions::{Branch, Checkpointed, CopyOf, KeptCheckpoint, Versions};
 

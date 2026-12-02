@@ -13,6 +13,7 @@ use std::sync::Arc;
 use super::frame::{Framed, frame, unframe};
 use super::keys::{self, DESCRIPTOR, MANIFESTS, Origin};
 use super::manifest::{Leaves, Manifest};
+use super::nodes::{decode_node, encode_node};
 use super::space::{failed, newest};
 use super::tree::{Ref, Refs, decode_refs, encode_refs};
 use super::{Shared, get, get_if, list, put_new};
@@ -74,7 +75,9 @@ fn moved_bytes(name: &str, rest: &str, bytes: Vec<u8>, spaces: (&str, &str)) -> 
         return tree(Framed::Leaf);
     }
     if rest.starts_with("/-t/") {
-        return tree(Framed::Root);
+        // A root or a node keeps its level (`nodes.rs`).
+        let (level, refs) = decode_node(unframe(Framed::Root, name, &bytes)?)?;
+        return Ok(frame(Framed::Root, &encode_node(level, &renamed(&refs, spaces))));
     }
     if rest.starts_with(&format!("/{MANIFESTS}/")) {
         let mut manifest = Manifest::decode(name, &bytes)?;

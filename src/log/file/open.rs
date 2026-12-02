@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use super::buffered::Buffering;
-use super::{FileLog, FileLogOptions, LogRecovery, Segment, check_segment_size, segment_blocks, segment_number, split};
+use super::{FileLog, FileLogOptions, LAST_SEGMENT, LogRecovery, Segment, check_segment_size, segment_blocks, segment_number, split};
 use crate::disk::block::{BlockFile, BlockId, HEADER_LEN, ReadWith, Recovery};
 use crate::disk::io::{Durability, FileSystem, OpenMode};
 use crate::error::{Code, Result, SqlError};
@@ -53,6 +53,14 @@ impl FileLog {
         let Some(&(first, _)) = numbered.first() else {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] {} holds no log", dir.display())));
         };
+        // A position holds no segment past the last (RULES.md D1628), so
+        // none was written by a log.
+        if let Some((past, _)) = numbered.iter().find(|(n, _)| *n > LAST_SEGMENT) {
+            return Err(SqlError::new(
+                Code::Corrupt,
+                format!("[DESIGN] RULES.md D1628: the log in {} holds segment {past}, past the last a position holds", dir.display()),
+            ));
+        }
         for (n, (number, _)) in numbered.iter().enumerate() {
             let expected = first.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
             if *number != expected {

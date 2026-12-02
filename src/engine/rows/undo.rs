@@ -67,6 +67,10 @@ const INDEX_BITS: u32 = 16;
 const INDEX_MASK: u64 = (1 << INDEX_BITS) - 1;
 /// The most versions a batch holds.
 const MOST_VERSIONS: usize = 1 << INDEX_BITS;
+/// \[DESIGN\] The last batch number a position holds above its index,
+/// 2^48 - 1. Past it the store takes no version, rather than give one a
+/// position another holds (RULES.md D1628).
+const LAST_BATCH: u64 = u64::MAX >> INDEX_BITS;
 /// Bytes of a batch's record before its versions, a `u32` count, and
 /// before each version, its length, a `u32`.
 const LENGTH_BYTES: usize = 4;
@@ -206,6 +210,10 @@ impl UndoStore {
             let mut stripe = self.stripes.mine().ok_or_else(missing)?;
             let early = if self.overflows(&stripe, version) { self.take_batch(&mut stripe) } else { None };
             let number = stripe.number.unwrap_or_else(|| self.begin_batch(&mut stripe));
+            if number > LAST_BATCH {
+                let spent = format!("[DESIGN] RULES.md D1628: the undo store has begun batch {LAST_BATCH}, the last a position holds");
+                return Err(SqlError::new(Code::Io, spent));
+            }
             let at = Lsn(number.checked_shl(INDEX_BITS).unwrap_or(u64::MAX) | index(stripe.count));
             self.resident.push(number, Arc::from(version));
             // Counted in its batch, it is pinned (`undo/gathered.rs`).
