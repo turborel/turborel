@@ -353,6 +353,9 @@ copy is held only if the chunk's bytes are still in the place it
 fetched them from, as another writer and a put may move them on, and a
 write grows the file's size and the count of unsynced bytes under the
 same lock as it changes the chunk, so a put sees all of them or none.
+A put, a cut and a removal take what they let go off that count under
+the lock they let it go in, so the count is the chunks held whatever
+fails after.
 A writer whose chunk moved tries again holding the file's syncing turn,
 which no put can then take, so it never races puts without end (D2720).
 
