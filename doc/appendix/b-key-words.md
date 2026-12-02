@@ -81,6 +81,8 @@ statements.
 | STATEMENT | none | in CREATE and ALTER USER, before LIMIT |
 | WORKER | none | in CREATE and ALTER USER, before LIMIT |
 | LIMIT | none | in CREATE and ALTER USER, after CONNECTION, STATEMENT or WORKER |
+| CERTIFICATE | none | in CREATE USER, after the user's name, WITH or OR, and in ALTER USER, after SIGN IN BY or OR |
+| SIGN | none | in ALTER USER, before IN BY |
 | DATABASE | none | in ALTER DATABASE, in SET DATABASE where a setting's name follows it, and in CREATE and DROP DATABASE COPY |
 | OWNER | none | in ALTER DATABASE |
 | CANCEL | none | at the start of a statement, where CONNECTION follows it |

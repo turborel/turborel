@@ -4383,8 +4383,9 @@ No standard defines these (RULES.md D43). They run outside a
 transaction, by the database's owner.
 
 ```
-CREATE USER name [WITH] PASSWORD 'literal'
+CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [WITH] PASSWORD 'literal'
+ALTER USER name SIGN IN BY { PASSWORD ['literal'] [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [NO] CREATE ROLE
 DROP USER name
 ALTER DATABASE OWNER TO name
@@ -4395,7 +4396,10 @@ ROLE takes that away (IW141). Rust has `Database::create_user`,
 `set_verifier`, `allow_role_creator`, `drop_user` and `set_owner`, and
 `Session::set_owner`. The view is INFORMATION_SCHEMA.USERS. A `Credentials`
 plug-in makes a verifier of a password. The server's is PBKDF2-HMAC-SHA256,
-keeping SCRAM-SHA-256's StoredKey and ServerKey.
+keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
+password, by certificate or by either, shown in USERS' SIGN_IN, and a
+user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
+Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`.
 
 ### A server's connections
 

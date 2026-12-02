@@ -1070,6 +1070,16 @@ as the core of its verification approach (§8).
 | D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
+| D1880 | The simulator runs many groups on many nodes under one seed, each generator split from it in one order |
+| D1881 | A node's faults fall on every replica it hosts, kills at any moment, links cut one way in any shape, and clocks moved past the maximum offset |
+| D1882 | Stand-ins of the page service and of page transfers run beside the groups, checked against the committed logs |
+| D1883 | The simulated store dies at a change and fails its reads a while, as the store's fault mode does |
+| D1884 | A toy store's transactions over each group's log are recorded and checked as a history |
+| D1885 | Histories are checked by a cycle checker of our own over Adya's direct serialization graph |
+| D1886 | Each isolation level is checked only for the phenomena §4.43.4 excludes at it |
+| D1887 | Version orders come from list reads, from what a store tells, and from a register read before its write |
+| D1888 | Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly |
+| D1889 | Turborel's own histories are checked at every isolation level |
 | D2480 | A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL |
 | D2481 | The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else |
 | D2482 | MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back |
@@ -1095,6 +1105,9 @@ as the core of its verification approach (§8).
 | D2547 | CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS |
 | D2550 | Each statistics view tells when its counts began |
 | D2551 | SERVER tells when the database's counts and the server's own began |
+| D2560 | A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown |
+| D2561 | A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired |
+| D2562 | Credentials held in memory are shared by their clones and replaced for the connections made after |
 
 ### The project
 
@@ -34486,6 +34499,379 @@ past its buckets its chains grow longer. A B-link index's hint of a
 leaf's page is four bytes, and a leaf past it is found without one. A
 log record or image is at most a block of 64 MiB. A writer of a length
 of more than a u32 holds is guarded by its caller.
+
+#### D1680. Each link of a member offers its build's capabilities and names its group after the hello, and speaks the set both ends have
+
+A group's link (TBREPL, D57) and a part's (TBPART, D1515) began with the
+protocol's name and version and the member's number, and nothing more.
+Every frame either carried was so fixed at version 1, and the protocol
+versions stay 1 from 0.1.0 on. A later release that added a frame, as
+the asking of D1620 added tags 13 and 14 and the heartbeats of D1621
+added empty frames, would send it to a member of a release that refuses
+it, so two releases could not run in one group, and a rolling upgrade
+would need a new version.
+
+So the hello stays as it was, and the member that makes a connection
+then sends, as its first frame, an offer of tag 0xF3 with the
+capabilities its build has, a set of bits as a u64, and the group it is
+a member of, a u64 (`server/src/replication/net/hello.rs`). The member
+that takes the connection answers with an offer of its own, and each
+side then speaks only the set both have. A member of a build that lacks
+a capability is so spoken to without it, and never dropped for the
+lack, and a bit a later build offers is dropped by the earlier, which
+knows nothing of it.
+
+A member of a build before offers, 0.1.0's first candidates among them,
+sends its hello and then its link's frames. The member that takes its
+connection reads a first frame that is no offer, takes the member to
+offer nothing and to be of group 0, sends no answer, hands that frame
+on as the link's, and notes the member as one of a build before offers.
+One that makes a connection to a member so noted waits an attempt's
+time for an answer that never comes, and then speaks nothing on that
+link and keeps it. An offer unanswered by a member not so noted fails
+the attempt, which is made again, since a member not yet listening
+behind an address that takes connections answers nothing either, and a
+link speaking nothing has no heartbeats to find it dead by. Every member
+links to every other, so a member of a build before offers soon makes
+its own connection and is noted. The offer it sent is refused there as
+a frame of no message, told once as `frame_refused`, which changes no
+state and keeps the link, and the next frames are read as before. So a
+hello with no offer and no group is accepted, as of the one group every
+such build serves. A part's connection is offered only to a member whose
+group link answered an offer, as a member of a build before offers would
+refuse an offer there as a part's message and close the connection. Adding a capability is no new version of either
+protocol, since a member that lacks it is never sent what needs it. The
+transport keeps the set each member's link last agreed, kept while the
+link is down, as the member is most likely of the same build once it is
+up again, and tells it (`Transport::capabilities`).
+
+The first bytes of the links' frames and the capabilities are taken in
+one registry, `replication/src/capabilities.rs`, and nowhere else. The
+consensus's messages take tags 1 up, in [VRR]'s order, and the
+driver's own frames 0xF0 up, so neither meets the other as either
+grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
+and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
+structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
+answer and a member's room (D1483), and 0xF3 for the offer. A part's message kinds, 1 to 7, are
+listed there too. Each tag names the capability it needs, if any. The
+capabilities are asked view changes (bit 0), heartbeats (bit 1),
+whole runs (bit 2) and offers (bit 3). A test refuses any tag, kind or bit taken twice. A
+later package adds a capability by one line of the registry and the
+tags that need it.
+
+#### D1681. A frame that needs a capability goes only over a link both of whose ends speak it, and a link without heartbeats is never dropped for silence
+
+A link withholds a frame whose tag needs a capability the link does not
+speak, as a frame lost, which the transport's contract allows (D57). So
+ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
+link speaks asked view changes, the ask for a whole run, tag 15, only
+to one whose link speaks whole runs, and an empty frame only to one
+whose link speaks heartbeats. A frame of a tag the registry does not
+name needs nothing, as a plug-in consensus's frames are its own. A
+part's link withholds a message whose kind needs a capability it lacks
+the same way. No kind needs one yet, and a part's heartbeats are as old
+as the link (D1519), so they need none.
+
+A link whose ends do not both speak heartbeats sends none, in either
+direction, and is never dropped for the other end's silence (D1621),
+since a member of a build without them sends nothing while it has
+nothing to send. TCP keepalive still watches the link (D1622), and the
+consensus's own heartbeats still tell a backup its primary lives.
+
+#### D1682. A consensus is told what each member's link speaks, and VR never asks a member without asked view changes and counts it willing
+
+The consensus decides whom it asks. A replica that sent ASKCHANGE to a
+member whose link withheld it would wait for an answer that never comes,
+and a group of two members of the older build and one of the newer
+would never change views. So the driver tells the consensus what each
+member's link speaks, once at first and again as it changes
+(`Consensus::spoken`, `replication/src/driver/spoken.rs`), afresh to a
+consensus made again. The default is to be told nothing, for a plug-in
+consensus.
+
+VR sends ASKCHANGE only to the members whose links speak asked view
+changes, and counts each other member as willing as it asks
+(`vr/asking.rs`). A member of a build without them changes views as
+[VRR §4.2] has it, by its own timer, so it is as willing as its build
+lets it be. A group of mixed builds so changes views as the newer
+members ask and the older ones time out, and a replica whose every
+other member is older starts a view change as its timer runs out, as
+[VRR §4.2] does. A member not yet heard of is asked, as before. Only a
+member whose link agreed a set without asked view changes is counted
+willing, and only while a frame of it came within a view timeout
+(`Asking::lately`), never one that is merely silent, unless no other
+member can be asked, when the replica changes views by its own timer as
+a member of the older build does. Silence counted
+willing would let a member cut off from the others, or a member of an
+older build that fell silent, make up the quorum of a replica alone and
+start view changes it cannot finish. A group whose primary is lost still
+moves on, as a member of the older build times out by itself and its
+STARTVIEWCHANGE starts the change, which the others notice once they
+too stop hearing the primary.
+
+Safety never rests on the asking. ASKCHANGE and CHANGEANSWER change no
+replica's view or status, and the view change that follows is VR's own
+STARTVIEWCHANGE and DOVIEWCHANGE quorums, so no two primaries serve one
+view and nothing committed is lost whoever was counted willing. A backup
+that heard its primary within a view timeout still ignores another
+member's STARTVIEWCHANGE (`follows`, `vr/lease.rs`, D1417). What a
+member counted willing costs is the asking's protection against churn
+(D1620). While such a member is in the group and heard, a member that
+stops hearing its primary but still hears it, as one whose link from the
+primary alone is cut, can again start a view change that deposes a
+healthy primary, as before D1620. One cut off on all its incoming links,
+or restarted with its links not yet made, hears no such member and so
+counts it as nothing. Every 0.1.0 build has asked view changes, so
+this arises only with a build made before 0.1.0, during an upgrade. The
+simulator runs groups of three with one or two members that speak no
+capability, and fails a run in which the consensus sends a frame a
+member's link withholds (`sim/speech.rs`). It runs groups with a plain
+member whose primary crashes, which stay safe and replace it, groups of
+one build with a member deaf for a while, which keep their first view,
+and groups of five whose older member falls silent for long while
+others go deaf, which stay safe and move on.
+
+#### D1683. A member of another group is refused at both ends of a link, each saying which groups met
+
+An offer names its member's group, and the member that takes it answers
+with its own. A member that offers nothing is of group 0 (D1680). Each
+side refuses a link whose other end is of another group, the one that
+took it after answering, so the one that made it learns why. The member that took it tells `connection_refused` and the
+member that made it tells `disconnected`, each naming both groups. The
+link is tried again as any link down is, and refused again until the
+members are of one group.
+
+A node's one database is group 0, as every node's is today, so the
+refusal guards the links that a node serving many groups will make.
+A group's number goes in the offer and not in each frame, so a frame
+costs nothing more. A link that carries many groups' frames
+will name the group in its frames, behind a capability of its own.
+
+#### D1880. The simulator runs many groups on many nodes under one seed, each generator split from it in one order
+
+The writes that scale of issue 84 put many groups on many nodes, ranges
+with leaders of their own and a cluster of writers over shared storage.
+A fault there falls on a node, and so on every group with a replica on
+it at once, which a run of one group never shows. So the simulator also
+runs many groups at once (`support/src/replication/sim/cluster.rs`).
+Each group is a run as D57 makes one, with the real driver over its
+consensus, and its replicas, members and spares, are placed on distinct
+nodes at random. A moment of the cluster is a moment of every group in
+turn and of every stand-in beside them (D1882 to D1884).
+
+A run is made again exactly from its seed. The run's generator gives
+each part its own, split from it in one order (`Rng::split`), the
+placement, the clocks, the store, the shards, each group and its client,
+the faults, and the stand-ins. A part's draws never move another's, so
+a part added later leaves the others' runs as they were. Nothing runs on
+another thread, reads a clock or iterates a hashed map, as recovery
+too keeps to (D57). The generator
+itself moved to `support/src/rng.rs`, shared with the histories'
+workloads (D1888). `replication/test/cluster.rs` sweeps a bounded number
+of seeds, and a failure names its seed and moment.
+
+#### D1881. A node's faults fall on every replica it hosts, kills at any moment, links cut one way in any shape, and clocks moved past the maximum offset
+
+A node killed crashes each replica it hosts, for one span the seed
+draws, and each comes back as its group's world makes it again
+(`Runner::crash_for`). Kills fall at any moment of the faults, so at
+any step of a group's commit, view change, transfer or reconfiguration.
+
+A partition is links cut, each one way, until a moment (`Network::cut`).
+It takes one of four shapes. The nodes fall in two sides or in three,
+cut both ways, or in two sides and a node between that reaches both, or
+one node is alone. A share of the time the links are instead cut one
+way at random, so a node may hear another that cannot hear it. A cut between two nodes stops every
+group's frames between their replicas, and the stand-ins' messages too.
+
+Each node's clock reads the run's time plus an offset the seed moves now
+and then, within half the maximum offset or, a share of the time, up to
+three times past it (`cluster/clock.rs`). A replica ticks faster or
+slower with its node's clock (`World::skew`), so the consensus meets
+timers that disagree. Over the clock each node keeps a hybrid clock, a
+stand-in for the commit timestamps' of the design's §8.5, and stamps
+every message by it. Nodes post each other their readings, and a
+reading bounds the difference of the two clocks, as the post's delay is
+bounded. A node certainly past the maximum offset from a majority of
+the others stops serving, and its group's primary there takes no
+transaction. The checks are that a node's stamps grow, that a stamp
+received is below the receiver's next, that no node is judged past the
+offset unless it is, and that none is left stopped once the calm sets
+the clocks right. The hybrid clock of its own work package takes this
+one's place, and the faults and checks stay.
+
+Group members change and the primacy is handed over as in D1421 and
+D1490, each group with a spare. Frames are lost, doubled and reordered
+within each group as before. A replica made again after its node's kill
+comes back at a new address half the time, the others' links to it lost
+until each is made again (D1621), and a group stalls whole now and then
+for up to a hundred moments, no driver taking a turn (D1624).
+
+#### D1882. Stand-ins of the page service and of page transfers run beside the groups, checked against the committed logs
+
+The page service and cache coherence are built in later packages, and
+their faults are to be met in this simulator from the start. So a toy
+stands in for each until then. The page service's shards each hold a run
+of a group's keys, on a node at random, follow the group's committed log
+a few positions a moment, keep every version, and now and then save what
+they hold to the store (D1883). A page is asked for at a position, and
+the shard answers the newest version at or before it, or that it has not
+reached it. A shard is lost with its node, or by itself at random, and
+made again from its newest object and the log after it
+(`cluster/pages.rs`).
+
+A node asks a page's shard for it and is sent its image, stamped by the
+sender's hybrid clock, by a post that loses, doubles, delays and so
+reorders it (`cluster/transfers.rs`, `cluster/post.rs`). A node keeps an
+image only if newer than the one it holds.
+
+The truth is the committed log replayed (D1884). Every answer must be
+the page's true version at the position asked, every image a true
+version of its page, so none forks, and no node's page may go back to
+an older version, so none is lost. After the calm every shard is up and
+holds its pages' newest versions.
+
+#### D1883. The simulated store dies at a change and fails its reads a while, as the store's fault mode does
+
+The shards save to a store in memory (`MemoryTarget`) through the fault
+mode of D1544 (`cluster/store.rs`). At a change the seed picks, a put
+finished, the store dies as a process does. That change is not kept,
+and every call fails until a new process opens the store some moments
+later, holding what was finished before. For a while at random the
+store fails its reads too, as one out of reach does. A shard that
+cannot read stays lost and tries again, and one that cannot save saves
+later. The calm ends both faults.
+
+#### D1884. A toy store's transactions over each group's log are recorded and checked as a history
+
+Each group holds its own keys, as a range would, of list-append,
+registers or a bank in turn. A transaction is one record its group's
+primary appends, unless its node stopped for its clock (D1881). Its
+reads are answered by the records committed before it, so the committed
+log is a serial history of what committed (`cluster/txns.rs`). After
+the calm the log is replayed into a history, every transaction sent and
+not committed of unknown outcome, and checked (D1885). A record committed
+twice shows as a value written twice or a list holding an element twice,
+one lost as a list read missing it, and so the replicated log's exactly
+once delivery is checked through the data. The same replay is the
+truth the page service is checked against. Transactions across groups
+come with the packages that build them, and their histories are checked
+the same way.
+
+#### D1885. Histories are checked by a cycle checker of our own over Adya's direct serialization graph
+
+A history is what clients saw, each transaction its reads with what
+they returned, its writes, and how it ended, recorded by
+`history::Recorder` (`support/src/history.rs`). Every value is written
+once to a key, so a read names the write it saw. The checker builds the
+direct serialization graph of Atul Adya, "Weak Consistency, A
+Generalized Theory and Optimistic Implementations for Distributed
+Transactions" (PhD thesis, MIT, 1999), §3.1, over the committed
+transactions and those of unknown outcome a committed one read from. Its
+edges are write-write, write-read and read-write dependencies
+(`history/graph.rs`). Building it, the reads are checked for an aborted
+writer's version (G1a), a version its writer wrote over (G1b), a value
+no one wrote there, an amount not the one written, a list holding an
+element twice, and list reads neither a prefix of the other.
+
+The cyclic classes are G0, a cycle of write-write edges; G1c, one with a
+write-read edge and no read-write; G-single, exactly one read-write
+edge; and G2, two or more (`history/cycles.rs`). For each, the graph is
+cut to the edges the class may use, Tarjan's algorithm finds its
+strongly connected components in linear time, and a breadth-first
+search from the head of an edge of the class's own kind back to its
+tail, within its component, gives the shortest cycle through it. Of the
+first few such edges the shortest cycle is kept. A history with no
+component of more than one transaction is done at once, so long correct
+histories are cheap, and `a_long_history_is_checked_whole` checks one
+of ten thousand. A failure names its class, the transactions with their
+sessions and levels, and each edge with its key and versions.
+
+The checker is our own, as no other could follow our levels' mapping
+(D1886) or run inside the simulator's seed.
+
+#### D1886. Each isolation level is checked only for the phenomena §4.43.4 excludes at it
+
+[ISO/IEC 9075-2:2023 §4.43.4] says each level runs a transaction
+completely or not at all and loses no update, and Table 11 says which
+of P1, P2 and P3 each level makes not possible. Adya's §4 generalizes
+them to the graph. The mapping is this (`history/levels.rs`).
+
+- G0, a dirty write, is excluded at every level, as an update a later
+  write undoes is lost. So are values lost or made up.
+- P1, reading what was never committed, is G1a, G1b and G1c, excluded
+  from READ COMMITTED up.
+- P2, a read made again finding another's change, is a cycle in which
+  one transaction's reads straddle another's commit, exactly one
+  read-write edge, G-single. It is excluded from REPEATABLE READ up.
+  Read skew is one, and so is a bank's audit reading a total that never
+  was.
+- P3 and every cycle of two read-write edges or more, write skew among
+  them, are G2, excluded only at SERIALIZABLE, as NOTE 98 says its
+  exclusions follow from being serializable.
+
+Adya's PL-2.99 would also exclude write skew at REPEATABLE READ. The
+standard's P2 speaks of one transaction reading a row again, which write
+skew never does, and D29 lets the levels below SERIALIZABLE allow it,
+so the checker keeps to the standard's text. In a history of mixed
+levels an edge counts for a class only if its reader's level excludes
+the class, as in Adya's mixed serialization graph (§4.4), and a
+write-write edge always counts. So `Checked::found` holds every class
+seen and `Checked::forbidden` those the levels exclude.
+
+#### D1887. Version orders come from list reads, from what a store tells, and from a register read before its write
+
+A list's versions are its prefixes, so the longest list a committed
+transaction read, its elements of writers not in the graph left out,
+orders every element in it, and every other read must be a prefix of it
+(`history/orders.rs`). A register's order is known where the store
+tells it, as the toy store does (`History::orders`), and in part where a
+transaction read a key and then wrote it, as its version follows the one
+it read. An order known only in part gives an edge to a later version
+rather than the next. That leaves every cycle and its count of
+read-write edges as it is, since the versions between add a path of
+write-write edges, so the classes are the same. Turborel tells no
+version order, so its register histories rest on the reads before
+writes, and its list histories on the lists.
+
+#### D1888. Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly
+
+The workloads are list-append, a bank whose transfers read both
+accounts and write both and whose audits read every one, and registers
+read and written, most writes after a read (`history/workloads.rs`).
+They run over the `history::Store` seam (`history/driver.rs`). Sessions
+run at once, each one transaction at a time, and at each step the seed
+picks the session that takes its next statement, so transactions
+interleave statement by statement on one thread. No session can wait on
+another, and a run is made again from its seed (R-TEST-5). Final reads
+of every key then run alone, so every list's order is known. A
+statement refused rolls its transaction back.
+
+The toy store (`history/toy.rs`) keeps each level, reading committed
+versions or its snapshot, installing writes at commit, the first
+committer winning from REPEATABLE READ up, and at SERIALIZABLE refusing
+a commit whose reads another changed since its snapshot. Its flaws
+plant the anomalies. A dirty store installs writes as they are made and
+lets every read see them (G0, G1a, G1b, G1c), fresh reads ignore the
+snapshot (G-single), and no validation lets SERIALIZABLE commit write
+skew (G2). `test/integration/isolation_anomalies/histories/planted.rs` plants each class in
+each workload by a schedule written out and finds it, and finds it not
+forbidden at a level that allows it. Correct runs pass at every level.
+
+#### D1889. Turborel's own histories are checked at every isolation level
+
+`test/integration/isolation_anomalies/histories/engine.rs` runs the three workloads through
+SQL at every level, in sessions of one database interleaved on one
+thread (D1888), with LOCKS.WAIT off so no statement waits. Registers and
+accounts are rows of a value and an amount, and lists are text the
+appends extend. A statement or commit refused with SQLCODE -911 rolls
+its transaction back, and any other failure fails the test. READ
+UNCOMMITTED is READ ONLY (D29), so its writers run at READ COMMITTED,
+and the mixed levels are checked as D1886 says. Its histories must show
+nothing their levels exclude. A run under contention, more sessions than
+keys, checks REPEATABLE READ and SERIALIZABLE again. A finding is a
+defect of Turborel's isolation.
+
 #### D2480. A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL
 
 EXPLAIN is a statement of direct SQL alone, run by `Session::direct` and
@@ -35033,6 +35419,191 @@ connections, begin as it starts. So SERVER shows COUNTING_SINCE, when
 the database's began (D2550), and SERVER_COUNTING_SINCE, when the
 server's did, by the system's clock. The row is read by those who may
 read SERVER, so the columns need no rule of their own.
+
+#### D2560. A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown
+
+A program may hold its certificate and key in memory, read from the
+platform's keychain or given by a credential helper for a short time,
+and must not have to write the key to a file to sign in by `certificate`.
+So `tls::identity::Identity` takes a chain and key as PEM
+(`Identity::from_pem`) or as DER (`Identity::from_der`), beside the files
+of `tls_certificate` and `tls_key`, which work as before. The settings
+present one through `TlsFiles::credentials`, before the files where both
+are given.
+
+An identity is loaded the moment it is made, and borrows what it is
+given without keeping it. The key is loaded by rustls into a signing key
+of aws-lc-rs, which checks it to be the key of the chain's first
+certificate, so a key not its certificate's is refused then, before any
+connection, with SQLSTATE 08001 naming the certificate's subject. rustls
+wipes the bytes it loads the key from (its `Zeroizing`), and aws-lc
+wipes every allocation it frees, the signing key's among them. So no byte
+of the key as given stays in Turborel's memory, and no zeroizing crate of
+its own is needed. A raw key kept for each connection would be one more
+copy to wipe, and rustls takes it by value. Each connection's TLS shares
+the identity's chain and signing key (`SingleCertAndKey`).
+
+rustls's PEM reader keeps a working copy of a PEM key's base64 that it
+does not wipe. The manual says so and recommends DER where no copy may be
+left. A failure to read a key says only that it cannot be read, as what
+a reader cannot read may quote it, and a failure to read a chain says no
+more, as a key may sit beside it. `Debug` of an identity, of credentials,
+of `TlsFiles` and of `Settings` shows the subject and validity and never
+the key.
+
+No connection setting names a certificate held in memory. Options, a
+URI, a service file and the environment are text a program may show, log
+or pass to another process, which a key must not be. The client offers
+no C interface, so its Rust settings are where an identity is given.
+
+#### D2561. A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired
+
+A client shows whom it will sign in as and until when without an X.509
+parser of its own. `Identity::certificate` gives the `Described` of an
+identity, and `TlsFiles::presented` that of the certificate the settings
+present, held in memory or the first of the file's. It is the subject as
+RFC 4514 §2 writes a name, the subject's one common name as the server's
+mechanism reads it (D43), and the validity's notBefore and notAfter.
+
+rustls's WebPKI verifier parses a certificate but keeps the validity to
+itself, and no other parser is a dependency, so the protocol's DER
+reader (`turborel_protocol::der`), which the server and SCRAM already
+use, reads them. It walks the certificate by DER's tags and lengths, as
+it did for the server. The server's reading of the common name moves
+there too, so the client and the server read one name one way. The
+subject is written last part first, the types RFC 4514 §3 lists by their
+short names and others in dotted decimal, a value of a string type of
+UTF-8 with the characters §2.4 names escaped, and any other value in
+hexadecimal. A time is read as RFC 5280 §4.1.2.5 profiles it, to the
+second in Greenwich Mean Time. A UTCTime's year is 19YY from 50 and 20YY
+below. A GeneralizedTime is read in any year, as RFC 5280 has an
+application read either form though an authority writes years from 2050
+alone that way. A `Time` shows as `2049-12-31 23:59:59 UTC` and gives its
+seconds from the Unix epoch and the platform's time.
+
+A certificate held in memory whose notAfter is past is refused as a
+connection's TLS is made, before any is attempted, with SQLSTATE 08001
+naming the subject and the expiry. The validity runs through notAfter
+inclusive [RFC 5280 §4.1.2.5]. Otherwise the server's handshake would
+refuse it with an alert that says less. Only notAfter is checked, as a
+certificate a credential helper has just issued may begin a second
+after a client's clock. A certificate file is left as it was, refused by
+the server's handshake, so settings that name one work as they did.
+
+#### D2562. Credentials held in memory are shared by their clones and replaced for the connections made after
+
+Credentials renewed while a program runs must reach its pool without the
+other settings being made again. `Credentials` holds an identity under a
+mutex its clones share, as `Settings` clones share the SCRAM key cache
+(D205). `Settings::connect` makes a connection's TLS from the identity
+held at that moment, so after `Credentials::replace` each connection
+made, by the settings, a clone of them or a pool of them, presents the
+new identity. A connection made goes on with the one its handshake
+presented, a pool's idle ones until their lifetime ends. Replacing takes
+an identity, never bytes, so what a program gives is loaded once and
+held nowhere else. A poisoned lock is SQLCODE -910 (R-ERR-4).
+
+#### D2730. A user signs in by PASSWORD, by CERTIFICATE, or by PASSWORD OR CERTIFICATE, kept, logged and replicated with it and shown in USERS
+
+A deployment that issues certificates to some users, as services or
+people whose certificates an identity provider mints, would otherwise
+leave two paths open. A trusted certificate whose common name names a
+person's password user signs in as that person, and a password signs in
+as a user meant to sign in by certificate alone. So each user carries
+the mechanisms it takes. PASSWORD takes the mechanisms of passwords,
+`password`, `scram-sha-256` and `scram-sha-256-plus`. CERTIFICATE takes
+the mechanism `certificate`. PASSWORD OR CERTIFICATE takes both. Trust
+of a client of the server's own machine (SERVER.TRUST_LOCAL) and a
+mechanism an extension brings decide for themselves, as before, since
+neither proves a password nor reads a certificate of the server's
+authorities.
+
+The way is a definition kept with the user (`db/users/sign_in.rs`), as
+its limits are (D1485). Each change is logged as a record of its own
+kind, USER_SIGN_IN, of the user's name and one byte, so replay needs
+nothing before it, and as a log record it reaches every replica. A user
+dropped loses its way. INFORMATION_SCHEMA.USERS shows it in SIGN_IN, in
+the words SIGN IN BY writes. The stricter mappings of a certificate to a
+user, by a subject alternative name or an authority of the user's own,
+are not made. One common name, compared whole, stays the mapping (D43).
+
+#### D2731. A user nothing says signs in by PASSWORD if it has a verifier and by CERTIFICATE if it has none, and an image keeps the ways at its end, so an older one reads whole
+
+Users made before there were ways of signing in, and users the host
+program's API makes with nothing said, need a way. A user with a
+verifier was made with a password and meant to sign in by it. A user
+with none had nothing a password could prove, so a certificate was its
+only way already. So that default keeps every deployment working and
+closes the path across mechanisms at once. Only a way set is kept, and
+a user with none kept takes the default each time it is asked.
+
+Formats stay 1. The record is a new kind, which an older log never
+holds. An image keeps the ways set as its last field, after the indexes
+(`db/image.rs`), so an image written before them ends where they would
+begin and reads whole, with none kept, and each of its users takes the
+default.
+
+#### D2732. The mechanism `certificate` signs in only a user that takes certificates, and refuses any other as it refuses a certificate of another user
+
+A certificate naming a user that signs in by password alone is refused
+with the words, SQLSTATE and SQLCODE of a certificate naming another user
+than the one asked for, or a name that is no user's. So a client
+presenting a trusted certificate learns nothing of how a user signs in
+that it would not learn of a user not there. The check is one read of
+the user's way, as the check that the user exists was.
+
+#### D2733. Every mechanism of passwords finds no verifier for a user that signs in by certificate alone, and refuses it as a user not there
+
+A user that signs in by certificate alone keeps no verifier, and
+`Database::password_verifier` gives none for it, as for a user not
+there or one whose verifier is empty. The mechanisms read the verifier
+through it alone. So `password` checks the password against its decoy,
+after as long as against a verifier, and `scram-sha-256` and its PLUS
+form answer with the salt and keys made of the user's name and the
+server's secret. Each then refuses with the words of a wrong password,
+the same reply on the wire byte for byte. Neither the answer nor its
+time tells a client how a user signs in.
+
+#### D2734. CREATE USER names how its user signs in, PASSWORD and a literal, with OR CERTIFICATE or without, or CERTIFICATE
+
+The grammar of D43 is kept and widened. After the user's name, and an
+optional WITH, comes `PASSWORD <character string literal> [ OR
+CERTIFICATE ]` or `CERTIFICATE`, and then any `<user limit>`s. A user of
+CERTIFICATE is made with no verifier, so no credentials plug-in is
+asked for one. CERTIFICATE and SIGN are non-reserved words, and OR is
+the key word. The API's `create_user_signing_in` refuses a user that
+signs in by password with an empty verifier (SQLCODE -103), and keeps
+none given for a user of CERTIFICATE.
+
+#### D2735. ALTER USER ... SIGN IN BY changes how a user signs in. By certificate alone it drops the verifier, and by password it takes the password written, or keeps the user's own only if it signed in by password already
+
+`ALTER USER <name> SIGN IN BY <sign-in mechanisms>` sets the way, where
+the mechanisms are `PASSWORD [ <character string literal> ] [ OR
+CERTIFICATE ]` or `CERTIFICATE`. A way of certificate alone drops the
+user's verifier in the same change, so no password of it is kept to be
+proven later. A way that takes passwords needs a password the user can
+prove. It takes the literal written, as a new password. Without one it
+keeps the user's own verifier, but only if the user signed in by
+password before the statement and has one. A user of certificate alone
+has none, so its statement is refused (SQLCODE -103), nothing changed.
+
+So PASSWORD OR CERTIFICATE follows the same two rules. From PASSWORD it
+keeps the verifier and adds certificates. From CERTIFICATE it needs a
+password written. From PASSWORD OR CERTIFICATE, PASSWORD keeps the
+verifier and stops taking certificates, and CERTIFICATE drops it. The
+verifier and the way change in one change of the definitions, logged as
+the user's record and the way's, so no replica sees one without the
+other. Sessions already signed in go on, as for a new password.
+
+#### D2736. A user that signs in by certificate alone takes no new verifier but by SIGN IN BY PASSWORD
+
+ALTER USER ... PASSWORD, `Database::set_verifier` and `turboreld user
+password` each give a user a new verifier. Given to a user of
+certificate alone, the verifier would be kept and never checked, and a
+later change of the way would bring back a password no one chose for
+it. So each is refused for such a user (SQLCODE -103), and a password is
+given only with the way that takes it. A user of PASSWORD OR
+CERTIFICATE takes a new password as a user of PASSWORD does.
 
 ## 2. Project layout
 

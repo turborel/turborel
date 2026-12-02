@@ -5,16 +5,21 @@
 //!
 //! ```text
 //! <user definition> ::=
-//!       CREATE USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
+//!       CREATE USER <authorization identifier> [ WITH ]
+//!       { PASSWORD <character string literal> [ OR CERTIFICATE ] | CERTIFICATE }
 //!       [ <user limit>... ]
 //! <alter user statement> ::=
 //!       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
+//!     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
 //!     | ALTER USER <authorization identifier> <user limit>...
 //! <user limit> ::=
 //!       <limited resource> LIMIT <unsigned integer>
 //!     | NO <limited resource> LIMIT
 //! <limited resource> ::= CONNECTION | STATEMENT | WORKER
+//! <sign-in mechanisms> ::=
+//!       PASSWORD [ <character string literal> ] [ OR CERTIFICATE ]
+//!     | CERTIFICATE
 //! <drop user statement> ::=
 //!       DROP USER <authorization identifier>
 //! <alter database statement> ::=
@@ -24,12 +29,13 @@
 //! ```
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
-//! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER and LIMIT
-//! are `<non-reserved word>`s of these extensions. A `<user limit>` names
-//! each resource at most once (RULES.md D1485).
+//! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER, LIMIT,
+//! CERTIFICATE and SIGN are `<non-reserved word>`s of these extensions. A
+//! `<user limit>` names each resource at most once (RULES.md D1485). How a
+//! user signs in is RULES.md D2734 and D2735.
 
 use super::Parser;
-use crate::ast::{LimitedResource, SqlStatement, UserLimit, UserStatement};
+use crate::ast::{LimitedResource, SignInBy, SqlStatement, UserLimit, UserStatement};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, kw};
 
@@ -54,14 +60,25 @@ const STATEMENT: &str = "STATEMENT";
 const WORKER: &str = "WORKER";
 const LIMIT: &str = "LIMIT";
 
+/// The `<non-reserved word>`s of how a user signs in (RULES.md D2734).
+const PASSWORD: &str = "PASSWORD";
+const CERTIFICATE: &str = "CERTIFICATE";
+const SIGN: &str = "SIGN";
+
 impl Parser {
     /// `<user definition>`, after CREATE USER.
     pub(super) fn user_definition(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         let name = (self.identifier()?, at);
-        let password = self.password()?;
+        self.accept_kw(kw::WITH);
+        let (password, certificate) = if self.accept_word(CERTIFICATE) {
+            (None, true)
+        } else {
+            let password = self.password("PASSWORD or CERTIFICATE")?;
+            (Some(password), self.or_certificate()?)
+        };
         let limits = self.user_limits(false)?;
-        Ok(SqlStatement::User(UserStatement::Create { name, password, limits }))
+        Ok(SqlStatement::User(UserStatement::Create { name, password, certificate, limits }))
     }
 
     /// `<alter user statement>` or `<drop user statement>`, after ALTER
@@ -76,6 +93,10 @@ impl Parser {
             let limits = self.user_limits(true)?;
             return Ok(SqlStatement::User(UserStatement::Limits { name, limits }));
         }
+        if self.accept_word(SIGN) {
+            let by = self.sign_in_mechanisms()?;
+            return Ok(SqlStatement::User(UserStatement::SignIn { name, by }));
+        }
         let allowed = !self.accept_kw(kw::NO);
         if self.accept_kw(kw::CREATE) {
             if !self.accept_word(ROLE) {
@@ -86,7 +107,8 @@ impl Parser {
         if !allowed {
             return Err(self.syntax("expected CREATE ROLE or a <limited resource>"));
         }
-        let password = self.password()?;
+        self.accept_kw(kw::WITH);
+        let password = self.password(PASSWORD)?;
         Ok(SqlStatement::User(UserStatement::Alter { name, password }))
     }
 
@@ -171,17 +193,45 @@ impl Parser {
         Ok((resource, most))
     }
 
-    /// `[ WITH ] PASSWORD <character string literal>`. It gives the
-    /// literal's value.
-    fn password(&mut self) -> Result<String> {
-        self.accept_kw(kw::WITH);
-        if !self.accept_word("PASSWORD") {
-            return Err(self.syntax("expected PASSWORD"));
+    /// `PASSWORD <character string literal>`, after any WITH. It gives the
+    /// literal's value. Without PASSWORD, it is refused as not what
+    /// `expected` names.
+    fn password(&mut self, expected: &str) -> Result<String> {
+        if !self.accept_word(PASSWORD) {
+            return Err(self.syntax(format!("expected {expected}")));
         }
-        let Tok::CharacterString(password) = self.peek().clone() else {
-            return Err(self.syntax("expected a <character string literal>"));
-        };
+        self.literal_password().ok_or_else(|| self.syntax("expected a <character string literal>"))
+    }
+
+    /// The `<character string literal>` after PASSWORD, if one is next.
+    fn literal_password(&mut self) -> Option<String> {
+        let Tok::CharacterString(password) = self.peek().clone() else { return None };
         self.advance();
-        Ok(password)
+        Some(password)
+    }
+
+    /// `[ OR CERTIFICATE ]`, whether it is written.
+    fn or_certificate(&mut self) -> Result<bool> {
+        if !self.accept_kw(kw::OR) {
+            return Ok(false);
+        }
+        if !self.accept_word(CERTIFICATE) {
+            return Err(self.syntax("expected CERTIFICATE"));
+        }
+        Ok(true)
+    }
+
+    /// IN BY `<sign-in mechanisms>`, after SIGN (RULES.md D2735).
+    fn sign_in_mechanisms(&mut self) -> Result<SignInBy> {
+        self.expect_kw(kw::IN)?;
+        self.expect_kw(kw::BY)?;
+        if self.accept_word(CERTIFICATE) {
+            return Ok(SignInBy { password: None, certificate: true });
+        }
+        if !self.accept_word(PASSWORD) {
+            return Err(self.syntax("expected PASSWORD or CERTIFICATE"));
+        }
+        let password = self.literal_password();
+        Ok(SignInBy { password: Some(password), certificate: self.or_certificate()? })
     }
 }
