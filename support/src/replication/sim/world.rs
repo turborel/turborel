@@ -17,7 +17,6 @@ use turborel_replication::Transport;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Configuration, ReplicaId};
 
-use super::super::Journal;
 use super::epochs::Epochs;
 use super::parts::{Disk, SimTicks, Started};
 use super::{Checker, Link, Network, Plan, Report, Rng, Speech, Violation, Weather};
