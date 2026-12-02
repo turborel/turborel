@@ -21,12 +21,12 @@ pub(super) fn definitions() -> [Definition; 3] {
         defined(
             ("EXECUTOR.SPREAD_MEMBERS", at_least(0), count(0)),
             SESSION,
-            "The most other members of its replica group a query's parallel part runs some of its morsels on, each member that has applied the log through the statement's snapshot. Zero, the default, runs every part on its own node alone. The planner spreads a part over fewer when its rows would cost more to send than to read. Its rows are the same either way.",
+            "The most other members of its replica group a query's parallel part runs some of its morsels on, each member that has applied the log through the statement's snapshot. Zero, the default, runs every part on its own node alone. The planner spreads a part over fewer when its rows would cost more to send than to read. A node of one thread, EXECUTOR.DEGREE of 1 among them, still spreads a part its members are worth, its own thread reading a share, so leave this at 0 to read serially. Its rows are the same either way.",
         ),
         defined(
             ("EXECUTOR.SPREAD_WORKERS", at_least(0), count(0)),
             SESSION,
-            "The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as the part runs on here.",
+            "The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as each member stated as its link opened, its own EXECUTOR.WORKERS then, or as many as the part runs on here of a member that stated none. The last member a part takes may be asked for fewer, as many as its morsels are still worth sending.",
         ),
         defined(
             ("EXECUTOR.SPREAD_MORSEL_COST", at_least(0), count(700)),
