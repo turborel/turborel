@@ -576,7 +576,8 @@ impl Consensus for Vr {
         match input {
             Input::Append(record) => self.append(record, out),
             Input::Received { from, frame } => self.receive(from, &frame, out),
-            Input::Tick => self.tick(out),
+            Input::Tick => self.tick(true, out),
+            Input::LateTick => self.tick(false, out),
             Input::Persisted(at) => self.persisted(at.0, out),
             Input::Applied(at) => self.applied = self.applied.max(at.0),
             Input::Opened(at) => self.opened(at.0, out),

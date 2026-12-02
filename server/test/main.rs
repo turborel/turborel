@@ -70,6 +70,8 @@ mod settings;
 mod shown;
 mod spread;
 mod stack;
+#[cfg(unix)]
+mod starved;
 mod statements;
 mod targets;
 mod timeouts;

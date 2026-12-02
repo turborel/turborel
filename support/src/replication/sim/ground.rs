@@ -105,7 +105,7 @@ impl Ground {
 
     /// One moment. Faults are begun if `top`, and replicas due are made
     /// again. Every driver takes a turn but those within a wait, which take
-    /// their inputs alone.
+    /// their inputs alone. While the group stalls, none does.
     ///
     /// # Errors
     ///
@@ -128,7 +128,7 @@ impl Ground {
         }
         self.filled(&moved.filled);
         self.check_reads();
-        let count = self.world().replicas();
+        let count = if moved.stalled { 0 } else { self.world().replicas() };
         let waiting = self.waiting.lock().unwrap().clone();
         for index in 0..count {
             let Some(driver) = self.driver(index) else { continue };

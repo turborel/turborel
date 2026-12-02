@@ -11,7 +11,8 @@
 //! member at random, through partitions and crashes. One seeds members
 //! whose journals were lost from a backup of the group, as hand-overs go on.
 //! One makes each member crashed again at a new address, the others' links
-//! to it lost until each is made again.
+//! to it lost until each is made again. One stalls the whole group, as a
+//! process frozen or starved of a processor, and nothing else.
 //! One reads spread over the members beside the writers, through the faults
 //! of real databases.
 
@@ -21,7 +22,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 12] = [
+pub const PLANS: [Named; 13] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -34,6 +35,7 @@ pub const PLANS: [Named; 12] = [
     ("seeding", seeding),
     ("moving", moving),
     ("spreading", spreading),
+    ("stalling", stalling),
 ];
 
 /// The plan named `name`, if one is.
@@ -65,6 +67,8 @@ fn of(replicas: u32) -> Plan {
         disk_full: 0,
         full_moments: 1,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
@@ -99,6 +103,8 @@ pub fn storm() -> Plan {
         disk_full: 0,
         full_moments: 1,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     storm
 }
@@ -123,6 +129,8 @@ pub fn retaining() -> Plan {
         disk_full: 0,
         full_moments: 1,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
@@ -146,6 +154,8 @@ pub fn losing() -> Plan {
         disk_full: 0,
         full_moments: 1,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
@@ -171,6 +181,8 @@ pub fn databases() -> Plan {
         disk_full: 0,
         full_moments: 1,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0 }
 }
@@ -214,6 +226,8 @@ pub fn filling() -> Plan {
         disk_full: 3,
         full_moments: 500,
         moved: 0,
+        stall: 0,
+        stall_moments: 1,
     };
     Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
@@ -259,5 +273,18 @@ pub fn moving() -> Plan {
     let mut plan = of(3);
     plan.faults.crash = 8;
     plan.faults.moved = 1000;
+    plan
+}
+
+/// Three replicas whose whole group stalls at 3 moments in a thousand, for
+/// up to 150 moments, three view timeouts, as a process frozen or starved
+/// of a processor does (RULES.md D1624). Frames take up to 10 moments, and
+/// none is lost. There is no partition, crash or failing disk, so the
+/// group is healthy but slow, and no stall is its primary's silence.
+pub fn stalling() -> Plan {
+    let mut plan = of(3);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
+    (plan.faults.stall, plan.faults.stall_moments) = (3, 150);
     plan
 }

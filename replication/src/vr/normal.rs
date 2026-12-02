@@ -265,8 +265,10 @@ impl Vr {
     /// the replicas will start a further view change" [VRR §4.2].
     /// Meanwhile, at each heartbeat, it sends again what it is waiting on
     /// an answer to. A replica recovering sends its RECOVERY, and nothing
-    /// else.
-    pub(super) fn tick(&mut self, out: &mut Vec<Output>) {
+    /// else. \[DESIGN\] A tick not `counted`, one its driver took late, is
+    /// no silence (RULES.md D1624). A replica that did not run counts the
+    /// ticks it missed as one, as it could hear nothing meanwhile.
+    pub(super) fn tick(&mut self, counted: bool, out: &mut Vec<Output>) {
         self.timers.now = self.timers.now.saturating_add(1);
         self.timers.beat = self.timers.beat.saturating_add(1);
         let beat = self.timers.beat >= self.options.heartbeat_ticks;
@@ -293,7 +295,7 @@ impl Vr {
             }
             return;
         }
-        self.timers.heard = self.timers.heard.saturating_add(1);
+        self.timers.heard = self.timers.heard.saturating_add(u64::from(counted));
         if self.timers.heard >= self.options.view_timeout_ticks {
             // \[DESIGN\] A replica behind its epoch, its log not reaching the
             // mark the epoch began at, starts no view change, nor takes

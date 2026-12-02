@@ -75,6 +75,8 @@ pub struct Moved {
     /// Replicas whose disks filled, or had room again, as each says: their
     /// databases' files fill and are freed with them.
     pub filled: Vec<(usize, bool)>,
+    /// Whether the whole group stalls, no driver taking a turn.
+    pub stalled: bool,
 }
 
 /// The group, its network, and what the run has shown.
@@ -99,6 +101,8 @@ pub struct World {
     /// The last things the replicas told, and the crashes and starts, each
     /// at its moment. A violation found names them.
     trail: VecDeque<String>,
+    /// The moment a stall of the whole group ends, while one stands.
+    stalled_until: u64,
 }
 
 /// How much of the trail a violation names.
@@ -160,6 +164,7 @@ impl World {
             seeds: false,
             seeded: Vec::new(),
             trail: VecDeque::new(),
+            stalled_until: 0,
         }
     }
 
@@ -377,6 +382,7 @@ impl World {
             self.end_faults();
         }
         self.now += 1;
+        moved.stalled = self.now < self.stalled_until;
         for (from, to, frame) in self.network.arrivals(self.now) {
             let node = self.nodes.iter().find(|n| n.id == to).unwrap();
             if node.up {
@@ -402,8 +408,8 @@ impl World {
         Ok(moved)
     }
 
-    /// Begins faults at random, a partition and crashes, and gives the
-    /// replicas crashed.
+    /// Begins faults at random, a partition, a stall and crashes, and gives
+    /// the replicas crashed.
     fn inject(&mut self) -> Vec<usize> {
         let faults = self.plan.faults;
         if !self.network.parted() && self.rng.chance(faults.partition) {
@@ -415,6 +421,10 @@ impl World {
             }
             let until = self.now + self.rng.between(1, faults.partition_moments);
             self.network.partition(side, until);
+        }
+        if faults.stall > 0 && self.now >= self.stalled_until && self.rng.chance(faults.stall) {
+            self.stalled_until = self.now + self.rng.between(1, faults.stall_moments);
+            self.report.stalls += 1;
         }
         let mut crashed = Vec::new();
         for index in 0..self.nodes.len() {
@@ -463,6 +473,7 @@ impl World {
     /// every replica down is made again at the next moment.
     fn end_faults(&mut self) {
         self.network.heal();
+        self.stalled_until = 0;
         for node in &self.nodes {
             let mut disk = node.disk.lock().unwrap();
             if disk.full_until != 0 {

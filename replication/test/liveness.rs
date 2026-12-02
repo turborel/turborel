@@ -237,12 +237,14 @@ fn in_view_0(driver: &Driver) -> bool {
 /// not run for three view timeouts, its primary's heartbeats arriving
 /// meanwhile, steps each after the ticks due before it arrived. So it
 /// counts its primary's silence from the last and stays in its view. The
-/// same pause with no frame from its primary, the other backup asking for
-/// a view change after its own timeout, starts one (RULES.md D1620). Ticks of a real interval
-/// take those due by a time, never past now. Regression test (R-TEST-7).
-/// Frames were stepped before every tick, so a pause longer than the view
-/// timeout started a view change, and a group under load changed views
-/// again and again.
+/// same pause with no frame from its primary counts as one tick of
+/// silence, as the backup could hear nothing while it did not run (RULES.md
+/// D1624). So it is not willing when the other backup asks for a view
+/// change after its own timeout (D1620), and it stays in its view. Ticks of
+/// a real interval take those due by a time, never past now. Regression
+/// test (R-TEST-7). Frames were stepped before every tick, so a pause
+/// longer than the view timeout started a view change, and a group under
+/// load changed views again and again.
 #[test]
 fn a_replica_paused_while_its_primary_is_heard_keeps_its_view() {
     let began = Instant::now();
@@ -257,7 +259,7 @@ fn a_replica_paused_while_its_primary_is_heard_keeps_its_view() {
     let asking = asked().swap_remove(0);
     others.push_at(ReplicaId(3_u32), asking, began + TICK * 20_u32);
     silent.move_on().unwrap();
-    assert!(silent.describe().contains("status: ViewChange"), "{}", silent.describe());
+    assert!(in_view_0(&silent), "its pause is one tick of silence: {}", silent.describe());
 
     let ticks = Ticks::every(Duration::from_millis(1_u64));
     assert_eq!(ticks.take_before(Instant::now()), 0_u64, "none before the first take");
