@@ -175,7 +175,7 @@ fn probe(rng: &mut Rng) -> String {
 /// with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
-    match rng.below(9_usize) {
+    match rng.below(7_usize) {
         0 => format!("SELECT K, G, N, S FROM D WHERE {cond} AND {other} ORDER BY K"),
         4 => format!(
             "SELECT K, JSON_VALUE(J, 'lax $.kind'), JSON_EXISTS(J, 'lax $.tags ? (@ == \"t{}\")'), \
@@ -197,7 +197,9 @@ fn query(rng: &mut Rng) -> String {
             let first = 1 + rng.below(12_usize);
             format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
-        6 | 7 => {
+        // A nearest read of a graph or of the inverted index, drawn after
+        // the others so the other arms' queries are those of their seeds.
+        _ if rng.chance(67) => {
             let column = if rng.chance(50) { "HV" } else { "AV" };
             walked(rng, column, &other)
         }

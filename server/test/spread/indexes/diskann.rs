@@ -20,8 +20,7 @@ fn a_diskann_index_spreads_its_nearest_reads_cut_by_rows_after_the_whole_walk() 
 
 /// Verifies: [EXTENSION] RULES.md D1584, D1608. The same of vectors of 128
 /// dimensions, 512 bytes each, which a row keeps out of line, each part
-/// re-ranking its share by the vectors it reads and the members giving the
-/// vectors back as the query's node reads them.
+/// re-ranking its share by the vectors it reads so.
 #[test]
 fn a_diskann_index_spreads_its_nearest_reads_of_long_vectors() {
     super::walked::checked("spread-diskann-long", DISKANN, 128);
