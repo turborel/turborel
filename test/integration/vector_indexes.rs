@@ -223,6 +223,7 @@ fn a_select_list_of_the_vector_and_its_distance_reads_the_index_d94() {
             assert!(shown.contains(&format!("NearestScan S.T using T_V [{method}]")), "{method}, {list}: {shown}");
             assert_eq!(keys(&sql), alone, "{method}, {list}");
         }
+        s.commit().unwrap();
         s.run("DROP INDEX T_V").unwrap();
         s.commit().unwrap();
     }

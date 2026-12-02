@@ -62,7 +62,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D55	1f02fdd3cdc4d082	
 02-invariants	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, which no invariant this chapter states rests on
 02-invariants	decision	D590	f31a2ae8de695fdd	
-02-invariants	decision	D94	249b94b3a9c91c4c	
+02-invariants	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
 02-invariants	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 02-invariants	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -153,7 +153,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D752	25961418b09b5edb	
 03-statements	decision	D790	1f93367376579459	
 03-statements	decision	D84	b2178508e7aab6eb	
-03-statements	decision	D94	249b94b3a9c91c4c	
+03-statements	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 03-statements	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 03-statements	item	src/index/structure.rs#Index	ba3b649b2725d64f	
 03-statements	item	src/optimizer.rs#Rule	573bb2b08b097d89	
@@ -351,7 +351,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D87	a9afd6e49e7e0874	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D91	287ddcb56438958e	
 06-tables	decision	D93	364efdb50543ccc7	
-06-tables	decision	D94	249b94b3a9c91c4c	
+06-tables	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 06-tables	decision	D95	114ca5621028bef3	
 06-tables	decision	D99	559c16deb81cfe67	
 06-tables	item	src/index.rs#IndexMethod	b8dce227456d5e88	
