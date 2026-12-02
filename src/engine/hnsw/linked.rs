@@ -54,6 +54,9 @@ const COMPACT: u8 = 7;
 pub(crate) const RESET: u8 = 8;
 /// A run of the whole graph ended (`WholeRun`). Nothing else.
 const ENDED: u8 = 10;
+/// The room a run's record takes beyond its deltas, two varints of a
+/// u64, each of ten bytes at most.
+const RUN_HEAD_BYTES: usize = 20;
 
 /// Node `id` of `graph` as it is now, its vector read into `buf`.
 pub fn node(graph: &Graph, id: u32, buf: &mut [f32]) -> Vec<u8> {
@@ -378,7 +381,7 @@ impl Hnsw {
         if n == 0 {
             return Ok(());
         }
-        let mut record = Vec::with_capacity(run.len().saturating_add(16));
+        let mut record = Vec::with_capacity(run.len().saturating_add(RUN_HEAD_BYTES));
         put_varint(&mut record, n);
         put_varint(&mut record, u64::try_from(run.len()).unwrap_or(u64::MAX));
         record.extend_from_slice(&run);
@@ -487,7 +490,7 @@ impl Hnsw {
         if !followed {
             return Ok(Applied::Lost);
         }
-        let mut record = Vec::with_capacity(run.len().saturating_add(16));
+        let mut record = Vec::with_capacity(run.len().saturating_add(RUN_HEAD_BYTES));
         put_varint(&mut record, n);
         put_varint(&mut record, u64::try_from(run.len()).unwrap_or(u64::MAX));
         record.extend_from_slice(run);

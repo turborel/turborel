@@ -108,7 +108,7 @@ pub(super) fn search_within(index: &Arc<JsonIndex>, probe: &Probe, range: Option
             match (need_of(&call, value, index.shape), range) {
                 (Need::Every, None) => every(index),
                 (Need::Every, Some(range)) => hashed(index, range),
-                (need @ (Need::Term(_) | Need::And(_) | Need::Or(_)), range) => {
+                (need @ Need::Term(_), range) | (need @ Need::And(_), range) | (need @ Need::Or(_), range) => {
                     let range = range.unwrap_or(&every_doc);
                     Box::new(Union::of(vec![drive(index, &need, range), postings(index, &UNREAD, range)]))
                 }

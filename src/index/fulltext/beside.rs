@@ -385,7 +385,7 @@ impl FullTextIndex {
                     DocumentValue { count: found.count.saturating_add(document.count), ..found }
                 }
                 (Some(Found::Fresh(docno)), None) => DocumentValue { count: document.count, docno, length: document.read.length },
-                (Some(Found::Counted(_)) | None, None) | (Some(Found::Fresh(_)) | None, Some(_)) => return Err(changed()),
+                (Some(Found::Counted(_)), None) | (None, None) | (Some(Found::Fresh(_)), Some(_)) | (None, Some(_)) => return Err(changed()),
             };
             into.extend_from_slice(&value.encode());
             Ok(())

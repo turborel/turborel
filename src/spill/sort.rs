@@ -26,8 +26,8 @@ const RECORD_BYTES: usize = 24;
 pub fn sorted_records(areas: &WorkAreas, area: Area, records: &mut dyn Iterator<Item = Result<Vec<u8>>>) -> Result<Records> {
     let mut sorting = Sorting::default();
     for record in records {
-        let held = sorting.push(record?);
-        if held > area.bytes {
+        let sorted_bytes = sorting.push(record?);
+        if sorted_bytes > area.bytes {
             sorting.spill(areas, area)?;
         }
     }
@@ -243,8 +243,8 @@ mod tests {
         let areas = areas(Some(std::sync::Arc::new(Held { broken: false })), 1 << 20);
         let (mut sorting, small) = (Sorting::default(), Area::new(512, 64));
         for record in shuffled() {
-            let held = sorting.push(record);
-            if held > small.bytes {
+            let sorted_bytes = sorting.push(record);
+            if sorted_bytes > small.bytes {
                 sorting.spill(&areas, small).unwrap();
             }
         }

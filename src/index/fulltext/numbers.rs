@@ -31,7 +31,7 @@
 use std::ops::Bound;
 
 use super::FullTextIndex;
-use super::keys::{Doc, DocumentValue, corrupt, document_of, put_varint, row_range, take_varint};
+use super::keys::{Doc, DocumentValue, VARINT_SHIFT, corrupt, document_of, put_varint, row_range, take_varint};
 use crate::engine::tree::Direction;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -64,7 +64,7 @@ pub(super) fn numbered(row: RowId, sequence: u64) -> Result<DocNo> {
     // The last number of all ends a search's streams (`cursor.rs`), so
     // the last row's last sequence is no document's.
     if sequence > MOST_SEQUENCE || (row == MOST_ROW && sequence == MOST_SEQUENCE) {
-        return Err(refused(&format!("a document of row {row}, as it numbers 65,536 documents of a row at once")));
+        return Err(refused(&format!("a document of row {row}, as it numbers {} documents of a row at once", MOST_SEQUENCE.saturating_add(1))));
     }
     Ok((row << SEQUENCE_BITS) | sequence)
 }
@@ -212,7 +212,7 @@ pub(super) fn after_len(before: DocNo, docno: DocNo) -> usize {
 /// The bytes `value` takes as a variable-length integer.
 pub(super) fn varint_len(value: u64) -> usize {
     let bits = u64::BITS.saturating_sub(value.leading_zeros()).max(1);
-    usize::try_from(bits.div_ceil(7)).unwrap_or(usize::MAX)
+    usize::try_from(bits.div_ceil(VARINT_SHIFT)).unwrap_or(usize::MAX)
 }
 
 /// The document number at the front of `bytes`, written after `before`

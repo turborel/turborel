@@ -1,3 +1,6 @@
+//! Unit tests of a graph read's shares of one whole walk, cut by the
+//! hashes of row ids (RULES.md D1584).
+
 use super::*;
 
 const STAMP: Stamp = (7, 0xABCD);

@@ -198,7 +198,8 @@ impl FullTextIndex {
             }
             let mut sorting = lock(sorting)?;
             for record in held {
-                if sorting.push(record) > ranges.area.bytes {
+                let sorted_bytes = sorting.push(record);
+                if sorted_bytes > ranges.area.bytes {
                     sorting.spill(&self.spill.areas(), ranges.area)?;
                 }
             }

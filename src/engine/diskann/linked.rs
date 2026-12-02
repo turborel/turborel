@@ -108,6 +108,12 @@ fn word(b: &mut Bytes<'_>) -> Result<u32> {
     u32::try_from(b.varint()?).map_err(|_| corrupt("a DiskANN delta's number is out of range"))
 }
 
+/// The row map key and node a map or unmap delta names, next in `b`.
+fn mapping(b: &mut Bytes<'_>) -> Result<([u8; KEY], u32)> {
+    let k: [u8; KEY] = b.take(KEY)?.try_into().map_err(|_| corrupt("a row map key is cut short"))?;
+    Ok((k, word(b)?))
+}
+
 impl DiskAnn {
     /// Whether the index pushes deltas of its changes: it follows no other
     /// copy and is not in a whole load.
@@ -281,14 +287,13 @@ impl DiskAnn {
                 }
             }
             LINKS => self.apply_links(&mut b)?,
-            kind @ (MAP | UNMAP) => {
-                let k: [u8; KEY] = b.take(KEY)?.try_into().map_err(|_| corrupt("a row map key is cut short"))?;
-                let id = word(&mut b)?;
-                if kind == MAP {
-                    self.map(&k, id)?
-                } else {
-                    self.unmap(&k, id)?
-                };
+            MAP => {
+                let (k, id) = mapping(&mut b)?;
+                self.map(&k, id)?;
+            }
+            UNMAP => {
+                let (k, id) = mapping(&mut b)?;
+                self.unmap(&k, id)?;
             }
             META => self.apply_meta(&mut b)?,
             BOOK => {
