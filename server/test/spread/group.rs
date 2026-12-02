@@ -6,7 +6,7 @@
 //! every relay to and from it, each connection through it ended and each
 //! new one closed as it is taken, until it is joined again.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -80,7 +80,8 @@ fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStr
 }
 
 /// Copies what `from` gives to `into` until either ends or the relay is
-/// closed.
+/// closed. A read cut short, as one is when its process is stopped and
+/// continued, is made again.
 fn pump(mut from: TcpStream, mut into: TcpStream, closed: &AtomicBool) {
     drop(from.set_read_timeout(Some(LOOK)));
     let mut buffer = [0_u8; 16 * 1024];
@@ -92,7 +93,7 @@ fn pump(mut from: TcpStream, mut into: TcpStream, closed: &AtomicBool) {
                     break;
                 }
             }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
             Err(_) => break,
         }
     }

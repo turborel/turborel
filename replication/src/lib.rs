@@ -56,7 +56,7 @@ pub use log::{MakeAlone, ReplicatedLog, TICKS_ALONE};
 pub use seed::{JournalSeed, seed_member};
 pub use storage::{ALONE, ReplicatedLogs, STORAGE_NAME, vr_alone};
 pub use transfer::{ANSWER, BLOCK, Fetching, PIECE, PageDifferences, REQUEST, StateTransfer, WholeFiles, staging_dir};
-pub use transport::Transport;
+pub use transport::{SILENT_TICKS, Transport};
 pub use turborel::log::Lsn;
 pub use vr::{Vr, VrOptions};
 

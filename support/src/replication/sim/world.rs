@@ -15,11 +15,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel_replication::Transport;
 use turborel_replication::driver::{Inbox, Ticker};
-use turborel_replication::{Configuration, Recovered, ReplicaId};
+use turborel_replication::{Configuration, ReplicaId};
 
 use super::super::Journal;
 use super::epochs::Epochs;
-use super::parts::{Disk, SimTicks};
+use super::parts::{Disk, SimTicks, Started};
 use super::{Checker, Link, Network, PER_MILLE, Plan, Report, Rng, Violation, Weather};
 
 /// A replica's membership of the group, as it told it.
@@ -44,6 +44,8 @@ pub struct Node {
     up: bool,
     /// While down, the moment it is made again.
     up_at: u64,
+    /// While down, the moment it went down.
+    down_at: u64,
     /// Whether it started over a journal holding no state, lost in a crash
     /// or a new member's, and has not yet entered a view since. Meanwhile
     /// no other loses its journal and no reconfiguration is asked. A group
@@ -62,25 +64,6 @@ pub struct Node {
     setting: Vec<ReplicaId>,
 }
 
-/// A replica made again, with what its journal holds and the parts its
-/// driver is made of.
-pub struct Started {
-    /// Whether it is a new group's replica, made as the run begins. The
-    /// others are made from their journals, recovering if those hold
-    /// nothing, as a node started without `--owner`.
-    pub new_group: bool,
-    /// What its journal holds.
-    pub recovered: Recovered,
-    /// Its disk, with its journal on it.
-    pub disk: Arc<Mutex<Disk>>,
-    /// Its end of the network.
-    pub link: Arc<Link>,
-    /// Where its frames arrive.
-    pub inbox: Arc<Inbox>,
-    /// Its ticks due.
-    pub ticks: Arc<SimTicks>,
-}
-
 /// What a moment did that the drivers' side carries out. It names the
 /// replicas crashed and the replicas to make again.
 #[derive(Debug, Default)]
@@ -92,6 +75,8 @@ pub struct Moved {
     /// Replicas whose disks filled, or had room again, as each says: their
     /// databases' files fill and are freed with them.
     pub filled: Vec<(usize, bool)>,
+    /// Whether the whole group stalls, no driver taking a turn.
+    pub stalled: bool,
 }
 
 /// The group, its network, and what the run has shown.
@@ -116,6 +101,8 @@ pub struct World {
     /// The last things the replicas told, and the crashes and starts, each
     /// at its moment. A violation found names them.
     trail: VecDeque<String>,
+    /// The moment a stall of the whole group ends, while one stands.
+    stalled_until: u64,
 }
 
 /// How much of the trail a violation names.
@@ -149,6 +136,7 @@ impl World {
                     ticks: Arc::default(),
                     up: false,
                     up_at: if joined { 0 } else { u64::MAX },
+                    down_at: 0,
                     journal_lost: false,
                     phase: rng.below(plan.tick_moments),
                     membership: if joined { Membership::Joined } else { Membership::Spare },
@@ -176,6 +164,7 @@ impl World {
             seeds: false,
             seeded: Vec::new(),
             trail: VecDeque::new(),
+            stalled_until: 0,
         }
     }
 
@@ -393,6 +382,7 @@ impl World {
             self.end_faults();
         }
         self.now += 1;
+        moved.stalled = self.now < self.stalled_until;
         for (from, to, frame) in self.network.arrivals(self.now) {
             let node = self.nodes.iter().find(|n| n.id == to).unwrap();
             if node.up {
@@ -418,8 +408,8 @@ impl World {
         Ok(moved)
     }
 
-    /// Begins faults at random, a partition and crashes, and gives the
-    /// replicas crashed.
+    /// Begins faults at random, a partition, a stall and crashes, and gives
+    /// the replicas crashed.
     fn inject(&mut self) -> Vec<usize> {
         let faults = self.plan.faults;
         if !self.network.parted() && self.rng.chance(faults.partition) {
@@ -431,6 +421,10 @@ impl World {
             }
             let until = self.now + self.rng.between(1, faults.partition_moments);
             self.network.partition(side, until);
+        }
+        if faults.stall > 0 && self.now >= self.stalled_until && self.rng.chance(faults.stall) {
+            self.stalled_until = self.now + self.rng.between(1, faults.stall_moments);
+            self.report.stalls += 1;
         }
         let mut crashed = Vec::new();
         for index in 0..self.nodes.len() {
@@ -479,6 +473,7 @@ impl World {
     /// every replica down is made again at the next moment.
     fn end_faults(&mut self) {
         self.network.heal();
+        self.stalled_until = 0;
         for node in &self.nodes {
             let mut disk = node.disk.lock().unwrap();
             if disk.full_until != 0 {
@@ -525,7 +520,7 @@ impl World {
         node.link.take();
         node.ticks.take();
         node.up = false;
-        node.up_at = if calm { self.now + 1 } else { self.now + down };
+        (node.down_at, node.up_at) = (self.now, if calm { self.now + 1 } else { self.now + down });
         self.report.crashes += 1;
         let id = node.id;
         self.note(id, &super::seeding::told(seed.as_deref(), lose));
@@ -536,9 +531,15 @@ impl World {
 
     /// Makes replica `index` again. It gives what its journal holds and the
     /// parts its driver is made of. Its link links its node's setting of
-    /// the members.
+    /// the members. At the chance `Faults::moved` it is made again at a new
+    /// address, and the others' links to it are lost a while
+    /// (`Network::moved`).
     pub fn start(&mut self, index: usize) -> Started {
         let setting = self.setting(index);
+        if self.rng.chance(self.plan.faults.moved) {
+            let others: Vec<ReplicaId> = self.nodes.iter().map(|n| n.id).filter(|&id| id != self.nodes[index].id).collect();
+            self.network.moved(self.nodes[index].id, &others, (self.nodes[index].down_at, self.now), self.plan.tick_moments);
+        }
         let node = &mut self.nodes[index];
         node.up = true;
         let _ = node.link.reconfigure(&super::super::group::configuration(&setting));
