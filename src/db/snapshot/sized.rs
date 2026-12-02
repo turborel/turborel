@@ -37,6 +37,7 @@ impl Snapshot {
             self.user_types.len(),
             self.settings.len(),
             self.users.len(),
+            self.sign_ins.len(),
             self.counters.len(),
             self.triggers.len(),
             self.routines.len(),

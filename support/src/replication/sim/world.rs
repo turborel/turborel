@@ -14,13 +14,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel_replication::Transport;
-use turborel_replication::driver::{Inbox, Ticker};
+use turborel_replication::driver::Inbox;
 use turborel_replication::{Configuration, ReplicaId};
 
 use super::super::Journal;
 use super::epochs::Epochs;
 use super::parts::{Disk, SimTicks, Started};
-use super::{Checker, Link, Network, PER_MILLE, Plan, Report, Rng, Violation, Weather};
+use super::{Checker, Link, Network, Plan, Report, Rng, Speech, Violation, Weather};
 
 /// A replica's membership of the group, as it told it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,9 @@ pub struct Node {
     journal_lost: bool,
     /// When in each round of moments it ticks.
     phase: u64,
+    /// The moments between its ticks, the plan's unless its clock is
+    /// skewed (RULES.md D1881).
+    period: u64,
     /// Its membership. It is a spare until an epoch names it, and down until
     /// then.
     membership: Membership,
@@ -108,6 +111,8 @@ pub struct World {
 /// How much of the trail a violation names.
 const TRAIL: usize = 400;
 
+mod faults;
+
 impl World {
     /// The run's plan.
     pub fn plan(&self) -> &Plan {
@@ -129,7 +134,7 @@ impl World {
                 Node {
                     id,
                     disk: Arc::new(Mutex::new(disk)),
-                    link: Arc::new(Link::new(&members)),
+                    link: Arc::new(Link::new(&members).speaking(id, Speech::of(&plan))),
                     inbox: Arc::default(),
                     ticks: Arc::default(),
                     up: false,
@@ -137,6 +142,7 @@ impl World {
                     down_at: 0,
                     journal_lost: false,
                     phase: rng.below(plan.tick_moments),
+                    period: plan.tick_moments,
                     membership: if joined { Membership::Joined } else { Membership::Spare },
                     epoch: 0,
                     setting: members.clone(),
@@ -398,133 +404,12 @@ impl World {
                 disk.due.pop_front();
                 disk.journal.make_durable();
             }
-            if node.up && (self.now + node.phase).is_multiple_of(self.plan.tick_moments) {
+            if node.up && (self.now + node.phase).is_multiple_of(node.period) {
                 node.ticks.0.fetch_add(1, Ordering::AcqRel);
             }
         }
         moved.restart = (0..self.nodes.len()).filter(|&i| !self.nodes[i].up && self.nodes[i].up_at <= self.now).collect();
         Ok(moved)
-    }
-
-    /// Begins faults at random, a partition, a stall and crashes, and gives
-    /// the replicas crashed.
-    fn inject(&mut self) -> Vec<usize> {
-        let faults = self.plan.faults;
-        if !self.network.parted() && self.rng.chance(faults.partition) {
-            let mut side = Vec::new();
-            for &id in self.epochs.members() {
-                if self.rng.chance(PER_MILLE / 2) {
-                    side.push(id);
-                }
-            }
-            let until = self.now + self.rng.between(1, faults.partition_moments);
-            self.network.partition(side, until);
-        }
-        if faults.stall > 0 && self.now >= self.stalled_until && self.rng.chance(faults.stall) {
-            self.stalled_until = self.now + self.rng.between(1, faults.stall_moments);
-            self.report.stalls += 1;
-        }
-        let mut crashed = Vec::new();
-        for index in 0..self.nodes.len() {
-            if self.nodes[index].up && self.rng.chance(faults.crash) {
-                self.crash(index);
-                crashed.push(index);
-            }
-        }
-        crashed
-    }
-
-    /// Fills disks of members up at random, each for a while, so long as
-    /// fewer than half the members' are full. It gives the replicas whose
-    /// disks filled, each with `true`.
-    fn fill(&mut self) -> Vec<(usize, bool)> {
-        let faults = self.plan.faults;
-        if faults.disk_full == 0 {
-            return Vec::new();
-        }
-        let members = self.epochs.members().to_vec();
-        let most = members.len().saturating_sub(1) / 2;
-        let mut full = self.nodes.iter().filter(|n| n.disk.lock().unwrap().full_until > self.now).count();
-        let mut filled = Vec::new();
-        for index in 0..self.nodes.len() {
-            let node = &self.nodes[index];
-            let room = node.disk.lock().unwrap().full_until == 0;
-            if full >= most || !node.up || !room || !members.contains(&node.id) || !self.rng.chance(faults.disk_full) {
-                continue;
-            }
-            let until = self.now + self.rng.between(1, faults.full_moments);
-            let mut disk = node.disk.lock().unwrap();
-            disk.full_until = until;
-            disk.filled = true;
-            drop(disk);
-            let id = node.id;
-            full += 1;
-            self.report.fills += 1;
-            self.note(id, &format!("its disk filled, until moment {until}"));
-            filled.push((index, true));
-        }
-        filled
-    }
-
-    /// Ends the faults. The partition is healed and the network made
-    /// reliable. Every full disk is given room at the next moment, and
-    /// every replica down is made again at the next moment.
-    fn end_faults(&mut self) {
-        self.network.heal();
-        self.stalled_until = 0;
-        for node in &self.nodes {
-            let mut disk = node.disk.lock().unwrap();
-            if disk.full_until != 0 {
-                disk.full_until = self.now + 1;
-            }
-        }
-        self.weather = Weather { drop: 0, duplicate: 0, late: 0, ..self.weather };
-        for node in self.nodes.iter_mut().filter(|n| n.membership != Membership::Spare) {
-            node.up_at = node.up_at.min(self.now + 1);
-        }
-    }
-
-    /// Replica `index` crashes. Of its writes waiting, some reached the
-    /// disk. Its frames waiting and ticks are lost, and it stays down a
-    /// while. Its driver and database are lost with it, which the drivers'
-    /// side lets go. A member's journal may be lost, while no other replica
-    /// is recovering and no reconfiguration is pending, as either would
-    /// make two recovering at once. One that left the group keeps its
-    /// journal, as nothing would answer its recovery. Where the host
-    /// `seeds`, a journal lost may be seeded with the group's first records
-    /// committed instead (`sim/seeding.rs`), kept for its database.
-    pub fn crash(&mut self, index: usize) {
-        let down = self.rng.between(1, self.plan.faults.down_moments);
-        let calm = self.calm();
-        let member = self.epochs.members().contains(&self.nodes[index].id);
-        let whole = !self.recovering_any() && !self.epochs.pending_any();
-        let lose = self.rng.chance(self.plan.faults.lose_journal) && member && whole;
-        let seeding = lose && self.seeds && self.plan.faults.seed > 0 && self.rng.chance(self.plan.faults.seed);
-        let seed = seeding.then(|| super::seeding::chosen(&mut self.rng, self.checker.committed()));
-        let node = &mut self.nodes[index];
-        {
-            let mut disk = node.disk.lock().unwrap();
-            let reached = self.rng.below(u64::try_from(disk.due.len()).unwrap() + 1);
-            disk.journal.crash(usize::try_from(reached).unwrap());
-            disk.due.clear();
-            if lose {
-                disk.journal = seed.as_deref().map_or_else(Journal::default, super::seeding::journal);
-                node.journal_lost = true;
-                self.report.journals_lost += 1;
-                self.report.seeded += u64::from(seed.is_some());
-            }
-        }
-        node.inbox.clear();
-        node.link.take();
-        node.ticks.take();
-        node.up = false;
-        (node.down_at, node.up_at) = (self.now, if calm { self.now + 1 } else { self.now + down });
-        self.report.crashes += 1;
-        let id = node.id;
-        self.note(id, &super::seeding::told(seed.as_deref(), lose));
-        if let Some(records) = seed {
-            self.seeded.push((index, records));
-        }
     }
 
     /// Makes replica `index` again. It gives what its journal holds and the
@@ -586,6 +471,7 @@ impl World {
         self.checker.check_outcomes().map_err(|why| self.fail(&why))?;
         self.report.view = self.checker.last_served().1;
         self.report.outcomes = self.checker.outcomes();
+        self.report.strays = self.nodes.iter().map(|n| n.link.strays()).sum();
         Ok(self.report)
     }
 }

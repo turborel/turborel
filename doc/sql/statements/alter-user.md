@@ -4,24 +4,43 @@
 
 ## NAME
 
-ALTER USER: give a user a new password or new limits, or allow it to create roles *(extension)*
+ALTER USER: give a user a new password, new limits or a new way of signing in, or allow it to create roles *(extension)*
 
 ## SYNOPSIS
 
 ```
 <alter user statement> ::=
       ALTER USER <authorization identifier> [ WITH ] PASSWORD <character string literal>
+    | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
     | ALTER USER <authorization identifier> <user limit>...
+
+<sign-in mechanisms> ::=
+      PASSWORD [ <character string literal> ] [ OR CERTIFICATE ]
+    | CERTIFICATE
 ```
 
-A `<user limit>` is as [CREATE USER](create-user.md) gives it.
+A `<user limit>` is as [CREATE USER](create-user.md) gives it. SIGN and
+CERTIFICATE are non-reserved words, and IN, BY and OR key words.
 
 ## DESCRIPTION
 
 ALTER USER gives a user a new password. The clients that sign in as it
 from then on prove it by that one. Sessions already signed in go on, as
 they proved who they are as they signed in.
+
+ALTER USER ... SIGN IN BY changes how the user signs in *(extension)*,
+by password alone, by certificate alone, or by either, as [CREATE
+USER](create-user.md) names it. CERTIFICATE drops the user's password,
+so no password signs it in again unless one is given it later. A way
+that takes passwords takes the literal written as the user's new
+password. Without a literal the user keeps its own password, which it
+has only if it signed in by password before. So a user that signs in by
+certificate alone is given a password in the same statement that lets
+it sign in by one, or the statement is refused. A user that signs in by
+certificate alone takes no password by ALTER USER ... PASSWORD either.
+INFORMATION_SCHEMA.USERS shows the way in SIGN_IN ([How a user signs
+in](../../operator/05-users.md#how-a-user-signs-in)).
 
 ALTER USER ... CREATE ROLE allows the user to create roles (see
 [CREATE ROLE](create-role.md)), and NO CREATE ROLE allows it no more.
@@ -49,6 +68,9 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 4. Of a password, the database has a credentials plug-in to make a
    verifier. A server always has one.
 5. A `<user limit>` names each resource once.
+6. Of a password, the user does not sign in by certificate alone, and
+   neither does it of SIGN IN BY a way that takes passwords with no
+   literal. Such a user has no password to keep.
 
 ## PRIVILEGES
 
@@ -60,8 +82,8 @@ The database's owner alone.
 |---|---|---|
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -102 | PASSWORD, its literal, CREATE ROLE or a whole `<user limit>` is not written |
-| 42000 | -103 | There is no such user, or a `<user limit>` names a resource twice |
+| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE or a whole `<user limit>` is not written |
+| 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, or a password is kept or given that rule 6 refuses |
 | 42000 | -104 | Its user is not the database's owner |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
@@ -114,10 +136,33 @@ OK
 turborel: SQLCODE -102 (SQLSTATE 42000): expected an <unsigned integer>, found end of statement (at character 30)
 ```
 
+How CAROL signs in, changed to certificates alone and back:
+
+```sql
+ALTER USER CAROL SIGN IN BY CERTIFICATE;
+ALTER USER CAROL PASSWORD 'x';
+ALTER USER CAROL SIGN IN BY PASSWORD OR CERTIFICATE;
+ALTER USER CAROL SIGN IN BY PASSWORD 'tarot' OR CERTIFICATE;
+SELECT USER_NAME, SIGN_IN FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): CAROL signs in by certificate alone, so it takes a password only by SIGN IN BY PASSWORD (at character 11)
+turborel: SQLCODE -103 (SQLSTATE 42000): CAROL has no password, so SIGN IN BY PASSWORD OR CERTIFICATE gives it one (at character 11)
+OK
+ USER_NAME                                                    | SIGN_IN
+--------------------------------------------------------------+-------------------------
+ CAROL                                                        | PASSWORD OR CERTIFICATE
+(1 row)
+OK
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement that changes a
-user, nor a limit of one. Which identifiers are authorization identifiers is
+user, nor a limit of one, nor how it signs in. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO

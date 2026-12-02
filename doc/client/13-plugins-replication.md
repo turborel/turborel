@@ -95,6 +95,10 @@ reads whole or refuses, so a program that ends while writing one gives
 no part of a frame. A frame the program loses is as one the network
 loses, which the consensus recovers.
 
+A plug-in's transport offers no capabilities, as the server's links do
+in the offer after their hellos, so its consensus is told nothing of what the members'
+links speak, and every frame it is given it carries (RULES.md D1680).
+
 ## Logs
 
 A log, an object of the kind JOURNAL, keeps a replica's records, the
@@ -217,6 +221,14 @@ outputs and the node stops before it acts on anything. The consensus
 made again is opened from the log, which holds everything it made
 durable, so one killed while it changes views recovers as a replica
 that crashed does.
+
+A plug-in's consensus is not told what each member's link speaks
+(`Consensus::spoken`), which the built-in consensus is told so that it
+asks no member a question that member's release cannot answer (RULES.md
+D1682). Its frames never begin with a first byte the registry of the
+links' frames gives the driver, 0xF0 up, the offer 0xF3 among them, and
+need no capability
+(D1680, D1681).
 
 The example plug-in serves no consensus, as one would need a whole
 protocol of its own. The simulator's stand-ins serve one through the

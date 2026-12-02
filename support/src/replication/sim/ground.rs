@@ -548,6 +548,20 @@ impl<H: Host + Clone + 'static> Runner<H> {
         self.world().check()
     }
 
+    /// Replica `index` crashes now, if up, and stays down `moments`, as
+    /// the node hosting it does (RULES.md D1881).
+    ///
+    /// # Errors
+    ///
+    /// The first violation found.
+    pub fn crash_for(&mut self, index: usize, moments: u64) -> std::result::Result<(), Violation> {
+        if self.world().up(index) {
+            self.world().crash_for(index, moments);
+            self.ground.lost(index);
+        }
+        self.world().check()
+    }
+
     /// One whole moment. The world moves on, replicas crash and are made
     /// again, and every driver takes a turn.
     ///

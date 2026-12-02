@@ -9,6 +9,8 @@ use turborel::params::Params;
 
 use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
+mod sign_in;
+
 /// A credentials plug-in, `reversed`, whose verifier is the user's name, a
 /// colon, and the password backwards. It is plain to read, so a test sees what
 /// was kept. A test-local plug-in (RULES.md D6); no real one is so weak.
@@ -258,7 +260,7 @@ fn the_users_table_shows_each_who_it_may() {
     assert_eq!(shown("DAVE"), Vec::<String>::new());
     assert_eq!(
         rows(&db.session("ANN"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'USERS'"),
-        Ok(vec!["6".into()])
+        Ok(vec!["7".into()])
     );
 }
 

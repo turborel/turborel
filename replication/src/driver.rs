@@ -51,6 +51,7 @@ mod reads;
 mod restart;
 mod room;
 mod seams;
+mod spoken;
 mod transfer;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -206,6 +207,9 @@ struct Core {
     rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
     handed: Option<HandOver>,
+    /// \[DESIGN\] What each member's link speaks, as last told the
+    /// consensus (`driver/spoken.rs`).
+    spoken: spoken::Spoken,
 }
 
 impl Driver {
@@ -243,6 +247,7 @@ impl Driver {
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
             handed: None,
+            spoken: spoken::Spoken::default(),
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
@@ -350,6 +355,7 @@ impl Driver {
             }
         }
         let mut core = self.core()?;
+        core.tell_spoken();
         for (from, frame, arrived) in self.inbox.take_arrived() {
             let early = self.ticker.take_before(arrived);
             self.reads.took(early);

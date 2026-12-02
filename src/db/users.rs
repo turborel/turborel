@@ -12,9 +12,11 @@
 //! manages them unrestricted. Who may create roles is implementation-defined
 //! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
 //! allows (`creators`). A user's limits on what its sessions hold are kept
-//! with it (`users/limits.rs`, RULES.md D1485).
+//! with it (`users/limits.rs`, RULES.md D1485), and so is how it signs
+//! in (`users/sign_in.rs`, RULES.md D2730).
 
 mod limits;
+mod sign_in;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
@@ -28,6 +30,8 @@ use crate::log::record::{Change, Record};
 
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
+pub use sign_in::SignIn;
+pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
 
 /// \[EXTENSION\] What makes a user's verifier of a password, an extension
 /// point (RULES.md D43).
@@ -65,6 +69,9 @@ pub(crate) struct Users {
     creators: Arc<BTreeSet<String>>,
     /// \[EXTENSION\] The limits of each user that has any (RULES.md D1485).
     limits: Arc<BTreeMap<String, UserLimits>>,
+    /// \[EXTENSION\] How each user whose way is kept signs in (RULES.md
+    /// D2730).
+    sign_ins: Arc<BTreeMap<String, SignIn>>,
 }
 
 impl Users {
@@ -83,8 +90,9 @@ impl Users {
         self.verifiers.iter()
     }
 
-    /// Sets `name`'s verifier, or with none drops `name` and its limits, as
-    /// a log record says. The record was checked when it was made.
+    /// Sets `name`'s verifier, or with none drops `name`, its limits and
+    /// how it signs in, as a log record says. The record was checked when
+    /// it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -93,6 +101,7 @@ impl Users {
         };
         if !self.verifiers.contains_key(name) {
             self.replay_limits(name, UserLimits::default());
+            self.replay_sign_in(name, None);
         }
     }
 
@@ -194,12 +203,20 @@ impl Database {
     /// Does `act` to the user `name`, and tells the diagnostics. The first
     /// user created, of a database with no owner, owns it, in the same
     /// change. So a database never has users and no owner. A user created
-    /// takes `limits` in the same change too.
-    fn user(&self, (name, verifier): (&str, Option<&[u8]>), act: Act, limits: UserLimits) -> Result<()> {
+    /// takes `limits`, and how it signs in, `sign_in`, in the same change
+    /// too. A new verifier is refused a user that signs in by certificate
+    /// alone (RULES.md D2736).
+    fn user(&self, (name, verifier): (&str, Option<&[u8]>), act: Act, (limits, sign_in): (UserLimits, Option<SignIn>)) -> Result<()> {
         let owns = self.change(|st| {
+            if act == Act::Change {
+                st.takes_password(name)?;
+            }
             st.define_user(name, verifier, act)?;
             if act == Act::Create && !limits.is_none() {
                 st.define_limits(name, limits)?;
+            }
+            if let Some(way) = sign_in {
+                st.define_sign_in(name, way)?;
             }
             let first = act == Act::Create && st.users.owner().is_none();
             if first {
@@ -223,7 +240,7 @@ impl Database {
     /// SQLCODE -103 if `name` is empty, longer than an identifier may be,
     /// or a user already; any error of the log.
     pub fn create_user(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Create, UserLimits::default())
+        self.user((name, Some(verifier)), Act::Create, (UserLimits::default(), None))
     }
 
     /// \[EXTENSION\] Creates the user `name` with `verifier`, as
@@ -234,16 +251,17 @@ impl Database {
     ///
     /// As `create_user`'s.
     pub fn create_user_limited(&self, name: &str, verifier: &[u8], limits: UserLimits) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Create, limits)
+        self.user((name, Some(verifier)), Act::Create, (limits, None))
     }
 
     /// \[EXTENSION\] Gives the user `name` the verifier `verifier`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such user; any error of the log.
+    /// SQLCODE -103 if there is no such user, or it signs in by certificate
+    /// alone (RULES.md D2736); any error of the log.
     pub fn set_verifier(&self, name: &str, verifier: &[u8]) -> Result<()> {
-        self.user((name, Some(verifier)), Act::Change, UserLimits::default())
+        self.user((name, Some(verifier)), Act::Change, (UserLimits::default(), None))
     }
 
     /// \[EXTENSION\] Drops the user `name`. What its authorization
@@ -254,7 +272,7 @@ impl Database {
     /// SQLCODE -103 if there is no such user, or it owns the database; any
     /// error of the log.
     pub fn drop_user(&self, name: &str) -> Result<()> {
-        self.user((name, None), Act::Drop, UserLimits::default())
+        self.user((name, None), Act::Drop, (UserLimits::default(), None))
     }
 
     /// \[EXTENSION\] Allows the user `name` to create roles, or no more, as
@@ -472,9 +490,16 @@ impl Session {
             credentials.verifier(name, password)
         };
         match stmt {
-            UserStatement::Create { name: (name, at), password, limits } => {
+            UserStatement::Create { name: (name, at), password, certificate, limits } => {
                 let limits = UserLimits::default().with(limits);
-                self.db.create_user_limited(name, &verified(name, password)?, limits).or_at(*at)?;
+                let proof = password.as_ref().map(|p| verified(name, p)).transpose()?.unwrap_or_default();
+                let way = sign_in::written((password.is_some(), *certificate));
+                self.db.create_user_signing_in(name, (&proof, way), limits).or_at(*at)?;
+            }
+            UserStatement::SignIn { name: (name, at), by } => {
+                let proof = by.password.as_ref().and_then(Option::as_ref).map(|p| verified(name, p)).transpose()?;
+                let way = sign_in::written((by.password.is_some(), by.certificate));
+                self.db.set_sign_in(name, way, proof.as_deref()).or_at(*at)?;
             }
             UserStatement::Limits { name: (name, at), limits } => self.db.change_user_limits(name, limits).or_at(*at)?,
             UserStatement::Alter { name: (name, at), password } => self.db.set_verifier(name, &verified(name, password)?).or_at(*at)?,

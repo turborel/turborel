@@ -75,8 +75,21 @@ fn of(replicas: u32) -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
-    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
+    Plan {
+        replicas,
+        spares: 0,
+        faulty: 3000,
+        calm: 2000,
+        append: 100,
+        tick_moments: 5,
+        retain_bytes: u64::MAX,
+        faults,
+        spread: 0,
+        plain: 0,
+    }
 }
 
 /// A group of three.
@@ -113,6 +126,8 @@ pub fn storm() -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
     storm
 }
@@ -141,8 +156,10 @@ pub fn retaining() -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas keeping 200 bytes of the log, crashing often, half of
@@ -168,8 +185,10 @@ pub fn losing() -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas with real databases, with 2000 moments of faults and
@@ -197,8 +216,10 @@ pub fn databases() -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas and four spares, through the faults of `three` but
@@ -244,8 +265,21 @@ pub fn filling() -> Plan {
         stall_moments: 1,
         slow_sync: 0,
         slow_moments: 1,
+        deaf: 0,
+        deaf_moments: 1,
     };
-    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
+    Plan {
+        replicas: 5,
+        spares: 0,
+        faulty: 2000,
+        calm: 2500,
+        append: 100,
+        tick_moments: 5,
+        retain_bytes: u64::MAX,
+        faults,
+        spread: 0,
+        plain: 0,
+    }
 }
 
 /// Three replicas with the faults of `databases`, whose primary is asked
@@ -325,5 +359,62 @@ pub fn slowing() -> Plan {
 pub fn slowing_storm() -> Plan {
     let mut plan = three();
     (plan.faults.slow_sync, plan.faults.slow_moments) = (5, 150);
+    plan
+}
+
+/// Three replicas through the faults of `three`, the last `elders` of them
+/// speaking none of the links' capabilities, as members of a build without
+/// them (RULES.md D1682). With one plain, the two others ask each other
+/// before a view change and count it willing. With two, the one left asks
+/// none, and the plain ones change views by their own timers.
+pub fn mixed(elders: u32) -> Plan {
+    let mut plan = of(3);
+    plan.plain = elders;
+    plan
+}
+
+/// Three replicas of which the last `elders` speak none of the links'
+/// capabilities, whose members crash at 4 moments in a thousand, the
+/// primary among them, and nothing else goes wrong (RULES.md D1682).
+/// Frames take up to 10 moments, and none is lost. A view change follows a
+/// primary's crash, and the others count a plain member willing.
+pub fn lapsing(elders: u32) -> Plan {
+    let mut plan = of(3);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.disk_error) = (0, 0);
+    plan.plain = elders;
+    plan
+}
+
+/// Three replicas of which the last `elders` speak none of the links'
+/// capabilities, one member at a time deaf at 2 moments in a thousand, for
+/// up to 300 moments, six view timeouts, so a deaf backup times out and
+/// asks again and again (RULES.md D1620, D1682). Frames take up to 10
+/// moments, and none is lost. There is no partition, crash or failing
+/// disk, so a deaf backup's timer is the one reason to change views.
+pub fn deafening(elders: u32) -> Plan {
+    let mut plan = of(3);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
+    (plan.faults.deaf, plan.faults.deaf_moments) = (2, 300);
+    plan.plain = elders;
+    plan
+}
+
+/// Five replicas, the last `elders` of them speaking none of the links'
+/// capabilities, whose members crash at 2 moments in a thousand and stay
+/// down up to 600 moments, twelve view timeouts, so a member of an older
+/// build falls silent for long, while one member at a time goes deaf as
+/// `deafening` has it (RULES.md D1682). Frames take up to 10 moments, and
+/// none is lost. A replica counts a silent older member as nothing, so a
+/// deaf one never reaches a quorum by it, and a group that lost its
+/// primary still moves on.
+pub fn silencing(elders: u32) -> Plan {
+    let mut plan = of(5);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.disk_error) = (0, 0);
+    (plan.faults.crash, plan.faults.down_moments) = (2, 600);
+    (plan.faults.deaf, plan.faults.deaf_moments) = (2, 300);
+    plan.plain = elders;
     plan
 }

@@ -178,7 +178,7 @@ impl Settings {
             #[cfg(not(feature = "scram"))]
             Some(p) => Proof::Password(Password(p)),
             None => {
-                if self.tls.certificate.is_some() {
+                if self.tls.presents() {
                     Proof::Certificate(Certificate)
                 } else {
                     Proof::Trust(Trust)

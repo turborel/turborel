@@ -32,8 +32,9 @@ use crate::ReplicaId;
 use crate::vr::HEARTBEAT_TICKS;
 
 /// \[DESIGN\] The first byte of a member's report of its room, beside the
-/// state transfer's (`REQUEST`, `ANSWER`).
-pub const ROOM: u8 = 0xF2;
+/// state transfer's (`REQUEST`, `ANSWER`), taken in the registry of the
+/// links' first bytes (RULES.md D1680).
+pub const ROOM: u8 = crate::capabilities::tags::ROOM;
 
 /// \[DESIGN\] The ticks after which a room unchanged is told again. They
 /// are VR's ticks between a primary's heartbeats, the cadence at which the
