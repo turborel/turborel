@@ -554,7 +554,10 @@ statement's rows and errors are those it gives alone (D1519). The planner
 spreads a part only where the rows it reads, zones passed by left out,
 outweigh those sent back and each morsel's round trips, where its
 threads here read more than a part costs to open, and only as far as
-EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
+EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518). A nearest read in rounds
+is weighed by the measured work of its lists instead of its table's
+rows, and spreads only where that work outweighs each round's start and
+its links, so a short one stays home on one thread (D1580), and
 EXPLAIN shows where its morsels ran (D1513). The count weighs each
 member by the threads it gives, EXECUTOR.SPREAD_WORKERS or else those it
 stated in the offer that began its link, members sharing the part's room

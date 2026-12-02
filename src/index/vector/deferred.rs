@@ -313,6 +313,9 @@ impl<E: Engine> Engine for Deferred<E> {
     fn walk(&self, ask: &Ask) -> Option<crate::index::Walk> {
         self.engine().ok()?.walk(ask)
     }
+    fn round(&self, ask: &Ask) -> Option<crate::index::Round> {
+        self.engine().ok()?.round(ask)
+    }
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         self.engine().ok()?.trained()
     }

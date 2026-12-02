@@ -73,7 +73,7 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.PARALLEL_MIN_ROWS", at_least(0), count(DEFAULT_PARALLEL_MIN_ROWS)),
             SESSION,
-            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. An index's build of a table of fewer rows than this is made by one thread. 0 for any table.",
+            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. An index's build of a table of fewer rows than this is made by one thread. A nearest read an index searches in rounds is read on workers only where spreading it gains, whatever its table's rows. 0 for any table and any such read.",
         ),
         defined(
             ("EXECUTOR.KERNELS", Kind::Text { max: KERNELS_NAME_MAX }, text("")),

@@ -52,7 +52,7 @@ use crate::storage::cost_of;
 /// \[DESIGN\] What a row a member gives back costs to decode, in rows read
 /// of a scan, the cost model's unit. The value codec's decoding of a row
 /// does the work the row store's decoding of a record does, so it is one.
-const ROW_RETURNED: f64 = 1.0;
+pub(super) const ROW_RETURNED: f64 = 1.0;
 
 /// \[DESIGN\] What a part costs to open on its members, in morsels given
 /// back, each costing EXECUTOR.SPREAD_MORSEL_COST: its fragment sent and
@@ -62,7 +62,7 @@ const ROW_RETURNED: f64 = 1.0;
 /// line with the morsels given, of about seven hundred rows read each, the
 /// setting's default, and a part's opening the rest, of about twenty times
 /// that. A part whose threads here each read no more is kept here.
-const OPENED_MORSELS: f64 = 20.0;
+pub(super) const OPENED_MORSELS: f64 = 20.0;
 
 /// \[EXTENSION\] (RULES.md D1518) How far a part spreads. It spreads over
 /// at most `members` members of its group, asking them `room` threads in
@@ -99,6 +99,12 @@ pub(super) fn members(db: &State, stream: &Plan, (rows, degree): (usize, usize))
         && let Some(walk) = walk_of(db, read)
     {
         Some(walked::costs_of(db, (read, walk), (morsel_rows, trips)))
+    } else if let Plan::Nearest(read) = stream
+        && let Some(round) = super::rounds::round_of(db, read)
+    {
+        // [DESIGN] (RULES.md D1580) A read in rounds shares the work of
+        // its lists, a list a morsel.
+        Some(super::rounds::costs_of(db, (read, round), trips))
     } else {
         None
     };

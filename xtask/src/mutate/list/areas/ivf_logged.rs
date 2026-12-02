@@ -5,7 +5,10 @@
 //! copies following and by recovery. A search of the k nearest in rounds
 //! stops where the serial search stops and keeps what it keeps, and a
 //! part declines a cut of another copy's fingerprint. A graph's
-//! fingerprint does not follow the ids its copy gave its nodes.
+//! fingerprint does not follow the ids its copy gave its nodes. A read in
+//! rounds is priced by its entries, its filter's fetches, its rounds'
+//! starts, what its rounds read again and its speedup spread, each as
+//! measured (D1518).
 
 use super::super::{Mutation, Package};
 
@@ -19,9 +22,17 @@ const GIVEN: &str = "engine::ivf::tests::logged::a_state_is_given_to_log_only_un
 const SAME_LISTS: &str = "engine::ivf::tests::logged::a_copy_given_the_trained_state_holds_the_same_lists";
 /// The test of the cuts' bytes.
 const CUTS: &str = "engine::ivf::tests::parts::cuts_not_of_the_copys_order_are_refused";
+/// The test of the choice on each side of the measured crossover.
+const CROSSOVER: &str = "physical::parallel::rounds::tests::a_read_in_rounds_spreads_only_past_the_measured_crossover";
+/// The test of a filter widening a read in rounds.
+const WIDENED: &str = "physical::parallel::rounds::tests::a_filter_widens_a_read_in_rounds_as_its_serial_search_widens";
+/// The test of a read in rounds gaining spread past its rounds and links.
+const GAINS: &str = "physical::parallel::rounds::tests::a_read_in_rounds_gains_spread_past_its_rounds_and_links";
+/// The file of a read in rounds' prices.
+const PRICES: &str = "src/physical/parallel/rounds.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 25] = [
+pub const IVF_LOGGED: [Mutation; 30] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -277,5 +288,55 @@ pub const IVF_LOGGED: [Mutation; 25] = [
         replacement: "        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some()",
         integration: &["vector_indexes::rounds::the_k_nearest_in_rounds_are_the_read_alone"],
         unit: &[],
+    },
+    Mutation {
+        name: "ivf-rounds-entries-unpriced",
+        package: Package::Core,
+        breaks: "a read in rounds prices the entries it measures at nothing",
+        file: PRICES,
+        original: "    let each = ENTRY_COST + cost_of(round.dims) / ENTRY_DIMS + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
+        replacement: "    let each = kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
+        integration: &[],
+        unit: &[CROSSOVER, WIDENED],
+    },
+    Mutation {
+        name: "ivf-rounds-filter-unpriced",
+        package: Package::Core,
+        breaks: "a read in rounds prices its filter's fetches at nothing",
+        file: PRICES,
+        original: "kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
+        replacement: "0.0_f64;",
+        integration: &[],
+        unit: &[CROSSOVER, WIDENED],
+    },
+    Mutation {
+        name: "ivf-rounds-starts-free",
+        package: Package::Core,
+        breaks: "a read in rounds prices its rounds' starts at nothing",
+        file: PRICES,
+        original: "    let rounds_cost = cost_of(rounds) * (ROUND_COST + trips * OPENED_MORSELS);",
+        replacement: "    let rounds_cost = cost_of(rounds) * trips * OPENED_MORSELS;",
+        integration: &[],
+        unit: &[CROSSOVER, GAINS],
+    },
+    Mutation {
+        name: "ivf-rounds-speedup-whole",
+        package: Package::Core,
+        breaks: "a read in rounds counts its whole work gained spread",
+        file: PRICES,
+        original: "    work * (1.0_f64 - again / SPREAD_SPEEDUP) > rounds_cost + lists_cost",
+        replacement: "    work > rounds_cost + lists_cost",
+        integration: &[],
+        unit: &[CROSSOVER, GAINS],
+    },
+    Mutation {
+        name: "ivf-rounds-read-once",
+        package: Package::Core,
+        breaks: "a filter's rounds are priced as reading their entries once",
+        file: PRICES,
+        original: "    let again = if kept.is_some() && lists < round.all { READ_AGAIN } else { 1.0_f64 };",
+        replacement: "    let again = 1.0_f64;",
+        integration: &[],
+        unit: &[CROSSOVER, WIDENED],
     },
 ];

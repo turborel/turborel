@@ -212,6 +212,10 @@ impl Index for HybridIndex {
         let part = if column == VECTOR { &self.vector } else { &self.text };
         part.nearest_holds(0, cuts)
     }
+    // Its vector part's first round, of its embedding (RULES.md D1580).
+    fn nearest_round(&self, column: usize, approximation: &Approximation) -> Option<crate::index::Round> {
+        (column == VECTOR).then(|| self.vector.nearest_round(0, approximation)).flatten()
+    }
     /// \[DESIGN\] (RULES.md D1580, D1582) Of its embedding, its vector
     /// part's rounds, as that part searches them.
     fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn NearestRounds>> {
