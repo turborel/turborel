@@ -14,7 +14,7 @@
 //! opened costs no line. A read sums the stripes, and takes no lock.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use super::fast::STRIPES as HOLD_STRIPES;
 use crate::sync::Sums;
@@ -25,13 +25,14 @@ const COUNTS: usize = 5;
 
 /// \[DESIGN\] RULES.md D2681. The stripes of a table's counts, and of the
 /// counts its engine keeps of it. The threads that count a table at once
-/// are at most the processors, so there is one stripe a processor. There
-/// are no more than the stripes the table's lock takes its writers' shared
-/// holds in (`fast.rs`), since threads that meet there meet as often
-/// whatever is counted here.
+/// are at most the processors, so there is one stripe a processor online,
+/// the most the process may be given, as the stripes are made once
+/// (RULES.md D2520). There are no more than the stripes the table's lock
+/// takes its writers' shared holds in (`fast.rs`), since threads that
+/// meet there meet as often whatever is counted here.
 pub(crate) fn stripes() -> usize {
     let most = usize::try_from(HOLD_STRIPES).unwrap_or(usize::MAX);
-    crate::physical::system_threads().clamp(1, most)
+    crate::threads::online().clamp(1, most)
 }
 
 /// \[EXTENSION\] What a table's counts hold at one moment (RULES.md D2680).
@@ -92,6 +93,9 @@ pub(crate) struct TableActivity {
     /// (`restart`), taken from every sum read. The stripes only grow, so
     /// counts begin again with no write to them.
     since: [AtomicU64; COUNTS],
+    /// When its counts began, in microseconds from 1970, or 0 for as the
+    /// database's counts did (RULES.md D2550).
+    begun: AtomicI64,
 }
 
 impl TableActivity {
@@ -133,21 +137,43 @@ impl TableActivity {
         TableCounts { scans, rows_read, inserted, updated, deleted }
     }
 
-    /// \[EXTENSION\] RULES.md D2683. Begins the counts again at 0, as the
-    /// lock is given to a table made, which a table of its name dropped may
-    /// have held. No statement writes the table meanwhile, its name being
-    /// held by the statement making it.
-    pub(crate) fn restart(&self) {
+    /// \[EXTENSION\] RULES.md D2683, D2550. Begins the counts again at 0
+    /// at `now`, as the lock is given to a table made, which a table of its
+    /// name dropped may have held. No statement writes the table meanwhile,
+    /// its name being held by the statement making it.
+    pub(crate) fn made_at(&self, now: i64) {
+        self.restart();
+        self.begun.store(now, Ordering::Relaxed);
+    }
+
+    /// The counts begun again at 0, when they began left as it was.
+    fn restart(&self) {
         for (since, count) in self.since.iter().zip(self.summed()) {
             since.store(count, Ordering::Relaxed);
         }
     }
 
-    /// \[EXTENSION\] RULES.md D2683. Begins the counts again at `from`'s,
-    /// as a table renamed takes the lock of its new name and keeps its
-    /// counts.
+    /// \[EXTENSION\] RULES.md D2683, D2550. Begins the counts again at
+    /// `from`'s, as a table renamed takes the lock of its new name and
+    /// keeps its counts and when they began.
     pub(crate) fn carry(&self, from: &TableActivity) {
         self.begin_at(from.now());
+        self.begun.store(from.begun.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+
+    /// \[EXTENSION\] RULES.md D2550. When its counts began, `database`'s
+    /// for counts begun as the database's were.
+    pub(crate) fn since(&self, database: i64) -> i64 {
+        match self.begun.load(Ordering::Relaxed) {
+            0 => database,
+            begun => begun,
+        }
+    }
+
+    /// \[EXTENSION\] RULES.md D2550. Its counts begin, as to when, at
+    /// `now`, as a clock given makes every count's time begin by it.
+    pub(crate) fn restamp(&self, now: i64) {
+        self.begun.store(now, Ordering::Relaxed);
     }
 
     /// \[EXTENSION\] RULES.md D2683. Begins the counts again at `counts`,
@@ -202,18 +228,20 @@ mod tests {
         assert_eq!(activity.now(), TableCounts { scans: 4, rows_read: 40, inserted: 12, updated: 8, deleted: 4 });
     }
 
-    /// Verifies: [EXTENSION] RULES.md D2683. Counts begun again read 0 and
-    /// count on from there; counts carried read what they were carried
-    /// from, and count on too; a restart of counts never made makes none.
+    /// Verifies: [EXTENSION] RULES.md D2683, D2550. Counts begun again read
+    /// 0 and count on from there, telling when the table was made; counts
+    /// carried read what they were carried from, and when those began, and
+    /// count on too; a restart of counts never made makes none.
     #[test]
     fn counts_begin_again_at_zero_or_carried() {
         let activity = TableActivity::default();
-        activity.restart();
+        activity.made_at(7);
         assert!(!activity.made(), "nothing to begin again");
         activity.scanned(2, 20);
         activity.wrote(Wrote { inserted: 5, updated: 0, deleted: 1 });
         activity.restart();
         assert_eq!(activity.now(), TableCounts::default(), "begun again");
+        assert_eq!(activity.since(3), 7, "begun when it was made");
         activity.wrote(Wrote::inserted(3));
         assert_eq!(activity.now(), TableCounts { inserted: 3, ..TableCounts::default() });
         let renamed = TableActivity::default();
@@ -222,6 +250,20 @@ mod tests {
         assert_eq!(renamed.now(), TableCounts { inserted: 3, ..TableCounts::default() }, "carried, its own dropped");
         renamed.scanned(1, 4);
         assert_eq!(renamed.now(), TableCounts { scans: 1, rows_read: 4, inserted: 3, ..TableCounts::default() });
+        assert_eq!(renamed.since(3), 7, "carried with its counts");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2550. A table's counts begun as the
+    /// database's were tell the database's time; made, they tell when it
+    /// was made; a clock given moves it.
+    #[test]
+    fn a_tables_counts_tell_when_they_began() {
+        let activity = TableActivity::default();
+        assert_eq!(activity.since(5), 5, "as the database's");
+        activity.made_at(9);
+        assert_eq!(activity.since(5), 9, "as the table was made");
+        activity.restamp(11);
+        assert_eq!(activity.since(5), 11, "as the clock was given");
     }
 
     /// Verifies: [DESIGN] RULES.md D2681. A table's counts take a stripe a
@@ -230,7 +272,7 @@ mod tests {
     #[test]
     fn a_tables_stripes_are_the_processors_at_most_the_locks() {
         let most = usize::try_from(HOLD_STRIPES).unwrap();
-        assert_eq!(stripes(), crate::physical::system_threads().clamp(1, most));
+        assert_eq!(stripes(), crate::threads::online().clamp(1, most));
         assert!((1..=most).contains(&stripes()));
     }
 }

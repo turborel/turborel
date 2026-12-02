@@ -56,9 +56,10 @@ fn the_backup_statement_examples_run_as_printed() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D163, D164. The
-/// Operator's Guide's examples of backups, the archive and restore points
-/// run as printed, by the database's owner, ANN.
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D160, D163, D164, D2481. The
+/// Operator's Guide's examples of backups, the archive, restore points
+/// and the role BACKUP granted to BOB run as printed, by the database's
+/// owner, ANN.
 #[test]
 fn the_backup_chapter_runs_as_printed() {
     let scratch = Scratch::new("manual-backup-chapter");

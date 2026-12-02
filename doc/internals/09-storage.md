@@ -290,8 +290,9 @@ own process, one call per page, never inside a critical section (D246).
 
 ## 9.7 The buffer pool
 
-The buffer pool keeps a fixed number of frames, each holding a page of a
-pager file or a block of a block file (D30). A written page is dirty
+The buffer pool keeps a number of frames, each holding a page of a
+pager file or a block of a block file (D30). The number follows
+STORAGE.POOL_BYTES while the database runs (D2521). A written page is dirty
 until the pool writes it back, on a flush, a sync, or when its frame is
 wanted. Blocks are cached for reading only, since a block never changes.
 
@@ -318,7 +319,19 @@ evictor reads with no lock (D284). If the plug-in dies, the node stops,
 and until then the pool goes on by the last policy.
 
 A pool reserves its frames' memory of the database's budget as it is
-made (D38, D683). A page wanted while every frame is held is refused,
+made (D38, D683), and again as it grows or shrinks (D2521). Its frames
+are kept in a list that grows in place, a segment for each growth,
+doubling, never moved while the pool lives (`disk/buffer/grown.rs`), so
+a hit finds its frame by index with no lock as before. A growth reserves
+its bytes first, so the budget refuses it before the setting changes,
+and its frames are empty for the next pages. A shrink lowers the bound
+at once and gives the bytes back. Frames past the bound are let go only
+when nothing holds them, dirty ones once written back, by a claim or the
+next flush. A claim that finds every frame below the bound held takes
+back a frame let go rather than refuse, so a shrink never fails a
+running statement. The eviction policies and the hints of where a page
+is grow with the frames (`Eviction::resized`). A store's cache moves its
+bound with STORAGE.CACHE_BYTES the same way (D1535). A page wanted while every frame is held is refused,
 after a bounded wait for frames busy only for a moment. It cannot wait
 longer, because the latch it waits for may be its own thread's (D30). An
 undo waits longer, but also only for a bounded while (D19).
@@ -405,13 +418,21 @@ budget, keeps the hot chunks (D1535), and the files never synced stay on
 the local file system (D1536). Because no object is ever changed, a kept
 checkpoint's manifest reads every page as that checkpoint wrote it,
 which is how a copy is made (8.13) and what the sweep keeps (D1541).
+The checkpoints kept but the newest, and the page versions only they
+read, are the history the store holds. Which objects those are changes
+only as the checkpoints kept change, so the space counts their bytes
+as each sweep walks it and keeps the count, and a meter reads it with
+no walk of the store (D2532). After an opening, a job walks the space
+once in the background to make the first count, and a sweep's count
+made meanwhile supersedes it (D2533).
 
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645, D2720 and D2721, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
+  D1645, D2532, D2533, D2720 and D2721, and rules R-ERR-4 and R-SAFE-1,
+  in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

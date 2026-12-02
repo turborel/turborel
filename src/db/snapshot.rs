@@ -447,7 +447,7 @@ impl State {
                 Arc::clone(self.engines.get(&desc.engine).ok_or_else(|| api(format!("[DESIGN] no storage engine {}", desc.engine)))?);
             let storage = self.table_storage(&*engine, desc)?;
             self.storage.insert(Arc::new(desc.name.clone()), storage);
-            self.locks.insert(desc.name.clone(), Arc::default());
+            self.locks.insert(desc.name.clone(), crate::txn::TableLock::opened_at(self.clock.now()));
         }
         for ix in &snapshot.indexes {
             let method = Arc::clone(self.methods.get(&ix.method).ok_or_else(|| api(format!("[DESIGN] no index method {}", ix.method)))?);

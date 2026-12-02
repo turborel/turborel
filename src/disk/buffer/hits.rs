@@ -20,7 +20,8 @@
 //! and then looks at its pins (`Frame::taken`). So it sees a pin taken
 //! under the latch, and none is taken while it holds the latch.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{RwLockWriteGuard, TryLockError};
 
 use super::{BufferPool, FileId, Frame, Key, PageRef, Pin, count};
@@ -36,24 +37,75 @@ const STRIPES: usize = 64;
 #[derive(Default)]
 struct Stripe(AtomicU64);
 
-/// The hints of a pool, and its hit counters by stripe.
-pub(super) struct Hints {
+/// \[DESIGN\] The tables of hints a pool may grow to after its first,
+/// each twice the slots of the last (RULES.md D2521). As many double a
+/// table past any memory.
+const TABLES: usize = 48;
+
+/// A table of hints.
+struct Table {
     /// For each hash, the frame last found for a page of it, plus one, or 0
     /// for none.
     slots: Box<[AtomicU64]>,
     /// The bits of a hash dropped, so the slots number 2 to the power of 64
     /// less this.
     shift: u32,
+}
+
+impl Table {
+    /// A table for a pool of `frames` frames, of twice as many slots
+    /// rounded up to a power of two.
+    fn new(frames: usize) -> Table {
+        let slots = frames.saturating_mul(2).max(2).next_power_of_two();
+        let shift = 64_u32.saturating_sub(slots.trailing_zeros());
+        Table { slots: (0..slots).map(|_| AtomicU64::new(0)).collect(), shift }
+    }
+}
+
+/// The hints of a pool, and its hit counters by stripe. A pool grown past
+/// half its table's slots (`pool/resize.rs`) has a table made for its
+/// frames, empty, read from then on. The tables before are kept unread, as
+/// a reader may hold one still, and a hint is only a guess (RULES.md D2521).
+pub(super) struct Hints {
+    first: Table,
+    more: [OnceLock<Table>; TABLES],
+    /// The table read, 0 for the first and `n` for `more`'s `n - 1`.
+    current: AtomicUsize,
     stripes: Box<[Stripe]>,
 }
 
 impl Hints {
-    /// Hints for a pool of `frames` frames, in twice as many slots rounded
-    /// up to a power of two.
+    /// Hints for a pool of `frames` frames.
     pub(super) fn new(frames: usize) -> Hints {
-        let slots = frames.saturating_mul(2).max(2).next_power_of_two();
-        let shift = 64_u32.saturating_sub(slots.trailing_zeros());
-        Hints { slots: (0..slots).map(|_| AtomicU64::new(0)).collect(), shift, stripes: (0..STRIPES).map(|_| Stripe::default()).collect() }
+        Hints {
+            first: Table::new(frames),
+            more: std::array::from_fn(|_| OnceLock::new()),
+            current: AtomicUsize::new(0),
+            stripes: (0..STRIPES).map(|_| Stripe::default()).collect(),
+        }
+    }
+
+    /// The table read now.
+    #[inline]
+    fn table(&self) -> &Table {
+        match self.current.load(Ordering::Acquire).checked_sub(1) {
+            None => &self.first,
+            Some(n) => self.more.get(n).and_then(OnceLock::get).unwrap_or(&self.first),
+        }
+    }
+
+    /// Makes a table for a pool of `frames` frames, if they are past half
+    /// the slots of the table read now. A pool's growths take turns
+    /// (`pool/resize.rs`), so one makes it.
+    pub(super) fn grow(&self, frames: usize) {
+        if frames.saturating_mul(2) <= self.table().slots.len() {
+            return;
+        }
+        let next = self.current.load(Ordering::Acquire);
+        let Some(slot) = self.more.get(next) else { return };
+        if slot.set(Table::new(frames)).is_ok() {
+            self.current.store(next.saturating_add(1), Ordering::Release);
+        }
     }
 
     /// The hash a page is placed by, XXH3-64 of its file and number
@@ -66,7 +118,8 @@ impl Hints {
     /// The slot of the page whose hash is `hash`, by its top bits.
     #[inline]
     fn slot_at(&self, hash: u64) -> Option<&AtomicU64> {
-        self.slots.get(usize::try_from(hash.checked_shr(self.shift).unwrap_or_default()).unwrap_or_default())
+        let table = self.table();
+        table.slots.get(usize::try_from(hash.checked_shr(table.shift).unwrap_or_default()).unwrap_or_default())
     }
 
     /// The slot of `key`.
@@ -100,9 +153,11 @@ impl Hints {
         self.frame_at(Hints::hash(key))
     }
 
-    /// Counts a hit, on the thread's stripe.
+    /// Counts a hit, on the thread's stripe, and on the thread's own meter
+    /// for its statement (RULES.md D2541).
     #[inline]
     pub(super) fn hit(&self) {
+        crate::threads::meter::hit();
         if let Some(stripe) = self.stripes.get(thread_stripe(STRIPES)) {
             count(&stripe.0);
         }
@@ -358,6 +413,6 @@ mod tests {
         hints.hit();
         hints.hit();
         assert_eq!(hints.hits(), 2);
-        assert_eq!(hints.slots.len(), 32);
+        assert_eq!(hints.table().slots.len(), 32);
     }
 }

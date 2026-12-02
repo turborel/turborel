@@ -18,10 +18,12 @@
 //! a plug-in that calls back is refused rather than left waiting for
 //! itself (RULES.md R-ERR-4).
 
+pub(crate) mod meter;
 mod morsels;
 mod parts;
 mod pipes;
 mod pool;
+mod processors;
 mod scoped;
 mod share;
 mod turn;
@@ -35,6 +37,8 @@ pub(crate) use morsels::morsels;
 pub(crate) use parts::{beside, part_thread};
 pub(crate) use pipes::{pipe_reader, plugin_sender};
 pub(crate) use pool::{Pool, Task};
+pub use processors::online;
+pub(crate) use processors::{Follower, Processors};
 pub(crate) use scoped::on_threads;
 pub(crate) use share::{Held as SharedWorkers, Share, below};
 pub(crate) use turn::{Hold, Turn, Turned};
@@ -269,16 +273,24 @@ struct Record {
 /// \[DESIGN\] A database's jobs. It holds those of its own, whether it is
 /// closing, the executor's workers (`threads/pool.rs`, RULES.md D290), and
 /// the members of its replica group its parallel parts may spread to
-/// (`parts.rs`, RULES.md D1515).
+/// (`parts.rs`, RULES.md D1515), and the processors counted.
 #[derive(Default)]
 pub(crate) struct Jobs {
     listed: Mutex<Vec<Arc<Job>>>,
     closing: AtomicBool,
     workers: Arc<Pool>,
     spreading: crate::parts::Spreading,
+    /// The processors the process may run on, which size the workers
+    /// (`processors.rs`, RULES.md D2520).
+    processors: Processors,
 }
 
 impl Jobs {
+    /// The processors the process may run on, as last counted.
+    pub(crate) fn processors(&self) -> &Processors {
+        &self.processors
+    }
+
     /// \[EXTENSION\] The spreader registered, if any (RULES.md D1515).
     pub(crate) fn spreading(&self) -> &crate::parts::Spreading {
         &self.spreading

@@ -3,8 +3,10 @@
 //! budget's reservations, and their bytes (RULES.md D38). It is an object
 //! "associated with INFORMATION_SCHEMA" this implementation adds. The
 //! holders are the buffer pools, plug-ins' caches, and the spill areas of
-//! the statements spilling. Only the database's owner sees the rows,
-//! because a spill area tells what others' statements do.
+//! the statements spilling. Only the database's owner, and a user granted
+//! the role MONITOR the owner created, see the rows, because a spill area
+//! tells what others' statements do, which a monitor sees anyway
+//! (`Seen::may_monitor`, RULES.md D520, D2482).
 
 use super::{Seen, SystemTable, count, counted, cut_at, text_column};
 use crate::catalog::ColumnDesc;
@@ -27,7 +29,7 @@ impl SystemTable for MemoryReservations {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
         let reservations = seen.state.memory.reservations();

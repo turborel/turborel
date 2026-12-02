@@ -4,12 +4,13 @@
 //! morsels once, and a column store's groups read, passed over and frozen.
 //! The view sums a partitioned table's partitions and asks for no
 //! statistics. A table made again counts from 0, one renamed keeps its
-//! counts, and ALTER TABLE's copy of its rows counts none.
+//! counts, and ALTER TABLE's copy of its rows counts none. A table made
+//! tells when its counts began (RULES.md D2550).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const TABLE_ACTIVITY: [Mutation; 11] = [
+pub const TABLE_ACTIVITY: [Mutation; 13] = [
     Mutation {
         name: "activity-updates-uncounted",
         package: Package::Core,
@@ -75,8 +76,8 @@ pub const TABLE_ACTIVITY: [Mutation; 11] = [
         package: Package::Core,
         breaks: "a table dropped and made again under its name shows the counts of the one dropped (RULES.md D2683)",
         file: "src/db/schema.rs",
-        original: "        lock.activity.restart();",
-        replacement: "        let _ = &lock.activity;",
+        original: "            lock.activity.made_at(self.clock.now());",
+        replacement: "            let _ = &lock.activity;",
         integration: &["table_activity::lasting::a_table_made_again_counts_from_zero_and_one_renamed_keeps_its_counts"],
         unit: &[],
     },
@@ -119,5 +120,25 @@ pub const TABLE_ACTIVITY: [Mutation; 11] = [
         replacement: "        let count = if read { &mut self.skipped } else { &mut self.read };",
         integration: &["table_activity::shown::a_column_store_counts_its_groups"],
         unit: &["engine::rows::frozen::tallies::tests::a_scans_groups_are_counted_once_as_it_is_dropped"],
+    },
+    Mutation {
+        name: "activity-made-keeps-its-time",
+        package: Package::Core,
+        breaks: "a table made again tells when the counts of the table of its name dropped began (RULES.md D2550)",
+        file: "src/txn/locks/activity.rs",
+        original: "        self.restart();\n        self.begun.store(now, Ordering::Relaxed);",
+        replacement: "        self.restart();",
+        integration: &["table_activity::lasting::a_tables_counts_tell_when_they_began"],
+        unit: &["txn::locks::activity::tests::a_tables_counts_tell_when_they_began"],
+    },
+    Mutation {
+        name: "activity-opened-keeps-the-databases-time",
+        package: Package::Core,
+        breaks: "a table's counts begun again as the database is opened again in place tell the time its first opening's counts began (RULES.md D2550)",
+        file: "src/txn/locks.rs",
+        original: "        let lock = Arc::<TableLock>::default();\n        lock.activity.made_at(now);",
+        replacement: "        let lock = Arc::<TableLock>::default();",
+        integration: &["statement_metering::counts_opened_again_in_place_keep_when_they_began"],
+        unit: &[],
     },
 ];

@@ -188,7 +188,7 @@ impl<S: Read + Write> Connection<S> {
     /// # Errors
     ///
     /// The server's refusal, SQLSTATE 28000 for credentials refused or
-    /// 08004 for a connection refused. Or a connection failure.
+    /// 08004 or 08T01 for a connection refused. Or a connection failure.
     pub fn open(stream: S, user: &str, mechanism: &mut dyn Mechanism) -> Result<Connection<S>> {
         Connection::open_offering(stream, (user, mechanism), Offer::default())
     }
@@ -217,7 +217,7 @@ impl<S: Read + Write> Connection<S> {
             database: offer.database,
             role: offer.role,
         };
-        connection.send(&hello)?;
+        connection.send_hello(&hello)?;
         connection.logged_in(mechanism, offer.compress_from)
     }
 

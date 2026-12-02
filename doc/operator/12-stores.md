@@ -31,7 +31,7 @@ refused, SQLCODE -915, so it never writes over the newer's.
 | Setting | Takes effect | What it says |
 |---|---|---|
 | STORAGE.STORE | at the next start | the store's location; empty keeps the files in the directory |
-| STORAGE.CACHE_BYTES | at the next start | the bytes of the cache, reserved of MEMORY.BUDGET_BYTES |
+| STORAGE.CACHE_BYTES | at once | the bytes of the cache, reserved of MEMORY.BUDGET_BYTES, grown or shrunk while the database runs |
 | STORAGE.RETAIN_SECONDS | at once | how long each checkpoint is kept for copies, with the log after it |
 
 The cache holds what was read and what was written and not yet synced.
@@ -142,3 +142,16 @@ of the database, and the database it is a copy of if it is one, with the
 checkpoint and branch point of the log, the copy's timeline, when it was
 made, and whether it was opened yet
 ([The Information Schema](../sql/07-information-schema.md)).
+
+INFORMATION_SCHEMA.RETAINED_HISTORY shows the bytes the store keeps of
+the database's history, the checkpoints kept but the newest in
+CHECKPOINT_BYTES and the page versions only they read in
+PAGE_VERSION_BYTES, beside the archive's and the backups' bytes
+([History kept](11-monitoring.md#history-kept)). A checkpoint past
+STORAGE.RETAIN_SECONDS and no copy's lets its bytes go at the next
+checkpoint. The count is made by each checkpoint's sweep as it walks
+the store, so reading it walks nothing of the store and a checkpoint
+walks it no more than its sweep did. After the database opens, the job
+`turborel-history` walks the store once in the background to make the
+first count. Until it ends, or a checkpoint counts first, the two
+columns are NULL and COUNTED is NO, and a reader never waits for it.

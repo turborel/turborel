@@ -64,7 +64,7 @@
 //! the room the others report (RULES.md D1483, `Space`). Its driver
 //! gives it the least, which a change must fit as it fits its own.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::Registry;
@@ -129,6 +129,11 @@ pub(super) struct Room {
     data: RwLock<Option<(Arc<BufferPool>, FileId)>>,
     /// The room the group's other members leave (RULES.md D1483).
     group: Group,
+    /// Whether its file system keeps a cache, as a store's does, that
+    /// STORAGE.CACHE_BYTES sizes (RULES.md D2521).
+    cached: AtomicBool,
+    /// The STORAGE.CACHE_BYTES last applied to it, 0 before the first.
+    cache_bytes: AtomicUsize,
 }
 
 impl Room {
@@ -156,6 +161,25 @@ impl Registry {
     /// as the one whose free pages are reused before it grows.
     pub(crate) fn hold_data(&self, data: Option<(Arc<BufferPool>, FileId)>) {
         *self.room.data.write().unwrap_or_else(PoisonError::into_inner) = data;
+    }
+
+    /// Takes whether its file system keeps a cache STORAGE.CACHE_BYTES
+    /// sizes, as a store's does, and `bytes`, the value applied to it
+    /// (RULES.md D2521).
+    pub(crate) fn hold_cache(&self, cached: bool, bytes: usize) {
+        self.room.cached.store(cached, Ordering::Release);
+        self.room.cache_bytes.store(bytes, Ordering::Release);
+    }
+
+    /// The STORAGE.CACHE_BYTES last applied to its file system, 0 before
+    /// the first, whose opener made its cache.
+    pub(crate) fn cache_bytes(&self) -> usize {
+        self.room.cache_bytes.load(Ordering::Acquire)
+    }
+
+    /// Whether its file system keeps such a cache, as last told.
+    pub(crate) fn caches(&self) -> bool {
+        self.room.cached.load(Ordering::Acquire)
     }
 
     /// \[DESIGN\] The bytes kept for checkpoints, collection and the

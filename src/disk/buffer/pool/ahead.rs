@@ -218,7 +218,7 @@ impl BufferPool {
 
     /// The pages it reads ahead at once, within its share of the frames.
     fn window(&self) -> usize {
-        self.read_ahead_pages().min(self.frames.len().checked_div(READ_AHEAD_SHARE).unwrap_or_default())
+        self.read_ahead_pages().min(self.frames().checked_div(READ_AHEAD_SHARE).unwrap_or_default())
     }
 
     /// Reads `pages` of `file` ahead, in ascending order, each run of pages

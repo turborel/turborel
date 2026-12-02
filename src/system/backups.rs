@@ -6,7 +6,8 @@
 //! backup the history records as running that is not under way shows as
 //! INTERRUPTED, as after a crash. ARCHIVED_SEGMENTS shows each segment
 //! archived and not removed since. RESTORE_POINTS shows each restore
-//! point. Only the database's owner sees their rows.
+//! point. Only the database's owner, and a user granted the role BACKUP
+//! the owner created (`Seen::may_back_up`, RULES.md D2481), see their rows.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,15 +43,17 @@ fn time(micros: i64) -> Value {
 /// The entries of the history `kept` holds, if `seen` is the owner's, and
 /// none otherwise.
 fn seen_entries(seen: &Seen<'_>, kept: &Kept) -> Result<Vec<Entry>> {
-    if seen.is_owner() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }
+    if seen.may_back_up() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }
 }
 
 /// \[EXTENSION\] The views of the backups `kept` holds.
 /// With them are ARCHIVE_STATUS (`system/archive.rs`), of where its
-/// archiver stands, and DATABASE_COPIES (`system/copies.rs`), of the files
-/// it keeps.
-pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 5] {
+/// archiver stands, DATABASE_COPIES (`system/copies.rs`), of the files
+/// it keeps, and RETAINED_HISTORY (`system/retained.rs`), of the bytes
+/// its history holds.
+pub(super) fn tables(kept: &Arc<Kept>) -> [Arc<dyn SystemTable>; 6] {
     [
+        Arc::new(super::retained::RetainedHistory(Arc::clone(kept))),
         Arc::new(Backups(Arc::clone(kept))),
         Arc::new(super::archive::ArchiveStatus(Arc::clone(kept))),
         Arc::new(ArchivedSegments(Arc::clone(kept))),

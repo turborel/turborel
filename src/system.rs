@@ -48,6 +48,7 @@ mod host_plugins;
 mod information;
 mod jobs;
 mod memory;
+mod retained;
 mod settings;
 mod sizes;
 mod spatial;
@@ -59,10 +60,11 @@ mod vectors;
 pub use graph_runs::{GraphRun, GraphRuns, Held, Status};
 
 /// What a database keeps in memory of what ran since it was opened. Every
-/// snapshot shares it. It holds the latest runs of the graph algorithms
+/// snapshot shares it, and it is kept as the database is opened again in
+/// place. It holds the latest runs of the graph algorithms
 /// (`system/graph_runs.rs`), the tallies of its statements
-/// (`system/statements.rs`, RULES.md D521), and the last version 7 UUID
-/// it made (RULES.md D183).
+/// (`system/statements.rs`, RULES.md D521), the last version 7 UUID it
+/// made (RULES.md D183), and when its counts began (RULES.md D2550).
 #[derive(Debug, Default)]
 pub struct Ran {
     /// The latest runs of the graph algorithms.
@@ -71,6 +73,33 @@ pub struct Ran {
     pub statements: Statements,
     /// \[EXTENSION\] The last version 7 UUID made (RULES.md D183).
     pub uuids: Arc<crate::value::types::uuid::generate::Ordered>,
+    /// \[EXTENSION\] When the database's counts began, those SERVER shows
+    /// of it (RULES.md D1487) and TABLE_STATISTICS's times.
+    pub counts_since: Since,
+}
+
+/// \[EXTENSION\] When counts began, in microseconds from 1970, by the
+/// database's clock (RULES.md D2550). It is the time it is made, by the
+/// system's clock, until the database is given a clock of its own.
+#[derive(Debug)]
+pub struct Since(std::sync::atomic::AtomicI64);
+
+impl Default for Since {
+    fn default() -> Self {
+        Since(std::sync::atomic::AtomicI64::new(crate::clock::Clock::now(&crate::clock::SystemClock)))
+    }
+}
+
+impl Since {
+    /// When the counts began.
+    pub fn get(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The counts begin, as to when, at `at`.
+    pub(crate) fn set(&self, at: i64) {
+        self.0.store(at, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 pub use statements::{DEFAULT_KEPT as STATEMENTS_KEPT_DEFAULT, GROUP as STATEMENTS_GROUP, KEPT as STATEMENTS_KEPT, Statements, Text};
 
@@ -117,6 +146,11 @@ pub(crate) const PUBLIC: &str = "PUBLIC";
 /// database's owner does (RULES.md D520), if the owner created it.
 pub const MONITOR: &str = "MONITOR";
 
+/// \[DESIGN\] The role whose holders take the database's backups and read
+/// the views of them, as the database's owner does (RULES.md D2481), if
+/// the owner created it.
+pub const BACKUP: &str = "BACKUP";
+
 /// What a system table's rows are made from. That is the snapshot of the
 /// definitions the statement runs against, its user, and its session's own
 /// settings.
@@ -132,7 +166,7 @@ pub struct Seen<'a> {
 impl Seen<'_> {
     /// \[DESIGN\] Whether the statement's user is the database's owner
     /// (RULES.md D43). A table of what the database does, as
-    /// MEMORY_RESERVATIONS, shows its rows to the owner and to no other.
+    /// DATABASE_COPIES, shows its rows to the owner and to no other.
     pub fn is_owner(&self) -> bool {
         self.state.users.owner() == Some(self.auth)
     }
@@ -146,6 +180,20 @@ impl Seen<'_> {
         may_monitor(self.state, self.auth)
     }
 
+    /// \[DESIGN\] Whether the statement's user takes the database's backups
+    /// and sees the views of them (RULES.md D2481). The owner does, and so
+    /// does a user for whom the role BACKUP the owner created is applicable.
+    pub fn may_back_up(&self) -> bool {
+        holds_well_known(self.state, self.auth, BACKUP)
+    }
+
+    /// \[EXTENSION\] Whether the statement's user is the owner, or a holder
+    /// of USER_ADMIN that manages the user `name`, so it sees the user's
+    /// rows of USERS and CONNECTIONS (RULES.md D2747).
+    pub fn manages(&self, name: &str) -> bool {
+        self.state.manages(self.auth, name)
+    }
+
     /// \[EXTENSION\] The limits of the user `name`, none of each if it has
     /// none (RULES.md D1485), as a server's CONNECTIONS shows them.
     pub fn user_limits(&self, name: &str) -> crate::db::UserLimits {
@@ -156,11 +204,32 @@ impl Seen<'_> {
 /// \[DESIGN\] Whether `auth` sees what every session runs in `state`
 /// (RULES.md D520), as `Seen::may_monitor` says.
 pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
+    holds_well_known(state, auth, MONITOR)
+}
+
+/// \[DESIGN\] Whether `auth` is the owner of the database `state` holds,
+/// or one for whom `role`, MONITOR or BACKUP, is applicable [ISO/IEC
+/// 9075-2:2023 §4.42.4], if the owner created that role (RULES.md D520,
+/// D2481). A role of the name another user created gives nothing.
+pub(crate) fn holds_well_known(state: &State, auth: &str, role: &str) -> bool {
+    let Some(owner) = state.users.owner() else { return false };
+    owner == auth || granted_well_known(state, auth, role)
+}
+
+/// \[DESIGN\] Whether `role`, MONITOR or BACKUP, the owner created, is
+/// applicable to `auth` [ISO/IEC 9075-2:2023 §4.42.4], so it was granted
+/// the role, the owner or not (RULES.md D2486).
+pub(crate) fn granted_well_known(state: &State, auth: &str, role: &str) -> bool {
+    owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role)
+}
+
+/// \[DESIGN\] Whether the owner of the database `state` holds created the
+/// role `role`, so holds it by the grant of the system [ISO/IEC 9075-2:2023
+/// §12.4 GR2].
+pub(crate) fn owner_made(state: &State, role: &str) -> bool {
     let Some(owner) = state.users.owner() else { return false };
     let roles = state.catalog.roles();
-    let created =
-        roles.authorizations.iter().any(|a| a.role == MONITOR && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner));
-    owner == auth || (created && roles.applicable(&[auth]).contains(MONITOR))
+    roles.authorizations.iter().any(|a| a.role == role && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner))
 }
 
 /// \[DESIGN\] A system table, an extension point (RULES.md D37).
@@ -218,6 +287,7 @@ pub(crate) fn builtin() -> SystemTables {
         Arc::new(formats::FileFormats),
         Arc::new(totals::AssertionTotals),
         Arc::new(statements::StatementStatistics),
+        Arc::new(statements::StatementLatency),
         Arc::new(information::CatalogName),
     ];
     tables.extend(definition::tables());
@@ -235,7 +305,8 @@ pub(crate) fn builtin() -> SystemTables {
 
 /// \[EXTENSION\] Adds to `tables` the views of the backups `backups` keeps
 /// (RULES.md D166). They are BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS,
-/// ARCHIVE_STATUS (RULES.md D1615) and DATABASE_COPIES (RULES.md D1543).
+/// ARCHIVE_STATUS (RULES.md D1615), DATABASE_COPIES (RULES.md D1543) and
+/// RETAINED_HISTORY (RULES.md D2530).
 pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::backup::Backups>) {
     for table in backups::tables(backups) {
         tables.insert(name_of(&*table), table);

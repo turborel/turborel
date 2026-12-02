@@ -7,6 +7,7 @@ mod spatial;
 mod state;
 mod subject;
 mod triggered;
+mod users;
 mod warnings;
 
 use std::fmt;

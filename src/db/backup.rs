@@ -36,7 +36,8 @@ use std::sync::{Arc, Mutex};
 pub(super) use self::archive::archived;
 pub use self::choose::Chosen;
 pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
-pub(crate) use self::history::history_entries;
+pub use self::history::HeldBytes;
+pub(crate) use self::history::{held_bytes, history_entries};
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
 pub use self::seed::{SeedJournal, SeedOptions, SeedReport};
@@ -102,6 +103,38 @@ impl Backups {
     pub(crate) fn copy_entries(&self) -> Result<Vec<CopyEntry>> {
         let files = lock_builtin(&self.files).upgrade();
         files.map_or(Ok(Vec::new()), |files| copies::entries(&files))
+    }
+
+    /// The bytes the store the database open is kept on holds of its
+    /// history, as last counted (RULES.md D2532, D2533). There are none
+    /// apart if it is closed or not on a store.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the store has no space of the database open.
+    pub(crate) fn store_history(&self) -> Result<crate::disk::store::HistoryCount> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(crate::disk::store::HistoryCount::NoStore) };
+        let (fs, dir) = (&files.dir.0, &files.dir.1);
+        fs.versions().map_or(Ok(crate::disk::store::HistoryCount::NoStore), |versions| versions.history(dir))
+    }
+
+    /// Whether the database open is kept on a store, whose history its job
+    /// `turborel-history` counts as it opens (RULES.md D2533).
+    pub(crate) fn on_store(&self) -> bool {
+        lock_builtin(&self.files).upgrade().is_some_and(|files| files.dir.0.versions().is_some())
+    }
+
+    /// Walks the store the database open is kept on and counts the bytes
+    /// of its history, unless they are counted (RULES.md D2533).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read; -916 if a manifest or leaf
+    /// read is damaged.
+    pub(crate) fn count_store_history(&self) -> Result<()> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(()) };
+        let (fs, dir) = (&files.dir.0, &files.dir.1);
+        fs.versions().map_or(Ok(()), |versions| versions.count_history(dir))
     }
 }
 

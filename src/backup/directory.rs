@@ -199,6 +199,15 @@ impl BackupTarget for DirectoryTarget {
         let path = self.path(name);
         if OsFileSystem.exists(&path)? { OsFileSystem.remove(&path) } else { Ok(()) }
     }
+
+    fn size(&self, name: &str) -> Result<u64> {
+        check_name(name)?;
+        let path = self.path(name);
+        if !OsFileSystem.exists(&path)? {
+            return Err(no_object(name));
+        }
+        OsFileSystem.open(&path, OpenMode::ReadOnly)?.size()
+    }
 }
 
 /// \[EXTENSION\] The provider of directory targets, of the scheme `dir`

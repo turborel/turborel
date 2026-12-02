@@ -4,7 +4,8 @@
 //! stands. That is the archive's target and the timeline archived under,
 //! as the settings name them, the archiver's state, and the last record
 //! archived once the archiver listed the archive. Only the database's
-//! owner sees it.
+//! owner, and a user granted the role BACKUP the owner created
+//! (`Seen::may_back_up`, RULES.md D2481), see it.
 //!
 //! The state is OFF while ARCHIVE.MODE is OFF, HELD while the database
 //! follows its group or was deposed, TIMELINE TAKEN while the archive
@@ -60,7 +61,7 @@ impl SystemTable for ArchiveStatus {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_back_up() {
             return Ok(Vec::new());
         }
         let settings = &seen.state.settings;
