@@ -100,7 +100,7 @@ pub fn record(text: &str) -> Vec<u8> {
 pub fn run(group: &mut Group, ids: &[ReplicaId], times: u32, cut: &[ReplicaId]) {
     for _ in 0..times {
         for &id in ids {
-            group.step(id, turborel_replication::Input::Tick);
+            group.step(id, Input::Tick);
         }
         settle_without(group, cut);
     }

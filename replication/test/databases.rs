@@ -49,7 +49,18 @@ pub(crate) fn calm_plan() -> Plan {
         deaf: 0,
         deaf_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 0, calm: 1_u64 << 40, append: 0, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
+    Plan {
+        replicas: 3,
+        spares: 0,
+        faulty: 0,
+        calm: 1_u64 << 40,
+        append: 0,
+        tick_moments: 5,
+        retain_bytes: u64::MAX,
+        faults,
+        spread: 0,
+        plain: 0,
+    }
 }
 
 /// Verifies: [DESIGN] RULES.md D57 [VRR §4.1] [VRR §4.2]. Groups of three

@@ -197,7 +197,7 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
     let mut mixed = replica(2);
     mixed.spoken(ReplicaId(3), built.without(ASKED_CHANGES));
     mixed.timers.heard = mixed.options.view_timeout_ticks;
-    let mut out = Vec::new();
+    out.clear();
     mixed.ask_change(false, &mut out);
     assert_eq!(asked(&out), [ReplicaId(1)], "never asked");
     assert_eq!((mixed.status, mixed.view), (Status::ViewChange, 1), "counted willing");
@@ -206,7 +206,7 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
     again.spoken(ReplicaId(3), Capabilities::NONE);
     again.spoken(ReplicaId(3), built);
     again.timers.heard = again.options.view_timeout_ticks;
-    let mut out = Vec::new();
+    out.clear();
     again.ask_change(false, &mut out);
     assert_eq!(asked(&out), [ReplicaId(1), ReplicaId(3)], "told again it speaks them");
 
@@ -214,7 +214,7 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
     kept.spoken(ReplicaId(1), Capabilities::NONE);
     kept.spoken(ReplicaId(3), Capabilities::NONE);
     kept.timers.heard = kept.options.view_timeout_ticks.saturating_add(1);
-    let mut out = Vec::new();
+    out.clear();
     kept.ask_change(true, &mut out);
     assert!(asked(&out).is_empty(), "a beat asks none of them");
     assert_eq!(kept.status, Status::ViewChange);
