@@ -33699,9 +33699,21 @@ entries alone stays whole, as it reads no rows (`exec/answered.rs`).
 
 A part's line in EXPLAIN names each index it reads and the order it is
 cut in, `Parallel  (degree=4, cut by keys of IX)`, from the method's
-order (`index::cut_order`, `index::nearest_cut_order`), so the cut a
+order (`index::scan_cut_order`, `index::nearest_cut_order`), so the cut a
 member makes is shown where the plan is. A method that does not cut is
 not named, and its scan is read whole.
+
+Many methods cut some kinds of probe and refuse others whatever their
+data, as a B-link refuses a function's call and `xml_value` a lookup
+compared with no value. So whether a scan is cut is decided before the
+read, by its method and the kind of its probe alone
+(`index::scan_cut_order`), and each method decides it by the one test
+its `Index::cuts` and `Index::ranges_at` make, so the two never differ.
+A scan of a probe its method never cuts is planned whole and is no part,
+and EXPLAIN names no cut of it. A cut refused by the data or by a value,
+as of a tree too small to cut or a comparison with NULL, is the run's,
+and that part gives way to the serial read. A plug-in's method cuts
+nothing.
 
 #### D1571. A part's fragment carries a call's probe and the conjunct its scan decides
 
@@ -33820,7 +33832,8 @@ reads the entries of its paths alone, few beside the rows it checks, and
 its parts took no longer than the search alone. A lookup of `xml_value`
 compared with no value reads every entry of the index, and its parts,
 each reading them again, took longer than the search alone. So an
-`xml_value` probe of such a lookup is not cut. A probe the index answers of its entries
+`xml_value` probe of such a lookup is not cut, and its read is planned
+whole, in no part (D1570). A probe the index answers of its entries
 alone stays serial (D1570), as its rows are not checked.
 
 A part reading through an XML index goes to members. Its probe is

@@ -112,6 +112,7 @@ mod reopened;
 mod review_fixes;
 mod rewrites;
 mod row_path;
+mod scan_cuts;
 mod semi_joins;
 mod served_databases;
 mod server_lines;
@@ -410,7 +411,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 34] {
+fn grouping() -> [&'static [Mutation]; 35] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -443,6 +444,7 @@ fn grouping() -> [&'static [Mutation]; 34] {
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
+        &scan_cuts::SCAN_CUTS,
         &xml_runs::XML_RUNS,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,

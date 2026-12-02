@@ -78,12 +78,23 @@ fn within(entries: Vec<Reversed>, bounds: (Option<Place>, Option<Place>)) -> Res
     Ok(mine)
 }
 
+/// \[DESIGN\] (RULES.md D1570, D1572) Whether a hash index cuts a probe
+/// of `probe`'s kind. A function's call is no probe of a hash index
+/// (`search`). Every other kind is cut, a probe it finds nothing of into
+/// one empty part. It is of the kind alone, as EXPLAIN shows the cut
+/// before the read (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    match probe {
+        Probe::All | Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => true,
+        Probe::Predicate { .. } => false,
+    }
+}
+
 impl HashIndex {
     /// \[DESIGN\] (RULES.md D1572) The cuts of `probe`'s entries into up
     /// to about `most` parts (`Index::cuts`).
     pub(super) fn cut(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        // A function's call is no probe of a hash index (`search`).
-        if matches!(probe, Probe::Predicate { .. }) {
+        if !cut_probe(probe) {
             return None;
         }
         match self.lookup(probe) {
@@ -120,7 +131,7 @@ impl HashIndex {
     /// \[DESIGN\] (RULES.md D1572) `probe`'s entries cut at `cuts`, each
     /// part read apart (`Index::ranges_at`).
     pub(super) fn cut_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
-        if matches!(probe, Probe::Predicate { .. }) {
+        if !cut_probe(probe) {
             return None;
         }
         let (parts, lookup) = (parts_of(cuts)?, self.lookup(probe));

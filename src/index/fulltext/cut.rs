@@ -77,6 +77,18 @@ fn row_at(key: &[u8], prefix: &[u8], shift: u32) -> Option<RowId> {
     Some(RowId::from_be_bytes(row) >> shift)
 }
 
+/// \[DESIGN\] (RULES.md D1570, D1578) Whether a full-text index cuts a
+/// probe of `probe`'s kind, a read of every document or a function's
+/// call, the two it answers. It is of the kind alone, as EXPLAIN shows the
+/// cut before the read (`index::scan_cut_order`). A call whose words
+/// cannot be read is the run's to find.
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    match probe {
+        Probe::All | Probe::Predicate { .. } => true,
+        Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => false,
+    }
+}
+
 impl FullTextIndex {
     /// `cuts`, up to about `most` rows cutting `probe`'s documents into
     /// parts reading about as much each. None for a probe it does not
@@ -108,6 +120,9 @@ impl FullTextIndex {
     /// before the row or number, the bound past them, and the shift of a
     /// row's id in them (`row_at`).
     pub(super) fn cut_range(&self, probe: &Probe) -> Option<(Vec<u8>, Vec<u8>, u32)> {
+        if !cut_probe(probe) {
+            return None;
+        }
         let numbers = || (vec![NUMBER], tag_range(NUMBER).1, SEQUENCE_BITS);
         let words = match probe {
             Probe::All => return Some((vec![DOCUMENT], tag_range(DOCUMENT).1, 0)),

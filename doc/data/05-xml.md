@@ -467,8 +467,9 @@ row first, reads only its rows' entries. A part of another method reads
 the query's entries and keeps the rows of its range, so the rows
 fetched and checked, which cost the most, are shared among the parts.
 A query the index answers alone is read on one thread, and so is a path
-compared with no value through XML_VALUE, which reads every entry.
-EXPLAIN names the cut on the part's line:
+compared with no value through XML_VALUE, which reads every entry. Such
+a read is planned whole, in no part, and EXPLAIN names no cut of it.
+EXPLAIN names the cut of a read in parts on the part's line.
 
 ```sql
 CREATE TABLE ORDERS (ID INTEGER PRIMARY KEY, DOC XML(DOCUMENT));

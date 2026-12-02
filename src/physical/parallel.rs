@@ -47,7 +47,6 @@ use std::sync::{Arc, OnceLock};
 
 use super::{NodeCount, Plan, Seen, SemiMethod};
 use crate::db::State;
-use crate::index::Probe;
 use crate::logical::{AggCall, Cond, Expr, OuterJoin, SetOp};
 use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS, EXECUTOR_WORKERS};
 use crate::value::Value;
@@ -469,12 +468,13 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     if let Plan::SeqScan { order, located, rows, .. } = plan {
         return (order.is_empty() && !located).then_some(*rows);
     }
-    // [DESIGN] (RULES.md D1570) Of any probe its index may cut, a
+    // [DESIGN] (RULES.md D1570) Of a probe its index's method cuts, a
     // function's call and an XML query among them, and a conjunct it
-    // decides of each entry (RULES.md D85). An XML query the index
-    // answers from its entries is read whole (`exec/answered.rs`).
-    if let Plan::IndexScan { reverse: false, located: false, probe, est, .. } = plan {
-        return (!answered(probe)).then(|| rows_of(*est));
+    // decides of each entry (RULES.md D85). A probe the method never cuts,
+    // an XML query the index answers from its entries among them
+    // (`exec/answered.rs`), is read whole.
+    if let Plan::IndexScan { reverse: false, located: false, method, probe, est, .. } = plan {
+        return crate::index::scan_cut_order(method, probe).is_some().then(|| rows_of(*est));
     }
     if let Plan::Filter { cond, input, .. } = plan {
         let calm = calm_cond(cond) || db.is_some_and(|db| bound_calm(cond, db));
@@ -498,11 +498,6 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     }
     let Plan::Append { left, right, .. } = plan else { return None };
     Some(stream_in(left, db)?.saturating_add(stream_in(right, db)?))
-}
-
-/// Whether `probe` is an XML query its index answers from its entries.
-fn answered(probe: &Probe) -> bool {
-    if let Probe::Xml(asked) = probe { asked.answered } else { false }
 }
 
 /// \[DESIGN\] Whether the part `plan` reads a table kept by column with

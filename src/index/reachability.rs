@@ -353,11 +353,11 @@ impl Index for ReachabilityIndex {
     /// parts. They are made of an edge's values and its logged row alone,
     /// so they mean the same entries on every member.
     fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        matches!(probe, Probe::All).then(|| tree_cut::cuts(&self.tree, &(Bound::Unbounded, Bound::Unbounded), most)).flatten()
+        tree_cut::every_entry(probe).then(|| tree_cut::cuts(&self.tree, &(Bound::Unbounded, Bound::Unbounded), most)).flatten()
     }
     /// Its entries cut at `cuts`, each part read by source.
     fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
-        if !matches!(probe, Probe::All) {
+        if !tree_cut::every_entry(probe) {
             return None;
         }
         let parts = tree_cut::parts((Bound::Unbounded, Bound::Unbounded), cuts)?;

@@ -65,13 +65,31 @@ fn refused() -> SqlError {
 ///
 /// SQLCODE -900 of a probe it does not answer.
 fn equalities(probe: &Probe) -> Result<Option<Vec<Value>>> {
-    let compared = |op: CompOp, values: Vec<Value>| if op == CompOp::Eq { Ok(Some(values)) } else { Err(refused()) };
+    if !cut_probe(probe) {
+        return Err(refused());
+    }
     match probe {
         Probe::All => Ok(None),
-        Probe::Compare { op, value } => compared(*op, vec![value.clone()]),
+        Probe::Compare { value, .. } => Ok(Some(vec![value.clone()])),
         Probe::Prefix { equal, then: None } => Ok(Some(equal.clone())),
-        Probe::Prefix { equal, then: Some((op, value)) } => compared(*op, [equal.as_slice(), std::slice::from_ref(value)].concat()),
+        Probe::Prefix { equal, then: Some((_, value)) } => Ok(Some([equal.as_slice(), std::slice::from_ref(value)].concat())),
         Probe::Columns(_) | Probe::Range { .. } | Probe::Predicate { .. } | Probe::Xml(_) => Err(refused()),
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1570, D1576) Whether an adjacency index answers,
+/// and so cuts, a probe of `probe`'s kind and operators. Those are every
+/// entry, comparisons of any columns, which `search` reads by
+/// `reverse_plan`, and equalities of the key's first columns. A comparison
+/// of the first columns by another operator, a range, a function's call
+/// and an XML query it answers none of. It is of the probe's kind and
+/// operators alone, as EXPLAIN shows the cut before the read
+/// (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    match probe {
+        Probe::All | Probe::Columns(_) | Probe::Prefix { then: None, .. } => true,
+        Probe::Compare { op, .. } | Probe::Prefix { then: Some((op, _)), .. } => *op == CompOp::Eq,
+        Probe::Range { .. } | Probe::Predicate { .. } | Probe::Xml(_) => false,
     }
 }
 
@@ -192,6 +210,9 @@ pub fn search(index: &Arc<AdjacencyIndex>, probe: &Probe) -> Entries {
 /// which are the same. An equality with null reads an empty range. None
 /// of a probe it does not answer.
 pub(super) fn tree_range(layout: &Layout, probe: &Probe) -> Option<(KeyRange, Option<Probe>)> {
+    if !cut_probe(probe) {
+        return None;
+    }
     let (prefix, check) = if let Probe::Columns(each) = probe {
         reverse_plan(layout, each, probe)
     } else {

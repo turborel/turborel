@@ -254,6 +254,9 @@ impl BLinkIndex {
     /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2],
     /// and for a probe no range of keys answers.
     fn range(&self, probe: &Probe) -> Option<Range> {
+        if !cut_probe(probe) {
+            return None;
+        }
         match probe {
             Probe::All => Some(Range::all(false)),
             Probe::Predicate { .. } | Probe::Xml(_) => None,
@@ -302,6 +305,17 @@ impl BLinkIndex {
             (CompOp::Ne, _) => return Some(within(prefix, true)),
         };
         Some(Range { lower, upper, checked: checked || !exact })
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1570) Whether a range of a B-link index's keys
+/// answers a probe of `probe`'s kind, so its index cuts it. A function's
+/// call and an XML query are no range of keys. It is of the kind alone, as
+/// EXPLAIN shows the cut before the read (`index::scan_cut_order`).
+pub(super) fn cut_probe(probe: &Probe) -> bool {
+    match probe {
+        Probe::All | Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } => true,
+        Probe::Predicate { .. } | Probe::Xml(_) => false,
     }
 }
 
