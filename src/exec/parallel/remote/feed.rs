@@ -39,7 +39,7 @@ pub(super) fn feed(shared: &Arc<Shared>, i: usize, spreader: &dyn Spreader, open
         }
         let message = match link.recv(LOOK) {
             Ok(None) => continue,
-            Ok(Some(bytes)) => Message::decode(&bytes),
+            Ok(Some(bytes)) => Message::decode_with(&bytes, &shared.types),
             Err(e) => Err(e),
         };
         let kept = message.is_ok_and(|m| shared.heard(i, m));
