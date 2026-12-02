@@ -16,7 +16,9 @@ pub mod diskann;
 mod key;
 mod names;
 #[cfg(test)]
-pub(crate) use blink::VISITED;
+pub(crate) use visited::VISITED;
+pub(crate) use visited::visited;
+mod visited;
 pub use key::Key;
 pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD};
 mod counted;
