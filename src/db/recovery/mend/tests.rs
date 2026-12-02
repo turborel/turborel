@@ -56,30 +56,46 @@ fn desc(name: &str) -> IndexDesc {
     }
 }
 
+/// An index holding one entry of each row of `held`, noting removals.
+fn noted(held: &HashSet<RowId>) -> Arc<Noted> {
+    Arc::new(Noted { held: Mutex::new(held.clone()), removed: Mutex::new(Vec::new()) })
+}
+
 /// Verifies: [DESIGN] RULES.md D1497, D814, D57. A batch taking back on
-/// four workers looks its entries up on them, and takes back each one held
-/// on the thread mending, in the order the batch met them, whatever the
-/// workers' order. Rows not held need nothing. Regression test (R-TEST-7).
-/// The workers took the entries back beside each other's look ups, so the
-/// pages a B-link tree freed hung on how the threads met. A database's room
-/// then differed from one open to the next, and a simulated run of real
-/// databases was not made again from its seed.
+/// four workers looks its entries up on all of them, and takes back the
+/// entries each index holds by one worker alone, in the order the batch
+/// met them, whatever the workers' order. Rows not held need nothing.
+/// Regression test (R-TEST-7). Every worker took back the entries it
+/// looked up, several in one tree beside each other's look ups, so the
+/// pages a B-link tree freed hung on how the threads met. A database's
+/// room then differed from one open to the next, and a simulated run of
+/// real databases was not made again from its seed.
 #[test]
-fn entries_held_are_taken_back_on_the_mending_thread_in_order() {
+fn each_index_has_its_entries_taken_back_by_one_worker_in_order() {
     let held: HashSet<RowId> = (0..400).filter(|r| r % 3 != 0).collect();
-    let index = Arc::new(Noted { held: Mutex::new(held.clone()), removed: Mutex::new(Vec::new()) });
-    let as_index: Arc<dyn Index> = Arc::<Noted>::clone(&index);
+    let indexes = [noted(&held), noted(&held)];
     let mut batch = Batch::taking(4, usize::MAX);
-    let slot = batch.slot(&desc("T_V"), &as_index);
+    let slots: Vec<usize> = indexes
+        .iter()
+        .zip(["T_V", "T_W"])
+        .map(|(index, name)| {
+            let as_index: Arc<dyn Index> = Arc::<Noted>::clone(index);
+            batch.slot(&desc(name), &as_index)
+        })
+        .collect();
     for row in (0..400).rev() {
-        batch.push(Wanted { slot, key: Key(vec![Value::Null]), row, read: (row, hints::NO_LEAF) }).unwrap();
+        for &slot in &slots {
+            batch.push(Wanted { slot, key: Key(vec![Value::Null]), row, read: (row, hints::NO_LEAF) }).unwrap();
+        }
     }
     batch.run().unwrap();
-    let me = std::thread::current().id();
-    let removed = index.removed.lock().unwrap().clone();
-    assert!(removed.iter().all(|(on, _)| *on == me), "every removal on the mending thread");
-    let order: Vec<RowId> = removed.iter().map(|(_, row)| *row).collect();
     let wanted: Vec<RowId> = (0..400).rev().filter(|r| held.contains(r)).collect();
-    assert_eq!(order, wanted, "the entries held, in the batch's order");
-    assert!(index.held.lock().unwrap().is_empty(), "nothing left held");
+    for index in &indexes {
+        let removed = index.removed.lock().unwrap().clone();
+        let threads: HashSet<ThreadId> = removed.iter().map(|(on, _)| *on).collect();
+        assert_eq!(threads.len(), 1, "an index's removals on one worker");
+        let order: Vec<RowId> = removed.iter().map(|(_, row)| *row).collect();
+        assert_eq!(order, wanted, "the entries held, in the batch's order");
+        assert!(index.held.lock().unwrap().is_empty(), "nothing left held");
+    }
 }

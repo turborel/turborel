@@ -8,15 +8,16 @@
 //! The changes are decoded once more after their undo, as they are redone.
 //! The entries of each change's images are gathered then, and looked up in
 //! batches on the workers (`Index::holds`). Those of every index are
-//! spread over every worker by the hash of their row. The few an index
-//! holds are then taken back on the thread mending, in the order the batch
-//! met them. A removal may take a leaf out of a B-link tree, whose page is
-//! freed once no operation on the tree may hold it (RULES.md D814). Were
-//! the removals made on the workers beside each other's look ups, which
-//! pages were freed, and when, would hang on how the threads met. Made on
-//! one thread after them, they free what a taking back on one thread
-//! frees, at the same points, so a database's pages and the room it
-//! reports are the same however its threads ran. The image after of a
+//! spread over every worker by the hash of their row. Those an index holds
+//! are then taken back in the order the batch met them, each index's by
+//! one worker of its own. A removal may take a leaf out of a B-link tree,
+//! whose page is freed once no operation on the tree may hold it (RULES.md
+//! D814). Were the removals of one tree made on several workers, beside
+//! each other's look ups, which pages were freed, and when, would hang on
+//! how the threads met. Made by one worker per tree after the look ups,
+//! they free what a taking back on one thread frees, at the same points,
+//! so a database's pages and the room it reports are the same however its
+//! threads ran. The image after of a
 //! change logged past the capture the indexes were reopened by is left
 //! out, as they hold no entry it made (`Analysis::may_hold`). That takes
 //! back the row's key now too, because a row recovery touched is as one of
@@ -103,6 +104,11 @@ struct Mended {
     /// The entries added, and the nanoseconds spent looking up and adding.
     added: AtomicU64,
     spent: AtomicU64,
+}
+
+/// The entry wanted at `at` of `wanted`.
+fn placed(wanted: &[Wanted], at: usize) -> Result<&Wanted> {
+    wanted.get(at).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended entry has no place in its batch"))
 }
 
 /// What a worker made of an entry wanted, for the thread mending to end in
@@ -219,9 +225,9 @@ impl Batch {
     }
 
     /// Makes the entries gathered, each row's once in each index, on the
-    /// workers, then ends what they left in the batch's order on this
-    /// thread: adds those prepared, and of a batch taking back, takes back
-    /// each entry an index holds.
+    /// workers, then ends what they left in the batch's order: adds those
+    /// prepared on this thread, and of a batch taking back, takes back each
+    /// entry an index holds, each index's on one worker (`taken_back`).
     fn run(&mut self) -> Result<()> {
         let mut seen = HashSet::new();
         let taking = self.taking;
@@ -229,19 +235,47 @@ impl Batch {
         self.bytes = 0;
         let mut made = if self.threads <= 1 { self.part(&wanted, 0)? } else { self.parts(&wanted)? };
         made.sort_unstable_by_key(|(at, _)| *at);
+        if self.taking {
+            let held: Vec<usize> = made.iter().map(|(at, _)| *at).collect();
+            return self.taken_back(&wanted, &held);
+        }
         for (at, m) in made {
-            let w = wanted.get(at).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended entry has no place in its batch"))?;
-            self.end(w, m)?;
+            self.end(placed(&wanted, at)?, m)?;
         }
         Ok(())
     }
 
-    /// Ends `made`, what a worker made of `w`: its add prepared, or its
-    /// entry held taken back.
+    /// Takes back each entry held of `held`, by its place in `wanted`, in
+    /// the batch's order. The entries of each index are taken back by one
+    /// worker of their own, so the removals in one tree free its pages as
+    /// one thread taking back alone frees them, whatever the other
+    /// workers do in theirs.
+    fn taken_back(&self, wanted: &[Wanted], held: &[usize]) -> Result<()> {
+        let threads = self.threads.min(self.indexes.len()).max(1);
+        let next = AtomicUsize::new(0);
+        let run = || {
+            let me = next.fetch_add(1, Ordering::Relaxed);
+            for &at in held {
+                let w = placed(wanted, at)?;
+                if w.slot.checked_rem(threads) == Some(me) {
+                    let mended = self.mended(w.slot)?;
+                    timed(&mended.spent, || take_back(&*mended.index, &w.key, w.row))?;
+                }
+            }
+            Ok(())
+        };
+        for done in crate::threads::on_threads("mend", threads, &run)? {
+            done?;
+        }
+        Ok(())
+    }
+
+    /// Ends `made`, what a worker made of `w`: its add prepared. An entry
+    /// held is taken back by `taken_back`, and needs nothing here.
     fn end(&self, w: &Wanted, made: Made) -> Result<()> {
         let mended = self.mended(w.slot)?;
         match made {
-            Made::Held => timed(&mended.spent, || take_back(&*mended.index, &w.key, w.row)),
+            Made::Held => Ok(()),
             Made::Prepared(p) => {
                 let load = mended.index.prepared_load(LoadKind::BesideWriters);
                 let load = load.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a prepared entry's index has no prepared load"))?;

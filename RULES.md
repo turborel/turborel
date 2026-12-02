@@ -31995,15 +31995,15 @@ and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
 change's images are gathered as it is redone and looked up in batches on
 the workers. Those of every index are spread over every worker by the
-hash of their row. The few an index holds are then taken back on the
-thread mending, in the order the batch met them. A removal may take a
-leaf out of a B-link tree, whose page is freed once no operation on the
-tree may hold it (D814). Made on the workers beside each other's look
-ups, which pages were freed, and when, hung on how the threads met, so a
-database's free pages and the room it tells its group differed from one
-open to the next, and a simulated run was not made again from its seed
-(D57). On one thread after the look ups, they free what a taking back on
-one thread frees. A checkpoint captures its tables and indexes with the gate
+hash of their row. Those an index holds are then taken back in the order
+the batch met them, each index's by one worker of its own. A removal may
+take a leaf out of a B-link tree, whose page is freed once no operation
+on the tree may hold it (D814). Made by several workers in one tree,
+beside each other's look ups, which pages were freed, and when, hung on
+how the threads met, so a database's free pages and the room it tells
+its group differed from one open to the next, and a simulated run was
+not made again from its seed (D57). By one worker per tree after the look
+ups, they free what a taking back on one thread frees. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a
