@@ -39,7 +39,17 @@ fn swept_meanwhile(fs: &StoreFileSystem, dir: &Path, other: Box<dyn DiskFile>) {
         Box::new(move || {
             other.write_all_at(&[2; PAGE], 0).unwrap();
             other.sync(Durability::Data).unwrap();
-            let checkpoint = Checkpointed { through: 1, start: 1, wall: 0, highest: 0, image: Vec::new(), retain: 0, now: 0 };
+            let checkpoint = Checkpointed {
+                through: 1,
+                start: 1,
+                streams: Vec::new(),
+                wall: 0,
+                highest_id: 0,
+                highest_timestamp: 0,
+                image: Vec::new(),
+                retain: 0,
+                now: 0,
+            };
             fs.versions().unwrap().checkpointed(&dir, &checkpoint).unwrap();
         }),
     );
@@ -126,7 +136,17 @@ fn a_swept_place_is_never_put_again_before_a_read_fetches_it() {
         Box::new(move || {
             b.write_all_at(&[2; PAGE], 0).unwrap();
             b.sync(Durability::Data).unwrap();
-            let checkpoint = Checkpointed { through: 1, start: 1, wall: 0, highest: 0, image: Vec::new(), retain: 0, now: 0 };
+            let checkpoint = Checkpointed {
+                through: 1,
+                start: 1,
+                streams: Vec::new(),
+                wall: 0,
+                highest_id: 0,
+                highest_timestamp: 0,
+                image: Vec::new(),
+                retain: 0,
+                now: 0,
+            };
             inner.versions().unwrap().checkpointed(&at, &checkpoint).unwrap();
             let left = names_of(&*objects, &at);
             seen.lock().unwrap().extend(before.difference(&left).cloned());
