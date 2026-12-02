@@ -573,7 +573,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
-10-runtime	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, and the threads, jobs and budgets this chapter describes stay as they are
+10-runtime	decision	D57	083d60876b557f4a	D57 adds that a call changes the definitions only in the service it was admitted under, and gains the replica's third job, turborel-replica-sync, which this chapter does not name; the threads, jobs and budgets it describes stay as they are
 10-runtime	decision	D682	4743d2d9b42a7b16	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
