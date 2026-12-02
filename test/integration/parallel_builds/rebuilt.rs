@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::cases::{Case, ROWS, cases};
 use super::{alike, create, held, number, readied};
-use crate::common::{Scratch, after_crash, exec};
+use crate::common::{Scratch, after_crash, exec, rows};
 use turborel::db::{Database, OpenOptions, Opened, Session};
 
 /// The database of files in `dir`, mending on one thread.
@@ -126,16 +126,77 @@ fn unhinted(case: &Case, lines: Vec<String>) -> Vec<String> {
     lines.into_iter().map(unhint).collect()
 }
 
+/// Whether `case`'s index numbers its documents in the order it is given
+/// them, as a full-text index and a hybrid one's text do (RULES.md D86).
+fn numbers(case: &Case) -> bool {
+    matches!(case.method, "fulltext" | "hybrid")
+}
+
+/// The lines of what `case`'s indexes hold, `lines`, each document's
+/// number taken out if the index numbers its documents, as one mended
+/// numbers a document again after those it numbered before the crash and
+/// one built anew numbers them from the first. The counts keep their
+/// documents and their summed lengths, the next number dropped. A
+/// document keeps its row and hash, a number's entry its row, hash and
+/// length, and the term statistics, the rows of each hash and the stems
+/// stay whole. The postings, kept in blocks by number, are left to what
+/// `answers` reads of them.
+fn renumbered(case: &Case, lines: Vec<String>) -> Vec<String> {
+    if !numbers(case) {
+        return lines;
+    }
+    let mut kept: Vec<String> = lines
+        .into_iter()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let (name, key, value) = (parts.next()?, parts.next()?, parts.next().unwrap_or_default());
+            match key.get(..2)? {
+                "43" => Some(format!("{name} {key} {}", value.get(..32).unwrap_or(value))),
+                "44" => Some(format!("{name} {key}")),
+                "4e" => Some(format!("{name} 4e {value}")),
+                "50" | "51" => None,
+                _ => Some(line),
+            }
+        })
+        .collect();
+    kept.sort_unstable();
+    kept
+}
+
+/// The terms `answers` searches for.
+const TERMS: [&str; 7] = ["word7", "word100", "word210", "filler", "kind3", "same", "words"];
+
+/// What a reader sees through `case`'s index in `db` if it numbers its
+/// documents, the rows each term matches and each one's rank, which reads
+/// the term's documents and the index's counts. Else nothing.
+fn answers(case: &Case, db: &Database) -> Vec<String> {
+    if !numbers(case) {
+        return Vec::new();
+    }
+    let s = db.session("S");
+    let ranked = |term: &str| {
+        let sql = format!("SELECT N, RANK(BODY, '{term}') FROM {} WHERE TEXT_MATCHES(BODY, '{term}') ORDER BY N", case.table);
+        let found = rows(&s, &sql).unwrap_or_else(|e| panic!("{}: {sql}: {e:?}", case.method));
+        found.into_iter().map(move |row| format!("{term} {row}"))
+    };
+    TERMS.iter().flat_map(|term| ranked(term)).collect()
+}
+
 /// Drops `case`'s indexes in `db`, makes them again, and asserts that
-/// they hold what `mended` holds.
+/// they hold what `mended` holds, and that a reader sees through them
+/// what it saw before.
 fn rebuilt_alike(case: &Case, db: &Database, mended: Vec<String>) {
+    let seen = answers(case, db);
+    assert!(seen.is_empty() != numbers(case), "{}: a reader finds rows", case.method);
     let s = db.session("S");
     for name in case.indexes.iter().rev() {
         exec(&s, &format!("DROP INDEX {name}")).unwrap_or_else(|e| panic!("{}: drop {name}: {e:?}", case.method));
         s.commit().unwrap();
     }
     create(case, &s);
-    alike(case, &unhinted(case, held(case, db)), &unhinted(case, mended));
+    let entries = |lines| renumbered(case, unhinted(case, lines));
+    alike(case, &entries(held(case, db)), &entries(mended));
+    alike(case, &answers(case, db), &seen);
 }
 
 /// Verifies: [DESIGN] RULES.md D1497, D2750, D2751, D2752. Each built-in
@@ -166,7 +227,10 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
 /// updated and deleted rows, its changes in a checkpoint's pages, and
 /// after a committed one that did the same, is mended to hold what the index dropped and
 /// built anew over the recovered table holds, record by record or row and
-/// vector by row and vector, each structure sound. So mending keeps every
+/// vector by row and vector, each structure sound. A full-text or hybrid
+/// index numbers its documents again, so it holds the same documents,
+/// lengths, term statistics and stems, and a reader finds the same rows
+/// of each term at the same rank. So mending keeps every
 /// entry it should and none of a change undone.
 #[test]
 fn recovery_mends_each_index_to_what_a_rebuild_holds() {
