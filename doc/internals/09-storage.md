@@ -391,8 +391,8 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
-  D1146, D1530 to D1536, D1541, D1628, D1630 and D1631, and rules
-  R-ERR-4 and R-SAFE-1, in RULES.md.
+  D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642
+  and D1645, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.
