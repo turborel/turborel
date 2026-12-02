@@ -92,8 +92,8 @@ pub use batch::{
 };
 pub use definitions::DropTarget;
 use definitions::{
-    create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_options, put_schema,
-    put_sequence, put_user, schema, sequence, user, zone,
+    create_index, defined, dropped, options, put_altered, put_altered_index, put_create_index, put_creator, put_defined, put_dropped,
+    put_schema, put_sequence, put_user, schema, sequence, user, zone,
 };
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
@@ -487,10 +487,7 @@ impl Record {
             }
             Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
             Change::CreateIndex { .. } => put_create_index(out, &self.change),
-            Change::AlterIndex { name, options } => {
-                out.put_str(name);
-                put_options(out, options);
-            }
+            Change::AlterIndex { name, options } => put_altered_index(out, name, options),
             Change::DropIndex { name } | Change::Owner { name } | Change::Reconfiguration { members: name } => out.put_str(name),
             Change::Drop { object, cascade } => put_dropped(out, object, *cascade),
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {

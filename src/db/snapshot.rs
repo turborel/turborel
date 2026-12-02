@@ -164,7 +164,6 @@ impl Snapshot {
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
         let schemas = schemas_of(st);
-        let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
@@ -181,7 +180,7 @@ impl Snapshot {
             sequences,
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
-            users,
+            users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
             sign_ins: st.users.all_sign_ins().map(|(n, w)| (n.clone(), *w)).collect(),
             owner: st.users.owner().map(str::to_owned),
             epochs,
