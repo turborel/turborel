@@ -10,7 +10,7 @@ use turborel::clock::FixedClock;
 use turborel::db::Database;
 use turborel::error::Code;
 
-use crate::backups::{base, dir_target, open};
+use super::{base, dir_target, open};
 use crate::common::{Scratch, exec, rows};
 
 /// A database in `scratch` whose owner is OWNER, with APP's table of rows,

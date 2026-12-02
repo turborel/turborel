@@ -67,7 +67,6 @@ mod assertion_totals;
 mod assertions;
 mod backup_archive;
 mod backup_online;
-mod backup_role;
 mod backup_targets;
 mod backups;
 mod batch_exprs;

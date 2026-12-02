@@ -28,7 +28,7 @@ pub const ACCESS: [Mutation; 16] = [
         file: "src/db/backup/statements.rs",
         original: "        if crate::system::holds_well_known(&st, &auth, crate::system::BACKUP) {",
         replacement: "        if crate::system::holds_well_known(&st, &auth, crate::system::MONITOR) {",
-        integration: &["backup_role::a_user_granted_backup_takes_backups_and_reads_their_views"],
+        integration: &["backups::role::a_user_granted_backup_takes_backups_and_reads_their_views"],
         unit: &[],
     },
     Mutation {
@@ -38,7 +38,7 @@ pub const ACCESS: [Mutation; 16] = [
         file: "src/system/backups.rs",
         original: "    if seen.may_back_up() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }",
         replacement: "    if seen.is_owner() { history_entries(seen.state, kept) } else { Ok(Vec::new()) }",
-        integration: &["backup_role::a_user_granted_backup_takes_backups_and_reads_their_views"],
+        integration: &["backups::role::a_user_granted_backup_takes_backups_and_reads_their_views"],
         unit: &[],
     },
     Mutation {
@@ -128,7 +128,7 @@ pub const ACCESS: [Mutation; 16] = [
         file: "src/db/observed.rs",
         original: "        let refused = st.hold() == Some(HOLD_REFUSED) && !crate::system::granted_well_known(&st, &self.auth(), crate::system::BACKUP);",
         replacement: "        let refused = st.hold() == Some(HOLD_REFUSED);",
-        integration: &["backup_role::a_backup_holder_goes_on_while_the_database_is_held"],
+        integration: &["backups::role::a_backup_holder_goes_on_while_the_database_is_held"],
         unit: &[],
     },
     Mutation {

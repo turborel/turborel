@@ -134,7 +134,7 @@ impl Opening {
         // The files a replica presents are read before it opens, and set
         // again after with the others.
         if replication::replicated(db) {
-            late.iter().filter(|g| replication::read_before_open(&g.name)).try_for_each(|g| g.set(db))?;
+            late.iter().filter(|g| crate::before_open(&g.name)).try_for_each(|g| g.set(db))?;
         }
         Ok(late)
     }

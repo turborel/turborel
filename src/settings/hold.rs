@@ -30,6 +30,12 @@ const HOLDS: &[&str] = &[OFF, HOLD_READ_ONLY, HOLD_REFUSED];
 /// to read.
 const HOLD_MESSAGE_LENGTH: usize = 1024;
 
+/// Whether `name` is a setting of the hold, in any case. A replica sets
+/// them before it opens, as it serves its clients as a backup too.
+pub fn is_hold(name: &str) -> bool {
+    ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"].iter().any(|h| h.eq_ignore_ascii_case(name.trim()))
+}
+
 /// The settings of the operator's hold, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 2] {
     [
