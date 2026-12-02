@@ -1061,6 +1061,9 @@ as the core of its verification approach (§8).
 | D1622 | TCP keepalive watches each link between members, its first probe after a view timeout of quiet |
 | D1623 | A statement whose primary's lease lapsed waits up to a view timeout for its group to confirm it again |
 | D1624 | A backup counts its primary's silence in the ticks it took in time, so a stall counts as one |
+| D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
+| D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
+| D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
 
 ### The project
 
@@ -34183,6 +34186,87 @@ frames arrive and ticks come due (`Faults::stall`), and its sweep of
 groups stalled whole asserts that none changes its view. A server test
 freezes and thaws a group's process by turns, 700 ms frozen and 300 ms
 running, and asserts no view change and no statement refused.
+
+#### D1625. A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none
+
+A node of a replica group links to the other members by mutual TLS
+(D57). It presented SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
+the certificate its clients are shown. So one certificate had to serve
+a server's handshake for clients and both ends of a handshake between
+members, and a deployment could not show its clients a certificate of a
+public authority while its members trust a private one.
+
+So a node presents REPLICATION.TLS_CERTIFICATE and REPLICATION.TLS_KEY
+to the other members (`server/src/replication/member_tls.rs`). It
+presents them as its listener takes a member's connection and as it
+connects to a member, since each link is a connection one member makes
+and another takes. Where neither is set, it presents the server's pair,
+as before, so a group set up before goes on as it was. One of the two
+set without the other is refused as the node starts, and as the files
+are taken again (D1627), because a certificate without its key, or the
+server's key under a member's certificate, would fail every handshake
+with no word of why. The members are verified as before, by the
+authorities of REPLICATION.CA and the name REPLICATION.MEMBERS gives
+each. The settings are the node's, like the others of REPLICATION, so a
+member's certificate is never logged to the others.
+
+The members' listener, at REPLICATION.LISTEN, presents the member's
+certificate, and the clients' listener, at SERVER.HOST and SERVER.PORT,
+presents the server's. They are two listeners, each bound to its own
+address, and two cannot be bound to one. So each knows which certificate
+to present before a byte arrives, and nothing need choose by a
+connection's first message or by its ALPN. Choosing so would have the
+clients' listener take members' frames, and serving both on one port
+saves nothing an operator lacks, as the members' port is the operator's
+to open between the members alone.
+
+#### D1626. A member's certificate must allow both serverAuth and clientAuth, checked as it is taken
+
+A certificate that lists extended key usages serves only the purposes it
+lists [RFC 5280 §4.2.1.12], and the verifier at each end of a handshake
+holds the other's certificate to it. A member is a TLS server to the
+members that connect to it and a client of those it connects to, so its
+certificate must allow serverAuth and clientAuth both. Public
+authorities now issue server certificates listing serverAuth alone. One
+of them presented to the members would fail every link in one
+direction, each handshake refused by the member it reached, and the
+group would not form though each node started.
+
+So the certificate a member presents, its own pair's or the server's in
+its place, is read for its extended key usage as it is taken
+(`server/src/tls/usage.rs`). One that lists usages without serverAuth or
+clientAuth is refused, saying which it lacks and that the members' own
+pair is set apart from the clients'. One that lists none serves any
+purpose, as the verifiers take it. The node is refused as it starts
+(SQLCODE -915), and a reload of such files fails and keeps what it had
+(D1627). The server's certificate for clients is not checked, since its
+listener only ever serves, and a certificate listing serverAuth alone
+serves it. The extensions are read by walking the DER, as the subject's
+common name is read (D43), because the certificate is the operator's own
+and rustls verifies only the peer's.
+
+#### D1627. A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are
+
+The server takes its certificate again without a restart (D42), and a
+member's certificate expires as surely. So the files of a member's
+links are taken again in the same two ways. As a link is made or taken,
+the settings naming them are read, and if they name other files than
+were last tried, the files are taken again for that link and those
+after (`member_tls::Security`). On SIGHUP `turboreld` asks each node's
+transport to take them again, for files renewed in place. The links up
+go on as they are, as connections already secured do. A reload that
+fails, of a file that cannot be read, a key not the certificate's, a
+certificate refused by D1626 or one of the pair alone, keeps what there
+was and is told as `tls_reload_failed`, and one that succeeds is told as
+`tls_reloaded`, with the events the server's own reload tells.
+
+REPLICATION.CA is taken with them, as the authorities are part of the
+same configuration, so REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY
+and REPLICATION.CA take effect from the next connection, while
+REPLICATION.TLS, which says whether there is TLS at all, waits for the
+next start. Where the member presents the server's pair, a change of
+that pair is taken for the members too. Each is read before the
+database is opened, as the node needs them to link (`read_before_open`).
 
 ## 2. Project layout
 
