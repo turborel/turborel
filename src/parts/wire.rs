@@ -34,14 +34,23 @@ use crate::storage::Row;
 use crate::value::codec::{put_row, row};
 use crate::value::types::TypeRegistry;
 
-/// The kinds of message.
-const OPEN: u8 = 1;
-const RELEASE: u8 = 2;
-const OPENED: u8 = 3;
-const DECLINED: u8 = 4;
-const STARTED: u8 = 5;
-const ROWS: u8 = 6;
-const DONE: u8 = 7;
+// The kinds of message. They are listed again in the registry of the
+// links' first bytes (`turborel-replication`'s `capabilities.rs`, RULES.md
+// D1680), which a new kind is taken in.
+/// \[EXTENSION\] OPEN.
+pub const OPEN: u8 = 1;
+/// \[EXTENSION\] RELEASE.
+pub const RELEASE: u8 = 2;
+/// \[EXTENSION\] OPENED.
+pub const OPENED: u8 = 3;
+/// \[EXTENSION\] DECLINED.
+pub const DECLINED: u8 = 4;
+/// \[EXTENSION\] STARTED.
+pub const STARTED: u8 = 5;
+/// \[EXTENSION\] ROWS.
+pub const ROWS: u8 = 6;
+/// \[EXTENSION\] DONE.
+pub const DONE: u8 = 7;
 
 /// What a message is called in an error about it.
 const WHAT: &str = "message of a part";

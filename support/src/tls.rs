@@ -59,6 +59,38 @@ pub fn client_certificate(pki: &Pki, name: &str) -> Identity {
     signed(pki, name, &params)
 }
 
+/// A client's certificate and private key held in memory, each as PEM
+/// and as DER. Nothing of them is written to a file.
+pub struct Held {
+    /// The certificate, as PEM.
+    pub chain_pem: String,
+    /// The private key, PKCS #8, as PEM.
+    pub key_pem: String,
+    /// The certificate, as DER.
+    pub chain_der: Vec<u8>,
+    /// The private key, PKCS #8, as DER.
+    pub key_der: Vec<u8>,
+}
+
+/// A day, as its year, month and day.
+pub type Day = (i32, u8, u8);
+
+/// A certificate `pki`'s authority issued a client, its subject's common
+/// name `name`, held in memory. It is valid from the first day of
+/// `validity` through the second, if given, else for rcgen's default span.
+pub fn client_in_memory(pki: &Pki, name: &str, validity: Option<(Day, Day)>) -> Held {
+    let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.distinguished_name.push(DnType::CommonName, name);
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
+    if let Some(((y1, m1, d1), (y2, m2, d2))) = validity {
+        params.not_before = rcgen::date_time_ymd(y1, m1, d1);
+        params.not_after = rcgen::date_time_ymd(y2, m2, d2);
+    }
+    let key = KeyPair::generate().unwrap();
+    let certificate = params.signed_by(&key, &pki.issuer).unwrap();
+    Held { chain_pem: certificate.pem(), key_pem: key.serialize_pem(), chain_der: certificate.der().to_vec(), key_der: key.serialize_der() }
+}
+
 /// A certificate of `params` `pki`'s authority issued, its chain and key
 /// beside `pki`'s files as `name`.pem and `name`.key.
 fn signed(pki: &Pki, name: &str, params: &CertificateParams) -> Identity {
