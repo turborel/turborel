@@ -486,7 +486,6 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1535	5c33348eb05163ed	
 09-storage	decision	D1536	ca673d53b2089323	
 09-storage	decision	D1541	4d4b49f364ba7185	
-09-storage	decision	D2720	357f7eb14485c535	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	e2341c7819f87835	D162 gains only a cross-reference to the backup a restore chooses, and the pages a backup copies are as the chapter tells
 09-storage	decision	D166	0b3057d4235ee5f2	D166 gains the history's entry of the timelines a database began, and the chapter tells only that a store is a backup target, so it stays true
@@ -495,6 +494,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D25	fb05accf539590b7	
 09-storage	decision	D251	b2a767308dfceb02	
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+09-storage	decision	D2720	357f7eb14485c535	
 09-storage	decision	D283	246d9ef00d4d69dd	
 09-storage	decision	D284	69e3a491bf7c956e	
 09-storage	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
