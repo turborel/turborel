@@ -459,8 +459,8 @@ fn an_offer_unanswered_speaks_nothing_only_to_a_member_noted_older() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let (transport, _) = member_one(address.clone());
-        let attempt = |transport: Arc<TcpTransport>, address: String| {
-            tokio::spawn(async move { transport.connect((&address, ReplicaId(2)), (HELLO, true)).await.map(|(_, spoken)| spoken) })
+        let attempt = |by: Arc<TcpTransport>, to: String| {
+            tokio::spawn(async move { by.connect((&to, ReplicaId(2)), (HELLO, true)).await.map(|(_, spoken)| spoken) })
         };
         let unknown = attempt(Arc::clone(&transport), address.clone());
         let (_held, _) = listener.accept().await.unwrap();
