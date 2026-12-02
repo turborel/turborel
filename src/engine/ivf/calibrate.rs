@@ -105,7 +105,9 @@ impl Ivf {
         for (at, query) in scan.queries.iter().enumerate() {
             let mut best = Vec::with_capacity(NEAREST.saturating_add(1));
             for each in found.iter().filter_map(|piece| piece.get(at)) {
-                each.iter().for_each(|f| kept(&mut best, *f));
+                for f in each {
+                    kept(&mut best, *f);
+                }
             }
             out.push((query.clone(), best));
         }

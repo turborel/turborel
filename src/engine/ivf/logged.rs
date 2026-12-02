@@ -158,7 +158,9 @@ pub(super) fn state_bytes(shape: &Shape) -> Vec<u8> {
         None => out.put_u8(0),
     }
     out.put_u32(u32::try_from(shape.probes.len()).unwrap_or(u32::MAX));
-    shape.probes.iter().for_each(|p| out.put_u32(*p));
+    for p in &shape.probes {
+        out.put_u32(*p);
+    }
     out
 }
 

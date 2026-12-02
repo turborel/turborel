@@ -34054,6 +34054,30 @@ Logging it fails only where the database takes no change, and the state
 waits then, its table noted for maintenance. A database with no log
 counts it logged at once.
 
+Each time it trains, the index also measures the lists a search probes
+to meet each target accuracy (`engine/ivf/calibrate.rs`), since a share
+of the lists fixed ahead met a target on some data and missed it on
+other. Once its lists are written it takes as queries the 87 live
+entries of the least XXH3 of their row and vector hash, the same of any
+order of its entries. It finds each query's ten true nearest among the
+other entries, never the query's own entry, and ranks the lists by
+their centroids' distance from the query as a search does. A neighbour
+is found by as many probes as its list's rank and one. For each
+accuracy from 1 to 100 it keeps the least probes that find that share
+of the 870 neighbours, the share rounded up. Each neighbour is a trial
+of whether a count of probes finds it. By the binomial bound a recall
+near 0.9 known within 0.02 either way at 95% confidence asks n ≥ 1.96²
+× 0.9 × 0.1 / 0.02² = 865 trials, and 87 queries of ten neighbours are
+the least that give as many. The neighbours of one query are not
+independent trials, so the bound sets the least sample and promises no
+more. Every list probed finds every neighbour, so no count passes the
+lists and no accuracy goes unmet. A search asked an accuracy, its own
+or the index's TARGET_ACCURACY, probes the count kept for it, and
+every list of an index that kept none. The counts are part of the
+trained state the record logs, so every copy probes alike. Maintenance
+keeps them until it trains anew, a build or a load trains them as it
+trains its lists, and a copy following takes the logged counts.
+
 A database following a log trains nothing of its own. Each index is told
 so as it is made, and every index whenever the database begins or stops
 following (`Index::follow`). A load of a copy following inserts each

@@ -412,7 +412,9 @@ full-text index numbers its documents by their rows, so it is cut by
 row, and its Rank read carries its statement's statistics to each part
 (D1577, D1578). An IVF index's nearest read is cut by the lists it
 probes, which hold the same rows on every member as its training is
-logged (D1580). An HNSW or DiskANN index's nearest read is cut into
+logged (D1580). The count it probes for a target accuracy is the least
+it measured to meet that accuracy on its own entries each time it
+trained, logged with its centroids. An HNSW or DiskANN index's nearest read is cut into
 shares of one whole walk, every part walking the graph, which the log
 makes the same on every member, and keeping the candidates whose rows'
 hashes fall in its share (D1584). An inverted index of sparse vectors is

@@ -4,13 +4,14 @@
 //! a DiskANN load's codes made in pieces, each by its own node's vector,
 //! and a load beside writers that trains as it ends, on the fill's
 //! workers, what each method's maintenance would, but on no copy
-//! following a log.
+//! following a log. An IVF index that trains measures the least probes
+//! of each accuracy on queries of its own entries (D1580).
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms of a vector index trained in a build whose removal must fail
 /// its tests.
-pub const TRAINED_BUILDS: [Mutation; 11] = [
+pub const TRAINED_BUILDS: [Mutation; 19] = [
     Mutation {
         name: "parallel-builds-hnsw-quantized-spread",
         package: Package::Core,
@@ -120,5 +121,85 @@ pub const TRAINED_BUILDS: [Mutation; 11] = [
         replacement: "Ok(false)",
         integration: &["standby::linked::built::a_build_on_a_filled_table_trains_on_every_copy"],
         unit: &[],
+    },
+    Mutation {
+        name: "trained-builds-ivf-own-entry",
+        package: Package::Core,
+        breaks: "a query's own entry counts as its nearest neighbour, at distance 0 (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "if (row, hash) != (query.row, query.hash) {",
+        replacement: "if true {",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::a_query_never_counts_its_own_entry_and_finds_its_true_nearest"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-rank",
+        package: Package::Core,
+        breaks: "a neighbour in the list ranked p counts found by p probes, one too few (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "ranks.get(*list).map_or(lists, |r| r.saturating_add(1))",
+        replacement: "ranks.get(*list).map_or(lists, |r| *r)",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_probes_measured_meet_their_accuracy_on_other_queries"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-share-up",
+        package: Package::Core,
+        breaks: "the share of neighbours an accuracy asks is rounded down, short of the accuracy (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "accuracy.saturating_mul(trials).div_ceil(ACCURACIES)",
+        replacement: "accuracy.saturating_mul(trials) / ACCURACIES",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_least_probes_that_meet_each_accuracy_are_kept"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-probes-capped",
+        package: Package::Core,
+        breaks: "a count of probes passes the lists or falls to none (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: ".clamp(1, lists.max(1))",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_least_probes_that_meet_each_accuracy_are_kept"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-query-order",
+        package: Package::Core,
+        breaks: "the queries are the first entries met, so another order of entries takes others (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "kept.partition_point(|(k, _)| *k < key)",
+        replacement: "kept.len()",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::a_query_never_counts_its_own_entry_and_finds_its_true_nearest"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-measured-again",
+        package: Package::Core,
+        breaks: "an index trained anew keeps the probes measured of its old lists (D1580)",
+        file: "src/engine/ivf/train.rs",
+        original: "if anew { Probes::Measured(&Alone) } else { Probes::Given(old.probes.clone()) }",
+        replacement: "Probes::Given(old.probes.clone())",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::an_index_measures_its_probes_again_each_time_it_trains_anew"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-asks-measured",
+        package: Package::Core,
+        breaks: "an accuracy asks every list, not the probes measured for it (D1580)",
+        file: "src/index/vector/ask.rs",
+        original: "(None, Some(accuracy)) => measured(accuracy).unwrap_or(lists),",
+        replacement: "(None, Some(_)) => lists,",
+        integration: &[],
+        unit: &["index::vector::ask::tests::probes_come_from_the_query_its_accuracy_or_the_index"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-probes-checked",
+        package: Package::Core,
+        breaks: "a logged state of no probes or more than its lists is taken (D1580)",
+        file: "src/engine/ivf/logged.rs",
+        original: "*p == 0 || usize::try_from(*p).ok().is_none_or(|p| p > most)",
+        replacement: "false",
+        integration: &[],
+        unit: &["engine::ivf::tests::logged::a_trained_state_reads_back_and_malformed_ones_are_refused"],
     },
 ];

@@ -30,6 +30,19 @@ fn the_least_probes_that_meet_each_accuracy_are_kept() {
     assert!(table(&mut [], 6).is_empty(), "no neighbours, nothing measured");
 }
 
+/// Verifies: [DESIGN] RULES.md D1580, the sample's size. `QUERIES` of
+/// `NEAREST` neighbours each are the least that give the trials the
+/// binomial bound asks to know a recall near 0.9 within 0.02 either way
+/// at 95% confidence, and one query fewer gives too few.
+#[test]
+fn the_queries_are_the_least_the_binomial_bound_asks() {
+    let trials = (1.96_f64 * 1.96_f64 * 0.9_f64 * 0.1_f64 / (0.02_f64 * 0.02_f64)).ceil();
+    assert!((trials - 865.0_f64).abs() < 1e-9_f64);
+    let given = |queries: usize| float(queries * NEAREST);
+    assert!(given(QUERIES) >= trials, "{QUERIES} queries are enough");
+    assert!(given(QUERIES - 1) < trials, "one fewer is not");
+}
+
 /// Verifies: [DESIGN] RULES.md D1580, the queries and their neighbours.
 /// A trained index takes `QUERIES` of its entries as queries, the same of
 /// any order of its entries, and each query's neighbours are its

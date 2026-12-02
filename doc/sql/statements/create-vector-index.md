@@ -84,7 +84,9 @@ with `Database::register_metric`
 Each of `diskann`, `hnsw` and `ivf` declares TARGET_ACCURACY, PQ_BYTES
 and NORMALIZED in its own group. TARGET_ACCURACY, 90 by default, is the
 share of the true nearest rows a search aims at when the query names no
-accuracy or parameters of its own. Setting the method's own search list,
+accuracy or parameters of its own. An `ivf` index measures, each time it
+trains, the least partitions it must read to find each share of the
+true nearest of some of its own rows, and reads that many. Setting the method's own search list,
 EF_SEARCH or PROBES makes the index search by that instead. PQ_BYTES is
 the bytes of a quantizer's code, 0 for its default. DiskANN's 0 with the
 built-in PQ is half the dimensions, a byte for each two, as codes any

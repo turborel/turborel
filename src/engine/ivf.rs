@@ -355,7 +355,9 @@ fn write_centres(pool: &BufferPool, file: FileId, (centroids, codec): (&[f32], O
         None => out.push(0),
     }
     put_varint(&mut out, u64::try_from(probes.len()).unwrap_or(u64::MAX));
-    probes.iter().for_each(|p| put_varint(&mut out, u64::from(*p)));
+    for p in probes {
+        put_varint(&mut out, u64::from(*p));
+    }
     let mut w = ChainWriter::new(pool, file)?;
     if let Err(error) = w.put(&out) {
         // Unpublished; a failed free leaks pages only.

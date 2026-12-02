@@ -80,8 +80,9 @@ and after a crash the indexes are mended or rebuilt from the rows (8.9).
 The exceptions are a checkpoint's list of stale entries (8.8), what an
 index trains, and a graph's links, below.
 
-What an index trains is logged too, as an IVF index's centroids and its
-quantizer's codec (D1580). Training samples the entries in the order
+What an index trains is logged too, as an IVF index's centroids, its
+quantizer's codec and the probes it measured to meet each target
+accuracy (D1580). Training samples the entries in the order
 they reached the index, so the copies of one index on the members of a
 replica group would train apart. The primary logs what its copy trained,
 outside any transaction, under the gate maintenance holds, and after the

@@ -459,7 +459,9 @@ own, at row ids and index keys, which the log makes the same everywhere
 (D1508). An index of any method is cut in an order every member shares
 whatever shape its copy has, and a nearest read in the parts its index
 gives, each morsel's best rows merged by distance and row (D1570,
-D1579). What a member cannot evaluate alone keeps the part home
+D1579). An IVF index's copies probe the same lists for an accuracy, as
+the counts its primary measured are logged with what it trained
+(D1580). What a member cannot evaluate alone keeps the part home
 (D1509). A value of a kind built in goes, as a geometry or a vector
 does, and so does a prepared call, as the function it is prepared
 from. The rows a member gives back are read among the asking
