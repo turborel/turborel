@@ -306,8 +306,12 @@ lapses first even when the primary's clock runs at half the rate of its
 backup replicas' (D1417). Every statement asks before it begins, the
 asking takes no lock, and ticks that fall due while the process stands
 paused count, so a primary resumed past its lease serves nothing until a
-quorum answers it again. An unconfirmed statement fails as a connection
-lost, so its client reconnects and finds the new primary.
+quorum answers it again. A statement that finds the lease lapsed waits
+for a quorum to confirm the view again, up to a view timeout counted in
+its own ticks, as a confirmation runs late on a slow machine though every
+member is alive (D1623). The confirmation is a fresh echo, so the
+argument above is unchanged. A statement still unconfirmed then fails as
+a connection lost, so its client reconnects and finds the new primary.
 
 The lease follows Gray and Cheriton, "Leases" (1989), and the quorum
 check of Ongaro's thesis (2014). The other way, asking the group before
@@ -345,7 +349,12 @@ A replica must count its primary's silence from the last frame it heard,
 not from a stall of its own thread. So a turn steps the ticks due before
 each frame arrived, then the frame (D1423). A replica that did not run
 for a while, but heard its primary throughout, does not start a view
-change.
+change. When the whole process stalls, its transport stalls too and no
+frame arrives, so the ticks a turn takes at once are late but the last,
+and a backup counts no silence in a late tick (D1624). A stall counts as
+one tick, and a group frozen past a view timeout keeps its view. Time
+passes by a late tick as by any other, so the lease still lapses in real
+time, and a backup only waits longer, which the lease's argument allows.
 
 Nor does one that alone hears no primary. A replica whose timer runs
 out first asks the other members whether they would change views, and

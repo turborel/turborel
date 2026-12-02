@@ -113,8 +113,8 @@ fn a_statement_waits_a_while_for_its_lease_confirmed_again() {
 
     confirm.store(false, Ordering::SeqCst);
     thread::sleep(TICK * 4_u32);
-    let waited = Instant::now();
+    let refused = Instant::now();
     assert!(!driver.confirms_reads_within(), "no confirmation within a view timeout");
     let most = TICK * u32::try_from(CONFIRM_TICKS).unwrap();
-    assert!(waited.elapsed() >= most, "it waited a view timeout, {:?}", waited.elapsed());
+    assert!(refused.elapsed() >= most, "it waited a view timeout, {:?}", refused.elapsed());
 }

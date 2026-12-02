@@ -121,6 +121,14 @@ so, and it then joins that view and fetches what it lacks from the
 view's primary, as a backup replica that fell behind does. It never
 chooses a primary of its own while the others follow one.
 
+A node short of processor time, as one under a tight quota or on a busy
+machine, runs its ticks late. A backup replica counts its primary's
+silence only in the ticks it ran in time, so a node that stalled counts
+the stall as one tick, and a group whose process was frozen past a view
+timeout keeps its view when it runs again. A primary that is gone is
+still noticed a view timeout of the backup replica's own ticks after it
+was last heard.
+
 ## Serving
 
 Clients connect to any node. The primary takes changes. A backup replica
@@ -164,9 +172,12 @@ The primary serves a statement only while a majority has lately
 confirmed that it follows the primary's view. Each heartbeat the backup
 replicas answer confirms it for half a view timeout, 5 ticks, so a
 primary cut off from the others stops serving within that, before they
-can choose another. Its statements then fail with SQLSTATE 08006, a
-lost connection, so the client connects again, and REPLICAS shows its
-own ROLE as UNKNOWN. Every statement checks the lease, at every
+can choose another. A statement that finds the lease lapsed waits for
+the majority to confirm it again, up to a view timeout, as a slow machine
+can take longer than the lease to answer though every node is alive.
+Only then does it fail with SQLSTATE 08006, a lost connection, so the
+client connects again, and REPLICAS shows the node's own ROLE as
+UNKNOWN. Every statement checks the lease, at every
 isolation level, and time a paused process spent stopped counts against
 it. REPLICAS
 shows a node PRIMARY only while it serves within the lease, so a node

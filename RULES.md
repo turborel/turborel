@@ -1059,6 +1059,8 @@ as the core of its verification approach (§8).
 | D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
 | D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
 | D1622 | TCP keepalive watches each link between members, its first probe after a view timeout of quiet |
+| D1623 | A statement whose primary's lease lapsed waits up to a view timeout for its group to confirm it again |
+| D1624 | A backup counts its primary's silence in the ticks it took in time, so a stall counts as one |
 
 ### The project
 
@@ -29983,7 +29985,8 @@ A statement on the primary asks its log before it begins
 (`Log::confirm_reads`). The driver's log answers with two atomics and
 the ticker's count, the ticks due but not yet taken among them, so a
 lease lapses on time while the driver's turns are late or the process
-was paused. An unconfirmed statement fails with SQLCODE -919, SQLSTATE
+was paused. An unconfirmed statement waits a while for its group to
+confirm it again (D1623), and then fails with SQLCODE -919, SQLSTATE
 08006, so a client connects again. Every statement asks, at every
 isolation level, and the ticks due while a paused process stood still
 count. A primary resumed past its lease therefore serves nothing before
@@ -30095,8 +30098,9 @@ A driver's turn steps each frame after the ticks due before it arrived
 ticks due by a time (`Ticker::take_before`). A turn steps the ticks due
 before a frame arrived, then the frame, and after the last frame the
 ticks left. A backup so counts its primary's silence from the last frame
-it heard. A pause with no frame still counts whole, so a primary that is
-gone is still noticed in the view timeout. A ticker whose ticks are
+it heard. A pause with no frame counts as one tick of silence, as the
+ticks taken at once are late (D1624), so a primary that is gone is
+noticed a view timeout of the backup's own turns after. A ticker whose ticks are
 given between frames, as the simulator's are, takes none before a
 frame.
 
@@ -30112,8 +30116,8 @@ again and again.
 
 The test stalls a backup for three view timeouts while its primary's
 heartbeats arrive, and it stays in its view. The same stall with no
-frame starts a view change. A mutation steps every frame before every
-tick.
+frame stays in its view too, as D1624 has it. A mutation steps every
+frame before every tick.
 
 #### D1425. A replica's database work runs on a job apart from its consensus
 
@@ -34114,6 +34118,65 @@ second, and the link dropped at the first unanswered
 quiet for a view timeout first. A system that cannot set the times keeps its own,
 and one that cannot turn keepalive on leaves the link to the
 heartbeats, so no platform refuses a link for it.
+
+#### D1623. A statement whose primary's lease lapsed waits up to a view timeout for its group to confirm it again
+
+D1417 refused a statement on a primary the moment its lease lapsed. The
+lease is 5 ticks from the beat a quorum echoed, and a beat goes every 2
+ticks, so a confirmation slower than 3 ticks, 150 ms at a tick of 50, let
+the lease lapse though every member was alive. On a machine whose
+processors were busy with other work the round trip often took that long,
+and a healthy primary refused statements with SQLSTATE 08006. No
+heartbeat was missed, and the driver's own thread was not held up by the
+database. The margin was too small for a slow machine, and the refusal
+came at once.
+
+So a statement that finds the lease lapsed waits for the group to
+confirm it again (`Driver::confirms_reads_within`, `driver/reads.rs`).
+The primary beats on meanwhile, and the first quorum's echo renews the
+lease. The statement waits while the replica still serves, at most
+`CONFIRM_TICKS` ticks, the view timeout, as a group that has not
+confirmed its primary by then has begun to give it up. The wait is
+counted in its own ticks, each a tick's interval after the one before,
+so a stall of the process within it counts as one, as D1624 counts a
+backup's. Only then is it refused, as D1417 has it. The confirmation it
+waits for is a fresh quorum's echo, so the lease's guarantee is
+unchanged, and a primary cut off from its group still serves no read of
+a state another view changed. A ticker whose ticks are not of real time,
+the simulator's, gives no interval (`Ticker::period`), and a statement
+there does not wait. Nor does one on the thread carrying out what the
+database is asked, which would hold up the turns that confirm it.
+
+#### D1624. A backup counts its primary's silence in the ticks it took in time, so a stall counts as one
+
+D1423 stepped each frame after the ticks due before it arrived, and
+counted a pause with no frame whole. When the whole process stalls, as
+one frozen or starved of a processor under a tight quota does, its
+transport stalls with it, and no frame arrives. On resuming, every
+backup took the ticks it missed at once, counted them all as silence of
+its primary, and asked for a view change together, though the primary
+had stalled with them and was alive. A stall longer than a view timeout
+so deposed a healthy primary, and under a tight quota the group changed
+views at nearly every stall. It is the finding of D1423 met again, for
+a pause in which nothing could arrive.
+
+So the ticks a driver takes at once are all late but the last
+(`Input::LateTick`, `driver/effects.rs`). Time passes by a late tick as
+by any other, so a primary's beats, its lease and the resends are on
+time, and D1417's lease still lapses in real time. A backup counts no
+silence of its primary in a late tick (`vr/normal.rs`). So a stall counts
+as one tick of silence, as D1621 has a link's watch count one. A
+primary that is gone is still noticed, a view timeout of the backup's
+own turns after it last heard it. That is later in real time only when
+the backup itself stalled, and later is safe for the lease, as D1417's
+argument needs a backup to wait at least a view timeout. A plug-in's
+consensus is given a late tick as a tick, so protocol 1 is unchanged.
+
+The simulator stalls the whole group, no driver taking a turn while
+frames arrive and ticks come due (`Faults::stall`), and its sweep of
+groups stalled whole asserts that none changes its view. A server test
+freezes and thaws a group's process by turns, 700 ms frozen and 300 ms
+running, and asserts no view change and no statement refused.
 
 ## 2. Project layout
 
