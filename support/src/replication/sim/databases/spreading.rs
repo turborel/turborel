@@ -84,8 +84,8 @@ impl PartLink for End {
             return Err(lost());
         }
         let message = match Message::decode(&message) {
-            Ok(Message::Done(m, counts, None)) if self.fail.swap(false, Ordering::AcqRel) => {
-                Message::Done(m, counts, Some(SqlError::new(Code::Io, "[TOOL] a simulated member failed a morsel"))).encode()
+            Ok(Message::Done(m, counts, tally, None)) if self.fail.swap(false, Ordering::AcqRel) => {
+                Message::Done(m, counts, tally, Some(SqlError::new(Code::Io, "[TOOL] a simulated member failed a morsel"))).encode()
             }
             _ => message,
         };

@@ -19,7 +19,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{
-    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+    Ask, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
+    serves,
 };
 use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
 use crate::catalog::{IndexDesc, TableDesc};
@@ -27,11 +28,11 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf, Wanted};
+use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf, Rounded, Wanted, Widened};
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
-use crate::storage::TableOption;
+use crate::storage::{TableOption, Tally};
 use crate::value::{CompOp, DataType};
 use crate::vector::metric::Metrics;
 use crate::vector::quantizer::Quantizers;
@@ -188,6 +189,30 @@ impl IvfEngine {
     }
 }
 
+/// \[DESIGN\] (RULES.md D1580) A search of the k nearest in rounds, a list
+/// a part (`engine/ivf/rounds.rs`). One within a radius is not.
+impl EngineRounds for IvfEngine {
+    fn round_part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Rounded>> {
+        if ask.radius.is_some() {
+            return Ok(None);
+        }
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
+        self.ivf.round_part(query, ask.wanted, s, part)
+    }
+    fn widened(&self, query: &[f32], ask: &Ask, tallies: &[Tally]) -> Result<Option<Widened>> {
+        if ask.radius.is_some() {
+            return Ok(None);
+        }
+        self.ivf.widened(query, (ask.wanted, Some(self.probed(ask)?)), tallies).map(Some)
+    }
+}
+
 /// What a search of `ask` finds, every row within its radius or its rows
 /// wanted nearest.
 fn wanted(ask: &Ask) -> Wanted {
@@ -257,6 +282,7 @@ impl Engine for IvfEngine {
     fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
         self.ivf.part_cuts(query, (wanted(ask), Some(self.probed(ask).ok()?)), most).ok().flatten()
     }
+    // Of a search within a radius; one of the k nearest is in rounds.
     fn part(
         &self,
         query: &[f32],
@@ -264,8 +290,12 @@ impl Engine for IvfEngine {
         filter: Option<&mut dyn FnMut(u64) -> bool>,
         part: (&[Vec<u8>], usize),
     ) -> Result<Option<Vec<(f32, u64)>>> {
+        let Some(radius) = ask.radius else { return Ok(None) };
         let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
-        self.ivf.part(query, wanted(ask), s, part)
+        self.ivf.part(query, single(radius), s, part)
+    }
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
+        Some(self)
     }
     fn fingerprint(&self) -> Option<u64> {
         self.ivf.fingerprint().ok()

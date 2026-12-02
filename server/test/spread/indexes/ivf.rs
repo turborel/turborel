@@ -1,9 +1,9 @@
-//! An IVF index's nearest reads spread, their searches cut by the lists
-//! they probe (RULES.md D1579, D1580), as every method's are compared
-//! (`indexes.rs`). The backups take what the primary trained from its log,
-//! so their lists hold the rows the primary's hold.
+//! An IVF index's nearest reads spread, their searches of the k nearest
+//! in rounds of its lists (RULES.md D1579, D1580), as every method's are
+//! compared (`indexes.rs`). The backups take what the primary trained from
+//! its log, so their lists hold the rows the primary's hold.
 
-use super::{Case, compared};
+use super::{Case, compared_in};
 
 /// The rows of the table.
 const ROWS: u32 = 3_000;
@@ -16,9 +16,14 @@ fn dense(k: u32) -> String {
 
 /// Verifies: [EXTENSION] RULES.md D94, D1508, D1579, D1580. FETCH APPROX
 /// of a EUCLIDEAN distance through an IVF index, alone, with a condition
-/// on another column and selecting the vectors with their distances, gives the same rows read on one node and spread over
-/// two members, on the primary and on a backup, and EXPLAIN shows its
-/// search cut by lists.
+/// on another column, selecting the vectors with their distances, and
+/// with a condition on K asked of each candidate as the index searches,
+/// which refuses four rows in five of every list and so widens past the
+/// lists probed, gives the same rows read on one node and spread over two
+/// members, on the primary and on a backup, members giving morsels of
+/// each, and EXPLAIN shows its search cut by lists in rounds. The search
+/// widening past its lists was read alone, as each part declined
+/// (R-TEST-7).
 #[test]
 fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let filled = (0..ROWS)
@@ -34,12 +39,20 @@ fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let kept = format!("SELECT K, C FROM T WHERE C = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY");
     let distance = format!("VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN')");
     let selected = format!("SELECT K, V, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 6 ROWS ONLY");
-    compared(&Case {
-        name: "spread-ivf",
-        tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
-        filled,
-        counted: "SELECT COUNT(*), SUM(C) FROM T",
-        queries: &[&first, &kept, &selected],
-        cut: "cut by lists of TV",
-    });
+    let asked = format!(
+        "SELECT K, C FROM T WHERE K < 600 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
+    );
+    // One worker a member, so the costing finds two members worth a read
+    // whose filter it cannot estimate.
+    compared_in(
+        &Case {
+            name: "spread-ivf",
+            tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
+            filled,
+            counted: "SELECT COUNT(*), SUM(C) FROM T",
+            queries: &[&first, &kept, &selected, &asked],
+            cut: "cut by lists of TV in rounds",
+        },
+        &["SET EXECUTOR.SPREAD_WORKERS = 1"],
+    );
 }

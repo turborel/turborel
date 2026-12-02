@@ -29,7 +29,7 @@ pub(crate) use adapt::{codec_quantizer, disk_metric, disk_quantizer, distance, n
 pub(crate) use ask::Ask;
 pub(crate) use column::{Column, approximate_support, column_of, default_desc, entry_key, plain, projection};
 pub(crate) use deferred::Deferred;
-pub(crate) use index::{CANDIDATE_BYTES, Engine, Held, VectorIndex, located};
+pub(crate) use index::{CANDIDATE_BYTES, Engine, EngineRounds, Held, VectorIndex, located};
 pub(crate) use options::{Shared, serves, shared, shared_of};
 pub(crate) use place::{Measured, Named, Place};
 

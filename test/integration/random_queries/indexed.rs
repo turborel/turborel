@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use turborel::db::{Database, Session};
 use turborel::log::MemoryLog;
+use turborel::value::{Decimal, Value};
 
 use super::spread::{Loopback, PARTS, explained};
 use super::{Outcome, agree, plan};
@@ -42,10 +43,10 @@ fn dense(parts: [u32; 4]) -> String {
 }
 
 /// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, HV, AV,
-/// SRC, DST, XD, XV, HC, AC), its shape a point at (X, Y) or, of every
-/// third row, a short line from it, HV, AV, HC and AC holding DV's vector,
-/// its edge from SRC to DST and its order XD, a gift in every seventh, and
-/// XV the same order.
+/// SRC, DST, XD, XV, HC, AC, DQ, DH), its shape a point at (X, Y) or, of
+/// every third row, a short line from it, HV, AV, HC, AC, DQ and DH
+/// holding DV's vector, its edge from SRC to DST and its order XD, a gift
+/// in every seventh, and XV the same order.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
@@ -58,7 +59,7 @@ fn row(k: u32) -> String {
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {dense}, {dense}, {edge}, {order}, {order}, {dense}, {dense})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {dense}, {dense}, {edge}, {order}, {order}, {dense}, {dense}, {dense}, {dense})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -70,17 +71,21 @@ fn row(k: u32) -> String {
 /// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
 /// index of DV, an HNSW index of HV, a DiskANN index of AV, an adjacency
 /// index of (SRC, DST), an `xml_path` index of XD, an `xml_value` index of
-/// XV, and an HNSW index of HC and a DiskANN index of AC that keep codes,
-/// in `db`, whose log a member reads. Each is built on the table filled,
-/// so each vector index is trained as it is built (RULES.md D1565):
-/// maintenance then finds nothing to train, and leaves its fingerprint and
-/// count of changes as they were.
+/// XV, an HNSW index of HC and a DiskANN index of AC that keep codes, an
+/// IVF index of DQ coded by SQ8 that re-ranks, and a hybrid index of T and
+/// DH whose vector part is IVF, in `db`, whose log a member reads. Each is
+/// built on the table filled, so each vector index is trained as it is
+/// built (RULES.md D1565): maintenance then finds nothing to train, and
+/// leaves its fingerprint and count of changes as they were. A write after
+/// them asks the database's maintenance to train any IVF part still not
+/// trained.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
          DV VECTOR(4, FLOAT32), HV VECTOR(4, FLOAT32), AV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, \
-         XD XML(DOCUMENT), XV XML(DOCUMENT), HC VECTOR(4, FLOAT32), AC VECTOR(4, FLOAT32))",
+         XD XML(DOCUMENT), XV XML(DOCUMENT), HC VECTOR(4, FLOAT32), AC VECTOR(4, FLOAT32), \
+         DQ VECTOR(4, FLOAT32), DH VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -106,6 +111,8 @@ fn made(db: &Database) {
         "CREATE INDEX D_XV ON D (XV) USING xml_value",
         "CREATE INDEX D_HC ON D (HC) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.QUANTIZER = SQ8, HNSW.TRAIN_AT = 500)",
         "CREATE INDEX D_AC ON D (AC) USING diskann WITH (DISKANN.QUANTIZER = PQ, DISKANN.PQ_BYTES = 2, DISKANN.TRAIN_AT = 500)",
+        "CREATE INDEX D_DQ ON D (DQ) USING ivf WITH (IVF.METRIC = EUCLIDEAN, IVF.QUANTIZER = SQ8, IVF.RERANK = ON)",
+        "CREATE HYBRID VECTOR INDEX D_TH ON D (T, DH) PARAMETERS (VECTOR_IDX 'TYPE IVF, DISTANCE EUCLIDEAN')",
     ] {
         exec(&s, index).unwrap();
     }
@@ -115,6 +122,8 @@ fn made(db: &Database) {
     db.maintain().unwrap();
     let after: Vec<_> = VECTORS.iter().map(|index| db.linked_stamp(index).unwrap()).collect();
     assert_eq!(after, stamps, "each trained in its build");
+    exec(&s, "UPDATE D SET G = G WHERE K = 0").unwrap();
+    s.commit().unwrap();
 }
 
 /// The vector indexes of dense vectors, each trained as it is built.
@@ -207,13 +216,7 @@ fn query(rng: &mut Rng) -> String {
             let first = 1 + rng.below(12_usize);
             format!("SELECT K, RANK(T, '{pattern}') AS R FROM D {filter} ORDER BY R DESC NULLS LAST FETCH FIRST {first} ROWS ONLY")
         }
-        5 => {
-            let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
-            let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
-            let first = 1 + rng.below(12_usize);
-            let column = rng.pick(&["DV", "HV", "AV", "HC", "AC"]);
-            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
-        }
+        5 => nearest(rng, &other),
         // A nearest read of a graph or of the inverted index, drawn after
         // the others so the other arms' queries are those of their seeds.
         _ if rng.chance(67) => {
@@ -242,6 +245,30 @@ fn walked(rng: &mut Rng, column: &str, other: &str) -> String {
     };
     let first = 1 + rng.below(12_usize);
     format!("SELECT K, {distance} FROM D {filter} ORDER BY {distance} FETCH APPROX FIRST {first} ROWS ONLY")
+}
+
+/// \[DESIGN\] (RULES.md D1580) The nearest rows by EUCLIDEAN through an
+/// IVF index, plain, coded and re-ranking, a hybrid index's IVF part, or
+/// an HNSW or DiskANN index, plain or keeping codes,
+/// filtered by none, by `other`, or by a condition refusing few, most or
+/// all of the rows, or leaving fewer than asked, the condition asked of
+/// each candidate as the index searches, after it, or as the plan
+/// chooses. An IVF search of the k nearest is in rounds that widen as the
+/// filter refuses entries.
+fn nearest(rng: &mut Rng, other: &str) -> String {
+    let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
+    let column = rng.pick(&["DV", "HV", "AV", "HC", "AC", "DQ", "DH"]);
+    let filter = match rng.below(6_usize) {
+        0 => String::new(),
+        1 => format!("WHERE {other}"),
+        2 => "WHERE K >= 120".to_owned(),
+        3 => "WHERE K < 130".to_owned(),
+        4 => "WHERE K < 0".to_owned(),
+        _ => "WHERE K < 4".to_owned(),
+    };
+    let hint = rng.pick(&["", " HINT (VECTOR_INFILTER)", " HINT (VECTOR_POSTFILTER)"]);
+    let first = 1 + rng.below(12_usize);
+    format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY{hint}")
 }
 
 /// \[DESIGN\] (RULES.md D1605) A lateral derived table read for each row
@@ -433,5 +460,54 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
     let (db, loopback, sessions) = setting();
     let sql = "SELECT K, G, N, S FROM D WHERE G BETWEEN 1 AND 6 AND MOD(K, 5) = 0 ORDER BY K";
     asked(&loopback, &sessions, (13_089_481_818_611_526_540, sql));
+    loopback.taken_off(&db);
+}
+
+/// Verifies: [DESIGN] RULES.md D1518, D1580. A filtered nearest read
+/// through the IVF index, searched in rounds and planned to spread, has
+/// members give morsels of its rounds while a round holds more morsels
+/// than this node's threads, and gives them none once each round holds no
+/// more, every round then read here, its rows the same each way, whatever
+/// the members' faults. Its index's 34 lists are read in rounds of at
+/// most 14, within sixteen threads. Its morsels of eight rows and members
+/// of one thread each have the planner spread it at either degree, where
+/// the morsels of four rows the other cases read cost more to take back
+/// than a read asking six rows a morsel saves.
+#[test]
+fn a_round_of_no_more_morsels_than_threads_stays_here() {
+    let (db, loopback, [alone, _, spread]) = setting();
+    let sql = "SELECT K FROM D WHERE K < 130 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
+               FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
+    db.maintain().unwrap();
+    db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(16, 0))).unwrap();
+    for set in ["SET EXECUTOR.MORSEL_ROWS = 8", "SET EXECUTOR.SPREAD_WORKERS = 1"] {
+        exec(&spread, set).unwrap();
+    }
+    let expected = rows(&alone, sql);
+    let last = std::cell::RefCell::new(String::new());
+    let gave = |s: &Session| {
+        let shown = explained(s, &format!("EXPLAIN ANALYZE {sql}"));
+        loopback.joined();
+        assert!(shown.contains("in rounds, spread over up to") && shown.contains("rounds="), "{shown}");
+        let given = shown.contains("morsels on members=") && !shown.contains("morsels on members=0");
+        last.replace(shown);
+        given
+    };
+    assert_eq!(rows(&spread, sql), expected);
+    loopback.joined();
+    // The members fault as each seed draws, so some draw them whole.
+    let some = (0..64).any(|seed| {
+        loopback.reseeded(seed);
+        gave(&spread)
+    });
+    assert!(some, "two threads here leave members morsels:\n{}", last.borrow());
+    exec(&spread, "SET EXECUTOR.DEGREE = 16").unwrap();
+    assert_eq!(rows(&spread, sql), expected);
+    loopback.joined();
+    let none = (0..16).all(|seed| {
+        loopback.reseeded(seed);
+        !gave(&spread)
+    });
+    assert!(none, "every round within this node's threads stays here:\n{}", last.borrow());
     loopback.taken_off(&db);
 }

@@ -88,13 +88,13 @@ impl Shared {
                     kept.extend(rows);
                 }
             }
-            Message::Done(m, counts, failed) => {
+            Message::Done(m, counts, tally, failed) => {
                 if let Some(slot) = slots.get_mut(at(m))
                     && matches!(slot, Slot::Started(p, _) if *p == i)
                 {
                     let Slot::Started(_, rows) = std::mem::replace(slot, Slot::Lost) else { return true };
                     if failed.is_none() {
-                        *slot = Slot::Landed(i, rows, counts);
+                        *slot = Slot::Landed(i, rows, counts, tally);
                     }
                     drop(slots);
                     self.landed.notify_all();

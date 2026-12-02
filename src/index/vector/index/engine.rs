@@ -121,6 +121,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
         let _ = (query, ask, filter, part);
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
+    /// if it searches so (`rounds.rs`). By default none.
+    fn rounds(&self) -> Option<&dyn super::EngineRounds> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) Whether its nearest reads are cut into
     /// shares of one whole walk (`index/shares.rs`). By default not.
     const WALKS: bool = false;

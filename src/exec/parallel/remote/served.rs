@@ -105,7 +105,9 @@ fn run(db: &State, (part, tx): (&Arc<CutPart>, TxId), (morsels, workers): (&[u32
             } else {
                 morsel((&part, Vec::new()), m, &link)
             };
-            drop(link.send(Message::Done(m, counts, failed).encode()));
+            // [DESIGN] A tally goes beside the rows, not among them (RULES.md D1580).
+            let tally = usize::try_from(m).ok().and_then(|n| part.tally(n));
+            drop(link.send(Message::Done(m, counts, tally, failed).encode()));
             Ok(())
         })
     };

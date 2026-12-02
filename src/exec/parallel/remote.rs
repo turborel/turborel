@@ -41,7 +41,7 @@ use crate::noted::{Noted, Notes};
 use crate::parts::wire::{Message, Open};
 use crate::parts::{PartLink, asked};
 use crate::physical::Plan;
-use crate::storage::Row;
+use crate::storage::{Row, Tally};
 use crate::txn::{Stop, TxId};
 use crate::value::types::TypeRegistry;
 
@@ -59,14 +59,18 @@ enum Slot {
     /// Begun by the member, with the rows it gave so far.
     Started(usize, Vec<Row>),
     /// Given whole by the member of this place, with what its counted
-    /// steps counted.
-    Landed(usize, Vec<Row>, Vec<u64>),
+    /// steps counted and its tally, if it told one (RULES.md D1580).
+    Landed(usize, Vec<Row>, Vec<u64>, Option<Tally>),
     /// Placed on a member that declined it, failed it or was lost, so read
     /// here.
     Lost,
     /// Taken.
     Taken,
 }
+
+/// What a member gave of a morsel, its rows, what its counted steps
+/// counted and its tally, if it told one.
+type Landed = (Vec<Row>, Vec<u64>, Option<Tally>);
 
 /// A member a part's morsels are placed on, and its link while it is fed.
 struct Fed {
@@ -152,15 +156,15 @@ impl Remote {
         Some(Remote { shared })
     }
 
-    /// The rows morsel `n` gave on a member and what its counted steps
-    /// counted, waiting for them if the member began it. None if it is to
+    /// The rows morsel `n` gave on a member, what its counted steps
+    /// counted and its tally, waiting for them if the member began it. None if it is to
     /// be read here, as it was placed here, the member has not begun it,
     /// or it was lost.
     ///
     /// # Errors
     ///
     /// SQLCODE -920 if the statement is canceled while it waits.
-    fn take(&self, n: usize) -> Result<Option<(Vec<Row>, Vec<u64>)>> {
+    fn take(&self, n: usize) -> Result<Option<Landed>> {
         let shared = &*self.shared;
         let mut slots = shared.slots();
         loop {
@@ -186,11 +190,11 @@ impl Remote {
                     return Ok(None);
                 }
                 Slot::Landed(..) => {
-                    let Slot::Landed(i, rows, counts) = std::mem::replace(slot, Slot::Taken) else { return Ok(None) };
+                    let Slot::Landed(i, rows, counts, tally) = std::mem::replace(slot, Slot::Taken) else { return Ok(None) };
                     drop(slots);
                     shared.release(i, n);
                     crate::noted::add(shared.notes.as_deref(), Noted::Members, 1);
-                    return Ok(Some((rows, counts)));
+                    return Ok(Some((rows, counts, tally)));
                 }
                 Slot::Started(..) => {
                     if let Some(stop) = &shared.stop {
@@ -284,14 +288,18 @@ impl Pipeline {
     }
 
     /// \[EXTENSION\] The rows of morsel `n` a member gave, if it was read
-    /// on one, its counted steps counted of it as they are taken.
+    /// on one, its counted steps counted of it as they are taken, and its
+    /// tally kept as its split's (RULES.md D1580).
     ///
     /// # Errors
     ///
     /// SQLCODE -920 if the statement is canceled while it waits for them.
     pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
         let Some(remote) = &self.remote else { return Ok(None) };
-        let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
+        let Some((rows, counts, tally)) = remote.take(n)? else { return Ok(None) };
+        if let Some(tally) = tally {
+            self.tallied(n, tally);
+        }
         // A member counts the counted steps of every branch, in order, and
         // only those of the morsel's branch count any row.
         let counted =

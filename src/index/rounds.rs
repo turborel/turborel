@@ -1,0 +1,40 @@
+//! \[DESIGN\] (RULES.md D1580, D1579) A nearest read whose index searches
+//! the k nearest in rounds. Its first round is cut as its index cuts the
+//! search (`Index::nearest_cuts`), a part a list. Each part gives the
+//! least candidates of its list its filter took, as the serial search
+//! keeps them, and its tally. The asker asks after each round whether the
+//! serial search stops within the lists read or which lists the next
+//! round reads (`engine/ivf/rounds.rs`), then gives the least of the lists
+//! before the stop as the index's candidates.
+
+use std::sync::Arc;
+
+use super::{NearestQuery, NeighbourEntries, RowFilter};
+use crate::engine::ivf::{Rounded, Widened};
+use crate::error::Result;
+use crate::memory::MemoryBudget;
+use crate::storage::Tally;
+
+/// \[DESIGN\] (RULES.md D1580) An index's search of the k nearest in
+/// rounds, as the module says.
+pub trait NearestRounds: Send + Sync {
+    /// Part `n` of a round of `query`'s search cut at `cuts`, of the
+    /// candidates `filter` admits. None if it cannot be cut so, the query
+    /// asks no search in rounds, or its memory is refused.
+    ///
+    /// # Errors
+    ///
+    /// As `Index::nearest_part`.
+    fn round_part(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, part: (&[Vec<u8>], usize)) -> Result<Option<Rounded>>;
+    /// Where `query`'s search stands after the lists of `tallies`, read in
+    /// its order from the first. None if the query asks no search in
+    /// rounds.
+    ///
+    /// # Errors
+    ///
+    /// As `Index::nearest_cuts`'s search.
+    fn widened(&self, query: &NearestQuery, tallies: &[Tally]) -> Result<Option<Widened>>;
+    /// `found` as its candidates, once a row, their memory reserved of
+    /// `budget`; none if it is refused.
+    fn entries(self: Arc<Self>, found: Vec<(f32, u64)>, budget: &Arc<MemoryBudget>) -> Option<NeighbourEntries>;
+}

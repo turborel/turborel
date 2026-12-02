@@ -67,6 +67,20 @@ pub trait Split: Send + Sync {
     fn cuts(&self) -> Option<Cuts> {
         None
     }
+
+    /// \[DESIGN\] (RULES.md D1580) The tally of morsel `n`, once it was
+    /// read here or a member gave it (`tallied`). None, the default, of a
+    /// split whose morsels tell none.
+    fn tally(&self, n: usize) -> Option<Tally> {
+        let _ = n;
+        None
+    }
+
+    /// \[DESIGN\] (RULES.md D1580) Keeps `tally` as morsel `n`'s, which a
+    /// member read and told beside its rows. By default, nothing.
+    fn tallied(&self, n: usize, tally: Tally) {
+        let _ = (n, tally);
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1508) Where a split's morsels are cut, the same
@@ -93,4 +107,16 @@ pub enum Cuts {
 #[must_use]
 pub(super) fn unsplit_versions() -> Option<Arc<dyn Split>> {
     None
+}
+
+/// \[DESIGN\] (RULES.md D1580) What a morsel of a nearest read searched in
+/// rounds tells of its one list beside its rows: the live entries the list
+/// held and those its filter took, which the asker replays the serial
+/// search's stop over (`engine/ivf/rounds.rs`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// The live entries its list held.
+    pub held: u64,
+    /// Those its filter took.
+    pub taken: u64,
 }

@@ -1,33 +1,27 @@
 //! \[DESIGN\] (RULES.md D1580) An IVF search cut into parts, each part a
-//! run of the lists the search probes, searched apart. The lists probed are
-//! the NPROBE whose centroids are nearest the query, in order of distance
-//! and then of list number (`Inner::order`). A cut is where its part ends
-//! in that order, the number of the part's last list, and the fingerprint
-//! of the copy that cut, each a u64 big-endian, so the cuts ascend as the
-//! parts do. Copies of one fingerprint hold the same centroids, so they
-//! order the lists alike, and the log puts each row in the same list of
-//! every copy (`logged.rs`). A copy whose fingerprint is not the cut's, as
-//! one the log has not yet brought what its primary trained, declines the
-//! part. So a member of a replica group searching a part another cut
-//! searches the same lists, and finds the same rows (RULES.md D1584).
+//! run of its lists, searched apart. The lists are ordered by their
+//! centroids' distance from the query, then list number (`Inner::order`).
+//! A cut is the run's start and bound in that order, where its part ends,
+//! the number of the part's last list, and the fingerprint of the copy
+//! that cut, each a u64 big-endian. Every cut of a search shares its start
+//! and bound, so the cuts ascend as the parts do. Copies of one
+//! fingerprint hold the same centroids, so they order the lists alike, and
+//! the log puts each row in the same list of every copy (`logged.rs`). A
+//! copy whose fingerprint is not the cut's, as one the log has not yet
+//! brought what its primary trained, declines the part. So a member of a
+//! replica group searching a part another cut searches the same lists, and
+//! finds the same rows (RULES.md D1584).
 //!
-//! Each part ranks its rows by distance and then by row, as the serial
-//! search does, and never widens. A search of the k nearest widens past
-//! its lists while a filter refuses an entry of them, or they hold fewer
-//! than k (`query.rs`). A part whose filter refused an entry of its lists
-//! declines, and the whole search is made serially. Parts holding fewer
-//! than k together are found so as they are merged, and the search is made
-//! serially then too. A quantized index whose candidates are re-ranked is
-//! not cut for the k nearest, since what a part re-ranks of its own lists
-//! is not what the serial search re-ranks of them all. A search within a
-//! radius scans its lists and no more, so its parts are cut whatever the
-//! filter refuses.
+//! A search within a radius scans the NPROBE nearest lists and no more,
+//! so it is cut into runs of them whatever its filter refuses, and its
+//! parts' rows together are the serial search's. A search of the k
+//! nearest widens past those lists while its filter refuses entries, so
+//! it is searched in rounds of one list a part (`rounds.rs`).
 
 use std::collections::BinaryHeap;
-use std::sync::atomic::Ordering::Relaxed;
 
 use super::Ivf;
-use super::query::{Near, keep};
+use super::query::Near;
 use crate::engine::hnsw::{Search, finish};
 use crate::error::Result;
 
@@ -42,9 +36,11 @@ pub enum Wanted {
 }
 
 impl Ivf {
-    /// The cuts of the lists a search for `wanted` near `q` probes,
-    /// `probes` or the index's NPROBE, into up to `most` parts. None if
-    /// they make fewer than two parts, or if the search is not cut.
+    /// The cuts of a search for `wanted` near `q` probing `probes` lists,
+    /// or the index's NPROBE. Within a radius, the lists probed cut into up
+    /// to `most` runs. Of the k nearest, the first of its rounds, a list a
+    /// part (`rounds.rs`). None if they make fewer than two parts, or
+    /// before the index is trained.
     ///
     /// # Errors
     ///
@@ -53,65 +49,55 @@ impl Ivf {
         let inner = &*self.inner;
         inner.metric.check(q, inner.dims)?;
         let state = self.snapshot()?;
-        if self.reranked(&state, wanted) {
+        if state.centroids.is_empty() {
             return Ok(None);
         }
         let probes = inner.probes(probes, state.heads.len());
-        let parts = most.min(probes);
+        let parts = match wanted {
+            Wanted::Within(_) => most.min(probes),
+            Wanted::Nearest(_) => probes,
+        };
         if parts < 2 {
             return Ok(None);
         }
         let mut order = Vec::new();
         inner.order(&state, q, &mut order);
-        // Part i ends at the probed list i * probes / parts, rounded up.
-        let ends = (1..parts).filter_map(|i| i.checked_mul(probes).map(|n| n.div_ceil(parts)));
-        let print = state.fingerprint.get_or_init(|| super::logged::fingerprint_of(&state)).to_be_bytes();
-        let cut = |end: usize| {
-            let (_, at) = order.get(end.checked_sub(1)?)?;
-            Some([u64::try_from(end).ok()?.to_be_bytes(), u64::try_from(*at).ok()?.to_be_bytes(), print].concat())
+        let print = *state.fingerprint.get_or_init(|| super::logged::fingerprint_of(&state));
+        let ends: Vec<usize> = match wanted {
+            // Run i ends at the probed list i * probes / parts, rounded up.
+            Wanted::Within(_) => (1..parts).filter_map(|i| i.checked_mul(probes).map(|n| n.div_ceil(parts))).collect(),
+            Wanted::Nearest(_) => (1..=probes).collect(),
         };
-        Ok(Some(ends.filter_map(cut).collect()))
+        Ok(Some(cuts_of(&order, (0, probes), &ends, print)))
     }
 
-    /// Part `n` of a search for `wanted` near `q`, cut at `cuts`, of the
-    /// rows `search.filter` takes: its rows, nearest first and then by
-    /// row. None if `cuts` are not lists it probes in order, if `n` is past
-    /// the last part, if the search is not cut, or if the filter refused an
-    /// entry of the part's lists in a search of the k nearest.
+    /// Part `n` of a search within `radius` of `q`, cut at `cuts`, of the
+    /// rows `search.filter` takes, nearest first and then by row. None if
+    /// `cuts` are not lists it orders so, or if `n` is past the last part.
     ///
     /// # Errors
     ///
-    /// As `nearest`.
-    pub fn part(&self, q: &[f32], wanted: Wanted, search: Search<'_>, (cuts, n): (&[Vec<u8>], usize)) -> Result<Option<Vec<(f32, u64)>>> {
+    /// As `range`.
+    pub fn part(&self, q: &[f32], radius: f32, search: Search<'_>, (cuts, n): (&[Vec<u8>], usize)) -> Result<Option<Vec<(f32, u64)>>> {
         let inner = &*self.inner;
         inner.metric.check(q, inner.dims)?;
-        let Search { probes, mut filter, .. } = search;
+        let Search { mut filter, .. } = search;
         let state = self.snapshot()?;
-        if self.reranked(&state, wanted) {
-            return Ok(None);
-        }
-        let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let order = std::mem::take(&mut b.order);
         let print = *state.fingerprint.get_or_init(|| super::logged::fingerprint_of(&state));
-        let Some(lists) = part_lists(order.get(..probes).unwrap_or_default(), (cuts, print), n) else {
+        let Some((_, lists)) = part_lists(&order, (cuts, print), n) else {
             b.order = order;
             inner.give(b);
             return Ok(None);
         };
-        let (mut heap, mut found, mut refused) = (BinaryHeap::new(), Vec::new(), false);
+        let mut found = Vec::new();
         let probe = inner.metric.probe(q);
         let mut scanned = Ok(());
         for (_, at) in lists {
-            let mut sink = |near: Near| match wanted {
-                Wanted::Nearest(k) => keep(&mut heap, near, k),
-                Wanted::Within(radius) => found.extend((near.distance <= radius).then_some((near.distance, near.row))),
-            };
-            match inner.scan(&state, (probe, *at), &mut b, (&mut filter, &mut sink)) {
-                Ok((held, taken)) => refused |= taken < held,
-                Err(error) => scanned = Err(error),
-            }
+            let mut sink = |near: Near| found.extend((near.distance <= radius).then_some((near.distance, near.row)));
+            scanned = inner.scan(&state, (probe, *at), &mut b, (&mut filter, &mut sink)).map(drop);
             if scanned.is_err() {
                 break;
             }
@@ -120,47 +106,67 @@ impl Ivf {
         b.order = order;
         inner.give(b);
         scanned?;
-        let (found, k) = match wanted {
-            Wanted::Nearest(_) if refused => return Ok(None),
-            Wanted::Nearest(k) => (heap.into_iter().map(|near| (near.distance, near.row)).collect(), k),
-            Wanted::Within(_) => (found, usize::MAX),
-        };
-        let mut found: Vec<(f32, u64)> = found;
-        finish(&mut found, None, k);
+        finish(&mut found, None, usize::MAX);
         Ok(Some(found))
-    }
-
-    /// Whether a search for `wanted` of `state` gives its candidates
-    /// re-ranked, the k nearest of a quantized index set to re-rank.
-    fn reranked(&self, state: &super::Shape, wanted: Wanted) -> bool {
-        let nearest = matches!(wanted, Wanted::Nearest(_));
-        nearest && state.codec.is_some() && self.inner.tuning.rerank.load(Relaxed)
     }
 }
 
-/// The fields of a cut, its end, its last list and its fingerprint.
-const CUT_FIELDS: usize = 3;
+/// The k nearest of `heap`, by distance and then row.
+pub(super) fn nearest_of(heap: BinaryHeap<Near>, k: usize) -> Vec<(f32, u64)> {
+    let mut found: Vec<(f32, u64)> = heap.into_iter().map(|near| (near.distance, near.row)).collect();
+    finish(&mut found, None, k);
+    found
+}
 
-/// The lists of part `n` of `order`, the lists probed, cut at `cuts` by a
-/// copy of fingerprint `print`. None if a cut is not of `print`, ends past
-/// `order` or where `order` has another list, or the cuts do not ascend,
-/// or if `n` is past the last part.
-pub(super) fn part_lists<'a>(order: &'a [(f32, usize)], (cuts, print): (&[Vec<u8>], u64), n: usize) -> Option<&'a [(f32, usize)]> {
-    let mut ends = Vec::with_capacity(cuts.len());
-    for cut in cuts {
-        let (words, rest) = cut.as_chunks::<8>();
-        let [end, list, theirs] = <[[u8; 8]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
-        let end = usize::try_from(end).ok()?;
+/// The fields of a cut, its run's start and bound, its end, its last list
+/// and its fingerprint.
+const CUT_FIELDS: usize = 5;
+
+/// The cuts of the run `start..bound` of `order` at `ends`, positions in
+/// `order` past `start`, by a copy of fingerprint `print`.
+pub(super) fn cuts_of(order: &[(f32, usize)], (start, bound): (usize, usize), ends: &[usize], print: u64) -> Vec<Vec<u8>> {
+    let cut = |end: &usize| {
         let (_, at) = order.get(end.checked_sub(1)?)?;
-        if theirs != print || u64::try_from(*at).ok()? != list || ends.last().is_some_and(|last| *last >= end) {
+        let [Some(start), Some(bound), Some(end), Some(list)] = [start, bound, *end, *at].map(|n| u64::try_from(n).ok()) else {
+            return None;
+        };
+        Some([start, bound, end, list, print].map(u64::to_be_bytes).concat())
+    };
+    ends.iter().filter_map(cut).collect()
+}
+
+/// A cut's fields, its run's start and bound, its end and its last list,
+/// and its fingerprint. None if it is not five u64s, or a place is past
+/// what a usize holds.
+fn fields(cut: &[u8]) -> Option<([usize; 4], u64)> {
+    let (words, rest) = cut.as_chunks::<8>();
+    let [start, bound, end, list, print] =
+        <[[u8; 8]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
+    let [Ok(start), Ok(bound), Ok(end), Ok(list)] = [start, bound, end, list].map(usize::try_from) else { return None };
+    Some(([start, bound, end, list], print))
+}
+
+/// The run of `order` part `n` reads, cut at `cuts` by a copy of
+/// fingerprint `print`, its first place in `order` and its lists. None if
+/// a cut is not of `print`, the cuts' runs differ or reach past `order`, a
+/// cut ends where `order` has another list or outside its run, the cuts do
+/// not ascend, or `n` is past the last part.
+pub(super) fn part_lists<'a>(order: &'a [(f32, usize)], (cuts, print): (&[Vec<u8>], u64), n: usize) -> Option<(usize, &'a [(f32, usize)])> {
+    let (mut ends, mut run) = (Vec::with_capacity(cuts.len()), None);
+    for cut in cuts {
+        let ([start, bound, end, list], theirs) = fields(cut)?;
+        let (_, at) = order.get(end.checked_sub(1)?)?;
+        let within = start < end && end <= bound && ends.last().is_none_or(|last| *last < end);
+        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {
             return None;
         }
         ends.push(end);
     }
-    let start = match n.checked_sub(1) {
+    let (start, bound) = run?;
+    let from = match n.checked_sub(1) {
         Some(before) => *ends.get(before)?,
-        None => 0,
+        None => start,
     };
-    let end = if n == ends.len() { order.len() } else { *ends.get(n)? };
-    order.get(start..end)
+    let to = if n == ends.len() { bound } else { *ends.get(n)? };
+    Some((from, order.get(from..to)?))
 }

@@ -207,6 +207,13 @@ impl NearestRead {
             approximate: None,
         })
     }
+
+    /// \[DESIGN\] (RULES.md D1580) Whether its index searches it in rounds,
+    /// an approximate read of the k nearest cut in the order of a method
+    /// that searches so (`index::ROUNDS_CUT`).
+    pub(crate) fn in_rounds(&self) -> bool {
+        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some() && self.radius().is_none()
+    }
 }
 
 /// What `nearest` reads. That is the table scanned, its columns needed,
