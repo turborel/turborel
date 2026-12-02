@@ -66,6 +66,39 @@ fn an_operator_manages_users() {
     assert!(refused.contains("--dir"), "{refused}");
 }
 
+/// Verifies: [DESIGN] RULES.md D520, D2481, D2484. With no session, an
+/// operator adds a user granted MONITOR, and grants BACKUP to another, the
+/// owner creating each role as it is missing and the second grant of a
+/// role finding it there. Each user then holds its role as the owner gives
+/// it, BACKUP's holder taking a restore point and MONITOR's not. A role
+/// other than the two and a database with no owner are refused, saying
+/// why.
+#[test]
+fn an_operator_grants_monitor_and_backup_offline() {
+    let scratch = Scratch::new("turboreld-grants");
+    let dir = scratch.path("db");
+    let grant = |name: &str, role: &str, added: bool| UserCommand::Grant { name: name.into(), role: role.into(), added };
+    let refused = user(&dir, &grant("ann", "MONITOR", false), "").unwrap_err();
+    assert!(refused.contains("no owner"), "{refused}");
+    user(&dir, &UserCommand::Add { name: "own".into(), owner: true }, "own's").unwrap();
+    assert_eq!(user(&dir, &grant("ann", "MONITOR", true), "ann's").unwrap(), "user ANN added and granted MONITOR\n");
+    user(&dir, &UserCommand::Add { name: "bob".into(), owner: false }, "bob's").unwrap();
+    assert_eq!(user(&dir, &grant("bob", "backup", false), "").unwrap(), "user BOB granted BACKUP\n");
+    assert_eq!(user(&dir, &grant("bob", "monitor", false), "").unwrap(), "user BOB granted MONITOR\n", "MONITOR made already");
+    assert!(user(&dir, &grant("bob", "ADMIN", false), "").unwrap_err().contains("MONITOR or BACKUP"));
+    let db = turborel::db::Database::new();
+    let fs: std::sync::Arc<dyn turborel::disk::io::FileSystem> = std::sync::Arc::new(turborel::disk::io::OsFileSystem);
+    db.open_files(&fs, &dir, &turborel::db::OpenOptions::default()).unwrap();
+    let (ann, bob) = (db.session("ANN"), db.session("BOB"));
+    assert!(ann.may_monitor() && bob.may_monitor());
+    assert!(ann.owner_made_role("BACKUP") && db.session("OWN").owner_made_role("MONITOR"));
+    let backups = |s: &turborel::db::Session| turborel_test_support::database::rows(s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.BACKUPS");
+    assert_eq!(backups(&bob).unwrap(), ["0"]);
+    let restore_point = |s: &turborel::db::Session| s.execute("CREATE RESTORE POINT P", &mut turborel::params::Params::new()).map(drop);
+    restore_point(&bob).unwrap();
+    assert!(restore_point(&ann).is_err(), "MONITOR takes no restore point");
+}
+
 /// Verifies: [DESIGN] RULES.md D43. The verifiers a server makes, of the
 /// users SQL creates, take the iterations SERVER.PASSWORD_ITERATIONS is
 /// set to on its command line, over what the database keeps, as an

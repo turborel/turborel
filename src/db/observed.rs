@@ -66,6 +66,12 @@ impl Session {
     pub fn may_monitor(&self) -> bool {
         self.own_snapshot().is_ok_and(|st| crate::system::may_monitor(&st, self.auth().as_str()))
     }
+
+    /// \[DESIGN\] Whether its database's owner created the role `role`, as
+    /// MONITOR or BACKUP must be to give anything (RULES.md D520, D2481).
+    pub fn owner_made_role(&self, role: &str) -> bool {
+        self.own_snapshot().is_ok_and(|st| crate::system::owner_made(&st, role))
+    }
 }
 
 impl Database {

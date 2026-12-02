@@ -176,9 +176,16 @@ pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
 /// D2481). A role of the name another user created gives nothing.
 pub(crate) fn holds_well_known(state: &State, auth: &str, role: &str) -> bool {
     let Some(owner) = state.users.owner() else { return false };
+    owner == auth || (owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role))
+}
+
+/// \[DESIGN\] Whether the owner of the database `state` holds created the
+/// role `role`, so holds it by the grant of the system [ISO/IEC 9075-2:2023
+/// §12.4 GR2].
+pub(crate) fn owner_made(state: &State, role: &str) -> bool {
+    let Some(owner) = state.users.owner() else { return false };
     let roles = state.catalog.roles();
-    let created = roles.authorizations.iter().any(|a| a.role == role && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner));
-    owner == auth || (created && roles.applicable(&[auth]).contains(role))
+    roles.authorizations.iter().any(|a| a.role == role && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner))
 }
 
 /// \[DESIGN\] A system table, an extension point (RULES.md D37).

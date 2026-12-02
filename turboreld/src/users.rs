@@ -28,6 +28,7 @@ use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, SqlError};
 use turborel::lexer::authorization_identifier;
+use turborel::system::{BACKUP, MONITOR};
 use turborel_server::password::Pbkdf2;
 use turborel_server::replication::Replication;
 
@@ -178,6 +179,18 @@ pub enum UserCommand {
     },
     /// `list`, every user, the owner marked.
     List,
+    /// \[DESIGN\] `grant NAME ROLE`, the role MONITOR or BACKUP granted the
+    /// user, the role created as the owner first if it is not there
+    /// (RULES.md D2484). `add NAME --monitor` is this with MONITOR, the
+    /// user added first, its password read.
+    Grant {
+        /// The user, as written.
+        name: String,
+        /// The role, as written.
+        role: String,
+        /// Whether the user is added first.
+        added: bool,
+    },
 }
 
 impl UserCommand {
@@ -185,6 +198,7 @@ impl UserCommand {
     pub fn takes_password(&self) -> bool {
         match self {
             UserCommand::Add { .. } | UserCommand::Password { .. } => true,
+            UserCommand::Grant { added, .. } => *added,
             UserCommand::Drop { .. } | UserCommand::Owner { .. } | UserCommand::List => false,
         }
     }
@@ -201,11 +215,16 @@ pub fn parse_user(words: &[String]) -> Result<UserCommand, String> {
     match words.as_slice() {
         ["add", name] => Ok(UserCommand::Add { name: named(name), owner: false }),
         ["add", name, "--owner"] => Ok(UserCommand::Add { name: named(name), owner: true }),
+        ["add", name, "--monitor"] => Ok(UserCommand::Grant { name: named(name), role: MONITOR.to_owned(), added: true }),
+        ["grant", name, role] => Ok(UserCommand::Grant { name: named(name), role: named(role), added: false }),
         ["password", name] => Ok(UserCommand::Password { name: named(name) }),
         ["drop", name] => Ok(UserCommand::Drop { name: named(name) }),
         ["owner", name] => Ok(UserCommand::Owner { name: named(name) }),
         ["list"] => Ok(UserCommand::List),
-        _ => Err(format!("user takes add NAME [--owner], password NAME, drop NAME, owner NAME or list, not {}", words.join(" "))),
+        _ => Err(format!(
+            "user takes add NAME [--owner | --monitor], password NAME, drop NAME, owner NAME, grant NAME ROLE or list, not {}",
+            words.join(" ")
+        )),
     }
 }
 
@@ -262,6 +281,14 @@ fn act(
             db.set_owner(&name).map_err(failed)?;
             format!("user {name} owns the database")
         }
+        UserCommand::Grant { name, role, added } => {
+            let name = user(name)?;
+            if *added {
+                add(db, &name, &read()?, false)?;
+            }
+            let role = granted(db, &name, role)?;
+            format!("user {name}{} granted {role}", if *added { " added and" } else { "" })
+        }
         UserCommand::List => {
             let owner = db.owner().map_err(failed)?;
             let users = db.users().map_err(failed)?;
@@ -272,6 +299,36 @@ fn act(
         writeln!(out, "{said}").map_err(|e| format!("cannot write: {e}"))?;
     }
     Ok(())
+}
+
+/// \[DESIGN\] Grants `role`, MONITOR or BACKUP as written, to `name`, an
+/// authorization identifier read, as the owner of `db` grants it in SQL. The
+/// owner creates the role first if no role of its own is so named, so the
+/// right is the one the owner gives (RULES.md D520, D2481, D2484). Gives the
+/// role's name.
+///
+/// # Errors
+///
+/// What failed, for the operator. The role may be neither, the database
+/// may have no owner, or another user's role may hold the name.
+fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
+    let role = user(role)?;
+    if role != MONITOR && role != BACKUP {
+        return Err(format!("user grant takes the role {MONITOR} or {BACKUP}, not {role}"));
+    }
+    let failed = |e: SqlError| e.to_string();
+    let owner = db
+        .owner()
+        .map_err(failed)?
+        .ok_or_else(|| "the database has no owner to grant the role: add one with user add NAME --owner".to_owned())?;
+    let session = db.session(&owner);
+    if !session.owner_made_role(&role) {
+        session.run(&format!("CREATE ROLE {role}")).map_err(failed)?;
+    }
+    // The user named as a delimited identifier, as it is kept.
+    session.run(&format!("GRANT {role} TO \"{}\"", name.replace('"', "\"\""))).map_err(failed)?;
+    session.commit().map_err(failed)?;
+    Ok(role)
 }
 
 /// Does `command` to the database `config` names, kept in a directory, a

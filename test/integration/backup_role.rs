@@ -27,7 +27,11 @@ fn served(scratch: &Scratch) -> (Database, String) {
 
 /// The statements of backups, each with the location `at`.
 fn statements(at: &str) -> [String; 3] {
-    [format!("BACKUP DATABASE TO '{at}' LABEL 'nightly'"), "CREATE RESTORE POINT BEFORE_LOAD".to_owned(), format!("RESCAN BACKUP TARGET '{at}'")]
+    [
+        format!("BACKUP DATABASE TO '{at}' LABEL 'nightly'"),
+        "CREATE RESTORE POINT BEFORE_LOAD".to_owned(),
+        format!("RESCAN BACKUP TARGET '{at}'"),
+    ]
 }
 
 /// Verifies: [EXTENSION] RULES.md D2481. A user granted the role BACKUP the

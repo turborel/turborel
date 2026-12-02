@@ -117,7 +117,9 @@ fn a_password_file_is_named_where_a_password_is_read() {
 
 /// Verifies: [DESIGN] RULES.md D43. `user` and the words after it are a
 /// user command, on the database named before. Each command comes with its
-/// name, the owner asked for or not.
+/// name, the owner asked for or not. \[DESIGN\] RULES.md D2484. `add NAME
+/// --monitor` adds and grants MONITOR, reading a password, and `grant NAME
+/// ROLE` grants alone, reading none.
 #[test]
 fn user_commands_are_read_after_the_database() {
     let Command::User(config, command) = parse(&args("--dir /db --set SERVER.PASSWORD_ITERATIONS=10000 user add ann --owner")).unwrap()
@@ -132,7 +134,11 @@ fn user_commands_are_read_after_the_database() {
     assert_eq!(read("drop bob"), Ok(UserCommand::Drop { name: "bob".into() }));
     assert_eq!(read("owner bob"), Ok(UserCommand::Owner { name: "bob".into() }));
     assert_eq!(read("list"), Ok(UserCommand::List));
-    for wrong in ["", "add", "add a b", "remove bob", "list all", "add bob --admin"] {
+    assert_eq!(read("add bob --monitor"), Ok(UserCommand::Grant { name: "bob".into(), role: "MONITOR".into(), added: true }));
+    assert_eq!(read("grant bob backup"), Ok(UserCommand::Grant { name: "bob".into(), role: "backup".into(), added: false }));
+    assert!(UserCommand::Grant { name: "bob".into(), role: "MONITOR".into(), added: true }.takes_password());
+    assert!(!UserCommand::Grant { name: "bob".into(), role: "MONITOR".into(), added: false }.takes_password());
+    for wrong in ["", "add", "add a b", "remove bob", "list all", "add bob --admin", "grant bob", "add bob --owner --monitor"] {
         assert!(read(wrong).unwrap_err().contains("user takes"), "{wrong}");
     }
 }
