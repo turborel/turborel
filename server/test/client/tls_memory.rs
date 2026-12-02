@@ -7,7 +7,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
 
-use turborel::db::Database;
+use turborel::db::{Database, SignIn};
 use turborel::value::Value;
 use turborel_client::pool::{Pool, PoolConfig};
 use turborel_client::settings::{Options, Settings};
@@ -24,14 +24,17 @@ fn settings(uri: &str) -> Settings {
     Settings::resolve_in(&Options::from_uri(uri).unwrap(), |_| None).unwrap()
 }
 
-/// A server whose users ANN and BOB sign in by certificates of `pki`'s
-/// authority.
+/// A server whose users ANN and BOB sign in by certificate alone
+/// (D2732), certificates of `pki`'s authority.
 fn server(pki: &Pki) -> Running {
     let db = Database::new();
     secured(&db, pki, "ON");
     db.set_setting(TLS_CLIENT_CA, &Value::Char(pki.authority.display().to_string().into())).unwrap();
     db.create_user("ANN", b"unused").unwrap();
     db.create_user("BOB", b"unused").unwrap();
+    for user in ["ANN", "BOB"] {
+        db.set_sign_in(user, SignIn::Certificate, None).unwrap();
+    }
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
     start_with(&db, &[], vec![Arc::new(Certificate::new(db.clone()))])
 }
