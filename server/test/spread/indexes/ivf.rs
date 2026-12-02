@@ -37,7 +37,7 @@ fn an_ivf_index_spreads_its_nearest_reads_cut_by_lists() {
     let first = format!("SELECT K FROM T ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 5 ROWS ONLY");
     let kept = format!("SELECT K, C FROM T WHERE C = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY");
     let asked = format!(
-        "SELECT K, C FROM T WHERE MOD(K, 5) = 1 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
+        "SELECT K, C FROM T WHERE K < 600 ORDER BY VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN') FETCH APPROX FIRST 7 ROWS ONLY HINT (VECTOR_INFILTER)"
     );
     // One worker a member, so the costing finds two members worth a read
     // whose filter it cannot estimate.
