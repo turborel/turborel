@@ -245,7 +245,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	c60f9a9290e46ff7	
-05-catalog	chapter	-	7d8b8a8de42eb7c9	
+05-catalog	chapter	-	a4ca48070b4e9913	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -272,7 +272,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
-05-catalog	tree	src/system	1b6c021923d43d66	A new view of the archive in src/system and a setting description in src/settings; 5.6 and 5.7 still hold, as the view is one more of Turborel's own system tables built the same way
+05-catalog	tree	src/system	09f51796dd157df5	
 06-tables	chapter	-	73dc1403e6723b8d	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	

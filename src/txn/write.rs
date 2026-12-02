@@ -14,7 +14,7 @@ use crate::db::write::system_time::{Changed, Stamp};
 use crate::error::{Code, Result, SqlError, fail};
 use crate::log::record::{put_delete_record, put_update_record, put_update_record_image, put_update_record_of};
 use crate::storage::{AfterImage, Patch, Row, RowId};
-use crate::txn::{Concurrency, LockWait, Timestamp, TxId, Txn, Undo};
+use crate::txn::{Concurrency, LockWait, Timestamp, TxId, Txn, Undo, Wrote};
 use crate::value::Value;
 use escrowed::Guarded;
 
@@ -449,6 +449,8 @@ impl State {
         (set, image): (Option<&[usize]>, Option<&AfterImage>),
     ) -> Result<()> {
         let (table, caps) = (writing.table(), writing.caps);
+        // [EXTENSION] Counted as the table's, its row changed (RULES.md D2681).
+        writing.counted(Wrote::one_updated);
         if caps.undo == Undo::Log {
             tx.log(UndoEntry::Updated { table: table.clone(), storage: Arc::clone(writing.storage), id, old: old.clone() })?;
         }
@@ -498,6 +500,8 @@ impl State {
     /// says.
     fn deleted(tx: &Txn, writing: &Writing<'_>, id: RowId, old: &Row) -> Result<()> {
         let (table, caps) = (writing.table(), writing.caps);
+        // [EXTENSION] Counted as the table's, its row deleted (RULES.md D2681).
+        writing.counted(Wrote::one_deleted);
         // An engine keeping versions keeps the deleted version's entries
         // until it is removed, as for an update.
         if caps.concurrency == Concurrency::Coordinator {

@@ -1084,6 +1084,10 @@ as the core of its verification approach (§8).
 | D2561 | A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired |
 | D2562 | Credentials held in memory are shared by their clones and replaced for the connections made after |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
+| D2680 | A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics |
+| D2681 | A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done |
+| D2682 | A column store counts in its storage the groups its scans read and passed over and the rows it froze |
+| D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
 
 ### The project
 
@@ -35074,6 +35078,93 @@ of bytes it added under the same lock, or bounds, so none can drift.
 
 Each race is made to happen in a test by hooks the `test-hooks` feature
 alone builds (`disk::store::pause_next_write`).
+
+#### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
+
+An operator watching which tables are read and written, and how, wants
+counts that rise as the work is done and that a monitor may read every
+second. TABLE_STATISTICS is not that view. Its counts are of what a
+table holds, and reading it measures each table's bytes, which reads the
+nodes of its tree above the leaves and the headers of its frozen groups.
+So the counts of what is done to a table are a view of their own,
+TABLE_ACTIVITY (`system/activity.rs`), which reads only the counts, no
+page and no row of a table, and asks for no statistics. A test reads it,
+ends its transaction and does the background work due, which gathers
+none.
+
+A row of it is of a base table. SCANS is the scans of the table begun,
+by queries and by the searches of data changes, and ROWS_READ the rows
+they read, counted as a session's ROWS_READ counts them (D1487). A row
+found through an index is the index's, counted in INDEX_STATISTICS
+(D522), so an index search adds nothing here. A bare COUNT(*) the
+table's storage answers is a scan of no row. ROWS_INSERTED,
+ROWS_UPDATED and ROWS_DELETED are the rows written, those of triggers
+and referential actions too. A partition has a row of its own counts,
+and a partitioned table's row sums its partitions'. A user sees the
+rows of the tables TABLE_STATISTICS shows it (D522). A count past what
+a column of counts holds is null.
+
+#### D2681. A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done
+
+A count that every row read or written adds to, in one place all
+threads write, would cost each row a contended line. So a table's counts
+are a `Sums` of five (D2640), held in its lock (`txn/locks/activity.rs`),
+which every snapshot that knows the table shares. Each thread adds to a
+stripe of its own, and a read sums the stripes. The stripes are made as
+the table is first counted, by a `OnceLock`, so the write path takes no
+lock and a table never counted takes no memory past the cell. There is
+one stripe a processor, at most 16, the stripes the lock takes its
+writers' shared holds in, since threads that meet there meet as often
+here.
+
+A scan counts its rows in its own fields and adds them once, as it ends
+or is dropped (`txn/stop.rs`), with its one scan. A scan split into
+morsels counts the scan as its first morsel opens and each morsel's
+rows on the thread that read them (`exec/parallel/tallied.rs`). A
+statement's writes of a table count in the cell of what it resolved of
+the table once (D872), and add once as that is dropped
+(`txn/writing.rs`). A bulk insert adds once a batch. A row read or
+written costs no atomic add, and a point search through an index costs
+nothing. The counts are of work done. The rows of a transaction rolled
+back, and those a statement wrote and undid as it failed, stay counted,
+as the work was done and its undoing cost as much again.
+
+The changes a replica replays, and those a restore or a recovery redoes,
+go to the tables' storage by the log's own paths, not by a statement,
+and are not counted. A replica counts what its own sessions do.
+
+#### D2682. A column store counts in its storage the groups its scans read and passed over and the rows it froze
+
+A column store reads its frozen groups whole or passes over them by
+their summaries, and what it does with them is its own. Its storage
+keeps a `Sums` of three (`engine/rows/frozen/tallies.rs`), striped as
+D2681 says. GROUPS_READ is the frozen groups its scans read and
+GROUPS_SKIPPED those they passed over, each scan adding its groups once
+as it is dropped. ROWS_FROZEN is the rows its maintenance moved from its
+tree into groups, added once a freeze. A table's storage gives them by
+`TableStorage::group_counts`, none by default, so a table of the row
+store, and any engine that keeps no groups, shows them null. The counts
+are its storage's and begin again when ALTER TABLE or TRUNCATE TABLE
+gives the table new storage.
+
+#### D2683. A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename
+
+The counts are kept in memory alone, as the counts of SERVER are
+(D1487), and none is written to the database's files. A database opened
+again, or a replica opened again in place, makes its tables' locks anew,
+and their counts begin at 0. A table's lock is its name's while the
+database is open, and a table dropped and made again under the name
+gets it back, so the table made sets the counts' starting point to what
+they hold (`TableActivity::restart`), and its counts begin at 0. That
+starting point is the one hook a later point counted from would set.
+Until one is set, the counts are since the database was opened or the
+table made. A table renamed gets a lock of its new name, and its counts
+are carried to it (`TableActivity::carry`). ALTER TABLE, TRUNCATE TABLE
+and the maintenance keep the table's lock, so its counts go on. The rows
+ALTER TABLE copies into new storage are no change of SQL-data, and the
+counts are set back to what they were before the copy
+(`TableActivity::begin_at`). TRUNCATE TABLE deletes no row one at a time
+and counts none.
 
 ## 2. Project layout
 

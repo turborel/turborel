@@ -129,6 +129,7 @@ mod steady;
 mod stores;
 mod sub_part_order;
 mod subquery_plans;
+mod table_activity;
 mod text_lanes;
 mod transfer;
 mod tree_path;
@@ -411,7 +412,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 33] {
+fn grouping() -> [&'static [Mutation]; 34] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -446,6 +447,7 @@ fn grouping() -> [&'static [Mutation]; 33] {
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &long_values::LONG_VALUES,
+        &table_activity::TABLE_ACTIVITY,
     ]
 }
 

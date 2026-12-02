@@ -232,6 +232,20 @@ pub struct ColumnSizes {
     pub page_bytes: Option<u64>,
 }
 
+/// \[EXTENSION\] What a column store's scans and freezes did of its frozen
+/// groups since its storage was opened or made (`TableStorage::group_counts`,
+/// TABLE_ACTIVITY, RULES.md D2682).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct GroupCounts {
+    /// The groups its scans took up and read.
+    pub groups_read: u64,
+    /// The groups its scans passed over unread, their summaries matching
+    /// no condition of the scan.
+    pub groups_skipped: u64,
+    /// The rows its freezes moved from its tree into groups.
+    pub rows_frozen: u64,
+}
+
 // Unit tests of a row read whole given as its listed columns (RULES.md
 // R-TEST-1).
 #[cfg(test)]
