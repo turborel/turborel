@@ -11,11 +11,19 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 use turborel::error::{Code, SqlError, SqlState};
 
 use super::{Core, Driver};
 use crate::Input;
+use crate::vr::VIEW_TIMEOUT_TICKS;
+
+/// \[DESIGN\] The most ticks a statement waits for its primary's group to
+/// confirm its view again, its lease lapsed (RULES.md D1623). It is the
+/// view timeout. A group that has not confirmed the primary by then has
+/// begun to give it up, as its backups hear nothing from it.
+pub const CONFIRM_TICKS: u64 = VIEW_TIMEOUT_TICKS;
 
 /// What a read on the driver's database asks of it, shared without a
 /// lock.
@@ -58,7 +66,7 @@ impl Gate {
 
     /// `input` about to be stepped, a tick counted.
     pub(super) fn stepping(&mut self, input: &Input) {
-        if *input == Input::Tick {
+        if matches!(input, Input::Tick | Input::LateTick) {
             self.stepped = self.stepped.saturating_add(1);
         }
     }
@@ -104,6 +112,37 @@ impl Driver {
     pub fn confirms_reads(&self) -> bool {
         let now = self.ticker.ticks_now(self.reads.taken.load(Ordering::Acquire));
         now < self.reads.until.load(Ordering::Acquire)
+    }
+
+    /// \[DESIGN\] Whether a read is confirmed now, or is within
+    /// `CONFIRM_TICKS` while the replica still serves (RULES.md D1623). A
+    /// lease lapses when a confirmation runs late, as it does on a slow
+    /// processor. The primary beats on meanwhile and a quorum's echo
+    /// confirms its view again, so the statement waits for that rather than
+    /// failing. The confirmation is a fresh one, so the lease's guarantee
+    /// is unchanged. The wait is counted in its own ticks, so a stall of
+    /// the process within it counts as one (D1624). A driver whose ticks
+    /// are not of real time, a simulator's, and the thread carrying out
+    /// what the database is asked do not wait.
+    pub fn confirms_reads_within(&self) -> bool {
+        if self.confirms_reads() {
+            return true;
+        }
+        let Some(period) = self.ticker.period() else { return false };
+        if self.applying_here() {
+            return false;
+        }
+        let (mut waited, mut tick) = (0_u64, Instant::now());
+        while waited < CONFIRM_TICKS && self.serving().is_some() {
+            self.wait_changed(period.saturating_sub(tick.elapsed()));
+            if self.confirms_reads() {
+                return true;
+            }
+            if tick.elapsed() >= period {
+                (waited, tick) = (waited.saturating_add(1), Instant::now());
+            }
+        }
+        false
     }
 
     /// \[DESIGN\] The view this replica serves as its primary with its

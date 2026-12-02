@@ -1056,6 +1056,14 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
+| D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
+| D1622 | TCP keepalive watches each link between members, its first probe after a view timeout of quiet |
+| D1623 | A statement whose primary's lease lapsed waits up to a view timeout for its group to confirm it again |
+| D1624 | A backup counts its primary's silence in the ticks it took in time, so a stall counts as one |
+| D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
+| D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
+| D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
 | D2540 | A statement's tally keeps what its calls spent beside their time, each count kept where its work is |
 | D2541 | A thread counts its file bytes and pool pages in cells of its own |
 | D2542 | A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count |
@@ -29988,7 +29996,8 @@ A statement on the primary asks its log before it begins
 (`Log::confirm_reads`). The driver's log answers with two atomics and
 the ticker's count, the ticks due but not yet taken among them, so a
 lease lapses on time while the driver's turns are late or the process
-was paused. An unconfirmed statement fails with SQLCODE -919, SQLSTATE
+was paused. An unconfirmed statement waits a while for its group to
+confirm it again (D1623), and then fails with SQLCODE -919, SQLSTATE
 08006, so a client connects again. Every statement asks, at every
 isolation level, and the ticks due while a paused process stood still
 count. A primary resumed past its lease therefore serves nothing before
@@ -30100,8 +30109,9 @@ A driver's turn steps each frame after the ticks due before it arrived
 ticks due by a time (`Ticker::take_before`). A turn steps the ticks due
 before a frame arrived, then the frame, and after the last frame the
 ticks left. A backup so counts its primary's silence from the last frame
-it heard. A pause with no frame still counts whole, so a primary that is
-gone is still noticed in the view timeout. A ticker whose ticks are
+it heard. A pause with no frame counts as one tick of silence, as the
+ticks taken at once are late (D1624), so a primary that is gone is
+noticed a view timeout of the backup's own turns after. A ticker whose ticks are
 given between frames, as the simulator's are, takes none before a
 frame.
 
@@ -30117,8 +30127,8 @@ again and again.
 
 The test stalls a backup for three view timeouts while its primary's
 heartbeats arrive, and it stays in its view. The same stall with no
-frame starts a view change. A mutation steps every frame before every
-tick.
+frame stays in its view too, as D1624 has it. A mutation steps every
+frame before every tick.
 
 #### D1425. A replica's database work runs on a job apart from its consensus
 
@@ -34041,6 +34051,230 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D1620. A replica asks the other members before it starts a view change, and starts one only once a quorum is willing
+
+[VRR §4.2] has a replica that times out start a view change at once,
+and its STARTVIEWCHANGE moves every replica that takes it. D1417 kept a
+backup that still hears its primary from following another's, but the
+primary itself followed any later view. So one member that heard no
+primary deposed a primary the rest still followed. A member cut off on
+its incoming links alone, one restarted whose links were not yet made,
+and one too slow to read its frames in time each did so, and the group
+changed views again and again while that member stayed behind. Under a
+tight limit of processor time a member's ticks run late, its timer runs
+out though its primary is alive, and the churn of views grew with the
+time the group ran. It is the finding of one view change a second that
+D1423 and D1417 answered for backups, met again through the primary,
+which those decisions left obeying.
+
+So a replica whose timer runs out asks every other member, by an
+ASKCHANGE naming the view it would start, and asks again at each
+heartbeat its timer stays out (`vr/asking.rs`). A member is willing if
+the view asked for is later than its own and it does not hold to its
+own. A backup holds while it heard its primary within a view timeout,
+as D1417 has it. A primary holds for a view timeout after it entered
+its view, and while a quorum, itself counted, echoed a beat it sent
+within one. One in a view change holds nothing. Its CHANGEANSWER says
+whether it is willing, its view, and whether it is normal there. The
+asker starts the view change once a quorum, itself counted, is
+willing, its timer still out. An ASKCHANGE for the view it asks for
+counts its sender as willing, so members that lost their primary
+together need no more round trips than before. Neither message changes
+any replica's view or status, so the view change after them is VR's,
+and its safety is unchanged.
+
+An answer not willing from a member normal in a later view, or in the
+view the asker is changing to, tells the asker the view the group is
+in. It moves to that view and fetches the log from its primary
+(`later_view`, [VRR §5.2]), as one that takes a frame of a later view
+does. A member restarted while the group moved on so joins the
+group's view by the first answer it hears, even if the group's primary
+cannot reach it yet. A group of one asks no one, and its quorum is
+itself. The two messages are new tags of the version 1 frame (D57).
+
+#### D1621. A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then
+
+A member's link to another was a connection it made and only wrote. A
+write succeeds into a connection whose other end went away without a
+close, as one does when its member is restarted at a new address and
+the old address drops every packet. So such a link was never found
+dead and never made again, and the member restarted heard none of the
+others, though they heard it. The TLS handshake of an attempt had no
+bound either, and the member taking a link waited for its frames
+forever.
+
+So each link now carries heartbeats both ways, each an empty frame
+(`server/src/replication/net/alive.rs`). The member that made the link
+sends one at each tick it sends nothing else and reads what comes back,
+and the member that took it sends one back at each tick. Each end drops
+the link once it heard nothing for `SILENT_TICKS` ticks, counted from
+the last byte read in the ticks its own watch runs, so a stall of the
+member counts as one tick, as D1423 has its consensus count one. The
+member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
+address resolved before, and has its time to connect for the TCP
+connection and the TLS handshake together. The bytes that arrived are
+read before the silence is judged, so a member slow to run, or stalled
+with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
+the tick's wait, an attempt's time and a primary's heartbeat come to
+the view timeout of 10 ticks at most. A link found dead is so made
+again, and its member heard, before a backup gives its primary up. The
+simulator's network loses the links to a member restarted at a new
+address until each is made again by the same timing (`Faults::moved`).
+An empty frame was never sent before, as every frame of VR holds its
+tag, so the frame format stays version 1.
+
+#### D1622. TCP keepalive watches each link between members, its first probe after a view timeout of quiet
+
+The heartbeats of D1621 stop if the program stops but its system
+keeps the connection, and a member's own reads may stall. So both ends
+of each link turn TCP keepalive on, its first probe after a view
+timeout of ticks of quiet, rounded up to whole seconds, a probe a
+second, and the link dropped at the first unanswered
+(`net/sockets.rs`, `keep_alive`). One probe is enough, as the link was
+quiet for a view timeout first. A system that cannot set the times keeps its own,
+and one that cannot turn keepalive on leaves the link to the
+heartbeats, so no platform refuses a link for it.
+
+#### D1623. A statement whose primary's lease lapsed waits up to a view timeout for its group to confirm it again
+
+D1417 refused a statement on a primary the moment its lease lapsed. The
+lease is 5 ticks from the beat a quorum echoed, and a beat goes every 2
+ticks, so a confirmation slower than 3 ticks, 150 ms at a tick of 50, let
+the lease lapse though every member was alive. On a machine whose
+processors were busy with other work the round trip often took that long,
+and a healthy primary refused statements with SQLSTATE 08006. No
+heartbeat was missed, and the driver's own thread was not held up by the
+database. The margin was too small for a slow machine, and the refusal
+came at once.
+
+So a statement that finds the lease lapsed waits for the group to
+confirm it again (`Driver::confirms_reads_within`, `driver/reads.rs`).
+The primary beats on meanwhile, and the first quorum's echo renews the
+lease. The statement waits while the replica still serves, at most
+`CONFIRM_TICKS` ticks, the view timeout, as a group that has not
+confirmed its primary by then has begun to give it up. The wait is
+counted in its own ticks, each a tick's interval after the one before,
+so a stall of the process within it counts as one, as D1624 counts a
+backup's. Only then is it refused, as D1417 has it. The confirmation it
+waits for is a fresh quorum's echo, so the lease's guarantee is
+unchanged, and a primary cut off from its group still serves no read of
+a state another view changed. A ticker whose ticks are not of real time,
+the simulator's, gives no interval (`Ticker::period`), and a statement
+there does not wait. Nor does one on the thread carrying out what the
+database is asked, which would hold up the turns that confirm it.
+
+#### D1624. A backup counts its primary's silence in the ticks it took in time, so a stall counts as one
+
+D1423 stepped each frame after the ticks due before it arrived, and
+counted a pause with no frame whole. When the whole process stalls, as
+one frozen or starved of a processor under a tight quota does, its
+transport stalls with it, and no frame arrives. On resuming, every
+backup took the ticks it missed at once, counted them all as silence of
+its primary, and asked for a view change together, though the primary
+had stalled with them and was alive. A stall longer than a view timeout
+so deposed a healthy primary, and under a tight quota the group changed
+views at nearly every stall. It is the finding of D1423 met again, for
+a pause in which nothing could arrive.
+
+So the ticks a driver takes at once are all late but the last
+(`Input::LateTick`, `driver/effects.rs`). Time passes by a late tick as
+by any other, so a primary's beats, its lease and the resends are on
+time, and D1417's lease still lapses in real time. A backup counts no
+silence of its primary in a late tick (`vr/normal.rs`). So a stall counts
+as one tick of silence, as D1621 has a link's watch count one. A
+primary that is gone is still noticed, a view timeout of the backup's
+own turns after it last heard it. That is later in real time only when
+the backup itself stalled, and later is safe for the lease, as D1417's
+argument needs a backup to wait at least a view timeout. A plug-in's
+consensus is given a late tick as a tick, so protocol 1 is unchanged.
+
+The simulator stalls the whole group, no driver taking a turn while
+frames arrive and ticks come due (`Faults::stall`), and its sweep of
+groups stalled whole asserts that none changes its view. A server test
+freezes and thaws a group's process by turns, 700 ms frozen and 300 ms
+running, and asserts no view change and no statement refused.
+
+#### D1625. A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none
+
+A node of a replica group links to the other members by mutual TLS
+(D57). It presented SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to them,
+the certificate its clients are shown. So one certificate had to serve
+a server's handshake for clients and both ends of a handshake between
+members, and a deployment could not show its clients a certificate of a
+public authority while its members trust a private one.
+
+So a node presents REPLICATION.TLS_CERTIFICATE and REPLICATION.TLS_KEY
+to the other members (`server/src/replication/member_tls.rs`). It
+presents them as its listener takes a member's connection and as it
+connects to a member, since each link is a connection one member makes
+and another takes. Where neither is set, it presents the server's pair,
+as before, so a group set up before goes on as it was. One of the two
+set without the other is refused as the node starts, and as the files
+are taken again (D1627), because a certificate without its key, or the
+server's key under a member's certificate, would fail every handshake
+with no word of why. The members are verified as before, by the
+authorities of REPLICATION.CA and the name REPLICATION.MEMBERS gives
+each. The settings are the node's, like the others of REPLICATION, so a
+member's certificate is never logged to the others.
+
+The members' listener, at REPLICATION.LISTEN, presents the member's
+certificate, and the clients' listener, at SERVER.HOST and SERVER.PORT,
+presents the server's. They are two listeners, each bound to its own
+address, and two cannot be bound to one. So each knows which certificate
+to present before a byte arrives, and nothing need choose by a
+connection's first message or by its ALPN. Choosing so would have the
+clients' listener take members' frames, and serving both on one port
+saves nothing an operator lacks, as the members' port is the operator's
+to open between the members alone.
+
+#### D1626. A member's certificate must allow both serverAuth and clientAuth, checked as it is taken
+
+A certificate that lists extended key usages serves only the purposes it
+lists [RFC 5280 §4.2.1.12], and the verifier at each end of a handshake
+holds the other's certificate to it. A member is a TLS server to the
+members that connect to it and a client of those it connects to, so its
+certificate must allow serverAuth and clientAuth both. Public
+authorities now issue server certificates listing serverAuth alone. One
+of them presented to the members would fail every link in one
+direction, each handshake refused by the member it reached, and the
+group would not form though each node started.
+
+So the certificate a member presents, its own pair's or the server's in
+its place, is read for its extended key usage as it is taken
+(`server/src/tls/usage.rs`). One that lists usages without serverAuth or
+clientAuth is refused, saying which it lacks and that the members' own
+pair is set apart from the clients'. One that lists none serves any
+purpose, as the verifiers take it. The node is refused as it starts
+(SQLCODE -915), and a reload of such files fails and keeps what it had
+(D1627). The server's certificate for clients is not checked, since its
+listener only ever serves, and a certificate listing serverAuth alone
+serves it. The extensions are read by walking the DER, as the subject's
+common name is read (D43), because the certificate is the operator's own
+and rustls verifies only the peer's.
+
+#### D1627. A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are
+
+The server takes its certificate again without a restart (D42), and a
+member's certificate expires as surely. So the files of a member's
+links are taken again in the same two ways. As a link is made or taken,
+the settings naming them are read, and if they name other files than
+were last tried, the files are taken again for that link and those
+after (`member_tls::Security`). On SIGHUP `turboreld` asks each node's
+transport to take them again, for files renewed in place. The links up
+go on as they are, as connections already secured do. A reload that
+fails, of a file that cannot be read, a key not the certificate's, a
+certificate refused by D1626 or one of the pair alone, keeps what there
+was and is told as `tls_reload_failed`, and one that succeeds is told as
+`tls_reloaded`, with the events the server's own reload tells.
+
+REPLICATION.CA is taken with them, as the authorities are part of the
+same configuration, so REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY
+and REPLICATION.CA take effect from the next connection, while
+REPLICATION.TLS, which says whether there is TLS at all, waits for the
+next start. Where the member presents the server's pair, a change of
+that pair is taken for the members too. Each is read before the
+database is opened, as the node needs them to link (`read_before_open`).
 
 #### D2540. A statement's tally keeps what its calls spent beside their time, each count kept where its work is
 

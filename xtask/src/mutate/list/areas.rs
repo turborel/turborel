@@ -73,10 +73,12 @@ mod late;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
+mod links;
 mod liveness;
 mod load_limits;
 mod logins;
 mod mark_joins;
+mod member_tls;
 mod monitoring;
 mod morsel_memory;
 mod narrow_totals;
@@ -117,6 +119,7 @@ mod sorts;
 mod spilled_joins;
 mod split_pairs;
 mod spread_parts;
+mod stalls;
 mod statistics;
 mod steady;
 mod stores;
@@ -401,7 +404,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 26] {
+fn grouping() -> [&'static [Mutation]; 29] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -415,6 +418,7 @@ fn grouping() -> [&'static [Mutation]; 26] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &links::LINKS,
         &hand_over::HAND_OVER,
         &logins::LOGINS,
         &similar::SIMILAR,
@@ -429,6 +433,8 @@ fn grouping() -> [&'static [Mutation]; 26] {
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
         &xml_runs::XML_RUNS,
+        &stalls::STALLS,
+        &member_tls::MEMBER_TLS,
     ]
 }
 

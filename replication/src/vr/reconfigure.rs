@@ -136,19 +136,27 @@ impl Vr {
             }
             // An EPOCHSTARTED is a nudge come late, which a member needs not.
             Message::RecoveryResponse(_) | Message::EpochStarted(_) => {}
+            // A member left behind asks for a view change at its timer, so
+            // it learns of the epoch by the answer (D1620).
             Message::Prepare(_)
             | Message::PrepareOk(_)
             | Message::Commit(_)
             | Message::StartViewChange(_)
             | Message::DoViewChange(_)
-            | Message::StartView(_) => {
-                if earlier {
-                    self.tell_left(from, out);
-                } else {
-                    self.refuse_outsider(from, (epoch, kind), out);
-                }
-            }
+            | Message::StartView(_)
+            | Message::AskChange(_)
+            | Message::ChangeAnswer(_) => self.tell_or_refuse(from, (earlier, epoch, kind), out),
             Message::Recovery(_) => self.refuse_outsider(from, (epoch, kind), out),
+        }
+    }
+
+    /// Tells `from`, a member of an `earlier` epoch, that it left, or else
+    /// refuses its frame of `kind` of `epoch`.
+    fn tell_or_refuse(&self, from: ReplicaId, (earlier, epoch, kind): (bool, u64, &str), out: &mut Vec<Output>) {
+        if earlier {
+            self.tell_left(from, out);
+        } else {
+            self.refuse_outsider(from, (epoch, kind), out);
         }
     }
 
@@ -373,7 +381,9 @@ impl Vr {
             | Message::StartView(_)
             | Message::GetState(_)
             | Message::Recovery(_)
-            | Message::RecoveryResponse(_) => {}
+            | Message::RecoveryResponse(_)
+            | Message::AskChange(_)
+            | Message::ChangeAnswer(_) => {}
         }
         if matches!(self.status, Status::Transfer | Status::Leaving) && self.asked == Some(self.commit) {
             return;

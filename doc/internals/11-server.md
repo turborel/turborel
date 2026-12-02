@@ -182,7 +182,12 @@ anyone (D43).
 
 TLS and cleartext share one port, and the first byte tells them apart,
 since a TLS handshake begins with a byte no native message begins with
-(D42). Certificates are taken again without a restart.
+(D42). Certificates are taken again without a restart. The members of
+a replica group link on a listener of their own and show each other a
+certificate of their own, so the one clients are shown need serve only a
+server, while each member's serves both ends of a link and is refused at
+once when it cannot (D1625, D1626). It is taken again as the server's is
+(D1627).
 
 ## 11.5 Every connection is bounded
 
@@ -254,8 +259,8 @@ its service. So no such change is made on the state an opening begins
 from, which has no log, nor logged by a later service.
 
 A primary confirms that its group still follows it before each statement
-runs, and a statement it cannot confirm fails as a connection lost too
-(D1417). The server does nothing special for either case. The class of
+runs, and a statement it cannot confirm within a view timeout fails as a
+connection lost too (D1417, D1623). The server does nothing special for either case. The class of
 the error tells the client to reconnect, and the settings it is told
 lead it to the primary. Sections 12.4 and 12.6 say why these states
 arise.

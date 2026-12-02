@@ -196,10 +196,11 @@ impl Log for GroupLog {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).bytes_between(from, to)
     }
 
-    /// \[DESIGN\] As its driver confirms them (`driver/reads.rs`, RULES.md
-    /// D1417).
+    /// \[DESIGN\] As its driver confirms them, waiting a while for a
+    /// confirmation running late (`driver/reads.rs`, RULES.md D1417,
+    /// D1623).
     fn confirm_reads(&self) -> Result<()> {
-        if self.driver.confirms_reads() { Ok(()) } else { Err(super::reads::unconfirmed()) }
+        if self.driver.confirms_reads_within() { Ok(()) } else { Err(super::reads::unconfirmed()) }
     }
 }
 

@@ -25,6 +25,7 @@ node's own, and kept with no database.
 | REPLICATION.MEMBERS | every member, each as its number, `=`, and the host and port its replica listens at, by commas |
 | REPLICATION.LISTEN | where this node listens for the others, by default its own member's host and port |
 | REPLICATION.CA | the PEM file of the authorities the members' certificates are verified against |
+| REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY | the PEM files of the certificate chain and key this node presents to the other members, by default the server's ([Certificates of the members](#certificates-of-the-members)) |
 | REPLICATION.TLS | ON, the default, has the members secure their frames by mutual TLS. OFF is for one machine only |
 | REPLICATION.TICK_MS | the pace of the protocol's clock, which sets the heartbeats and how soon a lost primary is given up. A node has three ticks to connect to another, so the ticks must outlast the time a connection takes between members |
 | REPLICATION.RETAIN_BYTES | how much of the group's log the node keeps before its last checkpoint. A backup replica behind by less catches up from the log |
@@ -32,23 +33,30 @@ node's own, and kept with no database.
 
 [Appendix C](../appendix/c-settings.md) gives the default of each. A
 backup replica that has not heard from its primary for a *view timeout*,
-ten ticks, starts the choice of another. The members the group has at a
+ten ticks, asks the other members whether they have lost it too, and
+starts the choice of another once a majority, itself counted, has. The
+members the group has at a
 time make an *epoch*, which ends as the members are changed
 ([Changing the members](#changing-the-members)).
 
-Each node presents SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to the
-others, and takes only a member whose certificate the authorities of
-REPLICATION.CA verify, with its name the host REPLICATION.MEMBERS names
-for it. A group of three nodes is started so.
+Each node presents REPLICATION.TLS_CERTIFICATE and REPLICATION.TLS_KEY
+to the others, and takes only a member whose certificate the authorities
+of REPLICATION.CA verify, with its name the host REPLICATION.MEMBERS
+names for it. A group of three nodes is started so, its clients shown a
+certificate of a public authority and its members one of the group's
+own.
 
 ```
 $ turboreld --dir /var/db --keys keys --set REPLICATION.REPLICA=1 \
     --set REPLICATION.MEMBERS=1=db1.example.com:7423,2=db2.example.com:7423,3=db3.example.com:7423 \
     --set REPLICATION.CA=/etc/turborel/replicas-ca.pem \
-    --set SERVER.TLS_CERTIFICATE=/etc/turborel/db1.pem --set SERVER.TLS_KEY=/etc/turborel/db1.key
+    --set REPLICATION.TLS_CERTIFICATE=/etc/turborel/db1-member.pem \
+    --set REPLICATION.TLS_KEY=/etc/turborel/db1-member.key \
+    --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turborel/db1.pem --set SERVER.TLS_KEY=/etc/turborel/db1.key
 ```
 
-The same is run on `db2` and `db3`, each with its own number.
+The same is run on `db2` and `db3`, each with its own number and its own
+member's certificate.
 
 A new database is made by the group as its nodes first start, each over
 an empty directory. Each is given `--owner NAME`, which tells the node the
@@ -85,6 +93,96 @@ Each such database is a member of its own group, at its own
 REPLICATION.LISTEN, and closing it stops its node while the server's
 other databases serve on. Opened again, it follows its group from its
 log as a node started again does.
+
+### Certificates of the members
+
+A node presents its member's certificate to the other members both as it
+connects to one and as one connects to it, so the certificate serves
+both ends of mutual TLS. Where REPLICATION.TLS_CERTIFICATE and
+REPLICATION.TLS_KEY are not set, the node presents SERVER.TLS_CERTIFICATE
+and SERVER.TLS_KEY to the members as to its clients. The two are set
+together or not at all. A node given one of them alone is refused as it
+starts, saying so.
+
+The members' listener, at REPLICATION.LISTEN, presents the member's
+certificate, and the clients' listener, at SERVER.HOST and SERVER.PORT,
+presents the server's. Each is on a port of its own, so each knows what
+to present.
+
+A certificate that lists extended key usages serves only those it
+lists. A member's must list both serverAuth and clientAuth, or list
+none. Public authorities often issue certificates listing serverAuth
+alone. Such a certificate serves clients as SERVER.TLS_CERTIFICATE, while
+the members present certificates of the group's own authority. A node
+whose member's certificate lacks either usage is refused as it starts
+(SQLCODE -915), told which it lacks. A member presenting a certificate
+the authorities of REPLICATION.CA did not issue, as the one its clients
+are shown, is refused by the others at each attempt, told as
+`connection_refused` and `disconnected` events.
+
+A member's certificate, key and authorities are taken again without a
+restart, as the server's are ([Certificates
+renewed](06-network.md#certificates-renewed)). That is done as a link is
+next made or taken after REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY
+or REPLICATION.CA is changed, and on SIGHUP for files renewed in place.
+The links up go on as they are. Files that cannot be taken, a
+certificate lacking a usage, or one of the pair alone leave the node
+with those it had, told as a `tls_reload_failed` event. Files taken are
+told as `tls_reloaded`. As the settings are the node's, a change of
+them on one node is that node's alone, never sent to the others.
+
+A backup's member certificate is renewed as a primary's is. Its owner
+connects to the backup itself and runs SET DATABASE
+REPLICATION.TLS_CERTIFICATE and SET DATABASE REPLICATION.TLS_KEY there,
+naming the new files. A backup refuses SET DATABASE of the database's
+settings, as those are logged from the primary, but takes these two and
+REPLICATION.CA, as it takes every node setting, since none is logged.
+The node takes the new pair as its next link is made or taken. A node
+setting holds while the node runs, and as it starts again it takes its
+node settings from `--set` and its configuration file, so the new names
+go there too. Files renewed in place under the names set already need no
+statement, only SIGHUP to the node's `turboreld`.
+
+## Links between members
+
+Each node keeps a link to every other member, a connection it makes to
+the host and port REPLICATION.MEMBERS names for that member, and takes
+the links the others make to it. Each attempt to make a link resolves
+the member's host name afresh, and no address once resolved is kept. So
+a member started again at a new address, its name now giving that
+address, is reached at the next attempt, and nothing need be done on the
+other nodes. An attempt has three ticks to connect and finish its TLS
+handshake, and one that fails is made again three ticks later.
+
+A link carries heartbeats both ways. Each end sends one at every tick it
+sends nothing else, and drops the link once it has heard nothing on it
+for four ticks, though its own writes still go out. The ticks are those
+the node itself runs, so a node stalled for a while, as one short of
+processor time, counts the stall as a single tick. The node that made
+the link makes it again a tick later. A member whose old address drops
+every packet, a link cut without being closed, and a peer that stopped
+reading are so found within four ticks and dialled again, and the group
+hears the member again within a view timeout, before a backup replica
+gives its primary up. The system's TCP keepalive watches each link too,
+probing it after a view timeout of quiet, in whole seconds, and dropping
+it at the first probe unanswered, should the heartbeats stop with a
+stopped node. REPLICAS shows each link as IS_CONNECTED and LAST_HEARD_MS
+([Serving](#serving)).
+
+A member started again, at its old address or a new one, takes the view
+it last knew from its log, and asks the others for a view change only
+once it hears no primary. A member that answers in a later view tells it
+so, and it then joins that view and fetches what it lacks from the
+view's primary, as a backup replica that fell behind does. It never
+chooses a primary of its own while the others follow one.
+
+A node short of processor time, as one under a tight quota or on a busy
+machine, runs its ticks late. A backup replica counts its primary's
+silence only in the ticks it ran in time, so a node that stalled counts
+the stall as one tick, and a group whose process was frozen past a view
+timeout keeps its view when it runs again. A primary that is gone is
+still noticed a view timeout of the backup replica's own ticks after it
+was last heard.
 
 ## Serving
 
@@ -129,15 +227,21 @@ The primary serves a statement only while a majority has lately
 confirmed that it follows the primary's view. Each heartbeat the backup
 replicas answer confirms it for half a view timeout, 5 ticks, so a
 primary cut off from the others stops serving within that, before they
-can choose another. Its statements then fail with SQLSTATE 08006, a
-lost connection, so the client connects again, and REPLICAS shows its
-own ROLE as UNKNOWN. Every statement checks the lease, at every
+can choose another. A statement that finds the lease lapsed waits for
+the majority to confirm it again, up to a view timeout, as a slow machine
+can take longer than the lease to answer though every node is alive.
+Only then does it fail with SQLSTATE 08006, a lost connection, so the
+client connects again, and REPLICAS shows the node's own ROLE as
+UNKNOWN. Every statement checks the lease, at every
 isolation level, and time a paused process spent stopped counts against
 it. REPLICAS
 shows a node PRIMARY only while it serves within the lease, so a node
 restarted in a view it last knew as primary shows UNKNOWN until it
 serves again. A backup replica that still hears its primary takes no
-part in choosing another, so one cut off alone does not move the group.
+part in choosing another, and a primary a majority answers is willing to
+give way to none, so one node cut off alone does not move the group. It
+asks again at each heartbeat it misses, and goes on once its links are
+made again.
 
 A backup replica applies the log a little after the primary commits, so
 a client that wrote on the primary and reads on a backup replica may not see its

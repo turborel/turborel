@@ -42,7 +42,7 @@ pub fn input_to(input: Input) -> WireInput {
     match input {
         Input::Append(record) => WireInput::Append(record),
         Input::Received { from, frame } => WireInput::Received(from.0, frame),
-        Input::Tick => WireInput::Tick,
+        Input::Tick | Input::LateTick => WireInput::Tick,
         Input::Persisted(at) => WireInput::Persisted(at.0),
         Input::Applied(at) => WireInput::Applied(at.0),
         Input::Installed { holds, records } => WireInput::Installed(holds.0, records),

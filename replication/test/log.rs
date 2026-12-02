@@ -331,6 +331,7 @@ impl Consensus for Scripted {
             Input::Tick => out.push(Output::Role(Role::Primary { view: 0 })),
             Input::Append(record) => out.extend((self.answer)(record)),
             Input::Received { .. }
+            | Input::LateTick
             | Input::Persisted(_)
             | Input::Applied(_)
             | Input::Installed { .. }
