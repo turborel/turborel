@@ -17,7 +17,7 @@ Each view an operator reads is told in a chapter of its own.
 |---|---|---|
 | SETTINGS | each setting's value, where it comes from and when a change takes effect | [Settings](04-settings.md#reading-settings) |
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
-| STATEMENT_STATISTICS | the statements run since the database was opened | [Statement statistics](#statement-statistics) |
+| STATEMENT_STATISTICS, STATEMENT_LATENCY | the statements run since the database was opened, and their calls by latency | [Statement statistics](#statement-statistics) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
 | USERS, JOBS, MEMORY_RESERVATIONS | the users and the owner, the background work, and what holds the memory budget | [The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension) |
@@ -116,9 +116,25 @@ statement's runs of the same text.
 | ROWS_READ | the rows their scans read from tables and indexes |
 | BYTES_SPILLED | the bytes their sorts, groupings and joins spilled past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
+| CPU_MICROS | the CPU time of the calls that read the thread's CPU clock, or NULL if none did |
+| CPU_CALLS | the calls that read it, the first of each session and one in 15 after, on Linux alone |
+| BYTES_READ, BYTES_WRITTEN | the bytes their threads read from the database's files and wrote to them, the log's among them |
+| POOL_HITS, POOL_MISSES | the pages their reads found in a buffer pool, and those it read in |
+| LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
+| IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
+| WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
+| PLAN_ID | the identifier of the plan the last call read rows by, 16 hexadecimal digits, the same for the same plan, or NULL of a statement that runs none |
+| COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
-fetch, not the time between, which is its client's.
+fetch, not the time between, which is its client's. Its counts are of
+the threads that did its work, its parallel workers' among them, but
+for CPU_MICROS, which is of the thread that read its results. The CPU
+clock is read for a call in 15 because each read is a system call, so
+CPU_MICROS divided by CPU_CALLS is a call's mean. A changed PLAN_ID
+tells that the planner chose another plan, after new statistics or an
+index made. Every user reads these columns of every row, as they read
+CALLS.
 
 ```sql
 CREATE TABLE T (K INTEGER);
@@ -147,11 +163,43 @@ OK
 (3 rows)
 ```
 
+STATEMENT_LATENCY counts each statement's calls by the time each took,
+in 27 buckets whose bounds double. A row is a statement's bucket that
+has calls. Every user reads it, as they read STATEMENT_STATISTICS.
+
+| Column | |
+|---|---|
+| USER_NAME, STATEMENT_ID | the statement, as STATEMENT_STATISTICS has it |
+| BUCKET | the bucket, 0 to 26 |
+| LOWER_MICROS, UPPER_MICROS | its bounds, a call of at least LOWER_MICROS and under UPPER_MICROS microseconds; bucket 0 is from 0 to 1, bucket 26 from 33554432 with UPPER_MICROS NULL |
+| CALLS | the calls in it |
+
+The bounds are fixed, so the rows of two reads differ bucket by bucket,
+and those of several servers sum by grouping on LOWER_MICROS. A bucket's
+CALLS sum to the statement's.
+
+```sql
+SELECT S.CALLS,
+       (SELECT SUM(L.CALLS) FROM INFORMATION_SCHEMA.STATEMENT_LATENCY L
+            WHERE L.STATEMENT_ID = S.STATEMENT_ID AND L.USER_NAME = S.USER_NAME) AS IN_BUCKETS,
+       S.COUNTING_SINCE
+    FROM INFORMATION_SCHEMA.STATEMENT_STATISTICS S
+    WHERE S.STATEMENT_TEXT = 'INSERT INTO T VALUES (?)';
+```
+
+```
+                CALLS |                               IN_BUCKETS | COUNTING_SINCE
+----------------------+------------------------------------------+----------------------------------
+                    2 |                                        2 | 2026-11-20 12:00:00.000000+00:00
+(1 row)
+```
+
 STATEMENTS.KEPT bounds how many statements are kept, 1000 unless set
 otherwise ([Appendix C](../appendix/c-settings.md)). Past it, a new
 statement takes the place of the one called least. Setting it to 0 keeps
-none and forgets them all, which is how the statistics are reset. SET
-DATABASE runs outside a transaction, so the one open is ended first.
+none and forgets them all, which is how the statistics are reset, and
+their COUNTING_SINCE begins again as it is set back. SET DATABASE runs
+outside a transaction, so the one open is ended first.
 
 ```sql
 COMMIT;
@@ -185,11 +233,16 @@ summed as SERVER is read, so no statement waits on another to count.
 | ARCHIVE_PENDING_BYTES | the bytes of the log's records not yet archived, or NULL while ARCHIVE.MODE is OFF or before the archiver has found how far the archive goes ([Backups](10-backups.md)) |
 | BYTES_ON_DISK | the bytes the database's files hold, the count STORAGE.MAX_BYTES admits a change against ([A storage limit](03-databases.md#a-storage-limit)), or NULL of a database kept in memory |
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
+| COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
+| SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
-COMMITTED and ROLLED_BACK do. The bytes of the connections begin at 0 as
-the server starts. None is kept in the database's files, and none is
+COMMITTED and ROLLED_BACK do, and COUNTING_SINCE with them. The bytes of
+the connections, the workers' and the connections' counts begin at 0 as
+the server starts, at SERVER_COUNTING_SINCE. A reader who sees a count
+lower than before, or one that has not moved, tells a restart from a
+quiet spell by these two. They are read by those who read SERVER. None is kept in the database's files, and none is
 reset otherwise. A database kept in memory has no data file and no log,
 and counts none of their pages and bytes. The statements above inserted
 two rows, and the clock stands at noon.
@@ -228,6 +281,7 @@ STATEMENT_STATISTICS are.
 | BYTES_ESTIMATED | YES if some of BYTES is estimated, else NO |
 | LAST_CHANGED | when a transaction that wrote it last committed, or NULL if none has since the database was opened |
 | LAST_COMPACTED | when its engine's maintenance last did some work on it, or NULL |
+| COUNTING_SINCE | when the database's counts began, which LAST_CHANGED and LAST_COMPACTED are kept from |
 
 The built-in engines count the pages of a column store table's frozen
 groups. They estimate the rows still in a table's tree as their number
@@ -245,6 +299,9 @@ them soon after.
 | HEIGHT | the levels of its tree, 1 while the root is a leaf, or NULL of a method keeping none |
 | BYTES | its bytes, or NULL if its method does not know them |
 | DISTINCT_KEYS | the distinct keys it counts, which the planner estimates an equality on all its columns by, or NULL while it has not counted them |
+| COUNTING_SINCE | when SEARCHES and ENTRIES_READ began, as the index was made or the database was, by the database's clock |
+
+Each COUNTING_SINCE is read by the users who see its row.
 
 An index whose SEARCHES stays 0 under a workload costs its writes and
 helps no read.

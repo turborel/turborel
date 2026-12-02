@@ -138,6 +138,13 @@ fn count(counter: &AtomicU64) {
     counter.fetch_add(1, Ordering::Relaxed);
 }
 
+/// A page read in, not held, counted in `misses` and on the thread's
+/// meter, for its statement (RULES.md D2541).
+fn missed(misses: &AtomicU64) {
+    count(misses);
+    crate::threads::meter::missed();
+}
+
 /// \[DESIGN\] How long an undo waits for a frame of a pool whose every
 /// frame is held (`all_held`) before it is refused.
 const UNDO_WAITS: Duration = Duration::from_secs(10);

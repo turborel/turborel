@@ -59,10 +59,11 @@ mod vectors;
 pub use graph_runs::{GraphRun, GraphRuns, Held, Status};
 
 /// What a database keeps in memory of what ran since it was opened. Every
-/// snapshot shares it. It holds the latest runs of the graph algorithms
+/// snapshot shares it, and it is kept as the database is opened again in
+/// place. It holds the latest runs of the graph algorithms
 /// (`system/graph_runs.rs`), the tallies of its statements
-/// (`system/statements.rs`, RULES.md D521), and the last version 7 UUID
-/// it made (RULES.md D183).
+/// (`system/statements.rs`, RULES.md D521), the last version 7 UUID it
+/// made (RULES.md D183), and when its counts began (RULES.md D2550).
 #[derive(Debug, Default)]
 pub struct Ran {
     /// The latest runs of the graph algorithms.
@@ -71,6 +72,33 @@ pub struct Ran {
     pub statements: Statements,
     /// \[EXTENSION\] The last version 7 UUID made (RULES.md D183).
     pub uuids: Arc<crate::value::types::uuid::generate::Ordered>,
+    /// \[EXTENSION\] When the database's counts began, those SERVER shows
+    /// of it (RULES.md D1487) and TABLE_STATISTICS's times.
+    pub counts_since: Since,
+}
+
+/// \[EXTENSION\] When counts began, in microseconds from 1970, by the
+/// database's clock (RULES.md D2550). It is the time it is made, by the
+/// system's clock, until the database is given a clock of its own.
+#[derive(Debug)]
+pub struct Since(std::sync::atomic::AtomicI64);
+
+impl Default for Since {
+    fn default() -> Self {
+        Since(std::sync::atomic::AtomicI64::new(crate::clock::Clock::now(&crate::clock::SystemClock)))
+    }
+}
+
+impl Since {
+    /// When the counts began.
+    pub fn get(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The counts begin, as to when, at `at`.
+    pub(crate) fn set(&self, at: i64) {
+        self.0.store(at, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 pub use statements::{DEFAULT_KEPT as STATEMENTS_KEPT_DEFAULT, GROUP as STATEMENTS_GROUP, KEPT as STATEMENTS_KEPT, Statements, Text};
 
@@ -251,6 +279,7 @@ pub(crate) fn builtin() -> SystemTables {
         Arc::new(formats::FileFormats),
         Arc::new(totals::AssertionTotals),
         Arc::new(statements::StatementStatistics),
+        Arc::new(statements::StatementLatency),
         Arc::new(information::CatalogName),
     ];
     tables.extend(definition::tables());

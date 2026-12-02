@@ -27,7 +27,7 @@ const DIR: &str = "/db";
 
 /// A log storage giving one log, as a replica's driver gives its own. The
 /// database's directory holds no log of its own.
-struct Given(Arc<MemoryLog>);
+pub(crate) struct Given(pub(crate) Arc<MemoryLog>);
 
 impl LogStorage for Given {
     fn name(&self) -> &'static str {
@@ -98,7 +98,7 @@ impl LogStorage for Known {
 
 /// A primary logging to `log`: schema APP, T with a UNIQUE key and an index
 /// on V, rows 1 and 2 committed.
-fn primary(log: &Arc<MemoryLog>) -> Database {
+pub(crate) fn primary(log: &Arc<MemoryLog>) -> Database {
     let db = Database::new();
     db.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V CHAR(10))").unwrap();
@@ -127,7 +127,7 @@ fn following(fs: &Arc<dyn FileSystem>, log: &Arc<MemoryLog>) -> (Database, Lsn) 
 }
 
 /// The records of `log` after `holds`, through `through`, given to `db`.
-fn give(db: &Database, log: &MemoryLog, holds: Lsn, through: Lsn) {
+pub(crate) fn give(db: &Database, log: &MemoryLog, holds: Lsn, through: Lsn) {
     let records: Vec<_> = log.read_from(Lsn(holds.0 + 1_u64)).take_while(|r| r.as_ref().is_ok_and(|(at, _)| *at <= through)).collect();
     Standby::replay(db, &mut records.into_iter()).unwrap();
 }
@@ -138,7 +138,7 @@ fn shown(db: &Database) -> Vec<String> {
 }
 
 /// The log's last position.
-fn last(log: &MemoryLog) -> Lsn {
+pub(crate) fn last(log: &MemoryLog) -> Lsn {
     Lsn(log.end().0 - 1_u64)
 }
 

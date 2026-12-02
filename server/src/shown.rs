@@ -99,6 +99,9 @@ pub(crate) struct Shown {
     pub(crate) requests: Arc<Requests>,
     /// \[EXTENSION\] The bytes of the connections closed (RULES.md D1488).
     closed_traffic: Traffic,
+    /// \[EXTENSION\] When its counts began, as it was made, by the system's
+    /// clock (RULES.md D2551).
+    pub(crate) started: turborel::system::Since,
 }
 
 /// One more of a count of the server's, while it is held.

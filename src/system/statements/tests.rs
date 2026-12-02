@@ -14,21 +14,32 @@ use crate::value::{BIGINT_PRECISION, pow10};
 #[test]
 fn a_tally_past_a_bigint_is_shown_as_null() {
     let limit = pow10(BIGINT_PRECISION).and_then(|l| u64::try_from(l).ok()).expect("10^18 is a u64");
-    let tally = Tally {
-        text: Arc::new(Text::of("SELECT 1")),
-        user: Arc::from("U"),
-        calls: 2,
-        micros: limit,
-        most: limit - 1,
-        rows: 0,
-        read: 0,
-        spilled: u64::MAX,
-        last: 0,
-    };
-    let shown = row(&tally, true);
+    let mut tally = Tally::new(Arc::new(Text::of("SELECT 1")), Arc::from("U"), 0);
+    (tally.calls, tally.micros, tally.most, tally.spilled) = (2, limit, limit - 1, u64::MAX);
+    let shown = row(&tally, true, 0);
     assert_eq!(shown[3].to_string(), "2");
     assert!(shown[4].is_null(), "TOTAL_MICROS");
     assert_eq!(shown[5].to_string(), limit.div_euclid(2).to_string(), "MEAN_MICROS");
     assert_eq!(shown[6].to_string(), (limit - 1).to_string(), "MAX_MICROS");
     assert!(shown[9].is_null(), "BYTES_SPILLED");
+}
+
+/// Verifies: [EXTENSION] RULES.md D2540, D2550. A row shows what the calls
+/// spent past LAST_RUN, in order. The CPU time is the null value while no
+/// call read the clock, and nanoseconds are shown as whole microseconds.
+/// The plan identifier is the null value of none noted, and the row ends
+/// with when the tallies began.
+#[test]
+fn a_row_shows_what_its_calls_spent() {
+    use crate::txn::Spent;
+    let mut tally = Tally::new(Arc::new(Text::of("SELECT 1")), Arc::from("U"), 0);
+    let unspent = row(&tally, true, 0);
+    assert!(unspent[11].is_null(), "CPU_MICROS of none read");
+    assert!(unspent[20].is_null(), "PLAN_ID of none noted");
+    tally.spent = Spent { cpu: Some(2_999), bytes: (8, 9), pool: (3, 1), waits: [1_000, 2_000, 5_500], plan: 0xab };
+    tally.cpu_calls = 1;
+    let shown: Vec<String> = row(&tally, true, 0).iter().map(ToString::to_string).collect();
+    assert_eq!(shown[11..20], ["2", "1", "8", "9", "3", "1", "1", "2", "5"]);
+    assert_eq!(shown[20], "00000000000000ab");
+    assert_eq!(shown.len(), 22);
 }

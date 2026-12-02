@@ -1,0 +1,123 @@
+//! The mutations of what each statement spent and when the statistics
+//! views' counts began (RULES.md D2540 to D2545, D2550): the thread's
+//! meter, the waits by kind, the CPU clock's sampling, the latency's
+//! buckets, the plan identifier, and the times the counts began.
+
+use super::{Mutation, Package};
+
+/// The core's test of a statement's pages and bytes.
+const PAGES: &str = "statement_metering::a_statement_counts_its_pages_and_bytes";
+/// The core's test of a wait for a lock.
+const LOCK: &str = "statement_metering::a_wait_for_a_lock_is_counted_as_one";
+/// The core's test of a wait for a worker.
+const WORKER: &str = "statement_metering::a_wait_for_a_worker_is_the_next_statements";
+/// The core's test of the plan identifier.
+const PLAN: &str = "statement_metering::the_same_plan_has_the_same_identifier";
+/// The core's test of the CPU clock's sampling.
+const CPU: &str = "statement_metering::the_cpu_clock_is_read_of_one_statement_in_many";
+/// The core's test of when the counts began.
+const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
+
+/// The mutations of the statements' metering, in the order they run.
+pub const METERING: [Mutation; 10] = [
+    Mutation {
+        name: "metering-pool-hit-unmetered",
+        package: Package::Core,
+        breaks: "a page found in the pool is not counted on the thread's meter",
+        file: "src/disk/buffer/hits.rs",
+        original: "        crate::threads::meter::hit();\n",
+        replacement: "",
+        integration: &[PAGES],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-bytes-written-unmetered",
+        package: Package::Core,
+        breaks: "the bytes written to a file are not counted on the thread's meter",
+        file: "src/files.rs",
+        original: "        crate::threads::meter::wrote(data.len());\n",
+        replacement: "",
+        integration: &[PAGES],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-lock-wait-as-io",
+        package: Package::Core,
+        breaks: "a wait for a lock is counted as one for I/O",
+        file: "src/txn/stop/activity.rs",
+        original: "            WAITING_LOCK => 0,\n",
+        replacement: "            WAITING_LOCK => 1,\n",
+        integration: &[LOCK],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-worker-waits-summed",
+        package: Package::Core,
+        breaks: "a wait for a worker told again is added to the one before, not put in its place",
+        file: "src/txn/stop/activity.rs",
+        original: "        self.worker.store(nanos, Ordering::Relaxed);\n",
+        replacement: "        self.worker.fetch_add(nanos, Ordering::Relaxed);\n",
+        integration: &[WORKER],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-cpu-always-read",
+        package: Package::Core,
+        breaks: "every statement reads the CPU clock, not one in CPU_SAMPLED",
+        file: "src/txn/stop/activity.rs",
+        original: "        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0)\n",
+        replacement: "        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0) || true\n",
+        integration: &[CPU],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-bucket-one-low",
+        package: Package::Core,
+        breaks: "a call is counted in the bucket below its own",
+        file: "src/txn/stop/activity/tallies.rs",
+        original: "    let bits = u64::BITS.saturating_sub(micros.leading_zeros());\n",
+        replacement: "    let bits = u64::BITS.saturating_sub(micros.leading_zeros()).saturating_sub(1);\n",
+        integration: &[],
+        unit: &["txn::stop::activity::tallies::tests::a_call_falls_in_the_bucket_of_its_bounds"],
+    },
+    Mutation {
+        name: "metering-plan-inputs-unhashed",
+        package: Package::Core,
+        breaks: "a plan's identifier is of its top operator alone, so two plans share it",
+        file: "src/physical/fingerprint.rs",
+        original: "        stack.extend(inputs.into_iter().rev());\n",
+        replacement: "        drop(inputs);\n",
+        integration: &[PLAN],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-tallies-reset-unstamped",
+        package: Package::Core,
+        breaks: "the statements' tallies reset keep the time they first began",
+        file: "src/system/statements.rs",
+        original: "        if (kept == 0) != (before == 0) {\n            self.begin();\n",
+        replacement: "        if (kept == 0) != (before == 0) {\n",
+        integration: &[SINCE],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-database-since-unclocked",
+        package: Package::Core,
+        breaks: "the database's counts keep the system's time they began, not its clock's",
+        file: "src/db/clock.rs",
+        original: "            st.ran.counts_since.set(now);\n",
+        replacement: "",
+        integration: &[SINCE],
+        unit: &[],
+    },
+    Mutation {
+        name: "metering-index-since-unstamped",
+        package: Package::Core,
+        breaks: "an index made later shows its counts begun in 1970",
+        file: "src/db/state/uses.rs",
+        original: "                self.index_uses.insert(name.clone(), Arc::new(Uses::begun(at)));\n",
+        replacement: "                self.index_uses.insert(name.clone(), Arc::new(Uses::begun(0)));\n",
+        integration: &[SINCE],
+        unit: &[],
+    },
+];

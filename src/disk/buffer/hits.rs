@@ -153,9 +153,11 @@ impl Hints {
         self.frame_at(Hints::hash(key))
     }
 
-    /// Counts a hit, on the thread's stripe.
+    /// Counts a hit, on the thread's stripe, and on the thread's own meter
+    /// for its statement (RULES.md D2541).
     #[inline]
     pub(super) fn hit(&self) {
+        crate::threads::meter::hit();
         if let Some(stripe) = self.stripes.get(thread_stripe(STRIPES)) {
             count(&stripe.0);
         }

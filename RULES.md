@@ -1079,6 +1079,14 @@ as the core of its verification approach (§8).
 | D2531 | The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to |
 | D2532 | A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept |
 | D2533 | A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it |
+| D2540 | A statement's tally keeps what its calls spent beside their time, each count kept where its work is |
+| D2541 | A thread counts its file bytes and pool pages in cells of its own |
+| D2542 | A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count |
+| D2543 | A session times its waits for a lock and for I/O, and the server tells it its wait for a worker |
+| D2544 | STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double |
+| D2545 | A plan's identifier is the XXH3-64 of its canonical shape |
+| D2550 | Each statistics view tells when its counts began |
+| D2551 | SERVER tells when the database's counts and the server's own began |
 
 ### The project
 
@@ -34609,6 +34617,145 @@ an object more. With no checkpoint kept but the newest there is no
 history, and the sweep asks nothing more. The sizes are then asked as
 D2532 says, of the objects newly history alone, outside the lock a
 reader takes.
+
+#### D2540. A statement's tally keeps what its calls spent beside their time, each count kept where its work is
+
+A statement that runs slowly may be waiting, reading from disk, or
+burning CPU, and its time alone does not say which. So a statement's
+tally in STATEMENT_STATISTICS (D521) keeps, beside its calls, rows and
+times, what its calls spent. CPU_MICROS is the CPU time of the calls
+that read the thread's clock (D2542), and CPU_CALLS how many did.
+BYTES_READ and BYTES_WRITTEN are the bytes its threads read from files
+and wrote to them, POOL_HITS and POOL_MISSES the pages its reads found
+in a buffer pool and had read in (D2541). LOCK_WAIT_MICROS,
+IO_WAIT_MICROS and WORKER_WAIT_MICROS are its waits by kind (D2543).
+PLAN_ID is the identifier of the plan its last call read rows by
+(D2545). Each sums its calls, so two reads of the view differ by what
+ran between them, and the rows of several servers sum.
+
+No count of these is kept where every session writes. The thread's
+cells, the session's activity and the statement's run are each written
+by one thread at a time, and the tally is folded as a statement ends,
+as its time is (D521, D1487). A statement's spent is made in `Timed`
+(`db/slow.rs`) from the meter read as each span of its work begins and
+pauses, so a cursor fetched on one worker and then another counts each
+span on the thread that ran it.
+
+#### D2541. A thread counts its file bytes and pool pages in cells of its own
+
+The file manager counts the bytes each read and write moves, and the
+buffer pool each page a read found and each it read in, on a cell of
+the thread that did it (`threads/meter.rs`). The cells are thread
+locals with no destructor, added to with no atomic, so no other thread
+writes their cache line and the count costs an add. A statement reads
+them as its work begins and as it pauses or ends, and keeps the
+difference.
+
+A parallel part's workers run on other threads. Each worker reads its
+own cells around each morsel and adds what they grew by to the part's
+total, under the part's lock it already takes for each morsel, and the
+reader that takes the part's results adds that total to its own thread
+(`exec/parallel/run.rs`). A part dropped before it is read gives its
+total as it is dropped. So a statement counts its workers' pages and
+bytes as its own. The bytes a group commit's leader writes to the log
+for others are its own statement's, since they are written on its
+thread.
+
+#### D2542. A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count
+
+The CPU time a thread ran is read on Linux from the first number of
+`/proc/thread-self/schedstat`, which the scheduler keeps in
+nanoseconds. Each thread opens the file once and reads it from its
+start, so a read is one system call, with no unsafe code and no
+library. The count is behind by less than a scheduler tick, so the
+time of one short statement is coarse, and the sum over many is exact.
+Elsewhere no clock is read and CPU_MICROS stays the null value.
+
+Two reads a statement would cost a statement of one row by its key a
+share of its time. So a session reads the clock for its first
+statement and one in CPU_SAMPLED after, an odd number so two
+statements alternating are each read in turn, and CPU_CALLS counts
+the calls read. A reader takes CPU_MICROS over CPU_CALLS as a call's
+mean. The CPU of a parallel part's workers is not counted, since each
+morsel would read the clock twice. A statement's CPU is then its
+reader's alone, as the column's documentation says.
+
+#### D2543. A session times its waits for a lock and for I/O, and the server tells it its wait for a worker
+
+A session already marks when it waits for a lock and for I/O, for
+SESSIONS (D1487). The thread that waits notes when the wait began, and
+as it wakes the time is added to the session's total for that kind,
+one writer, relaxed. A statement keeps what the totals grew by between
+its beginning and its end. A wait the thread did not begin, or began
+twice, is counted once, from its last mark.
+
+A server's statement may wait for a permit of SERVER.WORKERS before it
+runs (`limit.rs`). The permit times its take, the first and each again
+as a request resumes, and the connection's loan tells the session as
+it runs the request (`Session::waited_for_worker`). The wait is a
+store, taken by the statement or the fetch whose work begins next, so
+it is counted once, and a wait told and not taken is replaced by the
+next. A library's statements never wait for a worker and count 0.
+
+#### D2544. STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double
+
+A mean hides a statement's slow calls, and a percentile cannot be
+summed. So each statement's tally counts its calls by the bucket of
+their time, in a companion view, INFORMATION_SCHEMA.STATEMENT_LATENCY,
+one row per bucket with calls. Bucket 0 holds calls under 1
+microsecond, bucket b from 1 to 25 those of 2^(b-1) microseconds up to
+2^b, and bucket 26 those of 2^25 microseconds, about 33.5 seconds, or
+more, its upper bound null. The bounds are fixed and shown in each
+row, so two reads of a server differ bucket by bucket, and the rows of
+several servers sum by grouping on the bounds.
+
+A view rather than 27 columns of STATEMENT_STATISTICS, since a reader
+asks for a statement's distribution apart from its totals, a column
+per bucket would make every reader of the totals read them, and rows
+let a reader sum and difference with plain GROUP BY. The bucket is
+found by the count of leading zeros of the time, with no loop.
+
+#### D2545. A plan's identifier is the XXH3-64 of its canonical shape
+
+PLAN_ID tells a reader the plan a statement read rows by, so a plan
+changed by new statistics or an index made shows as a new identifier.
+It is the XXH3-64 (D460) of the plan's operators in preorder, each by
+its name, the table and index it reads, and the number of its inputs
+(`physical/fingerprint.rs`). Constants, estimates, costs and a
+parallel part's degree are left out, since they change from run to run
+of one plan. So the same plan has the same identifier on every run and
+every server of a version, shown as 16 hexadecimal digits.
+
+A statement notes the identifier of the first plan it runs, its query
+or the rows its UPDATE or DELETE finds, and one that runs none, a SET
+or a DDL statement, has none, the null value. A kept plan makes its
+identifier once, so an execution of a prepared statement notes it for
+a load. An identifier of 0 is taken as 1, since 0 means none.
+
+#### D2550. Each statistics view tells when its counts began
+
+A count that is lower on a second read was reset, but one that has not
+moved may have been reset and run nothing since, or run nothing at
+all. So STATEMENT_STATISTICS, TABLE_STATISTICS and INDEX_STATISTICS
+each show COUNTING_SINCE, when the counts of the row began, by the
+database's clock (D54). The statements' tallies begin as the database
+is made, and again as STATEMENTS.KEPT goes to 0 or from it, which
+drops them. A table's times begin as the database's counts do. An
+index's searches begin as it is made or the database is. A clock
+given to the database begins each of them by it, so a test's fixed
+clock gives fixed times. All are kept with what ran (`system::Ran`)
+and the index's counts, so a database opened again in place keeps
+them, as it keeps the counts.
+
+#### D2551. SERVER tells when the database's counts and the server's own began
+
+SERVER's counts are of two kinds. The database's, COMMITTED to
+BYTES_ON_DISK, go on as it is opened again in place (D1487). The
+server's own, WORKERS_BUSY to CLOSED_UNTOLD and the bytes of its
+connections, begin as it starts. So SERVER shows COUNTING_SINCE, when
+the database's began (D2550), and SERVER_COUNTING_SINCE, when the
+server's did, by the system's clock. The row is read by those who may
+read SERVER, so the columns need no rule of their own.
 
 ## 2. Project layout
 

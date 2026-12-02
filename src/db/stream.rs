@@ -64,6 +64,8 @@ impl Stream {
     /// A lock is not granted; as `open`.
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
+        tx.stop.activity().planned(crate::physical::plan_id(&physical));
         // [DESIGN] Of the columns it reads, its increments reserved are
         // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
@@ -83,6 +85,12 @@ impl Stream {
     ///
     /// A lock is not granted; as `open`.
     pub(super) fn run(st: &Arc<State>, tx: &Txn, run: Run, (reads, slots): (Arc<[QualifiedName]>, Option<Slots>)) -> Result<Stream> {
+        // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
+        let id = match &run {
+            Run::Plan(physical) => crate::physical::plan_id(physical),
+            Run::Point(kept) => kept.plan_id(),
+        };
+        tx.stop.activity().planned(id);
         let (physical, slots, subqueries) = match run {
             Run::Plan(physical) => (*physical, slots, None),
             Run::Point(kept) => {
@@ -260,8 +268,9 @@ pub struct Cursor {
     pub(super) db: Database,
     /// Its session's, which cancels a fetch as a statement (RULES.md D44).
     pub(super) stop: Arc<Stop>,
-    /// Its work, timed, to tell if it is slow (`db/slow.rs`).
-    pub(super) timed: Option<super::slow::Timed<String>>,
+    /// Its work, timed, to tell if it is slow (`db/slow.rs`). It is boxed,
+    /// as what its run spent makes it as large as the rest of the cursor.
+    pub(super) timed: Option<Box<super::slow::Timed<String>>>,
     /// Its session's time zone displacement as it was opened, its times
     /// and timestamps without time zone shown in [ISO/IEC 9075:1992 §6.1
     /// GR5].
@@ -288,7 +297,7 @@ impl Cursor {
     pub fn fetch(&mut self) -> Result<Option<Row>> {
         let _window = self.stop.window();
         if let Some(timed) = self.timed.as_mut() {
-            timed.resumed();
+            timed.resumed(self.stop.activity());
         }
         let next = match lock_builtin(&self.rows).as_mut() {
             Some(rows) => rows.next(),

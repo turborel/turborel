@@ -52,7 +52,15 @@ pub(crate) fn prepared_plan(plan: Plan, budget: Option<&Arc<MemoryBudget>>) -> R
     let fills = filling.fills.get();
     let raising = filling.raising.take();
     let subqueries = Arc::default();
-    Ok(Kept { plan: if fills { plan } else { prepared }, fills, raising, point: OnceLock::new(), range: OnceLock::new(), subqueries })
+    Ok(Kept {
+        plan: if fills { plan } else { prepared },
+        fills,
+        raising,
+        point: OnceLock::new(),
+        range: OnceLock::new(),
+        subqueries,
+        id: OnceLock::new(),
+    })
 }
 
 struct Filling<'a> {
@@ -259,9 +267,18 @@ pub(crate) struct Kept {
     range: OnceLock<Option<RangeRead>>,
     /// What its correlated subqueries settled (RULES.md D793).
     subqueries: Arc<KeptSubqueries>,
+    /// Its plan's identifier, made as first asked (RULES.md D2545).
+    id: OnceLock<u64>,
 }
 
 impl Kept {
+    /// \[EXTENSION\] Its plan's identifier, made once, so an execution of
+    /// it, a point read too, notes it for no more than a load (RULES.md
+    /// D2545).
+    pub(crate) fn plan_id(&self) -> u64 {
+        *self.id.get_or_init(|| crate::physical::plan_id(&self.plan))
+    }
+
     /// Whether an execution with the values `slots` places each of its
     /// probes' values. It does if none of them raises, as a plan made with
     /// the values folds each that raises nothing into its probe (RULES.md D793). An

@@ -11,7 +11,7 @@
 //! those not yet dropped, and is exact once they are.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use crate::error::Result;
 use crate::sync::stripe_of;
@@ -41,19 +41,38 @@ struct Stripe {
 }
 
 /// \[DESIGN\] An index's counts of searches and the entries they gave,
-/// since the database was opened or the index was made.
+/// since the database was opened or the index was made, and when that was
+/// (RULES.md D2550).
 #[derive(Debug)]
 pub struct Uses {
     stripes: Vec<Stripe>,
+    /// When the counts began, in microseconds from 1970.
+    since: AtomicI64,
 }
 
 impl Default for Uses {
     fn default() -> Self {
-        Uses { stripes: (0..STRIPES).map(|_| Stripe::default()).collect() }
+        Uses::begun(0)
     }
 }
 
 impl Uses {
+    /// Counts begun at `since`, in microseconds from 1970.
+    pub(crate) fn begun(since: i64) -> Uses {
+        Uses { stripes: (0..STRIPES).map(|_| Stripe::default()).collect(), since: AtomicI64::new(since) }
+    }
+
+    /// \[EXTENSION\] When the counts began, in microseconds from 1970.
+    pub fn since(&self) -> i64 {
+        self.since.load(Ordering::Relaxed)
+    }
+
+    /// The counts begin, as to when, at `since`, as a clock given makes
+    /// them (`Database::set_clock`).
+    pub(crate) fn restamp(&self, since: i64) {
+        self.since.store(since, Ordering::Relaxed);
+    }
+
     /// Adds `searches` searches, which gave `entries` entries, to this
     /// thread's stripe.
     pub(crate) fn add(&self, searches: u64, entries: u64) {
