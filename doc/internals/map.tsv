@@ -69,13 +69,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	item	src/log.rs#Log	c4c0f054503450a3	
 02-invariants	rule	R-CF-6	4607803e1e0d371f	
 02-invariants	rule	R-ERR-1	4504c7ff540e4fb2	
-02-invariants	rule	R-ERR-2	61a50df5f747e4b9	
+02-invariants	rule	R-ERR-2	9dc8cf38858be5cc	R-ERR-2 names the accessor of the rule an error keeps, and every failure is still an SQL error naming its rule
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
 03-statements	chapter	-	2faef3db61e8d1de	
 03-statements	decision	D105	dcc30fe3cc9567f8	
-03-statements	decision	D106	d1707cb32293678d	
+03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
 03-statements	decision	D1086	cec1ea4b7148384c	
 03-statements	decision	D1089	8a4942c9c2435253	
 03-statements	decision	D1092	7aef66f41bd65b2b	
@@ -275,7 +275,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/system	09f51796dd157df5	
 06-tables	chapter	-	73dc1403e6723b8d	
 06-tables	decision	D100	843615caa252f0ff	
-06-tables	decision	D106	d1707cb32293678d	
+06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
 06-tables	decision	D1142	693ac927069953cb	
 06-tables	decision	D1146	84d1268ade12aa87	
