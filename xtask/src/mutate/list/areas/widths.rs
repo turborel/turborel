@@ -109,7 +109,7 @@ pub const WIDTHS: [Mutation; 14] = [
         breaks: "a large file's root names every leaf, put whole at each sync (RULES.md D1631)",
         file: "src/disk/store/nodes.rs",
         original: "while named < leaves && level < MAX_LEVELS {",
-        replacement: "while named < leaves && level < 1 {",
+        replacement: "while named < leaves && level < MAX_LEVELS.min(1) {",
         integration: &[LEVELS],
         unit: &["disk::store::nodes::tests::nodes_read_back_and_roots_take_the_levels_they_need"],
     },
