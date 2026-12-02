@@ -10,10 +10,11 @@ use turborel::backup::BackupTarget;
 use turborel::backup::seed::RecoveryTarget;
 use turborel::db::backup::CopyOptions;
 use turborel::db::{Database, OpenOptions};
-use turborel::disk::io::FileSystem;
+use turborel::disk::io::{Durability, FileSystem, OpenMode};
+use turborel::disk::store::CHUNK_BYTES;
 
 use super::faults::FaultStore;
-use super::{base, fs_of, objects_of, opened, state, store_at};
+use super::{CACHE, base, fs_of, objects_of, on_store, opened, state, store_at};
 use crate::common::Scratch;
 
 /// The most changes a step of these makes, past which a test fails.
@@ -68,6 +69,56 @@ fn a_crash_at_each_change_of_a_commit_and_checkpoint() {
         }
     }
     panic!("the commit and checkpoint made more than {MOST} changes");
+}
+
+/// File `f` of `dir` in `store`, whole, as a process reads it through a
+/// cache of one chunk.
+fn file_in(store: &Arc<dyn BackupTarget>, dir: &Path) -> Vec<u8> {
+    let fs = on_store(store, CHUNK_BYTES);
+    let _lock = fs.lock(&dir.join("lock")).unwrap();
+    let f = fs.open(&dir.join("f"), OpenMode::ReadOnly).unwrap();
+    let mut out = vec![0; usize::try_from(f.size().unwrap()).unwrap()];
+    f.read_exact_at(&mut out, 0).unwrap();
+    out
+}
+
+/// Verifies: [DESIGN] RULES.md D1533, D2720. A file grows through a cache
+/// of one chunk, so its chunks are put as they are written, and is then
+/// synced. A process that dies at any change of that leaves the file as
+/// its last sync left it or as the sync under way made it, its size and
+/// its pages together, never a size whose pages are short of it.
+#[test]
+fn a_crash_at_each_change_of_a_file_grown_past_the_cache() {
+    let scratch = Scratch::new("crash-grown");
+    let inner = store_at(&scratch, "store");
+    let dir = scratch.path("db");
+    let fs = on_store(&inner, CACHE);
+    fs.create_dir_all(&dir).unwrap();
+    let lock = fs.lock(&dir.join("lock")).unwrap();
+    let f = fs.open(&dir.join("f"), OpenMode::CreateNew).unwrap();
+    f.write_all_at(&vec![1; 2 * CHUNK_BYTES + CHUNK_BYTES / 2], 0).unwrap();
+    f.sync(Durability::Data).unwrap();
+    drop((f, lock, fs));
+    let grown = vec![2_u8; 5 * CHUNK_BYTES];
+    let mut expected = file_in(&inner, &dir);
+    for n in 0..MOST {
+        let faulty = FaultStore::new(Arc::clone(&inner));
+        faulty.die_after(u64::MAX);
+        let fs = on_store(&(Arc::clone(&faulty) as Arc<dyn BackupTarget>), CHUNK_BYTES);
+        let lock = fs.lock(&dir.join("lock")).unwrap();
+        let f = fs.open(&dir.join("f"), OpenMode::ReadWrite).unwrap();
+        faulty.die_after(n);
+        let written = grown.chunks(8192).zip((0_u64..).step_by(8192)).try_for_each(|(page, at)| f.write_all_at(page, at));
+        let done = written.is_ok() && f.sync(Durability::Data).is_ok() && !faulty.died();
+        drop((f, lock, fs));
+        let found = file_in(&inner, &dir);
+        assert!(found == expected || found == grown, "died at change {n}: {} bytes", found.len());
+        expected = found;
+        if done {
+            return;
+        }
+    }
+    panic!("growing the file made more than {MOST} changes");
 }
 
 /// The parent in `scratch`, closed, and what it holds.
