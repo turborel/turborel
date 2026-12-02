@@ -69,7 +69,7 @@ fn added_requests_read_back_as_written() {
         Request::Describe(Described::Cursor { statement: 4, cursor: 0 }),
         Request::Ping,
         Request::Reset,
-        Request::ChangeUser { user: "Y".into(), mechanism: "password".into(), initial: vec![1, 2, 3] },
+        Request::ChangeUser { user: "Y".into(), mechanism: "password".into(), initial: vec![1, 2, 3], role: None },
         Request::CopyIn { table: "S.T".into(), columns: vec!["A".into(), "B".into()], ends: true },
         Request::CopyIn { table: "T".into(), columns: vec![], ends: false },
         Request::CopyData(vec![vec![Value::Null, Value::Char("x".into())], vec![]]),

@@ -96,6 +96,7 @@ fn fields(json: &mut Json, event: &Event) {
         }
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
         Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
+        Event::RolePassedOver { user, role } => json.texts(&[("event", "role_passed_over"), ("user", user), ("role", role)]),
         Event::Reconfigured { members } => json.texts(&[("event", "reconfigured"), ("members", members)]),
         Event::Registered { kind, name } => json.texts(&[("event", "registered"), ("kind", &format!("{kind:?}")), ("name", name)]),
         Event::Failed(e) => failed(json, e),

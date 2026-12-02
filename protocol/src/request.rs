@@ -171,6 +171,9 @@ pub enum Request {
         mechanism: String,
         /// The mechanism's first bytes.
         initial: Vec<u8>,
+        /// \[EXTENSION\] With `role`, the role the new session sets as it
+        /// begins, as Hello's does (RULES.md D2606). Its tail.
+        role: Option<String>,
     },
     /// \[DESIGN\] With `copy`, rows into the columns `columns` of the table
     /// `table`, sent in CopyData until CopyEnd, inserted as they come, with

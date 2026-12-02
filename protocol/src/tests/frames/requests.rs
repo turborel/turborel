@@ -231,7 +231,7 @@ fn renewals() -> Vec<Sample> {
         client(
             "change-user",
             &[CHANGE_USER],
-            &Request::ChangeUser { user: "BOB".into(), mechanism: "password".into(), initial: b"secret".to_vec() },
+            &Request::ChangeUser { user: "BOB".into(), mechanism: "password".into(), initial: b"secret".to_vec(), role: None },
             "ChangeUser to BOB, mechanism password, first bytes secret",
         ),
         client(

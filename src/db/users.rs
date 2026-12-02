@@ -489,8 +489,8 @@ impl Session {
         match stmt {
             UserStatement::Create { name: (name, at), password, limits, role } => {
                 let properties = (UserLimits::default().with(limits), self.default_role_named(name, role.as_ref())?.role());
-                let verifier = verified(name, password)?;
-                self.db.user((name, Some(verifier.as_slice())), Act::Create, properties).or_at(*at)?;
+                let proof = verified(name, password)?;
+                self.db.user((name, Some(proof.as_slice())), Act::Create, properties).or_at(*at)?;
             }
             UserStatement::Properties { name: (name, at), limits, role } => {
                 let role = self.default_role_named(name, role.as_ref())?;

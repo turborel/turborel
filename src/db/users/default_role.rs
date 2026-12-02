@@ -16,8 +16,11 @@
 //! only where it is a role granted to the user or to PUBLIC then, as SET
 //! ROLE asks [§19.3 GR3c]. One revoked or dropped since is passed over and
 //! the session begins with no role, so no revocation keeps a user from
-//! signing in. The name stays with the user, and shown, until it is
-//! changed. A session begun keeps its role when the user's default changes.
+//! signing in. It is not passed over in silence. The database tells its
+//! diagnostics (`Event::RolePassedOver`), and a server tells its client a
+//! warning, SQLSTATE 01T03, as it signs in. The name stays with the user,
+//! and shown, until it is changed. A session begun keeps its role when the
+//! user's default changes.
 
 use std::sync::Arc;
 
@@ -25,6 +28,7 @@ use super::{Users, refused};
 use crate::ast::{DefaultRole, UserLimit};
 use crate::bytes::{Put, Reader, count_of};
 use crate::db::{Database, Session, State};
+use crate::diagnostics::Event;
 use crate::error::{At, Result};
 use crate::log::record::Change;
 
@@ -163,6 +167,20 @@ impl Database {
         Ok(self.snapshot()?.users.default_role(name).map(str::to_owned))
     }
 
+    /// \[EXTENSION\] The default role of the user `name` that a session of
+    /// it begun now passes over, as no role granted to it or to PUBLIC
+    /// (RULES.md D2604); none if it has no default role, or one it holds.
+    /// So a server warns its client as it signs in.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn default_role_passed_over(&self, name: &str) -> Result<Option<String>> {
+        let st = self.snapshot()?;
+        let passed = st.users.default_role(name).filter(|role| !crate::db::roles::granted_to(st.catalog.roles(), name, role));
+        Ok(passed.map(str::to_owned))
+    }
+
     /// \[EXTENSION\] Sets the limits of the user `name` that `changes`
     /// names, as ALTER USER does, the others as they are, and its default
     /// role as `role` says, in one change (RULES.md D1485, D2601). The role
@@ -210,13 +228,15 @@ impl Session {
     /// just begun to its user's default role, as SET ROLE of it would,
     /// where that is a role granted to the user or to PUBLIC now
     /// [ISO/IEC 9075-2:2023 §19.3 GR3c]. Else the session begins with no
-    /// role, as the standard's does [§4.45.2]. A session of no user's
-    /// identifier, or of a database it cannot read, begins so too.
+    /// role, as the standard's does [§4.45.2], and the diagnostics are told
+    /// (RULES.md D2604). A session of no user's identifier, or of a
+    /// database it cannot read, begins with none too.
     pub(in crate::db) fn start_role(&self) {
         let Ok(st) = self.db.snapshot() else { return };
         let user = self.user_identifier.borrow().clone();
         let Some(role) = st.users.default_role(&user) else { return };
         if !crate::db::roles::granted_to(st.catalog.roles(), &user, role) {
+            self.db.emit(&Event::RolePassedOver { user, role: role.to_owned() });
             return;
         }
         self.role.replace(Some(role.to_owned()));

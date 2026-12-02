@@ -334,6 +334,7 @@ async fn authenticate(
     let granted = Capabilities::of(&offer.capabilities).and(offered);
     let mut told = status::Status::default();
     let mut replies = if granted.has(STATUS) { told.begun(&session) } else { Vec::new() };
+    replies.extend(notices::passed_over(db, &authorization, granted)?);
     let ready =
         Reply::Ready { authorization: authorization.clone(), key: key.key, capabilities: granted.names(), server: turborel::product() };
     replies.push(ready);
@@ -461,8 +462,9 @@ async fn run(wire: Wire, (services, present, peer): (&Services, &Present, &Peer)
                 Ok(()) => continue,
                 Err(e) => break Err(e),
             },
-            Ok(Next::ChangeUser { user, mechanism, initial }) => {
-                let changed = renew::change_user(&mut lent, (services, present, peer), &mut login, (user, mechanism, initial)).await;
+            Ok(Next::ChangeUser { user, mechanism, initial, role }) => {
+                let asked = (user, mechanism, initial, role);
+                let changed = renew::change_user(&mut lent, (services, present, peer), &mut login, asked).await;
                 running = Running::new(services, present, login.user.as_deref());
                 match changed {
                     Ok(()) => continue,

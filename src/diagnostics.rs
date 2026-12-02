@@ -151,6 +151,15 @@ pub enum Event {
         /// The owner's authorization identifier.
         name: String,
     },
+    /// \[EXTENSION\] A session of `user` began with no role, as its default
+    /// role `role` is no role granted to it or to PUBLIC now, revoked or
+    /// dropped since it was set (RULES.md D2604).
+    RolePassedOver {
+        /// The user's authorization identifier.
+        user: String,
+        /// Its default role's name.
+        role: String,
+    },
     /// \[EXTENSION\] A program was asked to make a database's first user
     /// its owner as it served it, and the database had an owner already,
     /// so it kept it and nothing changed (RULES.md D1449).
@@ -405,7 +414,8 @@ impl Event {
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
             | Event::LoginFailed { .. }
-            | Event::ConnectionsRefused { .. } => Level::Warning,
+            | Event::ConnectionsRefused { .. }
+            | Event::RolePassedOver { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
             Event::Replica { change } => match change {

@@ -40,8 +40,9 @@ pub(super) const INSERT_ROWS: u8 = 26;
 pub(super) const GROUP_LOADED: u8 = 27;
 /// \[EXTENSION\] A user's limits (RULES.md D1485).
 pub(super) const USER_LIMITS: u8 = 28;
-/// \[EXTENSION\] A user's default role (RULES.md D2602).
-pub(super) const USER_ROLE: u8 = 29;
+/// \[EXTENSION\] A user's default role (RULES.md D2602). Tags 29 and 30
+/// are those of the records of index structures.
+pub(super) const USER_ROLE: u8 = 31;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
 /// D57). A kind added gets its tag in `Change::kind`, whose match has no

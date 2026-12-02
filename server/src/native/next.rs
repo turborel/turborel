@@ -30,8 +30,9 @@ pub(super) enum Next {
     /// The session back to its state at login (RULES.md D189).
     Reset,
     /// The connection authenticated again, as `user`, by `mechanism`, with
-    /// first bytes `initial`.
-    ChangeUser { user: String, mechanism: String, initial: Vec<u8> },
+    /// first bytes `initial`, its new session setting `role` if named
+    /// (RULES.md D2606).
+    ChangeUser { user: String, mechanism: String, initial: Vec<u8>, role: Option<String> },
 }
 
 /// `attributes`, as a request carries them, none if empty.
@@ -97,7 +98,7 @@ pub(super) fn next_of(request: Request, granted: Capabilities) -> Result<Option<
         Request::Ping => return Ok(None),
         Request::Terminate => return Ok(Some(Next::Terminate)),
         Request::Reset => return Ok(Some(Next::Reset)),
-        Request::ChangeUser { user, mechanism, initial } => return Ok(Some(Next::ChangeUser { user, mechanism, initial })),
+        Request::ChangeUser { user, mechanism, initial, role } => return Ok(Some(Next::ChangeUser { user, mechanism, initial, role })),
         Request::Hello { .. } | Request::Answer(_) => return Err(broken("[DESIGN] a connection is authenticated once")),
         Request::Cancel(_) => return Err(broken("[DESIGN] a Cancel is a connection's first and only message")),
     })))

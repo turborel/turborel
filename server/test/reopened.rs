@@ -218,7 +218,7 @@ fn begun(server: &Running, way: Way, client: &mut Client) -> (Raw, Vec<u8>) {
             };
             raw.send(&hello);
             assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
-            raw.send(&Request::ChangeUser { user, mechanism, initial });
+            raw.send(&Request::ChangeUser { user, mechanism, initial, role: None });
         }
     }
     let server_first = match raw.receive() {
@@ -323,7 +323,7 @@ fn a_change_user_taken_while_the_database_is_opened_again_is_rejected() {
     };
     raw.send(&hello);
     assert!(matches!(raw.receive(), Some(Reply::Ready { .. })), "logged in as X first");
-    raw.send(&Request::ChangeUser { user: "ann".into(), mechanism: TWICE.into(), initial: vec![] });
+    raw.send(&Request::ChangeUser { user: "ann".into(), mechanism: TWICE.into(), initial: vec![], role: None });
     assert!(matches!(raw.receive(), Some(Reply::Challenge(_))), "challenged");
     armed.store(true, Ordering::Release);
     let reopening = std::thread::spawn({
