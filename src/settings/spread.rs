@@ -21,7 +21,7 @@ pub(super) fn definitions() -> [Definition; 3] {
         defined(
             ("EXECUTOR.SPREAD_MEMBERS", at_least(0), count(0)),
             SESSION,
-            "The most other members of its replica group a query's parallel part runs some of its morsels on, each member that has applied the log through the statement's snapshot. Zero, the default, runs every part on its own node alone. The planner spreads a part over fewer when its rows would cost more to send than to read. A node of one thread, EXECUTOR.DEGREE of 1 among them, still spreads a part its members are worth, its own thread reading a share, so leave this at 0 to read serially. Its rows are the same either way.",
+            "The most other members of its replica group a query's parallel part runs some of its morsels on, each member that has applied the log through the statement's snapshot. Zero, the default, runs every part on its own node alone. The planner spreads a part over fewer when its rows would cost more to send than to read. A node of one thread, EXECUTOR.DEGREE of 1 among them, still spreads a part its members are worth, so leave this at 0 to read serially. Its rows are the same either way.",
         ),
         defined(
             ("EXECUTOR.SPREAD_WORKERS", at_least(0), count(0)),
