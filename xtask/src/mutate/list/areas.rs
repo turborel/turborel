@@ -10,6 +10,7 @@ mod btree;
 mod budget;
 mod bulk;
 mod call_modes;
+mod capabilities;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -434,6 +435,7 @@ fn grouping() -> [&'static [Mutation]; 28] {
         &xml_runs::XML_RUNS,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &capabilities::CAPABILITIES,
     ]
 }
 

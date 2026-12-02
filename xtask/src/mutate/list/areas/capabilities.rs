@@ -1,0 +1,161 @@
+//! The mutations of the links' capabilities and groups (RULES.md R-TEST-9,
+//! D1680 to D1683). A link speaks only what both its ends offer, withholds
+//! a frame that needs what it lacks, keeps a link without heartbeats
+//! through silence, and refuses a member of another group. The consensus
+//! is told what each link speaks, and asks no member without asked view
+//! changes, counting it willing.
+
+use super::super::{Mutation, Package};
+
+/// The registry's file.
+const REGISTRY: &str = "replication/src/capabilities.rs";
+/// The hello's file.
+const HELLO: &str = "server/src/replication/net/hello.rs";
+/// The links' file of heartbeats and silence.
+const ALIVE: &str = "server/src/replication/net/alive.rs";
+/// The asking's file.
+const ASKING: &str = "replication/src/vr/asking.rs";
+/// The simulation of groups of mixed builds.
+const MIXED: &str = "simulation::groups_of_mixed_builds_stay_safe_and_change_views";
+/// The unit test of tags 13 and 14 withheld on a link.
+const WITHHELD: &str = "replication::net::alive::tests::a_link_withholds_tags_13_and_14_from_a_member_without_them";
+/// The unit test of a link without heartbeats.
+const UNBEATEN: &str = "replication::net::alive::tests::a_link_without_heartbeats_beats_none_and_is_never_dropped_for_silence";
+/// The unit test of a transport speaking to an older member.
+const OLDER: &str = "replication::net::alive::tests::a_transport_speaks_to_an_older_member_without_what_it_lacks";
+/// The unit test of the asking without a member's capability.
+const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_never_asked_and_counts_as_willing";
+
+/// Each rule of the capabilities and groups taken away, which its tests
+/// must then fail.
+pub const CAPABILITIES: [Mutation; 12] = [
+    Mutation {
+        name: "capability-never-needed",
+        package: Package::Replication,
+        breaks: "a link carries every frame, so a member is sent tags its build refuses",
+        file: REGISTRY,
+        original: "        needed(table, frame).is_none_or(|c| self.has(c))",
+        replacement: "        needed(table, frame).is_none_or(|_| true)",
+        integration: &[],
+        unit: &[
+            "capabilities::tests::a_link_carries_a_gated_frame_only_if_it_speaks_its_capability",
+            "capabilities::tests::a_parts_link_carries_a_gated_kind_only_if_it_speaks_it",
+        ],
+    },
+    Mutation {
+        name: "capabilities-of-either",
+        package: Package::Replication,
+        breaks: "a link speaks what either end offers, so an older member is sent what it lacks",
+        file: REGISTRY,
+        original: "        Capabilities(self.0 & other.0)",
+        replacement: "        Capabilities(self.0 | other.0)",
+        integration: &[],
+        unit: &["capabilities::tests::the_set_both_have_is_what_each_offers"],
+    },
+    Mutation {
+        name: "ask-change-ungated",
+        package: Package::Replication,
+        breaks: "ASKCHANGE needs no capability, so a member without asked view changes is sent tag 13",
+        file: REGISTRY,
+        original: "    gated(tags::ASK_CHANGE, \"ASKCHANGE\", ASKED_CHANGES),",
+        replacement: "    base(tags::ASK_CHANGE, \"ASKCHANGE\"),",
+        integration: &[],
+        unit: &["capabilities::tests::tags_13_and_14_need_asked_view_changes"],
+    },
+    Mutation {
+        name: "heartbeat-ungated",
+        package: Package::Replication,
+        breaks: "an empty frame needs no capability, so a member without heartbeats is sent them",
+        file: REGISTRY,
+        original: "        None => Some(HEARTBEATS),",
+        replacement: "        None => None,",
+        integration: &[],
+        unit: &[
+            "capabilities::tests::tags_13_and_14_need_asked_view_changes",
+            "capabilities::tests::a_link_carries_a_gated_frame_only_if_it_speaks_its_capability",
+        ],
+    },
+    Mutation {
+        name: "link-made-sends-all",
+        package: Package::Server,
+        breaks: "a link this member made sends every frame queued, tags 13 and 14 to a member without them",
+        file: ALIVE,
+        original: "        if !spoken.carries(&frame) {\n            continue;\n        }",
+        replacement: "",
+        integration: &[],
+        unit: &[WITHHELD, UNBEATEN, OLDER],
+    },
+    Mutation {
+        name: "silence-watched-without-heartbeats",
+        package: Package::Server,
+        breaks: "a link without heartbeats is dropped for silence, so a member without them is cut off while idle",
+        file: ALIVE,
+        original: "    let beating = spoken.has(HEARTBEATS);\n    tokio::select! {\n        biased;\n        why = drain(&mut reading) => why,",
+        replacement: "    let beating = true;\n    tokio::select! {\n        biased;\n        why = drain(&mut reading) => why,",
+        integration: &[],
+        unit: &[UNBEATEN],
+    },
+    Mutation {
+        name: "group-unchecked",
+        package: Package::Server,
+        breaks: "a member of another group is linked as one of this group",
+        file: HELLO,
+        original: "        if other.group != self.group {",
+        replacement: "        if other.group == u64::MAX {",
+        integration: &[],
+        unit: &[
+            "replication::net::hello::tests::a_member_of_another_group_is_refused_at_both_ends",
+            "replication::net::alive::tests::a_transport_refuses_a_member_of_another_group",
+        ],
+    },
+    Mutation {
+        name: "answer-not-agreed",
+        package: Package::Server,
+        breaks: "the member that made a link speaks all it offers, whatever the other answered",
+        file: HELLO,
+        original: "    ours.agreed(Hello { from: to, offers: Capabilities::from_bits(both), group })",
+        replacement: "    ours.agreed(Hello { from: to, offers: ours.offers, group })",
+        integration: &[],
+        unit: &["replication::net::hello::tests::members_of_two_builds_agree_on_what_both_have", OLDER],
+    },
+    Mutation {
+        name: "spoken-forgotten",
+        package: Package::Server,
+        breaks: "the transport never tells what a member's link speaks, so the consensus asks it what it cannot answer",
+        file: "server/src/replication/net.rs",
+        original: "self.spoken.lock().unwrap_or_else(PoisonError::into_inner).insert(member, spoken);",
+        replacement: "drop(spoken);",
+        integration: &[],
+        unit: &[OLDER],
+    },
+    Mutation {
+        name: "spoken-never-told",
+        package: Package::Replication,
+        breaks: "the driver never tells the consensus what the links speak, so VR asks members that cannot answer",
+        file: "replication/src/driver/spoken.rs",
+        original: "            if self.spoken.news(member, capabilities) {",
+        replacement: "            if self.spoken.news(member, capabilities) && member.0 == 0 {",
+        integration: &[MIXED],
+        unit: &[],
+    },
+    Mutation {
+        name: "unasked-asked",
+        package: Package::Replication,
+        breaks: "VR sends ASKCHANGE to a member without asked view changes",
+        file: ASKING,
+        original: ".partition(|m| !self.asking.unasked.contains(m));",
+        replacement: ".partition(|_| true);",
+        integration: &[MIXED],
+        unit: &[UNASKED],
+    },
+    Mutation {
+        name: "unasked-not-counted",
+        package: Package::Replication,
+        breaks: "a member without asked view changes is not counted willing, so the asking waits for an answer that never comes",
+        file: ASKING,
+        original: "(view, unasked.into_iter().collect());",
+        replacement: "(view, BTreeSet::new()); drop(unasked);",
+        integration: &[],
+        unit: &[UNASKED],
+    },
+];

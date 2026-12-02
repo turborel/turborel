@@ -6,8 +6,11 @@
 //! authorities of REPLICATION.CA verify (`member_tls.rs`). On one machine
 //! they may go in the clear (REPLICATION.TLS OFF).
 //!
-//! A connection begins with a hello naming the member that made it. It
-//! then carries frames, each its length and then its bytes. A listener
+//! A connection begins with a hello naming the member that made it, the
+//! capabilities its build offers and its group, and the member that takes
+//! it answers with the set both have (`net/hello.rs`, D1680, D1683). It
+//! then carries frames, each its length and then its bytes, those that
+//! need a capability the link lacks withheld (D1681). A listener
 //! takes the connections of the other members at REPLICATION.LISTEN. It
 //! puts each frame arrived in the driver's inbox and asks for its job
 //! (`JobAsker`).
@@ -26,6 +29,8 @@
 //! a few ticks is dropped and made again (`net/alive.rs`, RULES.md D1621).
 
 mod alive;
+mod hello;
+mod linked;
 mod sockets;
 
 use std::collections::BTreeMap;
@@ -43,8 +48,10 @@ use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::error::{Code, Result, SqlError};
 use turborel::threads::JobAsker;
 use turborel_replication::driver::Inbox;
-use turborel_replication::{Configuration, Member, ReplicaId, Transport};
+use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
+use self::hello::Hello;
+use self::linked::Linked;
 use super::member_tls::Security;
 use super::shown::Links;
 use crate::listening::addresses;
@@ -90,6 +97,12 @@ pub struct TcpTransport {
     parts: Arc<super::parts::Serving>,
     /// The members linked, which a reconfiguration changes.
     linked: Mutex<Linked>,
+    /// \[DESIGN\] What its links offer, and the group it is a member of
+    /// (RULES.md D1680, D1683).
+    offers: Capabilities,
+    group: u64,
+    /// \[DESIGN\] What the link to each member last agreed to speak.
+    spoken: Mutex<BTreeMap<ReplicaId, Capabilities>>,
     inbox: Arc<Inbox>,
     links: Arc<Links>,
     /// What asks for the driver's job, once it serves.
@@ -171,6 +184,9 @@ impl TcpTransport {
             timing: super::parts::Timing::of(tick),
             parts: Arc::default(),
             linked: Mutex::new(linked),
+            offers: Capabilities::built(),
+            group: hello::ONE_GROUP,
+            spoken: Mutex::default(),
             inbox,
             links,
             asker: OnceLock::new(),
@@ -317,21 +333,23 @@ impl TcpTransport {
         asker: &JobAsker,
         db: &Database,
     ) -> std::result::Result<(), String> {
-        let mut hello = [0_u8; 12];
-        stream.read_exact(&mut hello).await.map_err(|e| format!("no hello: {e}"))?;
-        let part = hello.get(..8) == Some(super::parts::HELLO.as_slice());
-        if hello.get(..8) != Some(HELLO.as_slice()) && !part {
+        let mut bytes = [0_u8; hello::LEN];
+        stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
+        let (name, theirs) = Hello::read(&bytes);
+        let part = name == super::parts::HELLO.as_slice();
+        if name != HELLO.as_slice() && !part {
             return Err("not a replica's hello".to_owned());
         }
-        let from = ReplicaId(u32::from_le_bytes(hello.get(8..12).and_then(|b| b.try_into().ok()).unwrap_or_default()));
+        let from = theirs.from;
         if !self.linked.lock().unwrap_or_else(PoisonError::into_inner).linked(from) || from == self.me {
             return Err(format!("member {} is no other member", from.0));
         }
+        let spoken = hello::answer(&mut stream, self.hello(), theirs).await?;
         if part {
-            super::parts::serve(stream, db.clone(), (self.timing, &self.parts)).await;
+            super::parts::serve(stream, db.clone(), (self.timing, &self.parts), spoken).await;
             return Ok(());
         }
-        let why = alive::hear(stream, self.tick, |frame| {
+        let why = alive::hear(stream, (self.tick, spoken), |frame| {
             self.links.heard(from);
             if !frame.is_empty() {
                 self.inbox.push(from, frame);
@@ -350,12 +368,13 @@ impl TcpTransport {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
         loop {
-            match self.connect(&address, HELLO).await {
-                Ok(stream) => {
+            match self.connect((&address, member), HELLO).await {
+                Ok((stream, spoken)) => {
                     told = None;
+                    self.spoken.lock().unwrap_or_else(PoisonError::into_inner).insert(member, spoken);
                     self.links.up(member, true);
                     db.tell(&Event::Replica { change: ReplicaChange::Connected { member: member.0 } });
-                    let why = alive::carry(stream, &mut queue, self.tick).await;
+                    let why = alive::carry(stream, &mut queue, (self.tick, spoken)).await;
                     self.links.up(member, false);
                     db.tell(&Event::Replica { change: ReplicaChange::Disconnected { member: member.0, why } });
                     tokio::time::sleep(self.tick).await;
@@ -373,11 +392,17 @@ impl TcpTransport {
     }
 
     /// \[EXTENSION\] A connection to `member` carrying a part, its hello
-    /// written (RULES.md D1515).
-    pub(super) async fn connect_part(&self, member: ReplicaId) -> std::result::Result<Box<dyn Stream>, String> {
+    /// written and answered (RULES.md D1515, D1680), with what it speaks.
+    pub(super) async fn connect_part(&self, member: ReplicaId) -> std::result::Result<(Box<dyn Stream>, Capabilities), String> {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned();
         let address = address.ok_or_else(|| format!("member {} is no other member", member.0))?;
-        self.connect(&address, super::parts::HELLO).await
+        self.connect((&address, member), super::parts::HELLO).await
+    }
+
+    /// \[DESIGN\] What this member says of itself in a hello (RULES.md
+    /// D1680).
+    fn hello(&self) -> Hello {
+        Hello { from: self.me, offers: self.offers, group: self.group }
     }
 
     /// A connection to `member` at `address`, secured if the links are, its

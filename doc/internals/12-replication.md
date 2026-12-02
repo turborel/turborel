@@ -380,6 +380,20 @@ its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
 connection (D1622).
 
+Each link begins with a hello in which a member offers the capabilities
+of its build and names its group, and the member that takes it answers
+with the set both have (D1680). The link then carries a frame that needs
+a capability only if both its ends speak it, and a link without
+heartbeats is never dropped for its silence (D1681). The first bytes of
+every frame and every capability are taken in one registry, so no two
+ever meet. The consensus is told what each link speaks, and asks no
+member for an answer its build cannot give, counting it willing to
+change views since such a member changes them by its own timer (D1682).
+So members of two releases serve one group, and the protocols grow by
+capabilities while their versions stay. A member of another group is
+refused at both ends of a link (D1683), which guards the links of a
+node that serves many groups.
+
 SQL clients get no at-most-once guarantee (D57). A client that loses its
 connection while committing may not know whether its commit took
 effect.
@@ -470,8 +484,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493 and D1500 to D1519 in RULES.md, and
-  R-ERR-4.
+  D1490, D1491, D1492, D1493, D1500 to D1519 and D1680 to D1683 in
+  RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

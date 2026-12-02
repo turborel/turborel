@@ -51,3 +51,10 @@ client and a server of different releases speak what both know. The
 capability `database`, a Hello naming the database it is of, is one of
 them. A client that names a database of a server of an earlier release
 has its connection failed, as that server takes no such field.
+
+The links between the members of a replica group grow within their
+version 1 the same way. Each link's hello offers what the member's
+release can carry and names its group, and the link carries only what
+both members have, so members of different releases serve one group
+([Links between members](../operator/09-replication.md#links-between-members)).
+A member of another group is refused.

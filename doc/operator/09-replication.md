@@ -169,6 +169,20 @@ it at the first probe unanswered, should the heartbeats stop with a
 stopped node. REPLICAS shows each link as IS_CONNECTED and LAST_HEARD_MS
 ([Serving](#serving)).
 
+Each link begins with a hello in which its node offers what its release
+can carry, such as asked view changes and heartbeats, and names its
+group, and the other node answers with what both have. The link then
+carries only that, so nodes of two releases run in one group, as while
+the group is upgraded one node at a time. A member of a release without
+asked view changes is never asked, and counts as willing, since it
+changes views by its own timer. A link to a member without heartbeats
+carries none and is never dropped for that member's silence, TCP
+keepalive alone watching it. A node of another group is refused at both
+ends of the link. The node that made the link tells `disconnected` and
+the other tells `connection_refused`, each naming both groups, as in
+`member 2 is of group 4, and this member of group 0`, and the link is
+tried again until the groups agree. A node's database is group 0.
+
 A member started again, at its old address or a new one, takes the view
 it last knew from its log, and asks the others for a view change only
 once it hears no primary. A member that answers in a later view tells it
