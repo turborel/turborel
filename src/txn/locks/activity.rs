@@ -147,8 +147,15 @@ impl TableActivity {
     /// as a table renamed takes the lock of its new name and keeps its
     /// counts.
     pub(crate) fn carry(&self, from: &TableActivity) {
+        self.begin_at(from.now());
+    }
+
+    /// \[EXTENSION\] RULES.md D2683. Begins the counts again at `counts`,
+    /// as ALTER TABLE's copy of a table's rows, which changes no SQL-data,
+    /// leaves them as they were before it.
+    pub(crate) fn begin_at(&self, counts: TableCounts) {
         self.restart();
-        let TableCounts { scans, rows_read, inserted, updated, deleted } = from.now();
+        let TableCounts { scans, rows_read, inserted, updated, deleted } = counts;
         self.add([scans, rows_read, inserted, updated, deleted]);
     }
 

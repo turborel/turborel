@@ -3,13 +3,13 @@
 //! they are written, its scans' rows as each scan ends, a scan split into
 //! morsels once, and a column store's groups read, passed over and frozen.
 //! The view sums a partitioned table's partitions and asks for no
-//! statistics. A table made again counts from 0, and one renamed keeps its
-//! counts.
+//! statistics. A table made again counts from 0, one renamed keeps its
+//! counts, and ALTER TABLE's copy of its rows counts none.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const TABLE_ACTIVITY: [Mutation; 10] = [
+pub const TABLE_ACTIVITY: [Mutation; 11] = [
     Mutation {
         name: "activity-updates-uncounted",
         package: Package::Core,
@@ -88,6 +88,16 @@ pub const TABLE_ACTIVITY: [Mutation; 10] = [
         original: "            lock.activity.carry(&old.activity);",
         replacement: "            let _ = (&lock.activity, &old.activity);",
         integration: &["table_activity::lasting::a_table_made_again_counts_from_zero_and_one_renamed_keeps_its_counts"],
+        unit: &[],
+    },
+    Mutation {
+        name: "activity-alter-copy-counted",
+        package: Package::Core,
+        breaks: "the rows ALTER TABLE copies into new storage are counted as inserted (RULES.md D2683)",
+        file: "src/db/ddl/copied.rs",
+        original: "        lock.activity.begin_at(counts);",
+        replacement: "        let _ = (&lock.activity, counts);",
+        integration: &["table_activity::lasting::counts_last_through_idle_time_and_alter_table"],
         unit: &[],
     },
     Mutation {

@@ -34352,8 +34352,11 @@ starting point is the one hook a later point counted from would set.
 Until one is set, the counts are since the database was opened or the
 table made. A table renamed gets a lock of its new name, and its counts
 are carried to it (`TableActivity::carry`). ALTER TABLE, TRUNCATE TABLE
-and the maintenance keep the table's lock, so its counts go on. TRUNCATE
-TABLE deletes no row one at a time and counts none.
+and the maintenance keep the table's lock, so its counts go on. The rows
+ALTER TABLE copies into new storage are no change of SQL-data, and the
+counts are set back to what they were before the copy
+(`TableActivity::begin_at`). TRUNCATE TABLE deletes no row one at a time
+and counts none.
 
 ## 2. Project layout
 

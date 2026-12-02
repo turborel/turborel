@@ -77,6 +77,8 @@ pub(in crate::db) fn copy_rows(
     // (IV181).
     let stamp = if matches!(reshape, Reshape::Two(None)) { next.stamp_of(tx, &target)? } else { None };
     let retyped = retyped(next, &target, reshape);
+    // [EXTENSION] The copy is counted as no row inserted (RULES.md D2683).
+    let counted = next.lock_of(&target).ok().map(|lock| (lock.activity.now(), lock));
     for read in Arc::clone(st.storage_of(table)?).scan(tx.id, &columns) {
         let (_, row) = read?;
         let mut new = reshape.row(row);
@@ -101,6 +103,9 @@ pub(in crate::db) fn copy_rows(
             }
         }
         effects.inserted(&target, next.insert_row(tx, &target, &new)?, &new)?;
+    }
+    if let Some((counts, lock)) = counted {
+        lock.activity.begin_at(counts);
     }
     // The table's constraints, those of a column added among them, hold of
     // the rows copied.

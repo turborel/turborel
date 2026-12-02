@@ -308,7 +308,8 @@ A count past the 18 digits a column of counts holds is NULL.
 
 The counts begin at 0 as the database is opened, and as a table is
 made, though one of its name was dropped before. They go on through
-ALTER TABLE and TRUNCATE TABLE, and a table renamed keeps them. The
+ALTER TABLE and TRUNCATE TABLE, and a table renamed keeps them. The rows
+ALTER TABLE copies into new storage are not counted as inserted. The
 counts of a column store's groups are its storage's, and begin again
 when ALTER TABLE or TRUNCATE TABLE gives it new storage. None is kept
 in the database's files, so the counts begin again when it is opened
