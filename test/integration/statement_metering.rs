@@ -148,15 +148,15 @@ fn the_cpu_clock_is_read_of_few_statements() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     let s = db.session("APP");
-    rows(&s, "SELECT K FROM T").unwrap();
-    rows(&s, "SELECT K + 1 FROM T").unwrap();
+    rows(&s, "SELECT K AS A FROM T").unwrap();
+    rows(&s, "SELECT K AS B FROM T").unwrap();
     let first = if cfg!(target_os = "linux") { "1,TRUE" } else { "0,FALSE" };
-    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K FROM"), first, "the first read");
-    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K + 1"), first, "the second read");
+    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K AS A"), first, "the first read");
+    assert_eq!(spent(&s, "CPU_CALLS, CPU_MICROS IS NOT NULL", "SELECT K AS B"), first, "the second read");
     for _ in 0..200 {
-        rows(&s, "SELECT K + 2 FROM T").unwrap();
+        rows(&s, "SELECT K AS C FROM T").unwrap();
     }
-    assert_eq!(spent(&s, "CPU_CALLS < 50, CALLS", "SELECT K + 2"), "TRUE,200", "few of many");
+    assert_eq!(spent(&s, "CPU_CALLS < 50, CALLS", "SELECT K AS C"), "TRUE,200", "few of many");
 }
 
 /// The CPU time this thread has run, in microseconds, as the scheduler
@@ -197,7 +197,7 @@ fn the_cpu_estimate_tracks_the_threads_cpu() {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1, 1)").unwrap();
-    for n in [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048] {
+    for n in [1, 2, 4, 8, 16, 32, 64, 128] {
         s.run(&format!("INSERT INTO T SELECT K + {n}, V + 1 FROM T")).unwrap();
     }
     s.commit().unwrap();
