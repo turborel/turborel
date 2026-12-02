@@ -70,7 +70,7 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
     b.rollback().unwrap();
     let copy = format!("CREATE DATABASE COPY '{}'", scratch.path("copy").display());
     assert_eq!(b.run(&copy).unwrap_err().code, Code::Privilege);
-    assert_eq!(b.run("SET DATABASE ARCHIVE.MODE = ON").unwrap_err().code, Code::Privilege);
+    assert_eq!(b.run("SET DATABASE ARCHIVE.MODE = 'ON'").unwrap_err().code, Code::Privilege);
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.FILES").unwrap(), Vec::<String>::new());
     exec(&owner, "REVOKE BACKUP FROM B").unwrap();
     owner.commit().unwrap();
