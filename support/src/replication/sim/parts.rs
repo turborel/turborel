@@ -13,7 +13,7 @@ use turborel_replication::{Configuration, Lsn, Mark, Recovered, ReplicaEvent, Re
 
 use super::super::Journal;
 use super::world::World;
-use super::{Link, Rng, Violation};
+use super::{Link, Plan, Rng, Violation};
 
 /// A replica made again, with what its journal holds and the parts its
 /// driver is made of.
@@ -35,7 +35,7 @@ pub struct Started {
 }
 
 /// A replica's disk. It holds its journal, the moments its writes waiting
-/// become durable, and its own chance of failing.
+/// become durable, and its own chances of failing and turning slow.
 pub struct Disk {
     pub(super) journal: Journal,
     pub(super) due: VecDeque<u64>,
@@ -50,9 +50,49 @@ pub struct Disk {
     /// Whether it filled since the replica last started. A failure of I/O
     /// then starts the replica again in place (RULES.md D1429).
     pub(super) filled: bool,
+    /// Per mille of writes on which it turns slow, while faulty, and the
+    /// most moments it stays so (`Faults::slow_sync`).
+    slow: (u32, u64),
+    /// The moment its faults end.
+    faulty: u64,
+    /// The moment it is quick again, while it is slow. Its writes become
+    /// durable then, not before.
+    pub(super) slow_until: u64,
+    /// Whether a sync waited on it while slow since this was last taken.
+    /// The job that waited is held until it is quick (RULES.md D1635).
+    pub(super) waited: bool,
 }
 
 impl Disk {
+    /// A disk with an empty journal, its chances `rng`'s, its faults
+    /// `plan`'s.
+    pub(super) fn new(rng: Rng, plan: &Plan) -> Disk {
+        let (write_moments, error) = (plan.faults.write_moments, plan.faults.disk_error);
+        let (slow, faulty) = ((plan.faults.slow_sync, plan.faults.slow_moments), plan.faulty);
+        let (journal, due) = (Journal::default(), VecDeque::new());
+        Disk {
+            journal,
+            due,
+            rng,
+            now: 0,
+            write_moments,
+            error,
+            failed: false,
+            full_until: 0,
+            filled: false,
+            slow,
+            faulty,
+            slow_until: 0,
+            waited: false,
+        }
+    }
+
+    /// Takes whether a sync waited on it while slow, and the moment it is
+    /// quick again.
+    pub(super) fn take_waited(&mut self) -> Option<u64> {
+        std::mem::take(&mut self.waited).then_some(self.slow_until)
+    }
+
     /// Refuses a write while the disk is full, writing nothing.
     fn room(&self) -> Result<()> {
         if self.now < self.full_until {
@@ -64,6 +104,9 @@ impl Disk {
     /// A write given. It notes the moment the write becomes durable, and
     /// fails if the disk fails.
     fn write(&mut self) -> Result<()> {
+        if self.slow.0 > 0 && self.now < self.faulty && self.now >= self.slow_until && self.rng.chance(self.slow.0) {
+            self.slow_until = self.now + self.rng.between(1, self.slow.1);
+        }
         let due = self.now + self.rng.between(1, self.write_moments);
         self.due.push_back(due);
         if self.rng.chance(self.error) {
@@ -127,9 +170,13 @@ impl turborel_replication::Journal for SimJournal {
     }
 
     /// The writes the world made durable, as their moments came, so the disk
-    /// is slower than the driver.
+    /// is slower than the driver. While the disk is slow and writes wait, it
+    /// notes that the sync waited, and the job that called it is held until
+    /// the disk is quick (`Ground`, RULES.md D1635).
     fn sync(&mut self) -> Result<Vec<Lsn>> {
-        Ok(self.disk.lock().unwrap().journal.take_owed())
+        let mut disk = self.disk.lock().unwrap();
+        disk.waited |= disk.now < disk.slow_until && !disk.due.is_empty();
+        Ok(disk.journal.take_owed())
     }
 
     fn flush(&mut self) -> Result<Vec<Lsn>> {

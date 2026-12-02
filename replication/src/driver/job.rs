@@ -1,21 +1,26 @@
 //! \[EXTENSION\] The driver as jobs of the thread manager (RULES.md D55,
-//! D57, D1425), added to the replica's database together (`DriverJob::add`).
-//! One moves its inputs on, run again a tick later and asked for by a
-//! transport as frames arrive (`Database::request_job`). The other carries
-//! out what the database is asked, as the first asks for it. Labelled
-//! `turborel-replica` and `turborel-replica-apply`, they are shown among
-//! the database's jobs, INFORMATION_SCHEMA.JOBS among them.
+//! D57, D1425, D1635), added to the replica's database together
+//! (`DriverJob::add`). One moves its inputs on, run again a tick later and
+//! asked for by a transport as frames arrive (`Database::request_job`).
+//! Another carries out what the database is asked, as the first asks for
+//! it. The third makes the journal durable, as the first asks for it after
+//! each turn. Labelled `turborel-replica`, `turborel-replica-apply` and
+//! `turborel-replica-sync`, they are shown among the database's jobs,
+//! INFORMATION_SCHEMA.JOBS among them.
 //!
 //! \[DESIGN\] Apart, the consensus never waits for its database. While the
 //! database replays, is promoted, or is deposed and opened again, which
 //! can take longer than a view timeout, the replica still hears its
 //! primary, answers its PREPAREs and, as primary, sends its heartbeats, so
-//! the database's work alone starts no view change.
+//! the database's work alone starts no view change. \[DESIGN\] So too
+//! while the journal's sync waits on a slow disk (RULES.md D1635).
 //!
 //! \[DESIGN\] One given what makes its driver again (`DriverJob::restarting`)
 //! starts a driver failed of I/O again in place (RULES.md D1429), first at
 //! once and then after twice as long each time, up to `MOST_WAITS` of its
-//! interval, until it moves on again.
+//! interval, until it moves on again. Every one halts a primary whose
+//! database stopped taking changes, to be started again so where it can
+//! be, or its node stopped (RULES.md D1618).
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -37,6 +42,10 @@ pub const JOB_LABEL: &str = "turborel-replica";
 /// replica's database is asked.
 pub const APPLY_LABEL: &str = "turborel-replica-apply";
 
+/// \[DESIGN\] The label of the job and thread making a replica's journal
+/// durable (RULES.md D1635).
+pub const SYNC_LABEL: &str = "turborel-replica-sync";
+
 /// \[EXTENSION\] A replica's driver as its database's job, moving its
 /// inputs on.
 pub struct DriverJob {
@@ -44,6 +53,8 @@ pub struct DriverJob {
     every: Duration,
     /// The job carrying out what the database is asked.
     apply: JobHandle,
+    /// \[DESIGN\] The job making the journal durable (RULES.md D1635).
+    sync: JobHandle,
     /// What starts the driver again, failed of I/O, if anything does.
     remake: Option<Remake>,
     /// When it may try that next, and how long it waits after.
@@ -53,11 +64,16 @@ pub struct DriverJob {
 /// The job carrying out what a replica's database is asked.
 struct ApplyJob(Arc<Driver>);
 
+/// \[DESIGN\] The job making a replica's journal durable (RULES.md D1635).
+struct SyncJob(Arc<Driver>);
+
 impl DriverJob {
     /// Adds `driver`'s jobs to `db`, its database, and gives the handle of
     /// the one moving its inputs on, which a transport asks for as frames
     /// arrive. That one runs again `every` after each turn, its consensus's
-    /// tick, and asks for the other as the database is asked anything.
+    /// tick, asks for the job making the journal durable after each turn,
+    /// and for the one carrying out what the database is asked as it is
+    /// asked anything.
     ///
     /// # Errors
     ///
@@ -79,8 +95,9 @@ impl DriverJob {
     /// The jobs of `add`, starting the driver again by `remake` if given.
     fn added(db: &Database, driver: &Arc<Driver>, every: Duration, remake: Option<Remake>) -> Result<JobHandle> {
         let apply = db.add_job(Arc::new(ApplyJob(Arc::clone(driver))))?;
+        let sync = db.add_job(Arc::new(SyncJob(Arc::clone(driver))))?;
         let next = Mutex::new((Instant::now(), every));
-        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, remake, next }))
+        db.add_job(Arc::new(DriverJob { driver: Arc::clone(driver), every, apply, sync, remake, next }))
     }
 
     /// The driver started again if it failed and it is time to try. Else it
@@ -114,13 +131,22 @@ impl BackgroundJob for DriverJob {
     }
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
+        // [DESIGN] RULES.md D1618. A primary whose database stopped taking
+        // changes is halted, to be started again, or its node stopped, so
+        // its group elects another writer.
+        self.driver.halt_stopped(db.log_failure());
         if let Some(remake) = &self.remake
             && let Some(wait) = self.started_again(remake)?
         {
             return Ok(Some(wait));
         }
         self.driver.share_room(db);
-        let moved = self.driver.move_on();
+        // \[DESIGN\] Its journal made durable on a job of its own, so a slow
+        // disk holds no tick nor heartbeat (RULES.md D1635).
+        let moved = self.driver.move_inputs();
+        if moved.is_ok() {
+            db.request_job(self.sync, Duration::ZERO);
+        }
         // Asked though the inputs failed, if it starts the driver again,
         // which has its database opened again whatever fails after
         // (RULES.md D1429).
@@ -139,6 +165,17 @@ impl BackgroundJob for ApplyJob {
 
     fn run(&self, db: &Database) -> Result<Option<Duration>> {
         self.0.carry_out(db)?;
+        Ok(None)
+    }
+}
+
+impl BackgroundJob for SyncJob {
+    fn label(&self) -> &'static str {
+        SYNC_LABEL
+    }
+
+    fn run(&self, _db: &Database) -> Result<Option<Duration>> {
+        self.0.move_durable()?;
         Ok(None)
     }
 }

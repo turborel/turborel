@@ -35,7 +35,13 @@
 //! with no lock held, as it calls back through its log (RULES.md
 //! R-ERR-4). A thread carrying it out that waits on a sync, as a
 //! promotion syncing its abort records does, moves the inputs on itself.
+//!
+//! \[DESIGN\] The journal is made durable apart from the ticks
+//! (`driver/durable.rs`, RULES.md D1635). Its sync waits on the disk with
+//! no lock held, on a job of its own, so a slow disk holds neither a
+//! primary's heartbeats nor its database's appends.
 
+mod durable;
 mod effects;
 mod held;
 mod job;
@@ -59,7 +65,7 @@ use turborel::log::marks::ByteMarks;
 
 use self::effects::Effect;
 use self::held::position;
-pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL};
+pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL, SYNC_LABEL};
 pub use self::lags::Lag;
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
 pub use self::reads::CONFIRM_TICKS;
@@ -118,6 +124,10 @@ pub struct Driver {
     applying: Mutex<Option<ThreadId>>,
     /// Signalled as a thread ends carrying out what the database is asked.
     applied: Condvar,
+    /// \[DESIGN\] Held while the journal is made durable, so one sync is in
+    /// flight at a time (`driver/durable.rs`, RULES.md D1635). It is taken
+    /// before the core's lock, never under it.
+    syncing: Mutex<()>,
     durable: bool,
     /// \[EXTENSION\] What brings its frames in first each turn, a plug-in
     /// transport's (RULES.md D271), if one does.
@@ -196,10 +206,35 @@ struct Core {
     /// \[DESIGN\] The room its members told (`driver/room.rs`).
     rooms: Rooms,
     /// \[EXTENSION\] What became of the hand-over last asked, until taken.
-    handed: Option<HandOver>,
+    handed: Handed,
     /// \[DESIGN\] What each member's link speaks, as last told the
     /// consensus (`driver/spoken.rs`).
     spoken: spoken::Spoken,
+}
+
+/// \[EXTENSION\] What became of the hand-over last asked (RULES.md D1490).
+#[derive(Debug, Default)]
+enum Handed {
+    /// None waits, or its answer was taken.
+    #[default]
+    Idle,
+    /// \[DESIGN\] It waits for its answer in this service (RULES.md D1618).
+    Waiting,
+    /// Its answer, until taken.
+    Answered(HandOver),
+}
+
+impl Handed {
+    /// Its answer, taken, if it has one.
+    fn take(&mut self) -> Option<HandOver> {
+        match std::mem::take(self) {
+            Handed::Answered(answer) => Some(answer),
+            kept @ (Handed::Idle | Handed::Waiting) => {
+                *self = kept;
+                None
+            }
+        }
+    }
 }
 
 impl Driver {
@@ -236,7 +271,7 @@ impl Driver {
             gate: Gate::new(Arc::clone(&reads)),
             lags: lags::Lags::default(),
             rooms: Rooms::new(crate::nonce()),
-            handed: None,
+            handed: Handed::Idle,
             spoken: spoken::Spoken::default(),
         };
         let applying = Mutex::new(None);
@@ -248,6 +283,7 @@ impl Driver {
             wait: parts.wait,
             applying,
             applied: Condvar::new(),
+            syncing: Mutex::new(()),
             durable,
             pump: Mutex::new(None),
             told: Mutex::new(None),
@@ -310,10 +346,23 @@ impl Driver {
         }
     }
 
-    /// \[EXTENSION\] The frames arrived, the ticks due and the journal's
-    /// writes made durable, each stepping the consensus. Its outputs are
-    /// carried out, but for what the database is asked, which waits for a
-    /// turn. \[DESIGN\] Each frame is stepped after the ticks due before it
+    /// \[EXTENSION\] The frames arrived and the ticks due taken
+    /// (`take_inputs`), then the journal's writes made durable
+    /// (`make_durable`), each stepping the consensus.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's or transport's.
+    pub fn step_inputs(&self) -> Result<()> {
+        self.take_inputs()?;
+        self.make_durable()
+    }
+
+    /// \[EXTENSION\] The frames arrived and the ticks due, each stepping
+    /// the consensus. Its outputs are carried out, but for what the
+    /// database is asked, which waits for a turn. \[DESIGN\] It waits on
+    /// no sync of the journal (`make_durable`, RULES.md D1635), so a
+    /// primary's heartbeats go out while its disk is slow. Each frame is stepped after the ticks due before it
     /// arrived (RULES.md D1423). A replica that did not run for a while so
     /// counts its primary's silence from the last frame it heard, not from
     /// its pause.
@@ -321,7 +370,7 @@ impl Driver {
     /// # Errors
     ///
     /// The driver's failure, or its journal's or transport's.
-    pub fn step_inputs(&self) -> Result<()> {
+    pub fn take_inputs(&self) -> Result<()> {
         let pump = self.pump.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if let Some(pump) = pump {
             self.core().map(drop)?;
@@ -346,7 +395,6 @@ impl Driver {
         let due = self.ticker.take();
         self.reads.took(due);
         core.ticked(due)?;
-        core.answer()?;
         drop(core);
         self.changed.notify_all();
         Ok(())
@@ -492,7 +540,7 @@ impl Core {
             }
             Output::Role(role) => self.role(role),
             Output::FetchState { from } => self.fetch_from(from)?,
-            Output::HandOver(answer) => self.handed = Some(answer),
+            Output::HandOver(answer) => self.handed = Handed::Answered(answer),
             Output::Event(event) => self.tell(&event),
         }
         Ok(())
@@ -520,6 +568,9 @@ impl Core {
         match role {
             Role::Primary { view } => {
                 self.serving = Some(view);
+                if matches!(self.handed, Handed::Waiting) {
+                    self.handed = Handed::Idle;
+                }
                 self.service_start = position(self.first, self.records.len());
                 self.committed = self.committed.max(Lsn(self.service_start.0.saturating_sub(1)));
                 self.pending.push_back(Effect::Serve(view));
@@ -531,26 +582,6 @@ impl Core {
                 // \[DESIGN\] Its reads refused at once, before a frame the
                 // step sends next can let a later view serve (RULES.md D1490).
                 self.gate_reads();
-            }
-        }
-    }
-
-    /// Makes the journal durable, and steps the consensus with a
-    /// `Persisted` for each record it made so, until none is owed.
-    fn answer(&mut self) -> Result<()> {
-        loop {
-            let durable = match self.journal.sync() {
-                Ok(durable) => durable,
-                Err(e) => {
-                    self.failed = Some(e.clone());
-                    return Err(e);
-                }
-            };
-            if durable.is_empty() {
-                return Ok(());
-            }
-            for at in durable {
-                self.step(Input::Persisted(at))?;
             }
         }
     }

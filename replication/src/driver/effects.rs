@@ -43,7 +43,33 @@ impl Driver {
     ///
     /// The driver's failure, or its journal's or transport's.
     pub fn move_on(&self) -> Result<()> {
-        let moved = self.step_inputs();
+        self.stopping(self.step_inputs())
+    }
+
+    /// \[DESIGN\] The frames and ticks moved on (`take_inputs`), the
+    /// journal not made durable, as the driver's job takes them (RULES.md
+    /// D1635). A failure halts the driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's or transport's.
+    pub fn move_inputs(&self) -> Result<()> {
+        self.stopping(self.take_inputs())
+    }
+
+    /// \[DESIGN\] The journal made durable (`make_durable`), as the
+    /// driver's sync job makes it (RULES.md D1635). A failure halts the
+    /// driver, telling who asked.
+    ///
+    /// # Errors
+    ///
+    /// The driver's failure, or its journal's.
+    pub fn move_durable(&self) -> Result<()> {
+        self.stopping(self.make_durable())
+    }
+
+    /// `moved`, a step's outcome, its failure halting the driver.
+    fn stopping(&self, moved: Result<()>) -> Result<()> {
         if let Err(e) = &moved {
             self.fail_stop(e);
         }

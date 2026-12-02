@@ -17,7 +17,6 @@ use turborel_replication::Transport;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Configuration, ReplicaId};
 
-use super::super::Journal;
 use super::epochs::Epochs;
 use super::parts::{Disk, SimTicks, Started};
 use super::{Checker, Link, Network, Plan, Report, Rng, Speech, Violation, Weather};
@@ -129,9 +128,7 @@ impl World {
             .map(ReplicaId)
             .map(|id| {
                 let disk_rng = Rng::new(seed ^ u64::from(id.0).rotate_left(48));
-                let (write_moments, error) = (plan.faults.write_moments, plan.faults.disk_error);
-                let (journal, due) = (Journal::default(), VecDeque::new());
-                let disk = Disk { journal, due, rng: disk_rng, now: 0, write_moments, error, failed: false, full_until: 0, filled: false };
+                let disk = Disk::new(disk_rng, &plan);
                 let joined = members.contains(&id);
                 Node {
                     id,
@@ -402,7 +399,7 @@ impl World {
                 disk.full_until = 0;
                 moved.filled.push((index, false));
             }
-            while disk.due.front().is_some_and(|&due| due <= self.now) && node.up {
+            while disk.due.front().is_some_and(|&due| due <= self.now) && node.up && disk.slow_until <= self.now {
                 disk.due.pop_front();
                 disk.journal.make_durable();
             }
