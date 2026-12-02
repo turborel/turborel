@@ -16,10 +16,16 @@
 //! sent, as the link is down or its queue full, is dropped, as the
 //! contract allows. The consensus sends again what it needs. A link down
 //! is made again every few ticks (`RETRY_TICKS`), and each attempt is given
-//! as long, so both stay well within a view timeout. An attempt must not
-//! run longer. Windows tries a connection to a port nothing listens at
-//! again before it fails, however soon the port opens.
+//! as long, its TLS handshake within it, so both stay well within a view
+//! timeout. An attempt must not run longer. Windows tries a connection to
+//! a port nothing listens at again before it fails, however soon the port
+//! opens. Each attempt resolves the member's name afresh, and each
+//! connection has TCP keepalive on (`net/sockets.rs`, D1622).
+//!
+//! Each link carries heartbeats both ways, and one that hears nothing for
+//! a few ticks is dropped and made again (`net/alive.rs`, RULES.md D1621).
 
+mod alive;
 mod sockets;
 
 use std::collections::BTreeMap;
@@ -70,6 +76,10 @@ const LEAVING_GRACE: Duration = Duration::from_secs(60);
 /// tells.
 pub struct TcpTransport {
     me: ReplicaId,
+    /// The interval of the replica's ticks, by which its links beat.
+    tick: Duration,
+    /// How a link resolves a member's name, afresh at each attempt.
+    names: sockets::Names,
     listen: String,
     security: Option<Security>,
     /// How long a link down waits before it is made again.
@@ -210,6 +220,8 @@ impl TcpTransport {
         linked.members.sort_unstable();
         Ok(TcpTransport {
             me,
+            tick,
+            names: sockets::system_names(),
             listen,
             security,
             retry: tick.saturating_mul(RETRY_TICKS),
@@ -314,7 +326,7 @@ impl TcpTransport {
     /// connection not taken is told.
     async fn accept_all(self: Arc<Self>, listener: TcpListener, db: Database, asker: JobAsker) {
         loop {
-            let (stream, peer) = match sockets::accepted(&listener).await {
+            let (stream, peer) = match sockets::accepted(&listener, self.tick).await {
                 Ok(accepted) => accepted,
                 Err(e) => {
                     // An accept a signal interrupts is asked again at once.
@@ -353,8 +365,9 @@ impl TcpTransport {
         }
     }
 
-    /// Reads the hello and frames of `stream`. A connection carrying a
-    /// part is served as one (RULES.md D1515).
+    /// Reads the hello and frames of `stream`, and keeps it alive. A
+    /// heartbeat is heard, and put in no inbox (`net/alive.rs`). A
+    /// connection carrying a part is served as one (RULES.md D1515).
     async fn read_frames<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         &self,
         mut stream: S,
@@ -375,30 +388,35 @@ impl TcpTransport {
             super::parts::serve(stream, db.clone(), (self.timing, &self.parts)).await;
             return Ok(());
         }
-        loop {
-            let frame = read_frame(&mut stream).await.map_err(|e| format!("from member {}: {e}", from.0))?;
+        let why = alive::hear(stream, self.tick, |frame| {
             self.links.heard(from);
-            self.inbox.push(from, frame);
-            asker.ask();
-        }
+            if !frame.is_empty() {
+                self.inbox.push(from, frame);
+                asker.ask();
+            }
+        });
+        Err(format!("from member {}: {}", from.0, why.await))
     }
 
     /// Keeps the link to `member`. A connection is made and the frames
-    /// from `queue` written to it, and it is made again after a failure. It
-    /// is told as it goes up and down. A failure to make it is told once for
-    /// each reason, not at each try.
+    /// from `queue` written to it, and it is made again a tick after it
+    /// ends, as a failure or a silence ends it (`net/alive.rs`). An attempt
+    /// that fails waits longer. It is told as it goes up and down. A
+    /// failure to make it is told once for each reason, not at each try.
     async fn link(self: Arc<Self>, member: ReplicaId, mut queue: mpsc::Receiver<Vec<u8>>, db: Database) {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
         loop {
             match self.connect(&address, HELLO).await {
-                Ok(mut stream) => {
+                Ok(stream) => {
                     told = None;
                     self.links.up(member, true);
                     db.tell(&Event::Replica { change: ReplicaChange::Connected { member: member.0 } });
-                    let why = write_all(&mut stream, &mut queue).await;
+                    let why = alive::carry(stream, &mut queue, self.tick).await;
                     self.links.up(member, false);
                     db.tell(&Event::Replica { change: ReplicaChange::Disconnected { member: member.0, why } });
+                    tokio::time::sleep(self.tick).await;
+                    continue;
                 }
                 Err(why) => {
                     if told.as_ref() != Some(&why) {
@@ -420,14 +438,17 @@ impl TcpTransport {
     }
 
     /// A connection to `address`, secured if the links are, its hello
-    /// `hello` and this member's number written.
+    /// `hello` and this member's number written. Its name is resolved now,
+    /// and its TLS handshake is given the time of an attempt too.
     async fn connect(&self, address: &str, hello: &[u8; 8]) -> std::result::Result<Box<dyn Stream>, String> {
         let (host, port) = host_and_port(address).map_err(|e| e.to_string())?;
-        let stream = within(self.retry, address, sockets::connected(&host, port)).await?;
+        let stream = within(self.retry, address, sockets::connected(&self.names, (&host, port), self.tick)).await?;
         let mut stream: Box<dyn Stream> = match &self.security {
             Some(security) => {
                 let name = ServerName::try_from(host.clone()).map_err(|e| format!("{address}: {e}"))?;
-                Box::new(security.connector().connect(name, stream).await.map_err(|e| format!("{address}: TLS failed: {e}"))?)
+                let shaking = security.connector().connect(name, stream);
+                let failed = |e: std::io::Error| std::io::Error::other(format!("TLS failed: {e}"));
+                Box::new(within(self.retry, address, async { shaking.await.map_err(failed) }).await?)
             }
             None => Box::new(stream),
         };
@@ -442,16 +463,6 @@ impl TcpTransport {
 pub(super) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Stream for S {}
-
-/// Writes the frames of `queue` to `stream` until one fails, and says why.
-async fn write_all(stream: &mut Box<dyn Stream>, queue: &mut mpsc::Receiver<Vec<u8>>) -> String {
-    while let Some(frame) = queue.recv().await {
-        if let Err(e) = write_frame(stream, &frame).await {
-            return e.to_string();
-        }
-    }
-    "the transport stopped".to_owned()
-}
 
 /// Writes `frame`, its length and then its bytes.
 pub(super) async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std::io::Result<()> {
