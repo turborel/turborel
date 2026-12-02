@@ -47,7 +47,7 @@ OK
 OK
 ```
 
-REVOKE MONITOR FROM BOB takes it back. A role named MONITOR that another
+REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
 user created gives nothing. Any other user sees their own connections in
 CONNECTIONS and STATEMENT_PROGRESS, and in STATEMENT_STATISTICS every
 statement, other users' texts shown as NULL. In TABLE_STATISTICS,
@@ -164,22 +164,29 @@ statement's runs of the same text.
 | ROWS_READ | the rows their scans read from tables and indexes |
 | BYTES_SPILLED | the bytes their sorts, groupings and joins spilled past MEMORY.WORK_BYTES |
 | LAST_RUN | when the last began |
-| CPU_MICROS | the CPU time of the calls that read the thread's CPU clock, or NULL if none did |
-| CPU_CALLS | the calls that read it, the first of each session and one in 15 after, on Linux alone |
+| CPU_MICROS | an estimate of the CPU time of all the calls, the time of those that read the thread's CPU clock times CALLS over CPU_CALLS, or NULL if none did |
+| CPU_CALLS | the calls that read it, on Linux alone, about one statement a second of each session, chosen at random |
 | BYTES_READ, BYTES_WRITTEN | the bytes their threads read from the database's files and wrote to them, the log's among them |
 | POOL_HITS, POOL_MISSES | the pages their reads found in a buffer pool, and those it read in |
 | LOCK_WAIT_MICROS | the microseconds they waited for a table's lock or a row another transaction changed |
 | IO_WAIT_MICROS | the microseconds they waited for the log's sync of a commit |
 | WORKER_WAIT_MICROS | the microseconds a server's request waited for one of SERVER.WORKERS before they ran |
-| PLAN_ID | the identifier of the plan the last call read rows by, 16 hexadecimal digits, the same for the same plan, or NULL of a statement that runs none |
+| PLAN_ID | the identifier of the plan the last call that noted one read rows by, 16 hexadecimal digits, the same for the same plan, or NULL if none did; a plan kept is noted by every call, another by the calls that read the CPU clock |
 | COUNTING_SINCE | when the statistics began, as the database was made or they were last reset, by the database's clock |
 
 A statement's work is its call. A query's work is its opening and every
 fetch, not the time between, which is its client's. Its counts are of
 the threads that did its work, its parallel workers' among them, but
-for CPU_MICROS, which is of the thread that read its results. The CPU
-clock is read for a call in 15 because each read is a system call, so
-CPU_MICROS divided by CPU_CALLS is a call's mean. A changed PLAN_ID
+for CPU_MICROS, which is of the thread that read its results. Each
+read of the CPU clock is a system call, so a session reads it for
+about one statement a second. The statement read is chosen by a random
+count of statements, its mean from the session's rate over the last
+16 seconds, so every statement is as likely to be read and an idle
+spell does not change which. CPU_MICROS scales the time read to every
+call. It is an estimate, within a quarter of the CPU run over a mixed
+workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
+mean. PLAN_ID of a statement whose plan is not kept is that of its
+last call read, and of a prepared statement that of its plan. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.
@@ -452,6 +459,7 @@ done to each table in that second.
 | GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
 | GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
 | ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
+| COUNTING_SINCE | when the counts began, the later of when the database was opened and when the table was made, the earliest of a partitioned table's partitions, and moved by a clock given to the database |
 
 A row found through an index is counted in the index's SEARCHES and
 ENTRIES_READ, not here, so a table read only through its indexes shows
@@ -482,7 +490,7 @@ delete of the least, each found by a scan of T's eight rows.
 UPDATE T SET K = K + 10 WHERE K > 6;
 DELETE FROM T WHERE K = 1;
 COMMIT;
-SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
+SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED, COUNTING_SINCE
     FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_SCHEMA = 'ANN';
 ```
 
@@ -490,15 +498,16 @@ SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
 OK
 OK
 OK
- TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED
---------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------
- T                                                            |                    6 |                   32 |                    8 |                    2 |                    1
+ TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED | COUNTING_SINCE
+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------+----------------------------------
+ T                                                            |                    6 |                   32 |                    8 |                    2 |                    1 | 2026-11-20 12:00:00.000000+00:00
 (1 row)
 ```
 
 T was scanned six times. The first two scans read its two rows, the
 third its four and the last three its eight, 32 rows in all. Of the
-eight rows inserted, two were updated and one deleted.
+eight rows inserted, two were updated and one deleted, all counted
+since T was made.
 
 ## See also
 

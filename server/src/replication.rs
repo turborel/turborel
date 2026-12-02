@@ -8,8 +8,9 @@
 //! `log/`. The storage is over a driver of Viewstamped Replication joined
 //! to the transport of `replication/net.rs`. Once the database is opened to
 //! follow (`Database::open_following`), `Prepared::start` joins the driver
-//! to it. It runs the driver as the database's jobs `turborel-replica` and
-//! `turborel-replica-apply` (`DriverJob`, RULES.md D1425). It has the
+//! to it. It runs the driver as the database's jobs `turborel-replica`,
+//! `turborel-replica-apply` and `turborel-replica-sync` (`DriverJob`,
+//! RULES.md D1425, D1635). It has the
 //! transport listen and link to the other members, secured by the
 //! certificate the node presents to them (`replication/member_tls.rs`), and
 //! registers INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`).

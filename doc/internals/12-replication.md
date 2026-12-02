@@ -68,11 +68,22 @@ state, import another's, and retire it (D57).
 A driver joins these. It knows nothing of what records say. It takes
 the frames arrived, the ticks due and the journal writes made durable,
 steps the consensus with each, and carries out what the consensus asks.
-Two jobs of the thread manager run it. One moves the inputs on, and the
-other carries out what the database is asked (D1425, D55). A replay, a
-promotion or an opening again can take longer than the consensus may go
-quiet, and the consensus must still hear its primary and, as primary,
-send its heartbeats meanwhile.
+Three jobs of the thread manager run it. One moves the inputs on,
+another carries out what the database is asked (D1425, D55), and the
+third makes the journal durable (D1635). A replay, a promotion, an
+opening again or a sync on a slow disk can take longer than the
+consensus may go quiet, and the consensus must still hear its primary
+and, as primary, send its heartbeats meanwhile. So a sync is begun under
+the driver's lock, waited for with no lock held, and ended under it
+again, the records it made durable then told to the consensus in order.
+A record is told durable only once its own sync returns, and the
+primary counts itself toward a commit only then, so the order a commit
+rests on is kept. The journal's writes are still given under the lock,
+to the file system's cache. A record whose position is written again
+while its sync flies waits for the next sync, since the record written
+again may not be durable yet (D1636). A retention is made durable by the
+next sync, which then cuts the log, so no sync waits under the lock for
+it (D1637).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
@@ -86,7 +97,7 @@ database --append, sync--> replicated Log --+
     ^   Standby: replay, promote, depose    |
     |                                       v
  apply job  <----------  driver  ------>  Consensus
-                           |  ---------->  Journal
+ sync job   <----------    |  ---------->  Journal
                            |  ---------->  Transport
                            +------------>  StateTransfer
 ```
@@ -161,7 +172,10 @@ as a connection lost, as are the sessions of its service as it ends,
 and the statement that asked for the hand-over is told complete
 (D1491). A hand-over whose member is lost midway
 ends as any view change whose primary is lost does. It adds no message
-or role to the protocol.
+or role to the protocol. A transaction whose records reached the log
+before the hand-over has its commit and its abort record refused, which
+stops the database's changes, each refused after as a connection lost
+(D1618).
 
 ## 12.4 A database that follows
 
@@ -328,8 +342,11 @@ failure of I/O, the replica's job starts it again in place from its
 files, the journal opened as a crash would leave it and the consensus
 made again from that, waiting longer between tries while the disk still
 fails (D1429). Each try deposes the database and opens it again, so a
-replica that fails again before it moves on serves nothing meanwhile. A
-defect stays a halt. A node being stopped first lets the
+replica that fails again before it moves on serves nothing meanwhile.
+The job halts a primary whose database stopped taking changes, as a
+hand-over that failed leaves it, and starts it the same way, so its
+group has a writer again. A node of host plug-ins is stopped then, as a
+plug-in's failure stops it (D1618). A defect stays a halt. A node being stopped first lets the
 driver's turn in flight end, so nothing the driver does changes the
 database after the stop (D1225).
 
@@ -516,9 +533,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493, D1500 to D1519, D1680 to D1683 and D1880
-  to D1889 in
-  RULES.md, and R-ERR-4.
+  D1490, D1491, D1492, D1493, D1500 to D1519, D1618, D1680 to D1683
+  and D1880 to D1889 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

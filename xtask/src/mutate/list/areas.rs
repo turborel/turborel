@@ -1,5 +1,6 @@
 //! Each area's mutations, in the order they run, after the core's.
 
+mod access;
 mod alike_runs;
 mod allocator;
 mod altered_tables;
@@ -44,12 +45,12 @@ mod alloc;
 mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
+mod durable;
 mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
-mod access;
 mod client_memory;
 #[path = "estimates.rs"]
 mod estimates;
@@ -418,7 +419,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 38] {
+fn grouping() -> [&'static [Mutation]; 39] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -432,6 +433,7 @@ fn grouping() -> [&'static [Mutation]; 38] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &durable::DURABLE,
         &links::LINKS,
         &hand_over::HAND_OVER,
         &logins::LOGINS,

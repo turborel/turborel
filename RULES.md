@@ -1056,6 +1056,7 @@ as the core of its verification approach (§8).
 | D1613 | Every file of a release or a nightly has its SHA-256 in one list and an attestation of its build, a release's list is signed by its OpenPGP key, and a release's image is signed keyless |
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
+| D1618 | A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
 | D1620 | A replica asks the other members before it starts a view change, and starts one only once a quorum is willing |
 | D1621 | A link between members carries heartbeats both ways, is dropped after a few silent ticks, and is made again at the address its member's name gives then |
@@ -1070,6 +1071,9 @@ as the core of its verification approach (§8).
 | D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
+| D1635 | A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync |
+| D1636 | A record whose position is truncated or let go while its sync flies is told durable only by the next sync |
+| D1637 | A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock |
 | D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
 | D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
 | D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
@@ -1103,10 +1107,12 @@ as the core of its verification approach (§8).
 | D2533 | A store's history is first counted by a walk in the background after opening, never by a reader, and each sweep's count supersedes it |
 | D2540 | A statement's tally keeps what its calls spent beside their time, each count kept where its work is |
 | D2541 | A thread counts its file bytes and pool pages in cells of its own |
-| D2542 | A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count |
+| D2542 | A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count |
 | D2543 | A session times its waits for a lock and for I/O, and the server tells it its wait for a worker |
 | D2544 | STATEMENT_LATENCY counts each statement's calls in 27 fixed buckets whose bounds double |
 | D2545 | A plan's identifier is the XXH3-64 of its canonical shape |
+| D2546 | The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate |
+| D2547 | CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS |
 | D2550 | Each statistics view tells when its counts began |
 | D2551 | SERVER tells when the database's counts and the server's own began |
 | D2560 | A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown |
@@ -3273,8 +3279,9 @@ feature needs a change to replication.
 first consensus (`replication/src/vr.rs`). The core's seam is `Standby`
 (`db/standby.rs`), and the core never depends on the replication crate.
 `Driver` is blind to content and joins these together. The job
-`turborel-replica` moves its inputs on, and `turborel-replica-apply`
-carries out what it asks of the database (D1425). The network is in the
+`turborel-replica` moves its inputs on, `turborel-replica-apply`
+carries out what it asks of the database (D1425), and
+`turborel-replica-sync` makes its journal durable (D1635). The network is in the
 server (`server/src/replication.rs`, `server/src/replication/net.rs`),
 with mutual TLS.
 
@@ -34127,6 +34134,72 @@ job, and the view shows TIMELINE TAKEN and timeline 2, then ARCHIVING
 and a record once the database archives into a target of its own.
 Mutations tell each round, fail the job, and show neither state.
 
+#### D1618. A database stopped by a record refused as a connection lost refuses changes so, and a primary so stopped is started again in place
+
+A replica serving as primary takes no record while a hand-over is
+pending (D1491). A transaction whose records reached the log, written by
+a checkpoint or by a commit's run, then has its commit refused, and its
+abort record too. An abort record that cannot be appended stops the
+database's changes until it is opened again and recovered (D1258), as
+recovery would otherwise undo it over what was committed after. Every
+change was then refused as an I/O error (SQLCODE -915), which no client
+connects again after. A writer inserting through a hand-over was so
+told SQLSTATE TB915 by the old primary, still serving as its hand-over
+waited. A sync of a commit whose service had ended was refused as an
+I/O error too, with the same effect.
+
+So the failure that stops the changes is kept with its SQLSTATE
+(`kept_as`). Once it is a connection lost, each change after is refused
+as one (SQLCODE -919, SQLSTATE 08006), so the client connects again, to
+the primary of the view then (D1413). Every other failure is refused as
+an I/O error still. A group's log refuses the sync of a record its
+service ended before committing as a connection lost
+(`GroupLog::synced`), as it refuses an append then (D1490).
+
+The stop stays. The transaction is in the group's log with no end, and
+nothing may be committed over its rows before the database is opened
+again. A hand-over that then succeeds deposes the database and opens it
+again. One that fails leaves the primary serving with its changes
+stopped, refusing every change until it was opened again by hand, a
+group with no writer. So the driver's job halts a driver whose database
+stopped taking changes while it serves, promoted, with no hand-over
+waiting for its answer and no opening again owed (`halt_stopped`). The
+job then starts it again in place, as a driver whose journal failed
+(D1429). Its consensus is made again from its journal and recovers from
+the group [VRR §4.3], and its database is deposed and opened again in
+place from its checkpoint and the records the group committed. Its
+backups hear it no more and change the view, and the primary promoted
+then aborts the transaction the log leaves open (D1413). Stepping down
+alone would need a new input of every consensus, a plug-in's included,
+while a start again is what a crash would do, which VR is safe under.
+
+A node whose replication is served by host plug-ins has no remake
+(D1429). Each plug-in's process is pinned for the replica's life, and its
+bridge answers its first failure to every later call (D270), so the node
+cannot make its parts again in place. Its primary so stopped stops the
+node, as a plug-in's failure does. The halt is told to `Driver::on_halt`
+as a turn's failure is, and the node stops (`Database::stop_node`),
+its server ending, and recovers from its files and journal as it next
+starts. The job halts a stopped primary on every node, with a remake or
+without, so even a node of neither serves as no primary once halted, and
+its backups elect another.
+
+The tests refuse a sync as a connection lost and find the next change
+refused as one, and a failed sync otherwise refused as an I/O error. A
+group of three in one process mutes its backups' frames to the primary,
+asks a hand-over as a record waits, and has a transaction whose records
+a checkpoint wrote commit. Its commit and abort record are refused, the
+database stops as of a connection lost, and the next change is refused
+as a connection lost or a commit rolled back. The other backup is heard
+again, the hand-over fails a view timeout later, and a row commits
+within a bound with no reopen by hand. Every member holds the rows told
+committed and none of the transaction refused. The same group with the
+example plug-in's journal for each member stops the primary's node, told
+why, and the other two commit within the same bound and hold the same
+rows. Mutations refuse a change after as an I/O error, leave the stopped
+primary serving, and halt a stopped primary only where a remake starts
+it again, as before.
+
 #### D1619. The work a program does on a database it opened for a server begins once the server serves it
 
 A replica's database that `turboreld` serves beside the default sets
@@ -34524,6 +34597,97 @@ leaf's page is four bytes, and a leaf past it is found without one. A
 log record or image is at most a block of 64 MiB. A writer of a length
 of more than a u32 holds is guarded by its caller.
 
+#### D1635. A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync
+
+A healthy primary was deposed with no fault, while it wrote rows in
+large inserts on a loaded machine. It had sent heartbeats steadily, then
+sent nothing for longer than a view timeout, and both backups asked and
+started a view change (D1620). Its ticks were not late in D1624's sense,
+taken at once after a stall. They were not taken at all. The job taking
+a driver's ticks (D1425) ended each turn by syncing the journal
+(`Journal::sync`), and the core's lock was held across it. A sync of the
+file log waits on the disk, which a loaded machine can hold for longer
+than a view timeout. Meanwhile the job took no tick, so no heartbeat
+went out, and every append of the database waited on the lock, so no
+PREPARE went out either. D1425 kept the database's own work off the
+thread taking the ticks, and the journal's sync is the same case.
+
+So a sync is begun under the lock (`Journal::begin_sync`), which hands
+the driver what waits on the disk, waited for with no lock held, and
+ended under the lock again (`Journal::end_sync`), each record it made
+durable then told to the consensus (`driver/durable.rs`). It runs on a
+third job, `turborel-replica-sync`, which the job taking the ticks asks
+for after each turn, as it asks for `turborel-replica-apply`. A lock
+held while the journal is made durable lets one sync fly at a time. It
+is taken before the core's lock and never under it, and a driver
+started again (D1429) takes it first, so no sync of the journal let go
+ends after its replacement is made.
+
+VR's safety is untouched, as what counts keeps its order. A primary
+appends a record and sends its PREPARE in one step under the lock, the
+journal's write given and not yet durable. Its own sync then runs apart.
+Only once that sync returns is the record told durable
+(`Input::Persisted`), under the lock again, each `Persisted` answering
+its `Persist` in order as the consensus's contract asks. The primary
+counts itself among the holders of a record only once told so
+(`vr/normal.rs`, `try_commit`), and a backup acknowledges a PREPARE only
+once told so of its own journal. So a record commits only once a quorum
+holds it durably, whatever the primary's disk does meanwhile, and a
+commit never rests on a sync of this replica that has not returned. A
+crash while a sync flies loses only records no one was told committed,
+as a test shows on a disk that loses what was not synced. A primary
+truly stalled, its process frozen or its jobs not run, still sends no
+heartbeat, so its backups replace it as before. A journal that cannot
+sync apart, a host plug-in's, is synced under the lock, its call's
+timeout bounding it (R-ERR-4). The journal's writes are still given
+under the lock. A write goes to the file system's cache and returns at
+once, but a file system committing its own journal can hold one for
+about as long as a sync. Such a wait is far rarer than a sync and no
+longer, the backups' pre-vote (D1620) asks that both lost the primary,
+and the whole server suite run twenty times saw no view change come of
+one.
+
+A test holds a journal's sync and has a primary's driver take thirty
+ticks, each sending its heartbeat, and its database append a record,
+while the sync waits. Another crashes a replica alone while its sync
+flies, and its journal opened again holds every record committed.
+Another runs the driver's jobs with the disk held, and the job taking
+the ticks returns, the sync asked for on its own job. A server test
+holds a primary's disk for three view timeouts while it inserts rows,
+and asserts its view kept and the rows committed. The simulator turns
+each driver as the two jobs do, its frames and ticks taken apart from
+its journal made durable (`sim/ground.rs`). Its disks turn slow a while
+(`Faults::slow_sync`), writes durable only after, and a sync waiting on
+a slow disk holds the job that waited until the disk is quick. Its sweep
+of groups whose disks slow for up to three view timeouts asserts that
+none changes its view, and another meets them with crashes, partitions
+and lost frames and checks every commit kept.
+
+#### D1636. A record whose position is truncated or let go while its sync flies is told durable only by the next sync
+
+With the lock let go while a sync flies (D1635), the log can change
+under it. A view change can truncate a backup's log and write another
+record at a position the sync was for. Told durable as the sync ends,
+that record's `Persisted` would let the consensus count a record durable
+that is not yet so. So a truncation or a retention written while a sync
+flies holds back the records of the sync (`LogJournal`). The sync's end
+tells none of them, and they wait with the records written after, to be
+told by the next sync, in order. A sync made at once while one flies, as
+writing the protocol's state makes it, syncs through the writes of both,
+the flying ones among them even if it writes nothing new, and tells the
+records of both, so the one flying tells them not again.
+
+#### D1637. A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock
+
+D57's retention synced the journal at once, under the driver's lock, to
+make the retention durable before the log was cut. Each checkpoint lets
+records go, so that sync came with every checkpoint, on a statement's
+or a checkpoint's thread holding the lock, and held the ticks as D1635's
+did. Now a retention is written and the cut is kept. The next sync makes
+the retention durable and then cuts the log, apart from the lock if it
+syncs apart. The log is still never cut before a journal that says so.
+A crash before that sync keeps records the retention let go, which the
+journal holds again, and a window larger than retained is harmless.
 #### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
 
 The formats stay at version 1 (VERSIONING.md), so a later release that
@@ -35352,8 +35516,9 @@ reader takes.
 A statement that runs slowly may be waiting, reading from disk, or
 burning CPU, and its time alone does not say which. So a statement's
 tally in STATEMENT_STATISTICS (D521) keeps, beside its calls, rows and
-times, what its calls spent. CPU_MICROS is the CPU time of the calls
-that read the thread's clock (D2542), and CPU_CALLS how many did.
+times, what its calls spent. CPU_MICROS is an estimate of their CPU
+time from the calls that read the thread's clock (D2542, D2547), and
+CPU_CALLS how many did.
 BYTES_READ and BYTES_WRITTEN are the bytes its threads read from files
 and wrote to them, POOL_HITS and POOL_MISSES the pages its reads found
 in a buffer pool and had read in (D2541). LOCK_WAIT_MICROS,
@@ -35390,24 +35555,37 @@ bytes as its own. The bytes a group commit's leader writes to the log
 for others are its own statement's, since they are written on its
 thread.
 
-#### D2542. A session reads the thread's CPU clock for one statement in CPU_SAMPLED, from the scheduler's own count
+#### D2542. A session reads the thread's CPU clock for about one statement a second, from the scheduler's own count
 
 The CPU time a thread ran is read on Linux from the first number of
 `/proc/thread-self/schedstat`, which the scheduler keeps in
 nanoseconds. Each thread opens the file once and reads it from its
-start, so a read is one system call, with no unsafe code and no
-library. The count is behind by less than a scheduler tick, so the
-time of one short statement is coarse, and the sum over many is exact.
-Elsewhere no clock is read and CPU_MICROS stays the null value.
+start, with no unsafe code and no library. The count is behind by less
+than a scheduler tick, so the time of one short statement is coarse,
+and the sum over many is right. Elsewhere no clock is read and
+CPU_MICROS stays the null value. A system call that reads the clock in
+place of the file would need unsafe code or a library, and would still
+cost a query of one row a fifth of its time if read at each span, so it
+is not taken.
 
-Two reads a statement would cost a statement of one row by its key a
-share of its time. So a session reads the clock for its first
-statement and one in CPU_SAMPLED after, an odd number so two
-statements alternating are each read in turn, and CPU_CALLS counts
-the calls read. A reader takes CPU_MICROS over CPU_CALLS as a call's
-mean. The CPU of a parallel part's workers is not counted, since each
-morsel would read the clock twice. A statement's CPU is then its
-reader's alone, as the column's documentation says.
+A read is a system call and the kernel's formatting of the scheduler's
+line. Profiled on a query of one row by its key, it took about 5
+microseconds, and a statement reads it at each span of its work, about
+six times for such a query. Read at each pause of every statement, as
+an argument evaluated eagerly once made it, it took a large share of
+the query's throughput. So a session reads it for
+about one statement in each CPU_EVERY, one second, whatever its rate
+(`txn/stop/activity/sampling.rs`, D2546). That costs a busy session
+about 30 microseconds a second, 0.003% of its thread, below any
+benchmark's spread, and its cost is bounded by time and not by
+statements. CPU_CALLS counts the calls read. The CPU of a parallel
+part's workers is not counted, since each morsel would read the clock
+twice. A statement's CPU is then its reader's alone, as the column's
+documentation says. A run not sampled never asks for the clock, and a
+test counts the asks (`db/slow.rs`). A run's metering takes the meters'
+readings from its sums as each part begins and adds the later ones as
+it pauses, wrapping, so it keeps no reading and is held in its cursor
+with no allocation.
 
 #### D2543. A session times its waits for a lock and for I/O, and the server tells it its wait for a worker
 
@@ -35459,20 +35637,79 @@ A statement notes the identifier of the first plan it runs, its query
 or the rows its UPDATE or DELETE finds, and one that runs none, a SET
 or a DDL statement, has none, the null value. A kept plan makes its
 identifier once, so an execution of a prepared statement notes it for
-a load. An identifier of 0 is taken as 1, since 0 means none.
+a load. A plan not kept is hashed only for a statement that reads the
+CPU clock (D2546), so no other statement hashes its plan for its
+tally, and PLAN_ID of such a statement is that of its last run read.
+A statement whose plan runs nodes that count their progress hashes it
+for that progress alone (D2641). An identifier of 0
+is taken as 1, since 0 means none.
+
+#### D2546. The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate
+
+Reading the clock for the first statement after a second has passed
+would favour statements that follow an idle spell, which are often of
+another kind than those of a busy one, and CPU_MICROS would be biased
+toward them. So the statement read is chosen by a countdown of the
+session's statements, not by the clock. Each countdown is drawn
+uniform from 1 to twice its mean less 1, by SplitMix64
+(`vector/random.rs`), seeded by the time of the session's first
+statement. Its mean is the statements the session runs in a CPU_EVERY
+by its rate averaged over the last 16 seconds, and at most twice the
+last mean and 1 more, so a new session's first reads come quickly and
+its rate is learnt in a few. The rate is computed as each countdown is
+drawn (`Sampling::averaged`), each span between reads weighing by its
+time and at most the whole window, so a burst of one second moves it by
+a sixteenth of its difference and a session that slows for good is
+learnt within the window. A countdown counts statements and not time,
+so an idle spell cannot change which statement after it is read, and a
+burst after it changes only the mean of the next countdown, by its
+share of the window. Every statement is then as likely to be read as
+the one before it, whatever came before it, and a session reads about
+one a second. Each call that is tallied counts one in the countdown, in
+CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
+the shares are of the same calls. A session's first two statements are read, as its rate is
+not yet known. A library's test sets the interval shorter
+(`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
+since the interval follows from the read's cost and not from a
+workload.
+
+#### D2547. CPU_MICROS estimates every call's CPU, the time of the calls read scaled by CALLS over CPU_CALLS
+
+Only the calls chosen by D2546 read the clock, so the time of those
+calls alone would be a small share of the statement's CPU, and two
+statements read in different shares could not be compared. So
+CPU_MICROS is the CPU time of the calls read times CALLS over
+CPU_CALLS, an estimate of every call's, and null while no call read the
+clock. The tally keeps the time read and CPU_CALLS, and the view
+scales them as it is read, so two tallies merged scale as one. Since
+each call is as likely to be read, the estimate is unbiased, and its
+error falls as the calls read grow. A test runs a workload alternating
+a query of one row with a query of every row of a table for 4 seconds,
+reading the clock about once each 5 milliseconds, and checks that at
+least 400 calls were read and fewer than half, about 800 as a rule,
+half of them long, and that the sum of the estimates is within 25% of
+the CPU the thread ran (`statement_metering`). The bound rests on those
+400 calls at the least. The run is timed, so the calls read follow from
+its time and not from the speed of the build.
+The documentation of the column says that it is an estimate and how it
+is sampled.
 
 #### D2550. Each statistics view tells when its counts began
 
 A count that is lower on a second read was reset, but one that has not
 moved may have been reset and run nothing since, or run nothing at
-all. So STATEMENT_STATISTICS, TABLE_STATISTICS and INDEX_STATISTICS
-each show COUNTING_SINCE, when the counts of the row began, by the
-database's clock (D54). The statements' tallies begin as the database
-is made, and again as STATEMENTS.KEPT goes to 0 or from it, which
-drops them. A table's times begin as the database's counts do. An
-index's searches begin as it is made or the database is. A clock
-given to the database begins each of them by it, so a test's fixed
-clock gives fixed times. All are kept with what ran (`system::Ran`)
+all. So STATEMENT_STATISTICS, TABLE_STATISTICS, INDEX_STATISTICS and
+TABLE_ACTIVITY each show COUNTING_SINCE, when the counts of the row
+began, by the database's clock (D54). The statements' tallies begin as
+the database is made, and again as STATEMENTS.KEPT goes to 0 or from
+it, which drops them. A table's times begin as the database's counts
+do. An index's searches begin as it is made or the database is. A
+table's activity (D2680) begins as the table is made or the database
+is opened, from its files or again in place, since its counts are kept
+in memory alone and begin again then. It goes with the table as it is
+renamed and not as ALTER TABLE copies its rows (D2683), and a
+partitioned table's is the earliest of its partitions'. A clock given to the database begins each of them by it,
+so a test's fixed clock gives fixed times. All are kept with what ran (`system::Ran`)
 and the index's counts, so a database opened again in place keeps
 them, as it keeps the counts.
 
@@ -35742,7 +35979,9 @@ its rows done (`physical/watch.rs`). A plan made holds none. The
 statement about to run it walks it in the preorder that numbers its
 nodes for the plan's identifier (D2545) and gives each of those nodes a
 count of its own, with the rows the planner estimated it does
-(`exec/progress.rs`). So the plan's identifier and the node's number
+(`exec/progress.rs`). A plan its meter did not hash (D2545) is hashed
+here, as its progress is keyed by its identifier whether its statement
+is sampled or not. So the plan's identifier and the node's number
 name one step of one plan on every run of it, and a plan kept for a
 prepared statement counts each execution apart. A sort's estimate is
 its input's rows, which it takes all of before it gives one. A part
@@ -35843,7 +36082,8 @@ ROWS_UPDATED and ROWS_DELETED are the rows written, those of triggers
 and referential actions too. A partition has a row of its own counts,
 and a partitioned table's row sums its partitions'. A user sees the
 rows of the tables TABLE_STATISTICS shows it (D522). A count past what
-a column of counts holds is null.
+a column of counts holds is null. COUNTING_SINCE is when the row's
+counts began (D2550).
 
 #### D2681. A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done
 

@@ -17,7 +17,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D39	3f7a3ce993de1b04	
 01-system	decision	D42	61f93e1cf64a3f8c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	decision	D57	1f2ab26ef3825143	D57 and src/db add that a call changes the definitions only in the service it was admitted under, which leaves the outline this chapter gives true
+01-system	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 01-system	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -60,7 +60,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D470	7d0c387cd246d57f	
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
-02-invariants	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, which no invariant this chapter states rests on
+02-invariants	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 02-invariants	decision	D590	f31a2ae8de695fdd	
 02-invariants	decision	D94	249b94b3a9c91c4c	
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
@@ -251,7 +251,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
-04-execution	tree	src/threads	d15e1d45e5de728a	
+04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
 05-catalog	chapter	-	a4ca48070b4e9913	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -263,7 +263,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	decision	D57	1f2ab26ef3825143	
+05-catalog	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -415,7 +415,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	c420d0ca9096a296	
+08-log	chapter	-	0b2ec6d9e9893275	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -447,6 +447,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D160	494d80b189bcdbb5	
 08-log	decision	D1607	4050b8d142a673e6	
 08-log	decision	D1615	24eb491f43b9a227	
+08-log	decision	D1618	519dd777c3ee29cc	D1618 gained the stopped primary of host plug-ins stopping its node, which the log chapter does not describe; its refusal class, which the chapter does describe, is unchanged
 08-log	decision	D1628	c248b00672d10a21	
 08-log	decision	D1629	fe99dd9ac1092979	
 08-log	decision	D163	adb17dfb2a67567f	
@@ -465,7 +466,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D530	1e6c31d2609e3fc5	
 08-log	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D57	1f2ab26ef3825143	D57 and a restore point refuse a call once the service it was admitted under has ended, and what the log holds and how its records are written stay as this chapter says
+08-log	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
 08-log	decision	D590	f31a2ae8de695fdd	
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
@@ -516,7 +517,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D251	b2a767308dfceb02	
 09-storage	decision	D2521	94003f5c316bb107	
 09-storage	decision	D2532	cab526f46d0f4ea7	
-09-storage	decision	D2533	cbd1103dfd0e90c0	the rows map decisions the chapter already cites, and its text stays true of them
+09-storage	decision	D2533	cbd1103dfd0e90c0	
 09-storage	decision	D26	c662ebdfebba5076	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D2720	eb35eb5eea47ca67	
 09-storage	decision	D2721	4dfc1d9d15d843a6	
@@ -548,7 +549,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	4f892a668ebd0bbf	
+10-runtime	chapter	-	22e485e9070d7992	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -560,12 +561,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
-10-runtime	decision	D2540	ae098e08132afb37	the rows map decisions the chapter already cites, and its text stays true of them
-10-runtime	decision	D2541	b735abba8af725f0	the rows map decisions the chapter already cites, and its text stays true of them
-10-runtime	decision	D2542	4dc9301daa1b9aff	the rows map decisions the chapter already cites, and its text stays true of them
-10-runtime	decision	D2543	2d3105aa1344e436	the rows map decisions the chapter already cites, and its text stays true of them
-10-runtime	decision	D2544	bf45583942ea9356	the rows map decisions the chapter already cites, and its text stays true of them
-10-runtime	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
+10-runtime	decision	D2540	593c1913971e51af	
+10-runtime	decision	D2541	b735abba8af725f0	
+10-runtime	decision	D2542	25fb085d7a181b04	
+10-runtime	decision	D2543	2d3105aa1344e436	
+10-runtime	decision	D2544	bf45583942ea9356	
+10-runtime	decision	D2545	ae5335682080bcea	
+10-runtime	decision	D2546	fc98c4d3ba370df6	
+10-runtime	decision	D2547	3c78d40608c1b75f	
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
@@ -577,7 +580,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
-10-runtime	decision	D57	1f2ab26ef3825143	D57 adds that a call changes the definitions only in the service it was admitted under, and the threads, jobs and budgets this chapter describes stay as they are
+10-runtime	decision	D57	083d60876b557f4a	D57 adds that a call changes the definitions only in the service it was admitted under, and gains the replica's third job, turborel-replica-sync, which this chapter does not name; the threads, jobs and budgets it describes stay as they are
 10-runtime	decision	D682	4743d2d9b42a7b16	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
@@ -595,7 +598,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	d15e1d45e5de728a	src/threads gains the meter a thread keeps for its statement (D2541), and the pool, threads and jobs this chapter describes stay as it says
+10-runtime	tree	src/threads	d15e1d45e5de728a	
 11-server	chapter	-	80935e442ec5c7d9	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
@@ -629,9 +632,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2486	063abc2883d409a6	
 11-server	decision	D2520	e7d7e055cea8c3f6	
 11-server	decision	D254	60adeabba9632a61	
-11-server	decision	D2543	2d3105aa1344e436	the rows map decisions the chapter already cites, and its text stays true of them
+11-server	decision	D2543	2d3105aa1344e436	
 11-server	decision	D255	7a6208e48f282aee	
-11-server	decision	D2551	c675798b76e3f4fe	the rows map decisions the chapter already cites, and its text stays true of them
+11-server	decision	D2551	c675798b76e3f4fe	
 11-server	decision	D2561	3f3195bbd32464b2	
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D2603	a86cf7b36f6b8525	
@@ -665,7 +668,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	8589d0901289936f	
+12-replication	chapter	-	34c08e6115602cbf	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -701,11 +704,15 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
+12-replication	decision	D1635	4798e12bc8e6ef2f	
+12-replication	decision	D1636	5344d0b197bf1ab5	
+12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D1680	f8fb52ba80e51276	
 12-replication	decision	D1681	10bae9b226e570dc	
@@ -727,7 +734,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
-12-replication	decision	D57	1f2ab26ef3825143	
+12-replication	decision	D57	083d60876b557f4a	
 12-replication	decision	D926	6bf8a12bf4914104	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
@@ -738,7 +745,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	110ff5004dbf06cd	
-12-replication	tree	replication/src/driver	0ae1aea7236883d3	
+12-replication	tree	replication/src/driver	3b4c6102551be379	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	

@@ -213,6 +213,14 @@ pub(crate) struct TableLock {
 }
 
 impl TableLock {
+    /// \[EXTENSION\] A lock of a table its database opens, its counts
+    /// begun at `now`, as the database is opened (RULES.md D2550).
+    pub(crate) fn opened_at(now: i64) -> Arc<TableLock> {
+        let lock = Arc::<TableLock>::default();
+        lock.activity.made_at(now);
+        lock
+    }
+
     /// Whether it is in the set of tables awaiting collection.
     pub(crate) fn noted(&self) -> bool {
         self.noted.load(Ordering::Acquire)

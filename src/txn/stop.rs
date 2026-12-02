@@ -42,7 +42,7 @@ use crate::hash::xxhash::Xxh3Map;
 use crate::sync::{Alone, lock_builtin};
 
 pub use activity::{
-    Activity, BUCKETS, CPU_SAMPLED, Counted, Now, SessionCounts, Spent, Tallied, Tallies, Tally, Waiting, bucket_of, bucket_upper,
+    Activity, BUCKETS, CPU_EVERY, Counted, Now, SessionCounts, Spent, Tallied, Tallies, Tally, Waiting, bucket_of, bucket_upper,
 };
 pub(crate) use changed::Changed;
 pub(crate) use counted::{checked, counted, counted_for, counted_scan, watched_scan};

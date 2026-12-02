@@ -53,7 +53,7 @@ pub mod vr;
 pub use capabilities::Capabilities;
 pub use consensus::{Consensus, Input, Output, Recovered};
 pub use driver::{Driver, DriverJob, GroupLog, GroupLogs, Joined, Lag, Make, Parts};
-pub use journal::{Journal, LogJournal};
+pub use journal::{Journal, LogJournal, SyncWait};
 pub use log::{MakeAlone, ReplicatedLog, TICKS_ALONE};
 pub use seed::{JournalSeed, seed_member};
 pub use storage::{ALONE, ReplicatedLogs, STORAGE_NAME, vr_alone};

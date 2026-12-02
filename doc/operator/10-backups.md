@@ -315,7 +315,7 @@ OK
 OK
 ```
 
-REVOKE BACKUP FROM BOB takes it back, and a role named BACKUP that
+REVOKE BACKUP FROM BOB RESTRICT takes it back, and a role named BACKUP that
 another user created gives nothing. `turboreld user grant NAME BACKUP`
 grants it with no session, creating the role as the owner if it is not
 there ([Users](05-users.md#managing-users-from-turboreld)). A holder of

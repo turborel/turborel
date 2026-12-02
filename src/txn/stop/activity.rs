@@ -45,9 +45,11 @@ use crate::system::Text;
 use crate::threads::meter;
 
 mod counts;
+mod sampling;
 mod tallies;
 
 pub use counts::{Counted, SessionCounts};
+pub use sampling::CPU_EVERY;
 pub use tallies::{BUCKETS, Spent, Tallied, Tallies, Tally, bucket_of, bucket_upper};
 
 /// \[DESIGN\] How many texts run directly a session keeps the normalization
@@ -76,16 +78,6 @@ const NOT_WAITING: u8 = 0;
 const WAITING_LOCK: u8 = 1;
 /// See [`NOT_WAITING`].
 const WAITING_IO: u8 = 2;
-
-/// \[DESIGN\] (RULES.md D2542) A session reads the thread's CPU clock for
-/// one statement in this many, its first among them. A read is a system
-/// call (`threads/meter.rs`), two a statement, which a statement of one
-/// row by its key would feel. One in this many spreads the two calls'
-/// cost over as many statements, under the run to run spread of the
-/// single statement benchmarks. It is odd, so a session alternating two
-/// statements has each read in turn, and CPU_CALLS tells a reader how
-/// many calls CPU_MICROS is of.
-pub const CPU_SAMPLED: u64 = 15;
 
 /// What a session does now, as `Activity::now` reads it.
 #[derive(Debug, Clone)]
@@ -135,8 +127,8 @@ pub struct Activity {
     /// The plan identifier of the rows its running statement read or
     /// changed first, 0 for none yet.
     plan: AtomicU64,
-    /// Its statements timed, for which reads the CPU clock.
-    timed: AtomicU64,
+    /// Which of its statements read the CPU clock.
+    sampling: sampling::Sampling,
     /// \[EXTENSION\] The progress of its statements running, each listed
     /// while its statement holds it (RULES.md D2641).
     watched: Mutex<Vec<Weak<Watched>>>,
@@ -234,11 +226,21 @@ impl Activity {
         if self.worker.load(Ordering::Relaxed) == 0 { 0 } else { self.worker.swap(0, Ordering::Relaxed) }
     }
 
-    /// \[EXTENSION\] The statement running read or changed rows by the
+    /// \[EXTENSION\] The statement running read or changed rows by a kept
     /// plan of identifier `plan`, kept if it is its first (RULES.md D2545).
     pub(crate) fn planned(&self, plan: u64) {
         if self.plan.load(Ordering::Relaxed) == 0 {
             self.plan.store(plan.max(1), Ordering::Relaxed);
+        }
+    }
+
+    /// \[EXTENSION\] The statement running read or changed rows by a plan
+    /// not kept, whose identifier `id` makes. It is made only if the
+    /// statement is one that reads the CPU clock and noted no plan before,
+    /// so no other statement hashes its plan (RULES.md D2545).
+    pub(crate) fn planned_by(&self, id: impl FnOnce() -> u64) {
+        if self.sampling.reading() && self.plan.load(Ordering::Relaxed) == 0 {
+            self.plan.store(id().max(1), Ordering::Relaxed);
         }
     }
 
@@ -248,13 +250,16 @@ impl Activity {
         if self.plan.load(Ordering::Relaxed) == 0 { 0 } else { self.plan.swap(0, Ordering::Relaxed) }
     }
 
-    /// Whether the statement timed now reads the thread's CPU clock, one in
-    /// `CPU_SAMPLED` (RULES.md D2542).
-    pub(crate) fn sampled(&self) -> bool {
-        // Only the session's statements write it, one at a time.
-        let n = self.timed.load(Ordering::Relaxed);
-        self.timed.store(n.wrapping_add(1), Ordering::Relaxed);
-        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0)
+    /// Whether the statement timed at `now` reads the thread's CPU clock,
+    /// about one in each `every` (`activity/sampling.rs`, RULES.md D2542,
+    /// D2546).
+    pub(crate) fn sampled(&self, now: std::time::Instant, every: std::time::Duration) -> bool {
+        self.sampling.sampled(now, every)
+    }
+
+    /// The statement running has ended, and reads the CPU clock no more.
+    pub(crate) fn sample_ended(&self) {
+        self.sampling.ended();
     }
 
     /// `rows` more rows read by its scans.
@@ -308,7 +313,13 @@ impl Activity {
     /// the plan counts.
     pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Arc<Watched>> {
         let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
-        let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
+        // A plan the statement's meter did not sample is named here, as its
+        // progress is keyed by it whether sampled or not (RULES.md D2641).
+        let id = match self.plan.load(Ordering::Relaxed) {
+            0 => crate::physical::plan_id(plan),
+            noted => noted,
+        };
+        let watched = progress::watched(plan, id, began, Some(pace))?;
         self.watching(&watched);
         Some(watched)
     }

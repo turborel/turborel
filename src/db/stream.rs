@@ -69,7 +69,7 @@ impl Stream {
     pub(super) fn planned(st: &Arc<State>, tx: &Txn, logical: LogicalPlan) -> Result<Stream> {
         let (optimized, _, physical) = super::plan_heard(st, logical, Some(tx.stop.warnings()));
         // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
-        tx.stop.activity().planned(crate::physical::plan_id(&physical));
+        tx.stop.activity().planned_by(|| crate::physical::plan_id(&physical));
         // [DESIGN] Of the columns it reads, its increments reserved are
         // applied first, and others left reserved (RULES.md D452).
         for (table, needed) in optimized.columns_read() {
@@ -90,11 +90,10 @@ impl Stream {
     /// A lock is not granted; as `open`.
     pub(super) fn run(st: &Arc<State>, tx: &Txn, run: Run, (reads, slots): (Arc<[QualifiedName]>, Option<Slots>)) -> Result<Stream> {
         // [EXTENSION] The plan its statement read rows by (RULES.md D2545).
-        let id = match &run {
-            Run::Plan(physical) => crate::physical::plan_id(physical),
-            Run::Point(kept) => kept.plan_id(),
-        };
-        tx.stop.activity().planned(id);
+        match &run {
+            Run::Plan(physical) => tx.stop.activity().planned_by(|| crate::physical::plan_id(physical)),
+            Run::Point(kept) => tx.stop.activity().planned(kept.plan_id()),
+        }
         let (physical, slots, subqueries) = match run {
             Run::Plan(physical) => (*physical, slots, None),
             Run::Point(kept) => {
@@ -250,6 +249,10 @@ impl Stream {
 /// \[EXTENSION\] What a `<direct SQL statement>` gives (`Session::direct`).
 /// That is the rows of a `<direct select statement: multiple rows>`, or the
 /// completion of any other [ISO/IEC 9075:1992 §20.1, §20.2].
+#[expect(
+    clippy::large_enum_variant,
+    reason = "R-DEV-1 deviation: Rows is the variant of every query and Done of a change, so boxing the cursor would allocate for each query to save a change's stack bytes"
+)]
 pub enum Direct {
     /// Its rows, as a cursor reads them.
     Rows(Cursor),
@@ -273,9 +276,8 @@ pub struct Cursor {
     pub(super) db: Database,
     /// Its session's, which cancels a fetch as a statement (RULES.md D44).
     pub(super) stop: Arc<Stop>,
-    /// Its work, timed, to tell if it is slow (`db/slow.rs`). It is boxed,
-    /// as what its run spent makes it as large as the rest of the cursor.
-    pub(super) timed: Option<Box<super::slow::Timed<String>>>,
+    /// Its work, timed, to tell if it is slow (`db/slow.rs`).
+    pub(super) timed: Option<super::slow::Timed<String>>,
     /// Its session's time zone displacement as it was opened, its times
     /// and timestamps without time zone shown in [ISO/IEC 9075:1992 §6.1
     /// GR5].

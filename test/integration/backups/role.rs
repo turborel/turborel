@@ -65,12 +65,14 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
     assert_eq!(rows(&b, "SELECT TRIM(STATE) FROM INFORMATION_SCHEMA.ARCHIVE_STATUS").unwrap(), ["OFF"]);
     rows(&b, "SELECT * FROM INFORMATION_SCHEMA.ARCHIVED_SEGMENTS").unwrap();
     // Nothing else of the owner's, nor a table's rows, nor a monitor's view.
-    assert_eq!(exec(&b, "SELECT * FROM APP.T").unwrap_err(), Code::Privilege);
+    assert_eq!(rows(&b, "SELECT * FROM APP.T").unwrap_err(), Code::Privilege);
+    b.rollback().unwrap();
     let copy = format!("CREATE DATABASE COPY '{}'", scratch.path("copy").display());
     assert_eq!(exec(&b, &copy).unwrap_err(), Code::Privilege);
-    assert_eq!(exec(&b, "SET DATABASE ARCHIVE.MODE = ON").unwrap_err(), Code::Privilege);
+    assert_eq!(exec(&b, "SET DATABASE ARCHIVE.MODE = 'ON'").unwrap_err(), Code::Privilege);
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.FILES").unwrap(), Vec::<String>::new());
-    exec(&owner, "REVOKE BACKUP FROM B").unwrap();
+    b.rollback().unwrap();
+    exec(&owner, "REVOKE BACKUP FROM B RESTRICT").unwrap();
     owner.commit().unwrap();
     assert_eq!(exec(&b, "CREATE RESTORE POINT AFTER_LOAD").unwrap_err(), Code::Privilege, "revoked");
     assert_eq!(rows(&b, backups).unwrap(), Vec::<String>::new(), "revoked");
