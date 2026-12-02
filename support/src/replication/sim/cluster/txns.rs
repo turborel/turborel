@@ -149,7 +149,7 @@ impl Truth {
     /// it, none before any write.
     pub(super) fn at(&self, key: Key, at: usize) -> Option<(usize, Value)> {
         let upto = self.writes.iter().take(at).enumerate();
-        upto.filter_map(|(p, w)| w.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| (p + 1, *v))).last()
+        upto.filter_map(|(p, w)| w.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| (p + 1, *v))).next_back()
     }
 
     /// Applies one record, giving its transaction as committed, if it is

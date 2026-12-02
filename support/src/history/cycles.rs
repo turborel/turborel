@@ -117,7 +117,7 @@ impl Walk<'_, '_> {
         let goal = to * width + self.need;
         while let Some(state) = queue.pop_front() {
             if state == goal {
-                return Some(self.path(&came, start, goal));
+                return Some(Self::path(&came, start, goal));
             }
             let (at, count) = (state / width, state % width);
             for &e in &self.out[at] {
@@ -137,7 +137,7 @@ impl Walk<'_, '_> {
     }
 
     /// The edges from `start` to `goal`, read back from `came`.
-    fn path(&self, came: &[Option<(usize, usize)>], start: usize, goal: usize) -> Vec<usize> {
+    fn path(came: &[Option<(usize, usize)>], start: usize, goal: usize) -> Vec<usize> {
         let mut edges = Vec::new();
         let mut at = goal;
         while at != start {

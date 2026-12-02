@@ -121,16 +121,13 @@ impl Driver<'_> {
             return None;
         };
         a.at += 1;
-        match self.take(session, step, &mut a.read) {
-            Ok(op) => {
-                self.recorder.op(session, op);
-                Some(a)
-            }
-            Err(_) => {
-                self.store.abort(session);
-                self.recorder.end(session, Outcome::Aborted);
-                None
-            }
+        if let Ok(op) = self.take(session, step, &mut a.read) {
+            self.recorder.op(session, op);
+            Some(a)
+        } else {
+            self.store.abort(session);
+            self.recorder.end(session, Outcome::Aborted);
+            None
         }
     }
 

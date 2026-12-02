@@ -15,6 +15,7 @@
 //! and checks stay.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use super::super::Rng;
 use super::store::SimStore;
@@ -57,7 +58,7 @@ impl Shard {
         let mut text = self.applied.to_string();
         for (key, versions) in &self.pages {
             for (at, value) in versions {
-                text.push_str(&format!(" {key}:{at}:{value}"));
+                let _ = write!(text, " {key}:{at}:{value}");
             }
         }
         text.into_bytes()

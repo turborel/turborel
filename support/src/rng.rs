@@ -56,6 +56,7 @@ impl Rng {
     /// and `part`, so parts drawn in the same order are the same each run,
     /// and no part's draws move another's. SplitMix64's mixing of each
     /// output keeps the parts' sequences apart.
+    #[must_use]
     pub fn split(&mut self, part: u64) -> Rng {
         Rng::new(self.bits() ^ part)
     }
