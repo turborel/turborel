@@ -165,7 +165,7 @@ fn a_capture_given_up_leaves_pages_dirty() {
     pool.abandon(capture);
     shadows.release().unwrap();
     for index in owed {
-        let frame = &pool.frames[index];
+        let frame = pool.frames.get(index).unwrap();
         assert!(frame.dirty.load(std::sync::atomic::Ordering::Acquire), "frame {index} dirty again");
         assert!(!frame.owed.load(std::sync::atomic::Ordering::Acquire), "frame {index} owed no more");
     }

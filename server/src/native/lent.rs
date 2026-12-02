@@ -326,6 +326,8 @@ impl Loan {
         let Some(lent) = self.lent.as_mut() else { return };
         let mut work = Some(work);
         while let Some(doing) = work.take() {
+            // [EXTENSION] Its wait for a worker is its request's (RULES.md D2543).
+            lent.held.session.waited_for_worker(permit.waited());
             let answered = lent.answer(doing, running, limits).and_then(|()| lent.next(running, &mut permit));
             match answered {
                 Ok(following) => work = following,
@@ -380,8 +382,9 @@ impl Running {
     /// Whether the connection, of `session`, is still served, as the task
     /// asks before each request it reads. The server must take statements,
     /// and its operator must not have ended it. Its database must not have
-    /// been opened again under `session` (RULES.md D1413). Its user, if it
-    /// is a user's, must not be dropped (RULES.md D43). A request it is not
+    /// been opened again under `session` (RULES.md D1413), nor be held
+    /// REFUSED against it (D2486). Its user, if it is a user's, must not be
+    /// dropped (RULES.md D43). A request it is not
     /// still served for is left to the task, which ends the connection.
     fn still(&self, session: &Session) -> bool {
         let db = self.services.database();
@@ -391,6 +394,7 @@ impl Running {
         self.services.is_serving()
             && !ended
             && session.check_service().is_ok()
+            && session.held_out().is_none()
             && self.user.as_deref().is_none_or(|name| self.user_seen.is(db.publications(), || db.is_user(name).unwrap_or(false)))
     }
 

@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use super::{Act, Database, State, UserLimits, Users, refused};
+use super::{Act, Asker, Database, State, UserLimits, Users, refused};
 use crate::bytes::{Put, Reader, count_of};
 use crate::error::Result;
 use crate::log::record::Change;
@@ -237,14 +237,15 @@ impl Database {
     /// As `create_user`'s, and SQLCODE -103 if it signs in by password and
     /// `verifier` is empty.
     pub fn create_user_signing_in(&self, name: &str, (verifier, sign_in): (&[u8], SignIn), limits: UserLimits) -> Result<()> {
-        self.create_signing_in(name, (verifier, sign_in), (limits, None))
+        self.create_signing_in(Asker::Api, name, (verifier, sign_in), (limits, None))
     }
 
     /// Creates the user `name` as `create_user_signing_in` does, with the
     /// default role `role` too, as CREATE USER does (RULES.md D2601,
-    /// D2734).
+    /// D2734), asked by `asker` (RULES.md D2743).
     pub(super) fn create_signing_in(
         &self,
+        asker: Asker<'_>,
         name: &str,
         (verifier, sign_in): (&[u8], SignIn),
         (limits, role): (UserLimits, Option<&str>),
@@ -253,7 +254,7 @@ impl Database {
             return Err(refused(&format!("RULES.md D2734: {name} signs in by password, so it is given one")));
         }
         let kept = if sign_in.by_password() { verifier } else { &[] };
-        self.user((name, Some(kept)), Act::Create, (limits, Some(sign_in), role))
+        self.user((name, Some(kept)), (Act::Create, asker), (limits, Some(sign_in), role))
     }
 
     /// \[EXTENSION\] How the user `name` signs in, none if it is no user
@@ -276,7 +277,16 @@ impl Database {
     /// SQLCODE -103 if there is no such user, or it signs in by password
     /// with no verifier given and none of its own; any error of the log.
     pub fn set_sign_in(&self, name: &str, sign_in: SignIn, verifier: Option<&[u8]>) -> Result<()> {
-        self.change(|st| st.sign_in_by(name, sign_in, verifier))?;
+        self.sign_in_as(Asker::Api, name, sign_in, verifier)
+    }
+
+    /// `set_sign_in`, asked by `asker`, checked to manage the user in the
+    /// same change (RULES.md D2743).
+    pub(super) fn sign_in_as(&self, asker: Asker<'_>, name: &str, sign_in: SignIn, verifier: Option<&[u8]>) -> Result<()> {
+        self.change(|st| {
+            st.may_manage(asker, name, Act::Change)?;
+            st.sign_in_by(name, sign_in, verifier)
+        })?;
         self.emit(&crate::diagnostics::Event::UserChanged { name: name.to_owned(), dropped: false });
         Ok(())
     }

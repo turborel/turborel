@@ -30,9 +30,13 @@ impl State {
     pub(crate) fn keep_index_uses(&mut self) {
         let indexes = &self.indexes;
         self.index_uses.retain(|name, _| indexes.contains_key(name));
+        // [EXTENSION] An index's counts begin as it is first kept, by the
+        // database's clock (RULES.md D2550).
+        let mut now = None;
         for name in indexes.keys() {
             if !self.index_uses.contains_key(name) {
-                self.index_uses.insert(name.clone(), Arc::default());
+                let at = *now.get_or_insert_with(|| self.clock.now());
+                self.index_uses.insert(name.clone(), Arc::new(Uses::begun(at)));
             }
         }
     }

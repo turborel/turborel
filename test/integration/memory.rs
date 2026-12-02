@@ -29,9 +29,10 @@ fn bytes(n: usize) -> Value {
 /// pool is of STORAGE.POOL_BYTES then, 128 MiB unless set, out of
 /// MEMORY.BUDGET_BYTES's 1 GiB, with the page heading their file, and its
 /// indexes take no more. Past the budget a statement is refused (SQLCODE
-/// -918, SQLSTATE TB918). STORAGE.POOL_BYTES set after the pool is made
-/// changes nothing, a lower budget takes back nothing reserved, and one
-/// below 1 MiB is no MEMORY.BUDGET_BYTES (SQLCODE -910).
+/// -918, SQLSTATE TB918). STORAGE.POOL_BYTES set lower after the pool
+/// is made shrinks it in place and gives back its bytes (RULES.md D2521),
+/// a lower budget takes back nothing reserved, and one below 1 MiB is no
+/// MEMORY.BUDGET_BYTES (SQLCODE -910).
 #[test]
 fn pools_reserve_the_budget() {
     let db = Database::new();
@@ -52,7 +53,7 @@ fn pools_reserve_the_budget() {
     small.set_setting("STORAGE.POOL_BYTES", &bytes(MIB)).unwrap();
     small.set_setting("MEMORY.BUDGET_BYTES", &bytes(MIB)).unwrap();
     let (limit, held) = small.memory().unwrap();
-    assert!(limit == MIB && (2 * MIB + HEADER..3 * MIB).contains(&held), "nothing taken back, the pool as it was made");
+    assert!(limit == MIB && (MIB + HEADER..2 * MIB).contains(&held), "the pool shrunk, the budget taking back nothing: {held}");
     small.reset_setting("MEMORY.BUDGET_BYTES").unwrap();
     small.schema("CREATE SCHEMA AUTHORIZATION B CREATE TABLE U (K INTEGER UNIQUE)").unwrap();
     assert!((held..3 * MIB).contains(&small.memory().unwrap().1));

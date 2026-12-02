@@ -35,7 +35,7 @@ mod params;
 mod pq;
 pub(crate) use pq::{ProductQuantizer, product_codebook};
 pub mod quantizer;
-mod random;
+pub(crate) mod random;
 mod sq8;
 mod terms;
 #[cfg(test)]

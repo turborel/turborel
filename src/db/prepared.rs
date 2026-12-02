@@ -38,7 +38,7 @@ use crate::catalog::{ParameterMode, QualifiedName, WHOLE};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::lexer::{Tok, Token, kw, lex};
 use crate::params::{DynamicParameter, ParameterType, Params, conformed};
-use crate::parser::begins_word_statement;
+use crate::parser::{begins_word_statement, explained};
 use crate::settings::FUNCTION_CALLS;
 use crate::value::{Value, held};
 
@@ -223,16 +223,24 @@ fn dynamic(state: SqlState, msg: String) -> SqlError {
 }
 
 /// What `tokens` are, told by the first two as `Session::direct` tells.
-fn kind_of(tokens: &[Token]) -> Kind {
+///
+/// # Errors
+///
+/// SQLSTATE 42000 of EXPLAIN, which is direct SQL alone (RULES.md D2480).
+fn kind_of(tokens: &[Token]) -> Result<Kind> {
+    if explained(tokens.iter().map(|t| &t.tok)).is_some() {
+        let msg = "[EXTENSION] EXPLAIN is direct SQL and is not prepared, so run it directly";
+        return Err(SqlError::new(Code::SyntaxRule, msg));
+    }
     let mut words = tokens.iter().map(|t| &t.tok);
     let (first, second) = (words.next(), words.next());
     if begins_word_statement(first, second) {
-        return Kind::Statement;
+        return Ok(Kind::Statement);
     }
     if crate::parser::graph_algo::begins_property_statement(tokens.iter().map(|t| &t.tok)) {
-        return Kind::Statement;
+        return Ok(Kind::Statement);
     }
-    match (first, second) {
+    Ok(match (first, second) {
         // [ISO/IEC 9075:1992 §7.10] A query. So is a <joined table> that
         // begins with a table's name, or with MODULE. No other statement
         // begins so, but TRUNCATE TABLE and MERGE INTO do, and they are
@@ -249,7 +257,7 @@ fn kind_of(tokens: &[Token]) -> Kind {
         | (Some(Tok::KeyWord(kw::MODULE)), Some(Tok::Delimiter("."))) => Kind::Query,
         (Some(Tok::KeyWord(kw::CREATE)), Some(Tok::KeyWord(kw::SCHEMA))) => Kind::Schema,
         _ => Kind::Statement,
-    }
+    })
 }
 
 impl Session {
@@ -298,7 +306,7 @@ impl Session {
             let msg = "[ISO/IEC 9075:1992 §17.6 GR4q] a statement prepared has no <comment>";
             return Err(SqlError::new(Code::SyntaxRule, msg));
         }
-        let kind = kind_of(&tokens);
+        let kind = kind_of(&tokens)?;
         let (cursor, implicit) = self.positioned_reference(st, &tokens, by)?;
         let mut parser = crate::parser::Parser::for_prepare(sql, st.settings.is_on(FUNCTION_CALLS))?
             .in_catalog(&st.catalog_name())

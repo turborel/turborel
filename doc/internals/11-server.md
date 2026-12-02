@@ -28,7 +28,10 @@ the core (D26).
 
 The core knows nothing of a server. It has one contract a server fills,
 `ServedConnections`, which lets an owner end or cancel a connection by
-its id in SQL. With none registered, no connection is served (D42). The
+its id in SQL. With none registered, no connection is served (D42). It
+also tells whose a connection is, so a holder of the role USER_ADMIN
+ends only the connections of the users it manages, and one whose user
+it does not tell is ended by the owner alone (D2746). The
 server adds what it shows, the tables of connections, their attributes
 and its counts, and the function that reads a request's attributes,
 through the same extension points a plug-in uses. Its settings are
@@ -63,6 +66,14 @@ statements written as asynchronous code, and it rules out a statement
 holding a thread that other connections need. Every thread the server
 makes is made in one place and named as the server's, so an operator's
 tools tell them from the database's own (D55).
+
+The runtime cannot add or drop I/O threads once made, and a connection
+stays with the reactor that took it. So the I/O threads are made for
+the machine's processors, the most the process could be allowed, and
+those past an allowance that shrinks park and cost nothing. The blocking
+workers are made as statements need them and let go when idle, and
+SERVER.WORKERS, whose default follows the processors counted, bounds
+them, so they grow and shrink with the allowance (D1453, D2520).
 
 ## 11.3 A connection's session and its home
 
@@ -154,7 +165,12 @@ database alive only through a read. So no statement and no reply takes a
 lock to be counted, and the sums are made as the server's table of
 counts is read. The bytes on disk it shows are the file manager's own
 count, the one the storage limit admits a change against (D1487), so
-what the operator watches is what the limit sees.
+what the operator watches is what the limit sees. The table shows when
+the database's counts began, kept as it is opened again in place, and
+when the server's own did, as it started, so a reader tells a restart
+from a quiet spell (D2551). A worker's permit times its own wait, and
+the connection tells the session before it runs the request, so the
+statement counts its wait for a worker (D2543).
 
 The server's limits are the database's settings, read as they are
 needed, so a change takes effect without a restart (D36). The program's
@@ -239,6 +255,12 @@ default role granted no more is passed over, never refusing the login,
 and told as a warning before Ready, its diagnostics sent as any later
 Notice's are (D2604).
 
+A user the owner grants USER_ADMIN manages the other users but the
+holders and itself, and sees their connections. Its power is read from
+the grants as each statement runs, never from the role a session set,
+so a revoke takes it at the holder's next statement on every member
+(D2742).
+
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement
 wait until the replica has applied the log that far, so it reads what
@@ -258,6 +280,14 @@ and it is not counted against the client's address (D1427). The server
 asks a session for its service before it looks its user up, so no
 session is told its user is dropped when only its database is opened
 again.
+
+A database its node's operator holds REFUSED turns its sessions away by
+a check of the same kind, at sign-in and before each request, with a
+state of its own, 08T01, which a client never retries (D2486). The
+sign-in is refused only once its proof is checked, so the operator's
+message is told to no one who has not proved who it is, and a user
+granted the owner's BACKUP is left be, so backups go on under the hold.
+The links of a replica group are no sign-in, and the hold leaves them be.
 
 A statement is checked as it begins, and what it changes outside a
 transaction is made later. So its call keeps the service it began in. A

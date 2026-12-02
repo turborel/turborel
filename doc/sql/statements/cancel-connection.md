@@ -30,19 +30,24 @@ CANCEL is a non-reserved word ([Appendix B](../../appendix/b-key-words.md)).
 
 ## RULES
 
-1. Its user is the database's owner.
+1. Its user is the database's owner, or a holder of USER_ADMIN.
 2. A server serving the database serves a connection of that ID.
+3. Of a holder of USER_ADMIN, the connection is of a user it manages,
+   neither the owner, a holder nor itself, and is past logging in.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner. A holder of USER_ADMIN, the role the owner grants
+*(extension)*, cancels the connections of the users it manages ([Managing
+users without the owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -104 | Its user is not the database's owner |
-| 08003 | -919 | No connection of that ID is served |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the connection is of a user it does not manage, or still logging in |
+| 08003 | -919 | No connection of that ID is served, or, to a holder, the server tells no user of it |
 
 ## EXAMPLES
 

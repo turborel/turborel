@@ -2053,6 +2053,7 @@ roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 | SET ROLE | §19.3 SR1, GR1 to GR5 | 25001 in a transaction. The value is a character string (-103), trimmed and read as an identifier. 0P000 if the cell holds no user, or no authorization of the role is granted to the user or to PUBLIC. NONE removes the role. SET SESSION AUTHORIZATION removes it too [§19.2 GR8], and takes no role's name (28000). |
 | Default role | §4.45.2, §19.3 GR3 | [EXTENSION] A session of the standard begins with no role. A user may have a default role, set by DEFAULT ROLE and taken away by NO DEFAULT ROLE in CREATE and ALTER USER, which must be a role as it is set (-103). A session begins with it, as if SET ROLE of it ran first, where it is granted to the user or to PUBLIC then. Else it is passed over, the session begins with no role, and the diagnostics and a server's client are told, warning 01T03. It is logged and checkpointed with the user, and USERS shows it (RULES.md D2600 to D2604). A role revoked from the user stays the current role of its open sessions, and enabled [§4.42.4, §4.42.1.2, §12.7 GR], while a role dropped takes its privileges from them (RULES.md D2607). |
 | Role at sign-in | §19.3 GR2, GR3 | [EXTENSION] A connection may name a role, in Hello's or ChangeUser's tail 22, set before Ready by the rules of SET ROLE. One that is no role, or granted neither to the user nor to PUBLIC, refuses the login with 0P000 (RULES.md D2605, D2606). |
+| USER_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database, which no `<role definition>` creates and DROP ROLE does not drop (-103), and whose name no role or user takes (-103). Only the owner grants and revokes it, a GRANT by another refused as §12.5 GR1 refuses a grantor without the admin option (0P000) and a REVOKE as §12.7 AR1b does (-104). It is granted to users alone, not to PUBLIC or a role and not WITH ADMIN OPTION (-103). A REVOKE of it takes the authorizations to the grantees named whichever owner granted them. A user it is granted to runs CREATE, ALTER and DROP USER, END CONNECTION and CANCEL CONNECTION of each user but the owner, the holders and itself, and sees their rows of USERS and CONNECTIONS, else -104 and 42T01. It creates no user of an authorization identifier known [§12.4 SR1's list], gives the right to create roles only if it has it, and a default role only of a role granted to the user or to PUBLIC. A revoke takes the power at the next statement (RULES.md D2740 to D2749). |
 | Grantor | §12.8, §12.2, §12.3 | GRANTED BY CURRENT_USER is the current user and CURRENT_ROLE the current role, each one that is there (-103). Omitted, the grantor is the current user, else the current role. A privilege a role granted stands while the role holds it grantably, through its applicable roles too [§12.7 GR2b i 2]. |
 | Schemas | §11.1 SR2b, §4.42.4 | CREATE SCHEMA AUTHORIZATION names a role the session has enabled. A `<schema definition>`'s CREATE ROLE and GRANT of roles run as its owner, before its other elements. |
 | Kept | §4.42.3 | Roles and role authorizations are logged with their statements, each definition's cell beside it, and kept in a checkpoint's snapshot. DEFINITION_SCHEMA.USERS lists each role. A server signs in no session as a role (28000). |
@@ -4382,7 +4383,9 @@ on any number of threads
 ### Users
 
 No standard defines these (RULES.md D43). They run outside a
-transaction, by the database's owner.
+transaction, by the database's owner. CREATE, ALTER and DROP USER run
+too by a holder of USER_ADMIN, for each user but the owner, the holders
+and itself (RULES.md D2743).
 
 ```
 CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
@@ -4401,12 +4404,15 @@ plug-in makes a verifier of a password. The server's is PBKDF2-HMAC-SHA256,
 keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
 password, by certificate or by either, shown in USERS' SIGN_IN, and a
 user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
-Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`.
+Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`, and
+`holds_user_admin` tells whether a user holds USER_ADMIN.
 
 ### A server's connections
 
 No standard defines these (RULES.md D42). They run by the database's
-owner, in a transaction or not. An ID of no connection served is SQLSTATE 08003.
+owner, in a transaction or not, and by a holder of USER_ADMIN for a
+connection of a user it manages, which `ServedConnections::user_of`
+tells (RULES.md D2746). An ID of no connection served is SQLSTATE 08003.
 
 ```
 END CONNECTION id      -- ends it, cancels what it runs, rolls back its session
@@ -4583,19 +4589,20 @@ PARTITIONS and PARTITION_INDEXES are extensions
 
 | View | Shows |
 |---|---|
-| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas |
-| STATEMENT_STATISTICS | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521) |
-| TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992) |
-| TABLE_ACTIVITY | Each table's scans and the rows they read, apart from its indexes' searches, its rows inserted, updated and deleted, and a column store's groups read, passed over and frozen, counted where the work is and summed as the view is read, with no statistics gathered (RULES.md D2680 to D2683) |
+| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
+| TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992), with when their counts began (RULES.md D2550) |
+| TABLE_ACTIVITY | Each table's scans and the rows they read, apart from its indexes' searches, its rows inserted, updated and deleted, and a column store's groups read, passed over and frozen, counted where the work is and summed as the view is read, with no statistics gathered (RULES.md D2680 to D2683), and when their counts began (RULES.md D2550) |
 | COLUMN_STATISTICS | What the planner's statistics hold of each column: the rows of the last pass and when it was made, the share NULL, distinct values, width, least and greatest values, most common values and their shares, and histogram bounds, each value as text, to those holding a privilege on the column (RULES.md D990, D991) |
-| FILES, FILE_FORMATS | A database's files and their formats |
-| JOBS | Its background jobs |
-| MEMORY_RESERVATIONS | What holds its memory |
+| FILES, FILE_FORMATS | A database's files and their formats, FILES to the owner and a holder of MONITOR, a monitor seeing each file's name alone (RULES.md D2482) |
+| JOBS | Its background jobs, to the owner and a holder of MONITOR, a monitor seeing an error's SQLCODE and SQLSTATE alone (RULES.md D2482) |
+| MEMORY_RESERVATIONS | What holds its memory, to the owner and a holder of MONITOR (RULES.md D2482) |
 | GRAPH_ALGO_RUNS | The latest 1000 runs of graph algorithms |
 | EXTENSIONS, EXTENSION_OBJECTS, EXTENSION_PACKAGES | The extensions created, the objects their manifests declare, and the database's lock of their packages |
 | HOST_PLUGINS | The host plug-ins the node started, each object with its license, processes and calls, to the database's owner |
-| BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | A database's backup history (RULES.md D166) |
+| BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | A database's backup history, to the owner and a holder of the owner's BACKUP (RULES.md D166, D2481) |
 | ARCHIVE_STATUS | Where the archiving of the log stands, a timeline taken among it, to the owner (RULES.md D1615) |
+| RETAINED_HISTORY | The bytes kept so a restore or a copy can reach back, by part and in all, the archive's segments, the backups completed and a store's checkpoints kept but the newest with the page versions behind them, to the owner and MONITOR, whether a store's parts are counted yet (RULES.md D2530 to D2533) |
 
 ### Plans
 
@@ -4606,6 +4613,13 @@ the physical plan follow in turn, as the library's `Session::explain`
 gives them. EXPLAIN is no key word. It is read as the statement only
 before SELECT, VALUES, TABLE, WITH or a parenthesis, so a table may be
 named EXPLAIN (`db/explain.rs`).
+
+EXPLAIN is direct SQL alone, and one sent to be prepared is refused with
+SQLSTATE 42000, its message saying so (RULES.md D2480). A user granted
+the owner's MONITOR may EXPLAIN a statement without the privileges
+binding it needs. Its plan is bound as if it held them and shows each
+literal as `?`, a view's and a default's too (D2483,
+`db/explain/overseen.rs`). EXPLAIN ANALYZE needs the privileges.
 
 `EXPLAIN ANALYZE <cursor specification>` runs the query in the session's
 transaction, reads its rows and drops them, and gives the physical plan
@@ -5279,8 +5293,8 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | An exact numeric literal of more digits than 38, an approximate one beyond DOUBLE PRECISION's range | 42000, SQLCODE -103 [ISO/IEC 9075-2:2023 §5.3 SR29, SR30] (RULES.md D970) |
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
-| A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON is 25006, of a read-only SQL-transaction [§14.10 GR1] (RULES.md D1481, D1482) |
-| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. |
+| A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON, or while the node's DATABASE.HOLD is READ_ONLY or REFUSED, is 25006, of a read-only SQL-transaction [§14.10 GR1], the hold named first (RULES.md D1481, D1482, D2485) |
+| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. 08T01 for a refusal not to be retried, of a subclass beginning with T the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], sent while the node holds the database REFUSED, which a client gives as told and never fails over from (RULES.md D2486, D2487) |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
 | A conflict that rolls back a commit | 40001 |

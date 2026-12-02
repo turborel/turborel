@@ -372,8 +372,10 @@ impl Replicas {
             // and no session of its stays open, so none ends as its
             // database is opened again. A change refused, as by a primary
             // no longer serving, is in no log, and the end compares what
-            // the log holds.
+            // the log holds. ADMIN is the user LIMITED, the owner, grants
+            // USER_ADMIN at random (RULES.md D2741).
             let _ = db.create_user(LIMITED, b"limited");
+            let _ = db.create_user(actions::ADMIN, b"admin");
             let owner = db.session(LIMITED);
             if owner.run(&format!("CREATE ROLE {DEFAULTED}")).is_ok() {
                 let _ = owner.commit();
@@ -407,6 +409,7 @@ impl Replicas {
                 };
                 let _ = db.set_sign_in(LIMITED, way, Some(b"limited"));
                 let _ = db.set_default_role(LIMITED, key.is_multiple_of(3).then_some(DEFAULTED));
+                actions::manage_users(&db, LIMITED, key);
             }
             Action::Insert | Action::Update | Action::Delete | Action::Undone | Action::Table => {
                 let sql = self.statement(action, key);

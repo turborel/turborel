@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, ServedConnections};
+use turborel::db::{ConnectionUser, Database, ServedConnections};
 use turborel::error::Code;
 
 use crate::common::exec;
@@ -30,6 +30,33 @@ impl ServedConnections for Asked {
     }
     fn cancel(&self, id: u64) -> bool {
         self.served("cancel", id)
+    }
+}
+
+/// A test-local `ServedConnections` (RULES.md D6) that tells whose each
+/// connection is. Connection 1 is OWNER's, 2 CAROL's, 3 ADM2's, 4 still
+/// logging in, and no other is served.
+#[derive(Clone, Default)]
+struct Told(Asked);
+
+impl ServedConnections for Told {
+    fn name(&self) -> &'static str {
+        "told"
+    }
+    fn end(&self, id: u64) -> bool {
+        self.0.served("end", id) || id <= 4
+    }
+    fn cancel(&self, id: u64) -> bool {
+        self.0.served("cancel", id) || id <= 4
+    }
+    fn user_of(&self, id: u64) -> ConnectionUser {
+        match id {
+            1 => ConnectionUser::User("OWNER".to_owned()),
+            2 => ConnectionUser::User("CAROL".to_owned()),
+            3 => ConnectionUser::User("ADM2".to_owned()),
+            4 => ConnectionUser::LoggingIn,
+            _ => ConnectionUser::Untold,
+        }
     }
 }
 
@@ -80,4 +107,34 @@ fn connection_statements_are_refused_saying_why() {
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (CANCEL INTEGER)").unwrap();
     exec(&s, "INSERT INTO T (CANCEL) VALUES (1)").unwrap();
     assert_eq!(exec(&s, "CANCEL T"), Err(Code::Syntax), "a word alone");
+}
+
+/// Verifies: [EXTENSION] RULES.md D2746, D2748. A holder of USER_ADMIN ends
+/// and cancels the connections of a user it manages. It is refused, SQLCODE
+/// -104 and SQLSTATE 42T01, nothing asked, those of the owner and of
+/// another holder, and one still logging in. One not served is told so
+/// (08003), and a server that tells no user gives a holder nothing to ask
+/// (08003), though it serves the connection. The owner ends any.
+#[test]
+fn a_holder_ends_the_connections_of_the_users_it_manages() {
+    let db = Database::new();
+    for user in ["OWNER", "ADM", "ADM2", "CAROL"] {
+        db.create_user(user, b"").unwrap();
+    }
+    crate::roles::committed(&db, "OWNER", &["GRANT USER_ADMIN TO adm, adm2"]);
+    let told = Told::default();
+    db.set_served_connections(Box::new(told.clone())).unwrap();
+    let adm = db.session("ADM");
+    exec(&adm, "END CONNECTION 2").unwrap();
+    exec(&adm, "CANCEL CONNECTION 2").unwrap();
+    for sql in ["END CONNECTION 1", "CANCEL CONNECTION 1", "END CONNECTION 3", "END CONNECTION 4"] {
+        assert_eq!(refused(&adm, sql).0, "42T01", "{sql}");
+    }
+    assert_eq!(refused(&adm, "END CONNECTION 9").0, "08003");
+    exec(&db.session("OWNER"), "END CONNECTION 1").unwrap();
+    assert_eq!(*told.0.0.lock().unwrap(), ["end 2", "cancel 2", "end 1"]);
+    let asked = Asked::default();
+    db.set_served_connections(Box::new(asked.clone())).unwrap();
+    assert_eq!(refused(&adm, "END CONNECTION 2").0, "08003", "no user told");
+    assert!(asked.0.lock().unwrap().is_empty(), "nothing asked");
 }
