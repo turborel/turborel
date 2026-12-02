@@ -122,6 +122,20 @@ position named out of that order, or never given, stops the node. A
 program that ends while appending acknowledges nothing more, and the
 log opened again must hold only what it named.
 
+SYNC is called under the driver's lock, as every call of a part is, so
+the replica takes no tick and sends no heartbeat until it answers. The
+built-in log waits on its disk with no lock held, on a job of its own,
+`turborel-replica-sync`, so a slow disk holds no heartbeat (RULES.md
+D1635). A plug-in log whose SYNC waits on a slow disk holds them all
+the same, and a primary whose SYNC takes longer than a view timeout
+([Replication](../operator/09-replication.md)) is given up by its
+backups as if it had stopped. So a log should make its writes durable on
+a thread of its own, as they come or at once in groups, and answer SYNC
+at once with the positions durable so far, waiting on nothing. Positions
+made durable after one SYNC answered are named by the next, which the
+driver asks for at each turn. A log that answers so is as safe, as a
+record is acknowledged only once named, and holds no heartbeat.
+
 ## State transfers
 
 A state transfer's program makes and reads the transfer's frames, and

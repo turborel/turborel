@@ -12,7 +12,9 @@
 //! whose journals were lost from a backup of the group, as hand-overs go on.
 //! One makes each member crashed again at a new address, the others' links
 //! to it lost until each is made again. One stalls the whole group, as a
-//! process frozen or starved of a processor, and nothing else.
+//! process frozen or starved of a processor, and nothing else. Two turn
+//! disks slow for several view timeouts, each sync waiting as long, one
+//! with nothing else and one through the faults of `three`.
 //! One reads spread over the members beside the writers, through the faults
 //! of real databases.
 
@@ -22,7 +24,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 13] = [
+pub const PLANS: [Named; 15] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -36,6 +38,8 @@ pub const PLANS: [Named; 13] = [
     ("moving", moving),
     ("spreading", spreading),
     ("stalling", stalling),
+    ("slowing", slowing),
+    ("slowing-storm", slowing_storm),
 ];
 
 /// The plan named `name`, if one is.
@@ -69,6 +73,8 @@ fn of(replicas: u32) -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
@@ -105,6 +111,8 @@ pub fn storm() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     storm
 }
@@ -131,6 +139,8 @@ pub fn retaining() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
@@ -156,6 +166,8 @@ pub fn losing() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
 }
@@ -183,6 +195,8 @@ pub fn databases() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0 }
 }
@@ -228,6 +242,8 @@ pub fn filling() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
     };
     Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
 }
@@ -286,5 +302,28 @@ pub fn stalling() -> Plan {
     plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
     (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
     (plan.faults.stall, plan.faults.stall_moments) = (3, 150);
+    plan
+}
+
+/// Three replicas whose disks turn slow on 5 journal writes in a thousand,
+/// for up to 150 moments, three view timeouts. Each write is durable only
+/// once the disk is quick again, and each sync of the journal waits as long,
+/// holding the job that waits on it (RULES.md D1635). Frames take up to 10
+/// moments, and none is lost. There is no partition, crash or failing disk,
+/// so the group is healthy but its disks slow, and a primary whose disk is
+/// slow still sends its heartbeats.
+pub fn slowing() -> Plan {
+    let mut plan = of(3);
+    plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
+    (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
+    (plan.faults.slow_sync, plan.faults.slow_moments) = (5, 150);
+    plan
+}
+
+/// The faults of `three`, and disks turning slow as in `slowing`. Writes
+/// not yet durable on a slow disk are lost in a crash.
+pub fn slowing_storm() -> Plan {
+    let mut plan = three();
+    (plan.faults.slow_sync, plan.faults.slow_moments) = (5, 150);
     plan
 }

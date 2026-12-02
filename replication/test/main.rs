@@ -23,6 +23,7 @@ mod contract;
 mod databases;
 mod disk_full;
 mod driver;
+mod durable;
 mod engines;
 mod frames;
 mod hand_over;

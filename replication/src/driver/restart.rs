@@ -42,6 +42,9 @@ impl Driver {
         if applying.is_some() {
             return Ok(false);
         }
+        // \[DESIGN\] A sync in flight ends first, so none of the journal let
+        // go ends after its replacement is made (RULES.md D1635).
+        let syncing = self.syncing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(failed) = core.failed.clone() else { return Ok(false) };
         if failed.code != Code::Io {
@@ -58,7 +61,7 @@ impl Driver {
             }
         };
         core.started_again(consensus, journal, recovered);
-        drop((core, applying));
+        drop((core, syncing, applying));
         self.changed.notify_all();
         Ok(true)
     }

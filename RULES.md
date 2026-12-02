@@ -1070,6 +1070,9 @@ as the core of its verification approach (§8).
 | D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
+| D1635 | A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync |
+| D1636 | A record whose position is truncated or let go while its sync flies is told durable only by the next sync |
+| D1637 | A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock |
 
 ### The project
 
@@ -3211,8 +3214,9 @@ feature needs a change to replication.
 first consensus (`replication/src/vr.rs`). The core's seam is `Standby`
 (`db/standby.rs`), and the core never depends on the replication crate.
 `Driver` is blind to content and joins these together. The job
-`turborel-replica` moves its inputs on, and `turborel-replica-apply`
-carries out what it asks of the database (D1425). The network is in the
+`turborel-replica` moves its inputs on, `turborel-replica-apply`
+carries out what it asks of the database (D1425), and
+`turborel-replica-sync` makes its journal durable (D1635). The network is in the
 server (`server/src/replication.rs`, `server/src/replication/net.rs`),
 with mutual TLS.
 
@@ -34457,6 +34461,91 @@ past its buckets its chains grow longer. A B-link index's hint of a
 leaf's page is four bytes, and a leaf past it is found without one. A
 log record or image is at most a block of 64 MiB. A writer of a length
 of more than a u32 holds is guarded by its caller.
+
+#### D1635. A driver makes its journal durable on a job of its own, waiting on the disk with no lock held, so its ticks and heartbeats never wait for a sync
+
+A healthy primary was deposed with no fault, while it wrote rows in
+large inserts on a loaded machine. It had sent heartbeats steadily, then
+sent nothing for longer than a view timeout, and both backups asked and
+started a view change (D1620). Its ticks were not late in D1624's sense,
+taken at once after a stall. They were not taken at all. The job taking
+a driver's ticks (D1425) ended each turn by syncing the journal
+(`Journal::sync`), and the core's lock was held across it. A sync of the
+file log waits on the disk, which a loaded machine can hold for longer
+than a view timeout. Meanwhile the job took no tick, so no heartbeat
+went out, and every append of the database waited on the lock, so no
+PREPARE went out either. D1425 kept the database's own work off the
+thread taking the ticks, and the journal's sync is the same case.
+
+So a sync is begun under the lock (`Journal::begin_sync`), which hands
+the driver what waits on the disk, waited for with no lock held, and
+ended under the lock again (`Journal::end_sync`), each record it made
+durable then told to the consensus (`driver/durable.rs`). It runs on a
+third job, `turborel-replica-sync`, which the job taking the ticks asks
+for after each turn, as it asks for `turborel-replica-apply`. A lock
+held while the journal is made durable lets one sync fly at a time. It
+is taken before the core's lock and never under it, and a driver
+started again (D1429) takes it first, so no sync of the journal let go
+ends after its replacement is made.
+
+VR's safety is untouched, as the order of what counts is the one it
+was. A primary appends a record and sends its PREPARE in one step under
+the lock, as before, the journal's write given and not yet durable.
+Its own sync then runs apart. Only once that sync returns is the record
+told durable (`Input::Persisted`), under the lock again, each
+`Persisted` answering its `Persist` in order as the consensus's contract
+asks. The primary counts itself among the holders of a record only once
+told so (`vr/normal.rs`, `try_commit`), and a backup acknowledges a
+PREPARE only once told so of its own journal. So a record commits only
+once a quorum holds it durably, whatever the primary's disk does
+meanwhile, and a commit never rests on a sync of this replica that has
+not returned. A crash while a sync flies loses only records no one was
+told committed, as a test shows on a disk that loses what was not
+synced. A primary truly
+stalled, its process frozen or its jobs not run, still sends no
+heartbeat, so its backups replace it as before. A journal that cannot sync apart, a host plug-in's, is synced
+under the lock as before, its call's timeout bounding it (R-ERR-4).
+
+A test holds a journal's sync and has a primary's driver take thirty
+ticks, each sending its heartbeat, and its database append a record,
+while the sync waits. Another crashes a replica alone while its sync
+flies, and its journal opened again holds every record committed. Another runs the driver's jobs with the disk held,
+and the job taking the ticks returns, the sync asked for on its own
+job. A server test holds a primary's disk for three view timeouts while
+it inserts rows, and asserts its view kept and the rows committed. The
+simulator turns each driver as the two jobs do, its frames and ticks
+taken apart from its journal made durable (`sim/ground.rs`). Its disks
+turn slow a while (`Faults::slow_sync`), writes durable only after, and
+a sync waiting on a slow disk holds the job that waited until the disk
+is quick. Its sweep of groups whose disks slow for up to three view
+timeouts asserts that none changes its view, and another meets them
+with crashes, partitions and lost frames and checks every commit kept.
+
+#### D1636. A record whose position is truncated or let go while its sync flies is told durable only by the next sync
+
+With the lock let go while a sync flies (D1635), the log can change
+under it. A view change can truncate a backup's log and write another
+record at a position the sync was for. Told durable as the sync ends,
+that record's `Persisted` would let the consensus count a record durable
+that is not yet so. So a truncation or a retention written while a sync
+flies holds back the records of the sync (`LogJournal`). The sync's end
+tells none of them, and they wait with the records written after, to be
+told by the next sync, in order. A sync made at once while one flies, as
+writing the protocol's state makes it, syncs through the writes of both,
+the flying ones among them even if it writes nothing new, and tells the
+records of both, so the one flying tells them not again.
+
+#### D1637. A retention is made durable by the next sync, and the log is cut after it, never under the driver's lock
+
+D57's retention synced the journal at once, under the driver's lock, to
+make the retention durable before the log was cut. Each checkpoint lets
+records go, so that sync came with every checkpoint, on a statement's
+or a checkpoint's thread holding the lock, and held the ticks as D1635's
+did. Now a retention is written and the cut is kept. The next sync makes
+the retention durable and then cuts the log, apart from the lock if it
+syncs apart. The log is still never cut before a journal that says so.
+A crash before that sync keeps records the retention let go, which the
+journal holds again, and a window larger than retained is harmless.
 
 ## 2. Project layout
 

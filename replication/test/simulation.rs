@@ -19,6 +19,9 @@ const SEEDS_OF_STORMS: Range<u64> = 1000..1100;
 const SEEDS_OF_MOVES: Range<u64> = 2000..2200;
 /// The seeds of the plan stalling the whole group.
 const SEEDS_OF_STALLS: Range<u64> = 3000..3200;
+/// The seeds of the plans slowing disks.
+const SEEDS_OF_SLOW_DISKS: Range<u64> = 4000..4200;
+const SEEDS_OF_SLOW_STORMS: Range<u64> = 5000..5200;
 
 /// Runs `seeds` of `plan`, and fails naming every seed that failed.
 fn sweep(plan: &Plan, seeds: Range<u64>) -> Vec<Report> {
@@ -91,6 +94,35 @@ fn groups_stalled_whole_keep_their_view() {
     let changed: Vec<(u64, u64)> = SEEDS_OF_STALLS.zip(&reports).filter(|(_, r)| r.view != 0).map(|(seed, r)| (seed, r.view)).collect();
     assert!(changed.is_empty(), "the seeds and last views of the groups that changed views: {changed:?}");
     assert!(reports.iter().all(|r| r.committed > 0), "every group commits");
+}
+
+/// Verifies: [DESIGN] RULES.md D1635, D1620 [VRR §4.2]. Groups of three
+/// whose disks turn slow, up to three view timeouts at a time, each sync of
+/// a journal waiting as long and its writes durable only after, with
+/// nothing else going wrong, keep their first view and commit on. Each
+/// driver's journal is made durable on a job apart from its ticks, as its
+/// node's jobs run it, so a primary whose disk is slow still sends its
+/// heartbeats. Regression test (R-TEST-7). The job taking a driver's ticks
+/// synced its journal too, so a primary writing on a slow disk sent no
+/// heartbeat for longer than a view timeout, and its backups gave it up.
+#[test]
+fn groups_on_slow_disks_keep_their_view() {
+    let reports = sweep(&plans::slowing(), SEEDS_OF_SLOW_DISKS);
+    assert!(reports.iter().filter(|r| r.slowed > 0).count() > 150, "disks hardly slowed");
+    let changed: Vec<(u64, u64)> = SEEDS_OF_SLOW_DISKS.zip(&reports).filter(|(_, r)| r.view != 0).map(|(seed, r)| (seed, r.view)).collect();
+    assert!(changed.is_empty(), "the seeds and last views of the groups that changed views: {changed:?}");
+    assert!(reports.iter().all(|r| r.committed > 0), "every group commits");
+}
+
+/// Verifies: [DESIGN] RULES.md D1635, D57 [VRR §8.1]. The same of groups of
+/// three meeting the faults of `groups_of_three_stay_safe_and_converge`
+/// besides, a crash losing the writes a slow disk had not yet made
+/// durable. Committed records are never lost or reordered, and once the
+/// faults stop every database converges on the committed log.
+#[test]
+fn groups_on_slow_disks_stay_safe_through_faults() {
+    let reports = sweep(&plans::slowing_storm(), SEEDS_OF_SLOW_STORMS);
+    assert!(reports.iter().filter(|r| r.slowed > 0 && r.crashes > 0).count() > 100, "slow disks hardly met crashes");
 }
 
 /// Verifies: [DESIGN] RULES.md D57, R-TEST-5. A run is made again exactly

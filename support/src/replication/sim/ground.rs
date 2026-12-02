@@ -4,7 +4,11 @@
 //! inbox, and its database. The [`Host`] makes the database, a model
 //! (`sim.rs`) or a real Turborel database (`sim/databases.rs`). Each whole
 //! moment the world moves on, and replicas crash and are made again. Then
-//! each driver takes a turn, as its job would.
+//! each driver takes a turn, as its jobs would. It takes its frames and
+//! ticks, as its `turborel-replica` job does, and makes its journal durable,
+//! as its `turborel-replica-sync` job does (RULES.md D1635). A sync that
+//! waits on a slow disk holds the job that waited until the disk is quick,
+//! and the other goes on.
 //!
 //! A database's own call may wait on its log, as a sync waits for its
 //! commit. It waits as the driver's `Wait` says. Here that moves the world
@@ -95,6 +99,10 @@ pub struct Ground {
     /// Of each replica whose disk filled, the moment it is next tried to
     /// start again in place, and how long it waits after that.
     again: Mutex<Vec<(u64, u64)>>,
+    /// Of each replica, the moments until which the job taking its inputs
+    /// and the one making its journal durable are held, each by a sync it
+    /// waited on while the disk was slow (RULES.md D1635).
+    jobs: Mutex<Vec<(u64, u64)>>,
 }
 
 impl Ground {
@@ -134,9 +142,12 @@ impl Ground {
             let Some(driver) = self.driver(index) else { continue };
             let database = self.databases.lock().unwrap()[index].clone();
             let turned = match (waiting.contains(&index), database) {
-                (false, Some(database)) => driver.turn(&*database),
-                (true, Some(database)) => driver.step_inputs().and_then(|()| driver.serve_transfers(&*database)),
-                (false | true, None) => driver.step_inputs(),
+                (false, Some(database)) => {
+                    driver.share_room(&*database);
+                    self.inputs(index, &driver).and_then(|()| driver.carry_out(&*database))
+                }
+                (true, Some(database)) => self.inputs(index, &driver).and_then(|()| driver.serve_transfers(&*database)),
+                (false | true, None) => self.inputs(index, &driver),
             };
             let failed = turned.and_then(|()| driver.failed().map_or(Ok(()), Err));
             if let Err(e) = failed {
@@ -172,6 +183,38 @@ impl Ground {
         self.drivers.lock().unwrap()[index].clone()
     }
 
+    /// Replica `index`'s frames and ticks taken, and its journal made
+    /// durable, each by its job unless a sync on a slow disk holds that job
+    /// (RULES.md D1635).
+    fn inputs(&self, index: usize, driver: &Driver) -> Result<()> {
+        let now = self.world().now();
+        let (inputs, sync) = self.jobs.lock().unwrap()[index];
+        if now >= inputs {
+            driver.move_inputs()?;
+            self.hold(index, true);
+        }
+        if now >= sync {
+            driver.move_durable()?;
+            self.hold(index, false);
+        }
+        Ok(())
+    }
+
+    /// Holds replica `index`'s job taking its inputs, if `inputs`, or the
+    /// one making its journal durable, until its disk is quick, if the job
+    /// waited on a sync while the disk was slow.
+    fn hold(&self, index: usize, inputs: bool) {
+        let disk = self.world().disk(index);
+        let Some(until) = disk.lock().unwrap().take_waited() else { return };
+        self.world().report.slowed += 1;
+        let mut jobs = self.jobs.lock().unwrap();
+        if inputs {
+            jobs[index].0 = until;
+        } else {
+            jobs[index].1 = until;
+        }
+    }
+
     /// Every replica's standing, for a violation. It gives what each driver
     /// serves, holds and committed, and its consensus's own account.
     fn standings(&self) -> String {
@@ -196,6 +239,7 @@ impl Ground {
             (world.setting(index), world.id(index))
         };
         let Started { new_group, recovered, disk, link, inbox, ticks } = self.world().start(index);
+        self.jobs.lock().unwrap()[index] = (0, 0);
         let (retain_bytes, transfer) = (self.world().plan().retain_bytes, self.host.lock().unwrap().transfer(index));
         let unplugged = Unplugged {
             index,
@@ -460,6 +504,7 @@ impl<H: Host + Clone + 'static> Runner<H> {
             waiting: Mutex::new(BTreeSet::new()),
             plug,
             again: Mutex::new(vec![(0, plan.tick_moments); count]),
+            jobs: Mutex::new(vec![(0, 0); count]),
         });
         for index in (0..count).filter(|&i| ground.world().joined(i)) {
             ground.start(index)?;
