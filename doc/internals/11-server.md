@@ -65,7 +65,7 @@ makes is made in one place and named as the server's, so an operator's
 tools tell them from the database's own (D55).
 
 The runtime cannot add or drop I/O threads once made, and a connection
-stays with the reactor it was taken on. So the I/O threads are made for
+stays with the reactor that took it. So the I/O threads are made for
 the machine's processors, the most the process could be allowed, and
 those past an allowance that shrinks park and cost nothing. The blocking
 workers are made as statements need them and let go when idle, and
