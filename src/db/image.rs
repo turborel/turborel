@@ -29,8 +29,14 @@
 //!         tables u32, each auth (str), ident (str), generation u32,
 //!           locator (bytes),
 //!         indexes u32, each name (str), its table's generation u32,
-//!           locator (bytes)
+//!           locator (bytes),
+//!         sign-ins u32, each user (str), way u8
 //! ```
+//!
+//! \[EXTENSION\] How each user whose way is kept signs in comes last, so an
+//! image written before there were any ends before it and reads whole,
+//! each of its users signing in as its verifier says (`db/users/sign_in.rs`,
+//! RULES.md D2731).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -124,6 +130,7 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
+        crate::db::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         Ok(out)
     }
 
@@ -189,11 +196,12 @@ impl Image {
         let (covered, stamped) = (r.u64()?, r.u64()?);
         let abandoned = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<_>>>()?;
         let covered = Covered::of(covered, &abandoned);
-        let snapshot = Snapshot::get(&mut r)?;
+        let mut snapshot = Snapshot::get(&mut r)?;
         let tables = (0..r.u32()?)
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
+        snapshot.sign_ins = crate::db::sign_ins(&mut r)?;
         r.finish()?;
         Ok(Image { clean, through, start, highest, wall, covered, stamped, snapshot, tables, indexes })
     }
@@ -232,6 +240,23 @@ mod tests {
         assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2730, D2731. How each user signs in
+    /// is kept at an image's end and read back. An image that ends before
+    /// it, as one written before there were any, reads whole with none
+    /// kept, so its users sign in as their verifiers say.
+    #[test]
+    fn an_image_keeps_how_users_sign_in_at_its_end() {
+        let mut kept = image(true);
+        kept.snapshot.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
+        let bytes = kept.encode().unwrap();
+        let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
+        assert_eq!(read.snapshot.sign_ins, kept.snapshot.sign_ins);
+        let none = image(true).encode().unwrap();
+        let older = &none[..none.len() - 4];
+        let read = Image::decode(older, &TypeRegistry::default()).unwrap();
+        assert!(read.snapshot.sign_ins.is_empty() && read.indexes == image(true).indexes, "an older image reads whole");
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
