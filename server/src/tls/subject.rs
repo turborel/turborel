@@ -21,7 +21,7 @@ use turborel_protocol::der::{OID, SEQUENCE, element, expect};
 const SET: u8 = 0x31;
 /// \[DESIGN\] DER's tag of a certificate's version, `[0]` explicit
 /// [RFC 5280 §4.1].
-const VERSION: u8 = 0xa0;
+pub(super) const VERSION: u8 = 0xa0;
 /// \[DESIGN\] The DER of id-at-commonName, 2.5.4.3 [RFC 5280 Appendix A.1],
 /// as its body without tag and length.
 const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];

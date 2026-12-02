@@ -625,14 +625,12 @@ group's other members run, and the owner and the settings of the file
 are committed once one of them joins.
 
 ```toml
-[SERVER]
-TLS_CERTIFICATE = '/etc/turborel/node2.pem'
-TLS_KEY = '/etc/turborel/node2.key'
-
 [REPLICATION]
 REPLICA = 2
 MEMBERS = '1=db1.example.com:7423,2=db2.example.com:7423,3=db3.example.com:7423'
 CA = '/etc/turborel/ca.pem'
+TLS_CERTIFICATE = '/etc/turborel/node2.pem'
+TLS_KEY = '/etc/turborel/node2.key'
 ```
 
 What a connection meets before it names its database is the server's,

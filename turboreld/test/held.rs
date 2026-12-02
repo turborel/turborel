@@ -1,6 +1,7 @@
 //! The node's hold on a database served by the program (RULES.md D2485,
-//! D2486). Given by its configuration file, it holds from the start, and a
-//! restart without it lifts it. In a group of replicas each member holds
+//! D2486, D2488). Given by its configuration file, it holds from the
+//! start, SIGHUP takes it again from the file, and a restart without it
+//! lifts it. In a group of replicas each member holds
 //! as its own node's setting says. A backup held REFUSED and promoted
 //! turns its clients away, while the group's links, and the backups of a
 //! user granted BACKUP, go on.
@@ -100,6 +101,31 @@ fn a_hold_given_by_the_file_holds_until_a_restart_without_it() {
     stopped(node);
     let node = running(config(&words(&base)));
     assert_eq!(refusal(&node, "X"), None, "lifted by a restart without it");
+    stopped(node);
+}
+
+/// Verifies: [EXTENSION] RULES.md D2488, D2486. A real SIGHUP to the
+/// running program takes the hold again from its `--config` file. Written
+/// REFUSED there, logins are refused with SQLSTATE 08T01 and the file's
+/// message after the signal. With the line taken out, the next SIGHUP
+/// lifts it and logins are taken again, with no restart.
+#[cfg(unix)]
+#[test]
+fn sighup_takes_the_hold_again_from_the_file() {
+    let scratch = Scratch::new("turboreld-held-sighup");
+    let file = scratch.path("held.toml");
+    std::fs::write(&file, "").unwrap();
+    let at = file.display().to_string();
+    let line = ["--memory", "--set", "SERVER.PORT=0", "--set", "SERVER.TRUST_LOCAL=ON", "--config", &at];
+    let node = running(config(&words(&line)));
+    assert_eq!(refusal(&node, "X"), None, "not held at the start");
+    let hup = || assert!(std::process::Command::new("kill").args(["-HUP", &std::process::id().to_string()]).status().unwrap().success());
+    std::fs::write(&file, format!("[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = '{TOLD}'\n")).unwrap();
+    hup();
+    assert!(eventually(|| refusal(&node, "X").as_deref() == Some("08T01")), "held after SIGHUP");
+    std::fs::write(&file, "").unwrap();
+    hup();
+    assert!(eventually(|| refusal(&node, "X").is_none()), "lifted after SIGHUP");
     stopped(node);
 }
 

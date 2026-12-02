@@ -30,6 +30,7 @@ use turborel_server::replication::{self, Replication};
 use turborel_server::settings;
 
 use crate::config_file::{self, Given};
+use crate::signals::{Members, Retaken};
 use crate::users::{self, Owner};
 use crate::{Config, Store, hosted, mechanisms, read_as_opened, register};
 
@@ -57,6 +58,12 @@ pub(crate) struct Opening {
     settling: Mutex<BTreeMap<String, Vec<Given>>>,
     /// Its sinks' reopeners, shared with SIGHUP.
     reopeners: Reopeners,
+    /// Its replicas' transports, shared with SIGHUP, which takes their TLS
+    /// again (RULES.md D1627).
+    members: Members,
+    /// The databases whose hold SIGHUP takes again (RULES.md D2488).
+    #[cfg(unix)]
+    retaken: Retaken,
     /// The owner `--owner` names, which tells that a replica's group is
     /// new where its directory holds no database yet.
     owner: Option<Owner>,
@@ -69,12 +76,23 @@ fn refused(name: &str) -> impl Fn(String) -> SqlError + '_ {
 
 impl Opening {
     /// What opens the databases `config`'s server serves beside its
-    /// default, their nodes on `runtime`, their sinks' reopeners kept in
-    /// `reopeners`.
-    pub(crate) fn new(config: &Config, runtime: Handle, reopeners: Reopeners) -> Opening {
+    /// default, their nodes on `runtime`, their sinks' reopeners and their
+    /// replicas' transports kept in `retaken`.
+    pub(crate) fn new(config: &Config, runtime: Handle, retaken: &Retaken) -> Opening {
         let owner = config.owner.clone();
         let config = Config { settings: Vec::new(), file: None, owner: None, password_file: None, ..config.clone() };
-        Opening { config, runtime, nodes: Mutex::default(), settling: Mutex::default(), reopeners, owner }
+        let (reopeners, members) = (Arc::clone(&retaken.reopeners), Arc::clone(&retaken.members));
+        Opening {
+            config,
+            runtime,
+            nodes: Mutex::default(),
+            settling: Mutex::default(),
+            reopeners,
+            members,
+            #[cfg(unix)]
+            retaken: retaken.clone(),
+            owner,
+        }
     }
 
     /// A sink of the database `name`'s events, to where the default's go,
@@ -98,6 +116,9 @@ impl Opening {
         let config = Config { store: Store::Dir(PathBuf::from(dir)), file, ..self.config.clone() };
         // Read first, so a file that is wrong touches nothing.
         let entries = config_file::entries(&config)?;
+        // Its hold is taken again from its own file on SIGHUP (RULES.md D2488).
+        #[cfg(unix)]
+        self.retaken.hold(name.to_owned(), crate::held::Held::new(db.clone(), config.file.clone(), &[]));
         let sink = self.sink(name, db)?;
         let reopener = sink.reopener();
         db.set_diagnostics(Box::new(sink)).map_err(|e| e.to_string())?;
@@ -143,6 +164,7 @@ impl Opener for Opening {
         let db = Database::new();
         let opened = self.prepared(name, &db, directory).map_err(refused(name)).and_then(|late| {
             if let Some((node, late)) = self.opened(name, &db, directory, late)? {
+                self.members.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), Arc::clone(node.transport()));
                 self.nodes.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), node);
                 self.settling.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), late);
             }
@@ -182,6 +204,9 @@ impl Opener for Opening {
 
     fn close(&self, name: &str, db: &Database) -> Result<()> {
         self.reopeners.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
+        self.members.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
+        #[cfg(unix)]
+        self.retaken.holds.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         self.settling.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let node = self.nodes.lock().unwrap_or_else(PoisonError::into_inner).remove(name);
         let stopped = node.map_or(Ok(()), |node| node.stop(db));
