@@ -34471,8 +34471,7 @@ from its next statement. A session begun after the revocation passes the
 default role over (D2603), and a Reset sets the connection's named role
 again and is refused if it is granted no more (D2605). An operator who
 must end a user's use of a role at once drops the role, revokes its
-privileges from it, or ends the user's connections
-([Connections](doc/operator/06-network.md#ending-a-connection)).
+privileges from it, or ends the user's connections.
 
 Tests parse and refuse each form, show the role, begin sessions with
 it, pass over one revoked or dropped and tell it, keep a session's role
