@@ -344,3 +344,41 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
     asked(&loopback, &sessions, (13_089_481_818_611_526_540, sql));
     loopback.taken_off(&db);
 }
+
+/// Verifies: [DESIGN] RULES.md D1518, D1580. A filtered nearest read
+/// through the IVF index, searched in rounds and spread, has members give
+/// morsels of its rounds while a round holds more morsels than this
+/// node's threads, and gives them none once each round holds no more,
+/// every round then read here, its rows the same each way, whatever the
+/// members' faults.
+#[test]
+fn a_round_of_no_more_morsels_than_threads_stays_here() {
+    let (db, loopback, [alone, _, spread]) = setting();
+    let sql = "SELECT K FROM D WHERE MOD(K, 9) = 0 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
+               FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
+    db.maintain().unwrap();
+    let expected = rows(&alone, sql);
+    let gave = |s: &Session| {
+        let shown = explained(s, &format!("EXPLAIN ANALYZE {sql}"));
+        loopback.joined();
+        assert!(shown.contains("rounds="), "{shown}");
+        shown.contains("morsels on members=") && !shown.contains("morsels on members=0")
+    };
+    assert_eq!(rows(&spread, sql), expected);
+    loopback.joined();
+    // The members fault as each seed draws, so some draw them whole.
+    let some = (0..64).any(|seed| {
+        loopback.reseeded(seed);
+        gave(&spread)
+    });
+    assert!(some, "two threads here leave members morsels");
+    exec(&spread, "SET EXECUTOR.DEGREE = 4096").unwrap();
+    assert_eq!(rows(&spread, sql), expected);
+    loopback.joined();
+    let none = (0..16).all(|seed| {
+        loopback.reseeded(seed);
+        !gave(&spread)
+    });
+    assert!(none, "every round within this node's threads stays here");
+    loopback.taken_off(&db);
+}
