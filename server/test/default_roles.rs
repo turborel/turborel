@@ -38,9 +38,12 @@ fn as_role(server: &Running, user: &str, role: &str) -> turborel_client::connect
     Connection::open_offering(stream, (user, &mut Trust), Offer::default().role(role))
 }
 
-/// The session's CURRENT_USER and CURRENT_ROLE, as `USER,ROLE`.
+/// The session's CURRENT_USER and CURRENT_ROLE, as `USER,ROLE`, its
+/// transaction then committed.
 fn who(c: &mut Connection<TcpStream>) -> String {
-    rows(&c.query("VALUES (CURRENT_USER, CURRENT_ROLE)").unwrap()).concat()
+    let shown = rows(&c.query("VALUES (CURRENT_USER, CURRENT_ROLE)").unwrap()).concat();
+    c.query("COMMIT").unwrap();
+    shown
 }
 
 /// Verifies: [EXTENSION] RULES.md D2603. A user granted only a role, its
@@ -92,7 +95,7 @@ fn a_role_named_at_sign_in_is_set_or_refused() {
 fn a_default_role_passed_over_is_told_at_sign_in() {
     let db = database();
     let s = db.session("OWNER");
-    s.run("REVOKE R FROM B").unwrap();
+    s.run("REVOKE R FROM B CASCADE").unwrap();
     s.commit().unwrap();
     let server = start(&db, &[]);
     let mut b = server.connect("B");

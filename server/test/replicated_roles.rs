@@ -56,11 +56,12 @@ fn a_default_role_reaches_every_member_and_survives_promotion() {
     }
     nodes.remove(me).stop();
     assert!(eventually(|| nodes.iter().any(Node::serves)), "a backup serves the next view");
-    let serving = on_primary(&nodes, |db| {
+    let promoted = on_primary(&nodes, |db| {
         assert_eq!(db.default_role("B").map_err(|e| e.code)?.as_deref(), Some("R"), "kept by the one promoted");
-        assert_eq!(role_of_b(db).as_deref(), Some("R"));
-        db.set_default_role("B", None).map_err(|e| e.code)
+        Ok(())
     });
+    assert!(eventually(|| role_of_b(&promoted.db).as_deref() == Some("R")), "B's session begins with R on the one promoted");
+    let serving = on_primary(&nodes, |db| db.set_default_role("B", None).map_err(|e| e.code));
     assert_eq!(serving.db.default_role("B").unwrap(), None);
     let again = start(&scratch, (u32::try_from(me).unwrap() + 1, &ports), None, &runtime, false);
     assert!(

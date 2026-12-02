@@ -116,7 +116,7 @@ fn a_default_role_revoked_or_dropped_is_passed_over_and_told() {
     let kept = Kept::default();
     db.set_diagnostics(Box::new(kept.clone())).unwrap();
     assert_eq!(db.default_role_passed_over("B").unwrap(), None, "held");
-    committed(&db, "OWNER", &["REVOKE R FROM B"]);
+    committed(&db, "OWNER", &["REVOKE R FROM B CASCADE"]);
     let b = db.session("B");
     assert_eq!(who(&b), "B,NULL", "revoked, passed over");
     let told: Vec<_> = kept.events().into_iter().filter(|e| matches!(e, Event::RolePassedOver { .. })).collect();
@@ -148,7 +148,7 @@ fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
     assert_eq!(who(&db.session("B")), "B,S", "a later one takes the new");
     exec(&db.session("OWNER"), "ALTER USER B NO DEFAULT ROLE").unwrap();
     assert_eq!(who(&db.session("B")), "B,NULL");
-    committed(&db, "OWNER", &["REVOKE R FROM B"]);
+    committed(&db, "OWNER", &["REVOKE R FROM B CASCADE"]);
     assert_eq!(rows(&open, "SELECT K FROM A.T"), Err(Code::Privilege), "R is not applicable now");
 }
 
