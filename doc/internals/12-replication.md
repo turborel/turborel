@@ -430,6 +430,33 @@ reader on the primary's real database also reads spread over the
 members, served over links in memory that fail as the seed draws, and
 its rows must be those it reads alone in the same snapshot (D1519).
 
+The simulator also runs many groups at once on many nodes, under one
+seed (D1880). A node hosts one replica of several groups, so a node
+killed crashes each of them at any step, and a partition cuts links
+between nodes one way each, in any shape (D1881). A node's clock is
+moved at times, within the maximum offset and past it, and its
+replicas tick with it. A node that finds itself past the offset from
+most of the others stops serving until the clocks are set right. A
+replica made again may come back at a new address, and a group may
+stall whole, as in a single group's runs. Beside
+the groups run stand-ins for what is still to be built. A toy store's
+transactions are the groups' records, a page service's shards follow
+the logs and are lost and made again from a store that dies at its
+changes, and pages pass between nodes by a post that loses, doubles and
+reorders them (D1882 to D1884). Each part's generator is split from the
+seed in one order and nothing runs on another thread, so such a run too
+is made again exactly from its seed.
+
+The toy store's transactions are checked as a history, by a checker of
+the test support's own (D1885). It builds the graph of dependencies
+between committed transactions that Adya's thesis defines, finds its
+strongly connected components, and looks within them for the shortest
+cycle of each class, and for reads of aborted or overwritten versions.
+Each isolation level is checked only for what the standard says it
+excludes (D1886). The same workloads run over a toy store with flaws
+planted, where each anomaly must be found, and over a Turborel database
+at every level, where none its level excludes may be (D1888, D1889).
+
 ## 12.10 Parts of a query on other members
 
 Every member holds the whole database and reads it at the primary's
@@ -470,8 +497,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493 and D1500 to D1519 in RULES.md, and
-  R-ERR-4.
+  D1490, D1491, D1492, D1493, D1500 to D1519 and D1880 to D1889 in
+  RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

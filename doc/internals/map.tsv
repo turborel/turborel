@@ -349,12 +349,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
 06-tables	tree	src/index	a4b5ab0db7d41bdc	
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	5f76ff8f463b77ab	
+07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	decision	D1546	ddece8125b909512	
 07-transactions	decision	D1607	4050b8d142a673e6	
+07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
+07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -623,7 +625,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	b33abe76c5c779eb	
+12-replication	chapter	-	c3d6ce9ba4dfb5fc	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -665,6 +667,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
 12-replication	decision	D168	dda62adfd07c032d	
+12-replication	decision	D1880	84f42b6ec5993e37	
+12-replication	decision	D1881	90b6cf5782953721	
+12-replication	decision	D1882	48269d2d51dc5111	
+12-replication	decision	D1884	28873ba85a9f97ab	
+12-replication	decision	D1885	7203cba0fe56ff0a	
+12-replication	decision	D1886	3c0180d55aa14e02	
+12-replication	decision	D1888	7234e11991511436	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
+12-replication	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
 12-replication	decision	D25	fb05accf539590b7	
