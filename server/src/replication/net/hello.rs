@@ -96,10 +96,11 @@ pub(in crate::replication) fn hello(name: [u8; NAME], from: ReplicaId) -> Vec<u8
     out
 }
 
-/// The protocol's name a hello's `bytes` begin with, and its member.
+/// The protocol's name a hello's `bytes` begin with, and its member. A
+/// hello always holds both, so the empty name of none is never read.
 pub(in crate::replication) fn read_hello(bytes: &[u8; LEN]) -> (&[u8], ReplicaId) {
-    let (name, member) = bytes.split_at(NAME);
-    (name, ReplicaId(u32::from_le_bytes(member.first_chunk::<MEMBER>().copied().unwrap_or_default())))
+    let Some((name, member)) = bytes.split_first_chunk::<NAME>() else { return (&[], ReplicaId(0)) };
+    (name.as_slice(), ReplicaId(u32::from_le_bytes(member.first_chunk::<MEMBER>().copied().unwrap_or_default())))
 }
 
 /// \[DESIGN\] What a member taking a connection learns after its hello,
