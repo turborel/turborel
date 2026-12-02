@@ -27,8 +27,7 @@ pub(crate) fn recorded(db: &Database, s: &Session, sql: &str) -> Vec<Vec<Progres
     ran.unwrap_or_else(|e| panic!("{sql}: {e:?}"));
     s.commit().unwrap();
     assert_eq!(s.canceller().activity().progress(), [], "{sql} ended leaves no progress");
-    let seen = seen.lock().unwrap().clone();
-    seen
+    seen.lock().unwrap().clone()
 }
 
 /// The rows done each time in `seen` of the nodes of kind `kind`, each

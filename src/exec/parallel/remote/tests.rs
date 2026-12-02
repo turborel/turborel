@@ -20,7 +20,7 @@ fn part(slots: Vec<Slot>, answers: &[u8], stop: Option<Arc<Stop>>) -> Remote {
         .map(|(i, &a)| Fed { member: Member { id: u32::try_from(i).unwrap() }, link: Mutex::new(None), answer: AtomicU8::new(a) })
         .collect();
     let shared = Shared { slots: Mutex::new(slots), landed: Condvar::new(), fed, stop, notes: None, ended: AtomicBool::new(false) };
-    Remote { shared: Arc::new(shared) }
+    Remote { shared: Arc::new(shared), watch: crate::physical::Watch::default() }
 }
 
 /// What each slot of `remote` is, by a letter.
@@ -80,7 +80,7 @@ fn a_morsel_is_waited_for_only_while_its_member_has_the_part_open() {
     assert_eq!(remote.take(0).err().map(|e| e.code), Some(Code::Cancelled), "waited for, as member 0 has it open");
     assert!(remote.take(1).unwrap().is_none(), "read here, as member 1 is gone");
     assert!(remote.take(2).unwrap().is_none(), "lost, read here");
-    let (rows, counts) = remote.take(3).unwrap().unwrap();
+    let (rows, counts, _) = remote.take(3).unwrap().unwrap();
     assert_eq!((rows.len(), counts), (1, vec![1]), "landed, taken");
     assert!(remote.take(4).unwrap().is_none(), "read here, as member 2 has not opened it");
     assert_eq!(places(&remote), "ahhth");
