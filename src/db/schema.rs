@@ -496,7 +496,11 @@ impl State {
             self.table_storage(&*engine, d)?
         };
         self.storage.insert(Arc::new(d.name.clone()), Arc::clone(&storage));
-        self.locks.insert(d.name.clone(), self.tx.name_lock(&d.name));
+        let lock = self.tx.name_lock(&d.name);
+        // [EXTENSION] A table made counts from 0, though one of its name
+        // dropped held the lock before (RULES.md D2683).
+        lock.activity.restart();
+        self.locks.insert(d.name.clone(), lock);
         let method = Arc::clone(
             self.methods
                 .get(self.constraint_method())

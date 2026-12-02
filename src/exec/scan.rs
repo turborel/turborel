@@ -21,7 +21,7 @@ use crate::index::{Entries as IndexEntries, Index, KeyOrder, KeyProjection, Prob
 use crate::logical::{Cond, Most, SortKey, pushed_conjuncts};
 use crate::physical::{Plan, ProbeSlot};
 use crate::storage::{self, Batch, Condition, Conjunction, Row, RowId, ScanOrder, TableStorage};
-use crate::txn::{TableLock, TxId, checked, counted, scanned};
+use crate::txn::{TableLock, TxId, checked, counted, counted_scan};
 use crate::value::SortOrder;
 
 /// A table to read, with its name, the columns read, and whether each row is
@@ -78,7 +78,7 @@ fn ordered_scan(
     };
     let stop = db.tx.stop_of(tx);
     if let Some(rows) = Arc::clone(&storage).scan_ordered(tx, columns, (order, backward, most), condition) {
-        return Box::new(scanned(rows.map(move |read| read.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
+        return Box::new(counted_scan(rows.map(move |read| read.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
     }
     let read = match condition {
         Some(c) => storage.scan_where(tx, columns, c),
@@ -87,7 +87,7 @@ fn ordered_scan(
     // Sorted as ORDER BY sorts, in a work area that spills (RULES.md D38).
     // A row's id, last, is no sort key.
     let keys: Vec<SortKey> = order.iter().map(|&column| SortKey::new(column, SortOrder::of(backward, None))).collect();
-    let rows: RowIter = Box::new(scanned(read.map(move |r| r.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
+    let rows: RowIter = Box::new(counted_scan(read.map(move |r| r.map(|r| read_row(located, r))), stop, |_| 1, of_table(db, table)));
     match most {
         Some(rows_asked) => sort::first(&keys, rows, Most { rows: rows_asked, ties: false }, db, tx),
         None => sort::sort(&keys, rows, db, tx),
@@ -105,7 +105,7 @@ fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction
                 Some(c) => storage.scan_where(tx, columns, c),
                 None => storage.scan(tx, columns),
             };
-            Box::new(scanned(read.map(move |r| r.map(|r| read_row(located, r))), db.tx.stop_of(tx), |_| 1, of_table(db, table)))
+            Box::new(counted_scan(read.map(move |r| r.map(|r| read_row(located, r))), db.tx.stop_of(tx), |_| 1, of_table(db, table)))
         }
         Err(e) => failed(e),
     }

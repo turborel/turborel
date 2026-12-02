@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::exec::scan::batch_rows;
 use crate::storage::{Batches, Conjunct, Cuts, Rows, Split, VettedBatches};
-use crate::txn::{TableLock, scanned};
+use crate::txn::{TableLock, counted_scan};
 
 /// \[EXTENSION\] A split whose morsels are counted, as the module says.
 struct Tallied {
@@ -48,22 +48,22 @@ impl Split for Tallied {
     }
 
     fn morsel(&self, n: usize) -> Rows {
-        Box::new(scanned(self.split.morsel(n), None, |_| 1, self.table()))
+        Box::new(counted_scan(self.split.morsel(n), None, |_| 1, self.table()))
     }
 
     fn morsel_batches(&self, n: usize, late: &[usize]) -> Option<Batches> {
         let batches = self.split.morsel_batches(n, late)?;
-        Some(Box::new(scanned(batches, None, batch_rows, self.table())))
+        Some(Box::new(counted_scan(batches, None, batch_rows, self.table())))
     }
 
     fn morsel_measured(&self, n: usize, asked: (&[usize], &[usize])) -> Option<Batches> {
         let batches = self.split.morsel_measured(n, asked)?;
-        Some(Box::new(scanned(batches, None, batch_rows, self.table())))
+        Some(Box::new(counted_scan(batches, None, batch_rows, self.table())))
     }
 
     fn morsel_vetted(&self, n: usize, asked: (&[usize], &[usize])) -> Option<VettedBatches> {
         let batches = self.split.morsel_vetted(n, asked)?;
-        Some(Box::new(scanned(batches, None, |(batch, _)| batch_rows(batch), self.table())))
+        Some(Box::new(counted_scan(batches, None, |(batch, _)| batch_rows(batch), self.table())))
     }
 
     fn told(&self, more: Conjunct) -> Option<Arc<dyn Split>> {

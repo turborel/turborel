@@ -422,7 +422,7 @@ pub(crate) fn counted<T>(
 where
     T: Send + 'static,
 {
-    scanned(rows, stop, weigh, None)
+    counted_scan(rows, stop, weigh, None)
 }
 
 /// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
@@ -430,7 +430,7 @@ where
 /// rows read as they are to the session's, with the scans begun its second
 /// gives, as the read ends (RULES.md D2681). A scan gives 1, and a morsel
 /// of a scan split gives 0, its split counting the scan once.
-pub(crate) fn scanned<T>(
+pub(crate) fn counted_scan<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
     stop: Option<Arc<Stop>>,
     weigh: fn(&T) -> u64,

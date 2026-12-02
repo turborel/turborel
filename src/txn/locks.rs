@@ -25,7 +25,7 @@ mod fast;
 pub(crate) use activity::{TableActivity, TableCounts, Wrote, stripes as counted_stripes};
 
 use super::owed::OwedRemovals;
-use super::{LockMode, LockWait, Timestamp, Transactions, TxId, Txn};
+use super::{LockMode, LockWait, Timestamp, TxId, Txn};
 use crate::catalog::QualifiedName;
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};

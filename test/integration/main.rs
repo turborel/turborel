@@ -492,6 +492,7 @@ mod syntax_states;
 mod system_tables;
 mod system_time_queries;
 mod system_versioned;
+mod table_activity;
 mod table_contents;
 mod table_encodings;
 mod table_settings;
