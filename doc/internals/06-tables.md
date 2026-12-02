@@ -414,10 +414,10 @@ row, and its Rank read carries its statement's statistics to each part
 probes, which hold the same rows on every member as its training is
 logged (D1580). The count it probes for a target accuracy is the least
 it measured to meet that accuracy on its own entries each time it
-trained, logged with its centroids. An HNSW or DiskANN index's nearest read is cut into
-shares of one whole walk, every part walking the graph, which the log
-makes the same on every member, and keeping the candidates whose rows'
-hashes fall in its share (D1584). An inverted index of sparse vectors is
+trained, logged with its centroids. An HNSW or DiskANN index's nearest
+read is cut into shares of one whole walk, every part walking the graph,
+which the log makes the same on every member, and keeping the candidates
+whose rows' hashes fall in its share (D1584). An inverted index of sparse vectors is
 cut by row (D1581), and a hybrid index as its parts cut theirs (D1582).
 Whether a method cuts a read is decided before the read by the kind of
 its probe, by the same test the method's cuts make, so a read of a probe
