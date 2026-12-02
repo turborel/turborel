@@ -76,6 +76,7 @@ mod joins;
 mod kernels;
 mod lane_parse;
 mod late;
+mod lateral_steps;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
@@ -144,6 +145,7 @@ mod unread_texts;
 mod uuid;
 mod vetted;
 mod wide_parts;
+mod widths;
 mod windows_batched;
 mod xml_runs;
 mod xxhash;
@@ -151,7 +153,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 38] {
+pub fn core() -> [&'static [Mutation]; 39] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -191,6 +193,7 @@ pub fn core() -> [&'static [Mutation]; 38] {
         &load_limits::LOAD_LIMITS,
         &lane_parse::LANE_PARSE,
         &operator_bounds::OPERATOR_BOUNDS,
+        &widths::WIDTHS,
     ]
 }
 
@@ -447,6 +450,7 @@ fn grouping() -> [&'static [Mutation]; 37] {
         &icons::ICONS,
         &fulltext_cuts::FULLTEXT_CUTS,
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
+        &lateral_steps::LATERAL_STEPS,
         &scan_cuts::SCAN_CUTS,
         &xml_runs::XML_RUNS,
         &stalls::STALLS,

@@ -129,10 +129,17 @@ version, and comes with a major release (see
 | Extension package file | 1 | the byte after its magic `TBX\0` | `plugin/package/archive.rs`, `plugin/package.rs` `FORMAT` |
 | Installed package digests file (`turborel-package.digests`) | 1 | its first line | `plugin/package/install.rs` |
 | Extension lock file (`turborel-extensions.lock`), each package's license among it | 1 | its first line | `plugin/package/lock.rs` |
-| Backup manifest | 1 | the manifest's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
+| Backup manifest (a stream of blocks, its counts u64, RULES.md D1629) | 1 | its head block's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
-| Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
+| Store object (manifest, chunk tree and its nodes, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest; versions an epoch of 24 bits above a count of 40, RULES.md D1630, D1631) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
+
+A log position, kept in records, images and messages, is a segment's
+number in its top 32 bits above a block id in its low 32 (RULES.md
+D1628), and so is a position of the undo store's log. A column store
+table's directory of frozen groups counts them in a u64 whose high bit
+marks stamps (RULES.md D1632). Each of these changed within version 1
+before 0.1.0, so a database or backup made before it is made again.
 
 Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
 alone. Its server, its client library and its command-line client speak

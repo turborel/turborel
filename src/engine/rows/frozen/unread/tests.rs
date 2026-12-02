@@ -146,8 +146,9 @@ fn recovery_leaves_a_directory_of_no_open_load_unread() {
     assert!(!opened.stamped_unread().unwrap());
     opened.recovered_loads(&|_| false).unwrap();
     assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "settled, not read");
-    let page = |count: u32| [vec![0; super::super::LINK], count.to_le_bytes().to_vec()].concat();
+    let page = |count: u64| [vec![0; super::super::LINK], count.to_le_bytes().to_vec()].concat();
     assert!(!super::stamped::stamped_head(&page(2)));
-    assert!(super::stamped::stamped_head(&page(2 | 1_u32 << 31_u32)));
+    assert!(!super::stamped::stamped_head(&page(1 << 31_u32)), "a count past 31 bits is no mark");
+    assert!(super::stamped::stamped_head(&page(2 | 1_u64 << 63_u32)));
     assert!(super::stamped::stamped_head(&[0; 10]), "too short to say");
 }

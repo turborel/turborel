@@ -1064,6 +1064,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1605 | A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members |
 | D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
 | D1608 | A column of one width past a bound is kept with the columns of varying width, so a long vector or BINARY string goes out of line |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
@@ -1081,6 +1082,11 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
+| D1628 | A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full |
+| D1629 | A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask |
+| D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
+| D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
+| D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
 
 ### The project
 
@@ -34630,6 +34636,75 @@ not move.
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
 
+#### D1605. A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members
+
+A lateral derived table ran its query on the statement's thread, planned
+again for each outer value (D675, D778). A query asking the nearest rows
+of many query vectors, one row before the lateral for each, then ran
+each search in turn, and spreading cut each search instead of the
+batch. Each search is better run whole on one thread or member, many at
+once, as each is a walk of its own.
+
+- The physical planner plans the lateral's query once, each outer
+  reference a slot of its row's value typed as the expression it stands
+  for, where the query is ungrouped COLLECT of its rows (D778), its
+  outer references read no slot of the statement's, it is pure by the
+  optimizer's own flags (`plan_pure`), and its plan is made of scans,
+  index scans, nearest reads, filters, projections, sorts, limits and
+  groupings of the standard set functions with no DISTINCT, filter or
+  inverse distribution. Every expression is calm, reading no subquery,
+  routine, sequence or domain and calling only deterministic functions.
+  Any other lateral runs as before. The step is `Unnest::lateral`. It
+  is planned as a prepared statement's plan is of its values (D45,
+  D610), each slot's stand-in a value of its type, so a comparison with
+  a slot probes an index and the slot is placed as each row runs. A
+  type with no such value, as a vector, stands in by a null, and a
+  nearest read fills its slot as it opens.
+- The step is a step of its input's pipeline (`Step::Lateral`). Each
+  worker runs the plan with its row's values (`Db::slotted`), in the
+  statement's snapshot, under its work areas and stop (D38, D44), and
+  gathers the rows by the subquery's own set function, so an overflow
+  raises what it raises. Morsels merge in their order, so the rows come
+  in the serial order, a limit over them stops the workers early, and
+  the error is that of the first failing row (D290).
+- A slot placed in an index's probe or a nearest read's measure cannot
+  hold a null as the replanned query's comparison does, so of such a
+  query (`Lateral::keyed`) a row with a null outer value runs the
+  serial path on its worker. A member declines its morsel, which is read
+  here (D1519). Of any other query a null slot is the null it stands
+  for. EXPLAIN says "rows of null keys run here" of a keyed step.
+- A part with the step is cut by its input's rows, and EXPLAIN says
+  "cut by outer rows". A VALUES list of constants is cut by its places
+  (`Listed`), so a batch of query vectors is a part. A morsel's size is
+  divided by what the steps cost a row, so a morsel of searches is not
+  a morsel of rows.
+- A run costs the inner plan's cost, so the parallel gate and the spread
+  gate (D1518) count the outer rows times that, and the rows given are
+  the outer rows times the rows of a run.
+- A fragment (D1509) carries the step, its slots' expressions, and the
+  inner plan with its own slots as row slots (tag 11), an index scan's
+  probe slots after it, and sorts, limits and groupings (tags 12 to
+  15), all within the format's version 1. A VALUES list it reads goes
+  as the values its expressions settle to on the asking node, a kept
+  plan's slots among them (D610, D1132), so a member needs neither. A
+  member reads it only as the
+  query of a lateral step, and declines a morsel it cannot run alone. A
+  member's step has no subquery, gathers the rows itself, and declines
+  a run past the most a multiset holds.
+
+A worker could instead fill the plan with each row's values and plan it
+anew, which costs the planner per row. Keeping the query's prepared
+plan (D675) per worker would share nothing with members. The slots keep
+one plan for every worker and member.
+
+Tests in `test/integration/parts/lateral_parts.rs` hold each shape, an
+index's probe, a nearest read, a batch of vectors, a LEFT lateral, a
+limit, a grouping, a failing query and a routine kept home, to its
+serial rows and error, and `server/test/spread/lateral.rs` holds them to
+the rows read on one node, spread over two members, on the primary and
+a backup. Unit tests hold the planning decision and the fragment to
+their cases (R-TEST-2).
+
 #### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
 
 A following database's replay stamps each version with the timestamp
@@ -35160,6 +35235,133 @@ REPLICATION.TLS, which says whether there is TLS at all, waits for the
 next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
+
+#### D1628. A log position is 32 bits of segment and 32 of block id, and a log refuses records once its last segment is full
+
+A position of the file log held its segment's number in its top 24 bits
+and the block id within the segment in the low 40 (D25). A log has 2^24
+segments over its life, at the default 64 MiB exactly 1 PiB, and less
+where a segment ends early. Past that the shift lost the segment's bits,
+and positions fell back below the first segment's, which nothing saw.
+Positions order commits, versions and recovery, so a database that wrote
+a petabyte of log broke without a word. The undo store's log (D31) has
+the same split at 16 MiB segments and wrapped the same way after 256 TiB
+of older versions in one opening.
+
+So a position is 32 bits of segment and 32 of block id (`log/file/positions.rs`).
+A log has 2^32 segments, 256 PiB of records at the default size and
+64 PiB of older versions an opening at the undo log's. A segment is at
+most 2 GiB (`MAX_SEGMENT_SIZE`, LOG.SEGMENT_BYTES's maximum), half of
+what a block id holds. The other half takes the records appended past a
+segment's size while the next one is begun, or while one cannot be, and
+a block file of a limit refuses an append that would end past it
+(`BlockOptions::limit`), so a block id never loses a bit. No segment is
+begun past 2^32 - 1, `LAST_SEGMENT`. Once that segment reaches the
+segment size, every append is refused with SQLCODE -915, and a
+directory holding a segment past it is refused as damage. A log made to
+begin past it is refused too. The undo store's batched positions, a
+batch number above a 16 bit index, refuse a batch past 2^48 - 1 the same
+way.
+
+Records are still positions of the same u64, so no record, image or
+message changes. The split could have been kept with more bits of
+segment at the cost of the offset, but a segment of 2 GiB is as large as
+any setting asks, and 2^32 segments hold a petabyte at any size
+of 256 KiB or more. A database whose log is spent is made again from its
+SQL. The tests begin a log at segment 2^24 - 2, where positions rise past
+the old boundary and read back, and at 2^32 - 2, where the last segment
+fills and records are then refused. The undo store is tested at the old
+boundary, and at its last batch. Mutations let the last segment take
+records past its size, and a block file grow past its limit.
+
+#### D1629. A backup's manifest is a stream of blocks with counts of 64 bits, so it is as long as its files ask
+
+A backup's manifest was written as one block (D161), whose payload is at
+most 64 MiB. At 17 bytes a chunk of 64 KiB that is about 3.95 million
+chunks, so a backup of more than about 241 GiB of files failed as its
+manifest was written. Its counts of files and of a file's chunks were
+u32, so a file of more than 256 TiB could not be listed.
+
+So a manifest is a stream of blocks in the backup's object, a head, then
+each file's block, each followed by runs of its chunks
+(`backup/manifest.rs`). A run lists at most `RUN_CHUNKS`, 65,536 chunks,
+4 GiB of a file in a block a little over a piece, and every run of a
+file is full but its last. The counts of files and chunks are u64. It is
+written a block at a time as the backup ends, and read a block at a time
+by every reader of a backup, restore, verification, seeding a follower
+and the choice of a point in time (`db/backup/chain.rs`). A block past
+the last file's runs, a run of another length, or an object ending
+early is damage, SQLSTATE TBB01.
+
+A manifest is still held in memory whole while it is read or made, about
+17 bytes for every 64 KiB of the files. The format lets a reader stream
+it, and only the code holds it. The tests round trip a manifest of four
+million chunks, more than one block of the old form held, through a
+target as restore reads it, and a file of runs past one, and read a file
+block's count of 2^32 + 1 chunks whole.
+
+#### D1630. A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent
+
+A version of a store's object was the claim's epoch above a count of 32
+bits (D1534). A claim then gave 2^32 versions, one an object, so a
+database that put 256 TiB of chunks in one opening had its writes
+refused with SQLCODE -915 until it was opened again. A server runs for
+years.
+
+So the count is 40 bits and the epoch the 24 above it, both within the
+16 hexadecimal digits of a name (`disk/store/keys.rs`). A claim gives
+2^40 versions, 64 PiB of chunks, and a space is claimed 16,777,215
+times. A count past its last is refused with SQLCODE -915, and so is a
+claim past the last epoch, never a version that reaches into the bits
+above. The names of objects change, so a store made before is made
+again. The tests give a claim's count past 2^32 and to its last, and
+claim a space of the last epoch.
+
+#### D1631. A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed
+
+A file of more than 16 leaves was named through one root object listing
+every leaf (D1532), 12 bytes a leaf. The data file of a database of
+1 PiB has 2^24 leaves, so its root was about 192 MiB, put again whole at
+each sync that changed a leaf, and its sync visited every leaf.
+
+So a root names at most `NODE_REFS`, 1,024 refs, and a file of more
+leaves has nodes between, each a Root object naming 1,024 leaves or
+nodes of the level below, as many levels as it needs, at most four
+(`disk/store/nodes.rs`). A node's body begins with its level. A node is
+named as a root is, by its file and a version no other object shares.
+A sync puts again the leaves its chunks fall in, the node above each at
+every level, the last of a level whose count changed, and the root. So
+a sync of one chunk of a file of 1 PiB puts the chunk, its leaf, two
+nodes of about 12 KiB, a root and the manifest. The leaves a file names
+are changed in place, so a sync's work is bounded by what it changed. A
+file opened reads its root and every node to know its leaves, and the
+sweep keeps every node a kept manifest's tree names. A move of a space
+renames the origins in nodes as in roots. The test writes a file of
+2^20 + 1 leaves sparsely, and its second sync puts six objects.
+
+#### D1632. Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps
+
+The widths of the formats were checked against a database of a petabyte,
+a table of 2^50 bytes in 2^37 pages, a file of 1 PiB and a petabyte of
+log over its life. Page numbers, offsets, row ids, extents, the image's
+counts, the log's records, the replication journal and its messages,
+the store's manifest and the index structures hold, each a u64, bounded
+by a page or a record, or checked. D1628 to D1631 widen the four that
+failed. Two more are widened here. A column store's directory of frozen
+groups counted them in 31 bits, its high bit a mark, so a table of the
+least group size stopped at 2^42 rows with a wrong error of damage. It
+counts in 63 bits now (`engine/rows/frozen/stamped.rs`). A spread part's
+morsels are numbered by a u32 in the parts' messages (D1514), and a
+morsel past it was asked of no member yet left to one, so its rows were
+never read. A morsel past a u32 is now read here (`exec/parallel/remote/placed.rs`).
+
+Some limits stay, each refused cleanly or costing speed alone, and
+Appendix D lists them. A DiskANN index holds at most 2^32 - 2 vectors,
+and an HNSW index 2^32 - 1. A hash index's directory is one page, so
+past its buckets its chains grow longer. A B-link index's hint of a
+leaf's page is four bytes, and a leaf past it is found without one. A
+log record or image is at most a block of 64 MiB. A writer of a length
+of more than a u32 holds is guarded by its caller.
 
 ## 2. Project layout
 
