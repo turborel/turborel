@@ -99,7 +99,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | LOCKS.WAIT | OFF | ONE OF ON, OFF | from the next transaction | *session* |
 | LOG.COMMIT_SYNC | ON | ONE OF ON, OFF | at once | *session* |
 | LOG.DURABILITY | DATA | ONE OF NONE, DATA, FULL | at once |  |
-| LOG.SEGMENT_BYTES | 67108864 | INTEGER FROM 4096 TO 1099511627775 | when the database is made |  |
+| LOG.SEGMENT_BYTES | 67108864 | INTEGER FROM 4096 TO 2147483648 | when the database is made |  |
 | LOG.SYNC_AFTER_MS | 1000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | MEMORY.BUDGET_BYTES | 1073741824 | INTEGER FROM 1048576 TO 9223372036854775807 | at once |  |
 | MEMORY.WORK_BYTES | 268435456 | INTEGER FROM 65536 TO 9223372036854775807 | at once | *session* |

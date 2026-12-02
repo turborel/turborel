@@ -108,11 +108,15 @@ pub struct BlockOptions {
     /// since they were last, so a file never synced grows by its appends
     /// alone (`fill.rs`, RULES.md D921).
     pub ahead_once_synced: bool,
+    /// \[DESIGN\] The bytes the file may hold. An append ending past
+    /// them is refused, so a log's positions never lose a block id
+    /// (RULES.md D1628).
+    pub limit: u64,
 }
 
 impl Default for BlockOptions {
     fn default() -> Self {
-        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail: TailPolicy::Truncate, ahead: 0, ahead_once_synced: false }
+        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail: TailPolicy::Truncate, ahead: 0, ahead_once_synced: false, limit: u64::MAX }
     }
 }
 
@@ -363,9 +367,9 @@ impl BlockFile {
         Cursor::new(self, at)
     }
 
-    /// The error for an offset beyond 2^64 bytes.
+    /// The error for an append past the file's limit, or beyond 2^64 bytes.
     fn beyond(&self) -> SqlError {
-        SqlError::new(Code::Io, format!("[DESIGN] {} would grow beyond 2^64 bytes", self.path.display()))
+        SqlError::new(Code::Io, format!("[DESIGN] RULES.md D1628: {} would grow past {} bytes", self.path.display(), self.options.limit))
     }
 
     /// The error for a file that refuses appends after a failed write.
@@ -374,12 +378,12 @@ impl BlockFile {
     }
 
     /// Reserves `len` bytes after the last reservation, and returns where
-    /// they start.
+    /// they start. None ends past the file's limit (`BlockOptions::limit`).
     fn reserve(&self, len: usize) -> Result<u64> {
         let len = u64::try_from(len).map_err(|_| self.beyond())?;
         let mut start = self.reserved.load(Ordering::Acquire);
         loop {
-            let end = start.checked_add(len).ok_or_else(|| self.beyond())?;
+            let end = start.checked_add(len).filter(|end| *end <= self.options.limit).ok_or_else(|| self.beyond())?;
             match self.reserved.compare_exchange_weak(start, end, Ordering::AcqRel, Ordering::Acquire) {
                 Ok(_) => return Ok(start),
                 Err(now) => start = now,
