@@ -54,18 +54,18 @@ fn counted(db: &Database) -> String {
 fn walked_held(db: &Database, during: impl FnOnce()) -> Vec<Vec<Option<u64>>> {
     let uncounted = vec![vec![Some(0), Some(0), None, None, Some(0)]];
     assert_eq!((retained(db, "OWNER"), counted(db)), (uncounted.clone(), "NO".to_owned()), "before the walk");
-    let ((tell, told), (go, wait)) = (channel(), channel::<()>());
+    let ((signal, heard), (go, wait)) = (channel(), channel::<()>());
     let walker = {
         let db = db.clone();
         std::thread::spawn(move || {
             hold_walk(Box::new(move || {
-                tell.send(()).unwrap();
+                signal.send(()).unwrap();
                 wait.recv().unwrap();
             }));
             db.run_due().unwrap();
         })
     };
-    told.recv().unwrap();
+    heard.recv().unwrap();
     assert_eq!((retained(db, "OWNER"), counted(db)), (uncounted, "NO".to_owned()), "a reader during the walk");
     during();
     go.send(()).unwrap();
