@@ -113,20 +113,19 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
         return Err(corrupt(&format!("its format version is {version:?}, and only {FORMAT_VERSION} is known")));
     }
     let id = HashId(le_u32(bytes, HASH_AT).unwrap_or_default());
-    let hash = hashes.iter().find(|h| h.id() == id).ok_or_else(|| {
+    let given = hashes.iter().find(|h| h.id() == id).ok_or_else(|| {
         SqlError::new(
             Code::Api,
             format!("[DESIGN] {} is checksummed with hash function {}, which is not given", path.display(), crate::hash::described(id)),
         )
     })?;
-    let given = hash;
     let verified = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed")).and_then(|name| {
-        let hash = verifier_of(given, name)?;
-        let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(hash.digest_len()));
-        if stored != Some(hash.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
+        let verifier = verifier_of(given, name)?;
+        let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(verifier.digest_len()));
+        if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
             return Err(corrupt("its header fails its checksum"));
         }
-        Ok(hash)
+        Ok(verifier)
     });
     // [DESIGN] RULES.md D1645. A header of the earlier layout is told so.
     let hash = verified.map_err(|e| earlier::refused(bytes, (given, EARLIER_KEY_AT), path).unwrap_or(e))?;

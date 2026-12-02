@@ -33864,8 +33864,8 @@ member read it (D1515).
 The bound is derived from the record's layout. The most a record may take
 is a leaf entry less the row id's key and the version's header
 (`rows/table.rs`). On the smallest page, 4096 bytes, under the default
-checksum and no encodings, that is 942 bytes. The bound is half of it,
-471, so that a column in place leaves a row as much room again for its
+checksum and no encodings, that is 940 bytes. The bound is half of it,
+470, so that a column in place leaves a row as much room again for its
 other columns, their own fields and a reference of 12 bytes and an end of
 4 for each value out of line, about thirty of them. A row of a vector at
 the bound and twenty-nine long texts fits on that page. Every page size
@@ -34369,7 +34369,9 @@ SQLCODE -916 naming the segment and both owners. A file of no log, as
 the catalog file and a replication journal are, names no owner, all
 zeros, and is not checked. A restored or copied database keeps the id
 of the one it was taken from, as its image does, since it is that
-database again.
+database again. A replica that installs an export keeps its own id, as
+the journal in its `log/` is its own and kept, so the image it records
+names it, not the exporter.
 
 #### D1642. Each page carries the version it was written at, from the commit clock, checked on read against a floor
 

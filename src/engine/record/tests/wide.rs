@@ -11,9 +11,9 @@ use crate::value::{Binary, DataType, Decimal, Spelled, Value};
 use crate::vector::{Element, Layout, Shape, Vector, typed};
 
 /// The spill of a table in pages of the default size, 8 KiB.
-const DEFAULT_PAGE: Spill = Spill { threshold: 2033, most: 1966 };
+const DEFAULT_PAGE: Spill = Spill { threshold: 2031, most: 1964 };
 /// The spill of a table in pages of the smallest size, 4 KiB.
-const SMALLEST_PAGE: Spill = Spill { threshold: 1009, most: 942 };
+const SMALLEST_PAGE: Spill = Spill { threshold: 1007, most: 940 };
 
 /// VECTOR(`dims`, `element`), dense.
 fn vector_type(dims: u32, element: Element) -> DataType {

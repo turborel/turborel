@@ -4116,7 +4116,7 @@ has no row.
 | §3.2, R3.9, R3.10 | Yes. NaN and infinities are 22003 |
 | §3.3 R3.11, R3.12 | Yes. Each refused use is -103 (D93), a vector method's UNIQUE index -900 |
 | §4.1, §4.2, R4.1, R4.2 | Yes. A repeated or descending index is 22018 |
-| §4.3 R4.3 | A vector is a value as long as its image. One of at most 471 bytes is kept in the row's fixed part, and a longer one with the values of varying length, in its row while under the threshold and the row has room, out of line past it (RULES.md D1608) |
+| §4.3 R4.3 | A vector is a value as long as its image. One of at most 470 bytes is kept in the row's fixed part, and a longer one with the values of varying length, in its row while under the threshold and the row has room, out of line past it (RULES.md D1608) |
 | §4.3 R4.4 | Yes, a version byte and the elements of a fixed dense column |
 | §4.3 R4.5 | The column store keeps a fixed vector as a fixed-width field, scanned by the same kernels |
 | §4.3 R4.6 | The image is what is logged, checkpointed, backed up, exported and replicated, as any value, wherever it is kept (D57, D1608) |
