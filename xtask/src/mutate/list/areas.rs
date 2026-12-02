@@ -192,7 +192,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 30] {
+fn first() -> [&'static [Mutation]; 31] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -224,11 +224,12 @@ fn first() -> [&'static [Mutation]; 30] {
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
+        &super::sign_in::SIGN_INS,
     ]
 }
 
 /// The second half of the areas, in order, unnesting's last.
-fn second() -> [&'static [Mutation]; 49] {
+fn second() -> [&'static [Mutation]; 48] {
     [
         &super::hypothetical::HYPOTHETICAL,
         &super::distribution::DISTRIBUTION,
@@ -245,7 +246,6 @@ fn second() -> [&'static [Mutation]; 49] {
         &super::routines::ROUTINES,
         &super::overloading::OVERLOADING,
         &super::roles::ROLES,
-        &super::sign_in::SIGN_INS,
         &super::array_targets::ARRAY_TARGETS,
         &super::explain::EXPLAIN,
         &super::view_defaults::VIEW_DEFAULTS,
