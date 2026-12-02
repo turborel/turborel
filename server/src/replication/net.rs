@@ -322,7 +322,7 @@ impl TcpTransport {
             return Err(format!("member {} is no other member", from.0));
         }
         let (theirs, first) = hello::offered(&mut stream).await?;
-        self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, theirs.map(|t| t.threads));
+        self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, (theirs.is_some(), theirs.and_then(|t| t.threads)));
         let spoken = hello::answer(&mut stream, self.offer(), (from, theirs)).await?;
         if part {
             super::parts::serve(stream, db.clone(), (self.timing, &self.parts), (spoken, first)).await;

@@ -50,14 +50,15 @@ impl Linked {
     }
 
     /// Notes whether member `member`'s connection to this one made an
-    /// offer (RULES.md D1680), and the threads it stated in it.
-    pub(super) fn offered(&mut self, member: ReplicaId, offered: Option<Option<u32>>) {
-        if offered.is_some() {
+    /// offer (RULES.md D1680), and the threads it stated in it, none if
+    /// it made none.
+    pub(super) fn offered(&mut self, member: ReplicaId, (offered, threads): (bool, Option<u32>)) {
+        if offered {
             self.elders.remove(&member);
         } else {
             self.elders.insert(member);
         }
-        self.state(member, offered.flatten());
+        self.state(member, threads);
     }
 
     /// \[EXTENSION\] Notes the threads member `member` stated in the offer

@@ -350,7 +350,7 @@ fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
             TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
                 .unwrap(),
         );
-        transport.linked.lock().unwrap().offered(ReplicaId(2), None);
+        transport.linked.lock().unwrap().offered(ReplicaId(2), (false, None));
         let (tx, queue) = mpsc::channel(8);
         let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
         let (mut elder, _) = listener.accept().await.unwrap();
@@ -466,7 +466,7 @@ fn an_offer_unanswered_speaks_nothing_only_to_a_member_noted_older() {
         let (_held, _) = listener.accept().await.unwrap();
         let why = unknown.await.unwrap().unwrap_err();
         assert!(why.contains("no answer to the offer within"), "{why}");
-        transport.linked.lock().unwrap().offered(ReplicaId(2), None);
+        transport.linked.lock().unwrap().offered(ReplicaId(2), (false, None));
         let older = attempt(Arc::clone(&transport), address);
         let (_kept, _) = listener.accept().await.unwrap();
         assert_eq!(older.await.unwrap(), Ok(Capabilities::NONE));
