@@ -76,7 +76,7 @@ consensus may go quiet, and the consensus must still hear its primary
 and, as primary, send its heartbeats meanwhile. So a sync is begun
 under the driver's lock, waited for with no lock held, and ended under
 it again, the records it made durable then told to the consensus in
-order. A record whose position was written again while its sync flew
+order. A record whose position is written again while its sync flies
 waits for the next sync, since the record written again may not be
 durable yet (D1636). A retention is made durable by the next sync,
 which then cuts the log, so no sync waits under the lock for it

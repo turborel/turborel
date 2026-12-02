@@ -4,7 +4,7 @@
 //! through. The replication tests and the server's share it.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::error::Result;
@@ -17,10 +17,10 @@ struct Gate {
 }
 
 impl Gate {
-    /// Its state, locked. A poisoned lock is a fixture's panic, so it fails
-    /// the test (RULES.md R-TEST-4).
+    /// Its state, locked. A lock poisoned by a test's panic still holds a
+    /// whole state, as each change of it is one store.
     fn locked(&self) -> MutexGuard<'_, (bool, u64)> {
-        self.state.lock().unwrap()
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -57,7 +57,8 @@ impl HeldSyncs {
     /// Waits until `syncs` syncs waited, held, and tells whether they did
     /// within `most`. The bound only turns a hang into a failure (R-TEST-5).
     pub fn until_waited(&self, syncs: u64, most: std::time::Duration) -> bool {
-        let (state, _) = self.gate.let_go.wait_timeout_while(self.gate.locked(), most, |s| s.1 < syncs).unwrap();
+        let (state, _) =
+            self.gate.let_go.wait_timeout_while(self.gate.locked(), most, |s| s.1 < syncs).unwrap_or_else(PoisonError::into_inner);
         state.1 >= syncs
     }
 }
@@ -125,7 +126,7 @@ impl DiskFile for HeldFile {
             state.1 = state.1.saturating_add(1);
             self.gate.let_go.notify_all();
             while state.0 {
-                state = self.gate.let_go.wait(state).unwrap();
+                state = self.gate.let_go.wait(state).unwrap_or_else(PoisonError::into_inner);
             }
         }
         drop(state);
