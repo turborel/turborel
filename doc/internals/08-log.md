@@ -85,7 +85,9 @@ quantizer's codec (D1580). Training samples the entries in the order
 they reached the index, so the copies of one index on the members of a
 replica group would train apart. The primary logs what its copy trained,
 outside any transaction, under the gate maintenance holds, and after the
-index's own record when a build trains it. A database following the log
+index's own record when a build trains it. A build beside writers trains
+as its fill ends, before that record (D1565), so a copy takes the
+trained state before any write reaches it. A database following the log
 trains nothing of its own. Its copy takes each such record in log
 order and writes its lists anew of its live entries, each in the list
 of the nearest logged centroid, which is the list an insert chooses. So
@@ -113,7 +115,7 @@ follower's node asks the primary for. The deltas are numbered, the
 index's pages keep the number of the last, and a copy passes over
 those it holds and refuses a gap. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
-empties a copy first, and so is each index of a database recovered,
+empties a copy first and carries the codebook its build trained, and so is each index of a database recovered,
 since recovery mended it before its log is set. The run ends with a
 delta of its own, so recovery tells a run a crash cut from one applied
 whole, and builds an index whose run a crash cut again of its rows. A

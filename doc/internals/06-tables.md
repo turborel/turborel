@@ -476,7 +476,14 @@ entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written
 under its node's lock. A DiskANN graph does so beside writers, and an
 IVF index beside writers takes each part's entries as runs of inserts,
-each run written under one hold of its lock (D1565, D1567). Any other method is handed its entries in the order one
+each run written under one hold of its lock (D1565, D1567). Such a
+load beside writers ends by training what its method's maintenance
+would train once the index holds enough entries, on the same workers
+and before the index's definition is logged. IVF trains its centroids
+and places each entry, and an HNSW or DiskANN graph that keeps codes
+trains its codebook and codes its nodes in pieces. So an index built on
+a filled table is logged trained, and every copy holds it so before any
+write (D1565). Any other method is handed its entries in the order one
 thread reads them, each morsel's made by a worker and held until its
 turn, and a method whose add first reads its document has that reading
 done there too (D1527, D1528). One that takes every entry before it

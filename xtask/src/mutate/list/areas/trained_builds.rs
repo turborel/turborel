@@ -1,13 +1,16 @@
 //! The mutations of a vector index trained as it is built (RULES.md
-//! R-TEST-9, D1569): a quantizer's training in pieces on a fill's workers,
-//! an HNSW graph that keeps codes linked in pieces once trained, and a
-//! DiskANN load's codes made in pieces, each by its own node's vector.
+//! R-TEST-9, D1565, D1569): a quantizer's training in pieces on a fill's
+//! workers, an HNSW graph that keeps codes linked in pieces once trained,
+//! a DiskANN load's codes made in pieces, each by its own node's vector,
+//! and a load beside writers that trains as it ends, on the fill's
+//! workers, what each method's maintenance would, but on no copy
+//! following a log.
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms of a vector index trained in a build whose removal must fail
 /// its tests.
-pub const TRAINED_BUILDS: [Mutation; 3] = [
+pub const TRAINED_BUILDS: [Mutation; 11] = [
     Mutation {
         name: "parallel-builds-hnsw-quantized-spread",
         package: Package::Core,
@@ -37,5 +40,85 @@ pub const TRAINED_BUILDS: [Mutation; 3] = [
         replacement: "Ok(made.into_iter().rev().flatten().collect())",
         integration: &[],
         unit: &["engine::diskann::tests::a_load_codes_each_node_by_its_own_vector_at_any_degree"],
+    },
+    Mutation {
+        name: "trained-builds-fill-trains",
+        package: Package::Core,
+        breaks: "a load beside writers ends untrained, so a copy holds an untrained index until maintenance trains it apart (D1565)",
+        file: "src/db/fill/concurrent.rs",
+        original: "if kind == LoadKind::BesideWriters {",
+        replacement: "if kind != LoadKind::BesideWriters {",
+        integration: &["standby::linked::built::a_build_on_a_filled_table_trains_on_every_copy"],
+        unit: &[],
+    },
+    Mutation {
+        name: "trained-builds-vector-train",
+        package: Package::Core,
+        breaks: "a vector index's load beside writers trains nothing of its engine as it ends (D1565)",
+        file: "src/index/vector/index/loads.rs",
+        original: "self.engine().train_built(spread).map(drop)",
+        replacement: "Ok(())",
+        integration: &["standby::linked::built::a_build_on_a_filled_table_trains_on_every_copy"],
+        unit: &[],
+    },
+    Mutation {
+        name: "trained-builds-deferred-train",
+        package: Package::Core,
+        breaks: "an engine opened on first use trains nothing as a build ends (D1565)",
+        file: "src/index/vector/deferred.rs",
+        original: "self.engine()?.train_built(spread)",
+        replacement: "Ok(false)",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::a_deferred_engine_answers_every_default_as_its_engine"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-following",
+        package: Package::Core,
+        breaks: "an IVF copy following a log trains of its own as a build ends, apart from its primary (D1580)",
+        file: "src/engine/ivf/train.rs",
+        original: "!untrained(counts) || old.codec.is_some() || inner.following.load(Acquire)",
+        replacement: "!untrained(counts) || old.codec.is_some()",
+        integration: &[],
+        unit: &["engine::ivf::tests::built::a_build_trains_only_an_untrained_index_of_enough_entries"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-counted",
+        package: Package::Core,
+        breaks: "an IVF build's training gives an entry counted twice once, so its count is lost (D1565, D29)",
+        file: "src/engine/ivf/train.rs",
+        original: "for _ in 0..count {\n                    held.resize",
+        replacement: "for _ in 0..1 {\n                    held.resize",
+        integration: &[],
+        unit: &["engine::ivf::tests::built::a_build_trains_what_maintenance_trains"],
+    },
+    Mutation {
+        name: "trained-builds-hnsw-following",
+        package: Package::Core,
+        breaks: "an HNSW copy following another's deltas trains its codebook of its own as a build ends (D1584)",
+        file: "src/engine/hnsw/keep.rs",
+        original: "        if self.following() {\n            return Ok(false);\n        }\n        let Some((mut copy, changes, held))",
+        replacement: "        let Some((mut copy, changes, held))",
+        integration: &[],
+        unit: &["engine::hnsw::tests::trained::a_build_trains_only_a_graph_due_its_codes"],
+    },
+    Mutation {
+        name: "trained-builds-hnsw-codes",
+        package: Package::Core,
+        breaks: "an HNSW graph trained on a fill's workers keeps no node's code (D1569)",
+        file: "src/engine/hnsw/keep.rs",
+        original: "by.encode(v, &mut code);",
+        replacement: "let _ = (&by, v);",
+        integration: &[],
+        unit: &["engine::hnsw::tests::trained::a_build_trains_what_maintenance_trains"],
+    },
+    Mutation {
+        name: "trained-builds-diskann-train",
+        package: Package::Core,
+        breaks: "a DiskANN index's load beside writers ends untrained (D1565)",
+        file: "src/index/diskann.rs",
+        original: "self.ann.train_due(spread)",
+        replacement: "Ok(false)",
+        integration: &["standby::linked::built::a_build_on_a_filled_table_trains_on_every_copy"],
+        unit: &[],
     },
 ];

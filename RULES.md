@@ -33369,13 +33369,33 @@ DiskANN gives it beside writers, as its inserts search and prune with no
 latch held and write a node's edges only if they are still as read
 (`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
 its Vamana passes run in batches on the fill's workers (D1569). IVF gives
-it beside writers, where its index is one untrained list and each add an
-insert. A worker takes a part's entries as runs of 4,096, each placed
+it beside writers, where its index is one untrained list while its adds
+come and each add an insert. A worker takes a part's entries as runs of 4,096, each placed
 with no lock held and written under one hold of the index's lock
 (`ConcurrentLoad::add_each`, `Engine::insert_run`), since a lock taken
 for each entry left four threads slower than one. A sweep of runs of
 256, 1,024 and 4,096 entries found the longest the fastest. Its whole
 load trains on every entry first, and is filled as D1569 says.
+
+A load beside writers then trains, before the index's definition is
+logged, what its method's maintenance would train once the index holds
+enough entries, its passes run on the fill's workers
+(`ConcurrentLoad::train`, `Engine::train_built`). IVF, untrained and
+holding `MIN_LISTS` lists of `TRAIN_PER_LIST` entries, samples its lists,
+runs its k-means and trains its quantizer's codec on the workers, places
+each live entry in the list of its nearest centroid on them, and writes
+its lists anew. An HNSW graph that keeps codes trains its quantizer once
+it holds HNSW.TRAIN_AT live nodes and codes every node in pieces of 64,
+each node's code its own, and a DiskANN index so once it holds
+DISKANN.TRAIN_AT. Each trains what its maintenance trains of the same
+entries. So an index built on a table that holds enough rows is logged
+trained, and every copy holds it trained, by one fingerprint, before any
+write reaches it (D1580, D1584). A database following a log trains
+nothing. A write beside the training lets its work go, as a maintenance
+swap lost to a writer does, and maintenance trains it later. A table
+empty or too small leaves the training to maintenance as it fills, and
+maintenance trains again as the index grows. Recovery's mend of a load
+beside writers trains nothing, as the log holds what was trained.
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph
@@ -34024,8 +34044,10 @@ its centroids and its quantizer's codec if it has one, is logged as a
 record of its own (`Change::Trained`, kind 29), outside any transaction,
 in the index method's format, opaque to the log (`engine/ivf/logged.rs`).
 Maintenance logs it and syncs it under the gate, so no checkpoint holds
-the state before the log does, and a build logs it after the index's
-own record. A state not yet logged keeps its index's maintenance due.
+the state before the log does. A build beside writers trains as its fill
+ends, on the fill's workers, before the index's own record is logged
+(D1565), and logs what it trained right after that record, so a copy
+holds the trained state before any write reaches it. A state not yet logged keeps its index's maintenance due.
 Logging it fails only where the database takes no change, and the state
 waits then, its table noted for maintenance. A database with no log
 counts it logged at once.
@@ -34192,7 +34214,9 @@ trains, repairs and consolidates nothing, and only writes its pages.
   follower's alike.
 - An index is logged whole once built, after its definition, as a run
   that begins by emptying a copy, so a copy holds the primary's graph
-  whatever its own build made. A database recovered logs each index
+  whatever its own build made. A build beside writers has trained its
+  codebook by then, once the index held enough nodes (D1565), so the run
+  carries the codebook and every node's code. A database recovered logs each index
   whole again, as what recovery mended was made before its log was set.
   A follower, recovery and a restore apply the records in log order and
   pass over the deltas an index's pages already hold. Neither a

@@ -442,6 +442,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
+08-log	decision	D1565	0000000000000000	
 08-log	decision	D1580	1ee7ec0123ebb4ab	
 08-log	decision	D1584	23e4e3a3b9253b4c	D1584 adds that a whole ask takes tag 15, no other frame's, and is answered only if it reads back whole, which the chapter, of what the log holds, does not speak of, so it stays true
 08-log	decision	D1590	b3fd08e5f179a2f3	
