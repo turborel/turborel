@@ -157,7 +157,8 @@ impl Ticker for EveryTurn {
 fn beating(log: &Arc<Gated>, leads: bool) -> (Arc<Driver>, Arc<Counted>, Arc<Mutex<Vec<Lsn>>>) {
     let persisted = Arc::new(Mutex::new(Vec::new()));
     let sent = Arc::new(Counted::default());
-    let gated: Arc<dyn Log> = Arc::clone(log);
+    let gated: Arc<Gated> = Arc::clone(log);
+    let gated: Arc<dyn Log> = gated;
     let (journal, _) = LogJournal::open(gated).unwrap();
     let consensus = Box::new(Beating { leads, op: 0, persisted: Arc::clone(&persisted) });
     (driven(consensus, Box::new(journal), &sent), sent, persisted)
@@ -173,7 +174,7 @@ fn driven(consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, sent: &Arc<C
         records: Vec::new(),
         delivered: Lsn(0_u64),
         retain_bytes: u64::MAX,
-        transport: Arc::clone(sent),
+        transport: Arc::<Counted>::clone(sent),
         inbox: Arc::default(),
         ticker: Arc::new(EveryTurn),
         wait: Arc::new(Blocking { most: Duration::from_millis(1_u64) }),
@@ -291,7 +292,8 @@ fn flown(journal: &mut LogJournal, meanwhile: impl FnOnce(&mut LogJournal)) -> V
 #[test]
 fn a_record_truncated_while_its_sync_flies_waits_for_the_next() {
     let log = Arc::new(Gated::default());
-    let gated: Arc<dyn Log> = Arc::clone(&log);
+    let gated: Arc<Gated> = Arc::clone(&log);
+    let gated: Arc<dyn Log> = gated;
     let (mut journal, _) = LogJournal::open(gated).unwrap();
     journal.persist(Lsn(1_u64), &record(1)).unwrap();
     assert_eq!(flown(&mut journal, |_| {}), [Lsn(1_u64)], "written before it began");
@@ -337,9 +339,9 @@ fn a_record_truncated_while_its_sync_flies_waits_for_the_next() {
 #[test]
 fn a_crash_while_a_sync_flies_loses_no_commit() {
     let volatile = Arc::new(VolatileFileSystem::new());
-    let lasting: Arc<dyn FileSystem> = Arc::clone(&volatile);
+    let lasting: Arc<dyn FileSystem> = Arc::<VolatileFileSystem>::clone(&volatile);
     let disk = Arc::new(HeldSyncs::over(Arc::clone(&lasting)));
-    let held_disk: Arc<dyn FileSystem> = Arc::clone(&disk);
+    let held_disk: Arc<dyn FileSystem> = Arc::<HeldSyncs>::clone(&disk);
     let dir = Path::new("/journal");
     let files = FileLog::create(held_disk, dir, crc32c(), FileLogOptions::default()).unwrap();
     let (journal, _) = LogJournal::open(Arc::new(files)).unwrap();
