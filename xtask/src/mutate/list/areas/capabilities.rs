@@ -38,7 +38,7 @@ const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_neve
 
 /// Each rule of the capabilities and groups taken away, which its tests
 /// must then fail.
-pub const CAPABILITIES: [Mutation; 20] = [
+pub const CAPABILITIES: [Mutation; 21] = [
     Mutation {
         name: "capability-never-needed",
         package: Package::Replication,
@@ -123,8 +123,8 @@ pub const CAPABILITIES: [Mutation; 20] = [
         package: Package::Server,
         breaks: "the member that made a link speaks all it offers, whatever the other answered",
         file: HELLO,
-        original: "        Ok(Ok(frame)) => Offer::read(&frame).unwrap_or(Offer::ELDER),",
-        replacement: "        Ok(Ok(_)) => ours,",
+        original: "        Ok(Ok(frame)) => Offer::read(&frame),",
+        replacement: "        Ok(Ok(_)) => Some(ours),",
         integration: &[],
         unit: &["replication::net::hello::tests::members_of_two_builds_agree_on_what_both_have", OLDER],
     },
@@ -246,6 +246,16 @@ pub const CAPABILITIES: [Mutation; 20] = [
         original: "        self.heard.get(&member).is_some_and(|&at| now.saturating_sub(at) < within)",
         replacement: "        self.heard.get(&member).is_none_or(|_| now >= within || now < within)",
         integration: &[],
+        unit: &[UNASKED],
+    },
+    Mutation {
+        name: "none-to-ask-waits",
+        package: Package::Replication,
+        breaks: "a replica none of whose others speaks asked view changes waits to hear them, so a group of older builds never changes views",
+        file: ASKING,
+        original: "asked.is_empty());",
+        replacement: "asked.is_empty() && asked.len() > 1);",
+        integration: &[MIXED],
         unit: &[UNASKED],
     },
 ];

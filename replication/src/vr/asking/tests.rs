@@ -182,7 +182,9 @@ fn asked(out: &[Output]) -> Vec<ReplicaId> {
 /// without them would by its timer. One silent for a view timeout, or
 /// never heard, counts as nothing, and the view change waits. MC/DC of
 /// counting it: with its link speaking them it is asked and not counted,
-/// and the view change waits for an answer. A member told again
+/// and the view change waits for an answer. A replica with no member to
+/// ask counts each willing, heard or not, as it changes views by its own
+/// timer. A member told again
 /// that it speaks them is asked again, and one told it does not is kept
 /// unasked as the replica asks again at the next beat.
 #[test]
@@ -232,11 +234,9 @@ fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing_while_hea
     let mut kept = replica(2);
     kept.spoken(ReplicaId(1), Capabilities::NONE);
     kept.spoken(ReplicaId(3), Capabilities::NONE);
-    kept.asking.heard_from(ReplicaId(1), kept.timers.now);
-    kept.asking.heard_from(ReplicaId(3), kept.timers.now);
     kept.timers.heard = kept.options.view_timeout_ticks.saturating_add(1);
     out.clear();
     kept.ask_change(true, &mut out);
     assert!(asked(&out).is_empty(), "a beat asks none of them");
-    assert_eq!(kept.status, Status::ViewChange);
+    assert_eq!(kept.status, Status::ViewChange, "none to ask, so by its own timer, heard or not");
 }

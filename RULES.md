@@ -34425,7 +34425,9 @@ other member is older starts a view change as its timer runs out, as
 [VRR §4.2] does. A member not yet heard of is asked, as before. Only a
 member whose link agreed a set without asked view changes is counted
 willing, and only while a frame of it came within a view timeout
-(`Asking::lately`), never one that is merely silent. Silence counted
+(`Asking::lately`), never one that is merely silent, unless no other
+member can be asked, when the replica changes views by its own timer as
+a member of the older build does. Silence counted
 willing would let a member cut off from the others, or a member of an
 older build that fell silent, make up the quorum of a replica alone and
 start view changes it cannot finish. A group whose primary is lost still

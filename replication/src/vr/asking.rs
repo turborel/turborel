@@ -33,7 +33,9 @@
 //! it cannot give. One silent for longer, down or cut off, or not heard by
 //! a replica itself cut off, counts as nothing, so a lone replica never
 //! reaches a quorum by it. Should the primary be lost, such a member times
-//! out by itself and its STARTVIEWCHANGE starts the change.
+//! out by itself and its STARTVIEWCHANGE starts the change. A replica none
+//! of whose others speaks asked view changes asks no one, and counts each
+//! willing, so it changes views by its own timer as such a member does.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,8 +98,10 @@ impl Vr {
         if first || beat {
             let (asked, unasked): (Vec<ReplicaId>, Vec<ReplicaId>) =
                 self.others().into_iter().partition(|m| !self.asking.unasked.contains(m));
-            let timing = (self.timers.now, self.options.view_timeout_ticks);
-            let lately: BTreeSet<ReplicaId> = unasked.into_iter().filter(|&m| self.asking.lately(m, timing)).collect();
+            // A replica with no member to ask changes views by its own timer,
+            // as [VRR §4.2] has it and a member of an older build does.
+            let (timing, none_asked) = ((self.timers.now, self.options.view_timeout_ticks), asked.is_empty());
+            let lately: BTreeSet<ReplicaId> = unasked.into_iter().filter(|&m| none_asked || self.asking.lately(m, timing)).collect();
             (self.asking.view, self.asking.willing) = (view, lately);
             for to in asked {
                 self.send(to, &Message::AskChange(AskChange { view, replica: self.me }), out);
