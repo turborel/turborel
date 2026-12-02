@@ -19,6 +19,7 @@ use crate::settings::Configurable;
 use crate::value::DataType;
 
 mod fill;
+mod long_vectors;
 mod read;
 
 /// Verifies: [DESIGN] RULES.md D31, values out of line. A reference

@@ -10,6 +10,7 @@ use crate::parts::Member;
 use crate::parts::wire::Message;
 use crate::txn::Stop;
 use crate::value::Value;
+use crate::value::types::TypeRegistry;
 
 /// A part of `slots`, its members answered `answers`, its statement
 /// stopped by `stop`.
@@ -19,7 +20,15 @@ fn part(slots: Vec<Slot>, answers: &[u8], stop: Option<Arc<Stop>>) -> Remote {
         .enumerate()
         .map(|(i, &a)| Fed { member: Member { id: u32::try_from(i).unwrap() }, link: Mutex::new(None), answer: AtomicU8::new(a) })
         .collect();
-    let shared = Shared { slots: Mutex::new(slots), landed: Condvar::new(), fed, stop, notes: None, ended: AtomicBool::new(false) };
+    let shared = Shared {
+        slots: Mutex::new(slots),
+        landed: Condvar::new(),
+        fed,
+        stop,
+        notes: None,
+        ended: AtomicBool::new(false),
+        types: TypeRegistry::default(),
+    };
     Remote { shared: Arc::new(shared), watch: crate::physical::Watch::default() }
 }
 
