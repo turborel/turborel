@@ -23,6 +23,9 @@ pub const PASSWORD_VARIABLE: &str = "TURBOREL_PASSWORD";
 /// \[EXTENSION\] The environment variable that may name the database, of
 /// those the server serves (RULES.md D1550).
 pub const DATABASE_VARIABLE: &str = "TURBOREL_DATABASE";
+/// \[EXTENSION\] The environment variable that may name the role the
+/// session sets as it signs in (RULES.md D2605).
+pub const ROLE_VARIABLE: &str = "TURBOREL_ROLE";
 
 /// The word that begins the administrative commands (RULES.md D218).
 const ADMIN: &str = "admin";
@@ -115,6 +118,9 @@ pub struct Options {
     /// \[EXTENSION\] The database, of those the server serves, its sessions
     /// are of; none for its default (RULES.md D1550).
     pub database: Option<String>,
+    /// \[EXTENSION\] The role its sessions set as they sign in, as SET ROLE
+    /// of it would; none for none (RULES.md D2605).
+    pub role: Option<String>,
     /// How they prove it.
     pub credentials: Credentials,
     /// What to run.
@@ -172,6 +178,7 @@ struct Named {
     socket: Option<PathBuf>,
     user: Option<String>,
     database: Option<String>,
+    role: Option<String>,
     ask: bool,
     roots: Option<PathBuf>,
     system: bool,
@@ -255,6 +262,7 @@ fn named(args: &[String], words: bool) -> Result<(Named, Vec<String>), String> {
             "--socket" => named.socket = Some(PathBuf::from(value()?)),
             "-U" | "--user" => named.user = Some(value()?),
             "-d" | "--database" => named.database = Some(value()?),
+            "--role" => named.role = Some(value()?),
             "-W" | "--password" => named.ask = true,
             "--tls" => named.roots = Some(PathBuf::from(value()?)),
             "--tls-system-roots" => named.system = true,
@@ -370,7 +378,8 @@ fn options(named: Named, env: &dyn Fn(&str) -> Option<String>) -> Result<Options
     settings.environment = Environment::of(env);
     settings.layout.null.clone_from(&null);
     let database = named.database.or_else(|| env(DATABASE_VARIABLE)).filter(|name| !name.is_empty());
-    Ok(Options { server, user, database, credentials, inputs, stop_on_error, null, timeouts, import, settings })
+    let role = named.role.or_else(|| env(ROLE_VARIABLE)).filter(|name| !name.is_empty());
+    Ok(Options { server, user, database, role, credentials, inputs, stop_on_error, null, timeouts, import, settings })
 }
 
 /// Where the server is. It is at the Unix socket or named pipe `socket`,

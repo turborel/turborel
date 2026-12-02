@@ -279,7 +279,7 @@ Each field is written only where the capability that adds it was
 granted and it has something to say. The tags come in increasing order.
 A tag the message does not take, or one not past the last, fails the
 connection. A message with an empty tail is its first form exactly.
-Hello's fields, tags 1 and 21, are sent before anything is granted,
+Hello's fields, tags 1, 21 and 22, are sent before anything is granted,
 each only where it says something.
 
 | Tag | Field | Written as | In |
@@ -305,6 +305,7 @@ each only where it says something.
 | 19 | declared | a count `u32`, then of each column its type's name and its type as SQL writes it, strings | Prepared, Description |
 | 20 | called | a procedure's specific name, its schema and name, strings, then a count `u32` and of each `?` its mode `u8`, its parameter's ordinal position `u32` and its parameter type | Prepared |
 | 21 | database | string | Hello |
+| 22 | role | string | Hello, ChangeUser |
 
 A message takes at most 32 attributes. A name is 1 to 64 bytes and a
 value at most 1024. More fails the connection.
@@ -327,8 +328,19 @@ client  Hello
 server  Challenge          one or more steps, as the mechanism needs
 client  Answer
 server  Status...          with status
+server  Notice             with notices, if the user's default role was passed over
 server  Ready
 ```
+
+Accepted, the session begins with the user's default role, where it is
+granted to the user or to PUBLIC then *(extension)*. A default role
+granted no more is passed over, the session begins with no role, and
+with `notices` a Notice of SQLSTATE 01T03, severity WARNING, naming the
+role comes before Ready ([Default
+role](../operator/05-users.md#default-role)). Then a role Hello names in
+tag 22 is set over it, by the rules of SET ROLE. A role that is none, or
+is granted neither to the user nor to PUBLIC, refuses the login with an
+Error of SQLSTATE 0P000, and the connection closes.
 
 Ready carries the session's authorization identifier, the key that
 cancels its statements, the capabilities granted and the server's
@@ -423,6 +435,7 @@ mechanism of its own ([Plug-ins](07-plugins.md)).
 | `debugger` | the request Debug, answered by Debugged or a Complete, and the Event the server sends unasked |
 | `columns` | the request CopyColumns, with `copy` |
 | `database` | says Hello may name its database, tag 21, which every server of this release reads, granted or not *(extension)* |
+| `role` | says Hello and ChangeUser may name the role the session sets, tag 22, which every server of this release reads, granted or not *(extension)* |
 
 The server ignores a name it does not know. A client never sends a
 request, or a tail field, of a capability it was not granted. One that
@@ -445,7 +458,7 @@ Hello 'H'
   mechanism      string
   initial        bytes, the mechanism's first bytes
   capabilities   strings
-  tail           1 attributes, 21 database
+  tail           1 attributes, 21 database, 22 role
 ```
 
 The first message of a connection that signs in. The server reads its
@@ -461,6 +474,11 @@ SQLSTATE 08004, and the connection closed
 ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)).
 A server of a release before `database` fails the connection, as the
 tag is one it does not take.
+
+Tag 22 names the role the session sets as it begins, as SET ROLE of the
+name would, so `clerk` is CLERK ([Opening a
+connection](#opening-a-connection)). It is set over the user's default
+role, before Ready, so no statement of the session runs without it.
 
 ### Answer 'A'
 
@@ -655,7 +673,12 @@ is rolled back, and prepared statements, cursors, a copy under way,
 temporary tables and settings are gone. The authentication and the
 cancel key are kept. A Notice of SQLSTATE 01T01 comes first, with
 `notices`, if a transaction was active, then a Status of each setting,
-with `status`, then a Complete that says no transaction is active.
+with `status`, then a Complete that says no transaction is active. The
+session begins again with the user's default role, then the role Hello
+or the last ChangeUser named, as at login. A default role passed over is
+told by a Notice of 01T03 as at login. A named role granted no more
+refuses the Reset with an Error of SQLSTATE 0P000, and the connection
+closes.
 
 ### ChangeUser 'U'
 
@@ -664,6 +687,7 @@ ChangeUser 'U'
   user           string
   mechanism      string
   initial        bytes
+  tail           22 role
 ```
 
 With `change-user`. Authenticates the connection again, as Hello does,
@@ -671,6 +695,10 @@ with the same Challenge and Answer steps. Accepted, it renews the
 session as Reset does, under the new user and a new cancel key, and is
 answered with the Notice and Statuses as Reset is, then Ready with the
 same capabilities the connection had. Refused, it fails the connection.
+The new session begins with the new user's default role, not the role
+Hello named, which was the first user's. Tag 22, with `role`, names a
+role for the new session, set as Hello's is and refused with 0P000 as
+Hello's is, which fails the connection. A Reset after sets that role.
 
 ### CopyIn 'I'
 
@@ -1294,6 +1322,7 @@ The server defines three SQLSTATEs of its own here.
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 01T01 | 0 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
+| 01T03 | 0 | the user's default role was passed over as the session began, granted to it or to PUBLIC no more, told as a Notice of severity WARNING before Ready *(extension)* |
 | TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
 | 08T01 | -919 | the connection is refused and is not to be retried, at login or at the next request, while the database is held REFUSED |
 

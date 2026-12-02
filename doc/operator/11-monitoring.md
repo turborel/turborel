@@ -6,8 +6,9 @@ A database shows what its sessions are doing and what its statements
 have done, in views of the Information Schema. A server's connections are in
 CONNECTIONS, and the statements run since the database was opened are in
 STATEMENT_STATISTICS. What each table holds and takes is in
-TABLE_STATISTICS, and how each index is used in INDEX_STATISTICS. All
-four are this implementation's own
+TABLE_STATISTICS, what is done to it in TABLE_ACTIVITY, and how each
+index is used in INDEX_STATISTICS. All five are this implementation's
+own
 ([The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension)).
 
 Each view an operator reads is told in a chapter of its own.
@@ -18,6 +19,7 @@ Each view an operator reads is told in a chapter of its own.
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
 | STATEMENT_STATISTICS | the statements run since the database was opened | [Statement statistics](#statement-statistics) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
+| TABLE_ACTIVITY | the scans of each table, the rows they read and the rows written | [Table activity](#table-activity) |
 | FILES | each file of the database and its reads, writes and syncs | [Open files](03-databases.md#open-files) |
 | USERS, JOBS, MEMORY_RESERVATIONS | the users and the owner, the background work, and what holds the memory budget | [The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension) |
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
@@ -46,8 +48,9 @@ OK
 REVOKE MONITOR FROM BOB takes it back. A role named MONITOR that another
 user created gives nothing. Any other user sees their own connections in
 CONNECTIONS, and in STATEMENT_STATISTICS every statement, other users'
-texts shown as NULL. In TABLE_STATISTICS and INDEX_STATISTICS they see
-the tables on which they hold a privilege, and those tables' indexes.
+texts shown as NULL. In TABLE_STATISTICS, TABLE_ACTIVITY and
+INDEX_STATISTICS they see the tables on which they hold a privilege, and
+those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
 MEMORY_RESERVATIONS and REPLICAS, which other users see empty. What
@@ -227,12 +230,9 @@ STATEMENT_STATISTICS are.
 | LAST_CHANGED | when a transaction that wrote it last committed, or NULL if none has since the database was opened |
 | LAST_COMPACTED | when its engine's maintenance last did some work on it, or NULL |
 
-The built-in engines count the pages of a column store table's frozen
-groups. They estimate the rows still in a table's tree as their number
-times the mean width its statistics last measured, so BYTES of a row
-store table is NULL until its statistics are first gathered. Reading
-TABLE_STATISTICS asks for them, and the database's maintenance gathers
-them soon after.
+The built-in engines count the pages a table takes, those of its tree
+and of a column store's frozen groups, with no statistics gathered.
+Reading TABLE_STATISTICS asks for none.
 
 | Column | |
 |---|---|
@@ -289,6 +289,74 @@ greatest values, its most common values and its histogram.
 A user sees there the columns on which they hold a privilege. How the
 statistics are gathered is told in
 [Background work](03-databases.md#background-work).
+
+## Table activity
+
+TABLE_ACTIVITY has a row for each base table, of what is done to it,
+where TABLE_STATISTICS has what it holds. Its counts are kept where
+the work is, a stripe for each thread, and summed as the view is read.
+A scan adds its count once, as it ends, and a statement's writes of a
+table add theirs once, as the statement is done with the table, so no
+row read or written waits on another to be counted. Reading the view
+reads no row of a table and gathers no statistics, so a monitor may
+read it as often as it likes. Two reads a second apart give what was
+done to each table in that second.
+
+| Column | |
+|---|---|
+| SCANS | the scans of the table begun, by queries and by the searches of data changes, each scan once however many workers read its parts |
+| ROWS_READ | the rows those scans read |
+| ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED | the rows inserted, updated and deleted |
+| GROUPS_READ | of a column store, the frozen groups its scans read, else NULL |
+| GROUPS_SKIPPED | of a column store, the frozen groups its scans passed over, their summaries matching none of the scan's conditions, else NULL |
+| ROWS_FROZEN | of a column store, the rows its maintenance moved from its tree into frozen groups, else NULL |
+
+A row found through an index is counted in the index's SEARCHES and
+ENTRIES_READ, not here, so a table read only through its indexes shows
+no scan. A bare COUNT(*) its storage answers from its counts is a scan
+of no row read, as a session's ROWS_READ counts none. The counts are of
+work done. Rows a statement wrote and undid as it failed, and rows of a
+transaction rolled back, stay counted. Every row written is counted,
+those of triggers and referential actions too, unlike ROWS_WRITTEN of
+SERVER, which follows each statement's ROW_COUNT. A partitioned
+table's row sums its partitions', and each partition has its own row.
+A count past the 18 digits a column of counts holds is NULL.
+
+The counts begin at 0 as the database is opened, and as a table is
+made, though one of its name was dropped before. They go on through
+ALTER TABLE and TRUNCATE TABLE, and a table renamed keeps them. The rows
+ALTER TABLE copies into new storage are not counted as inserted. The
+counts of a column store's groups are its storage's, and begin again
+when ALTER TABLE or TRUNCATE TABLE gives it new storage. None is kept
+in the database's files, so the counts begin again when it is opened
+again. A replica counts what its own sessions do, not the changes it
+replays. The users who see a table's row of TABLE_STATISTICS see its
+row here.
+
+After the statements above, an update of the two greatest keys and a
+delete of the least, each found by a scan of T's eight rows.
+
+```sql
+UPDATE T SET K = K + 10 WHERE K > 6;
+DELETE FROM T WHERE K = 1;
+COMMIT;
+SELECT TABLE_NAME, SCANS, ROWS_READ, ROWS_INSERTED, ROWS_UPDATED, ROWS_DELETED
+    FROM INFORMATION_SCHEMA.TABLE_ACTIVITY WHERE TABLE_SCHEMA = 'ANN';
+```
+
+```
+OK
+OK
+OK
+ TABLE_NAME                                                   |                SCANS |            ROWS_READ |        ROWS_INSERTED |         ROWS_UPDATED |         ROWS_DELETED
+--------------------------------------------------------------+----------------------+----------------------+----------------------+----------------------+----------------------
+ T                                                            |                    6 |                   32 |                    8 |                    2 |                    1
+(1 row)
+```
+
+T was scanned six times. The first two scans read its two rows, the
+third its four and the last three its eight, 32 rows in all. Of the
+eight rows inserted, two were updated and one deleted.
 
 ## See also
 

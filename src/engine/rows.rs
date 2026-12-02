@@ -350,6 +350,10 @@ impl TableStorage for RowTable {
         self.measured(by_column)
     }
 
+    fn group_counts(&self) -> Option<crate::storage::GroupCounts> {
+        self.keeps_columns().then(|| self.frozen.tallies.now())
+    }
+
     /// A row of the tree costs 0.8, up to 1 as all its columns are read, and
     /// up to 1.1 times more by the share of pages the pool misses. A frozen
     /// row costs 0.25, up to 1 (`rows/frozen.rs`).

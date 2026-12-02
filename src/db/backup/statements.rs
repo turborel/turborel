@@ -80,7 +80,8 @@ impl Session {
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
-            | UserStatement::Limits { .. }
+            | UserStatement::Properties { .. }
+            | UserStatement::SignIn { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Owner { .. }
             | UserStatement::Members { .. }

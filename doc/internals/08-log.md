@@ -64,7 +64,8 @@ definitions       a schema, a statement that defined or dropped,
                   an altered table, an index made, altered or dropped,
                   a spatial reference system or geometry column
 outside any txn   a setting, a user, an owner, a user's leave to create
-                  roles, a user's limits, a sequence's resume point
+                  roles, a user's limits, how a user signs in,
+                  a user's default role, a sequence's resume point
 ends and marks    commit, abort, a statement undone
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
@@ -271,8 +272,13 @@ L, and recovery from that checkpoint takes it back.
 The image records the definitions, where each table and index is, L,
 the first record of the oldest transaction open at L, the covered
 timestamp with the abort records' timestamps past it (D1503), and the
-highest commit timestamp a version it holds may carry (D1607). The log is cut
-back no further than that, than any table still needs, or than the
+highest commit timestamp a version it holds may carry (D1607). It names
+the database's id (D1641), and the positions of each log stream, the
+database's own first (D1643). It names the highest transaction id and
+the highest commit timestamp apart, and a database opened again moves
+each counter past its own, so the timestamps stay dense whatever ids
+it gave (D1644). The log is cut back no further than that oldest
+transaction's first record, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
 waits for.
@@ -366,7 +372,8 @@ earlier segments first. If a valid block does follow, the bad bytes must
 show an interrupted write, which is a sector of zeros, a zero length or
 a block running past the file's end. Otherwise the log is damaged and
 refused, and nothing is cut. A segment missing between two others is
-refused too.
+refused too, and so is a segment naming another stream or another
+database, whose records are not this log's to replay (D1641).
 
 ## 8.11 Backups and the archive
 
@@ -441,7 +448,7 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599, D1615, D1628 and D1629 in RULES.md.
+  to D1599, D1615, D1628, D1629, D1641, D1643 and D1644 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

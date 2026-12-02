@@ -26,6 +26,13 @@
 //! TCP keepalive is on for both ends as a second watch
 //! (`sockets::keep_alive`), should the heartbeats stop with the program,
 //! the connection idle.
+//!
+//! A link carries only what both its ends speak, as their hellos agreed
+//! (`net/hello.rs`, D1680, D1681). A frame that needs a capability the
+//! link lacks is withheld, as a frame lost. A link whose ends do not both
+//! speak heartbeats carries none and is never dropped for silence, since
+//! the other end, of a build without them, sends nothing while it has
+//! nothing to send. TCP keepalive still watches it.
 
 use std::io;
 use std::pin::Pin;
@@ -35,41 +42,59 @@ use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::sync::mpsc;
-use turborel_replication::SILENT_TICKS;
+use turborel_replication::capabilities::HEARTBEATS;
+use turborel_replication::{Capabilities, SILENT_TICKS};
 
 use super::{read_frame, write_frame};
 
-/// Writes the frames of `queue` to `stream`, a link this member made, a
-/// heartbeat at each tick of `tick` it writes nothing else, and reads what
-/// the other member sends back. It ends once a write or read fails, the
-/// other end closes, the queue ends, or nothing is heard for
+/// Writes the frames of `queue` that the link's `spoken` set carries to
+/// `stream`, a link this member made, a heartbeat at each tick of `tick`
+/// it writes nothing else if heartbeats are spoken, and reads what the
+/// other member sends back. It ends once a write or read fails, the other
+/// end closes, the queue ends, or, heartbeats spoken, nothing is heard for
 /// `SILENT_TICKS`, and says why.
-pub(super) async fn carry<S: AsyncRead + AsyncWrite>(stream: S, queue: &mut mpsc::Receiver<Vec<u8>>, tick: Duration) -> String {
+pub(super) async fn carry<S: AsyncRead + AsyncWrite>(
+    stream: S,
+    queue: &mut mpsc::Receiver<Vec<u8>>,
+    (tick, spoken): (Duration, Capabilities),
+) -> String {
     let heard = Mutex::new(Instant::now());
     let (reading, mut writing) = tokio::io::split(stream);
     let mut reading = Noting { inner: reading, heard: &heard };
+    let beating = spoken.has(HEARTBEATS);
     tokio::select! {
         biased;
         why = drain(&mut reading) => why,
-        why = watch(&heard, tick) => why,
-        why = send(&mut writing, queue, tick) => why,
+        why = only_if(beating, watch(&heard, tick)) => why,
+        why = send(&mut writing, queue, (tick, spoken)) => why,
     }
 }
 
 /// Gives each frame read from `stream`, a link another member made, to
-/// `take`, a heartbeat as an empty frame, and writes a heartbeat back at
-/// each tick of `tick`. It ends once a read or write fails, or nothing is
-/// heard for `SILENT_TICKS`, and says why.
-pub(super) async fn hear<S: AsyncRead + AsyncWrite>(stream: S, tick: Duration, mut take: impl FnMut(Vec<u8>)) -> String {
+/// `take`, a heartbeat as an empty frame, and, heartbeats `spoken`, writes
+/// a heartbeat back at each tick of `tick`. It ends once a read or write
+/// fails, or, heartbeats spoken, nothing is heard for `SILENT_TICKS`, and
+/// says why.
+pub(super) async fn hear<S: AsyncRead + AsyncWrite>(
+    stream: S,
+    (tick, spoken): (Duration, Capabilities),
+    mut take: impl FnMut(Vec<u8>),
+) -> String {
     let heard = Mutex::new(Instant::now());
     let (reading, mut writing) = tokio::io::split(stream);
     let mut reading = Noting { inner: reading, heard: &heard };
+    let beating = spoken.has(HEARTBEATS);
     tokio::select! {
         biased;
         why = frames(&mut reading, &mut take) => why,
-        why = watch(&heard, tick) => why,
-        why = beat(&mut writing, tick) => why,
+        why = only_if(beating, watch(&heard, tick)) => why,
+        why = only_if(beating, beat(&mut writing, tick)) => why,
     }
+}
+
+/// What `watching` ends with, if `on`, and never otherwise.
+async fn only_if(on: bool, watching: impl Future<Output = String>) -> String {
+    if on { watching.await } else { std::future::pending().await }
 }
 
 /// Reads and drops what `reading` gives until it fails or ends.
@@ -94,16 +119,26 @@ async fn frames<R: AsyncRead + Unpin>(reading: &mut R, take: &mut impl FnMut(Vec
     }
 }
 
-/// Writes each frame of `queue`, or a heartbeat once a tick passes with
-/// none, until a write fails or the queue ends.
-async fn send<W: AsyncWrite + Unpin>(writing: &mut W, queue: &mut mpsc::Receiver<Vec<u8>>, tick: Duration) -> String {
+/// Writes each frame of `queue` that `spoken` carries, the others
+/// withheld, or a heartbeat once a tick passes with none, if `spoken` has
+/// heartbeats, until a write fails or the queue ends.
+async fn send<W: AsyncWrite + Unpin>(
+    writing: &mut W,
+    queue: &mut mpsc::Receiver<Vec<u8>>,
+    (tick, spoken): (Duration, Capabilities),
+) -> String {
     loop {
-        let written = match tokio::time::timeout(tick, queue.recv()).await {
-            Ok(Some(frame)) => write_frame(writing, &frame).await,
+        let frame = match tokio::time::timeout(tick, queue.recv()).await {
+            Ok(Some(frame)) => frame,
             Ok(None) => return "the transport stopped".to_owned(),
-            Err(_) => write_frame(writing, &[]).await,
+            Err(_) => Vec::new(),
         };
-        if let Err(e) = written {
+        // A frame the link does not speak is withheld, an empty one being a
+        // heartbeat (`Capabilities::carries`).
+        if !spoken.carries(&frame) {
+            continue;
+        }
+        if let Err(e) = write_frame(writing, &frame).await {
             return e.to_string();
         }
     }

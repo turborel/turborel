@@ -88,6 +88,7 @@ fn a_mechanism_may_challenge_the_client() {
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     });
     assert!(matches!(raw.receive(), Some(turborel_protocol::Reply::Challenge(_))));
     raw.send(&Request::Query { sql: "SELECT 1".into(), ends: false, attributes: Vec::new(), multi: false });
@@ -110,6 +111,7 @@ fn a_client_is_refused_saying_why() {
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     };
     let (spoken, other) = (turborel_protocol::VERSION, turborel_protocol::VERSION.saturating_add(1));
     let refusals =

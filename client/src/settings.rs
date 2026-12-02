@@ -20,7 +20,7 @@ use turborel_protocol::Failure;
 
 pub use options::{
     APPLICATION_NAME, CHANNEL_BINDING, CONNECT_TIMEOUT, DATABASE, ENVIRONMENT, HOST, KEYS, LOAD_BALANCE, Options, PASSFILE, PASSWORD, PORT,
-    SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_MODE, TLS_ROOTS, TLS_SYSTEM_ROOTS, USER,
+    ROLE, SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_MODE, TLS_ROOTS, TLS_SYSTEM_ROOTS, USER,
 };
 pub use uri::SCHEME;
 pub use values::{ChannelBinding, LoadBalance, TargetRole, TlsMode};
@@ -71,6 +71,23 @@ pub struct TlsFiles {
     /// The name the server's certificate is checked against, if not the
     /// host's.
     pub server_name: Option<String>,
+    /// \[EXTENSION\] The client's certificate chain and key held in memory,
+    /// presented in place of `certificate` and `key` (RULES.md D2560). No
+    /// connection setting names them, as they are never text.
+    #[cfg(feature = "tls")]
+    pub credentials: Option<crate::tls::identity::Credentials>,
+}
+
+impl TlsFiles {
+    /// Whether the client presents a certificate, held in memory or named
+    /// by a file.
+    pub fn presents(&self) -> bool {
+        #[cfg(feature = "tls")]
+        if self.credentials.is_some() {
+            return true;
+        }
+        self.certificate.is_some()
+    }
 }
 
 /// How to connect, as the settings say.
@@ -102,6 +119,9 @@ pub struct Settings {
     /// server serves, as its Hello names it; none for the server's default
     /// (RULES.md D1550).
     pub database: Option<String>,
+    /// \[EXTENSION\] The role the session sets as it signs in, as its
+    /// Hello names it; none for none (RULES.md D2605).
+    pub role: Option<String>,
     /// The SCRAM keys of its connections, so a reconnection skips their
     /// derivation. Its clones share it.
     #[cfg(feature = "scram")]
@@ -116,6 +136,7 @@ impl std::fmt::Debug for Settings {
             .field("user", &self.user)
             .field("tls_mode", &self.tls_mode)
             .field("database", &self.database)
+            .field("role", &self.role)
             .field("target", &self.target)
             .finish_non_exhaustive()
     }
@@ -248,8 +269,11 @@ impl Settings {
                 certificate: path(options, TLS_CERTIFICATE),
                 key: path(options, TLS_KEY),
                 server_name: options.get(SERVER_NAME).map(str::to_owned),
+                #[cfg(feature = "tls")]
+                credentials: None,
             },
             database: options.get(DATABASE).map(str::to_owned),
+            role: options.get(ROLE).map(str::to_owned),
             #[cfg(feature = "scram")]
             key_cache: crate::scram::KeyCache::new(),
         })

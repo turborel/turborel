@@ -1,5 +1,6 @@
 //! Each area's mutations, in the order they run, after the core's.
 
+mod access;
 mod alike_runs;
 mod allocator;
 mod altered_tables;
@@ -10,6 +11,7 @@ mod btree;
 mod budget;
 mod bulk;
 mod call_modes;
+mod capabilities;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -48,11 +50,12 @@ mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
-mod access;
+mod client_memory;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
 mod followed_history;
+mod formats;
 mod found_tail;
 mod fragments;
 mod group_table;
@@ -60,6 +63,7 @@ mod group_tables;
 mod grouped_parts;
 mod hand_over;
 mod handed_runs;
+mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
@@ -127,6 +131,7 @@ mod steady;
 mod stores;
 mod sub_part_order;
 mod subquery_plans;
+mod table_activity;
 mod text_lanes;
 mod transfer;
 mod tree_path;
@@ -196,7 +201,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 30] {
+fn first() -> [&'static [Mutation]; 32] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -228,6 +233,8 @@ fn first() -> [&'static [Mutation]; 30] {
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
+        &super::sign_in::SIGN_INS,
+        &super::default_roles::DEFAULT_ROLES,
     ]
 }
 
@@ -409,7 +416,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 29] {
+fn grouping() -> [&'static [Mutation]; 35] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -437,9 +444,15 @@ fn grouping() -> [&'static [Mutation]; 29] {
         &served_databases::SERVED_DATABASES,
         &icons::ICONS,
         &xml_runs::XML_RUNS,
+        &histories::HISTORIES,
+        &histories::CLUSTER,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &capabilities::CAPABILITIES,
+        &client_memory::CLIENT_MEMORY,
+        &formats::FORMATS,
         &long_values::LONG_VALUES,
+        &table_activity::TABLE_ACTIVITY,
     ]
 }
 

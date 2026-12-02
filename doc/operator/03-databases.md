@@ -178,7 +178,12 @@ damaged, as by a failing disk, and cutting it there would lose committed
 transactions. The database is not opened, and nothing of its log is
 cut. Opening fails with SQLCODE -916, naming the log's file and the
 offset of the damage, and the database is to be restored from a copy of
-its directory or from a backup. Invalid bytes that show a write the crash interrupted, part
+its directory or from a backup. Each database is given an id as it is
+made, which its log's segments name. A segment of another database's
+log, copied into `log/`, is refused the same way, with SQLCODE -916
+naming the segment and both databases, and its records are never
+replayed. A copy of a whole directory, or a restore, keeps the id of the
+database it was taken from. Invalid bytes that show a write the crash interrupted, part
 of them never written, are cut with what follows them, as the system
 may write a file's last pages in any order before the database syncs
 it.

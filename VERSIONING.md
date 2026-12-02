@@ -42,8 +42,10 @@ From 1.0.0, what a release may change follows from its number:
 - A MINOR release (1.0.1 to 1.1.0) adds, and keeps what was. That covers
   SQL, settings, API items and protocol capabilities, which are exchanged
   in Hello and Ready so that a client and a server agree on the ones both
-  have. A database kept by one
-  release of a major version opens with every later release of that major
+  have. The links between a replica group's members likewise offer their
+  capabilities in each link's first frame, so members of two releases
+  speak what both have (RULES.md D1680). A database kept by one release
+  of a major version opens with every later release of that major
   version.
 - A MAJOR release (1.4.2 to 2.0.0) may change anything, whether a file
   format, the protocol's version, the Rust API or how a statement behaves. Its release
@@ -79,9 +81,9 @@ version, and comes with a major release (see
 
 | Format | Version | Where it is written | Defined in |
 |---|---|---|---|
-| Block file (the log's segments, the catalog file, the replication journal) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION` |
-| Page file (tables and indexes) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION` |
-| Catalog and checkpoint image | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
+| Block file (the log's segments, the catalog file, the replication journal), its feature sets and its log's owner, a stream and a database's id, among it (RULES.md D1640, D1641) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION`; `disk/block/owner.rs` |
+| Page file (tables and indexes), its feature sets and each page's version in its trailer among it (RULES.md D1640, D1642) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION`; `disk/pager/version.rs` |
+| Catalog and checkpoint image, how its users sign in and then their default roles last, each of which an older image ends before, its feature sets, the database's id, each log stream's positions and the highest id and timestamp apart among it (RULES.md D1640, D1641, D1643, D1644, D2602, D2731) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT`; `log/streams.rs` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
 | Log record | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
@@ -110,13 +112,14 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
-| Replication connection | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs` |
-| Connection of a query's parts between members, and its messages (RULES.md D1515) | 1 | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
+| Replication connection, its hello and the offer after it of capabilities and a group, and the first bytes of its frames (RULES.md D1680) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
+| Connection of a query's parts between members, and its messages (RULES.md D1515, D1680) | 1, a capability added without a new version | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |
 | Native export file | 1, the protocol's | none, its frames being the protocol's | `client/src/export.rs` |
 | Native protocol, a UUID's field (tag 27) among it | 1 | the client's Hello | `protocol/src/lib.rs`, `VERSION`; `protocol/src/fields.rs` |
 | Native protocol, the database a Hello names (tag 21, capability `database`, RULES.md D1550) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/tail.rs`, `DATABASE` |
+| Native protocol, the role a Hello or a ChangeUser names (tag 22, capability `role`, RULES.md D2605, D2606) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/request/added.rs`, `protocol/src/tail.rs`, `ROLE` |
 | Plug-in protocol | 1 | HELLO and WELCOME's first field | `plugin.rs`, `PROTOCOL` |
 | Plug-in payloads of kinds 10 to 19 (rankings to sinks of events) | 1, as the protocol | the protocol's version | `plugin/payload/` |
 | Plug-in payloads of host kinds 20 to 31 (encodings to background jobs) | 1, as the protocol | the protocol's version | `plugin/payload/hosted.rs` |
@@ -130,7 +133,7 @@ version, and comes with a major release (see
 | Backup manifest (a stream of blocks, its counts u64, RULES.md D1629) | 1 | its head block's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
-| Store object (manifest, chunk tree and its nodes, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest; versions an epoch of 24 bits above a count of 40, RULES.md D1630, D1631) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
+| Store object (manifest, chunk tree and its nodes, checkpoint, copy descriptor and branch records, each framed with its kind, its feature sets and an XXH3-64 digest; versions an epoch of 24 bits above a count of 40, RULES.md D1630, D1631; a checkpoint naming each log stream's positions and the highest id and timestamp apart) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT`; `disk/store/manifest.rs` |
 
 A log position, kept in records, images and messages, is a segment's
 number in its top 32 bits above a block id in its low 32 (RULES.md
@@ -138,6 +141,16 @@ D1628), and so is a position of the undo store's log. A column store
 table's directory of frozen groups counts them in a u64 whose high bit
 marks stamps (RULES.md D1632). Each of these changed within version 1
 before 0.1.0, so a database or backup made before it is made again.
+
+Block files, page files, catalog images and store objects also declare
+the features a reader must know and those it may pass over, two sets of
+bits beside the version (RULES.md D1640). A reader refuses a file that
+requires a bit it does not know, naming the file and the bit, and
+passes over an optional one. So a later release adds to a format behind
+a bit, and the format's version stays as it is. Turborel 0.1.0 writes
+both sets empty. A database made before these sets, the log's owner and
+the page versions were added is refused as such, naming its file
+(RULES.md D1645), and is made again, as the formats changed in place.
 
 Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
 alone. Its server, its client library and its command-line client speak

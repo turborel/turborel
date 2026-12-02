@@ -13,7 +13,7 @@ use crate::log::record::put_insert_record;
 use crate::log::sealed::seal_plain;
 use crate::storage::{Row, RowId};
 use crate::txn::writing::{Entries, Writing};
-use crate::txn::{Txn, Undo, UndoEntry};
+use crate::txn::{Txn, Undo, UndoEntry, Wrote};
 use crate::value::Value;
 
 impl State {
@@ -145,6 +145,8 @@ impl State {
         // waiter.
         let _gate = self.tx.gate.enter();
         let id = writing.storage.insert_from(tx.id, kept)?;
+        // [EXTENSION] Counted as the table's, once it is stored (RULES.md D2681).
+        writing.counted(Wrote::one_inserted);
         if writing.caps.undo == Undo::Log {
             tx.log(UndoEntry::Inserted { table: table.clone(), storage: Arc::clone(writing.storage), id })?;
         }
