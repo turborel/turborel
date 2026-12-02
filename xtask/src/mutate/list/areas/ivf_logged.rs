@@ -150,7 +150,7 @@ pub const IVF_LOGGED: [Mutation; 25] = [
         original: "        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
         replacement: "        if theirs == !print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {",
         integration: &[],
-        unit: &["engine::ivf::tests::parts::a_copy_of_another_fingerprint_declines_the_parts"],
+        unit: &[CUTS],
     },
     Mutation {
         name: "ivf-part-list-unchecked",
