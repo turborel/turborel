@@ -277,9 +277,15 @@ checkpoint lists (8.2, 8.8). In a database kept in a directory a
 built-in index keeps its pages in the data file beside the tables, and a
 checkpoint commits tables and indexes together. After a crash, recovery
 mends each reopened index for the rows it touched, asking it whether a
-row has an entry under a key (`Index::holds`), which a method that keeps
-its entries by key and row id answers by one look up, and builds again
-any index its method could not reopen (D25, D1497, 8.9).
+row has an entry under a key (`Index::holds`), and builds again any
+index its method could not reopen (D25, D1497, 8.9). Every built-in
+method answers that by one look up of the row's entry, however many
+rows share the key, and says so (`Index::holds_one`). A vector engine
+finds the entry by the row and its vector, and a plug-in's method that
+supports HOLDS is asked it. For any other index recovery reads a key's
+rows once for each batch of the rows it mends. So mending costs as much
+as the rows touched, never as much as the index holds (D2750 to
+D2754).
 
 This rules out per-entry visibility in an index, physical log records
 of index pages, and recovery code in each method. It is why a method
