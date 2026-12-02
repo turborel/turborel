@@ -32064,7 +32064,17 @@ order of their pages by one worker, the parents spread over the workers,
 and the pages taken out are freed after in the order of their numbers
 (`engine/tree/held.rs`). The hash table merges its buckets back on the
 thread mending. No other operation is under way, so each makes what one
-thread would, however the removals ran. Taking the leaves out on the
+thread would, however the removals ran. A batch taking back is made once
+it holds as many entries as half the buffer pool's pages, STORAGE.POOL_BYTES
+over STORAGE.PAGE_BYTES, divided by the four pages an entry touches at
+most: its leaf, and when its leaf is taken out, the leaf's two neighbours
+and its parent. So those pages are still in the pool when the change of
+shape is made, and none is read again or written twice. The other half is
+left to the replay's own reads and the trees' upper levels. A batch of
+MEMORY.WORK_BYTES alone was made after its first pages had left a pool
+far smaller than the database, and making the changes of shape after it
+read them again. The bound comes from settings, never from the threads,
+so the batches are the same however they ran. Taking the leaves out on the
 thread mending alone left the workers idle through a pass as long as the
 removals, and the open after a crash of heavy deletes was slower than
 before. An index

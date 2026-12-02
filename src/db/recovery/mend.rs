@@ -20,7 +20,12 @@
 //! back, each such index makes the change held back, as a tree takes out
 //! the leaves noted, each parent's in the order of their pages on one
 //! worker, as no two parents' leaves share a page, and frees their pages
-//! in the order of their numbers on this thread (`engine/tree/held.rs`). Of an index that cannot, the workers only look
+//! in the order of their numbers on this thread (`engine/tree/held.rs`).
+//! A batch taking back holds no more entries than keep the pages they
+//! touch, and those their changes of shape touch after, in half the buffer
+//! pool (`taking_entries`). A larger one would have those pages read again,
+//! and written twice, once the changes are made. The bound is the pool's,
+//! never the threads', so the batches are the same however they ran. Of an index that cannot, the workers only look
 //! the entries up (`Index::holds`), and those it holds are taken back
 //! after, in the order the batch met them, by one worker of its own. So a
 //! database's pages and the room it reports are the same however its
@@ -68,12 +73,31 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64_words;
 use crate::index::{Index, Key, LoadKind, Prepared};
 use crate::physical::workers_of;
+use crate::settings::{PAGE_BYTES, POOL_BYTES, Settings};
 use crate::spill::row_bytes;
 use crate::storage::{Near, RowId};
 use crate::txn::NO_TRANSACTION;
 
 /// The bytes a wanted entry takes beside its key's values, its slot and row.
 const ENTRY_BYTES: usize = 32;
+
+/// \[DESIGN\] The pages an entry taken back touches at most: its leaf, and
+/// once its index's change of shape held back is made, the leaf's two
+/// neighbours and its parent, as a leaf left empty or sparse is taken out.
+const PAGES_TOUCHED: usize = 4;
+
+/// \[DESIGN\] The entries a batch taking back holds at most, so the pages
+/// its removals touch are still in the buffer pool when the changes of
+/// shape held back are made after them, and none is read again or written
+/// twice (RULES.md D1497). Half of STORAGE.POOL_BYTES in pages of
+/// STORAGE.PAGE_BYTES is given to the batch's `PAGES_TOUCHED` pages an
+/// entry, the rest left to the replay's own reads and to the upper levels
+/// of the trees.
+fn taking_entries(settings: &Settings) -> usize {
+    let (pool, page) = (settings.integer(POOL_BYTES), settings.integer(PAGE_BYTES));
+    let frames = usize::try_from(pool.checked_div(page).unwrap_or(0)).unwrap_or(usize::MAX);
+    frames.checked_div(PAGES_TOUCHED.saturating_mul(2)).unwrap_or(0).max(1)
+}
 
 /// `run`'s result, its time added to the nanoseconds `spent` counts.
 fn timed<T>(spent: &AtomicU64, run: impl FnOnce() -> T) -> T {
@@ -140,6 +164,9 @@ struct Batch {
     bytes: usize,
     /// MEMORY.WORK_BYTES, past which a batch is made.
     most: usize,
+    /// The entries past which a batch is made, of a batch taking back
+    /// (`taking_entries`).
+    most_entries: usize,
     /// EXECUTOR.WORKERS, the threads a batch is made on.
     threads: usize,
     /// Whether its entries are taken back, not made.
@@ -149,13 +176,13 @@ struct Batch {
 impl Batch {
     /// A batch made on `threads` threads once it holds `most` bytes.
     fn new(threads: usize, most: usize) -> Batch {
-        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false }
+        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, most_entries: usize::MAX, threads: threads.max(1), taking: false }
     }
 
     /// A batch whose entries are taken back, every entry of a row under a
-    /// key, as `new` makes them.
-    fn taking(threads: usize, most: usize) -> Batch {
-        Batch { taking: true, ..Batch::new(threads, most) }
+    /// key, as `new` makes them, made too once it holds `most_entries`.
+    fn taking(threads: usize, most: usize, most_entries: usize) -> Batch {
+        Batch { taking: true, most_entries, ..Batch::new(threads, most) }
     }
 
     /// The slot of index `ix`, `index`.
@@ -176,7 +203,7 @@ impl Batch {
     fn push(&mut self, wanted: Wanted) -> Result<()> {
         self.bytes = self.bytes.saturating_add(row_bytes(&wanted.key.0)).saturating_add(ENTRY_BYTES);
         self.wanted.push(wanted);
-        if self.bytes >= self.most { self.run() } else { Ok(()) }
+        if self.bytes >= self.most || self.wanted.len() >= self.most_entries { self.run() } else { Ok(()) }
     }
 
     /// The worker that makes the entry of `row` in the index of `slot`. Of
@@ -377,7 +404,7 @@ impl Database {
             Ok(())
         })?;
         let mut touched = Touched::new(st.list_space());
-        let mut taken = Batch::taking(workers_of(&st), st.load_area().bytes);
+        let mut taken = Batch::taking(workers_of(&st), st.load_area().bytes, taking_entries(&st.settings));
         changes.visit(&decode, &mut |change| {
             let held = analysis.may_hold(change.lsn);
             let kept = keeping && st.storage_of(&change.table).is_ok_and(|s| s.history().is_some());
