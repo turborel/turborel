@@ -173,6 +173,7 @@ impl HnswEngine {
 impl Engine for HnswEngine {
     const METHOD: &'static str = HNSW_METHOD;
     const LIST_OPTION: &'static str = options::EF_SEARCH;
+    const LINKED: bool = true;
     fn meta(&self) -> PageId {
         self.hnsw.meta()
     }
@@ -247,9 +248,40 @@ impl Engine for HnswEngine {
         self.hnsw.tune(&o.config);
         self.ef.store(o.config.ef_search, Ordering::Relaxed);
     }
-    // Its graph's, which the copies on a group's members need not share
+    // Its graph's, alike on every copy, as the log holds its links
     // (RULES.md D1584).
     fn fingerprint(&self) -> Option<u64> {
         self.hnsw.fingerprint().ok()
+    }
+    // The sequence of its graph's last change logged or applied (D1584).
+    fn structure_seq(&self) -> Option<u64> {
+        Some(self.hnsw.structure_seq())
+    }
+    // The log holds its graph change by change, unless it lost the
+    // stream (RULES.md D1584).
+    fn logs_structure(&self) -> bool {
+        !self.hnsw.lost()
+    }
+    fn follow(&self, following: bool) {
+        self.hnsw.follow(following);
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.hnsw.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.hnsw.apply_linked(first, deltas)
+    }
+    fn await_whole(&self) {
+        self.hnsw.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.hnsw.lost()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.hnsw.whole_run()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.hnsw.scramble_lists();
     }
 }

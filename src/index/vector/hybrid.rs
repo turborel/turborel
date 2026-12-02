@@ -26,6 +26,7 @@
 
 mod index;
 mod options;
+mod text_part;
 
 use std::sync::Arc;
 

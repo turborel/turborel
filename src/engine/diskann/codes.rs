@@ -15,10 +15,10 @@ use std::sync::Arc;
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
-use crate::engine::spread::{Spread, gather};
+use crate::engine::spread::{Alone, Spread, gather};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Reservation;
-use crate::sync::{read, write};
+use crate::sync::{lock_builtin, read, write};
 
 use super::chunks::{Chunks, NO_PAGE};
 use super::meta::Meta;
@@ -159,6 +159,35 @@ impl DiskAnn {
             return Ok(());
         }
         let codes = quantizer.train_spread(sample, self.inner.shape.dims, self.inner.seed, spread)?;
+        // Each copy codes its nodes by the codebook trained here (RULES.md
+        // D1584).
+        self.push(&super::linked::book(&codes.write()));
+        self.adopt(codes, spread)
+    }
+
+    /// Takes the codebook of `bytes` another copy trained, unless it is
+    /// the one held.
+    ///
+    /// # Errors
+    ///
+    /// As `adopt`, and SQLCODE -916 for an index with no quantizer.
+    pub(super) fn adopt_book(&self, bytes: &[u8]) -> Result<()> {
+        let Some(quantizer) = self.inner.plugins.quantizer.clone() else {
+            return Err(corrupt("a codebook is logged for an index with no quantizer"));
+        };
+        if read(&self.inner.book)?.codes.as_ref().is_some_and(|held| held.write() == bytes) {
+            return Ok(());
+        }
+        self.adopt(quantizer.read(bytes)?, &Alone)
+    }
+
+    /// Codes every node by `codes`, in pieces `spread` runs, keeps them and
+    /// the codebook in pages, and writes the meta page.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the codes cannot be reserved, and the buffer pool's.
+    fn adopt(&self, codes: Arc<dyn Codes>, spread: &dyn Spread) -> Result<()> {
         let width = codes.code_bytes();
         let per = self.codes_per_page(width)?;
         let next = lock_next(self);
@@ -189,7 +218,10 @@ impl DiskAnn {
             self.read_node(id, &mut node)?;
             self.set_code(id, &node.vector)?;
         }
-        self.flush()
+        // Its deltas are logged by the caller, as a copy applying a
+        // codebook logs nothing.
+        let alloc = lock_builtin(&self.inner.alloc);
+        self.write_meta(*alloc, true)
     }
 
     /// The code by `codes` of every node below `next`, in node order. The
@@ -270,5 +302,5 @@ fn grow(book: &mut Book, end: usize) -> Result<()> {
 }
 
 fn lock_next(index: &DiskAnn) -> u32 {
-    crate::sync::lock_builtin(&index.inner.alloc).next
+    lock_builtin(&index.inner.alloc).next
 }

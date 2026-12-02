@@ -84,6 +84,7 @@ version, and comes with a major release (see
 | Catalog and checkpoint image | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
 | Log record, what an index trained among its kinds (kind 29, RULES.md D1580) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
+| Log record, the changes of an index's structure among its kinds (kind 30, RULES.md D1584) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | IVF trained state, its centroids and codec as a log record carries it | 1 | the record's version | `engine/ivf/logged.rs` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |
@@ -97,8 +98,8 @@ version, and comes with a major release (see
 | `json` index locator | 1 | the locator's first byte | `index/json/options.rs` |
 | Vector index locators (`diskann`, `hnsw`, `ivf`) | 1 | the locator's first byte | `index/vector/index.rs` |
 | `sparse` and hybrid index locators | 1 | the locator's first byte | `index/sparse/options.rs`, `index/vector/hybrid/options.rs` |
-| DiskANN meta page | 1 | its meta page | `engine/diskann/meta.rs` |
-| HNSW meta page and chain | 1 | each page | `engine/hnsw.rs`, `engine/hnsw/chain.rs` |
+| DiskANN meta page, its count of deltas among its fields (RULES.md D1584) | 1 | its meta page | `engine/diskann/meta.rs` |
+| HNSW meta page and chain, the image's count of deltas and the chain's runs of deltas among them, a list pruned among their kinds (RULES.md D1584) | 1 | each page | `engine/hnsw.rs`, `engine/hnsw/chain.rs`, `engine/hnsw/linked.rs`, `engine/hnsw/pruned.rs` |
 | IVF meta page and lists | 1 | each page | `engine/ivf.rs`, `engine/ivf/lists.rs` |
 | Sparse index blocks and summaries | 1 | each block | `engine/sparse/block.rs`, `engine/sparse/keys.rs` |
 | VECTOR value and sparse vector image | 1 | the value's first byte | `vector.rs`, `VERSION`; `engine/sparse/vector.rs`, `IMAGE_VERSION` |
@@ -111,7 +112,7 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
-| Replication connection | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs` |
+| Replication connection, an ask for a run of an index's whole structure among its frames (tag 13, RULES.md D1584) | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `server/src/replication/wholes.rs` |
 | Connection of a query's parts between members, and its messages (RULES.md D1515) | 1 | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |

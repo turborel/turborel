@@ -248,6 +248,16 @@ pub enum Event {
         /// The entries it made.
         entries: u64,
     },
+    /// \[DESIGN\] An index whose structure the log holds met a change of a
+    /// part it never held, as its log was replayed at position `at`, so it
+    /// is built again of its rows and waits for a run of its whole
+    /// structure (RULES.md D1584).
+    IndexUnfollowed {
+        /// The index.
+        index: String,
+        /// The log position of the change.
+        at: u64,
+    },
     /// \[EXTENSION\] The database's replica, of a group keeping its log
     /// (RULES.md D57), changed. It tells what its consensus reports, and
     /// what its transport does.
@@ -404,26 +414,11 @@ impl Event {
             | Event::TlsFailed { .. }
             | Event::TlsReloadFailed { .. }
             | Event::LoginFailed { .. }
+            | Event::IndexUnfollowed { .. }
             | Event::ConnectionsRefused { .. } => Level::Warning,
             Event::AcceptFailed { .. } => Level::Error,
             Event::Database { change, .. } => change.level(),
-            Event::Replica { change } => match change {
-                ReplicaChange::ViewChanged { .. }
-                | ReplicaChange::Serving { .. }
-                | ReplicaChange::Stopped
-                | ReplicaChange::Connected { .. }
-                | ReplicaChange::EpochEntered { .. }
-                | ReplicaChange::Recovered { .. }
-                | ReplicaChange::StateInstalled { .. }
-                | ReplicaChange::Seeded { .. } => Level::Info,
-                ReplicaChange::FrameRefused { .. }
-                | ReplicaChange::Recovering
-                | ReplicaChange::Removed
-                | ReplicaChange::AppendRefused
-                | ReplicaChange::Disconnected { .. }
-                | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
-                ReplicaChange::Foreign { .. } => Level::Error,
-            },
+            Event::Replica { change } => change.level(),
             Event::Failed(e) => worth(e.code).unwrap_or(Level::Warning),
             Event::Thread { change, .. } => match change {
                 ThreadChange::Started | ThreadChange::Stopped => Level::Info,
@@ -451,6 +446,29 @@ impl Event {
     /// failure of the database's making, not of the statement's.
     pub fn of(e: &SqlError) -> Option<Event> {
         worth(e.code).map(|_| Event::Failed(e.clone()))
+    }
+}
+
+impl ReplicaChange {
+    /// How much the change matters.
+    pub fn level(&self) -> Level {
+        match self {
+            ReplicaChange::ViewChanged { .. }
+            | ReplicaChange::Serving { .. }
+            | ReplicaChange::Stopped
+            | ReplicaChange::Connected { .. }
+            | ReplicaChange::EpochEntered { .. }
+            | ReplicaChange::Recovered { .. }
+            | ReplicaChange::StateInstalled { .. }
+            | ReplicaChange::Seeded { .. } => Level::Info,
+            ReplicaChange::FrameRefused { .. }
+            | ReplicaChange::Recovering
+            | ReplicaChange::Removed
+            | ReplicaChange::AppendRefused
+            | ReplicaChange::Disconnected { .. }
+            | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
+            ReplicaChange::Foreign { .. } => Level::Error,
+        }
     }
 }
 

@@ -15,6 +15,7 @@ use crate::memory::MemoryBudget;
 mod arrays;
 mod changes;
 mod fingerprint;
+mod linked;
 mod persistence;
 mod reach;
 mod shelter;

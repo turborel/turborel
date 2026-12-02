@@ -160,6 +160,8 @@ impl State {
         if lock.collection_held() || lock.changed_after(self.generation) {
             return Ok(false);
         }
+        let logged = self.indexes_of(table).any(|index| index.logs_structure());
+        let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());
         let passes = storage.statistics_passes();
         let mut worked = storage.maintain(self.tx.horizon(), now)?;
         if worked {
@@ -174,6 +176,13 @@ impl State {
                 Ok(did) => worked |= did,
                 Err(e) => failed = failed.or(Some(e)),
             }
+        }
+        // [DESIGN] RULES.md D1584. What collection and maintenance changed
+        // of a graph's links, synced, as no commit follows it.
+        if let Some((log, from)) = self.log.as_ref().zip(from)
+            && let Err(e) = self.sync_linked(&**log, from)
+        {
+            failed = failed.or(Some(e));
         }
         // [DESIGN] RULES.md D1580. What an index trained, logged under the
         // gate, so no checkpoint holds it before the log does.

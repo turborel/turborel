@@ -95,6 +95,17 @@ impl Hnsw {
     ///
     /// A poisoned lock.
     pub fn fingerprint(&self) -> Result<u64> {
-        Ok(read(&self.inner.graph)?.fingerprint())
+        let print = read(&self.inner.graph)?.fingerprint();
+        // One that lost its primary's deltas is no copy of it (RULES.md D1584).
+        Ok(if self.lost() { !print } else { print })
+    }
+}
+
+impl Hnsw {
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
+    /// graph it logged or applied. Copies that applied the same changes in
+    /// order give the same.
+    pub fn structure_seq(&self) -> u64 {
+        self.inner.seq.load(std::sync::atomic::Ordering::Acquire)
     }
 }

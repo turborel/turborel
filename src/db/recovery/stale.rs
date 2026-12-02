@@ -71,7 +71,8 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::Spatial(_)
             | Change::Reconfiguration { .. }
-            | Change::Trained { .. } => Ok(()),
+            | Change::Trained { .. }
+            | Change::Linked { .. } => Ok(()),
         }
     }
 

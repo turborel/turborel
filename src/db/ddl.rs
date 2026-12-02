@@ -190,7 +190,8 @@ impl State {
             | Change::UserLimits { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
-            | Change::Trained { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
+            | Change::Trained { .. }
+            | Change::Linked { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
     }
 }
@@ -237,6 +238,7 @@ impl State {
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
                 | Change::Trained { .. }
+                | Change::Linked { .. }
                 | Change::Reconfiguration { .. } => Vec::new(),
             };
             for table in renewed {

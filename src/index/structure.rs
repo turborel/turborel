@@ -434,6 +434,13 @@ pub trait Index: Send + Sync {
     fn fingerprint(&self) -> Option<u64> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
+    /// structure it logged or applied, for an index whose structure the log
+    /// holds change by change. Two copies that applied the same changes in
+    /// order give the same. By default, none.
+    fn structure_seq(&self) -> Option<u64> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the
     /// log does not hold yet, by its generation, as its method writes it.
     /// By default, none.
@@ -458,6 +465,64 @@ pub trait Index: Send + Sync {
     /// another replica writes, so it trains nothing of its own. By
     /// default, nothing.
     fn follow(&self, _following: bool) {}
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
+    /// change by change, so a copy applies its changes and recomputes none.
+    /// A replay then neither builds it from its table's rows nor mends it.
+    /// By default, no.
+    fn logs_structure(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes
+    /// of its structure from now on, or none. If `whole`, the sink's first
+    /// run is the whole structure, which a copy takes in place of whatever
+    /// it held, as an index just built is logged. By default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn link_to(&self, _sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, _whole: bool) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
+    /// `deltas`, numbered from `first`, that another copy logged. It says
+    /// whether it lost the stream of them, as a change of a part it never
+    /// held, so it waits for a run of the whole structure. By default
+    /// refused.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its structure is not logged, or `deltas` are
+    /// malformed. Its storage's.
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
+    }
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
+    /// structure, as an index built again of its rows in place of one that
+    /// lost the stream. By default, nothing.
+    fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) The part of it that takes its entries
+    /// from the rows a copy replays, though the log holds its structure, as
+    /// a hybrid index's text part. Recovery and a copy following mend or
+    /// fill it alone. By default, none.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
+    /// structure from the log, else whether the last it began ended, so a
+    /// run a crash cut short is told from one applied whole. By default,
+    /// none.
+    fn whole_run(&self) -> Option<bool> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
+    /// structure (`await_whole`). By default, never.
+    fn awaits_whole(&self) -> bool {
+        false
+    }
+    /// Empties the lists of its structure, as a copy whose pages were
+    /// damaged holds lists its primary never held. By default, nothing.
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {}
     /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
     /// index rebuilt in its place takes (`train_as`). None for a state not
     /// yet logged. By default, none.

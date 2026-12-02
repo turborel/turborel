@@ -62,7 +62,7 @@ use crate::binder::OutColumn;
 use crate::catalog::{Authorization, QualifiedName};
 use crate::error::{Code, Result, SqlError, SqlState, fail};
 use crate::settings::{COMMIT_SYNC, LOCKS_TIMEOUT_MS, STATEMENT_TIMEOUT_MS};
-use crate::txn::{SessionEnd, Stop, TxId, Txn, Window};
+use crate::txn::{Stop, TxId, Txn, Window};
 
 mod admission;
 mod alter;
@@ -113,6 +113,9 @@ mod index_statements;
 mod indexes;
 mod integrity;
 pub(crate) mod kernels;
+mod linked;
+#[cfg(feature = "test-hooks")]
+pub use linked::{cut_next_run, scramble_before_replay};
 mod lobs;
 mod log_sync;
 mod long_texts;
@@ -573,25 +576,6 @@ impl Session {
             self.db.written(&tables, self.stop.served().last_committed());
         }
         ended
-    }
-}
-
-/// [X3.135-1986 §7.1 GR2] when the program stops calling, a COMMIT or a
-/// ROLLBACK is performed; which one is implementor-defined (`SessionEnd`).
-impl Drop for Session {
-    fn drop(&mut self) {
-        // [EXTENSION] Its debugger, if one is attached, told it ended (RULES.md D1010).
-        self.stop.debugged().end();
-        // [DESIGN] With no call to enter, its transaction is ended all the same (RULES.md D1259).
-        let Ok(call) = self.enter() else { return self.end_unentered() };
-        let st = call.state();
-        // Drop cannot return an error. A failed commit has rolled back, and a
-        // failed undo has marked its tables damaged, so neither goes unnoticed.
-        // Of a database closed, or whose files another opened since, it rolls back in memory (RULES.md D56).
-        let _ = match (self.ending(st), st.files.is_fenced()) {
-            (SessionEnd::Commit, false) => self.commit_in(st),
-            (SessionEnd::Commit, true) | (SessionEnd::Rollback, _) => self.rollback_in(st),
-        };
     }
 }
 

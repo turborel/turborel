@@ -13,7 +13,7 @@ use crate::binder::qualify;
 use crate::error::{Code, Result, SqlError, SqlState, fail, fail_with};
 use crate::lexer::{Tok, authorization_identifier, delim, lex};
 use crate::params::{ParameterType, Params};
-use crate::txn::{Reading, Stop};
+use crate::txn::{Reading, SessionEnd, Stop};
 use crate::value::{DataType, Value};
 
 /// [ISO/IEC 9075:1992 §4.28] The access mode and isolation level of a
@@ -436,4 +436,23 @@ fn read_only(stmt: &SqlStatement, rule: &str) -> SqlError {
         return SqlError::new(Code::TransactionState, format!("[ISO/IEC 9075-2:2023 {rule}] the transaction is READ ONLY"));
     }
     SqlError::new(Code::TransactionState, format!("[ISO/IEC 9075:1992 {rule}] the transaction is READ ONLY"))
+}
+
+/// [X3.135-1986 §7.1 GR2] when the program stops calling, a COMMIT or a
+/// ROLLBACK is performed; which one is implementor-defined (`SessionEnd`).
+impl Drop for Session {
+    fn drop(&mut self) {
+        // [EXTENSION] Its debugger, if one is attached, told it ended (RULES.md D1010).
+        self.stop.debugged().end();
+        // [DESIGN] With no call to enter, its transaction is ended all the same (RULES.md D1259).
+        let Ok(call) = self.enter() else { return self.end_unentered() };
+        let st = call.state();
+        // Drop cannot return an error. A failed commit has rolled back, and a
+        // failed undo has marked its tables damaged, so neither goes unnoticed.
+        // Of a database closed, or whose files another opened since, it rolls back in memory (RULES.md D56).
+        let _ = match (self.ending(st), st.files.is_fenced()) {
+            (SessionEnd::Commit, false) => self.commit_in(st),
+            (SessionEnd::Commit, true) | (SessionEnd::Rollback, _) => self.rollback_in(st),
+        };
+    }
 }

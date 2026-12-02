@@ -127,7 +127,7 @@ pub const DEBUGGER: [Mutation; 20] = [
         name: "debugger-end-untold",
         package: Package::Core,
         breaks: "the debugger of a session that ended is never told",
-        file: "src/db.rs",
+        file: "src/db/session.rs",
         original: "        self.stop.debugged().end();\n",
         replacement: "",
         integration: &["debugger::the_target_ending_ends_the_debugger"],
