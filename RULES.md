@@ -34112,9 +34112,18 @@ place from its checkpoint and the records the group committed. Its
 backups hear it no more and change the view, and the primary promoted
 then aborts the transaction the log leaves open (D1413). Stepping down
 alone would need a new input of every consensus, a plug-in's included,
-while a start again is what a crash would do, which VR is safe under. A
-node whose replication is served by host plug-ins is not started again
-(D1429), and its primary so stopped serves on until it is opened again.
+while a start again is what a crash would do, which VR is safe under.
+
+A node whose replication is served by host plug-ins has no remake
+(D1429). Each plug-in's process is pinned for the replica's life, and its
+bridge answers its first failure to every later call (D270), so the node
+cannot make its parts again in place. Its primary so stopped stops the
+node, as a plug-in's failure does. The halt is told to `Driver::on_halt`
+as a turn's failure is, and the node stops (`Database::stop_node`),
+its server ending, and recovers from its files and journal as it next
+starts. The job halts a stopped primary on every node, with a remake or
+without, so even a node of neither serves as no primary once halted, and
+its backups elect another.
 
 The tests refuse a sync as a connection lost and find the next change
 refused as one, and a failed sync otherwise refused as an I/O error. A
@@ -34125,8 +34134,12 @@ database stops as of a connection lost, and the next change is refused
 as a connection lost or a commit rolled back. The other backup is heard
 again, the hand-over fails a view timeout later, and a row commits
 within a bound with no reopen by hand. Every member holds the rows told
-committed and none of the transaction refused. Mutations refuse a change
-after as an I/O error and leave the stopped primary serving.
+committed and none of the transaction refused. The same group with the
+example plug-in's journal for each member stops the primary's node, told
+why, and the other two commit within the same bound and hold the same
+rows. Mutations refuse a change after as an I/O error, leave the stopped
+primary serving, and halt a primary of host plug-ins with its node left
+running.
 
 #### D1619. The work a program does on a database it opened for a server begins once the server serves it
 

@@ -19,7 +19,9 @@
 //! it, once it serves promoted, asks no hand-over and is not already to
 //! be opened again. Its backups then hear nothing and change the view,
 //! and the transaction left open in the log is aborted by the primary
-//! promoted (D1413).
+//! promoted (D1413). A node of host plug-ins has no remake. Its node is
+//! stopped as any part's failure stops it (`Driver::on_halt`, D270), and
+//! recovers from its files and journal as it next starts.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
@@ -79,7 +81,9 @@ impl Driver {
     /// \[DESIGN\] Halts it of `stopped`, the failure that stopped its
     /// database's changes, if one did while it serves, promoted, with no
     /// hand-over asked and no opening again owed (RULES.md D1618). Its job
-    /// then starts it again (`start_again`). It tells whether it halted.
+    /// then starts it again (`start_again`), or, on a node of host
+    /// plug-ins, its node is stopped as it halts (`on_halt`, D270). It
+    /// tells whether it halted.
     pub(super) fn halt_stopped(&self, stopped: Option<SqlError>) -> bool {
         let Some(cause) = stopped else { return false };
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
@@ -89,10 +93,10 @@ impl Driver {
         drop(core);
         if stuck {
             let why = format!(
-                "[DESIGN] RULES.md D1618: the database stopped taking changes while it served, so the replica is started again: {}",
+                "[DESIGN] RULES.md D1618: the database stopped taking changes while it served, so the replica halts to be started again: {}",
                 cause.described()
             );
-            self.halt(SqlError::new(Code::Io, why));
+            self.fail_stop(&SqlError::new(Code::Io, why));
         }
         stuck
     }

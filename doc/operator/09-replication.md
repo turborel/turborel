@@ -437,7 +437,8 @@ once the member has caught up. A transaction whose commit was refused
 while the primary waited may leave its database taking no change, each
 change failing with SQLSTATE 08006. If the hand-over then fails, the
 node starts its replica again in place, with no restart, as it does
-after a full disk. Its backups change the view meanwhile, and a client
+after a full disk. A node whose replication plug-ins serve stops
+instead, as when a plug-in fails, and recovers as it next starts. Its backups change the view meanwhile, and a client
 that connects again finds the primary of the new view. If the member is
 lost after the primary has stopped, the view change goes on as any whose
 primary is lost does, and after a view timeout the next member by view

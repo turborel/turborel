@@ -8,7 +8,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of a replica's liveness taken away, which its test must
 /// then fail.
-pub const LIVENESS: [Mutation; 6] = [
+pub const LIVENESS: [Mutation; 7] = [
     Mutation {
         name: "frames-before-every-tick",
         package: Package::Replication,
@@ -54,8 +54,8 @@ pub const LIVENESS: [Mutation; 6] = [
         package: Package::Replication,
         breaks: "a primary whose database stopped taking changes serves on, refusing every change, a group with no writer (RULES.md D1618)",
         file: "replication/src/driver/job.rs",
-        original: "            self.driver.halt_stopped(db.log_failure());",
-        replacement: "            self.driver.halt_stopped(None);",
+        original: "        self.driver.halt_stopped(db.log_failure());",
+        replacement: "        self.driver.halt_stopped(None);",
         integration: &["stuck::a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again"],
         unit: &[],
     },
@@ -68,5 +68,15 @@ pub const LIVENESS: [Mutation; 6] = [
         replacement: "            return Err(match kept.filter(|_| false) {",
         integration: &[],
         unit: &["txn::tests::a_change_after_a_sync_refused_as_a_connection_lost_is_refused_so"],
+    },
+    Mutation {
+        name: "stopped-plugin-primary-halts-alone",
+        package: Package::Replication,
+        breaks: "a primary of host plug-ins whose database stopped taking changes halts and leaves its node running, never told stopped (RULES.md D1618, D270)",
+        file: "replication/src/driver/restart.rs",
+        original: "            self.fail_stop(&SqlError::new(Code::Io, why));",
+        replacement: "            self.halt(SqlError::new(Code::Io, why));",
+        integration: &["stuck::a_primary_of_host_plugins_whose_changes_stopped_stops_its_node"],
+        unit: &[],
     },
 ];

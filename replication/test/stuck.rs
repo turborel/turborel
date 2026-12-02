@@ -1,7 +1,8 @@
 //! A primary whose database stopped taking changes as a hand-over it was
 //! asked failed, started again in place so that its group has a writer
-//! again (RULES.md D1618, D1258, D1429). The group of three runs in one
-//! process, its frames carried between inboxes, some of them dropped.
+//! again, or, on a node of host plug-ins, its node stopped (RULES.md
+//! D1618, D1258, D1429, D270). The group of three runs in one process,
+//! its frames carried between inboxes, some of them dropped.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,15 +16,20 @@ use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{Log, Lsn};
 use turborel::threads::{JobAsker, JobPolicy};
+use turborel::value::Value;
 use turborel_replication::driver::{Blocking, Inbox, Remake, Ticks, Unwatched};
+use turborel_replication::plugin::plugged;
 use turborel_replication::{
-    Consensus, Driver, DriverJob, GroupLogs, Journal, LogJournal, Parts, ReplicaId, Transport, Vr, VrOptions, WholeFiles,
+    Consensus, Driver, DriverJob, GroupLogs, Journal, LogJournal, Member as Named, Parts, Recovered, ReplicaId, Transport, Vr,
+    VrOptions, WholeFiles,
 };
+use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
 use turborel_test_support::logs::Watched;
 use turborel_test_support::replication::configuration;
 
 use crate::common::{ids, nonce};
+use crate::processes::program;
 
 /// The interval of a tick, long enough that a backup of a group on a
 /// loaded machine still hears its primary.
@@ -103,17 +109,51 @@ fn remaking(me: ReplicaId, journal: &Arc<Watched>) -> Remake {
     })
 }
 
+/// The example installed in `scratch` as the host plug-in of member
+/// `me`, serving its journal KEPT, which keeps it in its own directory.
+fn installed(scratch: &Scratch, me: ReplicaId) -> PathBuf {
+    let dir = scratch.path(&format!("kept{}", me.0));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = format!("plugin_example{}", std::env::consts::EXE_SUFFIX);
+    let manifest = format!("NAME KEPT{}; VERSION '1.0.0'; PROTOCOL 1; EXECUTABLE '{exe}';\nHOST JOURNAL KEPT;\n", me.0);
+    std::fs::write(dir.join("turborel-plugin.manifest"), manifest).unwrap();
+    if std::fs::hard_link(program(), dir.join(&exe)).is_err() {
+        std::fs::copy(program(), dir.join(&exe)).unwrap();
+    }
+    dir
+}
+
+/// Member `me`'s database, and its journal. That is the example's KEPT
+/// in `scratch` if given, a node of host plug-ins whose driver's halt
+/// stops it as a server's does (RULES.md D270), else one in memory that
+/// its jobs start it again from.
+fn journal_of(me: ReplicaId, plugin: Option<&Scratch>) -> (Database, Box<dyn Journal>, Option<Remake>) {
+    let db = Database::new();
+    let Some(scratch) = plugin else {
+        let journal = Arc::new(Watched::default());
+        let kept: Arc<dyn Log> = journal.clone();
+        let (opened, _) = LogJournal::open(kept).unwrap();
+        return (db, Box::new(opened), Some(remaking(me, &journal)));
+    };
+    let dir = installed(scratch, me);
+    db.set_setting("PLUGINS.DIRECTORIES", &Value::Char(scratch.dir.display().to_string().into())).unwrap();
+    db.set_setting("PLUGINS.HOST", &Value::Char(format!("KEPT{}={}", me.0, dir.display()).into())).unwrap();
+    let named: Vec<Named> = ids(3_u32).into_iter().map(|id| Named { id, address: format!("m{}", id.0) }).collect();
+    let plugs = plugged(&db, &dir, (&named, me)).unwrap();
+    let (journal, recovered): (Box<dyn Journal>, Recovered) = (plugs.journal.unwrap())().unwrap();
+    assert!(recovered.records.is_empty(), "a journal new");
+    (db, journal, None)
+}
+
 /// Member `me` of a group of three linked by `links`, its database run as
-/// its jobs on their own threads, its driver started again by them.
-fn member(me: ReplicaId, links: &Links, muted: &Muted) -> Member {
+/// its jobs on their own threads, its journal as `journal_of` makes it.
+fn member(me: ReplicaId, (links, muted): (&Links, &Muted), plugin: Option<&Scratch>) -> Member {
     let inbox: Arc<Inbox> = Arc::default();
-    let journal = Arc::new(Watched::default());
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
-    let kept: Arc<dyn Log> = journal.clone();
-    let (opened, _) = LogJournal::open(kept).unwrap();
+    let (db, journal, remake) = journal_of(me, plugin);
     let driver = Driver::new(Parts {
         consensus: Box::new(Vr::new(&configuration(&ids(3_u32)), me, options()).unwrap()),
-        journal: Box::new(opened),
+        journal,
         first: Lsn(0_u64),
         records: Vec::new(),
         delivered: Lsn(0_u64),
@@ -125,21 +165,28 @@ fn member(me: ReplicaId, links: &Links, muted: &Muted) -> Member {
         watch: Arc::new(Unwatched),
         transfer: Arc::new(WholeFiles::new(Arc::clone(&fs), PathBuf::from("/transfer"))),
     });
-    let db = Database::new();
     db.set_job_policy(JobPolicy::Automatic).unwrap();
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
     let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     driver.join(holds).unwrap();
-    let job = DriverJob::restarting(&db, &driver, TICK, remaking(me, &journal)).unwrap();
+    let job = match remake {
+        Some(remake) => DriverJob::restarting(&db, &driver, TICK, remake).unwrap(),
+        None => {
+            let stopping = db.clone();
+            driver.on_halt(Arc::new(move |why| drop(stopping.stop_node(&why.msg))));
+            DriverJob::add(&db, &driver, TICK).unwrap()
+        }
+    };
     db.request_job(job, Duration::ZERO);
     let link = (inbox, db.job_asker(job));
     Member { id: me, driver, db, link }
 }
 
-/// A group of three, its frames muted as `muted` says.
-fn group(muted: &Muted) -> Vec<Member> {
+/// A group of three, its frames muted as `muted` says, of host plug-ins
+/// installed in `plugin` if given.
+fn group(muted: &Muted, plugin: Option<&Scratch>) -> Vec<Member> {
     let links: Links = Arc::default();
-    let members: Vec<Member> = ids(3_u32).into_iter().map(|id| member(id, &links, muted)).collect();
+    let members: Vec<Member> = ids(3_u32).into_iter().map(|id| member(id, (&links, muted), plugin)).collect();
     let linked = ids(3_u32).into_iter().zip(members.iter().map(|m| m.link.clone())).collect();
     assert!(links.set(linked).is_ok(), "the links are set once");
     members
@@ -179,23 +226,19 @@ fn mute(muted: &Muted, pairs: &[(ReplicaId, ReplicaId)], on: bool) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1618, D1258, D1429, D1413. In a group of
-/// three the primary hears no acknowledgement for a while, and is asked to
-/// hand its primacy to a backup. As the hand-over waits, the commit of a
-/// transaction whose records reached the log is refused, and so is its
-/// abort record. The database takes no change from then, each change
-/// refused as a connection lost or a commit rolled back. The other backup
-/// is heard again, but never the one asked, so the hand-over fails a view
-/// timeout later and the primary serves on. With no reopen by hand, it is
-/// started again in place, the group changes its view, and a row commits
-/// within a bound. No row told committed is lost, and no row of the
-/// transaction refused is held. Regression test (R-TEST-7). The primary
-/// served on refusing every change until it was opened again by hand, a
-/// group with no writer.
-#[test]
-fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
+/// A group of three, of host plug-ins installed in `plugin` if given,
+/// whose primary's database stopped taking changes as a hand-over it was
+/// asked failed. The primary hears no acknowledgement for a while and is
+/// asked to hand its primacy to a backup. As the hand-over waits, the
+/// commit of a transaction whose records a checkpoint wrote is refused,
+/// and so is its abort record. The database takes no change from then,
+/// each change refused as a connection lost or a commit rolled back. The
+/// other backup is heard again, but never the one asked, so the hand-over
+/// fails a view timeout later. It gives the group, the primary, and
+/// whether the row 2 was told committed.
+fn stopped_as_a_hand_over_failed(plugin: Option<&Scratch>) -> (Vec<Member>, ReplicaId, bool) {
     let muted = Muted::default();
-    let group = group(&muted);
+    let group = group(&muted, plugin);
     until("made T", PATIENCE, &|| {
         let Some(primary) = group.iter().find(|m| m.driver.serving().is_some()) else { return false };
         primary.db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").is_ok() || primary.shown().is_some()
@@ -233,8 +276,15 @@ fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
         pending.join().unwrap().is_ok()
     });
     mute(&muted, &[(asked, primary.id)], false);
-    committed(&group, 5, WRITERLESS);
-    for m in &group {
+    let id = primary.id;
+    (group, id, two)
+}
+
+/// Waits until each of `members` holds row 1, 5 and, if told committed,
+/// 2, and neither row of a change refused, 3 or 4. Then settles every
+/// driver of `group`.
+fn hold_what_was_committed(group: &[Member], members: &[&Member], two: bool) {
+    for m in members {
         until(&format!("member {} holds what was committed", m.id.0), PATIENCE, &|| {
             m.shown().is_some_and(|keys| {
                 let holds = |k: &str| keys.iter().any(|h| h == k);
@@ -242,7 +292,42 @@ fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
             })
         });
     }
-    for m in &group {
+    for m in group {
         m.driver.settle(SqlError::new(Code::Api, "[TOOL] the test ends"));
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1618, D1258, D1429, D1413. A group of
+/// three whose primary's database stopped taking changes as a hand-over
+/// failed (`stopped_as_a_hand_over_failed`). The primary served on. With
+/// no reopen by hand it is started again in place, the group changes its
+/// view, and a row commits within a bound. No row told committed is
+/// lost, and no row of a change refused is held. Regression test
+/// (R-TEST-7). The primary served on refusing every change until it was
+/// opened again by hand, a group with no writer.
+#[test]
+fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
+    let (group, _, two) = stopped_as_a_hand_over_failed(None);
+    committed(&group, 5, WRITERLESS);
+    hold_what_was_committed(&group, &group.iter().collect::<Vec<_>>(), two);
+}
+
+/// Verifies: [DESIGN] RULES.md D1618, D270. As the test before, the
+/// group's journals the example plug-in's KEPT, each in a process of its
+/// own, so no node is started again in place. The primary whose database
+/// stopped taking changes stops its node, told why, as a plug-in's
+/// failure stops it. The other two change the view, and a row commits
+/// within the same bound. Each holds every row told committed and none
+/// of a change refused. Regression test (R-TEST-7). The primary of host
+/// plug-ins served on refusing every change, a group with no writer.
+#[test]
+fn a_primary_of_host_plugins_whose_changes_stopped_stops_its_node() {
+    let scratch = Scratch::new("replication-stopped-plugin-primary");
+    let (group, primary, two) = stopped_as_a_hand_over_failed(Some(&scratch));
+    let stopped = group.iter().find(|m| m.id == primary).unwrap();
+    let told = |why: String| why.contains("stopped taking changes while it served");
+    until("the node stopped", WRITERLESS, &|| stopped.db.host_stopped().ok().flatten().is_some_and(told));
+    committed(&group, 5, WRITERLESS);
+    let others: Vec<&Member> = group.iter().filter(|m| m.id != primary).collect();
+    hold_what_was_committed(&group, &others, two);
 }
