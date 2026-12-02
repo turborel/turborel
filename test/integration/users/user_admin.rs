@@ -188,7 +188,7 @@ fn a_holder_gives_no_more_than_it_has() {
     assert!(!db.is_user("FRANK").unwrap());
     committed(&db, "ADM", &["GRANT clerk TO carol"]);
     a.run("ALTER USER carol DEFAULT ROLE clerk").unwrap();
-    committed(&db, "OWNER", &["GRANT helpers TO PUBLIC"]);
+    committed(&db, "ADM", &["GRANT helpers TO PUBLIC"]);
     a.run("CREATE USER frank CERTIFICATE DEFAULT ROLE helpers").unwrap();
     assert_eq!(
         (db.default_role("CAROL").unwrap(), db.default_role("FRANK").unwrap()),

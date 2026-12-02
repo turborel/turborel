@@ -159,7 +159,7 @@ CREATE USER DAVE PASSWORD 'x';
 ```
 
 ```
-turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner and a holder of USER_ADMIN run a user statement, and BOB is neither
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner and a holder of USER_ADMIN run a user statement, and BOB is neither (at character 12)
 ```
 
 Run by ANN, a user of limits:
