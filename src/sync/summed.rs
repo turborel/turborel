@@ -88,10 +88,16 @@ mod tests {
             let threads: Vec<_> = (0..4_u64)
                 .map(|n| {
                     let summed = std::sync::Arc::clone(&summed);
-                    std::thread::spawn(move || (0..100).for_each(|_| summed.add(n)))
+                    std::thread::spawn(move || {
+                        for _ in 0..100_u32 {
+                            summed.add(n);
+                        }
+                    })
                 })
                 .collect();
-            threads.into_iter().for_each(|t| t.join().unwrap());
+            for t in threads {
+                t.join().unwrap();
+            }
             assert_eq!(summed.sum(), 600, "{stripes} stripes");
         }
     }
