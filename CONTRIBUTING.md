@@ -95,7 +95,7 @@ have their own tests (`test/integration/faults.rs`, `damage.rs`,
 For transactions and concurrency (D28, D29), say which anomalies the change
 could let through, and show each is refused. Set up interleavings
 deterministically on one thread where possible (R-TEST-5). The histories'
-checker (`test/integration/histories.rs`, D1885 to D1889) runs list-append,
+checker (`test/integration/isolation_anomalies/histories.rs`, D1885 to D1889) runs list-append,
 bank and register workloads at every isolation level and must find nothing
 a level excludes.
 

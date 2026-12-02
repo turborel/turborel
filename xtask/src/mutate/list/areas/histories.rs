@@ -15,7 +15,10 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/graph.rs",
         original: "arcs.push(Arc { from: reader, to, kind: Kind::ReadWrite, key, before: read, after: Some(later), level: txn.level });",
         replacement: "let _ = to;",
-        integration: &["histories::planted::read_skew_is_found_in_registers", "histories::planted::write_skew_is_found_in_lists"],
+        integration: &[
+            "isolation_anomalies::histories::planted::read_skew_is_found_in_registers",
+            "isolation_anomalies::histories::planted::write_skew_is_found_in_lists",
+        ],
         unit: &[],
     },
     Mutation {
@@ -26,8 +29,8 @@ pub const HISTORIES: [Mutation; 7] = [
         original: "arcs.push(Arc { from, to: reader, kind: Kind::WriteRead, key, before: read, after: read, level: txn.level });",
         replacement: "let _ = from;",
         integration: &[
-            "histories::planted::circular_information_flow_is_found_in_lists",
-            "histories::planted::read_skew_is_found_in_a_bank",
+            "isolation_anomalies::histories::planted::circular_information_flow_is_found_in_lists",
+            "isolation_anomalies::histories::planted::read_skew_is_found_in_a_bank",
         ],
         unit: &[],
     },
@@ -38,7 +41,10 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/graph.rs",
         original: "arcs.push(Arc { from, to, kind: Kind::WriteWrite, key, before, after: Some(after), level });",
         replacement: "let _ = (from, to, level);",
-        integration: &["histories::planted::dirty_writes_are_found_in_lists", "histories::planted::dirty_writes_are_found_in_registers"],
+        integration: &[
+            "isolation_anomalies::histories::planted::dirty_writes_are_found_in_lists",
+            "isolation_anomalies::histories::planted::dirty_writes_are_found_in_registers",
+        ],
         unit: &[],
     },
     Mutation {
@@ -48,7 +54,7 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/levels.rs",
         original: "Class::G2 => level >= Level::Serializable,",
         replacement: "Class::G2 => level >= Level::RepeatableRead,",
-        integration: &["histories::planted::each_anomaly_is_forbidden_only_where_its_level_excludes_it"],
+        integration: &["isolation_anomalies::histories::planted::each_anomaly_is_forbidden_only_where_its_level_excludes_it"],
         unit: &[],
     },
     Mutation {
@@ -58,7 +64,10 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/orders.rs",
         original: "if w.txn != place && history.txns[w.txn].outcome == Outcome::Aborted {",
         replacement: "if false {",
-        integration: &["histories::planted::aborted_reads_are_found_in_lists", "histories::planted::aborted_reads_are_found_in_registers"],
+        integration: &[
+            "isolation_anomalies::histories::planted::aborted_reads_are_found_in_lists",
+            "isolation_anomalies::histories::planted::aborted_reads_are_found_in_registers",
+        ],
         unit: &[],
     },
     Mutation {
@@ -68,7 +77,7 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/orders.rs",
         original: "if !order.starts_with(&kept) && !refused.contains(&key) {",
         replacement: "if false && !refused.contains(&key) {",
-        integration: &["histories::correct::malformed_histories_are_refused"],
+        integration: &["isolation_anomalies::histories::correct::malformed_histories_are_refused"],
         unit: &[],
     },
     Mutation {
@@ -78,7 +87,7 @@ pub const HISTORIES: [Mutation; 7] = [
         file: "support/src/history/toy.rs",
         original: "let validates = open.level == Level::Serializable && self.flaw != Flaw::NoValidation;",
         replacement: "let validates = false;",
-        integration: &["histories::correct::correct_histories_pass_at_every_level"],
+        integration: &["isolation_anomalies::histories::correct::correct_histories_pass_at_every_level"],
         unit: &[],
     },
 ];

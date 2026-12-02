@@ -34543,13 +34543,13 @@ a commit whose reads another changed since its snapshot. Its flaws
 plant the anomalies. A dirty store installs writes as they are made and
 lets every read see them (G0, G1a, G1b, G1c), fresh reads ignore the
 snapshot (G-single), and no validation lets SERIALIZABLE commit write
-skew (G2). `test/integration/histories/planted.rs` plants each class in
+skew (G2). `test/integration/isolation_anomalies/histories/planted.rs` plants each class in
 each workload by a schedule written out and finds it, and finds it not
 forbidden at a level that allows it. Correct runs pass at every level.
 
 #### D1889. Turborel's own histories are checked at every isolation level
 
-`test/integration/histories/engine.rs` runs the three workloads through
+`test/integration/isolation_anomalies/histories/engine.rs` runs the three workloads through
 SQL at every level, in sessions of one database interleaved on one
 thread (D1888), with LOCKS.WAIT off so no statement waits. Registers and
 accounts are rows of a value and an amount, and lists are text the

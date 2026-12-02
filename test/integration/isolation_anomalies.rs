@@ -20,6 +20,8 @@ use turborel::txn::LockWait;
 
 use crate::common::{exec, rows, until_waiting};
 
+mod histories;
+
 /// A memory log each of whose syncs takes `pause` (RULES.md D6, a
 /// test-local plug-in), so a commit's sync is long beside its work. Its
 /// syncs fail while `failing`.
