@@ -17,6 +17,7 @@
 //! the core's `Standby` seam and serves SQL when its replica is primary.
 
 mod checker;
+mod cluster;
 mod databases;
 mod epochs;
 mod ground;
@@ -26,6 +27,7 @@ pub mod plans;
 mod plugged;
 mod rng;
 mod seeding;
+mod speech;
 mod world;
 
 use std::path::PathBuf;
@@ -39,12 +41,14 @@ use turborel::log::{Log, Lsn};
 use turborel_replication::{Driver, StateTransfer, WholeFiles};
 
 pub use checker::{Checker, Violation};
+pub use cluster::{ClusterFaults, ClusterPlan, ClusterReport, cluster_plan, simulate_cluster};
 pub use databases::{AppendsReport, DatabaseReport, Replicas, simulate_appends, simulate_databases, simulate_databases_plugged};
 pub use epochs::Epochs;
 pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
 pub use plugged::{ALL_PARTS, Part, Plug, Plugging};
 pub use rng::{PER_MILLE, Rng};
+pub use speech::Speech;
 pub use world::{Moved, World};
 
 use super::group::Make;
@@ -103,6 +107,12 @@ pub struct Faults {
     pub stall: u32,
     /// The most moments a stall stands.
     pub stall_moments: u64,
+    /// \[DESIGN\] Per mille, at each moment no member is deaf, that one
+    /// member chosen at random hears none of the others while they hear
+    /// it, as one cut off on its incoming links (RULES.md D1620, D1682).
+    pub deaf: u32,
+    /// The most moments a member stays deaf.
+    pub deaf_moments: u64,
 }
 
 /// What a run is, its group, how long, how busy, and its faults.
@@ -132,6 +142,10 @@ pub struct Plan {
     /// primary's real database reads spread over the members
     /// (`sim/databases/spreading.rs`).
     pub spread: u32,
+    /// \[DESIGN\] The last replicas, the spares counted, that speak none
+    /// of the links' capabilities, as members of a build without them
+    /// (`sim/speech.rs`).
+    pub plain: u32,
 }
 
 impl Plan {
@@ -175,6 +189,11 @@ pub struct Report {
     pub seeded: u64,
     /// Stalls of the whole group (RULES.md D1624).
     pub stalls: u64,
+    /// \[DESIGN\] Frames the consensus sent a member whose link does not
+    /// speak them, each withheld (`sim/speech.rs`).
+    pub strays: u64,
+    /// \[DESIGN\] Members made deaf for a while (`Faults::deaf`).
+    pub deafened: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by

@@ -10,6 +10,7 @@ mod btree;
 mod budget;
 mod bulk;
 mod call_modes;
+mod capabilities;
 mod char_strings;
 mod checkpoint;
 mod checkpoint_cost;
@@ -49,6 +50,7 @@ mod exports;
 mod expr;
 mod fetch_path;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
+mod client_memory;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
@@ -63,6 +65,7 @@ mod group_tables;
 mod grouped_parts;
 mod hand_over;
 mod handed_runs;
+mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
@@ -203,7 +206,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 30] {
+fn first() -> [&'static [Mutation]; 31] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -235,6 +238,7 @@ fn first() -> [&'static [Mutation]; 30] {
         &super::width_bucket::WIDTH_BUCKET,
         &super::filter::FILTER,
         &super::user_limits::USER_LIMITS,
+        &super::sign_in::SIGN_INS,
     ]
 }
 
@@ -416,7 +420,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 38] {
+fn grouping() -> [&'static [Mutation]; 42] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -452,8 +456,12 @@ fn grouping() -> [&'static [Mutation]; 38] {
         &lateral_steps::LATERAL_STEPS,
         &scan_cuts::SCAN_CUTS,
         &xml_runs::XML_RUNS,
+        &histories::HISTORIES,
+        &histories::CLUSTER,
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
+        &capabilities::CAPABILITIES,
+        &client_memory::CLIENT_MEMORY,
         &long_values::LONG_VALUES,
         &single_spread::SINGLE_SPREAD,
     ]

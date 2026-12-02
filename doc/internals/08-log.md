@@ -64,8 +64,8 @@ definitions       a schema, a statement that defined or dropped,
                   an altered table, an index made, altered or dropped,
                   a spatial reference system or geometry column
 outside any txn   a setting, a user, an owner, a user's leave to create
-                  roles, a user's limits, a sequence's resume point,
-                  what an index trained
+                  roles, a user's limits, how a user signs in,
+                  a sequence's resume point, what an index trained
 ends and marks    commit, abort, a statement undone
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
