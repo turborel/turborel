@@ -1,4 +1,4 @@
-//! The fields many kinds of log record share (RULES.md D25): a time zone
+//! \[DESIGN\] The fields many kinds of log record share (RULES.md D25): a time zone
 //! displacement, a statement's CURRENT_TIMESTAMP, a table's name, and a
 //! row change's table, generation, row id and images, as the format in
 //! `record.rs` says.

@@ -38,6 +38,9 @@ pub(super) const WHOLE_WANTED: u8 = turborel_replication::capabilities::tags::WH
 /// is eight view timeouts.
 const MOST_DOUBLINGS: u32 = 3;
 
+/// The bytes of an ask's position, a log sequence number's.
+const LSN_BYTES: usize = size_of::<u64>();
+
 /// The ask for a run of index `name`'s whole structure, of a member that
 /// replayed through `at`: the tag, the position and the name.
 pub(super) fn frame(name: &str, at: Lsn) -> Vec<u8> {
@@ -50,23 +53,20 @@ pub(super) fn frame(name: &str, at: Lsn) -> Vec<u8> {
 /// The index and position of the ask `frame`, if it is one.
 pub(super) fn read(frame: &[u8]) -> Option<(String, Lsn)> {
     let (&tag, rest) = frame.split_first()?;
-    let (at, name) = rest.split_first_chunk::<8>()?;
+    let (at, name) = rest.split_first_chunk::<LSN_BYTES>()?;
     let name = std::str::from_utf8(name).ok().filter(|n| !n.is_empty())?;
     (tag == WHOLE_WANTED).then(|| (name.to_owned(), Lsn(u64::from_le_bytes(*at))))
 }
 
-/// Has `db` answer the ask `frame`, if it is one, on a blocking thread, as
-/// a run of a whole graph is long. Gives whether it is one. A frame is one
-/// only if it reads back whole as an ask, not by its first byte alone, so
-/// a frame of another kind is never taken for one.
-pub(super) fn answered(db: &Database, frame: &[u8]) -> bool {
-    let Some((name, at)) = read(frame) else {
-        return false;
-    };
+/// Has `db` answer the ask for a run of index `name`'s whole structure,
+/// of a member that replayed through `at`, on a blocking thread, as a run
+/// of a whole graph is long. A frame is an ask only if it reads back whole
+/// as one (`read`), not by its first byte alone, so a frame of another
+/// kind is never taken for one.
+pub(super) fn answer(db: &Database, (name, at): (String, Lsn)) {
     let db = db.clone();
     // An ask that fails is made again.
     drop(tokio::task::spawn_blocking(move || db.whole_wanted(&name, at)));
-    true
 }
 
 /// When a node asks.
@@ -152,11 +152,10 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D1584. A frame whose first byte is the
     /// ask's tag but which does not read back as an ask, and an ask's
-    /// shape under another tag, are not answered here but go on to the
-    /// consensus.
+    /// shape under another tag, are not taken for asks, so they go on to
+    /// the consensus.
     #[test]
     fn only_a_whole_ask_is_answered() {
-        let db = Database::new();
         let mut other = frame("T_V", Lsn(42));
         if let Some(tag) = other.first_mut() {
             *tag = 13;
@@ -167,7 +166,7 @@ mod tests {
             (vec![WHOLE_WANTED, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF], "a name not UTF-8"),
             (other, "another tag"),
         ] {
-            assert!(!answered(&db, &frame), "{what}");
+            assert_eq!(read(&frame), None, "{what}");
         }
     }
 

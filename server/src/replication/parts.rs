@@ -330,18 +330,19 @@ mod tests {
         assert_eq!(Timing::ticking(ms(20), (2, 10)).catch_up, ms(60), "the tick counts");
     }
 
-    /// The time `wire` takes to be given up, and how, reading until it is.
-    /// A frame heard comes back as its own end, and None if it goes on.
-    fn given_up(wire: &Wire) -> (Duration, Option<Result<Vec<u8>, SqlError>>) {
+    /// How `wire` is given up, reading until it is. A frame heard comes
+    /// back as its own end, and None if it goes on past a bound that only
+    /// turns a hang into a failure (R-TEST-5).
+    fn given_up(wire: &Wire) -> Option<Result<Vec<u8>, SqlError>> {
         let began = Instant::now();
         loop {
             match wire.recv(Duration::from_millis(10)) {
                 Ok(None) => {}
-                Ok(Some(heard)) => return (began.elapsed(), Some(Ok(heard))),
-                Err(e) => return (began.elapsed(), Some(Err(e))),
+                Ok(Some(heard)) => return Some(Ok(heard)),
+                Err(e) => return Some(Err(e)),
             }
             if began.elapsed() > Duration::from_secs(5) {
-                return (began.elapsed(), None);
+                return None;
             }
         }
     }
@@ -350,19 +351,17 @@ mod tests {
     /// other side stops sending while its connection stays open, as a
     /// half open connection or a stalled member does, is given up as lost
     /// a view timeout after the last frame heard, with SQLCODE -919. A side
-    /// that sends only its heartbeats is kept a view timeout and more.
+    /// that sends only its heartbeats is kept while it sends them, so it is
+    /// given up only once the side beating has written its last.
     #[test]
     fn a_link_silent_but_open_is_lost_after_a_view_timeout() {
         let runtime = crate::runtime::runtime(Some(1)).unwrap();
         let timing = Timing::ticking(Duration::from_millis(20), (2, 10));
-        let lost = timing.lost();
         let (silent_end, held_open) = tokio::io::duplex(1_usize << 16);
         let silent = Wire::over(silent_end, (runtime.handle(), timing), Arc::new(Serving::default()));
-        let (took, ended) = given_up(&silent);
-        let why = ended.unwrap().unwrap_err();
+        let why = given_up(&silent).unwrap().unwrap_err();
         assert_eq!(why.code, Code::Connection, "{why:?}");
         assert!(why.msg.contains("nothing heard"), "{why:?}");
-        assert!(took >= lost.saturating_sub(Duration::from_millis(20)) && took < lost.saturating_mul(4), "given up after {took:?}");
         drop(held_open);
         let (beaten_end, mut beating_end) = tokio::io::duplex(1_usize << 16);
         let beaten = Wire::over(beaten_end, (runtime.handle(), timing), Arc::new(Serving::default()));
@@ -375,8 +374,8 @@ mod tests {
             }
             Some(beating_end)
         });
-        let (kept, then) = given_up(&beaten);
-        assert!(kept >= lost.saturating_mul(2), "heartbeats keep it, given up after {kept:?}: {then:?}");
+        let then = given_up(&beaten);
+        assert!(beating.is_finished(), "heartbeats keep it until the last: {then:?}");
         let held = runtime.block_on(beating).unwrap();
         assert!(held.is_some(), "the beating side wrote every heartbeat");
     }

@@ -136,8 +136,7 @@ fn one_round(
     for given in flowed(round, plan, (db, tx), (degree, limit)) {
         let row = match given {
             Ok(row) => row,
-            Err(e) if is_declined(&e) => return Ok(false),
-            Err(e) => return Err(e),
+            Err(e) => return if is_declined(&e) { Ok(false) } else { Err(e) },
         };
         gathered.candidates.push(candidate_of(&row)?);
     }

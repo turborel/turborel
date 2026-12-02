@@ -330,9 +330,15 @@ impl TcpTransport {
         }
         let take = |frame: Vec<u8>| {
             self.links.heard(from);
-            if !frame.is_empty() && !super::wholes::answered(db, &frame) {
-                self.inbox.push(from, frame);
-                asker.ask();
+            if frame.is_empty() {
+                return;
+            }
+            match super::wholes::read(&frame) {
+                Some(ask) => super::wholes::answer(db, ask),
+                None => {
+                    self.inbox.push(from, frame);
+                    asker.ask();
+                }
             }
         };
         // The first frame of a member of a build before offers is its link's.

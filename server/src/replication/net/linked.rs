@@ -115,7 +115,8 @@ pub fn members_of(text: &str) -> Result<BTreeMap<ReplicaId, String>> {
             .filter(|&n| n > 0)
             .ok_or_else(|| refused(&format!("{entry}: a member's number is 1 or more")))?;
         host_and_port(address)?;
-        if members.insert(ReplicaId(number), address.trim().to_owned()).is_some() {
+        let named_before = members.insert(ReplicaId(number), address.trim().to_owned()).is_some();
+        if named_before {
             return Err(refused(&format!("member {number} is named twice")));
         }
     }

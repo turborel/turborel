@@ -7,6 +7,9 @@
 //! primary logs one as a build does, so every copy takes it. It takes an
 //! ask made before the last run it logged as answered, so asks repeated
 //! while a run is on its way make one run (`Database::whole_wanted`).
+//! Beside it are the test hooks that bring about what such a run mends, a
+//! copy's graph scrambled before it replays and a run cut short of the
+//! log.
 
 use super::super::Database;
 use crate::error::Result;

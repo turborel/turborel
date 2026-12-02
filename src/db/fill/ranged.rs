@@ -83,7 +83,8 @@ pub(super) fn run_ranged(
     for record in part_records(load, (parts, shared), (areas, share), &made) {
         let record = record?;
         let Some(sorting) = sortings.get_mut(range_of(bounds, cut(&record))) else { continue };
-        if sorting.push(record) > own.bytes {
+        let held = sorting.push(record);
+        if held > own.bytes {
             sorting.spill(areas, own)?;
         }
     }

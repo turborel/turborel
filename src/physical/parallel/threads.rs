@@ -1,4 +1,4 @@
-//! The threads a node's parts may run on, of the system and as
+//! \[DESIGN\] The threads a node's parts may run on, of the system and as
 //! EXECUTOR.WORKERS asks (RULES.md D405, D682).
 
 use std::sync::OnceLock;

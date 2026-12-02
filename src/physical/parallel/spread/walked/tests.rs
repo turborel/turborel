@@ -1,3 +1,6 @@
+//! Unit tests of what a nearest read cut into shares of one whole walk
+//! costs spread (RULES.md D1518, D1584, R-TEST-1).
+
 use super::super::{OPENED_MORSELS, room, taken};
 use super::{Walk, costs, parts};
 

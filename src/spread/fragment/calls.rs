@@ -154,7 +154,13 @@ impl Writer<'_> {
 /// and no module, and the library it was compiled with held the built-in
 /// functions alone.
 fn carried(source: &XmlSource, query: &Query, built_in_alone: bool) -> bool {
-    !source.static_typing && !query.validates() && query.imports().is_empty() && query.modules().is_empty() && built_in_alone
+    !source.static_typing && self_contained(query) && built_in_alone
+}
+
+/// Whether `query` reads nothing beyond its own text: it validates
+/// nothing and imports no schema and no module.
+fn self_contained(query: &Query) -> bool {
+    !query.validates() && query.imports().is_empty() && query.modules().is_empty()
 }
 
 impl Reading<'_> {
