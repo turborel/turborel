@@ -20,8 +20,8 @@ use turborel::value::Value;
 use turborel_replication::driver::{Blocking, Inbox, Remake, Ticks, Unwatched};
 use turborel_replication::plugin::plugged;
 use turborel_replication::{
-    Consensus, Driver, DriverJob, GroupLogs, Journal, LogJournal, Member as Named, Parts, Recovered, ReplicaId, Transport, Vr,
-    VrOptions, WholeFiles,
+    Consensus, Driver, DriverJob, GroupLogs, Journal, LogJournal, Member as Named, Parts, Recovered, ReplicaId, Transport, Vr, VrOptions,
+    WholeFiles,
 };
 use turborel_test_support::Scratch;
 use turborel_test_support::database::rows;
