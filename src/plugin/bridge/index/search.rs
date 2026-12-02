@@ -22,6 +22,15 @@ use super::super::answer;
 #[derive(Debug)]
 pub struct PluginIndex(pub(super) Arc<Shared>);
 
+/// The answer of HOLDS, 1 if the entry is there and 0 if not.
+fn held(r: &mut crate::bytes::Reader<'_>) -> Result<bool> {
+    match r.u8()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(violation("its HOLDS answered neither 0 nor 1")),
+    }
+}
+
 /// What SEARCH carries of `p`, if it carries it.
 fn probed(p: &Probe) -> Option<Probed> {
     Some(match p {
@@ -114,12 +123,7 @@ impl PluginIndex {
         crate::bytes::Put::put_bytes(&mut payload, &self.0.locator);
         put_values(&mut payload, &key.0)?;
         crate::bytes::Put::put_u64(&mut payload, row);
-        let held = answer(&self.0.link.plain(INDEX_HOLDS, payload)?, crate::bytes::Reader::u8)?;
-        match held {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(violation("its HOLDS answered neither 0 nor 1")),
-        }
+        answer(&self.0.link.plain(INDEX_HOLDS, payload)?, held)
     }
 
     /// The nearest entries `query` asks, at most `first`.

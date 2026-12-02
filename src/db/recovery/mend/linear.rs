@@ -3,13 +3,104 @@
 //! counted (`index/visited.rs`), and held not to grow with the rows that
 //! share a key, nor with the entries an index holds.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use super::{Batch, Wanted};
+use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::{Database, OpenOptions, Opened};
 use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
+use crate::engine::tree::hints;
+use crate::error::Result;
+use crate::index::{Entries, Index, Key, KeyOrder, Probe};
+use crate::storage::RowId;
 use crate::threads::JobPolicy;
 use crate::value::{Decimal, Value};
+
+/// An index of the rows `held`, which counts what it is asked, and says
+/// it looks up one entry if `one`.
+struct Asked {
+    held: Mutex<HashSet<RowId>>,
+    rows: AtomicUsize,
+    holds: AtomicUsize,
+    one: bool,
+}
+
+impl Asked {
+    /// The rows held.
+    fn held(&self) -> std::sync::MutexGuard<'_, HashSet<RowId>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Index for Asked {
+    fn insert(&self, _key: Key, row: RowId) -> Result<()> {
+        self.held().insert(row);
+        Ok(())
+    }
+    fn remove(&self, _key: &Key, row: RowId) -> Result<()> {
+        self.held().remove(&row);
+        Ok(())
+    }
+    fn rows(&self, _key: &Key) -> Result<Vec<RowId>> {
+        self.rows.fetch_add(1, Ordering::Relaxed);
+        Ok(self.held().iter().copied().collect())
+    }
+    fn holds_one(&self) -> bool {
+        self.one
+    }
+    fn holds(&self, _key: &Key, row: RowId) -> Result<bool> {
+        self.holds.fetch_add(1, Ordering::Relaxed);
+        Ok(self.held().contains(&row))
+    }
+    fn estimate(&self, _probe: &Probe) -> Option<usize> {
+        None
+    }
+    fn search(self: Arc<Self>, _probe: &Probe, _order: KeyOrder) -> Entries {
+        Box::new(std::iter::empty())
+    }
+}
+
+/// The rows `Asked` holds after a batch mends 300 rows of one key, half
+/// held before, and how often it was asked `rows` and `holds`.
+fn asked(one: bool) -> (usize, usize, usize) {
+    let held = (0..300).filter(|r| r % 2 == 0).collect();
+    let index = Arc::new(Asked { held: Mutex::new(held), rows: AtomicUsize::new(0), holds: AtomicUsize::new(0), one });
+    let as_index: Arc<dyn Index> = Arc::<Asked>::clone(&index);
+    let desc = IndexDesc {
+        name: "T_V".to_owned(),
+        table: QualifiedName { auth: "S".to_owned(), ident: "T".to_owned() },
+        columns: vec![0],
+        method: "asked".to_owned(),
+        unique: false,
+        options: Vec::new(),
+        collations: Vec::new(),
+        nulls: false,
+        expressions: Vec::new(),
+    };
+    let mut batch = Batch::new(1, usize::MAX);
+    let slot = batch.slot(&desc, &as_index);
+    for row in 0..300 {
+        batch.push(Wanted { slot, key: Key(vec![Value::Null]), row, read: (row, hints::NO_LEAF) }).unwrap();
+    }
+    batch.finish().unwrap();
+    let held = index.held().len();
+    (held, index.rows.load(Ordering::Relaxed), index.holds.load(Ordering::Relaxed))
+}
+
+/// Verifies: [DESIGN] RULES.md D2750. Mending an index whose `holds` does
+/// not look up the one entry reads the rows of a key once for the batch,
+/// not once for each of the 300 rows that want it, and answers each from
+/// them, so every row is held after and none asked of `holds`. An index
+/// that looks up one entry is asked `holds` of each row and never its
+/// key's rows.
+#[test]
+fn mending_reads_a_keys_rows_once_a_batch_of_a_method_that_asks_them() {
+    assert_eq!(asked(false), (300, 1, 0), "held, rows asked, holds asked");
+    assert_eq!(asked(true), (300, 0, 300), "held, rows asked, holds asked");
+}
 
 /// The rows inserted after the checkpoint, which recovery redoes and
 /// mends. Their entries take several batches of the least work area.
