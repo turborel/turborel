@@ -127,6 +127,8 @@ pub fn cluster_plan() -> ClusterPlan {
     group.faults.partition = 0;
     group.faults.reconfigure = 2;
     group.faults.hand_over = 2;
+    group.faults.moved = 500;
+    (group.faults.stall, group.faults.stall_moments) = (1, 100);
     let transfers = Weather { drop: 100, duplicate: 50, delay: 10, late: 20, late_delay: 200 };
     let faults = ClusterFaults {
         kill: 2,

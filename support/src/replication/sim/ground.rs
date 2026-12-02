@@ -22,9 +22,10 @@ use turborel_replication::driver::{Remake, Wait};
 use turborel_replication::{Driver, Journal, Lsn, Parts, StateTransfer};
 
 use super::super::group::{Make, configuration};
+use super::parts::Started;
 use super::parts::{journal, watch};
 use super::plugged::{Plug, Unplugged};
-use super::world::{Started, locked};
+use super::world::locked;
 use super::{Plan, Violation, World};
 
 /// Moments past the end of the run's plan within which a sync waiting must
@@ -104,7 +105,7 @@ impl Ground {
 
     /// One moment. Faults are begun if `top`, and replicas due are made
     /// again. Every driver takes a turn but those within a wait, which take
-    /// their inputs alone.
+    /// their inputs alone. While the group stalls, none does.
     ///
     /// # Errors
     ///
@@ -127,7 +128,7 @@ impl Ground {
         }
         self.filled(&moved.filled);
         self.check_reads();
-        let count = self.world().replicas();
+        let count = if moved.stalled { 0 } else { self.world().replicas() };
         let waiting = self.waiting.lock().unwrap().clone();
         for index in 0..count {
             let Some(driver) = self.driver(index) else { continue };

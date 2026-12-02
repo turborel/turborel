@@ -12,8 +12,8 @@ use super::super::{PER_MILLE, Weather};
 use super::{Membership, World};
 
 impl World {
-    /// Begins faults at random, a partition and crashes, and gives the
-    /// replicas crashed.
+    /// Begins faults at random, a partition, a stall and crashes, and gives
+    /// the replicas crashed.
     pub(super) fn inject(&mut self) -> Vec<usize> {
         let faults = self.plan.faults;
         if !self.network.parted() && self.rng.chance(faults.partition) {
@@ -25,6 +25,10 @@ impl World {
             }
             let until = self.now + self.rng.between(1, faults.partition_moments);
             self.network.partition(side, until);
+        }
+        if faults.stall > 0 && self.now >= self.stalled_until && self.rng.chance(faults.stall) {
+            self.stalled_until = self.now + self.rng.between(1, faults.stall_moments);
+            self.report.stalls += 1;
         }
         let mut crashed = Vec::new();
         for index in 0..self.nodes.len() {
@@ -73,6 +77,7 @@ impl World {
     /// every replica down is made again at the next moment.
     pub(super) fn end_faults(&mut self) {
         self.network.heal();
+        self.stalled_until = 0;
         for node in &self.nodes {
             let mut disk = node.disk.lock().unwrap();
             if disk.full_until != 0 {
@@ -119,7 +124,7 @@ impl World {
         node.link.take();
         node.ticks.take();
         node.up = false;
-        node.up_at = if calm { self.now + 1 } else { self.now + down };
+        (node.down_at, node.up_at) = (self.now, if calm { self.now + 1 } else { self.now + down });
         self.report.crashes += 1;
         let id = node.id;
         self.note(id, &super::super::seeding::told(seed.as_deref(), lose));

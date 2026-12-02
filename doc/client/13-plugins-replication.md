@@ -192,7 +192,12 @@ event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str
 ```
 
 Each tag stands for one of the replication crate's `Input`, `Output` or
-`ReplicaEvent` variants. OPEN gives a replica made again what its log
+`ReplicaEvent` variants, but for a tick the driver took late, at once
+with others as it did not run while they came due (`Input::LateTick`),
+which crosses as tag 3, a tick. The built-in consensus counts no silence
+of its primary in a late tick, so a stalled replica counts its stall as
+one tick (RULES.md D1624). A plug-in's consensus counts each tick it is
+given. OPEN gives a replica made again what its log
 held and its recovery's nonce. Each input costs one call. A step that fails gives no
 outputs and the node stops before it acts on anything. The consensus
 made again is opened from the log, which holds everything it made

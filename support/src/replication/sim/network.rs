@@ -2,7 +2,10 @@
 //! [`Transport`]. The network delays, drops, duplicates and reorders its
 //! frames, and cuts them off by partitions, by its seed's chances. A
 //! partition parts two sides, or cuts links one way each, so it may have
-//! any shape.
+//! any shape. A replica made again at a new address is not reached by the
+//! others until each one's link to it is made again (`Network::moved`).
+
+use turborel_replication::SILENT_TICKS;
 
 use std::sync::Mutex;
 
@@ -10,6 +13,10 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::{Configuration, ReplicaId, Transport};
 
 use super::rng::Rng;
+
+/// The ticks the server's transport gives an attempt to connect, and waits
+/// after one fails (`RETRY_TICKS` of its `replication/net.rs`).
+const ATTEMPT_TICKS: u64 = 3;
 
 /// A replica's end of the network. What it sends waits in its outbox
 /// until the simulator takes it into the network. It links the members
@@ -89,6 +96,9 @@ pub struct Network {
     /// Links cut one way, each from a replica to another until a moment,
     /// so a partition of any shape is the links it cuts (RULES.md D1881).
     cuts: Vec<(ReplicaId, ReplicaId, u64)>,
+    /// Links from a replica to one made again at a new address, each lost
+    /// until a moment, kept as the faults stop, as they are the links'.
+    moved: Vec<(ReplicaId, ReplicaId, u64)>,
 }
 
 impl Network {
@@ -114,7 +124,9 @@ impl Network {
         self.cuts.retain(|(_, _, until)| *until > now);
         let (due, waiting): (Vec<Flight>, Vec<Flight>) = self.flights.drain(..).partition(|f| f.due <= now);
         self.flights = waiting;
-        due.into_iter().filter(|f| !self.across(f.from, f.to)).map(|f| (f.from, f.to, f.frame)).collect()
+        self.moved.retain(|&(_, _, until)| until > now);
+        let lost = |f: &Flight| self.moved.iter().any(|&(from, to, _)| (from, to) == (f.from, f.to));
+        due.into_iter().filter(|f| !self.across(f.from, f.to) && !lost(f)).map(|f| (f.from, f.to, f.frame)).collect()
     }
 
     /// Whether a partition parts `a` from `b`, or a cut stops what `a`
@@ -128,6 +140,22 @@ impl Network {
     /// their way are lost if they arrive before then.
     pub fn cut(&mut self, from: ReplicaId, to: ReplicaId, until: u64) {
         self.cuts.push((from, to, until));
+    }
+
+    /// Replica `to`, down since `down` and made again at `now` at a new
+    /// address, its old one dropping every packet. Each link to it from a
+    /// replica of `from` went silent at `down`, and its frames are lost
+    /// until it is made again. It is found dead after `SILENT_TICKS` ticks
+    /// of `tick` moments. An attempt to make it again follows a tick later,
+    /// and another every two attempts' time, as one to the old address
+    /// fails at the end of its time and the next waits as long. The first
+    /// attempt at `now` or after resolves `to`'s name afresh and reaches it.
+    pub fn moved(&mut self, to: ReplicaId, from: &[ReplicaId], (down, now): (u64, u64), tick: u64) {
+        let mut made = down.saturating_add((SILENT_TICKS + 1).saturating_mul(tick));
+        while made < now {
+            made = made.saturating_add(2 * ATTEMPT_TICKS * tick);
+        }
+        self.moved.extend(from.iter().map(|&sender| (sender, to, made)));
     }
 
     /// Parts `side` from the rest until `until`.

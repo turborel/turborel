@@ -306,8 +306,12 @@ lapses first even when the primary's clock runs at half the rate of its
 backup replicas' (D1417). Every statement asks before it begins, the
 asking takes no lock, and ticks that fall due while the process stands
 paused count, so a primary resumed past its lease serves nothing until a
-quorum answers it again. An unconfirmed statement fails as a connection
-lost, so its client reconnects and finds the new primary.
+quorum answers it again. A statement that finds the lease lapsed waits
+for a quorum to confirm the view again, up to a view timeout counted in
+its own ticks, as a confirmation runs late on a slow machine though every
+member is alive (D1623). The confirmation is a fresh echo, so the
+argument above is unchanged. A statement still unconfirmed then fails as
+a connection lost, so its client reconnects and finds the new primary.
 
 The lease follows Gray and Cheriton, "Leases" (1989), and the quorum
 check of Ongaro's thesis (2014). The other way, asking the group before
@@ -345,7 +349,36 @@ A replica must count its primary's silence from the last frame it heard,
 not from a stall of its own thread. So a turn steps the ticks due before
 each frame arrived, then the frame (D1423). A replica that did not run
 for a while, but heard its primary throughout, does not start a view
-change.
+change. When the whole process stalls, its transport stalls too and no
+frame arrives, so the ticks a turn takes at once are late but the last,
+and a backup counts no silence in a late tick (D1624). A stall counts as
+one tick, and a group frozen past a view timeout keeps its view. Time
+passes by a late tick as by any other, so the lease still lapses in real
+time, and a backup only waits longer, which the lease's argument allows.
+
+Nor does one that alone hears no primary. A replica whose timer runs
+out first asks the other members whether they would change views, and
+starts the change only once a quorum, itself counted, is willing
+(D1620). A backup replica that hears its primary is not willing, and
+neither is a primary a quorum answers. So a member cut off on its own
+links, slow to run, or restarted before its links are made deposes no
+primary the rest follow, and the views do not churn while it lags. A
+member asked that is normal in a later view says so, and the asker
+joins that view and fetches what it lacks, which is how a member
+restarted while the group moved on finds the group's view. The asking
+changes no replica's view or status, so the view change after it is
+the paper's, and the lease's argument above is unchanged.
+
+A link between two members is a connection one makes and the other
+takes, and each end hears the other's heartbeats (D1621). Each end
+drops a link it has heard nothing on for a few of its own ticks,
+counted from the last byte read so that a stall of its own counts as
+one, and the member that made it makes it again, resolving
+the other's name at each attempt. A member restarted at a new address,
+its old one silent, is so reached again within a view timeout, before
+its backup replicas would give it up, and TCP keepalive watches the
+link as well should the program stop and its system keep the
+connection (D1622).
 
 SQL clients get no at-most-once guarantee (D57). A client that loses its
 connection while committing may not know whether its commit took
@@ -403,7 +436,9 @@ killed crashes each of them at any step, and a partition cuts links
 between nodes one way each, in any shape (D1881). A node's clock is
 moved at times, within the maximum offset and past it, and its
 replicas tick with it. A node that finds itself past the offset from
-most of the others stops serving until the clocks are set right. Beside
+most of the others stops serving until the clocks are set right. A
+replica made again may come back at a new address, and a group may
+stall whole, as in a single group's runs. Beside
 the groups run stand-ins for what is still to be built. A toy store's
 transactions are the groups' records, a page service's shards follow
 the logs and are lost and made again from a store that dies at its

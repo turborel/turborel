@@ -246,9 +246,12 @@ impl Core {
     }
 
     /// `ticks` ticks of the consensus, and of a state transfer fetched.
+    /// \[DESIGN\] Taken at once, as the driver did not run while they came
+    /// due, all but the last are late (`Input::LateTick`), so they count as
+    /// one silence (RULES.md D1624).
     pub(super) fn ticked(&mut self, ticks: u64) -> Result<()> {
-        for _ in 0..ticks {
-            self.step(Input::Tick)?;
+        for k in 1..=ticks {
+            self.step(if k < ticks { Input::LateTick } else { Input::Tick })?;
             self.tick_transfer()?;
             self.tell_room()?;
         }

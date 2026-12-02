@@ -39,7 +39,8 @@ fn sweep(plan: &ClusterPlan, seeds: Range<u64>) -> Vec<ClusterReport> {
 /// of three, with a spare each, on five nodes, through node kills at any
 /// moment, partitions of every shape, clocks moved up to and past the
 /// maximum offset, frames lost, doubled and reordered, members changed and
-/// primacy handed over. Each group stays safe and converges, and its
+/// primacy handed over, replicas made again at new addresses and groups
+/// stalled whole. Each group stays safe and converges, and its
 /// transactions' history shows no anomaly. Nodes past the offset stop
 /// serving and none is left stopped once the clocks are set right. Each
 /// kind of fault is met in most seeds.
@@ -51,6 +52,7 @@ fn many_groups_on_many_nodes_stay_safe_and_converge() {
     assert!(most(all(|r| r.kills > 0)) && most(all(|r| r.partitions > 0)) && most(all(|r| r.skews > 0)), "faults hardly met");
     assert!(all(|r| r.stops > 0) > 0, "no node ever stopped for its clock");
     assert!(all(|r| r.groups.iter().any(|g| g.epochs > 0 && g.handed_over > 0)) > 0, "no group changed members and hands");
+    assert!(all(|r| r.groups.iter().any(|g| g.stalls > 0)) > 0, "no group stalled");
     assert!(reports.iter().all(|r| r.committed > 100 && r.groups.iter().all(|g| g.crashes > 0)), "{reports:?}");
 }
 
