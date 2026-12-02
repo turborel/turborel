@@ -44,18 +44,6 @@ fn every_message_of_a_part_reads_back_as_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1509, D1515. Rows a member gives that
-/// hold values of kinds built in, a geometry, read back as written, as a
-/// part's are.
-#[test]
-fn rows_of_kinds_built_in_read_back_as_written() {
-    let point = crate::geometry::Geometry::from_wkt("POINT (1.5 -3)", 4326).unwrap().to_value();
-    let rows = vec![vec![int(1), point]];
-    let Message::Rows(at, given) = Message::decode(&Message::Rows(3, rows.clone()).encode()).unwrap() else { panic!("not rows") };
-    assert_eq!(at, 3);
-    assert_eq!(format!("{given:?}"), format!("{rows:?}"));
-}
-
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. The error a read raises,
 /// as a member's morsel raises it, reads back from its done message whole,
 /// its code, message, rule, SQLSTATE and all, so the asking node fails

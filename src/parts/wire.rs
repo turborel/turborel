@@ -4,8 +4,8 @@
 //! Integers are little-endian. Strings and bytes are a length u32, then
 //! them. Rows and values are as `value/codec.rs` writes them, each large
 //! object held whole in its row, as no member reads another's stores. A
-//! value of a kind beyond the standard is read among the kinds built in,
-//! as a part's are (RULES.md D1509).
+//! row's value of a kind beyond the standard is read among the gathering
+//! database's kinds (`Message::decode_with`, RULES.md D1608).
 //!
 //! ```text
 //! to the member:
@@ -136,9 +136,7 @@ impl Message {
     ///
     /// SQLCODE -919 if they are malformed.
     pub fn decode(bytes: &[u8]) -> Result<Message> {
-        // A row a member gives may hold a value of a kind built in, as a
-        // geometry or a vector, read among the kinds a part's are.
-        Message::read(Reader::received(bytes, WHAT).with_types(crate::spread::fragment::built_in_kinds()))
+        Message::read(Reader::received(bytes, WHAT))
     }
 
     /// The message `bytes` hold, the kind of each value of its rows beyond
