@@ -163,5 +163,5 @@ fn the_role_option_sets_the_role_at_sign_in() {
     let line: Vec<String> = ["-U", "X", "-p", &port, "--role", "NONE_SUCH"].iter().map(|a| (*a).to_owned()).collect();
     let Ok(turborel_cli::Command::Run(given)) = turborel_cli::parse(&line, &|_: &str| None::<String>) else { panic!("{line:?}") };
     let refused = turborel_cli::connect(&given, || Ok(String::new())).err().unwrap();
-    assert!(refused.to_string().contains("0P000"), "{refused}");
+    assert!(refused.contains("0P000"), "{refused}");
 }

@@ -33,7 +33,7 @@ fn database() -> Database {
 }
 
 /// A connection to `server` as `user`, naming the role `role`.
-fn as_role(server: &Running, user: &str, role: &str) -> turborel_client::Result<Connection<TcpStream>> {
+fn as_role(server: &Running, user: &str, role: &str) -> turborel_client::connection::Result<Connection<TcpStream>> {
     let stream = TcpStream::connect(server.address).unwrap();
     Connection::open_offering(stream, (user, &mut Trust), Offer::default().role(role))
 }
