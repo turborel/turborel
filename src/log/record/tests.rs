@@ -51,6 +51,10 @@ fn every_kind() -> Vec<Record> {
             expressions: vec![(0, "UPPER(\"N\")".into()), (3, "A + B".into())],
         },
         Change::AlterIndex { name: "I".into(), options: vec![] },
+        Change::AlterIndex {
+            name: "ïndex".into(),
+            options: vec![("HNSW.EF_SEARCH".into(), Value::Exact(Decimal::new(64, 0))), ("SHAPE".into(), Value::Char("TALL".into()))],
+        },
         Change::DropIndex { name: "I".into() },
         Change::Trained { index: "ïndex".into(), state: vec![0, 0xFF, 7] },
         Change::Trained { index: String::new(), state: vec![] },
