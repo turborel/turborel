@@ -185,9 +185,9 @@ fn a_view_change_carries_windows() {
 /// Verifies: [EXTENSION] RULES.md D57. A journal kept in a log lets the
 /// records through a position go. Opened again, it holds the window, its
 /// records from the position after. One kept in a file log drops the
-/// segments before the first record kept, once the retention is durable.
-/// A retention past every record held leaves the journal empty, beginning
-/// after it.
+/// segments before the first record kept, once a sync makes the retention
+/// durable, and not before (RULES.md D1637). A retention past every
+/// record held leaves the journal empty, beginning after it.
 #[test]
 fn a_journal_lets_records_go_with_its_segments() {
     let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
@@ -235,6 +235,8 @@ fn a_journal_lets_records_go_with_its_segments() {
     let before = segments();
     assert!(before > 3_usize, "{before} segments");
     on_files.retain(Lsn(30)).unwrap();
+    assert_eq!(segments(), before, "none dropped before the retention is durable");
+    on_files.sync().unwrap();
     assert!(segments() < before, "segments dropped: {} of {before}", segments());
     let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((kept.first, kept.records.len()), (Lsn(30), 10_usize));

@@ -10,6 +10,18 @@
 //! replica whose disk filled for a while serves again once it writes,
 //! with no restart of its node. Its jobs start it again (`DriverJob`),
 //! waiting longer after each try while its journal still fails.
+//!
+//! \[DESIGN\] A primary whose database stopped taking changes is started
+//! again the same way (RULES.md D1618). An abort record its log refused,
+//! as a hand-over pending refuses every record, stops the database's
+//! changes until it is opened again (D1258). A hand-over that then fails
+//! leaves the replica serving, a group with no writer. So its job halts
+//! it, once it serves promoted, asks no hand-over and is not already to
+//! be opened again. Its backups then hear nothing and change the view,
+//! and the transaction left open in the log is aborted by the primary
+//! promoted (D1413). A node of host plug-ins has no remake. Its node is
+//! stopped as any part's failure stops it (`Driver::on_halt`, D270), and
+//! recovers from its files and journal as it next starts.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
@@ -27,11 +39,12 @@ pub type Remake = Arc<dyn Fn() -> Result<(Box<dyn Consensus>, Box<dyn Journal>, 
 
 impl Driver {
     /// \[DESIGN\] Starts it again with what `remake` makes (RULES.md
-    /// D1429), if it failed of an I/O error (SQLCODE -915) and no turn
-    /// carries out what its database is asked. Its journal is let go first,
-    /// then opened again, its consensus made from what that holds, and its
-    /// database is to be deposed and opened again. It tells whether it was
-    /// started.
+    /// D1429, D1618), if it failed of an I/O error (SQLCODE -915), as its
+    /// journal fails or as its database stopped taking changes while it
+    /// served, and no turn carries out what its database is asked. Its
+    /// journal is let go first, then opened again, its consensus made from
+    /// what that holds, and its database is to be deposed and opened again.
+    /// It tells whether it was started.
     ///
     /// # Errors
     ///
@@ -42,6 +55,9 @@ impl Driver {
         if applying.is_some() {
             return Ok(false);
         }
+        // \[DESIGN\] A sync in flight ends first, so none of the journal let
+        // go ends after its replacement is made (RULES.md D1635).
+        let syncing = self.syncing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(failed) = core.failed.clone() else { return Ok(false) };
         if failed.code != Code::Io {
@@ -58,9 +74,34 @@ impl Driver {
             }
         };
         core.started_again(consensus, journal, recovered);
-        drop((core, applying));
+        drop((core, syncing, applying));
         self.changed.notify_all();
         Ok(true)
+    }
+}
+
+impl Driver {
+    /// \[DESIGN\] Halts it of `stopped`, the failure that stopped its
+    /// database's changes, if one did while it serves, promoted, with no
+    /// hand-over asked and no opening again owed (RULES.md D1618). Its job
+    /// then starts it again (`start_again`), or, on a node of host
+    /// plug-ins, its node is stopped as it halts (`on_halt`, D270). It
+    /// tells whether it halted.
+    pub(super) fn halt_stopped(&self, stopped: Option<SqlError>) -> bool {
+        let Some(cause) = stopped else { return false };
+        let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+        let reopening = core.pending.iter().any(|e| matches!(e, Effect::Stop | Effect::Restart));
+        let waiting = matches!(core.handed, super::Handed::Waiting);
+        let stuck = core.failed.is_none() && core.serving.is_some() && core.promoted && !waiting && !reopening;
+        drop(core);
+        if stuck {
+            let why = format!(
+                "[DESIGN] RULES.md D1618: the database stopped taking changes while it served, so the replica halts to be started again: {}",
+                cause.described()
+            );
+            self.fail_stop(&SqlError::new(Code::Io, why));
+        }
+        stuck
     }
 }
 
@@ -92,6 +133,7 @@ impl Core {
         self.fetching = None;
         self.source = None;
         self.failed = None;
+        self.handed = super::Handed::Idle;
         self.gate.caught_up();
         self.gate_reads();
     }
