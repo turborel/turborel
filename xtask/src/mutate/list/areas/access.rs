@@ -18,7 +18,7 @@ pub const ACCESS: [Mutation; 19] = [
         file: "src/db/prepared.rs",
         original: "    if explained(tokens.iter().map(|t| &t.tok)).is_some() {",
         replacement: "    if explained(tokens.iter().map(|t| &t.tok)).is_some() && tokens.is_empty() {",
-        integration: &["monitor_access::a_prepared_explain_is_refused_as_direct_sql"],
+        integration: &["explain_analyze::monitored::a_prepared_explain_is_refused_as_direct_sql"],
         unit: &[],
     },
     Mutation {
@@ -48,7 +48,7 @@ pub const ACCESS: [Mutation; 19] = [
         file: "src/system/jobs.rs",
         original: "        if !seen.may_monitor() {",
         replacement: "        if !seen.is_owner() {",
-        integration: &["monitor_access::a_monitor_reads_the_files_jobs_and_memory"],
+        integration: &["explain_analyze::monitored::a_monitor_reads_the_files_jobs_and_memory"],
         unit: &[],
     },
     Mutation {
@@ -58,7 +58,7 @@ pub const ACCESS: [Mutation; 19] = [
         file: "src/system/files.rs",
         original: "        let whole = seen.is_owner();",
         replacement: "        let whole = true;",
-        integration: &["monitor_access::a_monitor_reads_the_files_jobs_and_memory"],
+        integration: &["explain_analyze::monitored::a_monitor_reads_the_files_jobs_and_memory"],
         unit: &[],
     },
     Mutation {
@@ -68,7 +68,7 @@ pub const ACCESS: [Mutation; 19] = [
         file: "src/db/explain/overseen.rs",
         original: "        if !refused || !may_monitor(st, &self.auth()) {",
         replacement: "        if !refused {",
-        integration: &["monitor_access::a_monitor_explains_without_privileges_and_sees_no_literal"],
+        integration: &["explain_analyze::monitored::a_monitor_explains_without_privileges_and_sees_no_literal"],
         unit: &[],
     },
     Mutation {
@@ -78,7 +78,7 @@ pub const ACCESS: [Mutation; 19] = [
         file: "src/db/explain/overseen.rs",
         original: "        plan(&widened).map(|text| redacted(&text))",
         replacement: "        plan(&widened)",
-        integration: &["monitor_access::a_monitor_explains_without_privileges_and_sees_no_literal"],
+        integration: &["explain_analyze::monitored::a_monitor_explains_without_privileges_and_sees_no_literal"],
         unit: &[],
     },
     Mutation {
