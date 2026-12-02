@@ -187,10 +187,10 @@ impl StoredFile {
         Ok(n)
     }
 
-    /// Writes `data` at `offset`, growing it as needed, and how many chunks
-    /// it made unsynced that were not.
-    pub(crate) fn write_at(&self, shared: &Shared, data: &[u8], offset: u64) -> Result<usize> {
-        let mut dirtied = 0_usize;
+    /// Writes `data` at `offset`, growing it as needed, and whether a chunk
+    /// it made unsynced passed the cache's bound.
+    pub(crate) fn write_at(&self, shared: &Shared, data: &[u8], offset: u64) -> Result<bool> {
+        let mut past = false;
         let mut done = 0_usize;
         while done < data.len() {
             let at = offset.saturating_add(u64::try_from(done).unwrap_or(u64::MAX));
@@ -198,31 +198,27 @@ impl StoredFile {
             let take = data.len().saturating_sub(done).min(CHUNK_BYTES.saturating_sub(within));
             let piece = data.get(done..done.saturating_add(take)).unwrap_or_default();
             let end = at.saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
-            if self.write_chunk(shared, chunk, (within, piece), end)? {
-                dirtied = dirtied.saturating_add(1);
-            }
-            #[cfg(feature = "test-hooks")]
-            super::hooks::paused(super::hooks::Pause::Written);
+            past |= self.write_chunk(shared, chunk, (within, piece), end)?;
             done = done.saturating_add(take);
         }
-        Ok(dirtied)
+        Ok(past)
     }
 
     /// Writes `piece` at `within` of chunk `chunk`, the file then at least
-    /// `end` bytes, and whether the chunk was not held unsynced before
-    /// (RULES.md D2720). A first try fetches with no turn held. If the
-    /// chunk moved meanwhile, the file's syncing turn is taken, so no put
-    /// moves it again, and each later try ends unless the file was cut
-    /// meanwhile. So a writer never waits on puts it races, one after
-    /// another, without end.
+    /// `end` bytes, and whether it made the chunk unsynced and so passed
+    /// the cache's bound (RULES.md D2720). A first try fetches with no turn
+    /// held. If the chunk moved meanwhile, the file's syncing turn is
+    /// taken, so no put moves it again, and each later try ends unless the
+    /// file was cut meanwhile. So a writer never waits on puts it races,
+    /// one after another, without end.
     fn write_chunk(&self, shared: &Shared, chunk: u64, (within, piece): (usize, &[u8]), end: u64) -> Result<bool> {
-        if let Some(made) = self.try_write(shared, chunk, (within, piece), end)? {
-            return Ok(made);
+        if let Some(past) = self.try_write(shared, chunk, (within, piece), end)? {
+            return Ok(past);
         }
         let _turn = lock(&self.syncing)?;
         loop {
-            if let Some(made) = self.try_write(shared, chunk, (within, piece), end)? {
-                return Ok(made);
+            if let Some(past) = self.try_write(shared, chunk, (within, piece), end)? {
+                return Ok(past);
             }
         }
     }
@@ -230,13 +226,19 @@ impl StoredFile {
     /// One try of `write_chunk`. A chunk held unsynced is written there.
     /// Any other is fetched with the lock let go and copied, and the copy
     /// is held only if the chunk's bytes are still where they were fetched
-    /// from. Whether it made the chunk unsynced, or none if it moved.
+    /// from. The chunk made unsynced is counted against the cache's bound
+    /// under the same lock, so a put that takes it never cleans bytes not
+    /// yet counted. Whether it made the chunk unsynced and passed the
+    /// bound, or none if the chunk moved.
     fn try_write(&self, shared: &Shared, chunk: u64, (within, piece): (usize, &[u8]), end: u64) -> Result<Option<bool>> {
         let source = {
             let mut st = self.state()?;
             if let Some(held) = st.dirty.get_mut(&chunk) {
                 Arc::make_mut(held).get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
                 st.size = st.size.max(end);
+                drop(st);
+                #[cfg(feature = "test-hooks")]
+                super::hooks::paused(super::hooks::Pause::Written);
                 return Ok(Some(false));
             }
             source_in(&st, chunk)
@@ -253,21 +255,25 @@ impl StoredFile {
         bytes.get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
         st.dirty.insert(chunk, Arc::new(bytes));
         st.size = st.size.max(end);
-        Ok(Some(true))
+        let past = shared.cache.dirtied(CHUNK_BYTES);
+        drop(st);
+        #[cfg(feature = "test-hooks")]
+        super::hooks::paused(super::hooks::Pause::Written);
+        Ok(Some(past))
     }
 
     /// Makes it `size` bytes. What lay past a cut reads as zeros if it
     /// grows again, and the chunk it is cut within keeps its bytes before
-    /// the cut alone. How many chunks it made unsynced, and how many
-    /// unsynced it let go.
-    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<(usize, usize)> {
+    /// the cut alone. Whether a chunk it made unsynced passed the cache's
+    /// bound, and how many unsynced it let go.
+    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<(bool, usize)> {
         let (chunk, within) = chunk_of(size);
         let keep = if within == 0 { chunk } else { chunk.saturating_add(1) };
         let shrinks = size < self.state()?.size;
-        let mut made = 0_usize;
+        let mut past = false;
         if within > 0 && shrinks {
             let zeros = vec![0; CHUNK_BYTES.saturating_sub(within)];
-            made = usize::from(self.write_chunk(shared, chunk, (within, &zeros), size)?);
+            past = self.write_chunk(shared, chunk, (within, &zeros), size)?;
         }
         let mut st = self.state()?;
         let before = st.dirty.len();
@@ -278,6 +284,6 @@ impl StoredFile {
             st.cut = Some(st.cut.map_or(keep, |cut| cut.min(keep)));
         }
         st.size = size;
-        Ok((made, before.saturating_sub(st.dirty.len())))
+        Ok((past, before.saturating_sub(st.dirty.len())))
     }
 }

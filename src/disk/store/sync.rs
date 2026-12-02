@@ -60,7 +60,8 @@ impl StoredFile {
             match self.put_chunk(shared, space, (*chunk, bytes), size) {
                 Ok(r) => put.push((*chunk, r)),
                 Err(e) => {
-                    self.unfly()?;
+                    let dropped = self.unfly()?;
+                    shared.cache.cleaned(dropped.saturating_mul(super::tree::CHUNK_BYTES));
                     return Err(e);
                 }
             }
@@ -89,14 +90,21 @@ impl StoredFile {
         Ok(r)
     }
 
-    /// Puts back the chunks a failed put took, where nothing newer is held.
-    fn unfly(&self) -> Result<()> {
+    /// Puts back the chunks a failed put took, where nothing newer is held,
+    /// and how many it dropped for a newer, each counted once too many.
+    fn unfly(&self) -> Result<usize> {
         let mut st = self.state()?;
         let flying = std::mem::take(&mut st.flying);
+        let mut dropped = 0_usize;
         for (chunk, bytes) in flying {
-            st.dirty.entry(chunk).or_insert(bytes);
+            match st.dirty.entry(chunk) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(bytes);
+                }
+                std::collections::btree_map::Entry::Occupied(_) => dropped = dropped.saturating_add(1),
+            }
         }
-        Ok(())
+        Ok(dropped)
     }
 
     /// Makes what was written durable, as the module says. The bytes it

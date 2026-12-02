@@ -10,7 +10,8 @@ pub enum Pause {
     /// Once a chunk not held unsynced is fetched to be copied, before the
     /// copy is held.
     Fetched,
-    /// Once a chunk's piece of the write is written, before the next.
+    /// Once a chunk's piece of the write is written and the file's lock
+    /// let go, before the write returns or goes on to the next chunk.
     Written,
 }
 

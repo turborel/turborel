@@ -214,15 +214,12 @@ impl StoreFile {
         if self.writable { Ok(()) } else { Err(failed("write", &self.path, "it is open for reading only")) }
     }
 
-    /// Counts `made` chunks more held unsynced and `let_go` fewer. Past the
+    /// Counts `let_go` chunks fewer held unsynced, those the write made
+    /// counted as it made them (RULES.md D2720). Once a write `past` the
     /// cache's bound, the file's unsynced chunks are put at once, unless a
     /// sync of it is putting them already.
-    fn held(&self, made: usize, let_go: usize) -> Result<()> {
+    fn held(&self, past: bool, let_go: usize) -> Result<()> {
         self.shared.cache.cleaned(chunk_bytes(let_go));
-        if made == 0 {
-            return Ok(());
-        }
-        let past = self.shared.cache.dirtied(chunk_bytes(made));
         if !past {
             return Ok(());
         }
@@ -239,16 +236,16 @@ impl DiskFile for StoreFile {
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
         self.writable()?;
-        let made = self.file.write_at(&self.shared, data, offset)?;
-        self.held(made, 0)
+        let past = self.file.write_at(&self.shared, data, offset)?;
+        self.held(past, 0)
     }
     fn size(&self) -> Result<u64> {
         Ok(self.file.state()?.size)
     }
     fn set_size(&self, size: u64) -> Result<()> {
         self.writable()?;
-        let (made, let_go) = self.file.set_size(&self.shared, size)?;
-        self.held(made, let_go)
+        let (past, let_go) = self.file.set_size(&self.shared, size)?;
+        self.held(past, let_go)
     }
     /// \[DESIGN\] Puts what was written and then the space's manifest,
     /// for `Data` and `Full` alike, as the store's put is durable once it

@@ -99,3 +99,25 @@ fn a_write_that_grows_a_file_is_put_with_its_size() {
     assert_eq!(bytes_at(&*f, PAGE, PAGE), vec![2; PAGE], "the page within the chunk, in the store");
     assert_eq!(bytes_at(&*f, CHUNK_BYTES, PAGE), vec![3; PAGE], "the chunk past the end, in the store");
 }
+
+/// Verifies: [DESIGN] RULES.md D1535, D2720. A chunk a write makes unsynced
+/// is counted against the cache's bound as it is made. Another handle's
+/// sync puts the chunk before the write returns, and the bytes that put
+/// cleans were counted already. So once all is synced and read again the
+/// cache holds no more than its bound of one chunk.
+#[test]
+fn a_chunk_put_before_its_write_returns_is_counted_once() {
+    let scratch = Scratch::new("store-race-count");
+    let store = store_at(&scratch, "store");
+    let dir = scratch.path("db");
+    let fs = on_store(&store, CHUNK_BYTES);
+    fs.create_dir_all(&dir).unwrap();
+    let _lock = fs.lock(&dir.join("lock")).unwrap();
+    let a = fs.open(&dir.join("f"), OpenMode::CreateNew).unwrap();
+    let b = fs.open(&dir.join("f"), OpenMode::ReadWrite).unwrap();
+    pause_next_write(Pause::Written, Box::new(move || b.sync(Durability::Data).unwrap()));
+    a.write_all_at(&[1; PAGE], 0).unwrap();
+    a.sync(Durability::Data).unwrap();
+    assert_eq!(bytes_at(&*a, 0, PAGE), vec![1; PAGE]);
+    assert!(fs.cached_bytes() <= fs.cache_limit(), "{} cached of {}", fs.cached_bytes(), fs.cache_limit());
+}

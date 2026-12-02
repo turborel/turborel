@@ -1065,7 +1065,7 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
-| D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size under the same lock |
+| D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 
 ### The project
 
@@ -34327,7 +34327,7 @@ next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
 
-#### D2720. A chunk's write is copied only from where its bytes still are, and grows the file's size under the same lock
+#### D2720. A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock
 
 A write to a chunk of a store's file that is not held unsynced fetches
 the chunk, copies it and writes its piece into the copy (D1532). The
@@ -34351,6 +34351,15 @@ wholly past the older size named by no leaf. The cache kept the whole
 chunk, so the process read it right until it was opened again. A write
 now grows the size under the same lock as it changes the chunk, and a
 put sees both or neither.
+
+The bytes held unsynced are counted against the cache's bound (D1535).
+A write counted the chunk it made unsynced only once it had returned,
+so a put between took the chunk and cleaned bytes not yet counted. The
+count, which never goes below zero, then lost the put and kept the
+write, and the cache held a chunk too many for good. A chunk is now
+counted under the same lock as it is made unsynced, so a put only ever
+cleans what was counted. A put that fails puts its chunks back, and one
+dropped for a newer write of the same chunk is cleaned then.
 
 Each race is made to happen in a test by hooks the `test-hooks` feature
 alone builds (`disk::store::pause_next_write`).

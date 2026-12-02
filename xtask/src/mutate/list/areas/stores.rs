@@ -5,7 +5,7 @@ use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 9] = [
+pub const STORES: [Mutation; 10] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -61,8 +61,8 @@ pub const STORES: [Mutation; 9] = [
         package: Package::Core,
         breaks: "unsynced writes past the cache's bound are held, not put early, so the cache grows past it (D1535)",
         file: "src/disk/store/handle.rs",
-        original: "        let past = self.shared.cache.dirtied(chunk_bytes(made));\n        if !past {",
-        replacement: "        let past = self.shared.cache.dirtied(chunk_bytes(made));\n        if !past || made > 0 {",
+        original: "        if !past {\n            return Ok(());\n        }\n        let Ok(_turn)",
+        replacement: "        if !past || true {\n            return Ok(());\n        }\n        let Ok(_turn)",
         integration: &["store::backend::the_cache_holds_no_more_than_its_bound"],
         unit: &[],
     },
@@ -79,11 +79,21 @@ pub const STORES: [Mutation; 9] = [
     Mutation {
         name: "store-size-grown-after-write",
         package: Package::Core,
-        breaks: "a write grows the file's size only after it changed the chunk, so a put between cuts the chunk short (D2720)",
+        breaks: "a write grows the file's size only after it let the file's lock go, so a put between cuts the chunk short (D2720)",
         file: "src/disk/store/file.rs",
-        original: "            if self.write_chunk(shared, chunk, (within, piece), end)? {\n                dirtied = dirtied.saturating_add(1);\n            }\n            #[cfg(feature = \"test-hooks\")]\n            super::hooks::paused(super::hooks::Pause::Written);\n",
-        replacement: "            if self.write_chunk(shared, chunk, (within, piece), at)? {\n                dirtied = dirtied.saturating_add(1);\n            }\n            #[cfg(feature = \"test-hooks\")]\n            super::hooks::paused(super::hooks::Pause::Written);\n            {\n                let mut st = self.state()?;\n                st.size = st.size.max(end);\n            }\n",
+        original: "        st.size = st.size.max(end);\n        let past = shared.cache.dirtied(CHUNK_BYTES);\n        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        Ok(Some(past))",
+        replacement: "        let past = shared.cache.dirtied(CHUNK_BYTES);\n        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        let mut st = self.state()?;\n        st.size = st.size.max(end);\n        Ok(Some(past))",
         integration: &["store::races::a_write_that_grows_a_file_is_put_with_its_size"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-unsynced-counted-after-lock",
+        package: Package::Core,
+        breaks: "a chunk made unsynced is counted only after the file's lock is let go, so a put that takes it first cleans bytes not yet counted and the count drifts past the bound (D2720)",
+        file: "src/disk/store/file.rs",
+        original: "        let past = shared.cache.dirtied(CHUNK_BYTES);\n        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        Ok(Some(past))",
+        replacement: "        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        Ok(Some(shared.cache.dirtied(CHUNK_BYTES)))",
+        integration: &["store::races::a_chunk_put_before_its_write_returns_is_counted_once"],
         unit: &[],
     },
     Mutation {
