@@ -20,6 +20,9 @@ use crate::common::Scratch;
 /// The most changes a step of these makes, past which a test fails.
 const MOST: u64 = 400;
 
+/// The bytes of a page, as a file is grown here.
+const PAGE: usize = 8192;
+
 /// The database in `dir` of `store`, opened by a process that dies at the
 /// change after the next `n` it makes from now, or the error it opened with.
 fn dying(store: &Arc<FaultStore>, dir: &Path, n: u64) -> turborel::error::Result<Database> {
@@ -96,7 +99,7 @@ fn a_crash_at_each_change_of_a_file_grown_past_the_cache() {
     fs.create_dir_all(&dir).unwrap();
     let lock = fs.lock(&dir.join("lock")).unwrap();
     let f = fs.open(&dir.join("f"), OpenMode::CreateNew).unwrap();
-    f.write_all_at(&vec![1; 2 * CHUNK_BYTES + CHUNK_BYTES / 2], 0).unwrap();
+    f.write_all_at(&vec![1; 2 * CHUNK_BYTES + 3 * PAGE], 0).unwrap();
     f.sync(Durability::Data).unwrap();
     drop((f, lock, fs));
     let grown = vec![2_u8; 5 * CHUNK_BYTES];
@@ -108,7 +111,7 @@ fn a_crash_at_each_change_of_a_file_grown_past_the_cache() {
         let lock = fs.lock(&dir.join("lock")).unwrap();
         let f = fs.open(&dir.join("f"), OpenMode::ReadWrite).unwrap();
         faulty.die_after(n);
-        let written = grown.chunks(8192).zip((0_u64..).step_by(8192)).try_for_each(|(page, at)| f.write_all_at(page, at));
+        let written = grown.chunks(PAGE).zip((0_u64..).step_by(PAGE)).try_for_each(|(page, at)| f.write_all_at(page, at));
         let done = written.is_ok() && f.sync(Durability::Data).is_ok() && !faulty.died();
         drop((f, lock, fs));
         let found = file_in(&inner, &dir);
