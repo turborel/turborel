@@ -9,6 +9,8 @@ use turborel::params::Params;
 
 use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
+mod sign_in;
+
 /// A credentials plug-in, `reversed`, whose verifier is the user's name, a
 /// colon, and the password backwards. It is plain to read, so a test sees what
 /// was kept. A test-local plug-in (RULES.md D6); no real one is so weak.
