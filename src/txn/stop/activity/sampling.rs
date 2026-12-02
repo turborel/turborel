@@ -49,6 +49,10 @@ const MOST_MEAN: u64 = 1 << 24;
 /// the window.
 const WINDOW: u64 = 16;
 
+/// The bits of the average rate below its unit, so a session of a few
+/// statements an interval is not rounded down at each span to 1.
+const FRACTION: u32 = 16;
+
 /// The instant times are counted from, the first asked for.
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 
@@ -69,8 +73,9 @@ pub(crate) struct Sampling {
     last: AtomicU64,
     /// The mean of the last countdown.
     mean: AtomicU64,
-    /// The statements in each interval by the session's average rate, at
-    /// least 1, 0 before a span is measured.
+    /// The statements in each interval by the session's average rate, in
+    /// units of 1 over 2 to the `FRACTION`, at least 1, 0 before a span is
+    /// measured.
     rate: AtomicU64,
     /// The state of its sequence, 0 before it is seeded.
     seed: AtomicU64,
@@ -118,11 +123,11 @@ impl Sampling {
 
     /// The session's rate averaged with `since` statements run in `took`
     /// nanoseconds, the span weighing by its share of the window and at
-    /// most the whole of it.
+    /// most the whole of it, rounded to whole statements.
     fn averaged(&self, took: u64, since: u64, every: Duration) -> u64 {
         let every = u128::from(u64::try_from(every.as_nanos()).unwrap_or(u64::MAX));
         let took = u128::from(took);
-        let measured = u128::from(since).saturating_mul(every).checked_div(took).unwrap_or(0);
+        let measured = (u128::from(since) << FRACTION).saturating_mul(every).checked_div(took).unwrap_or(0);
         let window = every.saturating_mul(u128::from(WINDOW)).max(1);
         let weight = took.min(window);
         let rate = match u128::from(self.rate.load(Ordering::Relaxed)) {
@@ -135,7 +140,7 @@ impl Sampling {
         };
         let rate = u64::try_from(rate).unwrap_or(u64::MAX).max(1);
         self.rate.store(rate, Ordering::Relaxed);
-        rate
+        rate.saturating_add(1 << (FRACTION - 1)) >> FRACTION
     }
 
     /// Whether the statement running reads the clock.
