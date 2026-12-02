@@ -3,7 +3,9 @@
 //! "associated with INFORMATION_SCHEMA" this implementation adds. A row
 //! gives where the file is, its kind, its class of durability, whether its
 //! descriptor is open, and its reads, writes and syncs. As with
-//! MEMORY_RESERVATIONS, only the database's owner sees the rows.
+//! MEMORY_RESERVATIONS, only the database's owner, and a user granted the
+//! role MONITOR the owner created (`Seen::may_monitor`, RULES.md D2482),
+//! see the rows.
 
 use std::path::Path;
 
@@ -41,7 +43,7 @@ impl SystemTable for Files {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
         let shown = |p: &Path| cut_at(&p.display().to_string(), PATH_LENGTH);

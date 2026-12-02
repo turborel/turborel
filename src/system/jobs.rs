@@ -4,7 +4,8 @@
 //! row gives the job's label, whether it is idle, due or running, whether
 //! a thread of its own runs it, how often it ran and was restarted after a
 //! panic, and its last error. As with MEMORY_RESERVATIONS, only the
-//! database's owner sees the rows.
+//! database's owner, and a user granted the role MONITOR the owner created
+//! (`Seen::may_monitor`, RULES.md D2482), see the rows.
 
 use super::{Seen, SystemTable, count, counted, cut_at, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -37,7 +38,7 @@ impl SystemTable for Jobs {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
         Ok(seen

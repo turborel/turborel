@@ -1,6 +1,8 @@
 //! \[EXTENSION\] What a replica shows of its group (RULES.md D57). It is
 //! INFORMATION_SCHEMA.REPLICAS, a row a member, shown to the database's
-//! owner. A row holds the member's number and address, whether it is this
+//! owner and to a user granted the role MONITOR the owner created. A
+//! monitor sees ADDRESS null, as a member's address is the owner's to know
+//! (RULES.md D2482). A row holds the member's number and address, whether it is this
 //! node, its role in the view this node knows, and the view's number. It
 //! holds whether this node's link to it is up, and how long ago a frame
 //! from it arrived. The transport and the driver's watch keep what it shows
@@ -111,7 +113,7 @@ impl SystemTable for Replicas {
     fn columns(&self) -> Vec<ColumnDesc> {
         vec![
             counted("MEMBER"),
-            text("ADDRESS", ADDRESS_LENGTH, true),
+            text("ADDRESS", ADDRESS_LENGTH, false),
             text("IS_SELF", 3, true),
             text("ROLE", 7, true),
             counted("EPOCH"),
@@ -124,9 +126,10 @@ impl SystemTable for Replicas {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        if !seen.may_monitor() {
             return Ok(Vec::new());
         }
+        let owner = seen.is_owner();
         let yes = |is: bool| Value::Char(if is { "YES" } else { "NO" }.into());
         let shown = |s: &str| Value::Char(s.into());
         let links = self.0.known.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -146,7 +149,7 @@ impl SystemTable for Replicas {
             let role = role_of(view.map(|(_, primary)| primary == *member), !me || self.1.confirmed_view().is_some());
             vec![
                 count(u64::from(member.0)),
-                shown(address),
+                if owner { shown(address) } else { Value::Null },
                 yes(me),
                 shown(role),
                 count(epoch),
