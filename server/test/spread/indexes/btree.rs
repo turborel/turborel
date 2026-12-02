@@ -26,7 +26,10 @@ fn a_btree_index_spreads_cut_at_its_keys() {
         tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE B (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, V INTEGER)",
         filled,
         counted: "SELECT COUNT(*), SUM(V) FROM B",
-        queries: &["SELECT K, V FROM B WHERE G = 4 AND K < 5000", "SELECT V, COUNT(*) FROM B WHERE G = 2 AND K < 5000 GROUP BY V"],
+        queries: &[
+            "SELECT K, V FROM B WHERE G = 4 AND MOD(K, 4) <> 3",
+            "SELECT V, COUNT(*) FROM B WHERE G = 2 AND MOD(K, 4) <> 3 GROUP BY V",
+        ],
         cut: "cut by keys of BGV",
     });
 }

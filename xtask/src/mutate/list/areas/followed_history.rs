@@ -5,13 +5,14 @@
 //! position applied only once a replay applied its records, the versions
 //! a replay keeps and files for collection, and the life of the store a
 //! following database opened again begins past what its files hold
-//! (D1607).
+//! (D1607). Its replay keeps the zones of the tables it writes from the
+//! first (D868).
 
 use super::super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the requirements of a following
 /// database's history.
-pub const FOLLOWED_HISTORY: [Mutation; 13] = [
+pub const FOLLOWED_HISTORY: [Mutation; 14] = [
     Mutation {
         name: "covered-floor",
         package: Package::Core,
@@ -144,5 +145,15 @@ pub const FOLLOWED_HISTORY: [Mutation; 13] = [
         replacement: "out.put_u64(0);",
         integration: &[],
         unit: &["db::image::tests::an_image_reads_back_as_written"],
+    },
+    Mutation {
+        name: "replay-leaves-table-cold",
+        package: Package::Core,
+        breaks: "a following database's replay leaves a table cold, so its first scan told a condition reads every row until its zones are summed up",
+        file: "src/engine/rows/history.rs",
+        original: "        self.zones.warm();\n        self.next.fetch_max",
+        replacement: "        self.next.fetch_max",
+        integration: &["followed_history::zoned::a_following_database_passes_by_the_zones_its_primary_does"],
+        unit: &[],
     },
 ];

@@ -44,7 +44,7 @@ fn a_json_index_spreads_cut_at_its_documents() {
         filled: filled(),
         counted: "SELECT COUNT(*), SUM(ID) FROM D",
         queries: &[
-            "SELECT ID FROM D WHERE JSON_EXISTS(DOC, 'lax $ ? (@.n == 3)') AND ID < 4000",
+            "SELECT ID FROM D WHERE JSON_EXISTS(DOC, 'lax $ ? (@.n == 3)') AND MOD(ID, 5) <> 4",
             "SELECT COUNT(*) FROM D WHERE JSON_VALUE(DOC, 'lax $.kind') = 'k2' AND ID > 1000",
             "SELECT ID FROM D WHERE JSON_VALUE(DOC, 'lax $.kind') = 'k7' AND ID > 1000",
         ],

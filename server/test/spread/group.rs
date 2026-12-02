@@ -27,6 +27,10 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Pki, Scratch, secured};
 use crate::replication::{eventually, ports};
 
+/// The tries `Group::on_primary` gives its work, each cut short by a view
+/// change at most.
+const TRIES: usize = 8;
+
 /// How often a relay's threads look whether it was closed.
 const LOOK: Duration = Duration::from_millis(20);
 
@@ -276,16 +280,31 @@ impl Group {
     }
 
     /// Does `work` on the member serving as primary until it is done, on
-    /// the one serving next if a view change deposed it meanwhile.
+    /// the one serving next if a view change deposed it meanwhile. Each try
+    /// waits up to `PATIENCE` for a member to serve, so a setup of many
+    /// seconds that a view change cuts short is tried again whole, up to
+    /// `TRIES` times, and not cut off by one wait over all its tries. A
+    /// commit whose primary a view change deposed while it synced is in
+    /// doubt, and it is tried again too, as every setup is made to be. In
+    /// doubt with no view change is a failure.
     pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
-        assert!(eventually(|| {
-            let Some(node) = self.nodes.iter().find(|n| n.serves()) else { return false };
-            match work(&node.db) {
-                Ok(()) => true,
-                Err(Code::TransactionState | Code::Conflict | Code::Connection) => false,
-                Err(e) => panic!("{e:?}"),
+        let (began, mut tries) = (std::time::Instant::now(), Vec::new());
+        for _ in 0..TRIES {
+            let at = self.primary();
+            let changes = self.nodes[at].kept.of("Replica").len();
+            let outcome = work(&self.nodes[at].db);
+            tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
+            match outcome {
+                Ok(()) => return,
+                Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
+                Err(Code::InDoubt) => {
+                    assert!(self.nodes[at].kept.of("Replica").len() > changes, "InDoubt with no view change after {tries:?}");
+                }
+                Err(e) => panic!("{e:?} after {tries:?}"),
             }
-        }));
+        }
+        let changes: Vec<Vec<String>> = self.nodes.iter().map(|n| n.kept.of("Replica")).collect();
+        panic!("the work is not done on a primary: tries {tries:?}, changes {changes:?}");
     }
 
     /// Drops schema Y on `db` when an earlier try of a setup left it, in

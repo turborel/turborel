@@ -290,7 +290,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	f6e8f99c9daf90c5	the decision of the open time adds a diagnostic checking an index against its table and tests of crashes at random, which the tables chapter does not describe, so it stays true
+06-tables	decision	D1497	5781c3d832549a2e	the decision of the open time now takes back the entries held on the mending thread after the workers look them up, which the tables chapter does not describe, so it stays true
 06-tables	decision	D15	8de599b9a4a0325a	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -413,7 +413,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	43bd4279adf3fdda	
+08-log	chapter	-	7f4e2e0e0a70acf3	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -422,7 +422,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	f6e8f99c9daf90c5	the decision of the open time adds a diagnostic checking an index against its table and tests of crashes at random, while the mending the log chapter tells is unchanged, so it stays true
+08-log	decision	D1497	5781c3d832549a2e	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
@@ -473,7 +473,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	9873b305035c0702	
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
-08-log	tree	src/db/recovery	a28f78aae4dd1473	
+08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
 09-storage	chapter	-	db8999c1f4c7632c	

@@ -18640,7 +18640,14 @@ These warm the table:
 - the first plan that weighs an index-only read of the table
   (`settled_share`);
 - the first read that asks whether a row is visible to all;
-- the first count of its rows.
+- the first count of its rows;
+- on a following database, the first change its replay writes into it.
+
+A following database's readers are the ones that scan, and no read of
+its primary warms its tables. Warmed only by a reader, a table replay
+filled would be read whole until the maintenance thread had summed every
+zone up. So its replay warms it, and each change replayed keeps its zone
+from the first (D1502).
 
 Warming makes a zone not known for every block of row ids given so far,
 and the maintenance thread sums them up as it does those of a table
@@ -32005,11 +32012,17 @@ Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
-change's images are gathered as it is redone and taken back in batches
-on the workers. Those of every index are spread over every worker by the
-hash of their row, as taking an entry back leaves the same index whatever
-order the rows come in, and one row's are taken back by one worker in
-their order. A checkpoint captures its tables and indexes with the gate
+change's images are gathered as it is redone and looked up in batches on
+the workers. Those of every index are spread over every worker by the
+hash of their row. The few an index holds are then taken back on the
+thread mending, in the order the batch met them. A removal may take a
+leaf out of a B-link tree, whose page is freed once no operation on the
+tree may hold it (D814). Made on the workers beside each other's look
+ups, which pages were freed, and when, hung on how the threads met, so a
+database's free pages and the room it tells its group differed from one
+open to the next, and a simulated run was not made again from its seed
+(D57). On one thread after the look ups, they free what a taking back on
+one thread frees. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a
