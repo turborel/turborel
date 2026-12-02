@@ -4,9 +4,11 @@
 //! the part so far, from its session's count of rows read. The node here
 //! takes the latest each member told as that member's progress of the
 //! pipeline's source, its scan, beside the scan's own count of the
-//! morsels read here. A member of an older build tells no such count, and
-//! a node of one reads none it is not told, as both read the counts they
-//! know by place.
+//! morsels read here. The count is one more in the done message's list of
+//! counts, so the message's form is as it was (`parts/wire.rs`). A node
+//! of an older build reads the counts of its own counted steps by place
+//! and leaves the one past them unread. A member of an older build tells
+//! none, and its rows are shown as not known, never as none.
 
 use std::sync::Arc;
 
@@ -56,11 +58,18 @@ pub(super) fn source(plan: &Plan) -> Watch {
 
 impl Remote {
     /// Notes what `member` told of its rows read with a morsel's `counts`,
-    /// the place after its `steps` counted steps', if it told any.
+    /// the place after its `steps` counted steps'.
     pub(super) fn told(&self, member: u32, counts: &[u64], steps: usize) {
-        if let Some((watching, &rows)) = self.watch.counted().zip(counts.get(steps)) {
-            watching.member_counted(u64::from(member), rows);
-        }
+        told(&self.watch, member, (counts, steps));
+    }
+}
+
+/// Notes on `watch`'s count what `member` told with a morsel's `counts`,
+/// its rows read at the place after its `steps` counted steps', or that
+/// it told none, as a member of an older build does not.
+fn told(watch: &Watch, member: u32, (counts, steps): (&[u64], usize)) {
+    if let Some(watching) = watch.counted() {
+        watching.member_counted(u64::from(member), counts.get(steps).copied());
     }
 }
 
@@ -69,4 +78,53 @@ impl Remote {
 pub(super) fn read_since(read: &(Arc<SessionCounts>, u64)) -> u64 {
     let (counts, base) = read;
     counts.rows_read().saturating_sub(*base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parts::wire::Message;
+    use crate::physical::Watching;
+
+    /// The counts of `bytes`, a done message of morsel 3 with no error,
+    /// none if it is not one.
+    fn counts_of(bytes: &[u8]) -> Option<Vec<u64>> {
+        if let Ok(Message::Done(3, counts, None)) = Message::decode(bytes) { Some(counts) } else { None }
+    }
+
+    /// A done message of morsel 3, its counts `counts`, with no error.
+    fn done(counts: &[u64]) -> Vec<u8> {
+        let mut bytes = vec![7, 3, 0, 0, 0];
+        bytes.extend(u32::try_from(counts.len()).unwrap().to_le_bytes());
+        for c in counts {
+            bytes.extend(c.to_le_bytes());
+        }
+        bytes.push(0);
+        bytes
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2645, D1515. A newer member's done
+    /// message, its one counted step's count then its rows read, is the
+    /// bytes of the form a part's messages had, and reads back whole. A
+    /// node reading the counts of its one step by place, as an older one
+    /// does, takes its step's and no more, and a newer one notes the rows
+    /// read. An older member's message, of its step's count alone, reads
+    /// back, and the member's rows are noted as not known, not as none.
+    #[test]
+    fn a_members_rows_read_ride_its_done_counts_either_way() {
+        let newer = Message::Done(3, vec![7, 900], None).encode();
+        assert_eq!(newer, [7, 3, 0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 132, 3, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(newer, done(&[7, 900]));
+        let counts = counts_of(&newer).unwrap();
+        let stepped: Vec<u64> = [0_u64].iter().zip(&counts).map(|(_, c)| *c).collect();
+        assert_eq!(stepped, [7], "an older node takes its step's count");
+        let (watch, rows) = (Watch::default(), Arc::new(Watching::new(1)));
+        watch.give(&rows);
+        told(&watch, 2, (&counts, 1));
+        assert_eq!(rows.members(), [(2, Some(900))]);
+        let older = done(&[7]);
+        let counts = counts_of(&older).unwrap();
+        told(&watch, 5, (&counts, 1));
+        assert_eq!(rows.members(), [(2, Some(900)), (5, None)], "not known");
+    }
 }

@@ -36,7 +36,7 @@ fn a_spread_part_shows_each_members_rows() {
     let seen = seen.lock().unwrap().clone();
     let told: Vec<_> = seen.iter().flatten().filter(|p| p.member.is_some()).collect();
     assert!(!told.is_empty(), "members told: {seen:?}");
-    assert!(told.iter().all(|p| p.kind == "SeqScan" && p.rows > 0), "{told:?}");
+    assert!(told.iter().all(|p| p.kind == "SeqScan" && p.rows.is_some_and(|r| r > 0)), "{told:?}");
     let members: BTreeSet<_> = told.iter().filter_map(|p| p.member).collect();
     assert!(members.len() <= 2, "{members:?}");
     for member in members {

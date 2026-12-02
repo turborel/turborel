@@ -69,14 +69,15 @@ impl Watching {
         self.rows.sum()
     }
 
-    /// Notes that `member` told it has done `rows` rows so far.
-    pub(crate) fn member_counted(&self, member: u64, rows: u64) {
+    /// Notes that `member` told it has done `rows` rows so far, none if it
+    /// told no count.
+    pub(crate) fn member_counted(&self, member: u64, rows: Option<u64>) {
         self.members.noted(member, rows);
         self.paced_now();
     }
 
     /// What each member told it did, by member, in the order first told.
-    pub(crate) fn members(&self) -> Vec<(u64, u64)> {
+    pub(crate) fn members(&self) -> Vec<(u64, Option<u64>)> {
         self.members.read()
     }
 }

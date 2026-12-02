@@ -34,7 +34,7 @@ pub(crate) fn recorded(db: &Database, s: &Session, sql: &str) -> Vec<Vec<Progres
 /// The rows done each time in `seen` of the nodes of kind `kind`, each
 /// node's own, with the rows estimated.
 pub(crate) fn done(seen: &[Vec<Progress>], kind: &str) -> Vec<(u64, Option<u64>)> {
-    seen.iter().flatten().filter(|p| p.kind == kind && p.member.is_none()).map(|p| (p.rows, p.estimated)).collect()
+    seen.iter().flatten().filter(|p| p.kind == kind && p.member.is_none()).map(|p| (p.rows.unwrap(), p.estimated)).collect()
 }
 
 /// Whether `rows` never fall.

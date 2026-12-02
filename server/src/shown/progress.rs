@@ -5,7 +5,8 @@
 //! the connection, as CONNECTIONS does, the plan by its identifier, as
 //! STATEMENT_STATISTICS does, and the node by its number in the plan. It
 //! shows the rows done so far and the rows the planner estimated, null
-//! where it made no estimate. A node of a part spread to the members of a
+//! where it made no estimate. A member of an older build tells no count,
+//! and its rows done are null. A node of a part spread to the members of a
 //! replica group has a row for each member that ran it too, beside its
 //! own. The rows are read from the counts the statement's threads keep,
 //! with no lock they take, so reading them never stops a statement. A
@@ -47,7 +48,7 @@ impl SystemTable for StatementProgress {
             counted("NODE_ID"),
             text("NODE_KIND", KIND_LENGTH, true),
             counted_or_null("MEMBER_ID"),
-            counted("ROWS_DONE"),
+            counted_or_null("ROWS_DONE"),
             counted_or_null("ROWS_ESTIMATED"),
         ]
     }
@@ -75,7 +76,7 @@ fn row(id: u64, p: &Progress) -> Row {
         count(u64::from(p.node)),
         Value::Char(p.kind.into()),
         or_null(p.member),
-        count(p.rows),
+        or_null(p.rows),
         or_null(p.estimated),
     ]
 }

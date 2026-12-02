@@ -88,8 +88,9 @@ pub struct Progress {
     /// The member of a replica group whose part counted these rows, none
     /// for this node's own.
     pub member: Option<u64>,
-    /// The rows done so far.
-    pub rows: u64,
+    /// The rows done so far, none for a member's that told no count, as
+    /// one of an older build does not.
+    pub rows: Option<u64>,
     /// The rows the planner estimated it does, none if it made no
     /// estimate.
     pub estimated: Option<u64>,
@@ -129,7 +130,7 @@ impl Watched {
     pub fn progress(&self) -> Vec<Progress> {
         let mut shown = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
-            let row = |member: Option<u64>, rows: u64| Progress {
+            let row = |member: Option<u64>, rows: Option<u64>| Progress {
                 plan: self.plan,
                 began: self.began,
                 node: node.id,
@@ -138,7 +139,7 @@ impl Watched {
                 rows,
                 estimated: node.estimated,
             };
-            shown.push(row(None, node.rows.rows()));
+            shown.push(row(None, Some(node.rows.rows())));
             shown.extend(node.rows.members().into_iter().map(|(member, rows)| row(Some(member), rows)));
         }
         shown
