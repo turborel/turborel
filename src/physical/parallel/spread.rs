@@ -231,6 +231,40 @@ mod tests {
     /// A spreader of two members, each stating its threads as these.
     struct Stating(Option<u32>);
 
+    /// A spreader of members stating these threads, in order.
+    struct Each(Vec<Option<u32>>);
+
+    impl Spreader for Each {
+        fn members(&self) -> Vec<Member> {
+            (1..).zip(&self.0).map(|(id, &threads)| Member { id, threads }).collect()
+        }
+
+        fn open(&self, _: Member) -> Result<Box<dyn PartLink>> {
+            Err(SqlError::new(Code::Api, "[DESIGN] no member"))
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A member stating more
+    /// threads than are left of a part's room is taken, giving a share of
+    /// its threads, and does not keep out the members after it. A part of
+    /// 16,000 rows in 80 morsels on one thread here, reading 40,000 and
+    /// giving back 13,000, has room for three threads, and a member stating
+    /// eight is taken. Giving back 4,000 it has room for ten, and a member
+    /// stating eight and one stating four after it are both taken, the
+    /// second giving two.
+    #[test]
+    fn a_member_past_the_room_gives_a_share() {
+        let mut st = State::with_builtins(Box::new(MemoryCatalog::default()));
+        set(&mut st, "EXECUTOR.SPREAD_MEMBERS", 2);
+        set(&mut st, "EXECUTOR.MORSEL_ROWS", 200);
+        set(&mut st, "EXECUTOR.SPREAD_MORSEL_COST", 0);
+        let both = |est: f64| Plan::Append { left: scan(8_000, 20_000.0_f64), right: scan(8_000, 20_000.0_f64), est };
+        st.jobs.spreading().set(Some(Arc::new(Each(vec![Some(8)]))));
+        assert_eq!(members(&st, &both(13_000.0_f64), (16_000, 1)), 1, "a member of eight in a room of three");
+        st.jobs.spreading().set(Some(Arc::new(Each(vec![Some(8), Some(4)]))));
+        assert_eq!(members(&st, &both(4_000.0_f64), (16_000, 1)), 2, "members of eight and four in a room of ten");
+    }
+
     impl Spreader for Stating {
         fn members(&self) -> Vec<Member> {
             vec![Member { id: 1, threads: self.0 }, Member { id: 2, threads: self.0 }]
