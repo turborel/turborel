@@ -39,7 +39,9 @@ pub(super) use dirty::Dirtied;
 pub(super) use resize::Sized;
 
 use super::hits::Kept;
-use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, PageRef, Pin, PoolCounts, SHARDS, Shard, Source, count, missed};
+use super::{
+    BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, PageRef, Pin, PoolCounts, SHARDS, Shard, Source, count, missed,
+};
 use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::pager::{Extent, PageId, Pager, PagerCounts};
 use crate::error::{Code, Result, SqlError};
