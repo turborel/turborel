@@ -46,10 +46,11 @@ fn following() -> Database {
 }
 
 /// A database following another's log, as `following` gives, its
-/// background work run only when asked.
+/// background work run only when asked from before its log is set.
 fn following_by_hand() -> Database {
-    let db = following();
+    let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
     db
 }
 
