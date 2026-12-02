@@ -65,6 +65,9 @@ pub(crate) struct Space {
     live: Mutex<Live>,
     fenced: Arc<AtomicBool>,
     committing: Mutex<()>,
+    /// The bytes of its history, counted as checkpoints are kept
+    /// (`history.rs`).
+    pub(crate) history: Mutex<super::history::Counted>,
 }
 
 /// The error of `what` failing on `path`, for `why`.
@@ -134,6 +137,7 @@ impl Space {
             live: Mutex::new(live),
             fenced: Arc::new(AtomicBool::new(false)),
             committing: Mutex::new(()),
+            history: Mutex::default(),
         })
     }
 

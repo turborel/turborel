@@ -154,6 +154,17 @@ pub trait Versions: Send + Sync {
     /// SQLCODE -910 if the checkpoint is not kept or the file was not
     /// there; -915 if the store cannot be read.
     fn open_as_of(&self, dir: &Path, through: u64, path: &Path) -> Result<Box<dyn DiskFile>>;
+    /// The bytes the store keeps of `dir`'s history, its checkpoints kept
+    /// but the newest and the page versions only they read (RULES.md
+    /// D2532), none if it keeps no versions' bytes apart. The default is
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `dir` is not open; -915 if the store cannot be read.
+    fn history(&self, _dir: &Path) -> Result<Option<super::StoreHistory>> {
+        Ok(None)
+    }
 }
 
 /// The refusal of `why`, a misuse of the API.
@@ -210,7 +221,15 @@ impl Versions for StoreFileSystem {
             image: checkpointed.image.clone(),
         };
         put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through, seq), &object.encode())?;
-        sweep(&self.shared, &space)?;
+        {
+            // The sweep and the count of the history are one turn, so a
+            // read counting it meanwhile never sizes an object swept.
+            let mut history = lock(&space.history)?;
+            sweep(&self.shared, &space)?;
+            // [DESIGN] RULES.md D2532: a count that fails is made again as
+            // it is next read, and fails no checkpoint.
+            let _ = history.recount(&self.shared, &space);
+        }
         let since = checkpointed.now.saturating_sub(checkpointed.retain);
         let live = space.live()?;
         Ok(live.kept.iter().filter(|k| k.taken >= since && checkpointed.retain > 0).map(|k| k.start).min())
@@ -314,6 +333,12 @@ impl Versions for StoreFileSystem {
         let origin = Arc::new(keys::Origin { space: space.name.clone(), file: entry.id });
         let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, leaves));
         Ok(super::handle::read_only(file, space, Arc::clone(&self.shared), path))
+    }
+
+    fn history(&self, dir: &Path) -> Result<Option<super::StoreHistory>> {
+        let space = self.locked_space(dir)?;
+        let mut history = lock(&space.history)?;
+        history.read(&self.shared, &space).map(Some)
     }
 }
 

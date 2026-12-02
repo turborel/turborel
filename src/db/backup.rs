@@ -36,7 +36,8 @@ use std::sync::{Arc, Mutex};
 pub(super) use self::archive::archived;
 pub use self::choose::Chosen;
 pub use self::copies::{CopyEntry, CopyOptions, CopyReport};
-pub(crate) use self::history::history_entries;
+pub use self::history::HeldBytes;
+pub(crate) use self::history::{held_bytes, history_entries};
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
 pub use self::seed::{SeedJournal, SeedOptions, SeedReport};
@@ -102,6 +103,18 @@ impl Backups {
     pub(crate) fn copy_entries(&self) -> Result<Vec<CopyEntry>> {
         let files = lock_builtin(&self.files).upgrade();
         files.map_or(Ok(Vec::new()), |files| copies::entries(&files))
+    }
+
+    /// The bytes the store the database open is kept on holds of its
+    /// history, none if it is closed or not on a store (RULES.md D2532).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -915 if the store cannot be read.
+    pub(crate) fn store_history(&self) -> Result<Option<crate::disk::store::StoreHistory>> {
+        let Some(files) = lock_builtin(&self.files).upgrade() else { return Ok(None) };
+        let (fs, dir) = (&files.dir.0, &files.dir.1);
+        fs.versions().map_or(Ok(None), |versions| versions.history(dir))
     }
 }
 

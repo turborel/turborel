@@ -47,6 +47,7 @@ mod host_plugins;
 mod information;
 mod jobs;
 mod memory;
+mod retained;
 mod settings;
 mod sizes;
 mod spatial;
@@ -233,7 +234,8 @@ pub(crate) fn builtin() -> SystemTables {
 
 /// \[EXTENSION\] Adds to `tables` the views of the backups `backups` keeps
 /// (RULES.md D166). They are BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS,
-/// ARCHIVE_STATUS (RULES.md D1615) and DATABASE_COPIES (RULES.md D1543).
+/// ARCHIVE_STATUS (RULES.md D1615), DATABASE_COPIES (RULES.md D1543) and
+/// RETAINED_HISTORY (RULES.md D2530).
 pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::backup::Backups>) {
     for table in backups::tables(backups) {
         tables.insert(name_of(&*table), table);

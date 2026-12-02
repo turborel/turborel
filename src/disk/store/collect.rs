@@ -29,7 +29,7 @@ use crate::error::Result;
 
 /// The live leaves of a space, by file and place, and its live roots.
 #[derive(Default)]
-struct Live {
+pub(super) struct Live {
     leaves: BTreeMap<(u64, u64), Vec<Ref>>,
     roots: BTreeSet<(u64, u64)>,
 }
@@ -84,7 +84,7 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
 }
 
 /// The live leaves and roots of `manifests`, of `space`'s own objects.
-fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Live> {
+pub(super) fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Live> {
     let mut live = Live::default();
     for entry in manifests.iter().flat_map(|m| m.files.values()) {
         if let Leaves::Rooted(root) = &entry.leaves
@@ -107,7 +107,7 @@ fn live_of(shared: &Shared, space: &Space, manifests: &[Manifest]) -> Result<Liv
 
 /// Whether the object of `kind` of file `file` at `index` of version `ver`
 /// is live, of space `space`.
-fn is_live(shared: &Shared, (live, space): (&Live, &str), (kind, file, index, ver): (Kind, u64, u64, u64)) -> Result<bool> {
+pub(super) fn is_live(shared: &Shared, (live, space): (&Live, &str), (kind, file, index, ver): (Kind, u64, u64, u64)) -> Result<bool> {
     match kind {
         Kind::Root => Ok(live.roots.contains(&(file, ver))),
         Kind::Leaf => Ok(live.leaves.get(&(file, index)).is_some_and(|refs| refs.iter().any(|r| r.ver == ver))),

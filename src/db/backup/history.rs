@@ -4,7 +4,12 @@
 //! (`backup/history.rs`) is a block appended and synced. The file manager
 //! knows it as durable, so it goes with every export and backup. It is
 //! read once, as it is first asked for, and again if the database is
-//! opened from another directory since.
+//! opened from another directory since. The bytes its backups and archive
+//! hold are folded as it is read and as it is appended to (`held.rs`).
+
+mod held;
+
+pub use held::HeldBytes;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -58,6 +63,8 @@ pub(super) fn entries_at(fs: &dyn FileSystem, path: &Path, reading: &Reading) ->
 pub(super) struct HistoryFile {
     file: BlockFile,
     entries: Vec<Entry>,
+    /// The bytes its backups and archive hold.
+    held: held::Held,
     fs: Arc<dyn FileSystem>,
     path: PathBuf,
 }
@@ -76,11 +83,12 @@ fn open_history(st: &State, fs: &Arc<dyn FileSystem>, path: &Path) -> Result<His
     let options = BlockOptions::default();
     if !fs.exists(path)? {
         let file = BlockFile::create(&**fs, path, writing.hash, writing.pipeline, options)?;
-        return Ok(HistoryFile { file, entries: Vec::new(), fs: Arc::clone(fs), path: path.to_path_buf() });
+        return Ok(HistoryFile { file, entries: Vec::new(), held: held::Held::default(), fs: Arc::clone(fs), path: path.to_path_buf() });
     }
     let (file, _) = BlockFile::open(&**fs, path, &reading.hashes, &reading.encodings, options)?;
     let entries = entries_of(&file)?;
-    Ok(HistoryFile { file, entries, fs: Arc::clone(fs), path: path.to_path_buf() })
+    let held = held::Held::of(&entries);
+    Ok(HistoryFile { file, entries, held, fs: Arc::clone(fs), path: path.to_path_buf() })
 }
 
 /// Runs `work` on the history of `st`, as `kept` holds it. The history is
@@ -114,6 +122,17 @@ pub(crate) fn history_entries(st: &State, kept: &Backups) -> Result<Vec<Entry>> 
     with_history((st, kept), (false, Vec::new()), |h| Ok(h.entries.clone()))
 }
 
+/// \[EXTENSION\] The bytes the backups and archive of `st` hold, as its
+/// history, as `kept` holds it, records them, none if it has none yet
+/// (RULES.md D2531). It is read once, and never walked again.
+///
+/// # Errors
+///
+/// SQLCODE -916 if the file is damaged, -915 if it cannot be read.
+pub(crate) fn held_bytes(st: &State, kept: &Backups) -> Result<HeldBytes> {
+    with_history((st, kept), (false, HeldBytes::default()), |h| Ok(h.held.sums()))
+}
+
 impl Database {
     /// \[EXTENSION\] Appends `entry` to the history, durably (RULES.md
     /// D166).
@@ -125,6 +144,7 @@ impl Database {
         with_history((&*self.snapshot()?, self.backups()), (true, ()), |h| {
             h.file.append(&entry.encode())?;
             h.file.sync(Durability::Full)?;
+            h.held.add(&entry);
             h.entries.push(entry);
             Ok(())
         })

@@ -1056,6 +1056,9 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
+| D2531 | The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to |
+| D2532 | A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept |
 
 ### The project
 
@@ -34033,6 +34036,73 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D2530. INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR
+
+An operator running many databases unattended meters what each keeps
+of its past, so a point-in-time restore or a copy can reach back. Those
+bytes lie in the archive, in the backups' targets, and for a database
+kept in a store in the checkpoints it keeps and the page versions behind
+them. BACKUPS and ARCHIVED_SEGMENTS give parts, to the owner alone, and
+the store's checkpoints were counted nowhere. So one view gives them
+(`system/retained.rs`). Its name says what its row counts, the history
+retained, as ARCHIVE_STATUS and DATABASE_COPIES name theirs.
+
+It has one row. ARCHIVE_BYTES is the bytes of the archive's segments
+not removed and BACKUP_BYTES those of the backups completed (D2531).
+CHECKPOINT_BYTES is the bytes of the checkpoints a store keeps but the
+newest, their objects and manifests, and PAGE_VERSION_BYTES those of
+the page versions only they read (D2532). Both are null of a database
+in no store, and every column is null past a BIGINT's range (D1165).
+TOTAL_BYTES is the sum of those not null. The owner and a user granted
+the role MONITOR the owner created see the row, as `Seen::may_monitor`
+says (D520), and any other user none. It is the database's own, so a
+program embedding the library reads it too, and who may read a
+server's SERVER bears on it not at all.
+
+Each part is kept as what it counts is added and removed, so a read is
+a lock and a copy of each, and never a walk of the history or the
+store.
+
+#### D2531. The bytes of the backups completed and the segments archived are folded from the backup history as it is read and appended to
+
+The backup history (D166) records each backup's states and each
+segment archived and removed. It is read once and then appended to, so
+its entries are folded into two sums as it is read and as each is
+appended (`db/backup/history/held.rs`). A backup counts the bytes it
+wrote once its latest entry says it completed. One running counts none
+until then, as its bytes are not known whole, and one failed,
+cancelled or found gone by a rescan counts none, as it leaves none the
+target still holds. A segment counts its bytes from its archiving to
+its removal past ARCHIVE.RETENTION_SECONDS. Each backup's and segment's
+bytes are kept by their keys, so an entry that changes one moves the
+sums by its difference. The history kept in the database's files, the
+sums are the same after a restart as before, made again as it is read.
+
+#### D2532. A store counts the bytes of the checkpoints it keeps but the newest, and the page versions only they read, as each checkpoint is kept
+
+A store keeps each checkpoint while it is the newest, younger than
+STORAGE.RETAIN_SECONDS, or pinned by a copy (D1541, D1542). The newest
+is what recovery reads, so the history is the rest. Their checkpoint
+objects and manifests count as CHECKPOINT_BYTES, and the chunks, leaves
+and roots of the space's own that they read and neither the newest
+checkpoint nor the space's last manifest reads count as
+PAGE_VERSION_BYTES (`disk/store/history.rs`). A version is never
+written again, so one an older checkpoint and the last manifest both
+read is read by the newest checkpoint too. The set therefore changes
+only as the checkpoints kept change, as a checkpoint is recorded. The
+count is made then, after the sweep that has just walked the space,
+in one turn with it, so a read meanwhile never sizes an object swept.
+A count that fails leaves none, and fails no checkpoint. A space
+claimed has none until it is first read, and is walked once then, so
+an opening never read pays nothing. A read is a lock and a copy.
+
+Listing names no sizes, so `BackupTarget::size` gives an object's. Its
+default reads the object, so a plug-in's target needs no change of the
+protocol, and the built-in targets say it without reading. Each size is
+asked once, as its object becomes history, and kept while it stays.
+`Versions::history` gives the count, none by default, so a file system
+keeping no versions apart has none.
 
 ## 2. Project layout
 
