@@ -57,7 +57,7 @@ fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
         assert_eq!(follower.index_entries("T_V").unwrap(), 0, "{method}: no graph of its rows");
         assert_eq!(nearest(&follower, "APPROX"), nearest(&follower, ""), "{method}: the table read");
         let held = follower.checkpoint().unwrap_err();
-        assert!(held.code == Code::Conflict && held.msg.contains("D1584"), "{method}: {held:?}");
+        assert!(held.code == Code::Conflict && held.msg.contains("run of its whole begun"), "{method}: {held:?}");
         Standby::replay(&follower, &mut log.read_from(run)).unwrap();
         assert_eq!(follower.index_entries("T_V").unwrap(), 1_000, "{method}");
         assert_eq!(follower.linked_stamp("T_V").unwrap(), primary.linked_stamp("T_V").unwrap(), "{method}");
@@ -68,7 +68,7 @@ fn a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it() {
         assert_eq!(rows(&unfallen, &sql).map(|found| found.len()), Ok(10), "{method}: searched once the run ended");
         unfallen.run("ROLLBACK").unwrap();
         if let Err(e) = follower.checkpoint() {
-            assert!(!e.msg.contains("D1584"), "{method}: {e:?}");
+            assert!(!e.msg.contains("run of its whole begun"), "{method}: {e:?}");
         }
     }
 }
