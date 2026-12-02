@@ -34333,6 +34333,8 @@ page a running statement needs, and that frame is let go again as it is
 next free. A pool never shrunk refuses as before (D38).
 
 A store's cache bound is read on each put (D1535), so it moves at once.
+Its opener makes it of the value as the database opens, so the value
+first applied is taken as it is, and each change after moves it.
 Lowered, it lets go of what it read past the bound. Raised, its
 reservation grows first, refused as the pool's is. A database kept in
 memory moves its pool once made, and sizes it so when it makes it.

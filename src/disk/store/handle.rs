@@ -178,8 +178,8 @@ impl FileSystem for StoreFileSystem {
     fn versions(&self) -> Option<&dyn super::Versions> {
         Some(self)
     }
-    fn resize_cache(&self, bytes: usize) -> Result<bool> {
-        self.resize(bytes).map(|()| true)
+    fn resize_cache(&self, bytes: Option<usize>) -> Result<bool> {
+        bytes.map_or(Ok(()), |b| self.resize(b)).map(|()| true)
     }
 }
 

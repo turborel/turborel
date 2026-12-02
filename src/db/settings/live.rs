@@ -65,9 +65,13 @@ impl Database {
         if let Some((data, _)) = st.rekey.data() {
             data.resize(pool)?;
         }
+        // A store's cache is made by its opener of the value then, so the
+        // first value applied is taken as it is, and each change after moves
+        // it.
         if let Some(files) = self.files()? {
-            let cached = files.dir.0.resize_cache(settings::pool_bytes(st.settings.get(STORAGE_CACHE_BYTES)))?;
-            st.files.hold_cache(cached);
+            let (want, before) = (settings::pool_bytes(st.settings.get(STORAGE_CACHE_BYTES)), st.files.cache_bytes());
+            let cached = files.dir.0.resize_cache((before != 0 && before != want).then_some(want))?;
+            st.files.hold_cache(cached, want);
         }
         Ok(())
     }

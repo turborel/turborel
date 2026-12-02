@@ -197,13 +197,14 @@ pub trait FileSystem: Send + Sync {
     fn versions(&self) -> Option<&dyn crate::disk::store::Versions> {
         None
     }
-    /// \[DESIGN\] Makes its cache hold `bytes` at most, if it keeps one, as
-    /// a store's does, and says whether it does (RULES.md D2521). By default
-    /// it keeps none. SQLCODE -918 if the budget refuses a growth.
+    /// \[DESIGN\] Says whether it keeps a cache of what it read, as a
+    /// store's does, and makes it hold `bytes` at most if some (RULES.md
+    /// D2521). By default it keeps none.
     ///
     /// # Errors
     ///
-    fn resize_cache(&self, _bytes: usize) -> Result<bool> {
+    /// SQLCODE -918 if the budget refuses a growth, which leaves it as it was.
+    fn resize_cache(&self, _bytes: Option<usize>) -> Result<bool> {
         Ok(false)
     }
 }

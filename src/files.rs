@@ -576,7 +576,7 @@ impl FileSystem for FileManager {
         self.inner.versions()
     }
     /// Its file system's (RULES.md D2521).
-    fn resize_cache(&self, bytes: usize) -> Result<bool> {
+    fn resize_cache(&self, bytes: Option<usize>) -> Result<bool> {
         self.inner.resize_cache(bytes)
     }
 }
