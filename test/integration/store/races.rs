@@ -60,6 +60,7 @@ fn a_chunk_put_while_a_writer_copies_it_keeps_both_writes() {
     );
     a.write_all_at(&[3; PAGE], 0).unwrap();
     a.sync(Durability::Data).unwrap();
+    assert_eq!(fs.unsynced_bytes(), Ok((0, 0)));
     assert_eq!(bytes_at(&*a, PAGE, PAGE), vec![2; PAGE], "the other writer's page, here");
     drop((a, lock));
     let (_fs, f, _lock) = reopened(&store, &dir);
@@ -89,6 +90,7 @@ fn a_write_that_grows_a_file_is_put_with_its_size() {
         a.write_all_at(&[value; PAGE], u64::try_from(offset).unwrap()).unwrap();
     }
     a.sync(Durability::Data).unwrap();
+    assert_eq!(fs.unsynced_bytes(), Ok((0, 0)));
     let end = CHUNK_BYTES + PAGE;
     assert_eq!(a.size().unwrap(), u64::try_from(end).unwrap());
     assert_eq!(bytes_at(&*a, CHUNK_BYTES, PAGE), vec![3; PAGE], "the chunk past the end, here");
@@ -103,8 +105,8 @@ fn a_write_that_grows_a_file_is_put_with_its_size() {
 /// Verifies: [DESIGN] RULES.md D1535, D2720. A chunk a write makes unsynced
 /// is counted against the cache's bound as it is made. Another handle's
 /// sync puts the chunk before the write returns, and the bytes that put
-/// cleans were counted already. So once all is synced and read again the
-/// cache holds no more than its bound of one chunk.
+/// cleans were counted already. So once all is synced the count is none,
+/// and read again the cache holds no more than its bound of one chunk.
 #[test]
 fn a_chunk_put_before_its_write_returns_is_counted_once() {
     let scratch = Scratch::new("store-race-count");
@@ -118,6 +120,7 @@ fn a_chunk_put_before_its_write_returns_is_counted_once() {
     pause_next_write(Pause::Written, Box::new(move || b.sync(Durability::Data).unwrap()));
     a.write_all_at(&[1; PAGE], 0).unwrap();
     a.sync(Durability::Data).unwrap();
+    assert_eq!(fs.unsynced_bytes(), Ok((0, 0)), "the count of unsynced bytes drifted");
     assert_eq!(bytes_at(&*a, 0, PAGE), vec![1; PAGE]);
     assert!(fs.cached_bytes() <= fs.cache_limit(), "{} cached of {}", fs.cached_bytes(), fs.cache_limit());
 }

@@ -34359,7 +34359,13 @@ count, which never goes below zero, then lost the put and kept the
 write, and the cache held a chunk too many for good. A chunk is now
 counted under the same lock as it is made unsynced, so a put only ever
 cleans what was counted. A put that fails puts its chunks back, and one
-dropped for a newer write of the same chunk is cleaned then.
+dropped for a newer write of the same chunk is cleaned then. The count
+still stops at zero rather than fail a write, so a drift is silent in
+the product. The `test-hooks` feature gives the count beside the chunks
+the open files hold (`StoreFileSystem::unsynced_bytes`), and the store's
+tests compare the two once each database is closed and after each put
+they force, so a drift fails them. The cache's other subtractions are
+of bytes it added under the same lock, or bounds, so none can drift.
 
 Each race is made to happen in a test by hooks the `test-hooks` feature
 alone builds (`disk::store::pause_next_write`).

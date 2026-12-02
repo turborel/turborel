@@ -89,7 +89,9 @@ fn file_in(store: &Arc<dyn BackupTarget>, dir: &Path) -> Vec<u8> {
 /// of one chunk, so its chunks are put as they are written, and is then
 /// synced. A process that dies at any change of that leaves the file as
 /// its last sync left it or as the sync under way made it, its size and
-/// its pages together, never a size whose pages are short of it.
+/// its pages together, never a size whose pages are short of it. The
+/// cache's count of unsynced bytes stays that of the chunks the file
+/// holds, whatever put failed.
 #[test]
 fn a_crash_at_each_change_of_a_file_grown_past_the_cache() {
     let scratch = Scratch::new("crash-grown");
@@ -113,6 +115,8 @@ fn a_crash_at_each_change_of_a_file_grown_past_the_cache() {
         faulty.die_after(n);
         let written = grown.chunks(PAGE).zip((0_u64..).step_by(PAGE)).try_for_each(|(page, at)| f.write_all_at(page, at));
         let done = written.is_ok() && f.sync(Durability::Data).is_ok() && !faulty.died();
+        let (counted, held) = fs.unsynced_bytes().unwrap();
+        assert_eq!(counted, held, "died at change {n}: the count of unsynced bytes drifted");
         drop((f, lock, fs));
         let found = file_in(&inner, &dir);
         assert!(found == expected || found == grown, "died at change {n}: {} bytes", found.len());

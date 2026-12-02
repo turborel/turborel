@@ -87,9 +87,11 @@ fn it_survives_losing_its_local_disk() {
     drop((open_tx, s, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D1535. The cache never holds more than its
-/// bound once what was written is synced, though the database's files are
-/// many times larger, and every read through a cache of one chunk is right.
+/// Verifies: [DESIGN] RULES.md D1535, D2720. The cache never holds more
+/// than its bound once what was written is synced, though the database's
+/// files are many times larger, and every read through a cache of one
+/// chunk is right. Once each database is closed the cache counts no byte
+/// held unsynced.
 #[test]
 fn the_cache_holds_no_more_than_its_bound() {
     let scratch = Scratch::new("store-cache");
@@ -105,12 +107,16 @@ fn the_cache_holds_no_more_than_its_bound() {
     let before = answers(&db);
     db.close().unwrap();
     drop(db);
+    assert_eq!(fs.unsynced_bytes(), Ok((0, 0)), "the count of unsynced bytes drifted (D2720)");
     let least = on_store(&store, turborel::disk::store::CHUNK_BYTES);
     let db = opened(&(Arc::new(least.clone()) as Arc<dyn FileSystem>), &dir);
     assert_eq!(answers(&db), before);
     db.checkpoint().unwrap();
     let held = least.cached_bytes();
     assert!(held <= turborel::disk::store::CHUNK_BYTES.max(least.cache_limit()), "{held} cached of one chunk");
+    db.close().unwrap();
+    drop(db);
+    assert_eq!(least.unsynced_bytes(), Ok((0, 0)), "the count of unsynced bytes drifted (D2720)");
 }
 
 /// The bytes of `file` of `fs`, whole.
