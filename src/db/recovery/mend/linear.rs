@@ -105,6 +105,9 @@ fn mending_reads_a_keys_rows_once_a_batch_of_a_method_that_asks_them() {
 /// The rows inserted after the checkpoint, which recovery redoes and
 /// mends. Their entries take several batches of the least work area.
 const TOUCHED: u32 = 2000;
+/// What an update after the checkpoint adds to the number of each of the
+/// first `FEW` rows, past any row's number.
+const MOVED: u32 = 1_000_000;
 /// The rows checkpointed before, few and many.
 const FEW: u32 = 200;
 const MANY: u32 = 4000;
@@ -300,6 +303,10 @@ fn mended_visits(kind: &Kind, rows: u32, one: bool) -> u64 {
     insert(0, rows);
     crashed.checkpoint().unwrap();
     insert(rows, rows.saturating_add(TOUCHED));
+    // Rows the checkpoint holds are changed too, so the entries mending
+    // looks up are found as well as missed.
+    s.run(&format!("UPDATE {} SET N = N + {MOVED} WHERE N < {FEW}", kind.table)).unwrap_or_else(|e| panic!("{}: {e}", kind.method));
+    s.commit().unwrap();
     drop((s, crashed));
     crate::index::VISITED.with(|v| v.set(0));
     let (_db, opened) = open();
@@ -310,8 +317,8 @@ fn mended_visits(kind: &Kind, rows: u32, one: bool) -> u64 {
 
 /// Verifies: [DESIGN] RULES.md D2750, D1497. Mending each built-in
 /// method's index after a crash compares as many entries over 4000 rows
-/// checkpointed as over 200, with 2000 rows redone over them in many
-/// batches, whether every row has one key or each its own. So a reopen's
+/// checkpointed as over 200, with 2000 rows inserted over them in many
+/// batches and the first 200 updated, whether every row has one key or each its own. So a reopen's
 /// mending is linear in the rows it touched, whatever the key's spread or
 /// the index's size. Regression test (R-TEST-7). An IVF index read the
 /// whole list of the vector for each row, and the vector, sparse, hash and

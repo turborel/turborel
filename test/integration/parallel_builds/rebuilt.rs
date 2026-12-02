@@ -10,7 +10,7 @@ use std::path::Path;
 use super::cases::{Case, ROWS, cases};
 use super::{alike, create, held, number, readied};
 use crate::common::{Scratch, after_crash, exec};
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, Session};
 
 /// The database of files in `dir`, mending on one thread.
 fn on_files(dir: &Path) -> (Database, Opened) {
@@ -24,10 +24,13 @@ fn on_files(dir: &Path) -> (Database, Opened) {
 
 /// `case`'s table of half its rows in a database of files in `dir`, its
 /// index made and checkpointed. Then the other half is inserted, rows are
-/// updated and deleted and that is committed, and a second transaction
-/// inserts, updates and deletes more and is left open as another
-/// commits and the database crashes. The database opened again, mended.
-fn crashed_mid_write(case: &Case, dir: &Path) -> Database {
+/// updated and deleted and that is committed. A second transaction
+/// inserts, updates and deletes more and is left open, its changes in the
+/// pages of a second checkpoint. Then another transaction inserts, updates
+/// and deletes yet more and commits, and the database crashes. The
+/// database opened again, mended, and the open transaction's session,
+/// kept until then.
+fn crashed_mid_write(case: &Case, dir: &Path) -> (Database, Session) {
     let half = ROWS >> 1_u32;
     let (crashed, _) = on_files(dir);
     (case.define)(&crashed);
@@ -43,15 +46,16 @@ fn crashed_mid_write(case: &Case, dir: &Path) -> Database {
     case.insert(&s, ROWS - 200..ROWS);
     exec(&s, &format!("UPDATE {} SET N = N + {ROWS} WHERE N >= 100 AND N < 200", case.table)).unwrap();
     exec(&s, &format!("DELETE FROM {} WHERE N >= 200 AND N < 300", case.table)).unwrap();
-    // A commit of another session syncs the log through the open
-    // transaction's changes, so recovery reads them and undoes them.
+    crashed.checkpoint().unwrap();
     let other = crashed.session("S");
-    case.insert(&other, 3 * ROWS..3 * ROWS + 1);
+    case.insert(&other, 3 * ROWS..3 * ROWS + 200);
+    exec(&other, &format!("UPDATE {} SET N = N + {} WHERE N >= 300 AND N < 400", case.table, 5 * ROWS)).unwrap();
+    exec(&other, &format!("DELETE FROM {} WHERE N >= 400 AND N < 500", case.table)).unwrap();
     other.commit().unwrap();
-    drop((s, other, crashed));
+    drop((other, crashed));
     let (db, opened) = on_files(dir);
     assert!(matches!(opened, Opened::Recovered(report) if report.redone > 0 && report.undone > 0), "{}: {opened:?}", case.method);
-    db
+    (db, s)
 }
 
 /// The row numbered `n` of `method`'s table, of the one key every row
@@ -75,65 +79,73 @@ fn crowded(method: &str) -> Option<fn(u64) -> String> {
     Some(row)
 }
 
-/// `case`'s table in a database of files in `dir`, every row of one key.
-/// Grown, its index is made over `FEW` rows and checkpointed, the rest
-/// inserted and committed, and a transaction left open deletes all but
-/// `FEW` again. Else its index is made over all of them and checkpointed,
-/// all but `FEW` are deleted and committed, and a transaction left open
-/// inserts as many again. Then the database crashes, as another commits,
-/// and is opened again, mended.
-fn crowded_crash(case: &Case, dir: &Path, grown: bool) -> Database {
+/// `case`'s table in a database of files in `dir`, every row of one key,
+/// its index made over `FEW` rows if `grown`, else over all of them, and
+/// checkpointed. A transaction left open inserts as many rows again, its
+/// changes in the pages of a second checkpoint. Then another inserts the
+/// rest if `grown`, else deletes all but `FEW`, and commits, and the
+/// database crashes. The database opened again, mended, and the open
+/// transaction's session, kept until then.
+fn crowded_crash(case: &Case, dir: &Path, grown: bool) -> (Database, Session) {
     const FEW: u64 = 20;
     let (crashed, _) = on_files(dir);
     (case.define)(&crashed);
     let s = crashed.session("S");
-    let deleted = format!("DELETE FROM {} WHERE N >= {FEW} AND N < {ROWS}", case.table);
+    case.insert(&s, 0..if grown { FEW } else { ROWS });
+    s.commit().unwrap();
+    create(case, &s);
+    crashed.checkpoint().unwrap();
+    let open = crashed.session("S");
+    case.insert(&open, 2 * ROWS..3 * ROWS);
+    crashed.checkpoint().unwrap();
     if grown {
-        case.insert(&s, 0..FEW);
-        s.commit().unwrap();
-        create(case, &s);
-        crashed.checkpoint().unwrap();
         case.insert(&s, FEW..ROWS);
-        s.commit().unwrap();
-        exec(&s, &deleted).unwrap();
     } else {
-        case.insert(&s, 0..ROWS);
-        s.commit().unwrap();
-        create(case, &s);
-        crashed.checkpoint().unwrap();
-        exec(&s, &deleted).unwrap();
-        s.commit().unwrap();
-        case.insert(&s, ROWS..2 * ROWS);
+        exec(&s, &format!("DELETE FROM {} WHERE N >= {FEW} AND N < {ROWS}", case.table)).unwrap();
     }
-    let other = crashed.session("S");
-    case.insert(&other, 3 * ROWS..3 * ROWS + 1);
-    other.commit().unwrap();
-    drop((s, other, crashed));
+    s.commit().unwrap();
+    drop((s, crashed));
     let (db, opened) = on_files(dir);
     assert!(matches!(opened, Opened::Recovered(report) if report.redone > 0 && report.undone > 0), "{}: {opened:?}", case.method);
-    db
+    (db, open)
+}
+
+/// The lines of what `case`'s indexes hold, `lines`, each B-link entry's
+/// hint taken out. The hint is the table leaf the row was last read from,
+/// the first four bytes of the entry's value, which a read sets and a
+/// build leaves unset. It is only advice, which the table's read checks
+/// (RULES.md D500).
+fn unhinted(case: &Case, lines: Vec<String>) -> Vec<String> {
+    if case.method != "btree" {
+        return lines;
+    }
+    let unhint = |line: String| match line.rsplit_once(' ') {
+        Some((entry, value)) if value.len() >= 8 => format!("{entry} 00000000{}", value.get(8..).unwrap_or_default()),
+        _ => line,
+    };
+    lines.into_iter().map(unhint).collect()
 }
 
 /// Drops `case`'s indexes in `db`, makes them again, and asserts that
 /// they hold what `mended` holds.
-fn rebuilt_alike(case: &Case, db: &Database, mended: &[String]) {
+fn rebuilt_alike(case: &Case, db: &Database, mended: Vec<String>) {
     let s = db.session("S");
     for name in case.indexes.iter().rev() {
         exec(&s, &format!("DROP INDEX {name}")).unwrap_or_else(|e| panic!("{}: drop {name}: {e:?}", case.method));
         s.commit().unwrap();
     }
     create(case, &s);
-    alike(case, &held(case, db), mended);
+    alike(case, &unhinted(case, held(case, db)), &unhinted(case, mended));
 }
 
 /// Verifies: [DESIGN] RULES.md D1497, D2750, D2751, D2752. Each built-in
 /// method's index over rows that all share one key, reopened after a
 /// crash, is mended to hold what the index built anew holds. Its key grew
 /// from 20 rows at the checkpoint to 3000 committed after, past a page of
-/// entries, and an open transaction deleting all but 20 is undone. Or it
-/// shrank from 3000 at the checkpoint to 20 committed after, and an open
-/// transaction inserting 3000 more is undone. So a hash or R-tree key's
-/// overflow is made and taken apart by mending as a rebuild would.
+/// entries, or shrank from 3000 to 20, and 1000 more an open transaction
+/// inserted, which a second checkpoint held, are undone and taken back.
+/// So a hash or R-tree key's overflow is made and taken apart by mending
+/// as a rebuild would.
 #[test]
 fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
     for case in cases() {
@@ -141,17 +153,18 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
         let case = Case { row, queries: Vec::new(), ..case };
         for grown in [true, false] {
             let scratch = Scratch::new(&format!("parallel-builds-crowded-{}-{grown}", case.method.replace(' ', "-")));
-            let db = crowded_crash(&case, &scratch.path("db"), grown);
+            let (db, open) = crowded_crash(&case, &scratch.path("db"), grown);
             let mended = held(&case, &db);
-            rebuilt_alike(&case, &db, &mended);
+            rebuilt_alike(&case, &db, mended);
+            drop(open);
         }
     }
 }
 
 /// Verifies: [DESIGN] RULES.md D1497, D2750. Each built-in method's index,
-/// reopened as its checkpoint left it after a crash in the middle of a
-/// transaction that inserted, updated and deleted rows, after a committed
-/// one that did the same, is mended to hold what the index dropped and
+/// reopened after a crash in the middle of a transaction that inserted,
+/// updated and deleted rows, its changes in a checkpoint's pages, and
+/// after a committed one that did the same, is mended to hold what the index dropped and
 /// built anew over the recovered table holds, record by record or row and
 /// vector by row and vector, each structure sound. So mending keeps every
 /// entry it should and none of a change undone.
@@ -159,8 +172,9 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
 fn recovery_mends_each_index_to_what_a_rebuild_holds() {
     for case in cases() {
         let scratch = Scratch::new(&format!("parallel-builds-rebuilt-{}", case.method.replace(' ', "-")));
-        let db = crashed_mid_write(&case, &scratch.path("db"));
+        let (db, open) = crashed_mid_write(&case, &scratch.path("db"));
         let mended = held(&case, &db);
-        rebuilt_alike(&case, &db, &mended);
+        rebuilt_alike(&case, &db, mended);
+        drop(open);
     }
 }

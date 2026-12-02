@@ -1108,6 +1108,7 @@ as the core of its verification approach (§8).
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 | D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
 | D2750 | Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch |
+| D2751 | A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key |
 | D2752 | An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it |
 | D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows |
 | D2754 | A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows |
@@ -32035,11 +32036,11 @@ whether the row has an entry under a key (`Index::holds`, recovery's
 method that keeps its entries in an order of key and row id, the B-tree,
 the full-text, JSON, XML, adjacency, labels and reachability indexes and
 a temporary table's, answers by one look up of the entry. A hybrid index
-asks its text's or its vector's. An R-tree searches the key's rectangle
-once, comparing at most a sparse leaf's share of its entries, and seeks
-the row in the rectangle's overflow tree (D2752). The hash index reads the
-key's entries until the row's, as its chains keep no
-order of row id, and stops there. A vector or sparse index finds the
+asks its text's or its vector's. A hash index looks up the key's bucket,
+and the key's tree once its entries outgrow a page (D2751). An R-tree
+searches the key's rectangle once, comparing at most a sparse leaf's
+share of its entries, and seeks the row in the rectangle's overflow tree
+(D2752). A vector or sparse index finds the
 row's entry by the row and the vector's hash (D2753), and a plug-in's
 index asks HOLDS if it supports it and a key's rows if not (D2754).
 Before, mending gathered every row under the key for each entry
@@ -35688,6 +35689,68 @@ the middle of a transaction that inserted, updated and deleted rows,
 after a committed one that did the same, and holds that the index
 mended holds what it holds dropped and made again, entry by entry. So
 mending keeps every entry it should and none of a change undone.
+
+#### D2751. A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key
+
+A hash index keeps a key's entries in its bucket's chain of pages, in
+the order added. A key that many rows share filled a chain of as many
+pages, and finding whether one row had an entry under it read the chain
+to the row's. So mending an index after a crash (D1497) read the rows
+that share a key for each row recovery touched, and a live DELETE of a
+row of such a key read its chain as well. No method's look up of one
+entry may depend on how many rows share its key (D2750).
+
+So a hash index's table is a table of rows, its values row ids
+(`HashTable::of_rows`), and a key whose entries in its bucket take more
+than a page's room moves them to a B-link tree of its own in the same
+file, keyed by row id, each with the times it was added, as a pair
+added twice is two entries. An entry of the key that names the tree's
+meta page, its marker, stays in the bucket. A marker's value is seven
+bytes, shorter than a row id, so it is told from one and an entry of it
+fits wherever its key's entries do. The overflow lives in the table and
+not in the index method, as the table's stripe locks, its version that
+readers check and its scans already govern every source of a key's
+entries.
+
+- An insert appends to the chain as before, whether the key has a tree
+  or not, so it walks no chain. When an append adds a page, each key
+  whose entries in the chain take more than a page's room moves them to
+  its tree, made if it has none. No more than a page is appended
+  between two pages added, so a key keeps at most two pages of entries
+  in its chain.
+- A look up of one row reads the bucket's chain, comparing the key's
+  entries there, and seeks the row in the key's tree if it has one. A
+  remove does the same and takes the entry from where it is found. When
+  a remove leaves a key that has a tree fewer entries than half a page's
+  room holds, counted by reading no more of the tree than that, the
+  tree's entries move back to the chain and the tree is freed. A key
+  moves to a tree past one page and back below half of one, so a key on
+  either edge moves only after half a page of inserts or removes.
+- Both moves rewrite the bucket's chain as a split does, with the
+  version odd, under the directory's lock and the bucket's stripe's,
+  and not while a scan or a read of a key's values holds the table's
+  shape. One not made then is made at the next page added or remove.
+- A reader that locks nothing reads no tree, which a move may free. On
+  a marker it holds the shape and reads the key again with its tree.
+  The rows of a key are its chain's then its tree's, in the order of
+  their row ids.
+- Splits and merges move a marker as any entry, and its tree stays. The
+  count of entries counts a tree's, and the count of bytes counts the
+  bucket's alone, the marker's among them, as only those fill buckets.
+  So a key of many rows no longer splits the table into buckets it
+  leaves empty. A scan, the pass over keys of maintenance and `free`
+  read each tree a marker names. An open reads none, as D1497 bounds it.
+
+A spill area's table (D38) is not one of rows. Its values are any bytes
+up to a page, which a tree could not hold, and a hash join reads a key's
+values in the order added, so it keeps a key's entries in its chain.
+Formats stay 1. A chain of a key written before this moves to its tree
+at the next page added to its bucket. Unit tests move a key to its tree
+and back, scan it, count its keys, split and merge around it, reopen
+it, free it, read it on other threads as it moves, and hold that a look
+up and a remove compare as many entries for a key of 20,000 rows as for
+one of 2,000. A database test mends such an index after a crash and
+compares it with a rebuild.
 
 #### D2752. An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it
 

@@ -250,6 +250,7 @@ impl Batch {
             let Some((_, first)) = run.first() else { continue };
             let mended = self.mended(first.slot)?;
             let mut rows = timed(&mended.spent, || mended.index.rows(&first.key))?;
+            crate::index::visited(rows.len());
             rows.sort_unstable();
             for (at, w) in run {
                 if let Some(slot) = known.get_mut(*at) {
