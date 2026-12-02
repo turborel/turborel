@@ -194,7 +194,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D2642	c6e401051364d9dd	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
-04-execution	decision	D2645	1f060b50cbf14fb3	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2645	a3af2382d6439fa8	D2645 now says the member counts on its part scan of its own, and 4.8 still says only that a member tells its rows read with each morsel
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -586,8 +586,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	rule	R-SAFE-5	c2af0bb5cfa8396d	
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
-10-runtime	tree	src/threads	c60f9a9290e46ff7	
-11-server	chapter	-	5b319398d4682a1b	
+10-runtime	tree	src/threads	d15e1d45e5de728a	src/threads gains the meter a thread keeps for its statement (D2541), and the pool, threads and jobs this chapter describes stay as it says
+11-server	chapter	-	3a53aa28d4afac96	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
