@@ -31,8 +31,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
 01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	tree	protocol/src	edd3d2bbef523f35	
-01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
+01-system	tree	protocol/src	6f0483c51bdc4e7b	the client crate gains a certificate held in memory and the protocol crate the reading of a certificate's subject and validity, within the crates and parts the chapter tells
+01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
 01-system	tree	turboreld/src	2d4ad213a1839041	the opener of a database served beside the default begins a replica's work once the server serves it, and gains unit tests, neither of which the map of the crates describes
@@ -349,12 +349,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
 06-tables	tree	src/index	a4b5ab0db7d41bdc	
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-07-transactions	chapter	-	5f76ff8f463b77ab	
+07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
 07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	decision	D1546	ddece8125b909512	
 07-transactions	decision	D1607	4050b8d142a673e6	
+07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
+07-transactions	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -406,7 +408,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	65da9848e75fdd7f	
+08-log	chapter	-	d4f643c13f1e839b	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -461,7 +463,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	343d55c239d19d13	
+08-log	item	src/log/record.rs#Change	80398e5b4ebfff5d	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -568,7 +570,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	c60f9a9290e46ff7	
-11-server	chapter	-	bb3758e18467e5e9	
+11-server	chapter	-	5b319398d4682a1b	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -599,8 +601,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D255	7a6208e48f282aee	
+11-server	decision	D2561	3f3195bbd32464b2	
 11-server	decision	D26	c662ebdfebba5076	
 11-server	decision	D27	aab6135718f39d8d	
+11-server	decision	D2730	e9748500a706ba6d	
+11-server	decision	D2732	e6810172d39204e6	
+11-server	decision	D2733	b4cc3d06bc7989b7	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
@@ -622,10 +628,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
-11-server	tree	protocol/src	edd3d2bbef523f35	
+11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	b33abe76c5c779eb	
+12-replication	chapter	-	8589d0901289936f	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -667,6 +673,18 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
 12-replication	decision	D168	dda62adfd07c032d	
+12-replication	decision	D1680	f8fb52ba80e51276	
+12-replication	decision	D1681	10bae9b226e570dc	
+12-replication	decision	D1682	cc455bb168068ba7	
+12-replication	decision	D1683	eb1592cbf12e0bc9	
+12-replication	decision	D1880	84f42b6ec5993e37	
+12-replication	decision	D1881	90b6cf5782953721	
+12-replication	decision	D1882	48269d2d51dc5111	
+12-replication	decision	D1884	28873ba85a9f97ab	
+12-replication	decision	D1885	7203cba0fe56ff0a	
+12-replication	decision	D1886	3c0180d55aa14e02	
+12-replication	decision	D1888	7234e11991511436	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
+12-replication	decision	D1889	f1a45e9289c3992f	the decision names a test file moved under the isolation anomalies, and the chapter names no test file
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
 12-replication	decision	D25	fb05accf539590b7	
@@ -685,8 +703,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/log.rs#Log	c4c0f054503450a3	
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-12-replication	tree	replication/src	95e108dd021c8ef5	
-12-replication	tree	replication/src/driver	168b27e0ffe76947	
+12-replication	tree	replication/src	110ff5004dbf06cd	
+12-replication	tree	replication/src/driver	0ae1aea7236883d3	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	

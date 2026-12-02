@@ -28,7 +28,9 @@
 //! cannot is refused where it can [RFC 5802 §6]. A user not there is
 //! answered with a salt made of the user's name, the same each time, as a
 //! user's is. It is refused as a wrong proof is, so a client cannot tell
-//! who exists.
+//! who exists. A user that signs in by certificate alone is answered as a
+//! user not there, so a client cannot tell how a user signs in either
+//! (RULES.md D2733).
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -88,10 +90,12 @@ impl Scram {
         Scram { shared: Arc::clone(&self.shared), plus: true }
     }
 
-    /// The verifier of `user`, and whether the user is there. For a user not
-    /// there it is one made of its name and this server's secret.
+    /// The verifier of `user`, and whether the user is there to sign in by
+    /// password. For a user not there, or one that signs in by certificate
+    /// alone, it is one made of its name and this server's secret (RULES.md
+    /// D2733).
     fn verifier(&self, user: &str) -> (Verifier, bool) {
-        if let Some(read) = self.shared.db.verifier(user).ok().flatten().as_deref().and_then(Verifier::read) {
+        if let Some(read) = self.shared.db.password_verifier(user).ok().flatten().as_deref().and_then(Verifier::read) {
             return (read, true);
         }
         let made = hmac::sign(&self.shared.secret, user.as_bytes());

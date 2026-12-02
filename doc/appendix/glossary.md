@@ -86,6 +86,6 @@
 | transition variable | A row trigger's name for its row, as it was, the old, or as it is to be, the new. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
 | trigger | An action a schema runs each time a statement inserts into, deletes from or updates its table. [CREATE TRIGGER](../sql/statements/create-trigger.md). |
 | unknown | The truth of a comparison with a null, neither true nor false. |
-| user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate. [CREATE USER](../sql/statements/create-user.md). |
+| user *(extension)* | A name a server's client may prove it is, by a password the database keeps a verifier of, or by a certificate, as the user signs in by password, by certificate or by either. [CREATE USER](../sql/statements/create-user.md), and [How a user signs in](../operator/05-users.md#how-a-user-signs-in). |
 | user limit *(extension)* | The most connections, statements or executor workers one user's sessions hold at once, set by CREATE USER or ALTER USER. [Limits of a user](../operator/05-users.md#limits-of-a-user). |
 | view | A table whose rows are those of its query, found each time it is read. [CREATE VIEW](../sql/statements/create-view.md). |

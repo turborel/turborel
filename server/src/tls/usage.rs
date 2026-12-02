@@ -2,7 +2,8 @@
 //! §4.2.1.12], for which a replica checks its own certificate as it takes
 //! it (RULES.md D1626). They are read from its DER by walking its fields to
 //! its extensions [RFC 5280 §4.1.2.9], as the subject's common name is read
-//! (`subject.rs`), by the lengths and tags of DER alone [ITU-T X.690 §8.1].
+//! (`turborel_protocol::der::common_name`), by the lengths and tags of DER
+//! alone [ITU-T X.690 §8.1].
 //!
 //! A certificate with no such extension may serve any purpose. One with it
 //! serves only those it lists. That is what the verifier of the peer at
@@ -17,9 +18,7 @@
 //! ExtKeyUsageSyntax  SEQUENCE OF KeyPurposeId OID
 //! ```
 
-use turborel_protocol::der::{OID, SEQUENCE, element, expect};
-
-use super::subject::VERSION;
+use turborel_protocol::der::{OID, SEQUENCE, VERSION, element, expect};
 
 /// \[DESIGN\] DER's tag of a certificate's extensions, `[3]` explicit
 /// [RFC 5280 §4.1].
