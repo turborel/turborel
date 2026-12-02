@@ -30,6 +30,15 @@ fn each_input_crosses_and_comes_back() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D1624, D273. A tick taken late crosses as
+/// the tick of protocol 1, so a plug-in's consensus counts it as any other,
+/// and protocol 1 is unchanged.
+#[test]
+fn a_late_tick_crosses_as_a_tick() {
+    assert_eq!(input_to(Input::LateTick), WireInput::Tick);
+    assert_eq!(input_from(input_to(Input::LateTick)), Input::Tick);
+}
+
 /// Verifies: [EXTENSION] RULES.md D273. Every output of a consensus, its
 /// roles and events among them, is taken to protocol 1's and back as it
 /// was.

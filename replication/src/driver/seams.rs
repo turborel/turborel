@@ -87,6 +87,13 @@ pub trait Ticker: Send + Sync {
     fn ticks_now(&self, taken: u64) -> u64 {
         taken
     }
+    /// \[DESIGN\] The real time between ticks, if they come in real time.
+    /// A statement waits a while in it for its lease to be confirmed again
+    /// (RULES.md D1623). By default it is none, for a ticker whose ticks
+    /// are given between frames, and a statement does not wait.
+    fn period(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /// \[EXTENSION\] Ticks of a real interval, from when they are first taken.
@@ -145,6 +152,10 @@ impl Ticker for Ticks {
 
     fn ticks_now(&self, taken: u64) -> u64 {
         self.began.get().map_or(taken, |&began| self.passed(began, Instant::now()).max(taken))
+    }
+
+    fn period(&self) -> Option<Duration> {
+        Some(self.interval)
     }
 }
 
