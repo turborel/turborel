@@ -84,15 +84,19 @@ impl Transactions {
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 naming the failure, once one did. SQLCODE -917 while it
-    /// is held.
+    /// SQLCODE -915 naming the failure, once one did. SQLCODE -919,
+    /// SQLSTATE 08006, a connection lost, once its log refused a record
+    /// as the replica took none, so the client connects again (RULES.md
+    /// D1618). SQLCODE -917 while it is held.
     pub(crate) fn taking_changes(&self) -> Result<()> {
         if self.stopping.load(Ordering::Acquire) {
-            let cause = lock_builtin(&self.stopped).as_ref().map_or_else(String::new, SqlError::described);
-            return Err(SqlError::new(
-                Code::Io,
-                format!("[DESIGN] the database takes no change until it is opened again and recovered: {cause}"),
-            ));
+            let kept = lock_builtin(&self.stopped).clone();
+            let cause = kept.as_ref().map_or_else(String::new, SqlError::described);
+            let why = format!("[DESIGN] the database takes no change until it is opened again and recovered: {cause}");
+            return Err(match kept.filter(|e| e.code == Code::Connection) {
+                Some(lost) => SqlError::new(Code::Connection, why).with_state(lost.sqlstate()),
+                None => SqlError::new(Code::Io, why),
+            });
         }
         if !self.holding.load(Ordering::Acquire) {
             return Ok(());
@@ -233,7 +237,15 @@ impl Transactions {
 /// database's changes (RULES.md D441).
 fn sync_failed(e: &SqlError) -> SqlError {
     let why = format!("[DESIGN] a sync of the log failed, so the database takes no change until it is opened again: {}", e.described());
-    SqlError::new(e.code, why)
+    kept_as(e, why)
+}
+
+/// \[DESIGN\] `e`, a failure of the log, kept as it stops the database's
+/// changes, saying `why`. It keeps `e`'s SQLCODE and SQLSTATE, so a record
+/// refused as a connection lost is told so to each change after (RULES.md
+/// D1618).
+fn kept_as(e: &SqlError, why: String) -> SqlError {
+    SqlError::new(e.code, why).with_state(e.sqlstate())
 }
 
 /// \[DESIGN\] Commits written to a log and not yet synced.
@@ -479,7 +491,7 @@ impl Txn {
                 "[DESIGN] the abort record of a transaction rolled back could not be appended after its records: {}",
                 e.described()
             );
-            shared.stop_changes(&SqlError::new(e.code, why));
+            shared.stop_changes(&kept_as(&e, why));
         }
     }
 }

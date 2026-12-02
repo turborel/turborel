@@ -46,6 +46,8 @@ pub(crate) fn calm_plan() -> Plan {
         moved: 0,
         stall: 0,
         stall_moments: 1,
+        slow_sync: 0,
+        slow_moments: 1,
         deaf: 0,
         deaf_moments: 1,
     };
