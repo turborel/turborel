@@ -34397,8 +34397,8 @@ A read is a system call and the kernel's formatting of the scheduler's
 line. Profiled on a query of one row by its key, it took about 5
 microseconds, and a statement reads it at each span of its work, about
 six times for such a query. Read at each pause of every statement, as
-an argument evaluated eagerly once made it, it took about 40% of the
-query's throughput. So a session reads it for
+an argument evaluated eagerly once made it, it took a large share of
+the query's throughput. So a session reads it for
 about one statement in each CPU_EVERY, one second, whatever its rate
 (`txn/stop/activity/sampling.rs`, D2546). That costs a busy session
 about 30 microseconds a second, 0.003% of its thread, below any
