@@ -36,7 +36,7 @@ fn a_primary_whose_disk_holds_its_syncs_keeps_its_view() {
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
         Group::begun(db)?;
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map_err(|e| e.code)
+        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop).map_err(|e| e.code)
     });
     let primary = group.primary();
     let view = group.nodes[primary].serving();
