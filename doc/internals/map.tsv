@@ -277,7 +277,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	09f51796dd157df5	
-06-tables	chapter	-	73dc1403e6723b8d	
+06-tables	chapter	-	c99c0622bd188d76	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -309,7 +309,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1568	2b1b49db9240d4a6	
-06-tables	decision	D1569	aa99080617f3ff63	
+06-tables	decision	D1569	511032699c7aabbf	
 06-tables	decision	D1570	69c18c39ae98d2a2	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
@@ -425,7 +425,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	c420d0ca9096a296	
+08-log	chapter	-	438e0a097f946c66	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -446,8 +446,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
-08-log	decision	D1565	0000000000000000	
-08-log	decision	D1580	1ee7ec0123ebb4ab	
+08-log	decision	D1565	3ac8f26e4e90826d	
+08-log	decision	D1580	ba9625d8b6779e61	
 08-log	decision	D1584	5d2dcfff7a836f23	D1584 now names the registry of the links' tags as what keeps the ask's first byte its own, of which the chapter, of what the log holds, does not speak, so it stays true
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
@@ -660,7 +660,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	6b36875d4348ee97	
+12-replication	chapter	-	0400961fcfa522c9	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -698,7 +698,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	69c18c39ae98d2a2	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	8240a61fb58278e7	
-12-replication	decision	D1580	0000000000000000	
+12-replication	decision	D1580	ba9625d8b6779e61	
 12-replication	decision	D1584	5d2dcfff7a836f23	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	508d3e489663e38e	
