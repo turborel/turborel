@@ -25,4 +25,4 @@ pub(crate) fn system_threads() -> usize {
 }
 
 /// The threads the system runs at once, as `system_threads` asked them.
-static SYSTEM_THREADS: OnceLock<usize> = OnceLock::new();
+pub(super) static SYSTEM_THREADS: OnceLock<usize> = OnceLock::new();

@@ -213,7 +213,7 @@ fn a_count_over_a_set_function_s_column_crosses_the_partitions() {
 #[test]
 fn workers_of_none_set_are_the_threads_kept_as_a_database_starts() {
     let db = crate::db::Database::new();
-    let kept = SYSTEM_THREADS.get().copied();
+    let kept = super::threads::SYSTEM_THREADS.get().copied();
     assert!(kept.is_some_and(|n| n >= 1), "kept as it started");
     db.set_setting("EXECUTOR.WORKERS", &Value::Exact(Decimal::new(0, 0))).unwrap();
     let state = db.snapshot().unwrap();
