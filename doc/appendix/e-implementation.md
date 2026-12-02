@@ -64,7 +64,7 @@ CONFORMANCE.md.
 | The SQL-path, where a function's name not qualified is found | the schema of the statement's names, the session's default schema or a schema statement's own |
 | A session's transform group of a distinct type | the one its definition makes, so a value goes to and from the host as its source's |
 | The order of ARRAY_AGG's elements without ORDER BY | as the rows are read |
-| Which identifiers are users | any, of a program's own session; of a server's client, the users the database keeps |
+| Which identifiers are users | any, of a program's own session; of a server's client, the users the database keeps, each signed into only by the mechanisms it takes, password, certificate or either (RULES.md D2730) |
 | JSON_VALUE and JSON_QUERY of no RETURNING | CHARACTER VARYING(32767) |
 | A PASSING argument of an interval | cast to CHARACTER VARYING(32767) |
 | The JSON text of a context item or a FORMAT JSON argument | parsed WITHOUT UNIQUE KEYS before the path is evaluated, so text that is not JSON is SQLSTATE 22032 whether the path reads it or not |

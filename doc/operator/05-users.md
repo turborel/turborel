@@ -5,7 +5,8 @@
 ## Users and the owner
 
 A user is a name a client of the server may connect as, proving it by a
-password, or by a certificate ([Certificates](#certificates)). The
+password, or by a certificate ([Certificates](#certificates)), as the
+user takes ([How a user signs in](#how-a-user-signs-in)). The
 database keeps of each user not the password but a verifier made of it.
 The verifier is PBKDF2 of SERVER.PASSWORD_ITERATIONS iterations, 600,000
 by default, with a salt of its own, and two keys made of that,
@@ -174,7 +175,7 @@ trusts, the server asks each TLS client for a certificate. A client
 presenting one of those authorities' certificates signs in, by the
 mechanism `certificate`, as the user its subject's common name names.
 The name is read as an identifier, as a user's name is, so `CN=ann` signs
-in as ANN, if ANN is a user. One name, compared whole, is the mapping.
+in as ANN, if ANN is a user that signs in by certificate. One name, compared whole, is the mapping.
 Whoever the authorities certify as ANN may sign in as ANN, and no one else
 may by that certificate.
 
@@ -187,12 +188,75 @@ $ turboreld --dir db --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turbo
 $ turborel -h localhost -U ann --tls /etc/turborel/ca.pem --certificate ann.pem --key ann.key
 ```
 
+A program may instead hold its certificate and key in memory, and
+present them with no file written ([A certificate held in
+memory](../client/04-library-connections.md#a-certificate-held-in-memory)).
+
 A certificate of other authorities fails the TLS handshake. A client
 presenting none is served by a password. A certificate naming another
 user than the one asked for, or a name that is no user's, is refused.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 28000): the certificate is not of the user named
+```
+
+## How a user signs in
+
+Each user signs in by password, by certificate, or by either. [CREATE
+USER](../sql/statements/create-user.md) names the choice, PASSWORD and
+the password, CERTIFICATE, or PASSWORD and the password OR CERTIFICATE,
+and [ALTER USER](../sql/statements/alter-user.md) ... SIGN IN BY changes
+it. A deployment that issues certificates to its services, or to people
+by an identity provider, so keeps a certificate from signing in as a
+person's password user who shares its name, and a password from signing
+in as a user meant for certificates alone.
+
+| SIGN_IN | `password`, `scram-sha-256`, `scram-sha-256-plus` | `certificate` |
+|---|---|---|
+| PASSWORD | taken | refused |
+| CERTIFICATE | refused | taken |
+| PASSWORD OR CERTIFICATE | taken | taken |
+
+A user that signs in by certificate alone has no password. Every
+mechanism of passwords refuses it as it refuses a user not there, after
+as long, with `the user or the password is wrong`, SQLSTATE 28000, the
+same reply on the wire. A trusted certificate naming a user that signs
+in by password alone is refused as a certificate of another user is,
+with `the certificate is not of the user named`. So no refusal tells a
+client how a user signs in.
+
+Changed to certificates alone, a user's password is dropped. Changed to
+a way that takes passwords, a user takes the password given in the same
+statement, or keeps its own if it signed in by password already. A user
+of certificates alone has none to keep, so the statement is refused
+without one. Neither ALTER USER ... PASSWORD nor `turboreld user
+password` gives a password to a user of certificates alone. `turboreld
+user add` and `--owner` make users that sign in by password.
+
+A user made before there was this choice, or by a program's API with
+nothing said, signs in by password if it has a password and by
+certificate if it has none, so a database made before goes on as it did.
+The choice is kept in the log and the checkpoint, so every replica has
+it as the primary does. Trusting local clients (below) and a mechanism
+an extension brings are outside the choice.
+
+Run by BOB:
+
+```sql
+ALTER USER CAROL SIGN IN BY CERTIFICATE;
+SELECT USER_NAME, SIGN_IN FROM INFORMATION_SCHEMA.USERS ORDER BY USER_NAME;
+COMMIT;
+```
+
+```
+OK
+ USER_NAME                                                    | SIGN_IN
+--------------------------------------------------------------+-------------------------
+ ANN                                                          | PASSWORD
+ BOB                                                          | PASSWORD
+ CAROL                                                        | CERTIFICATE
+(3 rows)
+OK
 ```
 
 ## Trusted local clients

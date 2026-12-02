@@ -69,6 +69,8 @@ mod savepoints;
 mod scram;
 mod settings;
 mod shown;
+mod sign_in;
+mod sign_in_replicated;
 mod spread;
 mod stack;
 #[cfg(unix)]

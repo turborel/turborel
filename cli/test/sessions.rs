@@ -5,7 +5,7 @@ use std::io;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use turborel::db::Database;
+use turborel::db::{Database, SignIn, UserLimits};
 use turborel::value::Value;
 use turborel_cli::{Credentials, Dialer, Input, Io, MORE, PROMPT, Screen, Server, Terminal, Tls};
 use turborel_client::agent::Agent;
@@ -180,14 +180,15 @@ fn a_run_ends_when_it_cannot_go_on() {
 
 /// A server of `pki`, its TLS offered, its clients' certificates of
 /// `pki`'s authority taken, where ANN's password is "ann's", proved by
-/// SCRAM-SHA-256 or a certificate beside trust; at a Unix socket or named
-/// pipe too.
+/// SCRAM-SHA-256 or a certificate beside trust, as ANN signs in by
+/// either (RULES.md D2730); at a Unix socket or named pipe too.
 pub fn with_passwords(pki: &crate::common::Pki) -> (Database, Running) {
     let db = Database::new();
     secured(&db, pki, "ON");
     db.set_setting(TLS_CLIENT_CA, &Value::Char(pki.authority.display().to_string().into())).unwrap();
     let made = Pbkdf2::new(NonZeroU32::new(10_000).unwrap());
-    db.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
+    let either = (made.make("ann's").unwrap().into_bytes(), SignIn::PasswordOrCertificate);
+    db.create_user_signing_in("ANN", (&either.0, either.1), UserLimits::default()).unwrap();
     #[cfg(any(unix, windows))]
     db.set_setting(turborel_server::settings::SOCKET, &Value::Char(pki.scratch.socket("s").display().to_string().into())).unwrap();
     let scram = Scram::new(db.clone(), &made).unwrap();
