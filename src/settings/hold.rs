@@ -52,7 +52,7 @@ pub(super) fn definitions() -> [Definition; 2] {
             ..defined(
                 ("DATABASE.HOLD_MESSAGE", Kind::Text { max: HOLD_MESSAGE_LENGTH }, text("")),
                 DATABASE,
-                "What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held.",
+                "What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held. It is set before DATABASE.HOLD, as the program starts and on SIGHUP, and a program setting both sets it first too, so no client is refused without it.",
             )
         },
     ]

@@ -179,7 +179,8 @@ pub(crate) fn entries(config: &Config) -> Result<Vec<Entry>, String> {
 /// The settings `config` gives to set as the program starts. First come
 /// those of its file, its `entries`, each of the settings `db` declares or
 /// a server declares, but those `--set` gives too. Then come those `--set`
-/// gives, so the command line wins.
+/// gives, so the command line wins. DATABASE.HOLD comes last, after its
+/// message, so no client is refused without the message (RULES.md D2489).
 ///
 /// # Errors
 ///
@@ -205,6 +206,7 @@ pub(crate) fn given(db: &Database, config: &Config, entries: Vec<Entry>) -> Resu
         }
     }
     given.extend(set.iter().map(|(name, value)| Given { name: name.clone(), value: value.clone(), from: None }));
+    given.sort_by_key(|g| g.name.trim().eq_ignore_ascii_case("DATABASE.HOLD"));
     Ok(given)
 }
 

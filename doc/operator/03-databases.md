@@ -543,7 +543,9 @@ it. A change takes effect at once. SIGHUP reads the configuration file
 again and takes the hold and its message from it, for the default and
 for each database served beside it, so a hold is put on and lifted with
 no restart ([turboreld](02-turboreld.md)). It holds across a restart as
-the file gives it again.
+the file gives it again. The message is set before the hold, as the
+program starts and on SIGHUP, and the hold is lifted before the message
+is put back, so no client is refused without the message.
 
 ```toml
 [DATABASE]

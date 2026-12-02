@@ -96,6 +96,39 @@ mod tests {
 
     use super::*;
 
+    /// The names of the settings changed, in the order they changed.
+    #[derive(Clone, Default)]
+    struct Changes(Arc<Mutex<Vec<String>>>);
+
+    impl turborel::diagnostics::Diagnostics for Changes {
+        fn event(&self, event: &Event) {
+            if let Event::SettingChanged { name, .. } = event {
+                self.0.lock().unwrap().push(name.clone());
+            }
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2486, D2488. A reload that puts a hold
+    /// on sets its message first, and one that lifts it puts the hold back
+    /// first, so no login in between is told the default text in place of
+    /// the file's. Regression test (R-TEST-7). The hold was set before its
+    /// message, and a client refused at that moment was told the default.
+    #[test]
+    fn a_reload_tells_no_refusal_without_its_message() {
+        let scratch = Scratch::new("turboreld-held-order");
+        let file = scratch.path("turboreld.toml");
+        let (db, changes) = (Database::new(), Changes::default());
+        db.set_diagnostics(Box::new(changes.clone())).unwrap();
+        let held = Held::new(db, Some(file.clone()), &[]);
+        std::fs::write(&file, "[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = 'moved'\n").unwrap();
+        held.retake();
+        assert_eq!(*changes.0.lock().unwrap(), ["DATABASE.HOLD_MESSAGE", "DATABASE.HOLD"], "put on");
+        changes.0.lock().unwrap().clear();
+        std::fs::write(&file, "").unwrap();
+        held.retake();
+        assert_eq!(*changes.0.lock().unwrap(), ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"], "lifted");
+    }
+
     /// The value of `name` in `db`, as text.
     fn value(db: &Database, name: &str) -> String {
         db.setting(name).unwrap().to_string()

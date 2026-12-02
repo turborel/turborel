@@ -15,7 +15,12 @@ what values it takes, and when a change takes effect.
 
 The database's value is set as the server starts, by `--set NAME=VALUE`
 or a [configuration file](02-turboreld.md#configuration-files). On a
-running server its owner sets it in SQL.
+running server its owner sets it in SQL. A node's hold is the exception.
+SQL never sets DATABASE.HOLD or DATABASE.HOLD_MESSAGE, and the program
+sets the message before the hold, as it starts and on SIGHUP, so no
+client is refused without it. A program that embeds the database and
+sets both does the same
+([A hold on a database](03-databases.md#a-hold-on-a-database)).
 
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';

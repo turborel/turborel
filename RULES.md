@@ -1068,6 +1068,7 @@ as the core of its verification approach (§8).
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
 | D2488 | SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it |
+| D2489 | The hold's message is set before the hold and put back after it, so no client is refused without it |
 
 ### The project
 
@@ -34284,6 +34285,24 @@ line out lifts the hold, as a restart without it would. A file that
 cannot be read, or a value its setting refuses, changes that setting not
 at all and is told on the database's sink as a failure, so a mistyped
 file never lifts or puts on a hold by accident.
+
+#### D2489. The hold's message is set before the hold and put back after it, so no client is refused without it
+
+DATABASE.HOLD and DATABASE.HOLD_MESSAGE are two settings, each set on
+its own. Set in the wrong order, a client that logs in between is
+refused REFUSED with the default text, and a client never retries
+08T01, so it keeps that text. A 20-run loop of the SIGHUP test showed
+it once.
+
+So the program sets the message first. As it starts, DATABASE.HOLD is
+given after every other setting, wherever the file or `--set` names it
+(`config_file::given`). On SIGHUP, `Held::retake` sets what the file
+names, the message before the hold, then puts back what it no longer
+names, the hold before the message, so a hold lifted is lifted before
+its message goes. SQL sets neither (D2485), so no statement opens the
+window, and one SET for both is not needed. A program that embeds the
+database and sets both sets the message first, as Appendix C and the
+Operator's Guide say.
 
 ## 2. Project layout
 
