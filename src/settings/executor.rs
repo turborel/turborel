@@ -63,7 +63,7 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.DEGREE", at_least(0), count(0)),
             SESSION,
-            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way. It bounds an index's build the same way, which makes the same index on any number of threads.",
+            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way. It bounds an index's build the same way, which makes an index of the same entries on any number of threads.",
         ),
         defined(
             ("EXECUTOR.MORSEL_ROWS", at_least(1), count(DEFAULT_MORSEL_ROWS)),

@@ -10,8 +10,9 @@
 //! follow (`Database::open_following`), `Prepared::start` joins the driver
 //! to it. It runs the driver as the database's jobs `turborel-replica` and
 //! `turborel-replica-apply` (`DriverJob`, RULES.md D1425). It has the
-//! transport listen and link to the other members, and registers
-//! INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`).
+//! transport listen and link to the other members, secured by the
+//! certificate the node presents to them (`replication/member_tls.rs`), and
+//! registers INFORMATION_SCHEMA.REPLICAS (`replication/shown.rs`).
 //!
 //! What the consensus and the transport do is told as `Event::Replica`
 //! (`Telling`). The database serves as its replica does. As primary of a
@@ -26,6 +27,7 @@
 //! (`Links::reconfigured`). A new member may be seeded from a backup and
 //! the archive first (`seed`, RULES.md D1492).
 
+mod member_tls;
 mod net;
 mod parts;
 mod shown;
@@ -38,7 +40,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::runtime::Handle;
-use tokio_rustls::{TlsAcceptor, TlsConnector};
 use turborel::db::backup::SeedOptions;
 use turborel::db::{Database, LogStorage, OpenedLog, Standby, StorePlace};
 use turborel::diagnostics::{Event, ReplicaChange};
@@ -53,11 +54,11 @@ use turborel_replication::{
     VrOptions, nonce, seed_member,
 };
 
-use self::net::Security;
+use self::member_tls::{PRESENTED, Security};
 pub use self::net::{TcpTransport, members_of};
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
-use crate::settings::{self, LISTEN, MEMBERS, REPLICA, REPLICATION_CA, REPLICATION_TLS, RETAIN_BYTES, TICK_MS, TLS_CERTIFICATE, TLS_KEY};
+use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
 
 /// An error of the node's own (SQLCODE -910).
 fn refused(why: &str) -> SqlError {
@@ -163,31 +164,10 @@ pub fn replicated(db: &Database) -> bool {
 
 /// \[EXTENSION\] Whether a replica reads the setting `name` before its
 /// database is opened, though it is not read as the database opens. These
-/// are the files it presents to the other members, SERVER.TLS_CERTIFICATE
-/// and SERVER.TLS_KEY.
+/// are the files it presents to the other members and verifies them by
+/// (`member_tls.rs`, RULES.md D1625), which are taken again as they change.
 pub fn read_before_open(name: &str) -> bool {
-    name.eq_ignore_ascii_case(TLS_CERTIFICATE) || name.eq_ignore_ascii_case(TLS_KEY)
-}
-
-/// The TLS of the links, as the settings say. It is none if
-/// REPLICATION.TLS is OFF.
-fn security(db: &Database) -> Result<Option<Security>> {
-    if settings::text(db, REPLICATION_TLS) == turborel::settings::OFF {
-        return Ok(None);
-    }
-    let (chain, key, ca) = (settings::text(db, TLS_CERTIFICATE), settings::text(db, TLS_KEY), settings::text(db, REPLICATION_CA));
-    if chain.is_empty() || key.is_empty() || ca.is_empty() {
-        return Err(refused("REPLICATION.TLS is ON, so SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY and REPLICATION.CA name its files"));
-    }
-    let failed = |e: std::io::Error| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D57: cannot take TLS: {e}"));
-    let (served_chain, served_key) = crate::tls::identity(&chain, &key).map_err(failed)?;
-    let (own_chain, own_key) = crate::tls::identity(&chain, &key).map_err(failed)?;
-    let wrong = |e: rustls::Error| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D57: cannot take TLS: {e}"));
-    let acceptor =
-        TlsAcceptor::from(crate::tls::mutual_config(served_chain, served_key, crate::tls::roots(&ca).map_err(failed)?).map_err(wrong)?);
-    let connector =
-        TlsConnector::from(crate::tls::presenting_config(crate::tls::roots(&ca).map_err(failed)?, own_chain, own_key).map_err(wrong)?);
-    Ok(Some(Security { acceptor, connector }))
+    PRESENTED.iter().any(|presented| name.eq_ignore_ascii_case(presented))
 }
 
 /// \[EXTENSION\] Prepares `db` as the replica its settings name
@@ -202,8 +182,11 @@ fn security(db: &Database) -> Result<Option<Security>> {
 /// # Errors
 ///
 /// SQLCODE -910 if the settings are wrong, as the node is no member, a
-/// member is malformed, or TLS's files are not named. SQLCODE -915 if TLS's
-/// files cannot be taken. Otherwise as `Database::set_log_storage` fails.
+/// member is malformed, or TLS's files are not named, or one of
+/// REPLICATION.TLS_CERTIFICATE and REPLICATION.TLS_KEY is set without the
+/// other. SQLCODE -915 if TLS's files cannot be taken, or the certificate a
+/// member presents lacks serverAuth or clientAuth (RULES.md D1626).
+/// Otherwise as `Database::set_log_storage` fails.
 pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prepared>> {
     if !replicated(db) {
         return Ok(None);
@@ -217,7 +200,7 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     let inbox = Arc::new(Inbox::default());
     let links = Arc::new(Links::new(me, &members));
     let transport =
-        Arc::new(TcpTransport::new((me, members.clone()), (listen, tick), security(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?);
+        Arc::new(TcpTransport::new((me, members.clone()), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?);
     transport.remember();
     // A new group's replica is made normal in view 0 (`Vr::new`) as its
     // database is created. Any other is made from its journal, and recovers

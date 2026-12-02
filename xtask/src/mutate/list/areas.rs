@@ -84,6 +84,7 @@ mod liveness;
 mod load_limits;
 mod logins;
 mod mark_joins;
+mod member_tls;
 mod monitoring;
 mod morsel_memory;
 mod narrow_totals;
@@ -442,6 +443,7 @@ fn grouping() -> [&'static [Mutation]; 32] {
         &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
         &lateral_steps::LATERAL_STEPS,
         &xml_runs::XML_RUNS,
+        &member_tls::MEMBER_TLS,
     ]
 }
 

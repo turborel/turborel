@@ -301,14 +301,15 @@ pub enum Event {
         message: String,
     },
     /// \[DESIGN\] A server took its TLS certificate chain, key and client
-    /// authorities again, on SIGHUP or a change of their settings. The
-    /// connections after are secured by them.
+    /// authorities again, or a replica the chain, key and authorities of its
+    /// links to the other members, on SIGHUP or a change of their settings.
+    /// The connections after are secured by them.
     TlsReloaded {
         /// The certificate chain's file.
         certificate: String,
     },
-    /// \[DESIGN\] A server could not take its TLS files again. It keeps
-    /// those it had.
+    /// \[DESIGN\] A server, or a replica's links, could not take the TLS
+    /// files again. It keeps those it had.
     TlsReloadFailed {
         /// Why.
         message: String,
