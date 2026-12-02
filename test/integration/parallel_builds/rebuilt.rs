@@ -174,10 +174,10 @@ fn answers(case: &Case, db: &Database) -> Vec<String> {
         return Vec::new();
     }
     let s = db.session("S");
-    let ranked = |term: &str| {
+    let ranked = |term: &str| -> Vec<String> {
         let sql = format!("SELECT N, RANK(BODY, '{term}') FROM {} WHERE TEXT_MATCHES(BODY, '{term}') ORDER BY N", case.table);
         let found = rows(&s, &sql).unwrap_or_else(|e| panic!("{}: {sql}: {e:?}", case.method));
-        found.into_iter().map(move |row| format!("{term} {row}"))
+        found.into_iter().map(|row| format!("{term} {row}")).collect()
     };
     TERMS.iter().flat_map(|term| ranked(term)).collect()
 }
