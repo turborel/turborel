@@ -9,7 +9,7 @@ use super::*;
 /// The keys of 1..=`KEYS` deleted, every key below 2,401 but each third,
 /// so leaves empty and others are left sparse.
 fn gone(k: u64) -> bool {
-    k <= 2_400 && k % 3 != 0
+    k <= 2_400 && !k.is_multiple_of(3)
 }
 
 const KEYS: u64 = 3_000;
@@ -19,7 +19,7 @@ const KEYS: u64 = 3_000;
 /// in use before the deletes, after them, and once the held leaves are
 /// taken out.
 fn deleted(test: &str, threads: u64) -> (BLinkTree, Scratch, u64, [u64; 3]) {
-    let (tree, scratch) = super::tree(test);
+    let (tree, scratch) = tree(test);
     fill(&tree, KEYS);
     let before = tree.pool.pages_in_use(tree.file).unwrap();
     tree.hold_taking_out();
@@ -27,7 +27,7 @@ fn deleted(test: &str, threads: u64) -> (BLinkTree, Scratch, u64, [u64; 3]) {
         for t in 0..threads {
             let tree = &tree;
             scope.spawn(move || {
-                for k in (1..=KEYS).rev().filter(|&k| gone(k) && k % threads == t) {
+                for k in (1..=KEYS).rev().filter(|&k| gone(k) && k.checked_rem(threads) == Some(t)) {
                     assert!(tree.delete(&key(k)).unwrap().is_some(), "key {k}");
                 }
             });
