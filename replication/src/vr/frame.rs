@@ -39,8 +39,6 @@ const NEED_STATE: u8 = 9;
 const RECOVERY: u8 = 10;
 const RECOVERY_RESPONSE: u8 = 11;
 const EPOCH_STARTED: u8 = 12;
-// [DESIGN] Tag 13 is a node's ask for a run of an index's whole structure
-// (RULES.md D1584), which its transport answers and never hands here.
 
 /// The reconfigurations marked in a log, by position.
 pub(crate) type Marks = BTreeMap<u64, Mark>;

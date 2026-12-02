@@ -369,7 +369,7 @@ impl Database {
                         nulls: false,
                         expressions: expressions.clone(),
                     };
-                    st.create_index(&spec)?;
+                    st.replay_index(&spec)?;
                 }
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,

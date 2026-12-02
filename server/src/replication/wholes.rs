@@ -30,9 +30,11 @@ use turborel_replication::{ReplicaId, Transport};
 use super::net::TcpTransport;
 use super::shown::Links;
 
-/// \[DESIGN\] The tag of an ask. The consensus's frames take tags 1 to 12
-/// (`turborel_replication::vr`), and this one is never theirs.
-pub(super) const WHOLE_WANTED: u8 = 13;
+/// \[DESIGN\] The tag of an ask, 15. The consensus's frames take tags 1
+/// to 14 (`turborel_replication::vr`, 13 and 14 its asks before a view
+/// change) and the driver's 0xF0 to 0xF2, and no frame the links read
+/// shares another's tag.
+pub(super) const WHOLE_WANTED: u8 = 15;
 /// \[DESIGN\] How many times the wait between asks doubles, so the longest
 /// is eight view timeouts.
 const MOST_DOUBLINGS: u32 = 3;
@@ -55,16 +57,16 @@ pub(super) fn read(frame: &[u8]) -> Option<(String, Lsn)> {
 }
 
 /// Has `db` answer the ask `frame`, if it is one, on a blocking thread, as
-/// a run of a whole graph is long. Gives whether it is one.
+/// a run of a whole graph is long. Gives whether it is one. A frame is one
+/// only if it reads back whole as an ask, not by its first byte alone, so
+/// a frame of another kind is never taken for one.
 pub(super) fn answered(db: &Database, frame: &[u8]) -> bool {
-    if frame.first() != Some(&WHOLE_WANTED) {
+    let Some((name, at)) = read(frame) else {
         return false;
-    }
-    if let Some((name, at)) = read(frame) {
-        let db = db.clone();
-        // An ask that fails is made again.
-        drop(tokio::task::spawn_blocking(move || db.whole_wanted(&name, at)));
-    }
+    };
+    let db = db.clone();
+    // An ask that fails is made again.
+    drop(tokio::task::spawn_blocking(move || db.whole_wanted(&name, at)));
     true
 }
 
@@ -147,6 +149,61 @@ mod tests {
         assert_eq!(read(&other), None, "another tag");
         assert_eq!(read(&[WHOLE_WANTED, 1, 2]), None, "cut short");
         assert_eq!(read(&frame("", Lsn(1))), None, "no index");
+    }
+
+    /// The tag of each `const NAME: u8 = TAG;` of `source`, decimal or
+    /// hexadecimal, from the line holding `from` to the one holding `to`.
+    fn tags_in(source: &str, from: &str, to: &str) -> Vec<(String, u8)> {
+        let lines = source.lines().skip_while(|l| !l.contains(from)).take_while(|l| !l.contains(to));
+        let tag = |v: &str| v.strip_prefix("0x").map_or_else(|| v.parse().ok(), |h| u8::from_str_radix(h, 16).ok());
+        lines
+            .filter_map(|l| {
+                let (name, value) = l.trim().trim_start_matches("pub ").strip_prefix("const ")?.split_once(": u8 = ")?;
+                Some((name.to_owned(), tag(value.strip_suffix(';')?)?))
+            })
+            .collect()
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1584. No two frames the links between
+    /// members read share a first byte: the consensus's, the driver's
+    /// transfers and room, and the ask for a whole run. An ask with
+    /// another's tag would be answered here and that frame never reach the
+    /// consensus.
+    #[test]
+    fn every_tag_on_the_links_is_its_own() {
+        let consensus = tags_in(include_str!("../../../replication/src/vr/frame.rs"), "Tags of the messages", "pub(crate) type Marks");
+        let room = tags_in(include_str!("../../../replication/src/driver/room.rs"), "const ROOM", "REPORT_TICKS");
+        assert!(consensus.len() >= 12 && room.len() == 1, "the tags are read: {consensus:?} {room:?}");
+        let mut tags = consensus;
+        tags.extend(room);
+        tags.push(("REQUEST".to_owned(), turborel_replication::REQUEST));
+        tags.push(("ANSWER".to_owned(), turborel_replication::ANSWER));
+        tags.push(("WHOLE_WANTED".to_owned(), WHOLE_WANTED));
+        for (i, (name, tag)) in tags.iter().enumerate() {
+            let same: Vec<&String> = tags.iter().skip(i.saturating_add(1)).filter(|(_, t)| t == tag).map(|(n, _)| n).collect();
+            assert!(same.is_empty(), "{name} shares tag {tag} with {same:?}");
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1584. A frame whose first byte is the
+    /// ask's tag but which does not read back as an ask, and an ask's
+    /// shape under another tag, are not answered here but go on to the
+    /// consensus.
+    #[test]
+    fn only_a_whole_ask_is_answered() {
+        let db = Database::new();
+        let mut other = frame("T_V", Lsn(42));
+        if let Some(tag) = other.first_mut() {
+            *tag = 13;
+        }
+        for (frame, what) in [
+            (vec![WHOLE_WANTED], "the tag alone"),
+            (vec![WHOLE_WANTED, 0, 0, 0, 0, 0, 0, 0, 0], "no name"),
+            (vec![WHOLE_WANTED, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF], "a name not UTF-8"),
+            (other, "another tag"),
+        ] {
+            assert!(!answered(&db, &frame), "{what}");
+        }
     }
 
     /// Verifies: [DESIGN] RULES.md D1584. A node asks at once as an index

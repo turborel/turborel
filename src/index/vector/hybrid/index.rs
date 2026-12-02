@@ -301,6 +301,9 @@ impl Index for HybridIndex {
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.vector.apply_linked(first, deltas)
     }
+    fn begin_run(&self) {
+        self.vector.begin_run();
+    }
     fn await_whole(&self) {
         self.vector.await_whole();
     }

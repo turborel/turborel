@@ -96,3 +96,39 @@ fn a_member_lost_has_its_morsels_not_given_read_here() {
     remote.shared.lose(0);
     assert_eq!(places(&remote), "xxlah");
 }
+
+/// A spreader whose every member refuses its link, as one unreachable or
+/// still being opened again does.
+struct Refusing;
+
+impl crate::parts::Spreader for Refusing {
+    fn members(&self) -> Vec<Member> {
+        vec![Member { id: 0 }]
+    }
+
+    fn open(&self, _: Member) -> crate::error::Result<Box<dyn crate::parts::PartLink>> {
+        Err(SqlError::new(Code::Connection, "[DESIGN] the member refuses the link"))
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D1519. A member that refuses a part's
+/// link has every morsel placed on it read here, and the part goes on
+/// without an error. No other member's morsel moves.
+#[test]
+fn a_member_refusing_its_link_has_its_morsels_read_here() {
+    let slots = vec![Slot::Asked(0), Slot::Started(0, vec![row(1)]), Slot::Asked(1), Slot::Here];
+    let remote = part(slots, &[ASKING, OPENED], None);
+    let open = crate::parts::wire::Open {
+        snapshot: 1,
+        position: 1,
+        auth: "Y".into(),
+        role: None,
+        workers: 1,
+        morsels: vec![0, 1],
+        fragment: Vec::new(),
+    };
+    super::feed::feed(&remote.shared, 0, &Refusing, open);
+    assert_eq!(places(&remote), "xxah");
+    assert!(remote.take(0).unwrap().is_none(), "read here");
+    assert!(remote.take(1).unwrap().is_none(), "read here, though begun");
+}

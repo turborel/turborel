@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use turborel::clock::FixedClock;
 use turborel::db::backup::BackupOptions;
-use turborel::db::{Database, Opened, Session};
+use turborel::db::{Database, Opened, Session, Standby};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 
+use super::begun::first_linked;
 use super::{following, on_threads, open, replayed, vector};
 use crate::backups::{dir_target, options, restored};
 use crate::common::{Scratch, rows};
@@ -102,6 +103,34 @@ fn two_followers_hold_both_parts_of_a_hybrid_index() {
         replayed(&b, &log, Lsn(0));
         assert_eq!((held(&a), held(&b)), (expected.clone(), expected), "{degree}: changed");
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1584. A database following given the
+/// primary's records through a hybrid index's definition, and not the run
+/// of its vector part's whole graph after it, fills its text part of its
+/// rows and builds no graph: its text searches give the primary's rows,
+/// and a nearest search reads the table, giving the exact rows. Given the
+/// run, it answers every search as the primary does.
+#[test]
+fn a_follower_given_a_hybrid_definition_alone_searches_its_text() {
+    let log = Arc::new(MemoryLog::new());
+    let primary = Database::new();
+    primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    made(&primary, 1);
+    let expected = held(&primary);
+    let run = first_linked(&log);
+    let follower = following();
+    let before = log.read_from(Lsn(0)).take_while(|read| read.as_ref().is_ok_and(|(at, _)| *at < run));
+    Standby::replay(&follower, &mut before.collect::<Vec<_>>().into_iter()).unwrap();
+    let s = follower.session("S");
+    let near = format!("SELECT N FROM D ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(3));
+    let exact = near.replace("APPROX ", "");
+    assert_eq!(rows(&s, &near), rows(&s, &exact), "the table read");
+    let words = rows(&s, "SELECT N FROM D WHERE TEXT_MATCHES(B, 'grove4') ORDER BY N").unwrap();
+    s.commit().unwrap();
+    assert_eq!(Some(&words), expected.1.first(), "its text part");
+    Standby::replay(&follower, &mut log.read_from(run)).unwrap();
+    assert_eq!(held(&follower), expected);
 }
 
 /// Verifies: [DESIGN] RULES.md D1584, D25. A database crashed with a
