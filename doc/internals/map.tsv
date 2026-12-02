@@ -471,7 +471,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	c1689d6f9b002312	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	3d3646fa300703e8	
+09-storage	chapter	-	2e73e1d0c1e6af03	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
