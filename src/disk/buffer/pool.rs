@@ -37,7 +37,7 @@ pub(super) use capture::Owed;
 pub(super) use dirty::Dirtied;
 
 use super::hits::Kept;
-use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, PageRef, Pin, PoolCounts, SHARDS, Shard, Source, count};
+use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, PageRef, Pin, PoolCounts, SHARDS, Shard, Source, count, missed};
 use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::pager::{Extent, PageId, Pager, PagerCounts};
 use crate::error::{Code, Result, SqlError};
@@ -506,7 +506,7 @@ impl BufferPool {
         // [DESIGN] RULES.md D474. The buffer of the page it held is reused.
         let mut content = self.emptied(key, claim)?;
         if fill == Fill::Read {
-            count(&self.counters.misses);
+            missed(&self.counters.misses);
             if let Err(e) = self.read_into(key, &mut content) {
                 self.restore_empty(claim.frame, key);
                 return Err(e);

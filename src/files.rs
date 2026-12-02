@@ -446,10 +446,13 @@ struct Managed {
 
 impl DiskFile for Managed {
     fn read_at(&self, buf: &mut [u8], offset: u64) -> Result<usize> {
-        self.handle.with(self.id, Use::Read, |f| f.read_at(buf, offset))
+        // [DESIGN] The bytes are counted on the thread's meter, for its
+        // statement (RULES.md D2541).
+        self.handle.with(self.id, Use::Read, |f| f.read_at(buf, offset)).inspect(|&n| crate::threads::meter::read(n))
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
+        crate::threads::meter::wrote(data.len());
         let end = Moved::Reached(offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)));
         self.handle.write(self.id, |f| self.handle.counted(f, f.write_all_at(data, offset), &end))
     }

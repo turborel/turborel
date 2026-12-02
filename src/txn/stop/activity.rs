@@ -21,6 +21,14 @@
 //! * The tally of its statements, by text and user (`Tallies`). Only the
 //!   session writes it, so a statement's end takes a lock no other session
 //!   takes but while STATEMENT_STATISTICS is read.
+//! * The time it waited, by kind, from its start (RULES.md D2543). A lock's
+//!   wait and the log's sync are timed on the thread that waits, from
+//!   `waits_for_lock` or `waits_for_io` to `woke`. A server's wait for a
+//!   worker is told by the server before the request it ran is done
+//!   (`worker_waited`), and taken by the statement whose work begins next.
+//! * The plan its statement running read or changed rows by, as a plan
+//!   identifier (`planned`, RULES.md D2545), and which of its statements
+//!   read the thread's CPU clock (`sampled`, RULES.md D2542).
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,12 +37,13 @@ use super::TxId;
 use crate::hash::xxhash::{Xxh3Map, xxh3_64};
 use crate::sync::lock_builtin;
 use crate::system::Text;
+use crate::threads::meter;
 
 mod counts;
 mod tallies;
 
 pub use counts::{Counted, SessionCounts};
-pub use tallies::{Tallied, Tallies, Tally};
+pub use tallies::{BUCKETS, Spent, Tallied, Tallies, Tally, bucket_of, bucket_upper};
 
 /// \[DESIGN\] How many texts run directly a session keeps the normalization
 /// of. Past them all are dropped at once, as a session running many texts
@@ -62,6 +71,16 @@ const NOT_WAITING: u8 = 0;
 const WAITING_LOCK: u8 = 1;
 /// See [`NOT_WAITING`].
 const WAITING_IO: u8 = 2;
+
+/// \[DESIGN\] (RULES.md D2542) A session reads the thread's CPU clock for
+/// one statement in this many, its first among them. A read is a system
+/// call (`threads/meter.rs`), two a statement, which a statement of one
+/// row by its key would feel. One in this many spreads the two calls'
+/// cost over as many statements, under the run to run spread of the
+/// single statement benchmarks. It is odd, so a session alternating two
+/// statements has each read in turn, and CPU_CALLS tells a reader how
+/// many calls CPU_MICROS is of.
+pub const CPU_SAMPLED: u64 = 15;
 
 /// What a session does now, as `Activity::now` reads it.
 #[derive(Debug, Clone)]
@@ -103,6 +122,16 @@ pub struct Activity {
     texts: Mutex<Xxh3Map<u64, Arc<Text>>>,
     /// The user its statements last ran as.
     user: tallies::User,
+    /// The nanoseconds it waited for a lock, and for the log's sync.
+    waited: [AtomicU64; 2],
+    /// The nanoseconds a server's request waited for a worker, told and not
+    /// yet taken by a statement's work.
+    worker: AtomicU64,
+    /// The plan identifier of the rows its running statement read or
+    /// changed first, 0 for none yet.
+    plan: AtomicU64,
+    /// Its statements timed, for which reads the CPU clock.
+    timed: AtomicU64,
 }
 
 impl Activity {
@@ -150,20 +179,74 @@ impl Activity {
         let _ = self.transaction.compare_exchange(tx, 0, Ordering::AcqRel, Ordering::Relaxed);
     }
 
-    /// A wait for `what`, which `holder` holds, begins.
+    /// A wait for `what`, which `holder` holds, begins, on this thread.
     pub(crate) fn waits_for_lock(&self, what: String, holder: TxId) {
         *lock_builtin(&self.lock) = Some((what, holder));
+        meter::wait_began();
         self.waiting.store(WAITING_LOCK, Ordering::Release);
     }
 
-    /// A wait for the log's sync begins.
+    /// A wait for the log's sync begins, on this thread.
     pub(crate) fn waits_for_io(&self) {
+        meter::wait_began();
         self.waiting.store(WAITING_IO, Ordering::Release);
     }
 
-    /// The wait ended.
+    /// The wait ended, on the thread it began on, and its time is added to
+    /// those of its kind (RULES.md D2543).
     pub(crate) fn woke(&self) {
-        self.waiting.store(NOT_WAITING, Ordering::Release);
+        let kind = self.waiting.swap(NOT_WAITING, Ordering::AcqRel);
+        let Some(took) = meter::wait_ended() else { return };
+        let at = match kind {
+            WAITING_LOCK => 0,
+            WAITING_IO => 1,
+            _ => return,
+        };
+        if let Some(waited) = self.waited.get(at) {
+            waited.fetch_add(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
+        }
+    }
+
+    /// The nanoseconds it waited for locks and for the log's sync, from its
+    /// start.
+    pub fn waited(&self) -> (u64, u64) {
+        let [lock, io] = &self.waited;
+        (lock.load(Ordering::Relaxed), io.load(Ordering::Relaxed))
+    }
+
+    /// \[EXTENSION\] A server's request of the session waited `nanos` for a
+    /// worker before it ran, in place of a wait told before and not taken
+    /// (RULES.md D2543).
+    pub fn worker_waited(&self, nanos: u64) {
+        self.worker.store(nanos, Ordering::Relaxed);
+    }
+
+    /// The nanoseconds told by `worker_waited` and not yet taken, taken now.
+    pub(crate) fn take_worker_wait(&self) -> u64 {
+        if self.worker.load(Ordering::Relaxed) == 0 { 0 } else { self.worker.swap(0, Ordering::Relaxed) }
+    }
+
+    /// \[EXTENSION\] The statement running read or changed rows by the
+    /// plan of identifier `plan`, kept if it is its first (RULES.md D2545).
+    pub(crate) fn planned(&self, plan: u64) {
+        if self.plan.load(Ordering::Relaxed) == 0 {
+            self.plan.store(plan.max(1), Ordering::Relaxed);
+        }
+    }
+
+    /// The plan identifier its running statement noted, 0 for none, and
+    /// none noted from now.
+    pub(crate) fn take_plan(&self) -> u64 {
+        if self.plan.load(Ordering::Relaxed) == 0 { 0 } else { self.plan.swap(0, Ordering::Relaxed) }
+    }
+
+    /// Whether the statement timed now reads the thread's CPU clock, one in
+    /// `CPU_SAMPLED` (RULES.md D2542).
+    pub(crate) fn sampled(&self) -> bool {
+        // Only the session's statements write it, one at a time.
+        let n = self.timed.load(Ordering::Relaxed);
+        self.timed.store(n.wrapping_add(1), Ordering::Relaxed);
+        n.checked_rem(CPU_SAMPLED).is_some_and(|n| n == 0)
     }
 
     /// `rows` more rows read by its scans.

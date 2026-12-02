@@ -326,6 +326,8 @@ impl Loan {
         let Some(lent) = self.lent.as_mut() else { return };
         let mut work = Some(work);
         while let Some(doing) = work.take() {
+            // [EXTENSION] Its wait for a worker is its request's (RULES.md D2543).
+            lent.held.session.waited_for_worker(permit.waited());
             let answered = lent.answer(doing, running, limits).and_then(|()| lent.next(running, &mut permit));
             match answered {
                 Ok(following) => work = following,

@@ -18,6 +18,7 @@
 //! a plug-in that calls back is refused rather than left waiting for
 //! itself (RULES.md R-ERR-4).
 
+pub(crate) mod meter;
 mod morsels;
 mod parts;
 mod pipes;

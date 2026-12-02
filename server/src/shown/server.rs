@@ -12,6 +12,10 @@
 //! bytes it holds on disk. It counts the bytes the server's connections
 //! received and sent, of those served and those closed (`traffic.rs`).
 //! Each is read as the row is, with no lock any statement takes as it runs.
+//! COUNTING_SINCE is when the database's counts began, as it was made, and
+//! goes on as they do when it is opened again in place.
+//! SERVER_COUNTING_SINCE is when the server's own began, as it started
+//! (RULES.md D2551). A reader sees a reset by either moving.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,6 +26,7 @@ use turborel::error::Result;
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
+use turborel::value::datetime::utc_of_unix;
 
 use super::activity::{time, time_column};
 use super::{Shown, count, counted, counted_or_null};
@@ -58,6 +63,8 @@ impl SystemTable for Server {
     fn columns(&self) -> Vec<ColumnDesc> {
         let mut columns: Vec<ColumnDesc> = OWN.into_iter().chain(WORK).map(counted).collect();
         columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
+        // [EXTENSION] When the counts began, the database's and the server's own (RULES.md D2551).
+        columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
         columns
     }
 
@@ -92,6 +99,8 @@ impl SystemTable for Server {
             or_null(work.archive_pending_bytes),
             or_null(work.bytes_on_disk),
             sessions.last_ended.map_or(Value::Null, time),
+            work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
+            time(utc_of_unix(shown.started.get())),
         ]])
     }
 }

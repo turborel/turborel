@@ -20,7 +20,8 @@
 //!
 //! Every count but the log's and the archive's begins at 0 as the database
 //! is made, and counts on as it is opened again in place, as its counts of
-//! transactions ended do (`ended.rs`).
+//! transactions ended do (`ended.rs`). When they began is kept with what
+//! ran (`system::Ran`, RULES.md D2550), and goes on as they do.
 
 use std::sync::{Arc, Mutex};
 
@@ -120,6 +121,9 @@ pub struct DatabaseCounts {
     pub archive_pending_bytes: Option<u64>,
     /// The bytes the database holds on disk, if known.
     pub bytes_on_disk: Option<u64>,
+    /// \[EXTENSION\] When these counts began, in microseconds from 1970,
+    /// none of a database closed (RULES.md D2550).
+    pub since: Option<i64>,
 }
 
 impl Database {
@@ -149,6 +153,7 @@ impl Database {
             log_bytes: log.as_deref().map_or(0, |log| self.0.counts.log_bytes(log)),
             archive_pending_bytes: log.as_deref().and_then(|log| self.archive_pending(log)),
             bytes_on_disk: st.as_ref().and_then(|st| st.files.counted_on_disk()),
+            since: st.as_ref().map(|st| st.ran.counts_since.get()),
         }
     }
 
