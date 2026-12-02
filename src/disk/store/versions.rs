@@ -310,9 +310,9 @@ impl Versions for StoreFileSystem {
         let manifest = self.kept_manifest(&space, through)?;
         let rel = path.strip_prefix(dir).map_err(|_| refused(&format!("{} is not in {}", path.display(), dir.display())))?;
         let entry = manifest.files.get(rel).ok_or_else(|| failed("open", path, "it was not there at the checkpoint"))?;
-        let leaves = super::space::leaves_of(&self.shared, &entry.leaves)?;
+        let tree = super::nodes::tree_of(&self.shared, &entry.leaves)?;
         let origin = Arc::new(keys::Origin { space: space.name.clone(), file: entry.id });
-        let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, leaves));
+        let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, tree));
         Ok(super::handle::read_only(file, space, Arc::clone(&self.shared), path))
     }
 }
