@@ -100,7 +100,7 @@ type.
 
 | What | Limit |
 |---|---|
-| An index's key | of the default 8 KiB page, 1,983 bytes in a B-link tree, 8,112 in a hash index; of a 4 KiB page, 959 in a B-link tree; of a 64 KiB page, 16,319 in a B-link tree, 65,456 in a hash index |
+| An index's key | of the default 8 KiB page, 1,981 bytes in a B-link tree, 8,104 in a hash index; of a 4 KiB page, 957 in a B-link tree; of a 64 KiB page, 16,317 in a B-link tree, 65,448 in a hash index |
 | A word a full-text index keeps | its first 256 characters, and of those its first 255 bytes in UTF-8; a longer word is found by that prefix and checked against the row |
 | A document a full-text index reads | None, as it is read a word at a time |
 | A GEOMETRY value | 16 MiB of WKT or WKB, 100,000 components, rings and coordinates in all, and 16 levels of nesting, the value's own included; WKT whose parentheses nest more than 128 deep is refused as it is read; more is refused with SQLCODE -900 |

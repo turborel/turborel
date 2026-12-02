@@ -5533,9 +5533,9 @@ These figures assume the default 8-byte XXH3-64 checksum.
 
 | Page size | B-link tree index | Hash index |
 |---|---|---|
-| 4 KiB | 959 bytes | |
-| 8 KiB (default) | 1,983 bytes | 8,112 bytes |
-| 64 KiB | 16,319 bytes | 65,456 bytes |
+| 4 KiB | 957 bytes | |
+| 8 KiB (default) | 1,981 bytes | 8,104 bytes |
+| 64 KiB | 16,317 bytes | 65,448 bytes |
 
 A B-link node must hold at least four entries to split, and each counts a value
 of 8 bytes and a slot with its key's head (RULES.md D500). A row's long
