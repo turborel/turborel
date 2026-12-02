@@ -66,6 +66,8 @@ fn every_kind() -> Vec<Record> {
             limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
         },
         Change::UserLimits { name: "ANN".into(), limits: crate::db::UserLimits::default() },
+        Change::UserRole { name: "ANN".into(), role: Some("CLERK".into()) },
+        Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::PasswordOrCertificate },
         Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },

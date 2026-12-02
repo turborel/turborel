@@ -314,7 +314,7 @@ pub const OLTP: [Mutation; 41] = [
         name: "oltp-unchanged-image-recorded",
         package: Package::Core,
         breaks: "an image as the one recorded last is recorded again, so a close with nothing changed grows the catalog (D1164)",
-        file: "src/db/checkpoint.rs",
+        file: "src/db/checkpoint/imaged.rs",
         original: "        if !recorded {",
         replacement: "        if !recorded || recorded {",
         integration: &["reopen::a_start_that_changes_nothing_records_no_image"],

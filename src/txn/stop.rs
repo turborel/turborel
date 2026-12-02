@@ -422,7 +422,24 @@ pub(crate) fn counted<T>(
 where
     T: Send + 'static,
 {
-    Checked { rows, stop, weigh, read: 0, cut: None }
+    counted_scan(rows, stop, weigh, None)
+}
+
+/// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
+/// `table`'s first, if given. The weights read are added to the table's
+/// rows read as they are to the session's, with the scans begun its second
+/// gives, as the read ends (RULES.md D2681). A scan gives 1, and a morsel
+/// of a scan split gives 0, its split counting the scan once.
+pub(crate) fn counted_scan<T>(
+    rows: impl Iterator<Item = Result<T>> + Send + 'static,
+    stop: Option<Arc<Stop>>,
+    weigh: fn(&T) -> u64,
+    table: Option<(Arc<super::TableLock>, u64)>,
+) -> impl Iterator<Item = Result<T>> + Send + 'static
+where
+    T: Send + 'static,
+{
+    Checked { rows, stop, weigh, read: 0, cut: None, table }
 }
 
 /// The rows of `counted`.
@@ -437,6 +454,9 @@ struct Checked<I, T> {
     read: u64,
     /// The error that cut them short, if one did.
     cut: Option<SqlError>,
+    /// The lock of the table whose own rows they are, if they are, and the
+    /// scans begun not yet given to its counts.
+    table: Option<(Arc<super::TableLock>, u64)>,
 }
 
 impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
@@ -473,8 +493,12 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
 impl<I, T> Checked<I, T> {
     /// Gives the weights read to the count.
     fn flush(&mut self) {
-        if let Some(stop) = self.stop.as_deref().filter(|_| self.read > 0) {
-            stop.activity.read(std::mem::take(&mut self.read));
+        let read = std::mem::take(&mut self.read);
+        if let Some((lock, scans)) = self.table.as_mut() {
+            lock.activity.scanned(std::mem::take(scans), read);
+        }
+        if let Some(stop) = self.stop.as_deref().filter(|_| read > 0) {
+            stop.activity.read(read);
         }
     }
 }

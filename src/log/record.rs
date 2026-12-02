@@ -92,8 +92,8 @@ pub use batch::{
 };
 pub use definitions::DropTarget;
 use definitions::{
-    create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_options, put_schema,
-    put_sequence, put_user, schema, sequence, user, zone,
+    create_index, defined, dropped, options, put_altered, put_altered_index, put_create_index, put_creator, put_defined, put_dropped,
+    put_schema, put_sequence, put_user, schema, sequence, user, zone,
 };
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
@@ -102,7 +102,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS, USER_SIGN_IN,
+    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -405,6 +405,15 @@ pub enum Change {
         /// Its limits, all of them.
         limits: crate::db::UserLimits,
     },
+    /// \[EXTENSION\] A user's default role set, or taken away for none
+    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
+    /// transaction.
+    UserRole {
+        /// The user's authorization identifier.
+        name: String,
+        /// The role's name, none taken away.
+        role: Option<String>,
+    },
     /// \[EXTENSION\] How a user signs in (`db/users/sign_in.rs`, RULES.md
     /// D2730). Made outside any transaction.
     UserSignIn {
@@ -478,10 +487,7 @@ impl Record {
             }
             Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
             Change::CreateIndex { .. } => put_create_index(out, &self.change),
-            Change::AlterIndex { name, options } => {
-                out.put_str(name);
-                put_options(out, options);
-            }
+            Change::AlterIndex { name, options } => put_altered_index(out, name, options),
             Change::DropIndex { name } | Change::Owner { name } | Change::Reconfiguration { members: name } => out.put_str(name),
             Change::Drop { object, cascade } => put_dropped(out, object, *cascade),
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
@@ -494,6 +500,7 @@ impl Record {
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
+            Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
         }
@@ -547,6 +554,7 @@ impl Record {
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
+            USER_ROLE => crate::db::default_role_change(&mut r)?,
             USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
