@@ -266,7 +266,32 @@ impl Database {
             Change::GroupLoaded(g) => Some(groups::change((lsn, tx), g)),
             Change::Update { table, generation, row, before, after } => change(table, generation, row, Some(before), Some(after)),
             Change::Delete { table, generation, row, before } => change(table, generation, row, Some(before), None),
-            other => {
+            other @ (Change::Schema { .. }
+            | Change::CreateIndex { .. }
+            | Change::DropIndex { .. }
+            | Change::AlterIndex { .. }
+            | Change::Setting { .. }
+            | Change::User { .. }
+            | Change::Owner { .. }
+            | Change::RoleCreator { .. }
+            | Change::UserLimits { .. }
+            | Change::UserSignIn { .. }
+            | Change::Sequence { .. }
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. }
+            | Change::Drop { .. }
+            | Change::AlterTable { .. }
+            | Change::Defined { .. }
+            | Change::Spatial(_)
+            | Change::Commit { .. }
+            | Change::Abort { .. }
+            | Change::Stale { .. }
+            | Change::LobStale { .. }
+            | Change::LobPut { .. }
+            | Change::StatementUndone { .. }
+            | Change::Checkpoint
+            | Change::RestorePoint { .. }) => {
                 self.replay_other((lsn, tx), other, replaying, report)?;
                 None
             }
