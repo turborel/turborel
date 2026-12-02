@@ -139,8 +139,8 @@ requires a bit it does not know, naming the file and the bit, and
 passes over an optional one. So a later release adds to a format behind
 a bit, and the format's version stays as it is. Turborel 0.1.0 writes
 both sets empty. A database made before these sets, the log's owner and
-the page versions were added is made again, as the formats changed in
-place.
+the page versions were added is refused as such, naming its file
+(RULES.md D1645), and is made again, as the formats changed in place.
 
 Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
 alone. Its server, its client library and its command-line client speak

@@ -3,12 +3,13 @@
 //! not know. A database's log names its database and stream, and refuses a
 //! segment of another. A page carries its version and a read checks it
 //! against a floor. A checkpoint names its own log stream first, and the
-//! highest id and timestamp move their own counters alone.
+//! highest id and timestamp move their own counters alone. A file made
+//! before the formats were settled is refused as such (D1645).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const FORMATS: [Mutation; 13] = [
+pub const FORMATS: [Mutation; 15] = [
     Mutation {
         name: "features-unknown-ignored",
         package: Package::Core,
@@ -138,5 +139,25 @@ pub const FORMATS: [Mutation; 13] = [
         replacement: "        self.next_id.fetch_max(stride_after(id.max(at).saturating_add(1)), Ordering::SeqCst);",
         integration: &[],
         unit: &["txn::clock::tests::ids_and_timestamps_move_past_their_own_highest_alone"],
+    },
+    Mutation {
+        name: "earlier-block-called-damaged",
+        package: Package::Core,
+        breaks: "a block file made before the formats were settled is refused as damaged, not as made before (D1645)",
+        file: "src/disk/block/format.rs",
+        original: "let hash = verified.map_err(|e| earlier::refused(bytes, (given, EARLIER_KEY_AT), path).unwrap_or(e))?;",
+        replacement: "let hash = verified?;",
+        integration: &["owners::a_database_of_the_earlier_formats_is_refused_as_made_before"],
+        unit: &["disk::block::format::tests::a_header_of_the_earlier_layout_is_refused_as_made_before"],
+    },
+    Mutation {
+        name: "earlier-pager-called-damaged",
+        package: Package::Core,
+        breaks: "a pager file made before the formats were settled is refused as damaged, not as made before (D1645)",
+        file: "src/disk/pager/format.rs",
+        original: "let name = verified.map_err(|e| earlier::refused(bytes, (hash, EARLIER_KEY_AT), path).unwrap_or(e))?;",
+        replacement: "let name = verified?;",
+        integration: &[],
+        unit: &["disk::pager::format::tests::a_header_of_the_earlier_layout_is_refused_as_made_before"],
     },
 ];
