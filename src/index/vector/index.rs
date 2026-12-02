@@ -44,9 +44,9 @@ mod parts;
 mod print;
 mod rounds;
 
-pub(crate) use engine::Engine;
 pub(crate) use self::held::Held;
 pub(crate) use self::rounds::EngineRounds;
+pub(crate) use engine::Engine;
 
 use self::loads::kept;
 
