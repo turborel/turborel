@@ -114,12 +114,11 @@ impl Split for NearestSplit {
 
     /// Its part `n`'s rows, each with its id, which also ends the row.
     fn morsel(&self, n: usize) -> Rows {
-        let read = match &self.rounds {
-            Some((rounds, query)) => self.rounded((&**rounds, query), n).map(|rows| -> RowIter { Box::new(rows.into_iter().map(Ok)) }),
-            None => {
-                let asked = self.walked.as_ref().map_or(Asked::Cut(&self.cuts, n), |walked| Asked::Share(walked, n));
-                part(self.read.clone(), &self.db, self.tx, asked)
-            }
+        let read = if let Some((rounds, query)) = &self.rounds {
+            self.rounded((&**rounds, query), n).map(|rows| -> RowIter { Box::new(rows.into_iter().map(Ok)) })
+        } else {
+            let asked = self.walked.as_ref().map_or(Asked::Cut(&self.cuts, n), |walked| Asked::Share(walked, n));
+            part(self.read.clone(), &self.db, self.tx, asked)
         };
         let rows = match read {
             Ok(rows) => rows,
