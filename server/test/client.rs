@@ -6,6 +6,7 @@
 mod failover;
 mod pipelines;
 mod pools;
+mod refused;
 mod replicas;
 mod tls_identity;
 mod tls_modes;
