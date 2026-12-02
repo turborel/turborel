@@ -33,6 +33,10 @@ use crate::sync::{lock, lock_builtin, read, write};
 /// (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
 
+/// The copies of each entry's vector a build's training holds at once,
+/// as it is taken and then copied in the order of rows (`live_sorted`).
+const HELD_COPIES: usize = 2;
+
 /// A training sample, the lists to train and the vectors sampled before
 /// the queries were held out, the codec now, and the room the sample
 /// holds of the memory budget. The room is given back only when the
@@ -225,7 +229,7 @@ impl Ivf {
         for head in &shape.heads {
             lists::walk(&inner.pool, inner.file, (*head, shape.layout.width), &mut buf, &mut |_, _, e| {
                 let Some((row, count, hash)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
-                held.resize(held.bytes().saturating_add(size_of_val(v.as_slice()).saturating_mul(2)))?;
+                held.resize(held.bytes().saturating_add(size_of_val(v.as_slice()).saturating_mul(HELD_COPIES)))?;
                 decoded(shape, e.get(lists::ENTRY_HEAD..).unwrap_or_default(), &mut v);
                 found.push((row, hash, count, taken.len()));
                 taken.extend_from_slice(&v);

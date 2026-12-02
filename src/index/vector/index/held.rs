@@ -1,4 +1,4 @@
-//! An engine held by its index, freed once its index is dropped and the
+//! \[DESIGN\] An engine held by its index, freed once its index is dropped and the
 //! last reader lets it go.
 
 use std::sync::Arc;

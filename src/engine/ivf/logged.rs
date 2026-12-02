@@ -136,8 +136,8 @@ fn same_codec(old: &Shape, logged: Option<&Arc<dyn Codec>>) -> Option<Arc<dyn Co
         out
     };
     match (old.codec.as_ref(), logged) {
-        (Some(mine), Some(theirs)) if bytes(mine) == bytes(theirs) => Some(Arc::clone(mine)),
-        (Some(_) | None, theirs) => theirs.cloned(),
+        (Some(mine), Some(theirs)) => Some(if bytes(mine) == bytes(theirs) { Arc::clone(mine) } else { Arc::clone(theirs) }),
+        (Some(_), None) | (None, _) => logged.cloned(),
     }
 }
 

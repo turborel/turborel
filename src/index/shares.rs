@@ -23,6 +23,8 @@ use crate::storage::RowId;
 
 /// The fields of a cut, its hash, its sequence and its fingerprint.
 const CUT_FIELDS: usize = 3;
+/// The bytes of each field, a u64 big-endian.
+const FIELD_BYTES: usize = size_of::<u64>();
 
 /// \[DESIGN\] (RULES.md D1584) What a graph's whole walk does for a query,
 /// as the spread's cost is weighed (`physical/parallel/spread.rs`).
@@ -73,10 +75,12 @@ impl Shares {
         let mut ends: Vec<u64> = Vec::with_capacity(cuts.len());
         let mut stamp = None;
         for cut in cuts {
-            let (words, rest) = cut.as_chunks::<8>();
-            let [end, seq, print] = <[[u8; 8]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
+            let (words, rest) = cut.as_chunks::<FIELD_BYTES>();
+            let [end, seq, print] =
+                <[[u8; FIELD_BYTES]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
             let ascends = ends.last().is_none_or(|last| *last < end);
-            if !ascends || *stamp.get_or_insert((seq, print)) != (seq, print) {
+            let first = *stamp.get_or_insert((seq, print));
+            if !ascends || first != (seq, print) {
                 return None;
             }
             ends.push(end);

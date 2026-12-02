@@ -13,6 +13,7 @@
 
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
+use crate::engine::linked::{VARINT_BITS, VARINT_MASK, VARINT_MORE};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Set;
 
@@ -318,13 +319,6 @@ impl<'p> Reader<'p> {
         Ok(())
     }
 }
-
-/// The bits of a varint byte holding the value.
-const VARINT_BITS: usize = 7;
-/// The value's bits of a varint byte.
-const VARINT_MASK: u8 = 0x7F;
-/// The bit of a varint byte saying another follows.
-const VARINT_MORE: u8 = 0x80;
 
 /// Appends `value` as a LEB128 varint.
 pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {

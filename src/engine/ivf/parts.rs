@@ -121,6 +121,8 @@ pub(super) fn nearest_of(heap: BinaryHeap<Near>, k: usize) -> Vec<(f32, u64)> {
 /// The fields of a cut, its run's start and bound, its end, its last list
 /// and its fingerprint.
 const CUT_FIELDS: usize = 5;
+/// The bytes of each field, a u64 big-endian.
+const FIELD_BYTES: usize = size_of::<u64>();
 
 /// The cuts of the run `start..bound` of `order` at `ends`, positions in
 /// `order` past `start`, by a copy of fingerprint `print`.
@@ -139,9 +141,9 @@ pub(super) fn cuts_of(order: &[(f32, usize)], (start, bound): (usize, usize), en
 /// and its fingerprint. None if it is not five u64s, or a place is past
 /// what a usize holds.
 fn fields(cut: &[u8]) -> Option<([usize; 4], u64)> {
-    let (words, rest) = cut.as_chunks::<8>();
+    let (words, rest) = cut.as_chunks::<FIELD_BYTES>();
     let [start, bound, end, list, print] =
-        <[[u8; 8]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
+        <[[u8; FIELD_BYTES]; CUT_FIELDS]>::try_from(words).ok().filter(|_| rest.is_empty())?.map(u64::from_be_bytes);
     let [Ok(start), Ok(bound), Ok(end), Ok(list)] = [start, bound, end, list].map(usize::try_from) else { return None };
     Some(([start, bound, end, list], print))
 }
@@ -157,7 +159,8 @@ pub(super) fn part_lists<'a>(order: &'a [(f32, usize)], (cuts, print): (&[Vec<u8
         let ([start, bound, end, list], theirs) = fields(cut)?;
         let (_, at) = order.get(end.checked_sub(1)?)?;
         let within = start < end && end <= bound && ends.last().is_none_or(|last| *last < end);
-        if theirs != print || *at != list || !within || *run.get_or_insert((start, bound)) != (start, bound) {
+        let first = *run.get_or_insert((start, bound));
+        if theirs != print || *at != list || !within || first != (start, bound) {
             return None;
         }
         ends.push(end);

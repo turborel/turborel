@@ -22,6 +22,9 @@ use crate::hash::xxhash::xxh3_64;
 /// a bitmap of the ids kept, and each id taken in, with its place.
 pub(super) const PRUNED: u8 = 9;
 
+/// The bits of a list's kept marks a byte holds.
+const BYTE_BITS: usize = 8;
+
 /// What applying a pruned list found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Found {
@@ -70,7 +73,7 @@ pub fn pruned(graph: &Graph, (id, level): (u32, u8), before: &[u32]) -> Vec<u8> 
     put_varint(&mut d, u64::try_from(before.len()).unwrap_or(0));
     d.extend_from_slice(&check(before));
     d.extend_from_slice(&kept_check(&now, kept));
-    for eight in before.chunks(8) {
+    for eight in before.chunks(BYTE_BITS) {
         d.push(eight.iter().rev().fold(0_u8, |bits, e| bits.wrapping_shl(1) | u8::from(now.contains(e))));
     }
     let taken: Vec<(usize, u32)> = now.iter().copied().enumerate().filter(|(_, e)| !before.contains(e)).collect();
@@ -98,7 +101,7 @@ pub fn apply(graph: &Graph, b: &mut Bytes<'_>) -> Result<Found> {
     let most = graph.most(level);
     let len = usize::try_from(b.varint()?).ok().filter(|n| *n <= most).ok_or_else(|| corrupt("a list is too long"))?;
     let (was, after): ([u8; 4], [u8; 4]) = (four(b)?, four(b)?);
-    let bits = b.take(len.div_ceil(8))?;
+    let bits = b.take(len.div_ceil(BYTE_BITS))?;
     let n = usize::try_from(b.varint()?).ok().filter(|n| *n <= most).ok_or_else(|| corrupt("a list takes in too many"))?;
     let mut taken = Vec::with_capacity(n);
     let mut last = 0_u32;
@@ -140,7 +143,7 @@ pub(super) fn found((held, kept): (&[u32], Option<usize>), (len, was, after): (u
 /// place.
 fn rebuilt(held: &[u32], bits: &[u8], taken: &[(usize, u32)]) -> Result<Vec<u32>> {
     let bit = |i: usize| {
-        let (at, shift) = (i.checked_div(8).unwrap_or(0), u32::try_from(i.checked_rem(8).unwrap_or(0)).unwrap_or(0));
+        let (at, shift) = (i.checked_div(BYTE_BITS).unwrap_or(0), u32::try_from(i.checked_rem(BYTE_BITS).unwrap_or(0)).unwrap_or(0));
         bits.get(at).is_some_and(|byte| byte.wrapping_shr(shift) & 1 == 1)
     };
     let kept = held.iter().enumerate().filter(|(i, _)| bit(*i));

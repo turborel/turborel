@@ -161,7 +161,7 @@ impl Ivf {
     /// measured them, or none untrained.
     pub fn probes_for(&self, accuracy: u8) -> Option<usize> {
         let state = read(&self.inner.state).ok()?;
-        let at = usize::from(accuracy.clamp(1, 100)).saturating_sub(1);
+        let at = usize::from(accuracy).clamp(1, ACCURACIES).saturating_sub(1);
         state.shape.probes.get(at).and_then(|p| usize::try_from(*p).ok())
     }
 }

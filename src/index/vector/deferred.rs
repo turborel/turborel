@@ -327,6 +327,10 @@ impl<E: Engine> Engine for Deferred<E> {
     /// Kept for the engine while it is not opened, as the database tells
     /// every index as it opens.
     fn follow(&self, following: bool) {
+        // `Index::follow` returns nothing, so an error here cannot be
+        // told. It is a poisoned lock, this one or one the engine takes as
+        // it is given a sink kept for it, which the index's next call
+        // meets too as SQLCODE -910.
         let _ = self.keep(|kept| kept.following = Some(following));
     }
     /// Of an engine not yet opened, its method's, as one opened has not

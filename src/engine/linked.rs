@@ -109,8 +109,9 @@ impl Pending {
         std::mem::take(&mut *lock_builtin(&self.queue))
     }
 
-    /// Puts back `n` deltas `run` taken and not logged, ahead of those
-    /// pushed since, so they are logged next in their order.
+    /// Puts back the deltas `taken`, their count and run, taken and not
+    /// logged, ahead of those pushed since, so they are logged next in
+    /// their order.
     pub fn put_back(&self, taken: (u64, Vec<u8>)) {
         Held(lock_builtin(&self.queue)).put_back(taken);
     }
@@ -209,10 +210,10 @@ impl<'a> Bytes<'a> {
     /// As `take`, and SQLCODE -916 past 64 bits.
     pub fn varint(&mut self) -> Result<u64> {
         let mut value = 0_u64;
-        for shift in (0..u64::BITS).step_by(7) {
+        for shift in (0..u64::BITS).step_by(VARINT_BITS) {
             let byte = self.u8()?;
-            value |= u64::from(byte & 0x7F).checked_shl(shift).unwrap_or(0);
-            if byte & 0x80 == 0 {
+            value |= u64::from(byte & VARINT_MASK).checked_shl(shift).unwrap_or(0);
+            if byte & VARINT_MORE == 0 {
                 return Ok(value);
             }
         }
@@ -239,11 +240,18 @@ impl<'a> Bytes<'a> {
     }
 }
 
+/// The bits of a varint byte holding the value (LEB128).
+pub(crate) const VARINT_BITS: usize = 7;
+/// The value's bits of a varint byte.
+pub(crate) const VARINT_MASK: u8 = 0x7F;
+/// The bit of a varint byte saying another follows.
+pub(crate) const VARINT_MORE: u8 = 0x80;
+
 /// Appends `value` as a LEB128 varint.
 pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {
-    while value > 0x7F {
-        out.push(u8::try_from(value & 0x7F).unwrap_or(0) | 0x80);
-        value >>= 7_u32;
+    while value > u64::from(VARINT_MASK) {
+        out.push(u8::try_from(value & u64::from(VARINT_MASK)).unwrap_or(0) | VARINT_MORE);
+        value >>= VARINT_BITS;
     }
     out.push(u8::try_from(value).unwrap_or(0));
 }

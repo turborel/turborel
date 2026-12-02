@@ -409,7 +409,7 @@ pub(super) fn put_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// The bits a varint byte carries.
-const VARINT_SHIFT: u32 = 7;
+pub(super) const VARINT_SHIFT: u32 = 7;
 /// The flag of a varint byte with more after it.
 const VARINT_MORE: u8 = 0x80;
 /// The bits of a varint byte's value.
