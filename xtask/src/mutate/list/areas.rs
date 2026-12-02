@@ -78,6 +78,7 @@ mod links;
 mod liveness;
 mod load_limits;
 mod logins;
+mod long_values;
 mod mark_joins;
 mod member_tls;
 mod monitoring;
@@ -436,6 +437,7 @@ fn grouping() -> [&'static [Mutation]; 29] {
         &stalls::STALLS,
         &member_tls::MEMBER_TLS,
         &formats::FORMATS,
+        &long_values::LONG_VALUES,
     ]
 }
 

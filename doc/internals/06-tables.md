@@ -116,6 +116,21 @@ is refused and never followed into another row. Large objects are a
 space of immutable objects beside the table, each owned by one row
 (D79).
 
+A record keeps a column whose values all take one width at an offset in
+its fixed part, read without the others, and only a value of varying
+width can move out of line. A type of one width can still be long, as
+a vector of hundreds of dimensions is, and one kept in place could make
+a row longer than a leaf takes, refused whatever else the row held. So
+a column of one width wider than a bound is placed among those of
+varying width, its bytes unchanged, and goes out of line as a long
+string does (D1608). The bound is half the room of a row on the
+smallest page, so a column kept in place leaves as much again for the
+others on every page. A short vector keeps its place and is read as
+before, and a long one costs the read of its page only when it is out of
+line. Every reader takes a column through the record's format, which
+fetches a value from its page, so no reader knows where a column is
+kept.
+
 ## 6.5 The column store, a row store with frozen groups
 
 The two built-in engines are one code base over one data file (D31).
