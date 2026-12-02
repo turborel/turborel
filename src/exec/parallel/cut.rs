@@ -146,6 +146,12 @@ impl CutPart {
         Ok(Some((CutPart { pipeline: Arc::new(pipeline), db: db.clone(), tx, limit }, bytes)))
     }
 
+    /// \[DESIGN\] (RULES.md D1580) The tally of its morsel `n`, once read,
+    /// which its member tells beside the morsel's rows.
+    pub fn tally(&self, n: usize) -> Option<crate::storage::Tally> {
+        self.pipeline.tally(n)
+    }
+
     /// \[DESIGN\] (RULES.md D1508) Where each branch of its pipeline is
     /// cut, in order. None if a branch's cuts mean nothing elsewhere.
     pub fn cuts(&self) -> Option<Vec<Cuts>> {

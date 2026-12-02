@@ -20,13 +20,14 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::engine::ivf::{Rounded, Widened};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::Statistics;
 use crate::index::vector::column::entry_key;
-use crate::index::{Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter, RowIds};
+use crate::index::{Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NearestRounds, NeighbourEntries, Probe, RowFilter, RowIds};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
-use crate::storage::RowId;
+use crate::storage::{RowId, Tally};
 use crate::value::Value;
 
 /// The position in the key of the text column.
@@ -80,6 +81,31 @@ struct Rekeyed<'f>(&'f mut dyn RowFilter, Key);
 impl RowFilter for Rekeyed<'_> {
     fn admits(&mut self, _key: &Key, row: RowId) -> Result<bool> {
         self.0.admits(&self.1, row)
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1580) A hybrid index's search of its embedding in
+/// rounds, its vector part's, the filter asked and the candidates given of
+/// the projected key. Its text is searched in no rounds.
+struct PartRounds(Arc<dyn NearestRounds>);
+
+impl NearestRounds for PartRounds {
+    fn round_part(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, part: (&[Vec<u8>], usize)) -> Result<Option<Rounded>> {
+        if query.column != VECTOR {
+            return Ok(None);
+        }
+        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
+        let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
+        self.0.round_part(&HybridIndex::of_part(query), asked, part)
+    }
+    fn widened(&self, query: &NearestQuery, tallies: &[Tally]) -> Result<Option<Widened>> {
+        if query.column != VECTOR {
+            return Ok(None);
+        }
+        self.0.widened(&HybridIndex::of_part(query), tallies)
+    }
+    fn entries(self: Arc<Self>, found: Vec<(f32, u64)>, budget: &Arc<MemoryBudget>) -> Option<NeighbourEntries> {
+        Arc::clone(&self.0).entries(found, budget).map(rekeyed)
     }
 }
 
@@ -174,6 +200,15 @@ impl Index for HybridIndex {
         let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
         let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
         Ok(Arc::clone(part).nearest_part(&Self::of_part(query), budget, asked, cut)?.map(rekeyed))
+    }
+    /// \[DESIGN\] (RULES.md D1580, D1582) Of its embedding, its vector
+    /// part's rounds, as that part searches them.
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn NearestRounds>> {
+        if query.column != VECTOR {
+            return None;
+        }
+        let part = Arc::clone(&self.vector).nearest_rounds(&Self::of_part(query))?;
+        Some(Arc::new(PartRounds(part)))
     }
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()

@@ -9,10 +9,12 @@
 
 mod approx;
 mod part;
+mod rounds;
 mod threshold;
 
 pub(in crate::exec) use approx::cut_query;
 pub(in crate::exec) use part::{is_declined, part};
+pub(in crate::exec) use rounds::{Candidate, candidate_of, gathered, round_part, rounds_of};
 
 use std::sync::Arc;
 

@@ -28,7 +28,7 @@
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use super::ask::Ask;
-use super::index::Engine;
+use super::index::{Engine, EngineRounds};
 use crate::catalog::IndexDesc;
 use crate::disk::pager::PageId;
 use crate::engine::linked::{Applied, LinkSink};
@@ -294,6 +294,9 @@ impl<E: Engine> Engine for Deferred<E> {
         part: (&[Vec<u8>], usize),
     ) -> Result<Option<Vec<(f32, u64)>>> {
         self.engine()?.part(query, ask, filter, part)
+    }
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
+        self.engine().ok()?.rounds()
     }
     fn fingerprint(&self) -> Option<u64> {
         self.engine().ok()?.fingerprint()

@@ -303,7 +303,8 @@ fn noted_of(notes: &NotesRead, rows: u64, actual: &mut String) {
         let _ = write!(actual, ", spilled={} bytes, partitions={}, passes={}", notes.spilled, notes.partitions, notes.passes);
     }
     let read = [("entries", notes.entries), ("leaf pages", notes.leaves), ("fetched", notes.fetched), ("rechecked", notes.rechecked)];
-    let spread = [("side groups", notes.side), ("morsels on members", notes.members), ("rerun here", notes.rerun)];
+    let spread =
+        [("side groups", notes.side), ("morsels on members", notes.members), ("rerun here", notes.rerun), ("rounds", notes.rounds)];
     for (name, n) in read.into_iter().chain(spread).filter(|&(_, n)| n > 0) {
         let _ = write!(actual, ", {name}={n}");
     }

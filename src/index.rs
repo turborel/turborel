@@ -18,7 +18,8 @@ mod names;
 #[cfg(test)]
 pub(crate) use blink::VISITED;
 pub use key::Key;
-pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD, nearest_cut_of, nearest_cut_order, scan_cut_order};
+pub use names::{BTREE_METHOD, HASH_METHOD, ROUNDS_CUT, RTREE_METHOD, nearest_cut_of, nearest_cut_order, scan_cut_order};
+pub use rounds::NearestRounds;
 mod counted;
 #[cfg(test)]
 pub(crate) mod cut_check;
@@ -39,6 +40,7 @@ mod prepared_load;
 mod probe;
 mod projection;
 pub mod reachability;
+mod rounds;
 mod rtree;
 mod sorted_load;
 mod sparse;

@@ -9,11 +9,15 @@ use super::super::Plan;
 
 /// The words a part's line shows of the indexes its part `input` reads
 /// and how each is cut, each `, cut by <order>s of <index>`, the order
-/// made plural, none of an index its method does not cut.
+/// made plural, then ` in rounds` of a nearest read searched in rounds
+/// (RULES.md D1580), none of an index its method does not cut.
 pub(super) fn cut_words(input: &Plan) -> String {
     let mut read = Vec::new();
     reads(input, &mut read);
-    read.into_iter().filter_map(|(index, order)| order.map(|order| format!(", cut by {} of {index}", plural(order)))).collect()
+    let rounds = |rounded: bool| if rounded { " in rounds" } else { "" };
+    read.into_iter()
+        .filter_map(|(index, order, rounded)| order.map(|order| format!(", cut by {} of {index}{}", plural(order), rounds(rounded))))
+        .collect()
 }
 
 /// The plural of `order`, a noun of one word, "hashes" of "hash".
@@ -23,13 +27,13 @@ fn plural(order: &str) -> String {
 }
 
 /// Adds to `out` the index of each index scan and nearest read of `plan`,
-/// a part, in the order EXPLAIN writes them, and the order its method
-/// cuts it in if it cuts its probe (`index::scan_cut_order`,
-/// `NearestRead::cut`).
-fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>)>) {
+/// a part, in the order EXPLAIN writes them, the order its method cuts it
+/// in if it cuts its probe (`index::scan_cut_order`, `NearestRead::cut`),
+/// and whether it is searched in rounds (`NearestRead::in_rounds`).
+fn reads<'a>(plan: &'a Plan, out: &mut Vec<(&'a str, Option<&'static str>, bool)>) {
     match plan {
-        Plan::IndexScan { index, method, probe, .. } => out.push((index, crate::index::scan_cut_order(method, probe))),
-        Plan::Nearest(read) => out.push((&read.index, read.cut)),
+        Plan::IndexScan { index, method, probe, .. } => out.push((index, crate::index::scan_cut_order(method, probe), false)),
+        Plan::Nearest(read) => out.push((&read.index, read.cut, read.in_rounds())),
         Plan::Filter { input, .. }
         | Plan::Project { input, .. }
         | Plan::Aggregate { input, .. }

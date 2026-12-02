@@ -16,14 +16,14 @@ use crate::index::{NearestQuery, NeighbourEntries, RowFilter};
 use crate::memory::MemoryBudget;
 
 /// An engine's search of a query's vector and request, its filter given.
-type Run<'a> = &'a mut dyn FnMut(&[f32], &Ask, Option<&mut dyn FnMut(u64) -> bool>) -> Result<Option<Vec<(f32, u64)>>>;
+pub(super) type Run<'a, T> = &'a mut dyn FnMut(&[f32], &Ask, Option<&mut dyn FnMut(u64) -> bool>) -> Result<Option<T>>;
 
 impl<E: Engine> VectorIndex<E> {
     /// The vector and request of `query`'s approximate search, or none if
     /// it asks none of this index. None too while the index holds a run of
     /// its whole structure begun and not ended, as it then holds part of
     /// it, so every search of it declines (RULES.md D1584).
-    fn asked(&self, query: &NearestQuery) -> Option<(Vec<f32>, Ask)> {
+    pub(super) fn asked(&self, query: &NearestQuery) -> Option<(Vec<f32>, Ask)> {
         if self.engine().whole_run() == Some(false) {
             return None;
         }
@@ -63,7 +63,7 @@ impl<E: Engine> VectorIndex<E> {
     /// the search, admitting nothing, ends, and the error is returned. A
     /// search whose memory is refused declines, so the read, budgeted as
     /// it is, reads the table instead (D38).
-    fn run(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, run: Run<'_>) -> Result<Option<Vec<(f32, u64)>>> {
+    pub(super) fn run<T>(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, run: Run<'_, T>) -> Result<Option<T>> {
         let Some((q, ask)) = self.asked(query) else { return Ok(None) };
         let mut failed = None;
         let found = match filter {

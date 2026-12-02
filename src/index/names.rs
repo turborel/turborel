@@ -76,5 +76,12 @@ pub fn nearest_cut_of(desc: &crate::catalog::IndexDesc, position: usize) -> Opti
 
 /// Each built-in method that cuts its nearest reads and the order it cuts
 /// them in.
-const NEAREST_CUT_ORDERS: [(&str, &str); 3] =
-    [(crate::index::sparse::SPARSE_METHOD, "row"), (crate::index::fulltext::FULLTEXT_METHOD, "row"), (crate::index::IVF_METHOD, "list")];
+const NEAREST_CUT_ORDERS: [(&str, &str); 3] = [
+    (crate::index::sparse::SPARSE_METHOD, "row"),
+    (crate::index::fulltext::FULLTEXT_METHOD, "row"),
+    (crate::index::IVF_METHOD, ROUNDS_CUT),
+];
+
+/// \[DESIGN\] (RULES.md D1580) The order IVF cuts its nearest reads in, its
+/// lists, which it searches the k nearest of in rounds of them.
+pub const ROUNDS_CUT: &str = "list";

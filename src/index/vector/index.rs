@@ -16,7 +16,7 @@
 //! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::ask::Ask;
@@ -38,8 +38,13 @@ use crate::storage::RowId;
 use crate::value::Value;
 use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
 
+mod held;
 mod loads;
 mod parts;
+mod rounds;
+
+pub(crate) use self::held::Held;
+pub(crate) use self::rounds::EngineRounds;
 
 use self::loads::kept;
 
@@ -151,6 +156,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
         let _ = (query, ask, filter, part);
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
+    /// if it searches so (`rounds.rs`). By default none.
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
+        None
+    }
     /// \[DESIGN\] (RULES.md D1584) As `Index::fingerprint`. By default none.
     fn fingerprint(&self) -> Option<u64> {
         None
@@ -246,36 +256,6 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     #[cfg(any(test, feature = "test-hooks"))]
     fn listed(&self) -> Result<Option<crate::index::Listed>> {
         Ok(None)
-    }
-}
-
-/// An engine and whether its index was dropped. When the last reference
-/// is let go, a dropped one frees its pages.
-pub(crate) struct Held<E: Engine> {
-    /// The engine.
-    pub(crate) engine: E,
-    discarded: AtomicBool,
-}
-
-impl<E: Engine> Held<E> {
-    /// `engine`, not dropped.
-    pub(crate) fn new(engine: E) -> Arc<Held<E>> {
-        Arc::new(Held { engine, discarded: AtomicBool::new(false) })
-    }
-
-    /// Whether its index was dropped.
-    pub(crate) fn discarded(&self) -> bool {
-        self.discarded.load(Ordering::Acquire)
-    }
-}
-
-impl<E: Engine> Drop for Held<E> {
-    fn drop(&mut self) {
-        if self.discarded() {
-            // The last reader has let it go. A failure leaks pages only,
-            // and Drop cannot report it.
-            let _ = self.engine.free();
-        }
     }
 }
 
@@ -401,6 +381,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     ) -> Result<Option<NeighbourEntries>> {
         let Some(found) = self.part(query, filter, part)? else { return Ok(None) };
         Ok(self.streamed(found, budget))
+    }
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn crate::index::NearestRounds>> {
+        self.rounded(query)
     }
     fn fingerprint(&self) -> Option<u64> {
         self.engine().fingerprint()
