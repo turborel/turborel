@@ -22,7 +22,7 @@ use crate::program::{Running, config, running};
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether `done` comes true within `PATIENCE`.
-fn eventually(done: impl FnMut() -> bool) -> bool {
+pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
     let mut done = done;
     let began = Instant::now();
     while began.elapsed() < PATIENCE {
@@ -36,7 +36,7 @@ fn eventually(done: impl FnMut() -> bool) -> bool {
 
 /// The command line of member `me` of the group at `ports`, its database
 /// under `scratch`, secured by `pki`, its diagnostics in its own log.
-fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_support::tls::Pki) -> Vec<String> {
+pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_support::tls::Pki) -> Vec<String> {
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
     let set = |name: &str, value: String| vec!["--set".to_owned(), format!("{name}={value}")];
     let mut line = vec!["--dir".to_owned(), scratch.path(&format!("node{me}")).display().to_string()];

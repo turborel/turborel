@@ -43,8 +43,8 @@ says the same in words.
 |---|---|---|---|
 | STATEMENT | at once | for each statement that begins after the change | most |
 | TRANSACTION | from the next transaction | for each transaction that begins after the change | LOCKS.WAIT, TRANSACTION.ISOLATION, TRANSACTION.STRICT |
-| CONNECTION | from the next connection | for each connection the server takes after the change | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_* |
-| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.POOL_BYTES, STORAGE.STORE, STORAGE.CACHE_BYTES, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER ([Replication](09-replication.md)) |
+| CONNECTION | from the next connection | for each connection the server takes after the change, and REPLICATION's for each link a member makes or takes after it | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_*, REPLICATION.CA, REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY |
+| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.POOL_BYTES, STORAGE.STORE, STORAGE.CACHE_BYTES, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER and those of the members' certificates ([Replication](09-replication.md)) |
 | CREATION | only when the database is made | as the database is made in its directory; fixed after | STORAGE.PAGE_BYTES, STORAGE.CHECKSUM, LOG.SEGMENT_BYTES |
 
 ```sql
@@ -55,6 +55,9 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
 ```
  SETTING_NAME                                                 | TAKES_EFFECT
 --------------------------------------------------------------+--------------
+ REPLICATION.CA                                               | CONNECTION
+ REPLICATION.TLS_CERTIFICATE                                  | CONNECTION
+ REPLICATION.TLS_KEY                                          | CONNECTION
  SERVER.COMPRESSION_MIN_BYTES                                 | CONNECTION
  SERVER.KEEPALIVE_IDLE_MS                                     | CONNECTION
  SERVER.KEEPALIVE_INTERVAL_MS                                 | CONNECTION
@@ -68,7 +71,6 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  STORAGE.CHECKSUM                                             | CREATION
  STORAGE.PAGE_BYTES                                           | CREATION
  PLUGINS.HOST                                                 | START
- REPLICATION.CA                                               | START
  REPLICATION.LISTEN                                           | START
  REPLICATION.MEMBERS                                          | START
  REPLICATION.REPLICA                                          | START
@@ -89,7 +91,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(34 rows)
+(36 rows)
 ```
 
 A setting fixed when the database is made is refused after.

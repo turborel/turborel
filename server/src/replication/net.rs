@@ -1,10 +1,10 @@
 //! \[EXTENSION\] The transport between the replicas of a group (RULES.md
 //! D57). It carries frames over TCP. Each member's link to each other
 //! member is a connection it makes and keeps, made again after a failure.
-//! The links are secured by mutual TLS. Each member presents the server's
-//! certificate and key (SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY), and takes
-//! only a peer whose certificate the authorities of REPLICATION.CA verify.
-//! On one machine they may go in the clear (REPLICATION.TLS OFF).
+//! The links are secured by mutual TLS. Each member presents its own
+//! certificate and key, and takes only a peer whose certificate the
+//! authorities of REPLICATION.CA verify (`member_tls.rs`). On one machine
+//! they may go in the clear (REPLICATION.TLS OFF).
 //!
 //! A connection begins with a hello naming the member that made it. It
 //! then carries frames, each its length and then its bytes. A listener
@@ -32,7 +32,6 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio_rustls::{TlsAcceptor, TlsConnector};
 use turborel::db::Database;
 use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::error::{Code, Result, SqlError};
@@ -40,6 +39,7 @@ use turborel::threads::JobAsker;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Configuration, Member, ReplicaId, Transport};
 
+use super::member_tls::Security;
 use super::shown::Links;
 use crate::listening::addresses;
 
@@ -65,12 +65,6 @@ const RETRY_TICKS: u32 = 3;
 /// is kept. As it leaves, it is told the epoch started, and asks until it
 /// is. It then serves nothing, and its link is let go.
 const LEAVING_GRACE: Duration = Duration::from_secs(60);
-
-/// The TLS of the links, if they are secured.
-pub(super) struct Security {
-    pub(super) acceptor: TlsAcceptor,
-    pub(super) connector: TlsConnector,
-}
 
 /// \[EXTENSION\] The transport of a replica, as the module's documentation
 /// tells.
@@ -307,6 +301,13 @@ impl TcpTransport {
         self.me
     }
 
+    /// \[EXTENSION\] Takes again the files its links present and verify
+    /// the other members by, as `turboreld` asks on SIGHUP (RULES.md D1627).
+    /// It returns whether it took them, and false for links in the clear.
+    pub fn reload_tls(&self) -> bool {
+        self.security.as_ref().is_some_and(Security::reload)
+    }
+
     /// Takes the other members' connections, each read on a task of its
     /// own. Each task is kept to be ended with the transport, so a member
     /// connected to a node stopped connects again to the node run again. A
@@ -345,7 +346,7 @@ impl TcpTransport {
     async fn read_all(&self, stream: TcpStream, asker: &JobAsker, db: &Database) -> std::result::Result<(), String> {
         match &self.security {
             Some(security) => {
-                let secured = security.acceptor.accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
+                let secured = security.acceptor().accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
                 self.read_frames(secured, asker, db).await
             }
             None => self.read_frames(stream, asker, db).await,
@@ -426,7 +427,7 @@ impl TcpTransport {
         let mut stream: Box<dyn Stream> = match &self.security {
             Some(security) => {
                 let name = ServerName::try_from(host.clone()).map_err(|e| format!("{address}: {e}"))?;
-                Box::new(security.connector.connect(name, stream).await.map_err(|e| format!("{address}: TLS failed: {e}"))?)
+                Box::new(security.connector().connect(name, stream).await.map_err(|e| format!("{address}: TLS failed: {e}"))?)
             }
             None => Box::new(stream),
         };
