@@ -76,6 +76,7 @@ fn gated(count: usize, degree: usize, gate: &Arc<Gate>) -> Run<usize> {
         pool: Arc::new(Pool::default()),
         led: None,
         share: None,
+        metered: Mutex::new(Metered::default()),
     }
 }
 

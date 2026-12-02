@@ -81,8 +81,8 @@ fn a_wait_for_a_lock_is_counted_as_one() {
     waiter.run("SET LOCKS.TIMEOUT_MS = 30").unwrap();
     assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "refused past its timeout");
     holder.commit().unwrap();
-    let waited = "LOCK_WAIT_MICROS >= 30000, IO_WAIT_MICROS, CALLS";
-    assert_eq!(spent(&waiter, waited, "INSERT INTO L"), "TRUE,0,2", "the holder's insert and the waiter's");
+    let columns = "LOCK_WAIT_MICROS >= 30000, IO_WAIT_MICROS, CALLS";
+    assert_eq!(spent(&waiter, columns, "INSERT INTO L"), "TRUE,0,2", "the holder's insert and the waiter's");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2544. STATEMENT_LATENCY shows each
