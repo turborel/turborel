@@ -143,6 +143,14 @@ impl Telling {
         }
     }
 
+    /// A batch of `rows` more done, told at once with what gathered.
+    pub(crate) fn batch(&mut self, rows: u64) {
+        if self.watch.is_some() {
+            self.pending = self.pending.saturating_add(rows);
+            self.tell();
+        }
+    }
+
     /// Tells what gathered.
     pub(crate) fn tell(&mut self) {
         if let Some(watch) = self.watch.as_deref().filter(|_| self.pending > 0) {
@@ -169,9 +177,10 @@ impl fmt::Debug for Watch {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D2642. A node's progress is told at
-    /// the executor's batch, what gathered below it told as its teller is
-    /// dropped, and a teller of no count tells nothing.
+    /// Verifies: [EXTENSION] RULES.md D2642. A node's progress done a row at
+    /// a time is told at the executor's batch, what gathered below it told
+    /// as its teller is dropped, a batch done whole is told at once, and a
+    /// teller of no count tells nothing.
     #[test]
     fn progress_is_told_by_batch() {
         assert_eq!(usize::try_from(TOLD_EVERY), Ok(crate::storage::BATCH_ROWS));
@@ -183,6 +192,9 @@ mod tests {
         assert_eq!(watching.rows(), TOLD_EVERY + 1, "a batch gathered");
         telling.add(5);
         drop(telling);
+        let mut batched = Telling::to(Some(Arc::clone(&watching)));
+        batched.batch(10);
+        assert_eq!(watching.rows(), TOLD_EVERY + 16, "a batch told at once");
         assert_eq!(watching.rows(), TOLD_EVERY + 6, "the rest as it is dropped");
         Telling::of(&Watch::default()).add(TOLD_EVERY);
     }

@@ -262,7 +262,7 @@ pub(crate) fn told_batches(batches: super::batch::Batches, watch: &Watch) -> sup
     Box::new(batches.inspect(move |kept| {
         if let Ok((batch, sel)) = kept {
             let rows = sel.as_ref().map_or(batch.rows, crate::storage::Sel::len);
-            telling.add(u64::try_from(rows).unwrap_or(u64::MAX));
+            telling.batch(u64::try_from(rows).unwrap_or(u64::MAX));
         }
     }))
 }

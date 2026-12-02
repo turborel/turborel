@@ -94,8 +94,10 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
             Ok(row) => {
                 match &row {
                     Some(Ok(row)) => {
-                        self.read = self.read.saturating_add((self.weigh)(row));
-                        if self.read >= self.next {
+                        let weight = (self.weigh)(row);
+                        self.read = self.read.saturating_add(weight);
+                        // A batch tells at once, a row once a batch gathers.
+                        if weight > 1 || self.read >= self.next {
                             self.tell();
                         }
                     }

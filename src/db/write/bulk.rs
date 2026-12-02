@@ -417,7 +417,7 @@ pub(super) fn insert_held(
     rows.visit_slices(&mut |held| {
         for batch in held.chunks(each) {
             inserted(st, (tx, &together), batch, (&mut checked, &mut *effects))?;
-            told.add(u64::try_from(batch.len()).unwrap_or(u64::MAX));
+            told.batch(u64::try_from(batch.len()).unwrap_or(u64::MAX));
         }
         Ok(())
     })?;

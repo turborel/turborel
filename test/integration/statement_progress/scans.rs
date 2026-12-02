@@ -12,7 +12,7 @@ use super::{done, recorded, rising};
 use crate::common::rows;
 
 /// The rows of T, a few of the executor's batches.
-const ROWS: u64 = 6_000;
+const ROWS: u64 = 12_000;
 /// The rows of each INSERT filling T, fewer than a load's.
 const CHUNK: u64 = 500;
 
