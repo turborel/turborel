@@ -241,12 +241,15 @@ sends SIGHUP, and the lines after go to a new file at the same path, readable by
 ([Diagnostics](08-diagnostics.md#rotating-the-event-log)). SIGHUP also takes
 TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after
-([TLS](06-network.md#tls)). It has each database served count again the
-processors the server may run on, by its affinity, as `taskset -p` sets
-it, and its control group's quota. The default of SERVER.WORKERS and the
-threads parallel statements use follow the count, so a container given
-more or fewer processors uses them without a restart
-([Limits on connections](06-network.md#limits-on-connections)). It does not stop the server. Windows has no
+([TLS](06-network.md#tls)), and those each replica presents to its group's
+other members ([Certificates of the members](09-replication.md#certificates-of-the-members)).
+It has each database served count again the processors the server may
+run on, by its affinity, as `taskset -p` sets it, and its control
+group's quota. The default of SERVER.WORKERS and the threads parallel
+statements use follow the count, so a container given more or fewer
+processors uses them without a restart
+([Limits on connections](06-network.md#limits-on-connections)).
+It does not stop the server. Windows has no
 such signal. There the event log is rotated with the server stopped, and
 TLS's files are taken again as their settings change.
 

@@ -302,7 +302,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 
 | Setting | Default | Values | Takes effect | |
 |---|---|---|---|---|
-| REPLICATION.CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
+| REPLICATION.CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | REPLICATION.LISTEN | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.MEMBERS | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.READ_AFTER | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
@@ -312,6 +312,8 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | REPLICATION.SEED_BACKUP | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at the next start | *node* |
 | REPLICATION.TICK_MS | 100 | INTEGER FROM 10 TO 60000 | at the next start | *node* |
 | REPLICATION.TLS | ON | ONE OF ON, OFF | at the next start | *node* |
+| REPLICATION.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
+| REPLICATION.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection | *node* |
 | SERVER.BATCH_BYTES | 65536 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection |  |
 | SERVER.DATABASES | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once |  |
@@ -343,7 +345,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 
 Each is described in a sentence.
 
-- REPLICATION.CA. The PEM file of the authorities the members' certificates are verified against, each member presenting SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to the others.
+- REPLICATION.CA. The PEM file of the authorities the members' certificates are verified against, taken again for the links made after a change.
 - REPLICATION.LISTEN. The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.
 - REPLICATION.MEMBERS. The members of the replica group, each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.
 - REPLICATION.READ_AFTER. The log position, as a commit's Complete gave it, that a session's statements wait for the database to have applied before they run, within STATEMENT.TIMEOUT_MS. Zero means none.
@@ -353,6 +355,8 @@ Each is described in a sentence.
 - REPLICATION.SEED_BACKUP. The location of the backup target whose newest backup this node's directory is made from as it joins its group, if the directory is not there yet; empty, it takes a copy of the primary's files.
 - REPLICATION.TICK_MS. The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.
 - REPLICATION.TLS. Whether the members secure their frames to each other by mutual TLS, ON; OFF only for a group on one machine, as in tests.
+- REPLICATION.TLS_CERTIFICATE. The PEM file of the certificate chain this node presents to the other members, both as it connects to one and as one connects to it, taken again for the links made after a change; empty, SERVER.TLS_CERTIFICATE's. It is set with REPLICATION.TLS_KEY or not at all.
+- REPLICATION.TLS_KEY. The PEM file of the private key of REPLICATION.TLS_CERTIFICATE, taken again for the links made after a change; empty, SERVER.TLS_KEY's.
 - SERVER.BATCH_BYTES. About how many bytes of rows the server sends in one batch.
 - SERVER.COMPRESSION_MIN_BYTES. The bytes of the shortest frame sent compressed to a client that asked for compression, read as it connects. Zero means no compression.
 - SERVER.DATABASES. The databases the server serves beside this one, as NAME=DIRECTORY by commas; a change opens those added and closes those taken out.

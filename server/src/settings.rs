@@ -4,8 +4,10 @@
 //! each definition's effect says, and records those read as it starts
 //! (`mark_started`). So a change of one read later takes effect with no
 //! restart. One that cannot be read is read as its default. The native
-//! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`.
+//! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`, and
+//! those of a replica's links' TLS in `member_tls.rs`.
 
+pub mod member_tls;
 mod protocol;
 pub mod seeding;
 
@@ -17,6 +19,7 @@ use turborel::settings::{Definition, Effect, Kind, OFF, ON, SWITCHES};
 use turborel::value::{Decimal, Value};
 use turborel_protocol::{DEFAULT_PORT, MAX_BODY};
 
+pub use member_tls::{REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY};
 pub use protocol::{COMPRESSION_MIN_BYTES, READ_AFTER, read_after};
 
 /// Where TCP connections are taken, as hosts or addresses by commas.
@@ -143,11 +146,6 @@ pub const MEMBERS: &str = "REPLICATION.MEMBERS";
 /// \[EXTENSION\] Where this node takes the members' frames, or where its
 /// own member in `MEMBERS` says if empty.
 pub const LISTEN: &str = "REPLICATION.LISTEN";
-/// \[EXTENSION\] The PEM file of the members' certificates' authorities.
-pub const REPLICATION_CA: &str = "REPLICATION.CA";
-/// \[EXTENSION\] Whether the members secure their frames by mutual TLS, ON,
-/// or OFF for a group on one machine, as in tests.
-pub const REPLICATION_TLS: &str = "REPLICATION.TLS";
 /// \[EXTENSION\] The milliseconds between the ticks of the replica's
 /// consensus. Its heartbeats and timeouts count in them.
 pub const TICK_MS: &str = "REPLICATION.TICK_MS";
@@ -220,16 +218,17 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(waits());
     all.extend(proofs());
     all.extend(kept_alive());
-    all.extend(replication().into_iter().chain(seeding::definitions()));
+    all.extend(node_settings());
     all.extend(protocol::definitions());
     all
 }
 
 /// \[EXTENSION\] The replica's settings (RULES.md D57), the node's own. They
 /// are read as it starts, before its database is opened. They give its
-/// number, the group's members, where it listens, how the members' frames
-/// are secured, the pace of its ticks, and the log it retains.
-pub fn replication() -> [Definition; 7] {
+/// number, the group's members, where it listens, the pace of its ticks,
+/// and the log it retains. How the members' frames are secured is in
+/// `member_tls.rs`, and how a new member is seeded in `seeding.rs`.
+pub fn replication() -> [Definition; 5] {
     let text = Kind::Text { max: MAX_TEXT };
     [
         node(
@@ -246,21 +245,9 @@ pub fn replication() -> [Definition; 7] {
         ),
         node(
             LISTEN,
-            text.clone(),
-            Value::Char(String::new().into()),
-            "The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.",
-        ),
-        node(
-            REPLICATION_CA,
             text,
             Value::Char(String::new().into()),
-            "The PEM file of the authorities the members' certificates are verified against, each member presenting SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY to the others.",
-        ),
-        node(
-            REPLICATION_TLS,
-            Kind::Choice(SWITCHES),
-            Value::Char(ON.into()),
-            "Whether the members secure their frames to each other by mutual TLS, ON; OFF only for a group on one machine, as in tests.",
+            "The host and port this node takes the other members' frames at; empty, those its own member names in REPLICATION.MEMBERS.",
         ),
         node(
             TICK_MS,
@@ -277,6 +264,12 @@ pub fn replication() -> [Definition; 7] {
     ]
 }
 
+/// The node's settings, those of `replication`, of its links' TLS and of
+/// its seeding.
+fn node_settings() -> impl Iterator<Item = Definition> {
+    replication().into_iter().chain(member_tls::definitions()).chain(seeding::definitions())
+}
+
 /// \[EXTENSION\] Declares the replica's settings on `db` not yet declared,
 /// before its database is opened, which reads them (`replication::prepare`).
 ///
@@ -284,7 +277,7 @@ pub fn replication() -> [Definition; 7] {
 ///
 /// `Database::declare_setting`'s.
 pub fn declare_replication(db: &Database) -> Result<()> {
-    for definition in replication().into_iter().chain(seeding::definitions()) {
+    for definition in node_settings() {
         if db.setting(&definition.name).is_err() {
             db.declare_setting(definition)?;
         }

@@ -38,6 +38,9 @@ mod geometry;
 #[cfg(windows)]
 mod icon;
 mod keys;
+// SIGHUP is Unix's.
+#[cfg(unix)]
+mod member_hangup;
 mod password_file;
 mod program;
 mod replication;
