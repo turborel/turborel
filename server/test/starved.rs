@@ -104,7 +104,7 @@ fn the_group_runs_while_its_process_is_frozen_by_turns() {
             db.set_owner("OWNER").map_err(|e| e.code)?;
         }
         Group::begun(db)?;
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map_err(|e| e.code)
+        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop).map_err(|e| e.code)
     });
     let primary = group.primary();
     let before = changes(&group);
