@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use turborel::error::SqlError;
 
-use crate::{Configuration, HandOver, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
+use crate::{Capabilities, Configuration, HandOver, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 
 /// \[EXTENSION\] A consensus protocol, as a state machine.
 ///
@@ -89,6 +89,11 @@ pub trait Consensus: Send {
     fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
         None
     }
+    /// \[DESIGN\] Told that the link to `member` speaks `capabilities`, as
+    /// its transport agreed in its hello, once at first and again as it
+    /// changes (RULES.md D1682). A consensus asks nothing of a member that
+    /// the capabilities it lacks would answer. By default it is not told.
+    fn spoken(&mut self, _member: ReplicaId, _capabilities: Capabilities) {}
 }
 
 /// \[EXTENSION\] What a driver tells a consensus.

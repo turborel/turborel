@@ -4,7 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use turborel_replication::{Consensus, Member, Output, Recovered, ReplicaId, Vr, VrOptions};
+use turborel::error::SqlError;
+use turborel_replication::{Consensus, Input, Lsn, Member, Output, Recovered, ReplicaId, Vr, VrOptions};
 use turborel_test_support::replication::{Group, configuration};
 
 /// Replicas 1 to `count`.
@@ -45,6 +46,36 @@ pub fn make_vr(members: &[Member], me: ReplicaId, recovered: Option<Recovered>) 
     })
 }
 
+/// A consensus that is never told what the links speak, as one that knows
+/// nothing of their capabilities (RULES.md D1682).
+struct Untold(Box<dyn Consensus>);
+
+impl Consensus for Untold {
+    fn name(&self) -> &str {
+        self.0.name()
+    }
+    fn step(&mut self, input: Input, out: &mut Vec<Output>) {
+        self.0.step(input, out);
+    }
+    fn describe(&self) -> String {
+        self.0.describe()
+    }
+    fn changing_view(&self) -> bool {
+        self.0.changing_view()
+    }
+    fn failed(&self) -> Option<SqlError> {
+        self.0.failed()
+    }
+    fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
+        self.0.progress()
+    }
+}
+
+/// A VR replica as `make_vr` makes it, never told what the links speak.
+pub fn make_vr_untold(members: &[Member], me: ReplicaId, recovered: Option<Recovered>) -> Box<dyn Consensus> {
+    Box::new(Untold(make_vr(members, me, recovered)))
+}
+
 /// A group of `count` VR replicas whose first has begun to serve as
 /// primary of view 0.
 pub fn serving(count: u32) -> Group {
@@ -69,7 +100,7 @@ pub fn record(text: &str) -> Vec<u8> {
 pub fn run(group: &mut Group, ids: &[ReplicaId], times: u32, cut: &[ReplicaId]) {
     for _ in 0..times {
         for &id in ids {
-            group.step(id, turborel_replication::Input::Tick);
+            group.step(id, Input::Tick);
         }
         settle_without(group, cut);
     }

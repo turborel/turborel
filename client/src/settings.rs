@@ -71,6 +71,23 @@ pub struct TlsFiles {
     /// The name the server's certificate is checked against, if not the
     /// host's.
     pub server_name: Option<String>,
+    /// \[EXTENSION\] The client's certificate chain and key held in memory,
+    /// presented in place of `certificate` and `key` (RULES.md D2560). No
+    /// connection setting names them, as they are never text.
+    #[cfg(feature = "tls")]
+    pub credentials: Option<crate::tls::identity::Credentials>,
+}
+
+impl TlsFiles {
+    /// Whether the client presents a certificate, held in memory or named
+    /// by a file.
+    pub fn presents(&self) -> bool {
+        #[cfg(feature = "tls")]
+        if self.credentials.is_some() {
+            return true;
+        }
+        self.certificate.is_some()
+    }
 }
 
 /// How to connect, as the settings say.
@@ -248,6 +265,8 @@ impl Settings {
                 certificate: path(options, TLS_CERTIFICATE),
                 key: path(options, TLS_KEY),
                 server_name: options.get(SERVER_NAME).map(str::to_owned),
+                #[cfg(feature = "tls")]
+                credentials: None,
             },
             database: options.get(DATABASE).map(str::to_owned),
             #[cfg(feature = "scram")]

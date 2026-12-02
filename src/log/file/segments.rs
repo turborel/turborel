@@ -36,8 +36,11 @@ impl FileLog {
         if self.rotate_asked.load(Ordering::Acquire) {
             self.rotate_for_formats();
         }
-        self.room_left()?;
         let segment = self.take_active();
+        if let Err(spent) = self.room_left(&segment) {
+            segment.finished();
+            return Err(spent);
+        }
         let written = write(&segment.blocks);
         segment.finished();
         let written = written?;
@@ -49,11 +52,12 @@ impl FileLog {
         Ok((segment.number, written))
     }
 
-    /// Fails once the last segment a position holds is full, as no
-    /// segment can be begun after it (RULES.md D1628). Appends racing past
-    /// this look are held by the segment's block limit (`segment_blocks`).
-    fn room_left(&self) -> Result<()> {
-        let active = self.active.read().unwrap_or_else(PoisonError::into_inner);
+    /// Fails once `active`, taken by an append, is the last segment a
+    /// position holds and full, as no segment can be begun after it
+    /// (RULES.md D1628). Appends racing past this look are held by the
+    /// segment's block limit (`segment_blocks`). It takes no lock, so an
+    /// append pays one comparison for it.
+    fn room_left(&self, active: &Segment) -> Result<()> {
         if active.number >= LAST_SEGMENT && active.blocks.end().0 >= self.options.segment_size {
             return Err(spent(&self.dir));
         }

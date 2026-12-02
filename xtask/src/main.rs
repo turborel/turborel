@@ -97,8 +97,8 @@ commands:
   {BENCH} [NAME] [--save LABEL] [--compare LABEL]
                        the benchmarks in bench/, built optimized; keep or compare results (R-BENCH-1)
   {MUTATE} [NAME]        break each mechanism the list names, or one, and expect its tests to fail (R-TEST-9)
-  {SIMULATE} [--seeds N] [--from S] [--plan NAME] [--databases]
-                       sweeps of the replication simulator longer than `verify` runs (D57, R-TEST-5)
+  {SIMULATE} [--seeds N] [--from S] [--plan NAME] [--databases] [--cluster]
+                       sweeps of the replication simulator longer than `verify` runs (D57, D1880, R-TEST-5)
   {UNICODE} {FROM} DIR   the collation table, from Unicode's files in DIR (D60)
   {UNICODE_CHECK} {FROM} DIR
                        the collation UNICODE against Unicode's test file in DIR (D60)

@@ -118,6 +118,7 @@ impl Change {
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::Limits { .. }
+            | UserStatement::SignIn { .. }
             | UserStatement::RoleCreator { .. } => Change::Adds,
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }

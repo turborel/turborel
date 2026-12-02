@@ -38,6 +38,7 @@
 //!
 //! Where Turborel departs from \[VRR\], the code says so, with the reason.
 
+pub mod capabilities;
 mod consensus;
 pub mod driver;
 mod journal;
@@ -49,6 +50,7 @@ mod transfer;
 mod transport;
 pub mod vr;
 
+pub use capabilities::Capabilities;
 pub use consensus::{Consensus, Input, Output, Recovered};
 pub use driver::{Driver, DriverJob, GroupLog, GroupLogs, Joined, Lag, Make, Parts};
 pub use journal::{Journal, LogJournal};

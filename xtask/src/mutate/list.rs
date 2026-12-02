@@ -98,6 +98,7 @@ mod server;
 mod set_probes;
 mod shadow;
 mod short_names;
+mod sign_in;
 mod simple_features;
 mod spatial_curves;
 mod spatial_lr;
