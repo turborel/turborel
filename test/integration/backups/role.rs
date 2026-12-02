@@ -60,7 +60,7 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
         exec(&b, &sql).unwrap();
     }
     let backups = "SELECT TRIM(STATE), TRIM(LABEL) FROM INFORMATION_SCHEMA.BACKUPS";
-    assert_eq!(rows(&b, backups).unwrap(), ["COMPLETE,nightly"]);
+    assert_eq!(rows(&b, backups).unwrap(), ["COMPLETED,nightly"]);
     assert_eq!(rows(&b, "SELECT TRIM(POINT_NAME) FROM INFORMATION_SCHEMA.RESTORE_POINTS").unwrap(), ["BEFORE_LOAD"]);
     assert_eq!(rows(&b, "SELECT TRIM(STATE) FROM INFORMATION_SCHEMA.ARCHIVE_STATUS").unwrap(), ["OFF"]);
     rows(&b, "SELECT * FROM INFORMATION_SCHEMA.ARCHIVED_SEGMENTS").unwrap();
