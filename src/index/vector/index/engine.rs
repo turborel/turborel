@@ -181,6 +181,8 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         Err(SqlError::new(Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
     }
+    /// \[DESIGN\] (RULES.md D1584) As `Index::begin_run`. By default nothing.
+    fn begin_run(&self) {}
     /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.

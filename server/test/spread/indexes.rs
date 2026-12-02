@@ -20,6 +20,7 @@ mod walked;
 mod xml;
 
 use turborel::db::Database;
+use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 use turborel_test_support::database::rows;
 
@@ -90,10 +91,15 @@ fn made(group: &Group, case: &Case<'_>) {
         }
         s.commit().map_err(|e| e.code)
     });
-    let expected = rows(&group.nodes[group.primary()].db.session("Y"), case.counted).unwrap();
+    // A database opened again refuses the sessions begun before it (RULES.md
+    // D1413), so each look takes a session of its own.
+    let mut expected = Err(Code::Connection);
+    assert!(eventually(|| {
+        expected = rows(&group.nodes[group.primary()].db.session("Y"), case.counted);
+        expected.is_ok()
+    }));
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, case.counted).as_ref() == Ok(&expected)), "{}: {:?}", case.name, node.kept.all());
+        assert!(eventually(|| rows(&node.db.session("Y"), case.counted) == expected), "{}: {:?}", case.name, node.kept.all());
     }
 }
 

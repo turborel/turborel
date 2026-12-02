@@ -39,6 +39,10 @@ const UNFOLLOWED: &str = "standby::linked::unfollowed::a_follower_that_lost_the_
 const ASKS: &str = "standby::linked::unfollowed::a_whole_run_is_logged_unless_an_ask_is_answered_or_wrong";
 /// The server's test of when a node asks again.
 const ASKS_AGAIN: &str = "replication::wholes::tests::asks_are_made_again_after_a_primary_changes_and_a_wait";
+/// The server's test that no two frames on the links share a tag.
+const OWN_TAGS: &str = "replication::wholes::tests::every_tag_on_the_links_is_its_own";
+/// The server's test that only a whole ask is answered.
+const WHOLE_ASKS: &str = "replication::wholes::tests::only_a_whole_ask_is_answered";
 /// The test of a crash and its recovery.
 const RECOVERED: &str = "standby::linked::recovery_holds_the_graph_the_crash_left";
 /// The test of two followers holding a hybrid index's parts.
@@ -65,13 +69,15 @@ const MENDED: &str = "parallel::builds::mended::recovery_mends_each_index_on_man
 const CUT_RUN: &str = "standby::linked::cut::recovery_builds_a_graph_whose_whole_run_a_crash_cut";
 /// The test of a graph changed outside a transaction, synced.
 const SYNCED: &str = "standby::linked::synced::a_graph_changed_outside_a_transaction_is_synced";
+/// The test of a graph's definition replayed before its run.
+const BEGUN: &str = "standby::linked::begun::a_follower_given_a_graphs_definition_alone_builds_and_reads_none_of_it";
 /// The test of what a deferred engine keeps until it opens.
 const DEFERRED: &str = "index::vector::deferred::tests::a_deferred_engine_keeps_what_it_is_told_until_it_opens";
 /// The test of a run cut into records.
 const PIECES: &str = "db::linked::tests::a_run_is_cut_in_pieces_of_held_bytes";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const GRAPH_LINKED: [Mutation; 40] = [
+pub const GRAPH_LINKED: [Mutation; 46] = [
     Mutation {
         name: "hnsw-added-delta-dropped",
         package: Package::Core,
@@ -241,6 +247,26 @@ pub const GRAPH_LINKED: [Mutation; 40] = [
         replacement: "        if self.asked.is_none() {",
         integration: &[],
         unit: &[ASKS_AGAIN],
+    },
+    Mutation {
+        name: "whole-asks-share-a-tag",
+        package: Package::Server,
+        breaks: "the ask takes the consensus's tag 12, and its frames are answered as asks",
+        file: "server/src/replication/wholes.rs",
+        original: "pub(super) const WHOLE_WANTED: u8 = 15;",
+        replacement: "pub(super) const WHOLE_WANTED: u8 = 12;",
+        integration: &[],
+        unit: &[OWN_TAGS],
+    },
+    Mutation {
+        name: "whole-asks-by-first-byte",
+        package: Package::Server,
+        breaks: "a frame is taken for an ask by its first byte alone",
+        file: "server/src/replication/wholes.rs",
+        original: "    let Some((name, at)) = read(frame) else {",
+        replacement: "    let Some((name, at)) = read(frame).or_else(|| frame.first().filter(|t| **t == WHOLE_WANTED).map(|_| (String::new(), Lsn(0)))) else {",
+        integration: &[],
+        unit: &[WHOLE_ASKS],
     },
     Mutation {
         name: "pruned-kept-unchecked",
@@ -470,6 +496,46 @@ pub const GRAPH_LINKED: [Mutation; 40] = [
         original: "        let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());",
         replacement: "        let from = self.log.as_ref().filter(|_| !logged).map(|log| log.end());",
         integration: &[SYNCED],
+        unit: &[],
+    },
+    Mutation {
+        name: "replayed-graph-built",
+        package: Package::Core,
+        breaks: "a copy replaying a graph index's definition builds the graph of its rows that the run after it empties",
+        file: "src/db/linked.rs",
+        original: "        let part = if index.logs_structure() {",
+        replacement: "        let part = if !index.logs_structure() {",
+        integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "replayed-run-unbegun",
+        package: Package::Core,
+        breaks: "a graph index whose definition was replayed holds no run begun, so its checkpoint and promotion take it as whole",
+        file: "src/db/linked.rs",
+        original: "            index.begin_run();\n",
+        replacement: "",
+        integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "begun-run-searched",
+        package: Package::Core,
+        breaks: "a graph holding a run begun and not ended answers approximate searches of the part it holds",
+        file: "src/index/vector/index/parts.rs",
+        original: "        if self.engine().whole_run() == Some(false) {",
+        replacement: "        if self.engine().whole_run() == Some(true) {",
+        integration: &[BEGUN],
+        unit: &[],
+    },
+    Mutation {
+        name: "begun-run-checkpointed",
+        package: Package::Core,
+        breaks: "a following checkpoint is taken while an index holds a run begun, and its files lose that it was begun",
+        file: "src/db/checkpoint/following.rs",
+        original: "index.whole_run() == Some(false)) else",
+        replacement: "index.whole_run() == Some(true)) else",
+        integration: &[BEGUN],
         unit: &[],
     },
 ];

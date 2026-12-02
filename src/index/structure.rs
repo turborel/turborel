@@ -510,6 +510,10 @@ pub trait Index: Send + Sync {
     fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
     }
+    /// \[DESIGN\] (RULES.md D1584) Holds a run of its whole structure
+    /// begun and not ended, as a copy that replayed its definition does
+    /// until the run that follows it ends. By default, nothing.
+    fn begin_run(&self) {}
     /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
     /// structure, as an index built again of its rows in place of one that
     /// lost the stream. By default, nothing.

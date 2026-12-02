@@ -14,6 +14,8 @@ use crate::db::{Database, State};
 use crate::error::Result;
 use crate::exec::Db;
 use crate::parts::PartLink;
+#[cfg(feature = "test-hooks")]
+use crate::parts::behind::holds;
 use crate::parts::wire::{Message, Open};
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
@@ -57,7 +59,7 @@ pub(crate) fn asking(fragment: Vec<u8>, (db, tx): (&Db, TxId)) -> Option<Asking>
 pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration) -> Result<()> {
     let Some(open) = opened(link) else { return Ok(()) };
     let st = db.snapshot()?;
-    let ready = caught_up(db, open.position, catch_up)?;
+    let ready = caught_up(db, awaited(&st, &open), catch_up)?;
     let begun = ready.then(|| begun(&st, &open)).flatten();
     let Some((txn, stop, part, workers)) = begun else {
         drop(link.send(Message::Declined("[EXTENSION] it cannot read the part as asked".to_owned()).encode()));
@@ -83,6 +85,20 @@ fn opened(link: &Arc<dyn PartLink>) -> Option<Open> {
             Err(_) => return None,
         }
     }
+}
+
+/// The position a member waits to have applied before it serves `open`,
+/// a part asked of `st`. It is the part's own, or one never reached while
+/// a test holds the members behind on a table the part reads.
+fn awaited(st: &State, open: &Open) -> u64 {
+    if holds(st, open) { u64::MAX } else { open.position }
+}
+
+/// Whether a test holds the members behind on a table `open` reads. Only
+/// the test hooks hold any (`parts/behind.rs`).
+#[cfg(not(feature = "test-hooks"))]
+const fn holds(_: &State, _: &Open) -> bool {
+    false
 }
 
 /// Whether `db` has applied its group's log through `position`, waiting

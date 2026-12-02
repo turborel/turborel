@@ -34137,8 +34137,12 @@ trains, repairs and consolidates nothing, and only writes its pages.
   of its whole graph, and its fingerprint is its graph's complement, so
   members decline its parts. A follower's node asks the primary of the
   view it knows for a run, in a frame of its own beside the consensus's
-  (`replication/wholes.rs`), at once, as the primary changes, and again
-  after a view timeout, each wait doubling up to eight of it. The
+  (`replication/wholes.rs`). Its first byte, 15, is no other frame's on
+  the links, where the consensus takes 1 to 14 and the driver 0xF0 to
+  0xF2, and a frame is answered as an ask only if it reads back whole as
+  one, so a frame of another kind is never taken for one. The node asks
+  at once, as the primary changes, and again after a view timeout, each
+  wait doubling up to eight of it. The
   primary logs a run as a build does, and takes an ask made before its
   last run as answered, so repeated asks make one run. A database
   recovered logs each index whole as it opens, which takes the place of
@@ -34170,6 +34174,16 @@ trains, repairs and consolidates nothing, and only writes its pages.
   A follower, recovery and a restore apply the records in log order and
   pass over the deltas an index's pages already hold. Neither a
   follower nor recovery mends such an index from the rows it replays.
+- A copy replaying such an index's definition builds no structure of
+  its rows, as the run of its whole that follows empties it first
+  (`State::replay_index`). Only a part the log does not hold, a hybrid
+  index's text part, is filled of its rows. The index then holds a run
+  begun and not ended, so the rules of a run cut cover a run that never
+  comes. Until the run ends every approximate search of the index
+  declines, so a read goes to the table or is refused as
+  VECTOR.APPROX_FALLBACK says, and a following checkpoint waits, as its
+  files would lose that the run was begun. A copy keeping a run cut is
+  read and checkpointed alike.
 - A run of the whole ends with a delta of its own, so a copy knows
   whether it applied the last run it began to its end
   (`engine/linked.rs` `WholeRun`). Recovery builds an index again of its
@@ -34197,8 +34211,8 @@ trains, repairs and consolidates nothing, and only writes its pages.
 
 The decisions are `apply_linked`'s skip and gap, `link_to`'s whole run,
 a pruned list's three lists found, an ask's answer and wait, the part
-of an index mended, whether a run of the whole was cut, and a gap
-after a cut run. So every copy's fingerprint is its primary's
+of an index mended, whether a run of the whole was cut, a gap after a
+cut run, and a definition replayed building none of a graph. So every copy's fingerprint is its primary's
 once it has applied the same records.
 
 A graph's beam walk has no part a member could walk alone and find the

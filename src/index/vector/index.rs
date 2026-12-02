@@ -253,6 +253,9 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         self.engine().apply_linked(first, deltas)
     }
+    fn begin_run(&self) {
+        self.engine().begin_run();
+    }
     fn await_whole(&self) {
         self.engine().await_whole();
     }

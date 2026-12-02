@@ -23,7 +23,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 24] = [
+pub const SPREAD_PARTS: [Mutation; 25] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -233,6 +233,16 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         replacement: "                    && matches!(slot, Slot::Started(..))",
         integration: &[],
         unit: &["exec::parallel::remote::tests::a_morsel_lands_only_ended_unfailed_by_the_member_that_began_it"],
+    },
+    Mutation {
+        name: "refused-link-kept",
+        package: Package::Core,
+        breaks: "a member refusing a part's link keeps the morsels placed on it, none read here",
+        file: "src/exec/parallel/remote/feed.rs",
+        original: "        Err(_) => return shared.lose(i),",
+        replacement: "        Err(_) => return,",
+        integration: &[],
+        unit: &["exec::parallel::remote::tests::a_member_refusing_its_link_has_its_morsels_read_here"],
     },
     Mutation {
         name: "waited-for-a-member-gone",

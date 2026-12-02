@@ -504,6 +504,13 @@ impl Hnsw {
         self.inner.unfollowed.load(Acquire)
     }
 
+    /// \[DESIGN\] (RULES.md D1584) Holds a run of its whole graph begun
+    /// and not ended, as a copy that replayed its definition does until
+    /// the run that follows it ends.
+    pub fn begin_run(&self) {
+        self.inner.run.begun();
+    }
+
     /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
     /// graph, else whether the last it began ended (`WholeRun`).
     pub fn whole_run(&self) -> Option<bool> {

@@ -20,8 +20,13 @@ type Run<'a> = &'a mut dyn FnMut(&[f32], &Ask, Option<&mut dyn FnMut(u64) -> boo
 
 impl<E: Engine> VectorIndex<E> {
     /// The vector and request of `query`'s approximate search, or none if
-    /// it asks none of this index.
+    /// it asks none of this index. None too while the index holds a run of
+    /// its whole structure begun and not ended, as it then holds part of
+    /// it, so every search of it declines (RULES.md D1584).
     fn asked(&self, query: &NearestQuery) -> Option<(Vec<f32>, Ask)> {
+        if self.engine().whole_run() == Some(false) {
+            return None;
+        }
         let (Some(approximation), Some(call)) = (query.approximate.as_ref(), query.metric.as_deref()) else { return None };
         let q = self.column.query(&query.value).filter(|_| serves(&self.metric, self.normalized, call))?;
         let mut ask = self.ask_of(approximation);

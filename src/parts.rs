@@ -17,6 +17,8 @@
 //! (`parts/asked.rs`).
 
 pub(crate) mod asked;
+#[cfg(feature = "test-hooks")]
+pub mod behind;
 pub mod wire;
 
 use std::sync::{Arc, PoisonError, RwLock};

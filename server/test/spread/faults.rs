@@ -231,9 +231,15 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
         thread.join().unwrap();
     }
     assert!(writing.moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
-    let s = reader(&group.nodes[0].db, "Y", 2);
-    assert!(eventually(|| spread(&s, SUM)), "both members back, the part spreads again:\n{}", analyzed(&s, SUM));
-    drop(s);
+    // A view change after the restarts may open node 0's database again,
+    // which refuses every session begun before (RULES.md D1413), so each
+    // look connects again, as the summers do.
+    let db = &group.nodes[0].db;
+    assert!(
+        eventually(|| reading(db).is_some_and(|s| spread(&s, SUM))),
+        "both members back, the part spreads again:\n{:?}",
+        reading(db).map(|s| analyzed(&s, SUM))
+    );
     group.stop_all();
 }
 
