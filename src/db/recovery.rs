@@ -266,6 +266,19 @@ impl Database {
             Change::GroupLoaded(g) => Some(groups::change((lsn, tx), g)),
             Change::Update { table, generation, row, before, after } => change(table, generation, row, Some(before), Some(after)),
             Change::Delete { table, generation, row, before } => change(table, generation, row, Some(before), None),
+            other => {
+                self.replay_other((lsn, tx), other, replaying, report)?;
+                None
+            }
+        }))
+    }
+
+    /// Replays the record `change` of no row change, logged at `lsn` by
+    /// `tx`. A definition is made or kept for its commit, a commit makes
+    /// what its transaction kept, an abort forgets it, and a statement
+    /// undone cancels its changes.
+    fn replay_other(&self, (lsn, tx): (Lsn, TxId), change: Change, replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<()> {
+        match change {
             definition @ (Change::Schema { .. }
             | Change::CreateIndex { .. }
             | Change::DropIndex { .. }
@@ -279,33 +292,23 @@ impl Database {
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
-            | Change::Linked { .. }) => {
-                self.definition_at((lsn, tx), definition, replaying, report)?;
-                None
-            }
+            | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
             definition @ (Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_)) => {
                 replaying.pending.entry(tx).or_default().push((lsn, definition));
-                None
             }
-            Change::Commit { .. } => {
-                self.committed((lsn, tx), replaying, report)?;
-                None
-            }
+            Change::Commit { .. } => self.committed((lsn, tx), replaying, report)?,
             Change::Abort { .. } => {
                 replaying.pending.remove(&tx);
                 replaying.lobs.remove(&tx);
-                None
             }
-            kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => {
-                self.kept_at((lsn, tx), kept, replaying)?;
-                None
+            kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
+            Change::StatementUndone { from } => replaying.cancel(tx, from),
+            Change::Checkpoint | Change::RestorePoint { .. } => {}
+            Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
+                return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
-            Change::StatementUndone { from } => {
-                replaying.cancel(tx, from);
-                None
-            }
-            Change::Checkpoint | Change::RestorePoint { .. } => None,
-        }))
+        }
+        Ok(())
     }
 
     /// [ISO/IEC 9075:1992 §20.1 GR6b ii] Makes the definitions `tx` made,
@@ -388,10 +391,9 @@ impl Database {
                 // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
                 Change::Trained { index, state } => st.train_index(index, state)?,
                 // [DESIGN] RULES.md D1584. Its structure changed as its
-                // primary's copy changed.
-                Change::Linked { index, first, deltas } => {
-                    st.index_of(index)?.apply_linked(*first, deltas)?;
-                }
+                // primary's copy changed, whether it took the run or waits
+                // for the whole index.
+                Change::Linked { index, first, deltas } => st.index_of(index)?.apply_linked(*first, deltas).map(|_| ())?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
