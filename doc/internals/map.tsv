@@ -354,8 +354,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D1505	cda210a8e974e931	
 07-transactions	decision	D1546	ddece8125b909512	
 07-transactions	decision	D1607	4050b8d142a673e6	
-07-transactions	decision	D1886		
-07-transactions	decision	D1889		
+07-transactions	decision	D1886	3c0180d55aa14e02	the decisions are new, and the chapter already says what they decide for its levels
+07-transactions	decision	D1889	db492a0fb3a3875c	the decisions are new, and the chapter already says what they decide for its levels
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -615,7 +615,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	1455d1a39fa54df4	
+12-replication	chapter	-	4a38ec7d2863fc53	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -652,14 +652,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1880		
-12-replication	decision	D1881		
-12-replication	decision	D1882		
-12-replication	decision	D1884		
-12-replication	decision	D1885		
-12-replication	decision	D1886		
-12-replication	decision	D1888		
-12-replication	decision	D1889		
+12-replication	decision	D1880	84f42b6ec5993e37	
+12-replication	decision	D1881	852d4928d4a12ec0	
+12-replication	decision	D1882	48269d2d51dc5111	
+12-replication	decision	D1884	28873ba85a9f97ab	
+12-replication	decision	D1885	7203cba0fe56ff0a	
+12-replication	decision	D1886	3c0180d55aa14e02	
+12-replication	decision	D1888	64cbaa46b774361d	
+12-replication	decision	D1889	db492a0fb3a3875c	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
 12-replication	decision	D25	fb05accf539590b7	
