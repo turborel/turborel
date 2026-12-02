@@ -362,7 +362,7 @@ pub fn run(
     within(config, Some((&runtime, &retaken)), |mut server| {
         let db = server.database().clone();
         mechanisms(&db)?.into_iter().try_for_each(|m| server.add_authenticator(m)).map_err(|e| e.to_string())?;
-        server.set_opener(Arc::new(served::Opening::new(config, runtime.handle().clone(), Arc::clone(&retaken.reopeners))));
+        server.set_opener(Arc::new(served::Opening::new(config, runtime.handle().clone(), &retaken)));
         let halted = hosted::halted(&db);
         let stop = async move {
             tokio::select! {
@@ -401,7 +401,7 @@ pub(crate) fn mechanisms(db: &Database) -> Result<Vec<Arc<dyn Authenticator>>, S
 /// `config` says. Then it closes the database, if it is kept somewhere,
 /// whether `work` failed or not. On `hearing`'s runtime, if given, SIGHUP
 /// opens the log file again from the start, and takes again the TLS its
-/// slot holds.
+/// slot holds and that of its replica's links.
 ///
 /// # Errors
 ///
@@ -452,6 +452,10 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         Store::Dir(dir) => opened(&db, dir, hearing.map(|(runtime, _)| runtime), config.owner.is_some())?,
         Store::Memory => None,
     };
+    // Its node's TLS is taken again on SIGHUP, as the server's (RULES.md D1627).
+    if let (Some((_, retaken)), Some(node)) = (hearing, &node) {
+        retaken.members.lock().unwrap_or_else(PoisonError::into_inner).insert(String::new(), Arc::clone(node.transport()));
+    }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
         settled(config, &db, (node.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
