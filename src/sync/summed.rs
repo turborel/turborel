@@ -16,27 +16,61 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{Alone, thread_stripe};
 
-/// \[DESIGN\] A count kept by stripe, as the module says.
+/// \[DESIGN\] `N` counts kept by stripe, as the module says, all `N` of a
+/// stripe on its one pair of lines. So counts a thread moves together, as
+/// a write moves several of a table's, take one line, not one each.
 #[derive(Debug)]
-pub(crate) struct Summed(Box<[Alone<AtomicU64>]>);
+pub(crate) struct Sums<const N: usize>(Box<[Alone<[AtomicU64; N]>]>);
+
+impl<const N: usize> Sums<N> {
+    /// Counts of `stripes` stripes, at least one.
+    pub(crate) fn new(stripes: usize) -> Sums<N> {
+        Sums((0..stripes.max(1)).map(|_| Alone(std::array::from_fn(|_| AtomicU64::new(0)))).collect())
+    }
+
+    /// Adds each of `n` to its count, on the thread's stripe. A count wraps
+    /// only past 2^64.
+    #[inline]
+    pub(crate) fn add(&self, n: [u64; N]) {
+        if let Some(stripe) = self.0.get(thread_stripe(self.0.len())) {
+            for (count, n) in stripe.iter().zip(n).filter(|(_, n)| *n != 0) {
+                count.fetch_add(n, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The sums of its stripes now, count by count.
+    pub(crate) fn sums(&self) -> [u64; N] {
+        let mut sums = [0_u64; N];
+        for stripe in &self.0 {
+            for (sum, count) in sums.iter_mut().zip(stripe.iter()) {
+                *sum = sum.saturating_add(count.load(Ordering::Relaxed));
+            }
+        }
+        sums
+    }
+}
+
+/// \[DESIGN\] One count kept by stripe.
+#[derive(Debug)]
+pub(crate) struct Summed(Sums<1>);
 
 impl Summed {
     /// A count of `stripes` stripes, at least one.
     pub(crate) fn new(stripes: usize) -> Summed {
-        Summed((0..stripes.max(1)).map(|_| Alone(AtomicU64::new(0))).collect())
+        Summed(Sums::new(stripes))
     }
 
-    /// Adds `n` on the thread's stripe. It wraps only past 2^64.
+    /// Adds `n` on the thread's stripe.
     #[inline]
     pub(crate) fn add(&self, n: u64) {
-        if let Some(stripe) = self.0.get(thread_stripe(self.0.len())) {
-            stripe.fetch_add(n, Ordering::Relaxed);
-        }
+        self.0.add([n]);
     }
 
     /// The sum of its stripes now.
     pub(crate) fn sum(&self) -> u64 {
-        self.0.iter().map(|stripe| stripe.load(Ordering::Relaxed)).fold(0_u64, u64::saturating_add)
+        let [sum] = self.0.sums();
+        sum
     }
 }
 
@@ -60,5 +94,15 @@ mod tests {
             threads.into_iter().for_each(|t| t.join().unwrap());
             assert_eq!(summed.sum(), 600, "{stripes} stripes");
         }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2640. Counts kept together on a stripe
+    /// sum apart, each to what was added to it alone, a zero adding nothing.
+    #[test]
+    fn counts_kept_together_sum_apart() {
+        let sums = Sums::<3>::new(2);
+        sums.add([1, 0, 5]);
+        sums.add([2, 7, 0]);
+        assert_eq!(sums.sums(), [3, 7, 5]);
     }
 }
