@@ -255,8 +255,8 @@ mod tests {
         assert_eq!(read.snapshot.sign_ins, kept.snapshot.sign_ins);
         let none = image(true).encode().unwrap();
         let older = &none[..none.len() - 4];
-        let read = Image::decode(older, &TypeRegistry::default()).unwrap();
-        assert!(read.snapshot.sign_ins.is_empty() && read.indexes == image(true).indexes, "an older image reads whole");
+        let old = Image::decode(older, &TypeRegistry::default()).unwrap();
+        assert!(old.snapshot.sign_ins.is_empty() && old.indexes == image(true).indexes, "an older image reads whole");
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
