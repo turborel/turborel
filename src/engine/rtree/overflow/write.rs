@@ -160,12 +160,11 @@ impl RTree {
         let row_key = key(marker.bounds, marker.id, row);
         let mut added = false;
         overflow.update(&row_key, |old| {
-            let now = match old {
-                Some(old) => word(old)?.checked_add(count).filter(|n| n & OVERFLOWED == 0).ok_or_else(too_many)?,
-                None => {
-                    added = true;
-                    count
-                }
+            added = old.is_none();
+            let now = if let Some(old) = old {
+                word(old)?.checked_add(count).filter(|n| n & OVERFLOWED == 0).ok_or_else(too_many)?
+            } else {
+                count
             };
             Ok(Update::Put(now.to_be_bytes().to_vec()))
         })?;
@@ -282,12 +281,12 @@ impl RTree {
             return Ok(false);
         }
         let overflow = self.overflow_made()?;
-        let generation = self.generation(&overflow)?;
+        let generation = super::generation(&overflow)?;
         let rows = u64::try_from(moved.len()).map_err(|_| too_many())?.saturating_add(1);
         let mut written = Vec::with_capacity(moved.len().saturating_add(1));
-        let made = moved.into_iter().chain([(row, count)]).try_for_each(|(row, count)| {
-            overflow.insert(&key(bounds, generation, row), &count.to_be_bytes())?;
-            written.push(row);
+        let made = moved.into_iter().chain([(row, count)]).try_for_each(|(moved_row, moved_count)| {
+            overflow.insert(&key(bounds, generation, moved_row), &moved_count.to_be_bytes())?;
+            written.push(moved_row);
             Ok(())
         });
         let made = made.and_then(|()| {
@@ -298,8 +297,8 @@ impl RTree {
         if let Err(error) = made {
             // No entry names the generation, so its rows go now. Rows left
             // by a failure here cost space only; the error is the one kept.
-            for row in written {
-                let _ = overflow.delete(&key(bounds, generation, row));
+            for written_row in written {
+                let _ = overflow.delete(&key(bounds, generation, written_row));
             }
             return Err(error);
         }

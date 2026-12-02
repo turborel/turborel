@@ -25,7 +25,7 @@ pub(super) type Made = Vec<(Bounds, u64)>;
 /// tree, noted in `made`, and gives the entry standing for them.
 fn overflowed(tree: &RTree, bounds: Bounds, rows: &mut dyn Iterator<Item = Result<Entry>>, made: &mut Made) -> Result<Entry> {
     let overflow: std::sync::Arc<BLinkTree> = tree.overflow_made()?;
-    let generation = tree.generation(&overflow)?;
+    let generation = super::super::overflow::generation(&overflow)?;
     made.push((bounds, generation));
     let mut count = 0_u64;
     for entry in rows {

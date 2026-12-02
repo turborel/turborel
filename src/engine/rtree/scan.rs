@@ -43,13 +43,11 @@ impl Scan {
     fn next_row(&mut self) -> Option<Result<(Bounds, RowId)>> {
         let (bounds, rows) = self.rows.as_mut()?;
         let bounds = *bounds;
-        match rows.next() {
-            Some(row) => Some(row.map(|(row, _)| (bounds, row))),
-            None => {
-                self.rows = None;
-                None
-            }
+        let row = rows.next();
+        if row.is_none() {
+            self.rows = None;
         }
+        row.map(|found| found.map(|(row, _)| (bounds, row)))
     }
 }
 

@@ -117,6 +117,17 @@ fn rows_in(overflow: Arc<BLinkTree>, bounds: Bounds, generation: u64) -> Rows {
     Rows { scan: scan_owned(overflow, Bound::Included(lower), Bound::Excluded(upper), Direction::Forward) }
 }
 
+/// A generation no rows of `overflow` have had, from its counter.
+pub(super) fn generation(overflow: &BLinkTree) -> Result<u64> {
+    let mut given = FIRST_GENERATION;
+    overflow.update(&GENERATIONS, |old| {
+        given = old.map_or(Ok(FIRST_GENERATION), word)?;
+        let next = given.checked_add(1).ok_or_else(|| corrupt("its overflow generations are exhausted"))?;
+        Ok(Update::Put(next.to_be_bytes().to_vec()))
+    })?;
+    Ok(given)
+}
+
 /// Drops the rows of `generation` of `bounds` from `overflow`.
 fn drop_in(overflow: &Arc<BLinkTree>, bounds: Bounds, generation: u64) -> Result<()> {
     let rows: Vec<RowId> = rows_in(Arc::clone(overflow), bounds, generation).map(|row| row.map(|(row, _)| row)).collect::<Result<_>>()?;
@@ -191,17 +202,6 @@ impl RTree {
         }
         *cell = Some(Arc::clone(&tree));
         Ok(tree)
-    }
-
-    /// A generation no rows have had, from the overflow tree's counter.
-    pub(super) fn generation(&self, overflow: &BLinkTree) -> Result<u64> {
-        let mut given = FIRST_GENERATION;
-        overflow.update(&GENERATIONS, |old| {
-            given = old.map_or(Ok(FIRST_GENERATION), word)?;
-            let next = given.checked_add(1).ok_or_else(|| corrupt("its overflow generations are exhausted"))?;
-            Ok(Update::Put(next.to_be_bytes().to_vec()))
-        })?;
-        Ok(given)
     }
 
     /// The rows `marker` stands for, in row order.

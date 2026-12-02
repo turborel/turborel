@@ -476,7 +476,7 @@ fn plugins() -> [&'static [Mutation]; 12] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -486,6 +486,7 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::rtree_costs::RTREE_COSTS,
         &super::rtree_pack::RTREE_PACK,
         &super::rtree_joins::RTREE_JOINS,
+        &super::rtree_overflow::RTREE_OVERFLOW,
         &super::geometry::GEOMETRY,
         &super::geometry::orientation::ORIENTATION,
         &super::geometry::cells::CELLS,

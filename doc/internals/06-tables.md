@@ -360,7 +360,10 @@ The families are these, and `src/index` holds the authoritative list.
 - Spatial. An R-link tree with R* splits, after Beckmann and others
   (1990), its readers following split stamps after Kornacker and Banks
   (1995). It holds coordinates exactly, or envelopes of one geometry
-  column (D72, D85).
+  column (D72, D85). The rows of one rectangle past what a sparse leaf
+  holds move to a B-link tree in the same file, one leaf entry standing
+  for them, so a look up of one row is one exact search and one seek
+  however many rows share the rectangle (D2752).
 - Text and documents. Inverted indexes of a text column's words and of
   JSON documents' paths and values, each in one B-link tree (D86, D91).
 - XML. B-link trees of an XML column's paths, values and nodes, after

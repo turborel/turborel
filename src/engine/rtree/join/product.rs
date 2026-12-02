@@ -15,12 +15,16 @@ use crate::storage::RowId;
 /// The rows of one entry, its own or those of its overflow tree.
 enum EntryRows {
     One(Option<RowId>),
-    Many(Rows),
+    Many(Box<Rows>),
 }
 
 impl EntryRows {
     fn of(tree: &RTree, entry: &Entry) -> Result<EntryRows> {
-        if entry.overflowed() { tree.overflow_rows(entry).map(EntryRows::Many) } else { Ok(EntryRows::One(Some(entry.id))) }
+        if entry.overflowed() {
+            tree.overflow_rows(entry).map(|rows| EntryRows::Many(Box::new(rows)))
+        } else {
+            Ok(EntryRows::One(Some(entry.id)))
+        }
     }
 
     fn next(&mut self) -> Option<Result<RowId>> {
