@@ -45,6 +45,7 @@ mod alloc;
 mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
+mod durable;
 mod exact_waits;
 mod exports;
 mod expr;
@@ -429,6 +430,7 @@ fn grouping() -> [&'static [Mutation]; 36] {
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
         &liveness::LIVENESS,
+        &durable::DURABLE,
         &links::LINKS,
         &hand_over::HAND_OVER,
         &logins::LOGINS,
