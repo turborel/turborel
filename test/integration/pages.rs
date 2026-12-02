@@ -485,8 +485,8 @@ fn files_that_are_not_pager_files_are_refused() {
     for (at, bytes, damage) in [
         (0, &b"X"[..], "magic"),
         (8, &[9][..], "version"),
-        (44, &[0xA5, 0x5A][..], "digest"),
-        (24, &[7][..], "encodings"),
+        (60, &[0xA5, 0x5A][..], "digest"),
+        (40, &[7][..], "encodings"),
         (17, &[0x11][..], "page size"),
     ] {
         let p = scratch.path(damage);

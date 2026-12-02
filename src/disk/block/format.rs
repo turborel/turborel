@@ -24,6 +24,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use super::super::earlier;
 use super::super::encoding::{self, EncodingId, Pipeline};
 use super::super::features::{BLOCK_KNOWS, FEATURES_BYTES, Features};
 use super::owner::{OWNER_BYTES, Owner};
@@ -47,6 +48,10 @@ const OWNER_AT: usize = FEATURES_AT + FEATURES_BYTES;
 const ENCODINGS_AT: usize = OWNER_AT + OWNER_BYTES;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
+/// Where a header made before the formats were settled kept its key's
+/// name, before the feature sets and the owner were placed ahead of it
+/// (`disk/earlier.rs`, RULES.md D1645).
+const EARLIER_KEY_AT: usize = KEY_AT - FEATURES_BYTES - OWNER_BYTES;
 // The header holds the widest digest, SHA-512's (RULES.md D26), before the
 // first block.
 const _: () = assert!(DIGEST_AT + crate::hash::MAX_DIGEST_BYTES <= HEADER_BYTES);
@@ -114,12 +119,17 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
             format!("[DESIGN] {} is checksummed with hash function {}, which is not given", path.display(), crate::hash::described(id)),
         )
     })?;
-    let name = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed"))?;
-    let hash = verifier_of(hash, name)?;
-    let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(hash.digest_len()));
-    if stored != Some(hash.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
-        return Err(corrupt("its header fails its checksum"));
-    }
+    let given = hash;
+    let verified = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed")).and_then(|name| {
+        let hash = verifier_of(given, name)?;
+        let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(hash.digest_len()));
+        if stored != Some(hash.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
+            return Err(corrupt("its header fails its checksum"));
+        }
+        Ok(hash)
+    });
+    // [DESIGN] RULES.md D1645. A header of the earlier layout is told so.
+    let hash = verified.map_err(|e| earlier::refused(bytes, (given, EARLIER_KEY_AT), path).unwrap_or(e))?;
     // [DESIGN] RULES.md D1640. Checked once the digest holds, so a bit
     // refused is one a writer set, not damage.
     let features = Features::from_bytes(bytes.get(FEATURES_AT..).unwrap_or_default()).unwrap_or_default();
@@ -173,4 +183,41 @@ pub(super) fn verify(hash: &dyn HashFunction, len: u32, digest: &[u8], rest: &[u
     let payload_len = usize::try_from(len).unwrap_or(usize::MAX);
     let Some(payload) = rest.get(..payload_len) else { return false };
     le_u32(rest, payload_len) == Some(len) && hash.hash_parts(&[&len.to_le_bytes(), payload]).as_bytes() == digest
+}
+
+// Unit tests of a header of the earlier layout (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hash::crc::{CRC32_ISCSI, Crc};
+
+    /// Verifies: [DESIGN] RULES.md D1645. A block file's header as it was
+    /// written before the formats were settled, its encodings straight
+    /// after its hash's id and its digest whole there, is refused with
+    /// SQLCODE -916 naming the file and saying it was made before the
+    /// formats were settled. A header of this layout damaged is still
+    /// refused as failing its checksum, and one whole reads.
+    #[test]
+    fn a_header_of_the_earlier_layout_is_refused_as_made_before() {
+        let crc: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let path = Path::new("catalog.0");
+        let mut earlier = Vec::new();
+        earlier.extend_from_slice(&MAGIC);
+        earlier.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        earlier.extend_from_slice(&[0; 2]);
+        earlier.extend_from_slice(&crc.id().0.to_le_bytes());
+        earlier.extend_from_slice(&encoding::ids_field(&Pipeline::none()));
+        earlier.extend_from_slice(&key_field(None));
+        let digest = crc.hash(&earlier);
+        earlier.extend_from_slice(digest.as_bytes());
+        earlier.resize(HEADER_BYTES, 0);
+        let refused = read_header(&earlier, std::slice::from_ref(&crc), path).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("catalog.0") && refused.msg.contains("made before the version-1 formats"), "{}", refused.msg);
+        let mut damaged = header(&*crc, &Pipeline::none(), (Features::NONE, Owner::NONE));
+        damaged[ENCODINGS_AT] ^= 1;
+        assert!(read_header(&damaged, std::slice::from_ref(&crc), path).err().unwrap().msg.contains("fails its checksum"));
+        let whole = header(&*crc, &Pipeline::none(), (Features::NONE, Owner::NONE));
+        assert!(read_header(&whole, &[crc], path).is_ok());
+    }
 }

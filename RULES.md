@@ -1064,6 +1064,7 @@ as the core of its verification approach (§8).
 | D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
 | D1643 | A checkpoint names the positions of each log stream, its own first |
 | D1644 | The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own |
+| D1645 | A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again |
 
 ### The project
 
@@ -34210,6 +34211,25 @@ transaction and the timestamp from each commit and abort. Opened again,
 the ids move past the highest id and the timestamps past the highest
 timestamp, each alone (`Clock::advance_past`). A store's checkpoint
 object names both.
+
+#### D1645. A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again
+
+D1640 to D1644 changed the block file's and the pager file's headers,
+each page's trailer, the catalog image and the store's objects in place,
+at version 1, as every format stays 1 until the first release
+(VERSIONING.md). No release wrote the formats before them, so no reader
+of them is kept, and a database made before them is made again and its
+data loaded into it.
+
+Such a file still says version 1, so its version cannot refuse it, and
+read as this layout it fails its header's digest, which would call it
+damaged. So a header that fails its digest, or whose key's name is
+malformed, is tried in the earlier layout (`disk/earlier.rs`). If its
+digest holds there, the file is refused with SQLCODE -916 naming it and
+saying it was made before the formats were settled. A database's catalog
+file is opened first, so such a database is refused before anything of
+it is read or changed, and opened again it is refused the same way. A
+file of this layout pays nothing for the check, as its digest holds.
 
 ## 2. Project layout
 

@@ -153,3 +153,62 @@ fn a_crashed_database_recovers_its_own_log() {
     again.close().unwrap();
     assert!(matches!(Database::new().open_files(&files(), &dir, &OpenOptions::default()).unwrap(), Opened::Reopened));
 }
+
+/// Where a header's fields, the same in both layouts, end, and where the
+/// encodings, the key's name and the digest begin in this layout: of a
+/// block file, then of a pager file.
+const BLOCK_FIELDS: (usize, usize) = (16, 56);
+const PAGER_FIELDS: (usize, usize) = (24, 40);
+/// The bytes of the encodings' field and the key name's field.
+const ENCODINGS_AND_KEY: usize = 20 + 65;
+
+/// Writes the header of the file at `path` again as the earlier layout
+/// wrote it, the fields `(kept, moved)` names its own ahead of its
+/// encodings, its digest by the file's hash function right after.
+fn as_earlier(path: &Path, (kept, moved): (usize, usize)) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let id = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
+    let hash = turborel::hash::builtin().into_iter().find(|h| h.id().0 == id).unwrap();
+    let mut header = bytes[..kept].to_vec();
+    header.extend_from_slice(&bytes[moved..moved + ENCODINGS_AND_KEY]);
+    let digest = hash.hash(&header);
+    header.extend_from_slice(digest.as_bytes());
+    bytes[..moved + ENCODINGS_AND_KEY + 64].fill(0);
+    bytes[..header.len()].copy_from_slice(&header);
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// Verifies: [DESIGN] RULES.md D1645. A database whose files were written
+/// before the version-1 formats were settled, their headers in the earlier
+/// layout, is refused as it opens with SQLCODE -916, naming its catalog's
+/// file and saying it was made before the formats were settled, not that
+/// it is damaged. Its files are left as they were, and opening it again is
+/// refused the same way.
+#[test]
+fn a_database_of_the_earlier_formats_is_refused_as_made_before() {
+    if crate::database::test_store().is_some() {
+        return;
+    }
+    let scratch = Scratch::new("owners-earlier");
+    let dir = scratch.path("db");
+    database_at(&dir, 1);
+    let mut files_of = vec![dir.join("data")];
+    as_earlier(&dir.join("data"), PAGER_FIELDS);
+    for path in std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).chain(segments(&dir)) {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.starts_with("catalog.") || name.starts_with("segment") || path.parent() == Some(&dir.join("log")) {
+            as_earlier(&path, BLOCK_FIELDS);
+            files_of.push(path);
+        }
+    }
+    let before: Vec<Vec<u8>> = files_of.iter().map(|p| std::fs::read(p).unwrap()).collect();
+    for _ in 0..2 {
+        let db = Database::new();
+        let refused = db.open_files(&files(), &dir, &OpenOptions::default()).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("catalog.") && refused.msg.contains("made before the version-1 formats were settled"), "{}", refused.msg);
+        assert!(db.session("A").run("SELECT K FROM A.T").is_err(), "nothing of it is open");
+    }
+    let after: Vec<Vec<u8>> = files_of.iter().map(|p| std::fs::read(p).unwrap()).collect();
+    assert!(before == after, "its files are left as they were");
+}

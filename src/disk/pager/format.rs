@@ -46,6 +46,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use super::super::earlier;
 use super::super::encoding::{self, EncodingId, Pipeline};
 use super::super::features::{FEATURES_BYTES, Features, PAGER_KNOWS};
 use super::{Extent, PageId};
@@ -65,6 +66,10 @@ const FEATURES_AT: usize = 24;
 const ENCODINGS_AT: usize = FEATURES_AT + FEATURES_BYTES;
 const KEY_AT: usize = ENCODINGS_AT + encoding::ENCODINGS_FIELD;
 const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
+/// Where a header made before the formats were settled kept its key's
+/// name, before the feature sets were placed ahead of it
+/// (`disk/earlier.rs`, RULES.md D1645).
+const EARLIER_KEY_AT: usize = KEY_AT - FEATURES_BYTES;
 /// \[DESIGN\] The largest disk sector in common use, the 4 KiB of the
 /// Advanced Format. A drive writes a sector whole or not at all, and a
 /// write that spans two may tear between them. So the header's fields and
@@ -203,12 +208,16 @@ pub(super) fn read_header(bytes: &[u8], hashes: &[Arc<dyn HashFunction>], path: 
             format!("[DESIGN] {} is checksummed with hash function {}, which is not given", path.display(), crate::hash::described(id)),
         )
     })?;
-    let name = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed"))?;
-    let verifier = verifier_of(hash, name)?;
-    let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(verifier.digest_len()));
-    if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
-        return Err(corrupt("its header fails its checksum"));
-    }
+    let verified = read_key_field(bytes, KEY_AT).ok_or_else(|| corrupt("its key's name is malformed")).and_then(|name| {
+        let verifier = verifier_of(hash, name)?;
+        let stored = bytes.get(DIGEST_AT..DIGEST_AT.saturating_add(verifier.digest_len()));
+        if stored != Some(verifier.hash(bytes.get(..DIGEST_AT).unwrap_or_default()).as_bytes()) {
+            return Err(corrupt("its header fails its checksum"));
+        }
+        Ok(name)
+    });
+    // [DESIGN] RULES.md D1645. A header of the earlier layout is told so.
+    let name = verified.map_err(|e| earlier::refused(bytes, (hash, EARLIER_KEY_AT), path).unwrap_or(e))?;
     // [DESIGN] RULES.md D1640. Checked once the digest holds.
     let features = Features::from_bytes(bytes.get(FEATURES_AT..).unwrap_or_default()).unwrap_or_default();
     features.check(PAGER_KNOWS, &format!("pager file {}", path.display()))?;
@@ -425,5 +434,31 @@ mod tests {
         let optional = Features { requires: 0, optional: 1 << 12 };
         let read = read_header(&header_fields(&*crc, &[], (4096, optional)), &[crc], path).unwrap();
         assert_eq!((read.features, read.page_size), (optional, 4096));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1645. A pager file's header as it was
+    /// written before the formats were settled, its encodings straight
+    /// after its page size and its digest whole there, is refused with
+    /// SQLCODE -916 naming the file and saying it was made before the
+    /// formats were settled, not that it is damaged.
+    #[test]
+    fn a_header_of_the_earlier_layout_is_refused_as_made_before() {
+        use crate::hash::crc::{CRC32_ISCSI, Crc};
+        let crc: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+        let mut earlier = Vec::new();
+        earlier.extend_from_slice(&MAGIC);
+        earlier.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        earlier.extend_from_slice(&[0; 2]);
+        earlier.extend_from_slice(&crc.id().0.to_le_bytes());
+        earlier.extend_from_slice(&4096_u32.to_le_bytes());
+        earlier.extend_from_slice(&[0; 4]);
+        earlier.extend_from_slice(&encoding::ids_field_of(&[]));
+        earlier.extend_from_slice(&key_field(None));
+        let digest = crc.hash(&earlier);
+        earlier.extend_from_slice(digest.as_bytes());
+        earlier.resize(SECTOR, 0);
+        let refused = read_header(&earlier, &[crc], Path::new("data")).err().unwrap();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("data") && refused.msg.contains("made before the version-1 formats"), "{}", refused.msg);
     }
 }
