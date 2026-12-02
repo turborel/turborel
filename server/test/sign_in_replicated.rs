@@ -77,7 +77,7 @@ fn every_replica_signs_users_in_by_their_own_mechanisms() {
         checked(node, &credentials);
     }
     let backup = nodes.iter().position(|n| !n.serves()).unwrap();
-    let me = u32::try_from(nodes[backup].replica.transport().me().0).unwrap();
+    let me = nodes[backup].replica.transport().me().0;
     nodes.remove(backup).stop();
     let again = start(&scratch, (me, &ports), Some(&pki), &runtime, false);
     let kept = eventually(|| again.db.sign_in("CARL").ok().flatten() == Some(SignIn::Certificate));
