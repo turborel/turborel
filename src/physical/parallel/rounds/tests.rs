@@ -7,7 +7,7 @@ const TRIPS: f64 = 700.0_f64;
 /// The first round of `probes` lists of an index of `all` lists holding
 /// `live` entries of `dims` dimensions.
 fn round(probes: usize, (all, live): (usize, usize), dims: usize) -> Round {
-    Round { lists: probes, entries: live * probes / all, all, live, dims }
+    Round { lists: probes, entries: live.saturating_mul(probes).div_euclid(all), all, live, dims }
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, D1518. The planner's choice on each
@@ -43,15 +43,15 @@ fn a_read_in_rounds_spreads_only_past_the_measured_crossover() {
 #[test]
 fn a_filter_widens_a_read_in_rounds_as_its_serial_search_widens() {
     let first = round(6, (1_000, 1_000_000), 8);
-    let (plain, lists, rounds) = read_in_all(first, None);
-    assert_eq!((lists, rounds), (6, 1));
-    let (third, lists, rounds) = read_in_all(first, Some(1.0_f64 / 3.0_f64));
-    assert_eq!((lists, rounds), (18, 3));
-    assert!(third > 3.0_f64 * plain, "each entry filtered costs a fetch besides");
+    let plain = read_in_all(first, None);
+    assert_eq!((plain.1, plain.2), (6, 1));
+    let third = read_in_all(first, Some(1.0_f64 / 3.0_f64));
+    assert_eq!((third.1, third.2), (18, 3));
+    assert!(third.0 > 3.0_f64 * plain.0, "each entry filtered costs a fetch besides");
     assert_eq!(read_in_all(first, Some(0.02_f64)).1, 300);
     assert_eq!(read_in_all(first, Some(0.02_f64)).2, 7);
     assert_eq!(read_in_all(first, Some(1e-9_f64)).1, 1_000, "no more than the index's lists");
-    assert!(read_in_all(round(6, (1_000, 1_000_000), 256), None).0 > plain, "longer vectors");
+    assert!(read_in_all(round(6, (1_000, 1_000_000), 256), None).0 > plain.0, "longer vectors");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580 (MC/DC). A read gains spread only if
