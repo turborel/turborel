@@ -65,7 +65,7 @@ impl Loopback {
 
 impl Spreader for Loopback {
     fn members(&self) -> Vec<Member> {
-        vec![Member { id: 1 }, Member { id: 2 }]
+        vec![Member { id: 1, threads: None }, Member { id: 2, threads: None }]
     }
 
     fn open(&self, _: Member) -> Result<Box<dyn PartLink>> {

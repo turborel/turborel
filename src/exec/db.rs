@@ -18,7 +18,7 @@ use crate::exec::KeptSubqueries;
 use crate::fulltext::rank::Statistics;
 use crate::fulltext::shipped::{Frozen, Shipped};
 use crate::index::Probe;
-use crate::physical::{ProbeSlot, placed};
+use crate::physical::{ProbeSlot, Spread, placed};
 use crate::value::Value;
 
 /// The values of a statement's slots, by place, shared by what its
@@ -36,9 +36,9 @@ pub struct Db {
     slots: Option<Slots>,
     /// Of a kept plan, what its correlated subqueries settled (RULES.md D793).
     subqueries: Option<Arc<KeptSubqueries>>,
-    /// \[EXTENSION\] Of a part run in parallel, the most members of its
-    /// replica group its pipeline spreads to, 0 for none (RULES.md D1518).
-    spread: usize,
+    /// \[EXTENSION\] Of a part run in parallel, how far its pipeline
+    /// spreads over the members of its replica group (RULES.md D1518).
+    spread: Spread,
     /// \[DESIGN\] Of a part a member runs, the ranking statistics its
     /// statement read of each index, by name (RULES.md D1578).
     shipped: Option<Shipments>,
@@ -47,12 +47,12 @@ pub struct Db {
 impl Db {
     /// `state`, for a plan with no slots.
     pub fn of(state: &Arc<State>) -> Db {
-        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: 0, shipped: None }
+        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: Spread::NONE, shipped: None }
     }
 
     /// `state`, for a kept plan whose slots hold `slots` (RULES.md D610).
     pub fn slotted(state: &Arc<State>, slots: Slots) -> Db {
-        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: 0, shipped: None }
+        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: Spread::NONE, shipped: None }
     }
 
     /// Its statement's slots, executed in `state`, a copy of its own made
@@ -70,11 +70,11 @@ impl Db {
     }
 
     /// \[EXTENSION\] It, running a part run in parallel whose pipeline
-    /// spreads to at most `members` members of its replica group, 0 for
-    /// none (RULES.md D1518). A part within it is run by its own.
+    /// spreads over the members of its replica group as `spread` says
+    /// (RULES.md D1518). A part within it is run by its own.
     #[must_use]
-    pub(crate) fn spread_as(&self, members: usize) -> Db {
-        Db { spread: members, ..self.clone() }
+    pub(crate) fn spread_as(&self, spread: Spread) -> Db {
+        Db { spread, ..self.clone() }
     }
 
     /// \[DESIGN\] (RULES.md D1578) It, running a part on a member whose
@@ -95,9 +95,8 @@ impl Db {
         }
     }
 
-    /// \[EXTENSION\] The most members the pipeline of the part it runs
-    /// spreads to, 0 for none.
-    pub(crate) fn spread(&self) -> usize {
+    /// \[EXTENSION\] How far the pipeline of the part it runs spreads.
+    pub(crate) fn spread(&self) -> Spread {
         self.spread
     }
 
@@ -137,7 +136,7 @@ impl Deref for Db {
 
 impl From<Arc<State>> for Db {
     fn from(state: Arc<State>) -> Db {
-        Db { state, slots: None, subqueries: None, spread: 0, shipped: None }
+        Db { state, slots: None, subqueries: None, spread: Spread::NONE, shipped: None }
     }
 }
 

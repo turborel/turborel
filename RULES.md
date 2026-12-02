@@ -32466,6 +32466,16 @@ the rows the morsel gives here. Nothing is resharded and no data moves
 but the rows a morsel gives. Writes stay with the primary, and a part
 of a statement on a backup spreads as one on the primary does.
 
+A node of one thread, as one whose EXECUTOR.DEGREE or EXECUTOR.WORKERS
+is 1 or whose processor gives it one, makes no part of its own threads,
+yet its members may take a part's morsels. So the planner marks a part
+of degree 1 there when members would take it (D1518), its one thread
+reading the morsels placed here and the members the rest. EXECUTOR.DEGREE
+of 1 thus reads serially only while EXECUTOR.SPREAD_MEMBERS is 0, its
+default, and a user who sets the one to read serially leaves the other
+at 0. A server test reads a part on one thread with two members and
+alone, and a unit test checks each condition of the choice.
+
 The core knows no network, as it knows no consensus. A server
 registers a `Spreader` (`Database::set_spreader`), which names the
 members linked and opens a `PartLink` to one. The core writes and reads
@@ -32624,9 +32634,10 @@ read and stepped, and costs this node the decoding of the rows it gives
 back, where one run here costs this node the first. Decoding a row of
 the value codec does the work decoding a stored record does, so a row
 given back costs a row read, the cost model's unit (`ROW_RETURNED`).
-With d threads here and w on each member, a morsel costing c here and
-r to take back, this node takes what k members give while k·w/c ≤ d/r,
-so the most worth asking is ⌊d·c/(w·r)⌋. The planner takes c as the
+With d threads here and w_i on member i, a morsel costing c here and
+r to take back, this node takes what the first k members give while
+(w_1 + … + w_k)/c ≤ d/r, so their threads together are at most
+⌊d·c/r⌋. The planner takes c as the
 cost of the part's scans as it priced them, the zones and frozen chunks
 they pass by left out (D31), or the rows its tables hold where a scan
 is not a table's, the part's own estimate (D291). It takes r as the
@@ -32643,11 +32654,52 @@ because the cost is the network's, and zero counts none, as of links in
 memory. A part whose morsels cost as much to take back as to read gains
 nothing and is not spread. Nor is one whose threads here each read no
 more than a part costs to open, nor one of no more morsels than its threads here,
-and no member is asked more threads than leave each a morsel. Every member holds every partition,
+and no member is asked more threads than leave each a morsel, the
+threads asked of members together at most the morsels less d. The
+lesser bound is the part's room, the threads its members are asked for
+in all. Members share it in the order of their numbers, as the part runs
+on them, member i asked for min(w_i, left) of the threads still left,
+until none are left or the members asked run out. So the last member
+taken may give a share of its threads, and a member stating more threads
+than are left is still taken and keeps out none after it. The plan
+carries the room and the members it allows, and the part, as it runs,
+makes the same walk over the members linked then, which decides each
+one's share, and deals morsels by those shares (D1514). The room is
+held only in the plan in memory, and a member is told only its share,
+as the threads its part's opening asks, so no format changes. With every w alike, ⌈room/w⌉ members are taken, no more
+than asked, and the threads asked come to min(room, asked·w), never past
+the room, so the worth bound holds. Where w divides the room that is
+⌊d·c/(w·r)⌋ members, as one w counted for all made it, and a unit test
+holds these counts.
+
+A member's w is EXECUTOR.SPREAD_WORKERS where it is not 0. At 0 it is
+the threads the member stated as its link opened, its EXECUTOR.WORKERS
+or the system's threads at 0, carried in the offer that begins the link
+(D1680). A member stating none, as one of a build whose offer ends
+before the count, or stating 0, counts as the threads here, and every
+count is at least one, so no bound divides by none. A member counted
+past those linked as the part is planned counts as the threads here
+too. A member's later change of EXECUTOR.WORKERS is stated on its next
+link, and a member never gives a part more threads than its own setting
+allows, whatever it stated or was asked. So a small node spreading to
+large members asks each its own threads, as the part asks each member
+for its w and the morsels are dealt by every node's share of all the
+threads (D1514). Unit tests check the count of each w, stated, not
+stated and set, and that members share the room in order, the last a
+share. Every member holds every partition,
 so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it
 is back. A unit test checks the bound of each case.
+
+A node of one thread counts the same bound with d of 1, as its one
+thread takes a share of the morsels, and each member's w as above, its
+stated threads at EXECUTOR.SPREAD_WORKERS of 0, so a one-thread node
+asks large members for all their threads. Its part reads at least
+EXECUTOR.PARALLEL_MIN_ROWS rows, as any part does, and one a serial scan
+by batch serves better stays serial. A part worth no member stays
+serial there, so a part that does not pay its links is not made one,
+and with no member asked none is (D1511).
 
 #### D1519. A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error
 
@@ -35624,6 +35676,13 @@ side then speaks only the set both have. A member of a build that lacks
 a capability is so spoken to without it, and never dropped for the
 lack, and a bit a later build offers is dropped by the earlier, which
 knows nothing of it.
+
+The offer ends with the threads the member runs a part another member
+asks on, a u32, its EXECUTOR.WORKERS or the system's threads as the
+link opens, which the costing of a spread part counts (D1518). An offer
+cut short before them, or stating 0, states none, and bytes past them
+are left unread, so the offer grows at version 1 as the capabilities
+do.
 
 A member of a build before offers, 0.1.0's first candidates among them,
 sends its hello and then its link's frames. The member that takes its

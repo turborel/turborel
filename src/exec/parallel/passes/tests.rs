@@ -35,7 +35,7 @@ fn scan(ident: &str, columns: Vec<usize>) -> Plan {
 /// F joined with D on F's G and D's G, D read by its morsels on 4
 /// threads.
 fn joined() -> Plan {
-    let right = Plan::Parallel(Box::new(Parallel { degree: 4, input: scan("D", vec![0, 1, 2]), spread: 0 }));
+    let right = Plan::Parallel(Box::new(Parallel { degree: 4, input: scan("D", vec![0, 1, 2]), spread: crate::physical::Spread::NONE }));
     let keys = vec![JoinKey { left: 1, right: 1, nulls: false }];
     Plan::HashJoin { left: Box::new(scan("F", vec![0, 1])), right: Box::new(right), keys, detail: String::new(), est: 0.0_f64 }
 }

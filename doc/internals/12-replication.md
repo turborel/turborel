@@ -393,9 +393,10 @@ link as well should the program stop and its system keep the
 connection (D1622).
 
 Each link begins with a hello and then an offer, a frame in which a
-member names the capabilities of its build and its group, and the member
-that takes it answers with its own, each side speaking the set both have
-(D1680). A member of a build before offers makes none, and is taken to
+member names the capabilities of its build, its group and the threads it
+gives a part (D1518), and the member that takes it answers with its own,
+each side speaking the set both have (D1680). An offer cut short before
+its threads states none. A member of a build before offers makes none, and is taken to
 offer nothing and to be of group 0. The link then carries a frame that needs
 a capability only if both its ends speak it, and a link without
 heartbeats is never dropped for its silence (D1681). The first bytes of
@@ -537,7 +538,12 @@ spreads a part only where the rows it reads, zones passed by left out,
 outweigh those sent back and each morsel's round trips, where its
 threads here read more than a part costs to open, and only as far as
 EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
-EXPLAIN shows where its morsels ran (D1513).
+EXPLAIN shows where its morsels ran (D1513). The count weighs each
+member by the threads it gives, EXECUTOR.SPREAD_WORKERS or else those it
+stated in the offer that began its link, members sharing the part's room
+of threads in order, the last a share (D1518). A node of one thread counts the same with its
+one thread here, and spreads a part of degree 1 that its members are
+worth (D1511, D1518).
 
 ## See also
 

@@ -171,7 +171,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	3237d0ceda979f51	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	b72bb470ad860ea0	
+04-execution	chapter	-	ef656d0c3d908bf3	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -182,8 +182,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D145	8b3e4201184352b3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1486	d7017b5f232dc232	
 04-execution	decision	D15	8de599b9a4a0325a	
-04-execution	decision	D1511	242105a21fa45628	
+04-execution	decision	D1511	a872bff614d35f58	
 04-execution	decision	D1514	bef1799c1589e00c	
+04-execution	decision	D1518	79d9bda01df0cc9c	
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
@@ -661,7 +662,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	891b4301c31778c5	
+12-replication	chapter	-	f21d122bb44db738	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -687,14 +688,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1508	1daafe0a9cd80007	
 12-replication	decision	D1509	9d753e055d27f656	
 12-replication	decision	D1510	3d969c83860cc4b2	
-12-replication	decision	D1511	242105a21fa45628	
+12-replication	decision	D1511	a872bff614d35f58	
 12-replication	decision	D1512	f39f7046e703848a	
 12-replication	decision	D1513	5f2e24784f3de854	
 12-replication	decision	D1514	bef1799c1589e00c	
 12-replication	decision	D1515	2c8407a4ee0bcb48	
 12-replication	decision	D1516	bf499199a1d312db	
 12-replication	decision	D1517	6565e33ecf8befaa	
-12-replication	decision	D1518	0ac847d57d53bf56	
+12-replication	decision	D1518	79d9bda01df0cc9c	
 12-replication	decision	D1519	66c179d07d807994	
 12-replication	decision	D1570	5bed9cc860906795	
 12-replication	decision	D1571	4832b406d3a04250	
@@ -709,7 +710,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1680	f8fb52ba80e51276	
+12-replication	decision	D1680	87007d9cc5145e17	
 12-replication	decision	D1681	10bae9b226e570dc	
 12-replication	decision	D1682	cc455bb168068ba7	
 12-replication	decision	D1683	eb1592cbf12e0bc9	
