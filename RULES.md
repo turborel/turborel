@@ -34070,11 +34070,14 @@ other entries, never the query's own entry, and ranks the lists by
 their centroids' distance from the query as a search does. A neighbour
 is found by as many probes as its list's rank and one. For each
 accuracy from 1 to 100 it keeps the least probes that find that share
-of the 870 neighbours, the share rounded up. Each neighbour is a trial
+and two points more of the 870 neighbours, at most all, the share
+rounded up. Each neighbour is a trial
 of whether a count of probes finds it. By the binomial bound a recall
 near 0.9 known within 0.02 either way at 95% confidence asks n ≥ 1.96²
 × 0.9 × 0.1 / 0.02² = 865 trials, and 87 queries of ten neighbours are
-the least that give as many. The neighbours of one query are not
+the least that give as many. The two points asked past the accuracy are
+that margin, so the true recall falls short of the accuracy only as
+rarely as the measure errs past it. The neighbours of one query are not
 independent trials, so the bound sets the least sample and promises no
 more. Every list probed finds every neighbour, so no count passes the
 lists and no accuracy goes unmet. A search asked an accuracy, its own

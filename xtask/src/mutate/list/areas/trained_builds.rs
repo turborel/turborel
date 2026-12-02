@@ -11,7 +11,7 @@ use super::super::{Mutation, Package};
 
 /// Mechanisms of a vector index trained in a build whose removal must fail
 /// its tests.
-pub const TRAINED_BUILDS: [Mutation; 19] = [
+pub const TRAINED_BUILDS: [Mutation; 20] = [
     Mutation {
         name: "parallel-builds-hnsw-quantized-spread",
         package: Package::Core,
@@ -147,8 +147,8 @@ pub const TRAINED_BUILDS: [Mutation; 19] = [
         package: Package::Core,
         breaks: "the share of neighbours an accuracy asks is rounded down, short of the accuracy (D1580)",
         file: "src/engine/ivf/calibrate.rs",
-        original: "accuracy.saturating_mul(trials).div_ceil(ACCURACIES)",
-        replacement: "accuracy.saturating_mul(trials) / ACCURACIES",
+        original: "share.saturating_mul(trials).div_ceil(ACCURACIES)",
+        replacement: "share.saturating_mul(trials) / ACCURACIES",
         integration: &[],
         unit: &["engine::ivf::tests::calibrated::the_least_probes_that_meet_each_accuracy_are_kept"],
     },
@@ -201,5 +201,15 @@ pub const TRAINED_BUILDS: [Mutation; 19] = [
         replacement: "false",
         integration: &[],
         unit: &["engine::ivf::tests::logged::a_trained_state_reads_back_and_malformed_ones_are_refused"],
+    },
+    Mutation {
+        name: "trained-builds-ivf-margin",
+        package: Package::Core,
+        breaks: "the probes kept find the accuracy's share of the neighbours, not the measure's margin past it (D1580)",
+        file: "src/engine/ivf/calibrate.rs",
+        original: "accuracy.saturating_add(MARGIN).min(ACCURACIES)",
+        replacement: "accuracy",
+        integration: &[],
+        unit: &["engine::ivf::tests::calibrated::the_least_probes_that_meet_each_accuracy_are_kept"],
     },
 ];

@@ -357,10 +357,9 @@ fn random_queries_through_each_index_answer_alike_spread() {
     assert!(cut > 0 && whole > 0, "{cut} index scans cut, {whole} not");
 }
 
-/// The least recall at 10 of each vector index at default options, the
-/// target accuracy of 90% less the two points an IVF index's measure of
-/// its probes may err by (RULES.md D1580).
-const LEAST_RECALL: f64 = 0.88;
+/// The least recall at 10 of each vector index at default options, its
+/// target accuracy of 90% (RULES.md D1580).
+const LEAST_RECALL: f64 = 0.9;
 
 /// The searches of each vector index whose recall is measured.
 const SEARCHES: usize = 40;
@@ -373,7 +372,7 @@ fn distances(s: &Session, sql: &str) -> Vec<f64> {
 /// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1565,
 /// D1580; R-TEST-11. Each vector index of dense vectors, built on the
 /// table filled and trained so, at its default options, finds at least
-/// 88% of the ten nearest of random vectors, a row counted found if it
+/// 90% of the ten nearest of random vectors, a row counted found if it
 /// is as near as the tenth exact one. An IVF index probes the least lists
 /// it measured to meet the target accuracy of 90% as it trained.
 #[test]

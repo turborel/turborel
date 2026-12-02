@@ -9,8 +9,8 @@
 //! query, as a search orders the lists it probes. A true neighbour is
 //! found by a search that probes as many lists as its own list's rank
 //! and one. The least count of probes whose share of every query's
-//! neighbours found reaches an accuracy is kept for each accuracy from 1
-//! to 100, in the state the log holds, so every copy probes alike. All
+//! neighbours found reaches an accuracy and the measure's margin is kept
+//! for each accuracy from 1 to 100, in the state the log holds, so every copy probes alike. All
 //! lists probed find every neighbour, so every accuracy is reached by at
 //! most every list. The scan of the lists runs a list a piece on the
 //! threads of a `Spread`.
@@ -39,6 +39,13 @@ pub(super) const NEAREST: usize = 10;
 /// by the binomial bound, and 87 is the least count of queries that gives
 /// as many.
 pub(super) const QUERIES: usize = 87;
+
+/// \[DESIGN\] The points of recall a measure of `QUERIES` may err by
+/// either way at 95% confidence, the 0.02 they are derived from. The
+/// probes kept for an accuracy find this much more than it of the
+/// neighbours, at most all, so the true recall falls short of the
+/// accuracy only as rarely as the measure errs past its margin.
+pub(super) const MARGIN: usize = 2;
 
 /// The accuracies a table holds, 1 to 100 percent.
 pub(super) const ACCURACIES: usize = 100;
@@ -226,7 +233,11 @@ pub(super) fn table(needs: &mut [usize], lists: usize) -> Vec<u32> {
     (1..=ACCURACIES)
         .map(|accuracy| {
             // The least count found, of trials, that reaches the accuracy.
-            let enough = accuracy.saturating_mul(trials).div_ceil(ACCURACIES).max(1);
+            // The share asked is the accuracy and the measure's margin, so
+            // the recall it measured is short of the accuracy only past
+            // the margin's 95% confidence.
+            let share = accuracy.saturating_add(MARGIN).min(ACCURACIES);
+            let enough = share.saturating_mul(trials).div_ceil(ACCURACIES).max(1);
             let probes = needs.get(enough.saturating_sub(1)).copied().unwrap_or(lists).clamp(1, lists.max(1));
             u32::try_from(probes).unwrap_or(u32::MAX)
         })

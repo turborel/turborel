@@ -4,26 +4,27 @@
 //! the measured probes reach on queries it never saw, and probes measured
 //! again each time it trains anew.
 
-use super::calibrate::{NEAREST, QUERIES, table};
+use super::calibrate::{MARGIN, NEAREST, QUERIES, table};
 use super::*;
 use crate::sync::read;
 
 /// Verifies: [DESIGN] RULES.md D1580, the stop rule. For each accuracy
-/// the least probes kept are those that find at least that share of the
-/// neighbours, each found by the probes it needs or more: the share is
-/// rounded up, so a neighbour short of it asks one more; one neighbour
-/// is enough for the least accuracy; no count is more than the lists or
-/// less than one; and no neighbours measure nothing.
+/// the least probes kept are those that find at least that share and the
+/// margin's two points more of the neighbours, at most all, each found by
+/// the probes it needs or more: the share is rounded up, so a neighbour
+/// short of it asks one more; one neighbour is enough for the least
+/// accuracy; no count is more than the lists or less than one; and no
+/// neighbours measure nothing.
 #[test]
 fn the_least_probes_that_meet_each_accuracy_are_kept() {
     let mut needs = vec![3, 1, 2, 2, 5, 1, 4, 2, 3, 1];
     let kept = table(&mut needs, 6);
     assert_eq!(kept.len(), 100);
     let at = |accuracy: usize| kept[accuracy - 1];
-    assert_eq!([at(1), at(10), at(30)], [1, 1, 1], "three of ten need one probe");
-    assert_eq!([at(31), at(60)], [2, 2], "past 30%, a fourth neighbour asks two");
-    assert_eq!([at(61), at(80), at(81)], [3, 3, 4]);
-    assert_eq!([at(90), at(91), at(100)], [4, 5, 5], "the last neighbour asks five");
+    assert_eq!([at(1), at(10), at(28)], [1, 1, 1], "three of ten need one probe");
+    assert_eq!([at(29), at(58)], [2, 2], "past 30% with the margin, a fourth neighbour asks two");
+    assert_eq!([at(59), at(78), at(79)], [3, 3, 4]);
+    assert_eq!([at(88), at(89), at(98), at(100)], [4, 5, 5, 5], "the last neighbour asks five");
     assert!(kept.windows(2).all(|w| w[0] <= w[1]), "more accuracy never fewer probes");
     assert_eq!(table(&mut [5, 5], 3), vec![3; 100], "no more than the lists");
     assert_eq!(table(&mut [1], 0), vec![1; 100], "no fewer than one");
@@ -41,6 +42,7 @@ fn the_queries_are_the_least_the_binomial_bound_asks() {
     let given = |queries: usize| float(queries * NEAREST);
     assert!(given(QUERIES) >= trials, "{QUERIES} queries are enough");
     assert!(given(QUERIES - 1) < trials, "one fewer is not");
+    assert_eq!(MARGIN, 2, "the half width of 0.02 in points");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, the queries and their neighbours.
@@ -89,8 +91,7 @@ fn a_query_never_counts_its_own_entry_and_finds_its_true_nearest() {
 
 /// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1580. The
 /// least probes an index measured for an accuracy find at least that
-/// share, within the measure's two points, of the ten true nearest of
-/// queries it never saw, and fewer probes find less at 90%. Untrained it
+/// share of the ten true nearest of queries it never saw, and fewer probes find less at 90%. Untrained it
 /// measures none.
 #[test]
 fn the_probes_measured_meet_their_accuracy_on_other_queries() {
@@ -102,7 +103,7 @@ fn the_probes_measured_meet_their_accuracy_on_other_queries() {
     for accuracy in [50_u8, 80, 90, 95] {
         let probes = ivf.probes_for(accuracy).unwrap();
         let reached = mean_recall(&probing(&ivf, Some(probes)), &flat, dims, &|_| true);
-        assert!(reached + 0.02_f64 >= f64::from(accuracy) / 100.0_f64, "{accuracy}%: {probes} probes reach {reached}");
+        assert!(reached >= f64::from(accuracy) / 100.0_f64, "{accuracy}%: {probes} probes reach {reached}");
     }
     let probes = ivf.probes_for(90).unwrap();
     if probes > 1 {
