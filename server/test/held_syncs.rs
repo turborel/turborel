@@ -31,7 +31,8 @@ fn a_primary_whose_disk_holds_its_syncs_keeps_its_view() {
     let held: Vec<Arc<HeldSyncs>> = (0..3).map(|_| Arc::new(HeldSyncs::over(Arc::new(OsFileSystem)))).collect();
     let mut disks: Vec<Arc<dyn FileSystem>> = Vec::new();
     for disk in &held {
-        disks.push(Arc::clone(disk));
+        let shared: Arc<HeldSyncs> = Arc::clone(disk);
+        disks.push(shared);
     }
     let group = Group::on_disks("held-syncs", disks);
     group.on_primary(|db| {
