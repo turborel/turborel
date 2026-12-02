@@ -2,6 +2,7 @@
 //! certificate says and its expiry (D2561), and credentials replaced for a
 //! pool's next connections (D2562).
 
+use std::fmt::Write;
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
@@ -129,7 +130,7 @@ fn a_key_not_of_its_certificate_is_refused() {
     let bent = ann.key_pem.replacen('M', "!", 1);
     for unread in [
         Identity::from_pem(ann.chain_pem.as_bytes(), bent.as_bytes()).unwrap_err(),
-        Identity::from_der(&[ann.chain_der.as_slice()], &ann.key_der[..ann.key_der.len() / 2]).unwrap_err(),
+        Identity::from_der(&[ann.chain_der.as_slice()], &ann.key_der[..20]).unwrap_err(),
     ] {
         assert!(unread.message.starts_with("the private key held in memory cannot be read"), "{}", unread.message);
         assert!(base64_lines(&ann.key_pem).iter().all(|l| !unread.message.contains(l)));
@@ -152,7 +153,10 @@ fn debug_output_shows_no_key_bytes() {
     assert!(shown[0].contains("CN=ANN") && shown[2].contains("CN=ANN"), "{shown:?}");
     let tail = &ann.key_der[ann.key_der.len() - 24..];
     let decimal = format!("{tail:?}");
-    let hex: String = tail.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = tail.iter().fold(String::new(), |mut out, b| {
+        write!(out, "{b:02x}").unwrap();
+        out
+    });
     for text in &shown {
         assert!(!text.contains(decimal.trim_matches(['[', ']'])), "{text}");
         assert!(!text.to_lowercase().contains(&hex), "{text}");
