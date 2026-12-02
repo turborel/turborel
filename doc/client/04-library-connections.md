@@ -10,6 +10,7 @@ one place or under load.
 - Connection settings read from outside the program.
 - Several servers to choose among.
 - TLS by mode.
+- A certificate held in memory.
 - Pipelines of requests.
 - Pools of connections.
 - The SCRAM key cache.
@@ -35,7 +36,7 @@ println!("{}, as {}", conn.server(), conn.authorization());
 A password the settings give is proved by SCRAM-SHA-256 with the feature
 `scram`, or else sent whole by the mechanism `password`. With no
 password, the user is proved by the client's certificate if one is
-named, or else trusted as a local client. A secret mechanism is refused
+named or held in memory, or else trusted as a local client. A secret mechanism is refused
 over plain TCP before anything is sent, as by `connect` (SQLSTATE
 28000).
 
@@ -61,9 +62,10 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `load_balance` | `disable`, the hosts tried in order, or `random` | `disable` |
 | `tls_roots` | A PEM file of the certificate authorities trusted | none |
 | `tls_system_roots` | `true` to trust the platform's authorities too | `false` |
-| `tls_certificate`, `tls_key` | PEM files of the client's certificate chain and key, to present | none |
+| `tls_certificate`, `tls_key` | PEM files of the client's certificate chain and key, to present, unless one is held in memory ([A certificate held in memory](#a-certificate-held-in-memory)) | none |
 | `server_name` | The name the server's certificate is checked against | the host's |
 | `database` | The database, of those the server serves, an `<identifier>` as SQL writes one *(extension)* | none, the server's default |
+| `role` | The role the session sets as it signs in, as SET ROLE of it would, over the user's default role *(extension)* | none, the user's default role |
 
 Settings come in layers, and each setting is taken from the first layer
 that has it.
@@ -84,7 +86,8 @@ let settings = Settings::resolve(&options)?;
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
 TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
-TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE and TURBOREL_DATABASE, each
+TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE, TURBOREL_DATABASE and
+TURBOREL_ROLE, each
 the setting of its name. A variable set but empty gives nothing. `Settings::resolve_in`
 reads the environment through a function the program gives, as a test
 does to give one of its own.
@@ -115,6 +118,7 @@ turborel://ann@db1.example,db2.example:7500/?target=read-write&connect_timeout=5
 turborel://ann@%2Frun%2Fturborel.sock
 turborel://ann@[::1]:7422/?tls_mode=disable
 turborel://ann@db1.example/sales?tls_mode=verify-full
+turborel://bob@db1.example/?role=clerk
 ```
 
 A database the server does not serve now is refused as the connection
@@ -123,6 +127,17 @@ opens, with SQLSTATE 08004, before the user is proved
 A program that opens its own connection names the database by
 `Offer::database`. A server of a release that serves one database only
 fails the connection that names one.
+
+The setting `role` names a role the session sets as it signs in, read
+as an identifier, so `clerk` is CLERK. The server sets it before the
+session's first statement, by the rules of [SET
+ROLE](../sql/statements/set-role.md), over the user's default role
+([Default role](../operator/05-users.md#default-role)). A role that is
+none, or is granted neither to the user nor to PUBLIC, refuses the
+connection with SQLSTATE 0P000, and no connection is made. The role is
+set again by `reset`. `change_user` begins with the new user's default
+role, and `change_user_as` names a role for the new user. A program
+that opens its own connection names the role by `Offer::role`.
 
 ### The service file
 
@@ -248,6 +263,107 @@ a binding, and `disable` binds nothing. `require` refuses, before any
 connection, settings whose mechanism binds nothing, a connection not
 over TLS, or a password not proved by SCRAM (SQLSTATE 28000).
 `Scram::channel_binding` sets the same of a mechanism the program makes.
+
+## A certificate held in memory
+
+A program that holds its certificate and key in memory, as one read from
+the platform's keychain or given by a credential helper for a short
+time, presents them without writing the key to a file. This is an
+*(extension)*, with the feature `tls`. `tls::identity::Identity::from_pem`
+takes the certificate chain and the key as PEM, and `Identity::from_der`
+takes each certificate and the key as DER. The chain begins with the
+client's own certificate, and the key is PKCS #8, PKCS #1 or SEC1. The
+settings present an identity through `Credentials`, in place of
+`tls_certificate` and `tls_key`, and it proves the user by `certificate`
+as a file's does.
+
+```rust
+use turborel_client::settings::Settings;
+use turborel_client::tls::identity::{Credentials, Identity};
+
+let identity = Identity::from_der(&[chain.as_slice()], &key)?;
+key.fill(0);
+let mut settings = Settings::from_uri("turborel://ann@db.example/?tls_mode=verify-full&tls_roots=/etc/turborel/ca.pem")?;
+settings.tls.credentials = Some(Credentials::new(identity));
+let mut conn = settings.connect()?;
+println!("{}", conn.authorization());
+// ANN
+```
+
+An identity is loaded as it is made. Its key becomes a signing key,
+checked to be the key of the chain's first certificate, and the bytes it
+was loaded from are wiped. Nothing keeps the chain or the key the
+program gave, so the program may wipe its own copy at once, as above.
+The signing key is wiped as the last identity holding it is dropped. The
+PEM reader keeps a working copy of a PEM key's base64 that it does not
+wipe, so a program that wants no copy of its key left behind gives DER.
+No `Debug` of an identity, of credentials or of settings shows the key,
+and no failure quotes it.
+
+No connection setting, URI, service file or environment variable names a
+certificate held in memory, as each is text a program may show or log.
+Credentials come before the files where both are given. A chain of no
+certificate, a key that cannot be read, a certificate not of X.509, or a
+key that is not the certificate's is refused as the identity is made,
+with SQLSTATE 08001, before any connection.
+
+```
+the private key held in memory is not the key of the certificate of CN=ANN
+```
+
+### What the certificate says
+
+`Identity::certificate` gives what an identity's certificate says of
+whom it names and when it holds, and `TlsFiles::presented` the same of
+the certificate the settings present, held in memory or the first of
+`tls_certificate`'s file. Each is a `tls::Described`.
+
+| Field | What it is |
+|---|---|
+| `subject` | The subject, as RFC 4514 writes a name, its last part first, as `CN=ann,O=Example` |
+| `common_name` | The subject's one common name, the user the server's mechanism `certificate` signs in, if it has exactly one |
+| `not_before` | The first second it is valid, a `tls::Time` |
+| `not_after` | The last second it is valid, a `tls::Time` |
+
+```rust
+let described = settings.tls.presented()?.unwrap();
+println!("{} until {}", described.subject, described.not_after);
+// CN=ANN until 4096-01-01 00:00:00 UTC
+```
+
+A `Time` shows in Greenwich Mean Time, and gives `system_time` and
+`unix_seconds` for comparing. Times are read as RFC 5280 writes them in a
+certificate. A UTCTime's two digits of year are 19YY from 50 and 20YY
+below, and a GeneralizedTime's four are read in any year.
+
+A certificate held in memory that has expired is refused before any
+connection is made, with SQLSTATE 08001, so the program learns why
+rather than from the server's handshake. It is valid through the second
+of `not_after`. A certificate file is left to the server's handshake, as
+before.
+
+```
+the client certificate of CN=ANN expired at 2001-01-01 00:00:00 UTC
+```
+
+### Replacing credentials
+
+`Credentials` are shared by their clones, so settings, their clones and
+a pool made of them hold the same. `Credentials::replace` puts another
+identity in place, as when a short-lived certificate is renewed, and the
+other settings are not made again. Each connection made after it
+presents the new identity. Those made go on with the one they
+presented, and a pool's idle ones until `max_lifetime` ends them.
+
+```rust
+use turborel_client::pool::{Pool, PoolConfig};
+
+let credentials = settings.tls.credentials.clone().unwrap();
+let pool = Pool::new(settings, PoolConfig::default());
+// Later, as the credential helper renews them.
+credentials.replace(Identity::from_der(&[renewed.as_slice()], &renewed_key)?)?;
+let conn = pool.get()?; // made now, presenting the renewed certificate
+```
 
 ## Pipelines
 
@@ -384,4 +500,5 @@ a login that used it fails. It lives in the process's memory alone.
 - [The Client Library](03-library.md), for connecting and running statements.
 - [The Native Protocol](05-protocol.md), for the requests a pipeline sends.
 - [Connections](../operator/06-network.md), for the server's limits on connections and its TLS.
+- [Certificates](../operator/05-users.md#certificates), for how a server signs a certificate's user in.
 - [Replication](../operator/09-replication.md), for the roles of a replica group.

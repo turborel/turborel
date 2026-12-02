@@ -25,19 +25,25 @@ use super::{StoreFileSystem, get, get_if, list, put_new, space_of};
 use crate::backup::target::BackupTarget;
 use crate::disk::io::DiskFile;
 use crate::error::Result;
+use crate::log::{Lsn, StreamPositions};
 use crate::sync::lock;
 
 /// \[DESIGN\] A checkpoint recorded, as the database tells it.
 #[derive(Debug, Clone)]
 pub struct Checkpointed {
-    /// The log position it holds every change before.
+    /// The log position it holds every change of the database's own log
+    /// before.
     pub through: u64,
-    /// Where recovery from it reads the log from.
+    /// Where recovery from it reads that log from.
     pub start: u64,
+    /// The other log streams, as its image names them (RULES.md D1643).
+    pub streams: Vec<StreamPositions>,
     /// The wall time of its last commit, in microseconds from 1970.
     pub wall: i64,
-    /// The highest transaction id or timestamp it had given.
-    pub highest: u64,
+    /// The highest transaction id it had given.
+    pub highest_id: u64,
+    /// The highest commit timestamp it had given (RULES.md D1644).
+    pub highest_timestamp: u64,
     /// Its image (`db/image.rs`).
     pub image: Vec<u8>,
     /// How long a checkpoint is kept, in microseconds (STORAGE.RETAIN_SECONDS).
@@ -204,9 +210,10 @@ impl Versions for StoreFileSystem {
         let seq = space.commit_keeping(&self.shared, checkpointed)?;
         let object = CheckpointObject {
             seq,
-            start: checkpointed.start,
+            own: (Lsn(checkpointed.through), Lsn(checkpointed.start)),
+            streams: checkpointed.streams.clone(),
             wall: checkpointed.wall,
-            highest: checkpointed.highest,
+            highest: (checkpointed.highest_id, checkpointed.highest_timestamp),
             image: checkpointed.image.clone(),
         };
         put_new(&self.shared, &keys::checkpoint(&space.name, checkpointed.through, seq), &object.encode())?;
@@ -310,9 +317,9 @@ impl Versions for StoreFileSystem {
         let manifest = self.kept_manifest(&space, through)?;
         let rel = path.strip_prefix(dir).map_err(|_| refused(&format!("{} is not in {}", path.display(), dir.display())))?;
         let entry = manifest.files.get(rel).ok_or_else(|| failed("open", path, "it was not there at the checkpoint"))?;
-        let leaves = super::space::leaves_of(&self.shared, &entry.leaves)?;
+        let tree = super::nodes::tree_of(&self.shared, &entry.leaves)?;
         let origin = Arc::new(keys::Origin { space: space.name.clone(), file: entry.id });
-        let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, leaves));
+        let file = Arc::new(super::file::StoredFile::from_entry(origin, entry, tree));
         Ok(super::handle::read_only(file, space, Arc::clone(&self.shared), path))
     }
 }
@@ -356,7 +363,9 @@ mod tests {
         let mut kept =
             vec![Kept { through: 10, start: 5, seq: 2, wall: 0, taken }, Kept { through: 20, start: 15, seq: 3, wall: 100, taken: 100 }];
         let pins: Vec<Pin> = pinned.iter().map(|&through| Pin { copy: PathBuf::from("/c"), through }).collect();
-        let checkpointed = Checkpointed { through: 20, start: 15, wall: 100, highest: 0, image: Vec::new(), retain, now: 100 };
+        let (streams, image) = (Vec::new(), Vec::new());
+        let checkpointed =
+            Checkpointed { through: 20, start: 15, streams, wall: 100, highest_id: 0, highest_timestamp: 0, image, retain, now: 100 };
         retained(&mut kept, &pins, &checkpointed);
         kept.iter().map(|k| k.through).collect()
     }

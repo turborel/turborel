@@ -46,6 +46,7 @@ mod loaded;
 mod shadow_bits;
 mod stamped;
 mod summarized;
+pub(super) mod tallies;
 mod unread;
 
 use std::borrow::Cow;
@@ -285,6 +286,8 @@ pub(super) struct Frozen {
     loads: Loads,
     /// The segments its loads write their groups to (`extents.rs`).
     pub(super) extents: Arc<extents::Extents>,
+    /// \[EXTENSION\] What its scans and freezes did of its groups (`tallies.rs`).
+    pub(super) tallies: Arc<tallies::GroupTallies>,
 }
 
 /// What `Frozen::freezing_from` holds while no freeze is under way.
@@ -311,6 +314,7 @@ impl Frozen {
             trust_bits: std::sync::atomic::AtomicBool::new(true),
             loads: Loads::default(),
             extents: Arc::default(),
+            tallies: Arc::default(),
         }
     }
 

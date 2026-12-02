@@ -27,9 +27,9 @@
 //!           `catalog/codec/roles.rs` writes them), the users allowed to
 //!           create roles (count u32, each str), the users' limits (count
 //!           u32, each str and limits, as `db/users/limits.rs` writes
-//!           them), SQL-server modules (count
-//!           u32, each a module, in the order of their timestamps of
-//!           creation), structured types (count u32, each a type),
+//!           them), SQL-server modules (count u32, each a module, in the
+//!           order of their timestamps of creation), structured types
+//!           (count u32, each a type),
 //!           user-defined casts, orderings and transforms (likewise),
 //!           property graphs (count u32, each a graph, by name),
 //!           embedding models and vector pipelines (`catalog/embedding.rs`),
@@ -93,6 +93,9 @@ pub(super) struct Snapshot {
     user_types: Vec<UserTypeDesc>,
     settings: Vec<(String, Value)>,
     users: Vec<(String, Vec<u8>)>,
+    /// \[EXTENSION\] How each user whose way is kept signs in, which its
+    /// image keeps at its end (`db/image.rs`, RULES.md D2730).
+    pub(super) sign_ins: Vec<(String, crate::db::SignIn)>,
     owner: Option<String>,
     /// The last epoch of a sequence generator's counter given.
     epochs: u64,
@@ -109,6 +112,9 @@ pub(super) struct Snapshot {
     creators: Vec<String>,
     /// \[EXTENSION\] The limits of each user with any, by name (RULES.md D1485).
     user_limits: Vec<(String, crate::db::UserLimits)>,
+    /// \[EXTENSION\] The default role of each user with one, which its
+    /// image keeps at its end (`db/image.rs`, RULES.md D2602).
+    pub(super) default_roles: Vec<(String, String)>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -158,7 +164,6 @@ impl Snapshot {
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
         let schemas = schemas_of(st);
-        let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
@@ -175,7 +180,8 @@ impl Snapshot {
             sequences,
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
-            users,
+            users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
+            sign_ins: st.users.all_sign_ins().map(|(n, w)| (n.clone(), *w)).collect(),
             owner: st.users.owner().map(str::to_owned),
             epochs,
             counters,
@@ -184,6 +190,7 @@ impl Snapshot {
             roles: st.catalog.roles().clone(),
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
+            default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -358,6 +365,9 @@ impl Snapshot {
             spatial: crate::catalog::codec::spatial(r)?,
             partitioning: crate::catalog::codec::partitioning(r)?,
             extensions,
+            // Read from the end of its image (`db/image.rs`).
+            sign_ins: Vec::new(),
+            default_roles: Vec::new(),
         })
     }
 }
@@ -456,11 +466,13 @@ impl State {
         for (name, verifier) in &snapshot.users {
             self.users.replay_user(name, Some(verifier.clone()));
         }
+        snapshot.sign_ins.iter().for_each(|(n, w)| self.users.replay_sign_in(n, Some(*w)));
         if let Some(owner) = &snapshot.owner {
             self.users.replay_owner(owner);
         }
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
+        snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         catalog.set_roles(snapshot.roles.clone());
         self.catalog = Arc::from(catalog);
         Ok(())
@@ -527,67 +539,4 @@ fn put_module_tables(catalog: &mut dyn Catalog, snapshot: &Snapshot) {
 
 // Unit tests of a snapshot read back as written (RULES.md R-TEST-1).
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::catalog::QualifiedName;
-    use crate::db::Database;
-
-    /// Verifies: [DESIGN] RULES.md D25, D43, D62, a snapshot of the
-    /// definitions. Of every kind of table, column, constraint, view, index,
-    /// sequence generator, privilege, SQL-invoked routine, property graph,
-    /// setting, user and owner there is, and of the counters, it reads back
-    /// exactly as written.
-    #[test]
-    fn a_snapshot_reads_back_as_written() {
-        let db = Database::new();
-        db.schema(
-            "CREATE SCHEMA AUTHORIZATION A
-               CREATE TABLE P (K INTEGER NOT NULL PRIMARY KEY, N CHARACTER(128) DEFAULT USER, F REAL DEFAULT 1.5)
-               CREATE TABLE C (K INTEGER REFERENCES P MATCH FULL ON DELETE CASCADE ON UPDATE SET NULL,
-                               V NUMERIC(9, 2) DEFAULT NULL CHECK (V > 0),
-                               UNIQUE (K, V),
-                               CONSTRAINT D CHECK (K IN (SELECT K FROM P)) DEFERRABLE INITIALLY DEFERRED)
-               CREATE VIEW W (K) AS SELECT K FROM C WHERE V > 1 WITH CHECK OPTION
-               CREATE VIEW G (K, N) AS SELECT K, COUNT(*) FROM C GROUP BY K
-               GRANT SELECT, UPDATE (V) ON C TO B WITH GRANT OPTION
-               GRANT REFERENCES (K) ON P TO PUBLIC
-               CREATE SEQUENCE Q AS SMALLINT START WITH 5 INCREMENT BY -2 MINVALUE -9 MAXVALUE 9 CYCLE
-               GRANT USAGE ON SEQUENCE Q TO B
-               CREATE FUNCTION TOP (X NUMERIC(9, 2)) RETURNS INTEGER SPECIFIC TOP_ONE
-                 DETERMINISTIC READS SQL DATA RETURNS NULL ON NULL INPUT RETURN (SELECT MAX(K) FROM C WHERE V > X)
-               CREATE PROCEDURE PUT (IN K INTEGER, OUT N INTEGER, INOUT M INTEGER) MODIFIES SQL DATA
-                 INSERT INTO P (K) VALUES (K)
-               GRANT EXECUTE ON FUNCTION TOP TO B WITH GRANT OPTION
-               CREATE PROPERTY GRAPH N VERTEX TABLES (P PROPERTIES (K, N AS WHO))
-                 EDGE TABLES (C KEY (K, V) UNDIRECTED SOURCE KEY (K) REFERENCES P DESTINATION P
-                   LABEL PAID PROPERTIES (V * 2 AS TWICE, TOP(V) AS T)) OPTIONS (TRUSTED MODE) WITH INVOKER RIGHTS
-               GRANT SELECT ON PROPERTY GRAPH N TO B WITH GRANT OPTION",
-        )
-        .unwrap();
-        let a = db.session("A");
-        let mut drawn = a.open_cursor("SELECT NEXT VALUE FOR Q FROM (VALUES (0)) AS X (Z)").unwrap();
-        assert!(drawn.fetch().unwrap().is_some());
-        db.create_index("C_V", "A.C", &["V", "K"], "hash").unwrap();
-        db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(crate::value::Decimal::new(1 << 20, 0))).unwrap();
-        db.create_user("ANN", &[0, 255, 7]).unwrap();
-        db.create_user("bob", &[]).unwrap();
-        db.set_owner("ANN").unwrap();
-        let snapshot = Snapshot::of(&db.snapshot().unwrap()).unwrap();
-        assert!(!snapshot.tables.is_empty() && snapshot.views.len() == 2 && snapshot.privileges.len() >= 2);
-        assert_eq!(
-            snapshot.graphs.iter().map(|g| (g.elements.len(), g.select.len(), g.horizon.routines.clone())).collect::<Vec<_>>(),
-            [(2, 1, Some(vec![QualifiedName { auth: "A".into(), ident: "TOP_ONE".into() }]))]
-        );
-        assert_eq!(snapshot.routines.iter().map(|r| r.execute.len()).collect::<Vec<_>>(), [2, 1]);
-        assert_eq!((snapshot.users.len(), snapshot.owner.as_deref()), (2, Some("ANN")));
-        let q = QualifiedName { auth: "A".into(), ident: "Q".into() };
-        assert_eq!((snapshot.sequences.len(), snapshot.counters.clone()), (1, vec![(q, snapshot.epochs, 3)]));
-        let mut bytes = Vec::new();
-        snapshot.put(&mut bytes);
-        let mut r = Reader::new(&bytes, "snapshot");
-        let again = Snapshot::get(&mut r).unwrap();
-        r.finish().unwrap();
-        assert_eq!(format!("{again:?}"), format!("{snapshot:?}"));
-        assert!(Snapshot::get(&mut Reader::new(&bytes[..bytes.len() - 1], "snapshot")).is_err(), "cut short");
-    }
-}
+mod tests;

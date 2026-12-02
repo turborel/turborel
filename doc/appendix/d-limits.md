@@ -100,18 +100,25 @@ type.
 
 | What | Limit |
 |---|---|
-| An index's key | of the default 8 KiB page, 1,983 bytes in a B-link tree, 8,112 in a hash index; of a 4 KiB page, 959 in a B-link tree; of a 64 KiB page, 16,319 in a B-link tree, 65,456 in a hash index |
+| An index's key | of the default 8 KiB page, 1,981 bytes in a B-link tree, 8,104 in a hash index; of a 4 KiB page, 957 in a B-link tree; of a 64 KiB page, 16,317 in a B-link tree, 65,448 in a hash index |
 | A word a full-text index keeps | its first 256 characters, and of those its first 255 bytes in UTF-8; a longer word is found by that prefix and checked against the row |
 | A document a full-text index reads | None, as it is read a word at a time |
 | A GEOMETRY value | 16 MiB of WKT or WKB, 100,000 components, rings and coordinates in all, and 16 levels of nesting, the value's own included; WKT whose parentheses nest more than 128 deep is refused as it is read; more is refused with SQLCODE -900 |
 | A GEOMETRY value's WKT or WKB in SQL | 16 MiB: ST_ASTEXT returns a CHARACTER LARGE OBJECT and ST_ASBINARY a BINARY LARGE OBJECT, the constructors take one, each up to the limit above ([Spatial Data](../sql/10-spatial.md)) |
-| A row | Its long values are kept out of line, each of varying length past the table's OUT_OF_LINE, or as the row needs, and each of one length past 471 bytes, as a long VECTOR or BINARY string ([Storing vectors](../sql/14-vectors.md#storing-vectors)); what stays in the row, its other values and 12 bytes for each value out of line, takes at most 942 bytes in pages of 4 KiB and 1,966 in pages of 8 KiB under the default checksum, less what its table's encodings add |
+| A row | Its long values are kept out of line, each of varying length past the table's OUT_OF_LINE, or as the row needs, and each of one length past 470 bytes, as a long VECTOR or BINARY string ([Storing vectors](../sql/14-vectors.md#storing-vectors)); what stays in the row, its other values and 12 bytes for each value out of line, takes at most 940 bytes in pages of 4 KiB and 1,964 in pages of 8 KiB under the default checksum, less what its table's encodings add |
 | A message to the server | SERVER.MAX_MESSAGE_BYTES, 16 MiB by default |
 | Connections at once | SERVER.MAX_CONNECTIONS, 100 by default |
 | Prepared statements of a connection | SERVER.MAX_STATEMENTS, 1,024 by default |
 | A user's connections, statements and workers at once *(extension)* | its CONNECTION LIMIT, STATEMENT LIMIT and WORKER LIMIT, each none by default and at most 4,294,967,295; past the first, SQLSTATE 08004, past the second SQLSTATE TB918, SQLCODE -918, and past the third no worker more ([Limits of a user](../operator/05-users.md#limits-of-a-user)) |
 | Savepoints of a transaction | 1,024; past it, SAVEPOINT fails with SQLSTATE 3B002, SQLCODE -917 |
 | A database's files on disk | STORAGE.MAX_BYTES, none by default; past it, a change fails with SQLSTATE 53100, SQLCODE -918 ([A storage limit](../operator/03-databases.md#a-storage-limit)) |
+| A database's log over its life | 4,294,967,296 segments of LOG.SEGMENT_BYTES, 256 PiB at the default 64 MiB; once the last segment is full every change fails with SQLCODE -915, and the database is made again from its SQL |
+| A segment of the log | LOG.SEGMENT_BYTES, at most 2 GiB |
+| Older versions kept while a database is open | 64 PiB of them in one opening; past it, a change fails with SQLCODE -915 until the database is opened again |
+| A backup | None its manifest sets, as the manifest is a stream of blocks; reading it holds about 17 bytes in memory for every 64 KiB of the database's files |
+| Objects a store database writes in one opening *(extension)* | 2^40, 64 PiB of chunks; past it, a change fails with SQLCODE -915 until the database is opened again, and it is opened 16,777,215 times over its life |
+| A DiskANN index *(extension)* | 4,294,967,294 vectors |
+| An HNSW index *(extension)* | 4,294,967,295 vectors |
 
 An index's key is compared whole in its page, so it is limited where a
 row is not. STORAGE.PAGE_BYTES, chosen as a database is made, raises the

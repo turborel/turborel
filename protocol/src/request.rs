@@ -12,7 +12,7 @@ use turborel::value::Value;
 use turborel::value::types::TypeRegistry;
 
 use crate::fields::{flag, put_flag, put_row, put_strs, row, strs};
-use crate::tail::{ATTRIBUTES, CURSOR, DATABASE, MULTI, Tail, attributes, put_attributes, put_mark, put_number, put_text};
+use crate::tail::{ATTRIBUTES, CURSOR, DATABASE, MULTI, ROLE, Tail, attributes, put_attributes, put_mark, put_number, put_text};
 use crate::{Attributes, CancelKey, DebugRequest, KEY_BYTES, LobRequest, broken, frame};
 
 const HELLO: u8 = b'H';
@@ -68,6 +68,10 @@ pub enum Request {
         /// client names one (RULES.md D1550). None is the server's
         /// default. Its tail, after the attributes.
         database: Option<String>,
+        /// \[EXTENSION\] The role the session sets as it signs in, as SET
+        /// ROLE of the string would, if the client names one (RULES.md
+        /// D2605). Its tail, after the database.
+        role: Option<String>,
     },
     /// The client's answer to a Challenge.
     Answer(Vec<u8>),
@@ -167,6 +171,9 @@ pub enum Request {
         mechanism: String,
         /// The mechanism's first bytes.
         initial: Vec<u8>,
+        /// \[EXTENSION\] With `role`, the role the new session sets as it
+        /// begins, as Hello's does (RULES.md D2606). Its tail.
+        role: Option<String>,
     },
     /// \[DESIGN\] With `copy`, rows into the columns `columns` of the table
     /// `table`, sent in CopyData until CopyEnd, inserted as they come, with
@@ -297,10 +304,10 @@ impl Request {
 }
 
 impl Request {
-    /// Appends a Hello's body to `b`, its attributes and its database in
-    /// its tail. It appends nothing of another request.
+    /// Appends a Hello's body to `b`, its attributes, its database and its
+    /// role in its tail. It appends nothing of another request.
     fn put_hello(&self, b: &mut Vec<u8>) {
-        let Request::Hello { version, user, mechanism, initial, capabilities, attributes, database } = self else { return };
+        let Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role } = self else { return };
         b.put_u32(*version);
         b.put_str(user);
         b.put_str(mechanism);
@@ -308,22 +315,26 @@ impl Request {
         put_strs(b, capabilities);
         put_attributes(b, ATTRIBUTES, attributes);
         put_text(b, DATABASE, database.as_deref());
+        put_text(b, ROLE, role.as_deref());
     }
 }
 
-/// A Hello, its attributes and its database in its tail. Each tag is read
-/// in turn, so a Hello naming a database and no attribute is read too.
+/// A Hello, its attributes, its database and its role in its tail. Each
+/// tag is read in turn, so a Hello naming a role and nothing before it is
+/// read too.
 fn hello(r: &mut Reader<'_>) -> Result<Request> {
     let (version, user, mechanism, initial, capabilities) = (r.u32()?, r.str()?, r.str()?, r.bytes()?.to_vec(), strs(r)?);
-    let (mut attributes, mut database, mut tail) = (Vec::new(), None, Tail::new());
-    while let Some(tag) = tail.next(r, &[ATTRIBUTES, DATABASE])? {
+    let (mut attributes, mut database, mut role, mut tail) = (Vec::new(), None, None, Tail::new());
+    while let Some(tag) = tail.next(r, &[ATTRIBUTES, DATABASE, ROLE])? {
         if tag == ATTRIBUTES {
             attributes = self::attributes(r)?;
-        } else {
+        } else if tag == DATABASE {
             database = Some(r.str()?);
+        } else {
+            role = Some(r.str()?);
         }
     }
-    Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes, database })
+    Ok(Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role })
 }
 
 /// A request's tail, of the tags `taken`. It gives its attributes, whether

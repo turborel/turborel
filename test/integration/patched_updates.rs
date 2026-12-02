@@ -17,7 +17,7 @@ use turborel::disk::io::FileSystem;
 use turborel::storage::{AfterImage, Patch, TableStorage};
 use turborel::value::{Decimal, Value};
 
-use crate::common::{MemoryTable, RunLength, Scramble, Scratch, after_crash, bytes_of, holds, os, rows, until_waiting};
+use crate::common::{MemoryTable, RunLength, Scramble, Scratch, after_crash, holds, os, records_of, rows, until_waiting};
 
 /// What makes a table's rows patched or not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,7 +245,7 @@ fn left(dir: &std::path::Path, (kind, compiled): (Kind, bool)) -> (Vec<String>, 
     gave.extend(before);
     let held = (db.index_entries("T_A").unwrap(), db.index_entries("T_B").unwrap());
     drop((s, db));
-    (gave, held, bytes_of(dir, "log"))
+    (gave, held, records_of(dir))
 }
 
 /// Verifies: [DESIGN] RULES.md D915, D916, D917, D918, D841;

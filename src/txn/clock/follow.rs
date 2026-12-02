@@ -74,7 +74,7 @@ impl Clock {
     /// timestamp it gave or was given, so each it gives from now is later.
     pub(in crate::txn) fn unfollow(&self) {
         self.following.store(false, Ordering::SeqCst);
-        self.advance_past(self.highest());
+        self.advance_past((self.highest_id(), self.latest_commit()));
     }
 
     /// The commit record of the commit at `at` is to be appended. This is
@@ -143,10 +143,10 @@ mod tests {
     #[test]
     fn a_following_clock_reads_at_the_covered_timestamp() {
         let clock = Clock::new(1);
-        clock.advance_past(500);
+        clock.advance_past((500, 500));
         clock.follow_from(20);
         assert_eq!((clock.stable(), clock.durable(), clock.begin().1, clock.follows()), (20, 20, 20, true));
-        clock.advance_past(9000);
+        clock.advance_past((9000, 9000));
         assert_eq!(clock.durable(), 20, "only its ids moved");
         assert!(clock.next_id() > 9000);
         clock.follow_to(25);

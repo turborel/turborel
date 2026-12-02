@@ -161,6 +161,12 @@ they show an interrupted write. The log, the catalog, the side files,
 the loads' segments and a backup's objects all follow this one framing
 and this one rule (D161).
 
+A block file's header names whose log it is, a log stream and the id
+of the database that keeps it (D1641). A database's log makes and opens
+its segments for its own stream and id, and refuses a segment naming
+another, as one copied in from another database would. A block file of
+no log names no owner and is not checked.
+
 A pager file is a header and pages of one size, read and written in
 place by number (D30). Above the pager a page's content may be of any
 length, and what does not fit goes to overflow pages, listed as runs of
@@ -171,9 +177,16 @@ of the last sync, which two meta slots in the header record in turn,
 each checked by a digest of its own, so a sync torn in one leaves the
 other to read.
 
-Every page ends with its own number and a digest of its body and number.
-A torn or corrupted page fails the digest, and a page written in the
-wrong place names the wrong number. The pager knows nothing of what pages
+Every page ends with its version, its own number and a digest of its
+body, version and number. A torn or corrupted page fails the digest, and
+a page written in the wrong place names the wrong number. The version is
+the database's latest commit timestamp as the page is written back, so
+a page is never older than a commit whose change it holds (D1642). A
+read that knows the last version written gives it as a floor, and a
+page below the floor is refused as stale, as a lost write or a page put
+back from an older copy leaves it. A plain read gives no floor. One
+module writes, reads and checks the version, and every part that needs
+it calls that module. The pager knows nothing of what pages
 hold, of caching or of logging. Two writers of one page are kept apart
 above it, and so are torn writes, by shadowing. The page size and the
 checksum function are fixed when a database is made (D30, D48).
@@ -330,6 +343,17 @@ Turborel's version is 0.y.z every format's version stays 1 and a format
 changes in place, so a database made by one release may not open with
 the next (2.13). The ids of hash functions and encodings are never
 reused, so a file is always checked and decoded as its writer wrote it.
+
+Beside its version, a block file's header, a pager file's header, a
+catalog image and a store's object each declare two sets of features,
+those a reader must know and those it may pass over (D1640). A reader
+refuses a file requiring a feature it does not know, naming the file and
+the feature, and passes over an optional one. So a later release adds a
+record kind, a field or a file behind a feature, and the version stays.
+A file of the layout before the features, the owner and the page
+versions fails its digest where this layout keeps it, and holds it where
+the earlier layout keeps it, so it is refused as a file of the earlier
+formats, not as damaged (D1645).
 The byte layouts are in the documentation of the modules that write
 them.
 
@@ -347,6 +371,26 @@ one commit point, so a commit is durable in the store before it is
 acknowledged and a database whose local disk is lost is recovered from
 the store alone (D1533).
 
+A file of more leaves than its manifest holds is named through a root,
+and a root names at most 1,024 leaves or nodes, a file of more having
+nodes between, as many levels as it needs (D1631). A sync puts again
+only the leaves it changed and the node above each, so what it puts is
+bounded by the levels, never by the file's size. Each object's version
+is its claim's epoch above a count, of the widths D1630 gives, and a
+claim past either is refused, never wraps.
+
+A file's lock is never held across a fetch or a put, so a writer that
+copies a chunk to change it fetches the chunk with the lock let go. The
+copy is held only if the chunk's bytes are still in the place it
+fetched them from, as another writer and a put may move them on, and a
+write grows the file's size and the count of unsynced bytes under the
+same lock as it changes the chunk, so a put sees all of them or none.
+A put, a cut and a removal take what they let go off that count under
+the lock they let it go in, so the count is the chunks held whatever
+fails after.
+A writer whose chunk moved tries again holding the file's syncing turn,
+which no put can then take, so it never races puts without end (D2720).
+
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
 taken is fenced (D1534). A bounded cache of what is read, reserved of the
@@ -358,9 +402,9 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
-  D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
-  D1146, D1530 to D1536 and D1541, and rules R-ERR-4 and R-SAFE-1, in
-  RULES.md.
+  D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
+  D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
+  D1645 and D2720, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

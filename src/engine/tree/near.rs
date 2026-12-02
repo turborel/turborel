@@ -277,7 +277,7 @@ impl BLinkTree {
         let Some(page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
         let Held::At(slot, value) = node::held(&page, self.meta.0, key, None) else { return Ok(None) };
         self.tally.lookup();
-        self.counters.hinted.add();
+        self.counters.hinted.add(1);
         // The misses stay as they are, as `hinted` leaves them.
         (near.at, near.leaf) = (Some(slot), Some((id, stamp)));
         reader.show(value)
@@ -301,7 +301,7 @@ impl BLinkTree {
                 }
                 if answers(&node, key)? {
                     self.tally.lookup();
-                    self.counters.hinted.add();
+                    self.counters.hinted.add(1);
                     return at(&node).map(|found| Some((id, found)));
                 }
                 node.right.filter(|_| node.level == 0 && (node.deleted || !node.covers(key)))

@@ -94,7 +94,16 @@ have their own tests (`test/integration/faults.rs`, `damage.rs`,
 
 For transactions and concurrency (D28, D29), say which anomalies the change
 could let through, and show each is refused. Set up interleavings
-deterministically on one thread where possible (R-TEST-5).
+deterministically on one thread where possible (R-TEST-5). The histories'
+checker (`test/integration/isolation_anomalies/histories.rs`, D1885 to D1889) runs list-append,
+bank and register workloads at every isolation level and must find nothing
+a level excludes.
+
+For replication, the simulator runs a group, and many groups on many nodes,
+through faults from a seed (`support/src/replication/sim.rs`, D57, D1880).
+`replication/test/simulation.rs` and `cluster.rs` sweep a few seeds, and
+`cargo xtask simulate` sweeps more. A failure names its seed, which makes
+the run again.
 
 A planner or executor change must not change any query's result. Compare
 results with and without it on the queries it affects, including nulls and

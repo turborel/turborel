@@ -27,7 +27,8 @@ fn a_client_certificate_is_presented_by_settings() {
     let db = Database::new();
     secured(&db, &pki, "ON");
     db.set_setting(TLS_CLIENT_CA, &Value::Char(pki.authority.display().to_string().into())).unwrap();
-    db.create_user("ANN", b"unused").unwrap();
+    // A user that signs in by certificate alone (RULES.md D2731).
+    db.create_user("ANN", b"").unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
     let server = start_with(&db, &[], vec![Arc::new(Certificate::new(db.clone()))]);
     let ann = client_certificate(&pki, "ANN");

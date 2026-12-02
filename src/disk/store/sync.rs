@@ -1,7 +1,7 @@
 //! \[DESIGN\] How a file of a store's file system is made durable
 //! (RULES.md D1533). Its unsynced chunks are put, each a new object, then
-//! each leaf they fall in, then, for a large file, its root, and last its
-//! space's manifest. The manifest is the commit point. A crash before it
+//! each leaf they fall in, then, for a large file, the nodes above those
+//! leaves and its root (`nodes.rs`, D1631), and last its space's manifest. The manifest is the commit point. A crash before it
 //! leaves the space as its last manifest named it, the objects put since
 //! named by nothing, and a sweep removes them (RULES.md D1541). So a sync
 //! returns once all it covers is in the store, and a commit whose log
@@ -10,15 +10,16 @@
 //! Every object a sync puts is held from the sweep from the moment its
 //! version is given until a manifest names it (`Space::allocate`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::cache::{Cached, Place};
 use super::file::StoredFile;
 use super::frame::{Framed, frame};
 use super::keys::Kind;
+use super::nodes::{Above, Putting, put_above};
 use super::space::Space;
-use super::tree::{INLINE_LEAVES, LEAF_CHUNKS, Ref, Refs, chunk_size, chunks_in, encode_refs};
+use super::tree::{LEAF_CHUNKS, Ref, Refs, chunk_size, chunks_in, encode_refs, leaf_of};
 use super::{Shared, fetch_leaf, put_new};
 use crate::error::Result;
 use crate::sync::lock;
@@ -36,18 +37,24 @@ fn named(chunk: u64, first: u64, (written, cut): (&BTreeMap<u64, Ref>, Option<u6
     base.and_then(|b| b.get(usize::try_from(chunk.saturating_sub(first)).ok()?).cloned().flatten())
 }
 
-/// What a sync made of a file's tree.
+/// What a sync made of a file's tree. These are its leaves now, the ones
+/// it put again by place, and the root and nodes above them.
 struct Rebuilt {
-    leaves: Refs,
+    count: u64,
+    changed: BTreeMap<u64, Option<Ref>>,
     root: Option<Ref>,
+    nodes: Vec<Refs>,
     versions: Vec<u64>,
 }
 
 impl StoredFile {
     /// Puts every chunk held unsynced as an object of its own, so it is
-    /// `written`, and the bytes it let go of what is held unsynced. The
-    /// versions of objects written before that a new one replaced are let
-    /// go to the sweep, as no manifest named them.
+    /// `written`, and the bytes it let go of what is held unsynced. It
+    /// takes them off the cache's count under the same lock as it lets the
+    /// chunks go, so whatever fails after, the count stays that of the
+    /// chunks held (RULES.md D2720). The versions of objects written
+    /// before that a new one replaced are let go to the sweep, as no
+    /// manifest named them.
     pub(crate) fn put_dirty(&self, shared: &Shared, space: &Space) -> Result<usize> {
         let (taken, size) = {
             let mut st = self.state()?;
@@ -60,7 +67,8 @@ impl StoredFile {
             match self.put_chunk(shared, space, (*chunk, bytes), size) {
                 Ok(r) => put.push((*chunk, r)),
                 Err(e) => {
-                    self.unfly()?;
+                    let dropped = self.unfly()?;
+                    shared.cache.cleaned(dropped.saturating_mul(super::tree::CHUNK_BYTES));
                     return Err(e);
                 }
             }
@@ -73,9 +81,11 @@ impl StoredFile {
                 replaced.push(old.ver);
             }
         }
+        let cleaned = taken.len().saturating_mul(super::tree::CHUNK_BYTES);
+        shared.cache.cleaned(cleaned);
         drop(st);
         space.release(&replaced)?;
-        Ok(taken.len().saturating_mul(super::tree::CHUNK_BYTES))
+        Ok(cleaned)
     }
 
     /// Puts chunk `chunk`'s `bytes`, up to `size`, the file's, as an object,
@@ -89,31 +99,48 @@ impl StoredFile {
         Ok(r)
     }
 
-    /// Puts back the chunks a failed put took, where nothing newer is held.
-    fn unfly(&self) -> Result<()> {
+    /// Puts back the chunks a failed put took, where nothing newer is held,
+    /// and how many it dropped for a newer, each counted once too many.
+    fn unfly(&self) -> Result<usize> {
         let mut st = self.state()?;
         let flying = std::mem::take(&mut st.flying);
+        let mut dropped = 0_usize;
         for (chunk, bytes) in flying {
-            st.dirty.entry(chunk).or_insert(bytes);
+            match st.dirty.entry(chunk) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(bytes);
+                }
+                std::collections::btree_map::Entry::Occupied(_) => dropped = dropped.saturating_add(1),
+            }
         }
-        Ok(())
+        Ok(dropped)
     }
 
     /// Makes what was written durable, as the module says. The bytes it
-    /// let go of what is held unsynced.
+    /// let go of what is held unsynced, taken off the cache's count as
+    /// they went (`put_dirty`).
     pub(crate) fn sync(&self, shared: &Shared, space: &Space) -> Result<usize> {
         let _turn = lock(&self.syncing)?;
         let cleaned = self.put_dirty(shared, space)?;
-        let (size, cut, written, leaves, synced_size) = {
+        let (size, cut, written, leaves, nodes, synced_size) = {
             let st = self.state()?;
-            (st.size, st.cut, st.written.clone(), Arc::clone(&st.leaves), st.synced_size)
+            (st.size, st.cut, st.written.clone(), Arc::clone(&st.leaves), st.nodes.clone(), st.synced_size)
         };
         let resized = size != synced_size;
-        let rebuilt = self.rebuild(shared, space, (size, cut, resized), (&written, &leaves))?;
+        let rebuilt = self.rebuild((shared, space), (size, cut, resized), (&written, &leaves, &nodes))?;
+        // Its only other holder gone, the leaves change in place (`make_mut`).
+        drop(leaves);
         {
             let mut st = self.state()?;
-            st.leaves = Arc::new(rebuilt.leaves);
+            let kept = Arc::make_mut(&mut st.leaves);
+            kept.resize(usize::try_from(rebuilt.count).unwrap_or(usize::MAX), None);
+            for (leaf, r) in &rebuilt.changed {
+                if let Some(slot) = usize::try_from(*leaf).ok().and_then(|n| kept.get_mut(n)) {
+                    slot.clone_from(r);
+                }
+            }
             st.root = rebuilt.root;
+            st.nodes = rebuilt.nodes;
             st.synced_size = size;
             if st.cut == cut {
                 st.cut = None;
@@ -132,39 +159,43 @@ impl StoredFile {
     }
 
     /// The tree of a file of `size` bytes, cut at `cut`, resized since its
-    /// last sync if `resized`, from `leaves` and the chunks `written`. Each
-    /// leaf a written chunk, the cut or the new size falls in is put again,
-    /// and the root too if the file is large.
+    /// last sync if `resized`, from `leaves`, `nodes` and the chunks
+    /// `written`. Each leaf a written chunk, the cut or the new size falls
+    /// in is put again, then the nodes above them and the root if the file
+    /// is large. Only the leaves it puts are visited, so a sync's work is
+    /// bounded by what it changed, not by the file's size.
     fn rebuild(
         &self,
-        shared: &Shared,
-        space: &Space,
+        (shared, space): (&Shared, &Space),
         (size, cut, resized): (u64, Option<u64>, bool),
-        (written, leaves): (&BTreeMap<u64, Ref>, &Refs),
+        (written, leaves, nodes): (&BTreeMap<u64, Ref>, &Refs, &[Refs]),
     ) -> Result<Rebuilt> {
         let chunks = chunks_in(size);
         let count = chunks.div_ceil(LEAF_CHUNKS);
-        let mut out = Rebuilt { leaves: Vec::new(), root: None, versions: Vec::new() };
-        for leaf in 0..count {
+        let mut touched: BTreeSet<u64> = written.keys().map(|c| leaf_of(*c).0).filter(|l| *l < count).collect();
+        if let Some(c) = cut.filter(|c| *c < chunks) {
+            touched.extend(leaf_of(c).0..count);
+        }
+        if resized && count > 0 {
+            touched.insert(count.saturating_sub(1));
+        }
+        let mut versions = Vec::new();
+        let mut changed = BTreeMap::new();
+        for &leaf in &touched {
             let first = leaf.saturating_mul(LEAF_CHUNKS);
             let end = first.saturating_add(LEAF_CHUNKS).min(chunks);
             let old = usize::try_from(leaf).ok().and_then(|n| leaves.get(n)).cloned().flatten();
-            let touched = written.range(first..end).next().is_some() || cut.is_some_and(|c| c < end);
-            if !(touched || (resized && leaf.saturating_add(1) == count)) {
-                out.leaves.push(old);
-                continue;
-            }
             let base = old.as_ref().map(|r| fetch_leaf(shared, r, leaf)).transpose()?;
             let refs: Refs = (first..end).map(|chunk| named(chunk, first, (written, cut), base.as_deref())).collect();
-            out.leaves.push(self.put_leaf(shared, space, (leaf, refs), &mut out.versions)?);
+            changed.insert(leaf, self.put_leaf(shared, space, (leaf, refs), &mut versions)?);
         }
-        if out.leaves.len() > INLINE_LEAVES {
-            let root = Ref { origin: Arc::clone(&self.origin), ver: space.allocate()? };
-            put_new(shared, &root.key(Kind::Root, 0), &frame(Framed::Root, &encode_refs(&out.leaves)))?;
-            out.versions.push(root.ver);
-            out.root = Some(root);
-        }
-        Ok(out)
+        let leaf =
+            |n: u64| changed.get(&n).cloned().unwrap_or_else(|| usize::try_from(n).ok().and_then(|i| leaves.get(i)).cloned().flatten());
+        let was = u64::try_from(leaves.len()).unwrap_or(u64::MAX);
+        let above = Above { leaf: &leaf, count, was, touched: &touched };
+        let mut putting = Putting { shared, space, origin: &self.origin, versions: &mut versions };
+        let (root, nodes) = put_above(&mut putting, &above, nodes)?;
+        Ok(Rebuilt { count, changed, root, nodes, versions })
     }
 
     /// Puts leaf `leaf` of `refs`, none if it names nothing, noting its

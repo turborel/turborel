@@ -41,10 +41,11 @@ use turborel::plugin::payload::replication::{file_owner_name, file_owner_of};
 pub use self::pages::{BLOCK, PageDifferences};
 use crate::ReplicaId;
 
-/// \[EXTENSION\] The first byte of a transfer's request frame.
-pub const REQUEST: u8 = 0xF0;
+/// \[EXTENSION\] The first byte of a transfer's request frame, taken in
+/// the registry of the links' first bytes (RULES.md D1680).
+pub const REQUEST: u8 = crate::capabilities::tags::REQUEST;
 /// \[EXTENSION\] The first byte of a transfer's answer frame.
-pub const ANSWER: u8 = 0xF1;
+pub const ANSWER: u8 = crate::capabilities::tags::ANSWER;
 
 /// \[EXTENSION\] Moves an export of a database between replicas, never
 /// decoding it. It has the fetcher's side ([`Fetching`]) and the server's.

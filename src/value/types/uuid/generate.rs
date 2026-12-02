@@ -108,6 +108,12 @@ pub fn random_uuid(bits: u128) -> [u8; UUID_OCTETS] {
     marked(bits, VERSION_RANDOM).to_be_bytes()
 }
 
+/// \[DESIGN\] A random version 4 UUID, as the id a database is given as it
+/// is made (RULES.md D1641).
+pub(crate) fn random_id() -> [u8; UUID_OCTETS] {
+    random_uuid(random_bits())
+}
+
 /// [RFC 9562 §5.7] The version 7 UUID of `payload`, its 48 bits of time
 /// then its 74 random bits, laid out with the version and variant
 /// between them.
