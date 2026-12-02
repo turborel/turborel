@@ -19,7 +19,8 @@ fn an_hnsw_index_spreads_its_nearest_reads_cut_by_rows_after_the_whole_walk() {
 
 /// Verifies: [EXTENSION] RULES.md D1584, D1608. The same of vectors of 128
 /// dimensions, 512 bytes each, which a row keeps out of line, each part
-/// measuring its share's distances of the vectors it reads so.
+/// measuring its share's distances of the vectors it reads so, and the
+/// members giving the vectors back to a read that selects them.
 #[test]
 fn an_hnsw_index_spreads_its_nearest_reads_of_long_vectors() {
     super::walked::checked("spread-hnsw-long", HNSW, 128);

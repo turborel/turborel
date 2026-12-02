@@ -4,6 +4,8 @@
 //! fingerprint is kept only by a sequence that did not move while it was
 //! made, each part keeps only its share's rows, and the spread's cost
 //! counts each member's walk and gives back no more than the candidates.
+//! A select list naming the vector and its distance still reads the index
+//! (D94).
 
 use super::super::{Mutation, Package};
 
@@ -19,9 +21,11 @@ const PRICED: &str = "physical::parallel::spread::walked::tests::a_walk_giving_t
 const CAPPED: &str = "physical::parallel::spread::walked::tests::a_walk_gives_back_and_is_cut_no_more_than_its_candidates";
 /// The random queries through every method's index.
 const RANDOM: &str = "random_queries::indexed::random_queries_through_each_index_answer_alike_spread";
+/// The test of a select list naming the vector and its distance.
+const SELECTED: &str = "vector_indexes::a_select_list_of_the_vector_and_its_distance_reads_the_index_d94";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const WALK_SHARES: [Mutation; 9] = [
+pub const WALK_SHARES: [Mutation; 10] = [
     Mutation {
         name: "shares-cuts-unordered",
         package: Package::Core,
@@ -111,5 +115,15 @@ pub const WALK_SHARES: [Mutation; 9] = [
         replacement: "cost_of(first.saturating_mul(morsels))",
         integration: &[],
         unit: &[CAPPED],
+    },
+    Mutation {
+        name: "nearest-selected-vector-scanned",
+        package: Package::Core,
+        breaks: "a select list naming the vector and its distance reads the whole table",
+        file: "src/physical/nearest.rs",
+        original: "    if !inner.iter().all(|e| matches!(e, Expr::Column(_)) || distance_call(e).is_some()) {",
+        replacement: "    if !inner.iter().all(|e| matches!(e, Expr::Column(_))) {",
+        integration: &[SELECTED],
+        unit: &[],
     },
 ];

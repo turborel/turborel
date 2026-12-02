@@ -6,8 +6,9 @@
 //! graphs are alike, which their stamps show before the reads. A walk is
 //! priced at nothing, so a read that shares little of it spreads, as links
 //! costing nothing make every part spread (`compared`). A case of vectors
-//! of 128 dimensions, 512 bytes each, has them kept out of line, and each
-//! part measures its share's distances of the vectors it reads so.
+//! of 128 dimensions, 512 bytes each, has them kept out of line, each
+//! part measures its share's distances of the vectors it reads so, and a
+//! read selecting the vectors gives them back from the members.
 
 use super::super::{ordered, reader, spread};
 use super::{Case, Extra, compared_with};
@@ -34,9 +35,10 @@ fn dense(k: u32, dims: u32) -> String {
     format!("TO_VECTOR('[{}]', {dims}, 'FLOAT32')", parts.join(","))
 }
 
-/// The three reads of vectors of `dims` dimensions, each giving its rows'
-/// keys and distances. The radius grows with the root of the dimensions,
-/// as the distances do.
+/// The four reads of vectors of `dims` dimensions, each giving its rows'
+/// keys and distances, the last their vectors too, which the index is
+/// read for as for the others (RULES.md D94). The radius grows with the
+/// root of the dimensions, as the distances do.
 fn queries(dims: u32) -> Vec<String> {
     let near = dense(1_234, dims);
     let distance = format!("VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN')");
@@ -45,6 +47,7 @@ fn queries(dims: u32) -> Vec<String> {
         format!("SELECT K, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
         format!("SELECT K, C, {distance} FROM T WHERE C = 1 ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
         format!("SELECT K, {distance} FROM T WHERE {distance} < {radius} ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
+        format!("SELECT K, V, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
     ]
 }
 

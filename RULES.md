@@ -5579,6 +5579,13 @@ gate that the certified read has (`physical/nearest/safe.rs`).
   FLOAT64, and the metric must be built in, so an error is raised alike
   for every row.
 
+A select list that names the vector column and the distance beside the
+distance it orders by makes a projection of columns and that distance
+below the sort. The planner reads the nearest read through it, each
+column the one it projects and the distance the call, so the index is
+read and each row's vector is read by its row identifier, as of a list
+naming the key alone (`physical/nearest.rs`).
+
 Skipping a row then never hides an error. The read takes the whole
 table's serializable predicate first, as the certified read does, so a
 missed row is the request's allowance and never a phantom. Approximation
