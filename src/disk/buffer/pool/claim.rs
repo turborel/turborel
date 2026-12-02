@@ -165,10 +165,13 @@ impl BufferPool {
                 let declined = (0..self.frames.len()).any(evictable);
                 if (tried.latched || declined) && busy.wait(self.work()) {
                     self.counters.held_waits.fetch_add(1, Ordering::Relaxed);
-                } else if let Some(attempt) = self.claim_lent(key)? {
-                    return Ok(attempt);
                 } else {
-                    all_held(self.frames(), &mut waited, UNDO_WAITS)?;
+                    // A frame a shrink let go is lent first (RULES.md D2521).
+                    match self.claim_from(key, BufferPool::pop_retired)? {
+                        Attempt::Taken(claim) => return Ok(Some(self.placed(claim, key))),
+                        Attempt::Mapped => return Ok(None),
+                        Attempt::NoneEmpty | Attempt::Held | Attempt::Latched => all_held(self.frames(), &mut waited, UNDO_WAITS)?,
+                    }
                 }
                 tried = Tried::default();
                 continue;
@@ -210,17 +213,6 @@ impl BufferPool {
     /// `Taken`, `Mapped` if `key` is mapped already, or `NoneEmpty`.
     fn claim_empty(&self, key: Key) -> Result<Attempt> {
         self.claim_from(key, BufferPool::pop_empty)
-    }
-
-    /// A frame a shrink let go claimed for `key`, every frame below the
-    /// bound held (`resize.rs`, RULES.md D2521). It is `None` if there is
-    /// none, and otherwise what `claim` gives.
-    fn claim_lent(&self, key: Key) -> Result<Option<Option<Claim>>> {
-        match self.claim_from(key, BufferPool::pop_retired)? {
-            Attempt::Taken(claim) => Ok(Some(Some(self.placed(claim, key)))),
-            Attempt::Mapped => Ok(Some(None)),
-            Attempt::NoneEmpty | Attempt::Held | Attempt::Latched => Ok(None),
-        }
     }
 
     /// An empty frame `pop` gives claimed for `key`, under its shard. The

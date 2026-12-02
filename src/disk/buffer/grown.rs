@@ -70,19 +70,19 @@ impl<T> Grown<T> {
     pub(crate) fn grow_to(&self, len: usize, make: impl Fn(usize) -> T) -> usize {
         let _growing = lock_builtin(&self.growing);
         let first = self.first.len();
-        let mut made = self.len();
-        while made < len {
-            let Some((segment, _)) = place(first, made) else { break };
+        let mut count = self.len();
+        while count < len {
+            let Some((segment, _)) = place(first, count) else { break };
             let Some(slot) = self.more.get(segment) else { break };
             let size = first.checked_shl(u32::try_from(segment).unwrap_or(u32::MAX)).unwrap_or(0);
             if size == 0 {
                 break;
             }
-            let _set = slot.set((made..made.saturating_add(size)).map(&make).collect());
-            made = made.saturating_add(size);
-            self.made.store(made, Ordering::Release);
+            let _set = slot.set((count..count.saturating_add(size)).map(&make).collect());
+            count = count.saturating_add(size);
+            self.made.store(count, Ordering::Release);
         }
-        made
+        count
     }
 
     /// Each place made, in order.

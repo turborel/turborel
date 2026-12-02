@@ -10,13 +10,23 @@
 //! no room for is refused before it is made (SQLCODE -918), and leaves the
 //! setting as it was, as a failed statement leaves no effect.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::super::{Database, State};
 use crate::error::{Code, Result, SqlError};
 use crate::settings::{self, STORAGE_CACHE_BYTES};
-use crate::threads::Follower;
+use crate::threads::{Follower, Processors};
 use crate::value::{Decimal, Value};
+
+/// What a database's settings move while it runs, shared by its snapshots.
+#[derive(Debug, Default)]
+pub(crate) struct Live {
+    /// The processors the process may run on, as last counted.
+    pub(crate) processors: Processors,
+    /// Whether its files are kept in a store, with a cache that
+    /// STORAGE.CACHE_BYTES sizes, as last applied.
+    pub(crate) store_cache: AtomicBool,
+}
 
 impl State {
     /// Refuses `value` of the setting `key` if it is STORAGE.POOL_BYTES or
@@ -31,7 +41,7 @@ impl State {
             let made = self.rekey.data().is_some() || self.pages.made_bytes().is_some();
             (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
         } else if key == STORAGE_CACHE_BYTES {
-            let made = self.store_cache.load(Ordering::Acquire);
+            let made = self.live.store_cache.load(Ordering::Acquire);
             (made, settings::pool_bytes(self.settings.get(key)), settings::pool_bytes(value))
         } else {
             return Ok(());
@@ -59,7 +69,7 @@ impl Database {
     /// SQLCODE -918 if a growth refused before (`room_taken`) is refused
     /// now, as when another reservation came between.
     pub(super) fn apply_live(&self, st: &State) -> Result<()> {
-        if st.processors.ask().is_some() {
+        if st.live.processors.ask().is_some() {
             self.follow_count(st)?;
         }
         let pool = settings::pool_bytes(st.settings.get(settings::POOL_BYTES));
@@ -69,7 +79,7 @@ impl Database {
         }
         if let Some(files) = self.files()? {
             let cached = files.dir.0.resize_cache(settings::pool_bytes(st.settings.get(STORAGE_CACHE_BYTES)))?;
-            st.store_cache.store(cached, Ordering::Release);
+            st.live.store_cache.store(cached, Ordering::Release);
         }
         Ok(())
     }
@@ -77,12 +87,12 @@ impl Database {
     /// Sets the default of each setting that follows the processors to its
     /// multiple of their count now.
     fn follow_count(&self, st: &State) -> Result<()> {
-        let count = st.processors.get();
-        let followers = st.processors.followers();
-        self.change(|st| {
+        let count = st.live.processors.get();
+        let followers = st.live.processors.followers();
+        self.change(|state| {
             for f in &followers {
-                let Some(key) = st.settings.key(&f.name) else { continue };
-                st.settings.set_default(key, &whole(f.of(count)))?;
+                let Some(key) = state.settings.key(&f.name) else { continue };
+                state.settings.set_default(key, &whole(f.of(count)))?;
             }
             Ok(())
         })
@@ -95,7 +105,7 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub fn processors(&self) -> Result<usize> {
-        Ok(self.snapshot()?.processors.get())
+        Ok(self.snapshot()?.live.processors.get())
     }
 
     /// \[DESIGN\] Counts the processors the process may run on again, as
@@ -107,10 +117,10 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub fn reread_processors(&self) -> Result<usize> {
         let st = self.snapshot()?;
-        if st.processors.ask().is_some() {
+        if st.live.processors.ask().is_some() {
             self.follow_count(&st)?;
         }
-        Ok(st.processors.get())
+        Ok(st.live.processors.get())
     }
 
     /// \[DESIGN\] Makes the default of the setting `name` follow the
@@ -123,12 +133,12 @@ impl Database {
     pub fn follow_processors(&self, name: &str, each: usize, most: usize) -> Result<()> {
         let st = self.snapshot()?;
         let follower = Follower { name: name.to_owned(), each, most };
-        let default = whole(follower.of(st.processors.get()));
-        self.change(|st| {
-            let key = st.settings.known(name)?;
-            st.settings.set_default(key, &default)
+        let default = whole(follower.of(st.live.processors.get()));
+        self.change(|state| {
+            let key = state.settings.known(name)?;
+            state.settings.set_default(key, &default)
         })?;
-        st.processors.follow(follower);
+        st.live.processors.follow(follower);
         Ok(())
     }
 
@@ -141,7 +151,7 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     #[cfg(feature = "test-hooks")]
     pub fn simulate_processors(&self, count: Option<usize>) -> Result<()> {
-        self.snapshot()?.processors.simulate(count);
+        self.snapshot()?.live.processors.simulate(count);
         Ok(())
     }
 }

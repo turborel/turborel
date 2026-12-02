@@ -156,13 +156,10 @@ pub struct State {
     /// in memory. Their pool is made when first needed, sized by the
     /// setting STORAGE.POOL_BYTES then (`engine.rs`).
     pub(crate) pages: Arc<MemoryPages>,
-    /// The processors the process may run on, asked again as its settings
-    /// change, shared by every snapshot (`threads/processors.rs`, RULES.md
-    /// D2520).
-    pub(crate) processors: Arc<crate::threads::Processors>,
-    /// Whether its files are kept in a store, with a cache that
-    /// STORAGE.CACHE_BYTES sizes, as last applied (`db/settings/live.rs`).
-    pub(crate) store_cache: Arc<std::sync::atomic::AtomicBool>,
+    /// What its settings move while it runs, the processors counted among
+    /// them, shared by every snapshot (`db/settings/live.rs`, RULES.md
+    /// D2520, D2521).
+    pub(crate) live: Arc<super::settings::Live>,
     /// The sessions' instances of its temporary tables, shared by every
     /// snapshot (`db/temporary.rs`).
     pub(crate) temporaries: Arc<super::temporary::Uses>,

@@ -19,7 +19,7 @@
 //! (RULES.md D56). Files are 0600 and directories 0700, less what the
 //! process's umask takes away. On Windows they take what their directory gives.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self as stdio, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

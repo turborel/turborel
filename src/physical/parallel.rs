@@ -101,7 +101,7 @@ struct Asked<'a> {
 /// planned, which would read files of the system's each time.
 pub(crate) fn workers_of(db: &State) -> usize {
     match db.settings.count(EXECUTOR_WORKERS) {
-        0 => db.processors.get(),
+        0 => db.live.processors.get(),
         n => n,
     }
 }

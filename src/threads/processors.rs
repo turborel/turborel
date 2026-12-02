@@ -147,8 +147,8 @@ fn allowed_of(status: &str) -> Option<usize> {
 }
 
 /// The processors a list of ranges and single ones, `0-3,6`, names.
-fn listed(list: &str) -> Option<usize> {
-    list.split(',').try_fold(0_usize, |sum, part| {
+fn listed(ranges: &str) -> Option<usize> {
+    ranges.split(',').try_fold(0_usize, |sum, part| {
         let (first, last) = part.split_once('-').unwrap_or((part, part));
         let span = last.trim().parse::<usize>().ok()?.checked_sub(first.trim().parse::<usize>().ok()?)?.checked_add(1)?;
         sum.checked_add(span)
