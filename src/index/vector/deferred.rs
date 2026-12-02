@@ -284,9 +284,6 @@ impl<E: Engine> Engine for Deferred<E> {
             }
         }
     }
-    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
-        self.engine()?.insert_run(run)
-    }
     fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
         self.engine().ok()?.part_cuts(query, ask, most)
     }
