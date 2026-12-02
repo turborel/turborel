@@ -113,15 +113,24 @@ fn walked(plan: &Plan, (db, tx): (&Db, TxId), depth: usize) -> Result<Plan> {
 
 /// \[DESIGN\] (RULES.md D1605) `input`, the input of the step `plan`,
 /// settled. Of a lateral step, a list of rows of constant expressions, as
-/// a batch of query vectors is, is made of their values, each evaluated
-/// once here as the part's own split evaluates them (`exec/parallel/
-/// pipeline.rs`), so a member needs no function of theirs and no slot of
-/// the statement's kept plan.
+/// a batch of query vectors is, is made of their values (`listed`), and
+/// so is one counted under it, as EXPLAIN ANALYZE counts it.
 fn stepped(plan: &Plan, input: &Plan, (db, tx): (&Db, TxId), deeper: usize) -> Result<Plan> {
-    if let (Plan::Unnest(_), Plan::Values { rows, detail }) = (plan, input) {
-        return Ok(Plan::Values { rows: crate::exec::constants(rows, (db, tx))?, detail: detail.clone() });
+    let Plan::Unnest(_) = plan else { return walked(input, (db, tx), deeper) };
+    if let Plan::Counted(c) = input {
+        return Ok(Plan::Counted(Box::new(Counted { count: Arc::clone(&c.count), input: listed(&c.input, (db, tx), deeper)? })));
     }
-    walked(input, (db, tx), deeper)
+    listed(input, (db, tx), deeper)
+}
+
+/// \[DESIGN\] (RULES.md D1605) `input`, a lateral step's input, settled.
+/// A list of rows of constant expressions is made of their values, each
+/// evaluated once here as the part's own split evaluates them
+/// (`exec/parallel/pipeline.rs`), so a member needs no function of
+/// theirs and no slot of the statement's kept plan.
+fn listed(input: &Plan, (db, tx): (&Db, TxId), deeper: usize) -> Result<Plan> {
+    let Plan::Values { rows, detail } = input else { return walked(input, (db, tx), deeper) };
+    Ok(Plan::Values { rows: crate::exec::constants(rows, (db, tx))?, detail: detail.clone() })
 }
 
 /// The input of `plan` if it is a step of a pipeline over one input, a

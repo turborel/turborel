@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::{cuts, database, found, planned};
 use crate::exec::Db;
 use crate::logical::{Expr, Lateral, Slot, Unnest};
-use crate::physical::Plan;
+use crate::physical::{Counted, Plan};
 use crate::spread::fragment::{decode, encode, settled};
 use crate::value::{DataType, Decimal, Spelled, Value};
 
@@ -55,8 +55,9 @@ fn a_lateral_step_is_read_back() {
 /// Verifies: [DESIGN] RULES.md D1605, D610. A lateral step over a list
 /// of rows of its kept plan's slots, as a statement's batch of literals
 /// is kept, goes settled to their values, which a member reads without
-/// the statement's slots. MC/DC of the list's slots: each of a value is
-/// settled to it, and one of no value fails settling, which keeps the
+/// the statement's slots, and so does the list counted under the step as
+/// EXPLAIN ANALYZE counts it. MC/DC of the list's slots: each of a value
+/// is settled to it, and one of no value fails settling, which keeps the
 /// part home.
 #[test]
 fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
@@ -74,13 +75,23 @@ fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
     let made = settled(&listed(vec![slot(0), slot(1)]), (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
     let bytes = encode(&made, &slotted, &cuts()).unwrap_or_else(|| panic!("settled and sent: {made:?}"));
     let read = decode(&bytes, &slotted).unwrap();
+    let shown = |input: &Plan| -> Vec<String> {
+        let Plan::Values { rows, .. } = input else { panic!("no list: {input:?}") };
+        rows.iter().flatten().map(|e| if let Expr::Const(value) = e { value.to_string() } else { format!("{e:?}") }).collect()
+    };
     for each in [&made, &read.plan] {
         let Plan::Unnest(v) = each else { panic!("no step: {each:?}") };
-        let Plan::Values { rows, .. } = &v.input else { panic!("no list: {v:?}") };
-        let shown: Vec<String> =
-            rows.iter().flatten().map(|e| if let Expr::Const(value) = e { value.to_string() } else { format!("{e:?}") }).collect();
-        assert_eq!(shown, ["1", "3"], "each slot its value");
+        assert_eq!(shown(&v.input), ["1", "3"], "each slot its value");
     }
+    let counted = Plan::Unnest(Box::new(u.with_input(|_| {
+        let input = Plan::Values { rows: vec![slot(0), slot(1)], detail: String::new() };
+        Plan::Counted(Box::new(Counted { count: Arc::default(), input }))
+    })));
+    let made = settled(&counted, (&slotted, crate::txn::NO_TRANSACTION)).unwrap();
+    assert!(encode(&made, &slotted, &cuts()).is_some(), "counted, settled and sent");
+    let Plan::Unnest(v) = &made else { panic!("no step: {made:?}") };
+    let Plan::Counted(c) = &v.input else { panic!("not counted: {v:?}") };
+    assert_eq!(shown(&c.input), ["1", "3"], "each counted slot its value");
     assert!(settled(&listed(vec![slot(0), slot(2)]), (&slotted, crate::txn::NO_TRANSACTION)).is_err(), "a slot of no value");
 }
 
