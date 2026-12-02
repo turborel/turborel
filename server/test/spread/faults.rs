@@ -216,6 +216,12 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
     ];
+    // Member 0 serves the first view, and only backups are stopped, so no
+    // view need change. A backup started again asks the others before it
+    // starts one (RULES.md D1620), so it deposes no primary it can hear.
+    assert_eq!(group.primary(), 0, "member 0 serves the first view");
+    let changed = |group: &Group| group.nodes[0].kept.of("Replica").iter().filter(|e| e.contains("ViewChanged")).count();
+    let views = changed(&group);
     for me in [1, 2] {
         let before = read.counted();
         assert!(eventually(|| read.counted() > before + 3));
@@ -231,14 +237,19 @@ fn a_member_stopped_mid_part_leaves_its_rows_whole() {
         thread.join().unwrap();
     }
     assert!(writing.moved.load(Ordering::SeqCst) > 0, "the writer moved amounts");
-    // A view change after the restarts may open node 0's database again,
-    // which refuses every session begun before (RULES.md D1413), so each
-    // look connects again, as the summers do.
+    // A database opened again refuses every session begun before (RULES.md
+    // D1413), so each look connects again, as the summers do.
     let db = &group.nodes[0].db;
     assert!(
         eventually(|| reading(db).is_some_and(|s| spread(&s, SUM))),
         "both members back, the part spreads again:\n{:?}",
         reading(db).map(|s| analyzed(&s, SUM))
+    );
+    assert_eq!(
+        (group.primary(), changed(&group)),
+        (0, views),
+        "a backup started again deposed the primary: {:?}",
+        group.nodes[0].kept.of("Replica")
     );
     group.stop_all();
 }

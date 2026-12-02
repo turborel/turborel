@@ -354,7 +354,7 @@ Each is described in a sentence.
 - REPLICATION.RETAIN_BYTES. The bytes of the group's log the replica keeps before its database's last checkpoint at least. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.
 - REPLICATION.SEED_ARCHIVE. The location of the archive whose records past the seeding backup this node takes, so it catches up from the group's log; empty, none.
 - REPLICATION.SEED_BACKUP. The location of the backup target whose newest backup this node's directory is made from as it joins its group, if the directory is not there yet; empty, it takes a copy of the primary's files.
-- REPLICATION.TICK_MS. The milliseconds between the ticks of the replica's consensus, in which its heartbeats and the timeouts of its view changes count.
+- REPLICATION.TICK_MS. The milliseconds between the ticks of the replica's consensus, in which its heartbeats, the timeouts of its view changes and the silence after which a link between members is dropped count.
 - REPLICATION.TLS. Whether the members secure their frames to each other by mutual TLS, ON; OFF only for a group on one machine, as in tests.
 - REPLICATION.TLS_CERTIFICATE. The PEM file of the certificate chain this node presents to the other members, both as it connects to one and as one connects to it, taken again for the links made after a change; empty, SERVER.TLS_CERTIFICATE's. It is set with REPLICATION.TLS_KEY or not at all.
 - REPLICATION.TLS_KEY. The PEM file of the private key of REPLICATION.TLS_CERTIFICATE, taken again for the links made after a change; empty, SERVER.TLS_KEY's.

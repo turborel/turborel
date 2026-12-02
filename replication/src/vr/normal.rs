@@ -258,13 +258,17 @@ impl Vr {
 
     /// The timer. A primary sends its heartbeat. A backup counts how long
     /// it has not heard from its primary, and a replica how long its view
-    /// change or state transfer has lasted. Past the timeout, it starts a
-    /// view change to the next view. "A view change may not succeed, e.g.,
-    /// because the new primary fails. In this case the replicas will start
-    /// a further view change" [VRR §4.2]. Meanwhile, at each heartbeat, it
-    /// sends again what it is waiting on an answer to. A replica recovering
-    /// sends its RECOVERY, and nothing else.
-    pub(super) fn tick(&mut self, out: &mut Vec<Output>) {
+    /// change or state transfer has lasted. Past the timeout, it asks the
+    /// others to change to the next view, and starts the change once a
+    /// quorum is willing (`vr/asking.rs`, RULES.md D1620). "A view change
+    /// may not succeed, e.g., because the new primary fails. In this case
+    /// the replicas will start a further view change" [VRR §4.2].
+    /// Meanwhile, at each heartbeat, it sends again what it is waiting on
+    /// an answer to. A replica recovering sends its RECOVERY, and nothing
+    /// else. \[DESIGN\] A tick not `counted`, one its driver took late, is
+    /// no silence (RULES.md D1624). A replica that did not run counts the
+    /// ticks it missed as one, as it could hear nothing meanwhile.
+    pub(super) fn tick(&mut self, counted: bool, out: &mut Vec<Output>) {
         self.timers.now = self.timers.now.saturating_add(1);
         self.timers.beat = self.timers.beat.saturating_add(1);
         let beat = self.timers.beat >= self.options.heartbeat_ticks;
@@ -291,7 +295,7 @@ impl Vr {
             }
             return;
         }
-        self.timers.heard = self.timers.heard.saturating_add(1);
+        self.timers.heard = self.timers.heard.saturating_add(u64::from(counted));
         if self.timers.heard >= self.options.view_timeout_ticks {
             // \[DESIGN\] A replica behind its epoch, its log not reaching the
             // mark the epoch began at, starts no view change, nor takes
@@ -304,7 +308,7 @@ impl Vr {
                 self.source = None;
                 return self.get_state_from_all(self.commit, out);
             }
-            return self.start_view_change(self.view.saturating_add(1), out);
+            return self.ask_change(beat, out);
         }
         if beat {
             self.send_again(out);
