@@ -206,13 +206,15 @@ impl RTree {
         Ok(Entry { bounds, id: id.0, value: stamp })
     }
 
-    /// Frees the retired pages no operation can hold any more.
+    /// Frees the retired pages no operation can hold any more, and drops
+    /// the overflow rows of each generation none can read (`overflow.rs`).
     ///
     /// # Errors
     ///
     /// The buffer pool's. Pages not freed by a failure stay allocated, which
     /// costs space only.
     pub(super) fn release(&self) -> Result<()> {
+        self.release_dropped()?;
         if self.inner.retired.load(Ordering::Relaxed) == 0 {
             return Ok(());
         }

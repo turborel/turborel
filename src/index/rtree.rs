@@ -216,6 +216,24 @@ impl RTreeIndex {
         }))
     }
 
+    /// The rectangle `insert` enters `key` under, or none of a key no
+    /// entry is under, one with a null or of reversed bounds.
+    fn exact(&self, key: &Key) -> Result<Option<Bounds>> {
+        if let Some(srid) = self.srid {
+            if matches!(key.0.as_slice(), [Value::Null]) {
+                return Ok(None);
+            }
+            return geometry::bounds(key, srid).map(Some);
+        }
+        self.query_key(key)?;
+        let Some(coordinates) = key.0.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>() else { return Ok(None) };
+        Ok(match coordinates.as_slice() {
+            [x, y] => Bounds::point([*x, *y]).ok(),
+            [min_x, min_y, max_x, max_y] => Bounds::new([*min_x, *min_y], [*max_x, *max_y]).ok(),
+            _ => None,
+        })
+    }
+
     fn equality(&self, key: &Key) -> Result<Entries> {
         if let Some(srid) = self.srid {
             return geometry::equal(&self.tree, key, srid);
@@ -278,18 +296,21 @@ impl Index for RTreeIndex {
         self.tree.remove(self.bounds(key)?, row)
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
-        self.equality(key)?.map(|entry| entry.map(|e| e.1)).collect()
+        let found: Vec<RowId> = self.equality(key)?.map(|entry| entry.map(|e| e.1)).collect::<Result<_>>()?;
+        super::visited(found.len());
+        Ok(found)
     }
-    /// The entries of the key's bounds are read until the row's, as a tree
-    /// of rectangles keeps no order of row id that one look up could find
-    /// it by. Nothing of them is gathered.
+    /// One exact search of the key's rectangle, which compares at most the
+    /// overflow threshold of its entries and seeks the row in its overflow
+    /// tree, however many rows share it (`engine/rtree/overflow.rs`,
+    /// RULES.md D2752). A geometry's key is its keyed envelope, the entry
+    /// the index inserts for it, so two geometries of one envelope are one
+    /// key here as they are to `insert` and `remove`.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
-        for entry in self.equality(key)? {
-            if entry?.1 == row {
-                return Ok(true);
-            }
+        match self.exact(key)? {
+            Some(bounds) => self.tree.holds(bounds, row),
+            None => Ok(false),
         }
-        Ok(false)
     }
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         let found = match self.equality(key) {
@@ -303,6 +324,14 @@ impl Index for RTreeIndex {
     }
     fn search(self: Arc<Self>, probe: &Probe, order: KeyOrder) -> Entries {
         self.search_for(probe, order, true)
+    }
+    /// The entries of its search of every entry, and each invariant of its
+    /// duplicated rectangles found broken (RULES.md D2752).
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn contents(self: Arc<Self>) -> Result<super::Contents> {
+        let broken = self.tree.broken()?;
+        let entries = super::contents::of_entries(Arc::clone(&self).search(&Probe::All, KeyOrder::Ascending))?;
+        Ok(super::Contents::of(entries.entries, broken))
     }
     fn search_for(self: Arc<Self>, probe: &Probe, _order: KeyOrder, reading: bool) -> Entries {
         if self.srid.is_none() && matches!(probe, Probe::Predicate { .. }) {

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::meta::{META_TAG, META_VERSION};
 use super::*;
 use crate::disk::encoding::Pipeline;
 use crate::disk::io::Durability;
@@ -15,6 +16,8 @@ mod branches;
 mod damage;
 mod join;
 mod nearest;
+mod overflow;
+mod overflow_reads;
 mod pack;
 mod paths;
 mod reclaim;

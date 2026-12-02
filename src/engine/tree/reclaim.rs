@@ -227,6 +227,21 @@ impl Epochs {
         free.into_iter().map(|(_, page)| page).collect()
     }
 
+    /// The epoch current, for a caller that keeps something of its own to
+    /// drop once no operation may hold it, as `retire` keeps a page
+    /// (`engine/rtree/overflow.rs`).
+    pub(crate) fn current(&self) -> u64 {
+        self.current.load(Ordering::SeqCst)
+    }
+
+    /// Whether every operation that began by epoch `epoch` has ended, as
+    /// `freeable` finds of a page taken out then. The epoch is moved on
+    /// first if it can be.
+    pub(crate) fn passed(&self, epoch: u64) -> bool {
+        self.advance();
+        epoch.saturating_add(2) <= self.current.load(Ordering::SeqCst)
+    }
+
     /// Keeps `pages`, taken from those to free, to free next time.
     pub(super) fn keep(&self, pages: impl Iterator<Item = PageId>) {
         lock_builtin(&self.retired).extend(pages.map(|page| (0, page)));
