@@ -82,6 +82,27 @@ fn a_group_frozen_by_turns_keeps_its_view_and_serves() {
     assert!(status.success(), "the group, frozen by turns, changed views or refused a statement:\n{}", told.trim());
 }
 
+/// Makes table Y.T on the primary of `group`, tried again as the group
+/// changes views while it forms. Each failure is told, whole.
+fn made(group: &Group) {
+    let began = Instant::now();
+    loop {
+        let db = &group.nodes[group.primary()].db;
+        let tried = (|| {
+            if db.owner()?.is_none() {
+                drop(Group::user(db, "OWNER"));
+                db.set_owner("OWNER")?;
+            }
+            drop(Group::begun(db));
+            db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop)
+        })();
+        let Err(e) = tried else { return };
+        eprintln!("the table not made: {e:?}");
+        assert!(began.elapsed() < MOST / 4, "the table not made: {e:?}");
+        thread::sleep(THAWED);
+    }
+}
+
 /// The view changes each member of `group` reported.
 fn changes(group: &Group) -> Vec<usize> {
     group.nodes.iter().map(|n| n.kept.of("Replica").iter().filter(|e| e.contains("ViewChanged")).count()).collect()
@@ -98,14 +119,7 @@ fn the_group_runs_while_its_process_is_frozen_by_turns() {
         return;
     }
     let group = Group::new("starved", 3);
-    group.on_primary(|db| {
-        if db.owner().map_err(|e| e.code)?.is_none() {
-            Group::user(db, "OWNER")?;
-            db.set_owner("OWNER").map_err(|e| e.code)?;
-        }
-        Group::begun(db)?;
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY)").map(drop).map_err(|e| e.code)
-    });
+    made(&group);
     let primary = group.primary();
     let before = changes(&group);
     let s = group.nodes[primary].db.session("Y");
