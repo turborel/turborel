@@ -22,7 +22,7 @@ mod summed;
 
 pub(crate) use alone::Alone;
 pub(crate) use signal::Signal;
-pub(crate) use summed::{Summed, Sums};
+pub(crate) use summed::Summed;
 
 /// The error for a lock whose holder panicked. A condition variable's wait
 /// maps its error through it too.
