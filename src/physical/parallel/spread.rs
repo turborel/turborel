@@ -287,7 +287,7 @@ mod tests {
     fn a_part_is_worth_the_members_its_rows_given_back_leave_room_for() {
         let (read, many) = (1_000_000.0_f64, (usize::MAX, usize::MAX));
         let worth =
-            |(read, returned): (f64, f64), (here, each): (usize, usize)| alike(many.0, (read, returned, OPENED), (many.1, here, each));
+            |(cost, returned): (f64, f64), (here, each): (usize, usize)| alike(many.0, (cost, returned, OPENED), (many.1, here, each));
         assert_eq!(worth((read, read), (4, 4)), 0, "no gain");
         assert_eq!(worth((read, 2.0_f64 * read), (4, 4)), 0, "more given back than read");
         assert_eq!(worth((read, 100_000.0_f64), (4, 4)), 10);
