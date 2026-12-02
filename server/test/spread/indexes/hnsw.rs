@@ -2,6 +2,9 @@
 //! and keeping its share of the candidates by row (RULES.md D1579, D1584),
 //! as every method's are compared (`indexes.rs`, `walked.rs`).
 
+/// The index of the cases.
+const HNSW: &str = "CREATE INDEX TV ON T (V) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.EF_SEARCH = 40)";
+
 /// Verifies: [EXTENSION] RULES.md D1508, D1519, D1579, D1584. FETCH APPROX
 /// of a EUCLIDEAN distance through an HNSW index, alone, with a condition
 /// on another column and within a radius, gives the same rows and
@@ -11,5 +14,13 @@
 /// differ decline their parts, and the reads give the same rows.
 #[test]
 fn an_hnsw_index_spreads_its_nearest_reads_cut_by_rows_after_the_whole_walk() {
-    super::walked::checked("spread-hnsw", "CREATE INDEX TV ON T (V) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.EF_SEARCH = 40)");
+    super::walked::checked("spread-hnsw", HNSW, 8);
+}
+
+/// Verifies: [EXTENSION] RULES.md D1584, D1608. The same of vectors of 128
+/// dimensions, 512 bytes each, which a row keeps out of line, the members
+/// giving the vectors back as the query's node reads them.
+#[test]
+fn an_hnsw_index_spreads_its_nearest_reads_of_long_vectors() {
+    super::walked::checked("spread-hnsw-long", HNSW, 128);
 }

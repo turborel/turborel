@@ -5,7 +5,9 @@
 //! its index on one thread of the rows the log gave it, so the members'
 //! graphs are alike, which their stamps show before the reads. A walk is
 //! priced at nothing, so a read that shares little of it spreads, as links
-//! costing nothing make every part spread (`compared`).
+//! costing nothing make every part spread (`compared`). A case of vectors
+//! of 128 dimensions, 512 bytes each, has them kept out of line, and its
+//! first read gives them back from the members.
 
 use super::super::{ordered, reader, spread};
 use super::{Case, Extra, compared_with};
@@ -25,42 +27,49 @@ const EXTRA: Extra<'static> = Extra {
     stamped: Some(INDEX),
 };
 
-/// A vector of 8 dimensions of FLOAT32 of row `k`, near one of 12 centres.
-fn dense(k: u32) -> String {
-    let parts: Vec<String> = (0..8).map(|d| format!("{}", (k % 12) * 10 + (k * 7 + d * 3) % 9)).collect();
-    format!("TO_VECTOR('[{}]', 8, 'FLOAT32')", parts.join(","))
+/// A vector of `dims` dimensions of FLOAT32 of row `k`, near one of 12
+/// centres.
+fn dense(k: u32, dims: u32) -> String {
+    let parts: Vec<String> = (0..dims).map(|d| format!("{}", (k % 12) * 10 + (k * 7 + d * 3) % 9)).collect();
+    format!("TO_VECTOR('[{}]', {dims}, 'FLOAT32')", parts.join(","))
 }
 
-/// The three reads, each giving its rows' keys and distances.
-fn queries() -> Vec<String> {
-    let near = dense(1_234);
+/// The three reads of vectors of `dims` dimensions, each giving its rows'
+/// keys and distances, the first their vectors too. The radius grows with
+/// the root of the dimensions, as the distances do.
+fn queries(dims: u32) -> Vec<String> {
+    let near = dense(1_234, dims);
     let distance = format!("VECTOR_DISTANCE(V, {near}, 'EUCLIDEAN')");
+    let radius = 12.0_f64 * (f64::from(dims) / 8.0_f64).sqrt();
     vec![
-        format!("SELECT K, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
+        format!("SELECT K, V, {distance} FROM T ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
         format!("SELECT K, C, {distance} FROM T WHERE C = 1 ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
-        format!("SELECT K, {distance} FROM T WHERE {distance} < 12 ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
+        format!("SELECT K, {distance} FROM T WHERE {distance} < {radius} ORDER BY {distance} FETCH APPROX FIRST 12 ROWS ONLY"),
     ]
 }
 
-/// Compares the reads through the index `index` makes, as every method's
-/// are compared, on a group named `name`. Then each backup's fingerprint
+/// Compares the reads through the index `index` makes of vectors of
+/// `dims` dimensions, as every method's are compared, on a group named
+/// `name`. Then each backup's fingerprint
 /// is made to differ, so each declines the parts the primary asks of it,
 /// and the reads on the primary still give the rows read alone, none of
 /// them given by a member.
-pub(super) fn checked(name: &str, index: &str) {
+pub(super) fn checked(name: &str, index: &str, dims: u32) {
     let filled = (0..ROWS)
         .step_by(250)
         .map(|first| {
-            let values: Vec<String> = (first..first + 250).map(|k| format!("({k}, {}, {})", dense(k), k % 3)).collect();
+            let values: Vec<String> = (first..first + 250).map(|k| format!("({k}, {}, {})", dense(k, dims), k % 3)).collect();
             format!("INSERT INTO T VALUES {}", values.join(", "))
         })
         .chain([index.to_owned()])
         .collect();
-    let queries = queries();
+    let queries = queries(dims);
     let asked: Vec<&str> = queries.iter().map(String::as_str).collect();
+    let tables =
+        format!("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR({dims}, FLOAT32), C INTEGER)");
     let case = Case {
         name,
-        tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V VECTOR(8, FLOAT32), C INTEGER)",
+        tables: &tables,
         filled,
         counted: "SELECT COUNT(*), SUM(C) FROM T",
         queries: &asked,
