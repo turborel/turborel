@@ -66,7 +66,7 @@ fn a_join_pairs_every_overflow_row() {
 #[test]
 fn a_packed_load_makes_long_runs_overflow_rows() {
     let near = Bounds::new([300.0_f64, 300.0_f64], [301.0_f64, 301.0_f64]).unwrap();
-    for budget in [usize::MAX, 200_usize << 10] {
+    for budget in [usize::MAX, 204_800_usize] {
         let tree = tree();
         let threshold = u64::try_from(tree.overflow_threshold()).unwrap();
         let mut entries = (0..4_000_u32)
