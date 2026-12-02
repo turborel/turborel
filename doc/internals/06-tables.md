@@ -491,10 +491,12 @@ turn, and a method whose add first reads its document has that reading
 done there too (D1527, D1528). One that takes every entry before it
 writes any, as IVF trains its centroids and DiskANN links its graph by
 Vamana's passes, runs the pieces of its passes on the workers, cut by
-its data and never by the threads. A quantizer trains its codebook in
-such pieces too, and an HNSW graph that keeps codes trains first and
-then links its entries in pieces beside one another (D1569). The index
-is the one a fill on one thread makes, whatever the degree, or for a graph whose shape
+its data and never by the threads (D1569). A quantizer that trains
+does so there too, PQ's k-means cut by its sample alone, and an HNSW
+index whose quantizer trains takes every entry before it links any, so
+its whole load is such a load and not inserts at once (D1569). The index
+is the one a fill on one thread makes, whatever the degree, or for a
+graph whose shape
 depends on the order its inserts meet in, one holding the same rows and
 vectors. Tests show it by a read built for them alone of everything each
 index holds, an approximate one's rows and vectors and its structure's
