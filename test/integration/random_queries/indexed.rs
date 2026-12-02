@@ -17,7 +17,6 @@ use std::sync::Arc;
 
 use turborel::db::{Database, Session};
 use turborel::log::MemoryLog;
-use turborel::value::Value;
 
 use super::spread::{Loopback, PARTS, explained};
 use super::{Outcome, agree, plan};
@@ -244,12 +243,10 @@ fn sessions(db: &Database) -> [Session; 3] {
 }
 
 /// The database, its loopback members and its three sessions, alone, in
-/// parts and spread. The database prices a graph's walk at nothing, so a
-/// read each part walks whole spreads as the others do (RULES.md D1584).
+/// parts and spread.
 fn setting() -> (Database, Arc<Loopback>, [Session; 3]) {
     let db = Database::new();
     db.set_log(Arc::new(MemoryLog::new())).unwrap();
-    db.set_setting("PLANNER.INDEX_DESCENT_COST", &Value::Approx(0.0_f64)).unwrap();
     made(&db);
     let loopback = Loopback::set_on(&db);
     let all = sessions(&db);
