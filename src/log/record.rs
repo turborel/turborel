@@ -106,7 +106,7 @@ use lobs::{lob_change, put_lob_change};
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
     INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS,
+    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_SIGN_IN,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -409,6 +409,14 @@ pub enum Change {
         /// Its limits, all of them.
         limits: crate::db::UserLimits,
     },
+    /// \[EXTENSION\] How a user signs in (`db/users/sign_in.rs`, RULES.md
+    /// D2730). Made outside any transaction.
+    UserSignIn {
+        /// The user's authorization identifier.
+        name: String,
+        /// How it signs in.
+        sign_in: crate::db::SignIn,
+    },
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
     /// names them (RULES.md D57). It is the last record of its epoch,
@@ -506,6 +514,7 @@ impl Record {
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
+            Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
             Change::Trained { index, state } => definitions::put_trained(out, index, state),
             Change::Linked { index, first, deltas } => definitions::put_linked(out, index, *first, deltas),
@@ -560,6 +569,7 @@ impl Record {
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
+            USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
             TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },

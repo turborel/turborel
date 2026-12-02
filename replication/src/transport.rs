@@ -3,7 +3,7 @@
 
 use turborel::error::Result;
 
-use crate::{Configuration, ReplicaId};
+use crate::{Capabilities, Configuration, ReplicaId};
 
 /// \[DESIGN\] The ticks a link of a transport over connections may hear
 /// nothing before it is dropped and made again (RULES.md D1621). Its end
@@ -36,6 +36,13 @@ pub const SILENT_TICKS: u64 = 4;
 /// from the other end for `SILENT_TICKS` ticks is dropped and made again,
 /// the other member's name resolved afresh, so a member made again at a
 /// new address is reached within a view timeout.
+///
+/// \[DESIGN\] A transport whose links offer capabilities, as the server's
+/// does in each link's hello, sends a frame that needs one only to a member
+/// whose link speaks it, and withholds it from one whose link does not, as
+/// a frame lost (RULES.md D1680, D1681). It tells what each member's link
+/// speaks (`capabilities`), so the consensus never asks a member for what
+/// it cannot answer.
 pub trait Transport: Send + Sync {
     /// Sends `frame` to `to`.
     ///
@@ -55,5 +62,13 @@ pub trait Transport: Send + Sync {
     /// SQLCODE -910 if a member's address is malformed.
     fn reconfigure(&self, _configuration: &Configuration) -> Result<()> {
         Ok(())
+    }
+    /// \[DESIGN\] The capabilities the link to `member` speaks, the set
+    /// both ends have, as its last hello agreed (RULES.md D1680). None
+    /// while no hello has, so nothing is known of the member. By default
+    /// none is known, for a transport whose links offer nothing, as a
+    /// plug-in's, every frame then being sent as before.
+    fn capabilities(&self, _member: ReplicaId) -> Option<Capabilities> {
+        None
     }
 }

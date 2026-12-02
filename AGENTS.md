@@ -33,8 +33,8 @@ cargo xtask lint-audit [--write] # lint baseline counts (R-DEV-2)
 cargo xtask mutate [NAME]        # break each listed mechanism, expect its tests to fail (R-TEST-9)
 cargo xtask features [--from DIR]
                                  # SQL_FEATURES' rows, from CONFORMANCE.md's claims (D37)
-cargo xtask simulate [--seeds N] [--from S] [--plan NAME] [--databases]
-                                 # replication simulator sweeps longer than verify runs (D57)
+cargo xtask simulate [--seeds N] [--from S] [--plan NAME] [--databases] [--cluster]
+                                 # replication simulator sweeps longer than verify runs (D57, D1880)
 ```
 
 `verify` stops at the first failure. CI runs it on Linux, macOS and

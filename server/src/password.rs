@@ -202,7 +202,9 @@ impl Configurable for Pbkdf2 {
 /// \[DESIGN\] The mechanism `password`. A client sends its password, which
 /// is checked against the user's verifier in the database, over a secure
 /// connection only. A user not there is refused as a wrong password is,
-/// after as long, so a client cannot tell which.
+/// after as long, so a client cannot tell which. So is a user that signs
+/// in by certificate alone, which has no verifier to check against
+/// (RULES.md D2733).
 pub struct Password {
     db: Database,
     /// A verifier no password is checked against for a user not there, so
@@ -246,7 +248,7 @@ impl Exchange for Checking {
             return Step::Refuse("[DESIGN] a password is taken only over TLS, a Unix socket or a named pipe".into());
         }
         let password = String::from_utf8_lossy(input);
-        let kept = self.db.verifier(&self.user).ok().flatten();
+        let kept = self.db.password_verifier(&self.user).ok().flatten();
         let matches = check(kept.as_deref().unwrap_or(&self.decoy), &password);
         if kept.is_some() && matches {
             return Step::Accept(self.user.clone());

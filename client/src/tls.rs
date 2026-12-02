@@ -5,9 +5,15 @@
 //! the server's certificate against the name it connects to, or as its
 //! `TlsMode` says (`modes`, RULES.md D204). The handshake is done before
 //! Hello, so a server it does not trust is a connection failure (SQLSTATE
-//! 08006) that says why.
+//! 08006) that says why. A client's certificate and key may be files or
+//! held in memory (`identity`, RULES.md D2560).
 
+pub mod identity;
 pub mod modes;
+
+/// What a certificate says of whom it names and when it holds, and its
+/// times (RULES.md D2561).
+pub use turborel_protocol::der::{Described, Time};
 
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
@@ -73,6 +79,18 @@ pub fn presenting_to(store: RootCertStore, (chain, key): (&Path, &Path)) -> Resu
     let private = PrivateKeyDer::from_pem_file(key).map_err(unreadable(key))?;
     let presented = builder()?.with_root_certificates(store).with_client_auth_cert(certificates, private);
     Ok(Arc::new(presented.map_err(|e| failed(&format!("[DESIGN] cannot present {}: {e}", chain.display())))?))
+}
+
+/// A client's TLS that trusts the certificates of `store`, and presents
+/// to the server the certificate chain and key `identity` holds in memory
+/// (RULES.md D2560), as `presenting_to` presents those of files.
+///
+/// # Errors
+///
+/// A connection failure if rustls cannot make it.
+pub fn presenting_identity(store: RootCertStore, identity: &identity::Identity) -> Result<Arc<ClientConfig>> {
+    let presented = builder()?.with_root_certificates(store);
+    Ok(Arc::new(presented.with_client_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(identity.certified())))))
 }
 
 /// The failure of the PEM file `path` that cannot be read.

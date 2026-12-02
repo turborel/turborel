@@ -2,7 +2,9 @@
 //! printed, on a group of three members in one process. Each is a
 //! database kept in files, linked to the others over TCP in the clear.
 
-use std::sync::Arc;
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use turborel::db::{Database, OpenOptions};
@@ -20,10 +22,43 @@ pub(super) struct Member {
     pub(super) replica: Replication,
 }
 
-/// Ports free now, `count` of them.
+/// The first port `ports` gives, below the range the system gives a
+/// listener or a connection of port 0 from on the three platforms, so no
+/// other test's socket takes a member's port between its choosing and its
+/// node's start.
+const FIRST_PORT: u16 = 20_000;
+
+/// The ports `ports` gives a process from, apart from another test
+/// process's, as the process number spreads them.
+const PORTS_EACH: u16 = 12_000;
+
+/// The port `ports` tries next, in this process.
+static NEXT_PORT: AtomicU16 = AtomicU16::new(0);
+
+/// The ports `ports` gave and no node listens on yet, each held by a
+/// listener of the test's until its node starts (`member`).
+static HELD: Mutex<Vec<TcpListener>> = Mutex::new(Vec::new());
+
+/// Ports free now, `count` of them. They are tried in turn from a place of
+/// this process's below the system's own range, each never given twice in
+/// the process, and held until its node starts, as the server's tests do.
 pub(super) fn ports(count: usize) -> Vec<u16> {
-    let held: Vec<std::net::TcpListener> = (0..count).map(|_| std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap()).collect();
-    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+    let spread = u16::try_from(std::process::id() % 97).unwrap() * 120;
+    let mut found = Vec::new();
+    while found.len() < count {
+        let n = NEXT_PORT.fetch_add(1, Ordering::Relaxed);
+        let port = FIRST_PORT + spread.wrapping_add(n) % PORTS_EACH;
+        if let Ok(held) = TcpListener::bind(("127.0.0.1", port)) {
+            HELD.lock().unwrap().push(held);
+            found.push(port);
+        }
+    }
+    found
+}
+
+/// Lets go of `port`, held since `ports` gave it, for its node to listen.
+fn release(port: u16) {
+    HELD.lock().unwrap().retain(|l| l.local_addr().is_ok_and(|a| a.port() != port));
 }
 
 /// Member `me` of the group at `ports`, its database in `scratch`,
@@ -44,6 +79,7 @@ pub(super) fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio:
     let prepared = replication::prepare(&db, &dir, true).unwrap().unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     let holds = db.open_following(&fs, &dir, &OpenOptions::default()).unwrap();
+    release(ports[usize::try_from(me).unwrap() - 1]);
     let replica = prepared.start(&db, runtime.handle(), holds).unwrap();
     Member { db, replica }
 }

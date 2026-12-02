@@ -5,7 +5,8 @@
 //! CREATE_ROLE tells whether the user may create a role
 //! [ISO/IEC 9075-2:2023 §12.4 AR1, IW141]. CONNECTION_LIMIT,
 //! STATEMENT_LIMIT and WORKER_LIMIT are its limits, each null where it has
-//! none (RULES.md D1485).
+//! none (RULES.md D1485). SIGN_IN is how it signs in, PASSWORD,
+//! CERTIFICATE or PASSWORD OR CERTIFICATE (RULES.md D2730).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -15,7 +16,7 @@ use crate::value::Value;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
-/// create a role, and its limits.
+/// create a role, its limits, and how it signs in.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -31,6 +32,7 @@ impl SystemTable for Users {
             counted("CONNECTION_LIMIT", false),
             counted("STATEMENT_LIMIT", false),
             counted("WORKER_LIMIT", false),
+            text_column(("SIGN_IN", crate::db::SignIn::LONGEST), true),
         ]
     }
 
@@ -50,6 +52,7 @@ impl SystemTable for Users {
                     limit(limits.connections),
                     limit(limits.statements),
                     limit(limits.workers),
+                    users.sign_in_of(name).map_or(Value::Null, |w| text(w.words())),
                 ]
             })
             .collect())
