@@ -10,7 +10,7 @@
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 17] = [
+pub const ACCESS: [Mutation; 19] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -180,5 +180,25 @@ pub const ACCESS: [Mutation; 17] = [
         replacement: "        let waiting: Option<Reply> = None;",
         integration: &["client::refused::a_refusal_written_before_hello_is_read_when_hello_cannot_be_sent"],
         unit: &[],
+    },
+    Mutation {
+        name: "hold-given-first",
+        package: Package::Turboreld,
+        breaks: "the hold is set before its message at the start, so a client may be refused without it",
+        file: "turboreld/src/config_file.rs",
+        original: "    given.sort_by_key(|g| g.name.trim().eq_ignore_ascii_case(\"DATABASE.HOLD\"));\n",
+        replacement: "",
+        integration: &[],
+        unit: &["config_file::tests::the_hold_is_given_after_its_message"],
+    },
+    Mutation {
+        name: "hold-reload-order",
+        package: Package::Turboreld,
+        breaks: "a reload sets the hold before its message, so a client may be refused without it",
+        file: "turboreld/src/held.rs",
+        original: "        let own = HOLD.iter().rev().filter(",
+        replacement: "        let own = HOLD.iter().filter(",
+        integration: &[],
+        unit: &["held::tests::a_reload_tells_no_refusal_without_its_message"],
     },
 ];

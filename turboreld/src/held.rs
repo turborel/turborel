@@ -108,7 +108,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D2486, D2488. A reload that puts a hold
+    /// Verifies: [DESIGN] RULES.md D2488, D2489. A reload that puts a hold
     /// on sets its message first, and one that lifts it puts the hold back
     /// first, so no login in between is told the default text in place of
     /// the file's. Regression test (R-TEST-7). The hold was set before its
