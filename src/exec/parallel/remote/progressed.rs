@@ -11,8 +11,6 @@
 //! and leaves the one past them unread. A member of an older build tells
 //! none, and its rows are shown as not known, never as none.
 
-use std::sync::Arc;
-
 use super::Remote;
 use crate::physical::{Plan, Watch};
 
@@ -75,6 +73,8 @@ fn told(watch: &Watch, member: u32, (counts, steps): (&[u64], usize)) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use crate::parts::wire::Message;
     use crate::physical::Watching;
