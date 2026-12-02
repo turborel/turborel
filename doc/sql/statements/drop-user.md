@@ -21,20 +21,30 @@ user of the identifier made again has them. Each session signed in as
 it ends at its next statement, refused (SQLSTATE 28000), its transaction
 rolled back and its connection closed.
 
+A holder of USER_ADMIN, a role the owner grants *(extension)*, drops
+any user but the owner, the holders and itself. It makes no user of the
+dropped user's name again, since what the name owns stays with it, and
+the owner alone does ([Managing users without the
+owner](../../operator/05-users.md#managing-users-without-the-owner)).
+
 It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or a holder of USER_ADMIN.
 3. The user exists, and is not the database's owner. The owner is
    changed by [ALTER DATABASE](alter-database.md) OWNER TO, or by the
    operator with `turboreld user owner`
    ([Users and Authentication](../../operator/05-users.md)).
+4. Of a holder of USER_ADMIN, the user is not a holder, nor the holder
+   itself.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner, or a holder of USER_ADMIN, the role the owner
+grants, of a user it manages ([Managing users without the
+owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
 ## ERRORS
 
@@ -42,7 +52,8 @@ The database's owner alone.
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -103 | There is no such user, or it is the database's owner |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder or itself |
 
 ## EXAMPLES
 
@@ -66,5 +77,5 @@ users who sign in.
 ## SEE ALSO
 
 [CREATE USER](create-user.md), [ALTER USER](alter-user.md),
-[ALTER DATABASE](alter-database.md), [REVOKE](revoke.md),
+[ALTER DATABASE](alter-database.md), [GRANT](grant.md), [REVOKE](revoke.md),
 [Users and Authentication](../../operator/05-users.md)

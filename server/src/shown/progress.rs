@@ -12,8 +12,10 @@
 //! with no lock they take, so reading them never stops a statement. A
 //! statement ended leaves none.
 //!
-//! Who sees which rows is as CONNECTIONS: the database's owner and a
-//! holder of MONITOR every connection's, any other user its own.
+//! Who sees which rows is as CONNECTIONS. The database's owner and a
+//! holder of MONITOR see every connection's, a holder of USER_ADMIN its
+//! own and those of the users it manages (RULES.md D2747), and any other
+//! user its own.
 
 use std::sync::Arc;
 
@@ -59,7 +61,7 @@ impl SystemTable for StatementProgress {
             .0
             .locked()
             .iter()
-            .filter(|(_, e)| every || e.user.as_deref() == Some(seen.auth))
+            .filter(|(_, e)| every || e.user.as_deref().is_some_and(|u| u == seen.auth || seen.manages(u)))
             .filter_map(|(id, e)| Some((*id, Arc::clone(e.stop.as_ref()?))))
             .collect();
         Ok(sessions.iter().flat_map(|(id, stop)| stop.activity().progress().into_iter().map(|p| row(*id, &p))).collect())

@@ -67,12 +67,18 @@ one, where it is granted to the user or to PUBLIC
 INFORMATION_SCHEMA.USERS shows it in DEFAULT_ROLE. A role named with
 limits is checked first, so a role that is no role changes nothing.
 
+A holder of USER_ADMIN, a role the owner grants *(extension)*, alters
+any user but the owner, the holders and itself. It gives CREATE ROLE
+only if it may create roles itself, and a default role only of a role
+granted to the user or to PUBLIC, never USER_ADMIN ([Managing users
+without the owner](../../operator/05-users.md#managing-users-without-the-owner)).
+
 It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or a holder of USER_ADMIN.
 3. The user exists.
 4. Of a password, the database has a credentials plug-in to make a
    verifier. A server always has one.
@@ -81,10 +87,16 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    neither does it of SIGN IN BY a way that takes passwords with no
    literal. Such a user has no password to keep.
 7. A `<default role>` is written once, and names a role.
+8. Of a holder of USER_ADMIN, the user is not the owner, a holder, nor
+   the holder itself. CREATE ROLE is given only by a holder that may
+   create roles, and a `<default role>` names a role granted to the user
+   or to PUBLIC and not USER_ADMIN.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner, or a holder of USER_ADMIN, the role the owner
+grants, of a user it manages ([Managing users without the
+owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
 ## ERRORS
 
@@ -93,8 +105,9 @@ The database's owner alone.
 | 0A000 | -900 | A limit is past 4294967295 |
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE or a whole `<user property>` is not written |
-| 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, or a password is kept or given that rule 6 refuses |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder gives CREATE ROLE it may not use or makes USER_ADMIN a default role |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder or itself |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES
@@ -204,5 +217,5 @@ implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 [CREATE USER](create-user.md), [DROP USER](drop-user.md),
 [CREATE ROLE](create-role.md), [SET ROLE](set-role.md),
-[ALTER DATABASE](alter-database.md),
+[GRANT](grant.md), [ALTER DATABASE](alter-database.md),
 [Users and Authentication](../../operator/05-users.md)

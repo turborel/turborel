@@ -49,7 +49,8 @@ fn every_table_keeps_the_contract() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.3.3, §21.3.17] USERS has
 /// each `<authorization identifier>` known, of schemas, grantors and
-/// grantees, "_SYSTEM" and PUBLIC among them. CHECK_TABLE_USAGE has each
+/// grantees, "_SYSTEM", PUBLIC and the role USER_ADMIN of every database
+/// (RULES.md D2740) among them. CHECK_TABLE_USAGE has each
 /// table a CHECK references, its own and those its subqueries read, and
 /// the table of a NOT NULL constraint.
 #[test]
@@ -67,6 +68,7 @@ fn users_and_check_tables_are_described() {
             "SF_INFORMTN_SCHEMA",
             "ST_DEFINITION_SCHEMA",
             "ST_INFORMTN_SCHEMA",
+            "USER_ADMIN",
             "_SYSTEM"
         ]
     );

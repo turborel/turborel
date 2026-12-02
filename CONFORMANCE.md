@@ -2053,6 +2053,7 @@ roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 | SET ROLE | §19.3 SR1, GR1 to GR5 | 25001 in a transaction. The value is a character string (-103), trimmed and read as an identifier. 0P000 if the cell holds no user, or no authorization of the role is granted to the user or to PUBLIC. NONE removes the role. SET SESSION AUTHORIZATION removes it too [§19.2 GR8], and takes no role's name (28000). |
 | Default role | §4.45.2, §19.3 GR3 | [EXTENSION] A session of the standard begins with no role. A user may have a default role, set by DEFAULT ROLE and taken away by NO DEFAULT ROLE in CREATE and ALTER USER, which must be a role as it is set (-103). A session begins with it, as if SET ROLE of it ran first, where it is granted to the user or to PUBLIC then. Else it is passed over, the session begins with no role, and the diagnostics and a server's client are told, warning 01T03. It is logged and checkpointed with the user, and USERS shows it (RULES.md D2600 to D2604). A role revoked from the user stays the current role of its open sessions, and enabled [§4.42.4, §4.42.1.2, §12.7 GR], while a role dropped takes its privileges from them (RULES.md D2607). |
 | Role at sign-in | §19.3 GR2, GR3 | [EXTENSION] A connection may name a role, in Hello's or ChangeUser's tail 22, set before Ready by the rules of SET ROLE. One that is no role, or granted neither to the user nor to PUBLIC, refuses the login with 0P000 (RULES.md D2605, D2606). |
+| USER_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database, which no `<role definition>` creates and DROP ROLE does not drop (-103), and whose name no role or user takes (-103). Only the owner grants and revokes it, a GRANT by another refused as §12.5 GR1 refuses a grantor without the admin option (0P000) and a REVOKE as §12.7 AR1b does (-104). It is granted to users alone, not to PUBLIC or a role and not WITH ADMIN OPTION (-103). A REVOKE of it takes the authorizations to the grantees named whichever owner granted them. A user it is granted to runs CREATE, ALTER and DROP USER, END CONNECTION and CANCEL CONNECTION of each user but the owner, the holders and itself, and sees their rows of USERS and CONNECTIONS, else -104 and 42T01. It creates no user of an authorization identifier known [§12.4 SR1's list], gives the right to create roles only if it has it, and a default role only of a role granted to the user or to PUBLIC. A revoke takes the power at the next statement (RULES.md D2740 to D2749). |
 | Grantor | §12.8, §12.2, §12.3 | GRANTED BY CURRENT_USER is the current user and CURRENT_ROLE the current role, each one that is there (-103). Omitted, the grantor is the current user, else the current role. A privilege a role granted stands while the role holds it grantably, through its applicable roles too [§12.7 GR2b i 2]. |
 | Schemas | §11.1 SR2b, §4.42.4 | CREATE SCHEMA AUTHORIZATION names a role the session has enabled. A `<schema definition>`'s CREATE ROLE and GRANT of roles run as its owner, before its other elements. |
 | Kept | §4.42.3 | Roles and role authorizations are logged with their statements, each definition's cell beside it, and kept in a checkpoint's snapshot. DEFINITION_SCHEMA.USERS lists each role. A server signs in no session as a role (28000). |
@@ -4382,7 +4383,9 @@ on any number of threads
 ### Users
 
 No standard defines these (RULES.md D43). They run outside a
-transaction, by the database's owner.
+transaction, by the database's owner. CREATE, ALTER and DROP USER run
+too by a holder of USER_ADMIN, for each user but the owner, the holders
+and itself (RULES.md D2743).
 
 ```
 CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
@@ -4401,12 +4404,15 @@ plug-in makes a verifier of a password. The server's is PBKDF2-HMAC-SHA256,
 keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
 password, by certificate or by either, shown in USERS' SIGN_IN, and a
 user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
-Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`.
+Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`, and
+`holds_user_admin` tells whether a user holds USER_ADMIN.
 
 ### A server's connections
 
 No standard defines these (RULES.md D42). They run by the database's
-owner, in a transaction or not. An ID of no connection served is SQLSTATE 08003.
+owner, in a transaction or not, and by a holder of USER_ADMIN for a
+connection of a user it manages, which `ServedConnections::user_of`
+tells (RULES.md D2746). An ID of no connection served is SQLSTATE 08003.
 
 ```
 END CONNECTION id      -- ends it, cancels what it runs, rolls back its session

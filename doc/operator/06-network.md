@@ -276,7 +276,11 @@ statement it runs, with
 that serves a database does so through `Server::operator`, taken before
 it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
 connection cancels the statement it runs, as a client's cancel does, then
-closes it, its transaction rolled back. The client is told so.
+closes it, its transaction rolled back. The client is told so. A holder
+of USER_ADMIN ends and cancels the connections of the users it manages,
+and is refused those of the owner and of the holders, SQLSTATE 42T01
+([Managing users without the
+owner](05-users.md#managing-users-without-the-owner)).
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the server's operator ended the connection
@@ -293,7 +297,8 @@ connection does. Its transaction is rolled back and its locks let go. A
 client that sent its next request ahead, or closed a TLS connection
 with its closing alert, is found as the statement ends instead.
 
-The database's owner sees the connections served, and the server's
+The database's owner sees the connections served, a holder of USER_ADMIN
+those of the users it manages beside its own, and the owner alone the server's
 counts, in INFORMATION_SCHEMA.CONNECTIONS and INFORMATION_SCHEMA.SERVER
 ([The Information Schema](../sql/07-information-schema.md)), and
 [Monitoring](11-monitoring.md) shows what each session does. Here the

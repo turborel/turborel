@@ -1099,6 +1099,7 @@ as the core of its verification approach (§8).
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
 | D2488 | SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it |
+| D2489 | The hold's message is set before the hold and put back after it, so no client is refused without it |
 | D2520 | The processors are counted again as the settings change and on SIGHUP, and what follows them follows |
 | D2521 | The buffer pool and a store's cache grow and shrink in place as their settings change |
 | D2530 | INFORMATION_SCHEMA.RETAINED_HISTORY gives the bytes kept so a restore or a copy can reach back, by part and in all, to the owner and MONITOR |
@@ -1138,6 +1139,16 @@ as the core of its verification approach (§8).
 | D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
 | D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 | D2721 | A read or copy of a chunk whose object a sweep took meanwhile fetches again where the chunk is now |
+| D2740 | USER_ADMIN is a predefined role of every database, an extension, which no one creates or drops and no user is named |
+| D2741 | Only the owner grants and revokes USER_ADMIN, to users alone and without the admin option, logged and kept as every role authorization |
+| D2742 | A holder is a user USER_ADMIN is granted to, read from the grants at each statement, so a revoke takes the power from its next statement |
+| D2743 | A holder runs CREATE, ALTER and DROP USER of each user but the owner, the holders and itself, checked in the change that makes it |
+| D2744 | A holder makes no user of a name the database knows as an authorization identifier, so a new user inherits nothing |
+| D2745 | A holder gives no more than it has, the right to create roles only if it has it and a default role only of a role the user holds |
+| D2746 | A holder ends and cancels the connections of the users it manages, whose users a server's `ServedConnections` tells |
+| D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
+| D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
+| D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
 
 ### The project
 
@@ -35327,6 +35338,37 @@ cannot be read, or a value its setting refuses, changes that setting not
 at all and is told on the database's sink as a failure, so a mistyped
 file never lifts or puts on a hold by accident.
 
+#### D2489. The hold's message is set before the hold and put back after it, so no client is refused without it
+
+DATABASE.HOLD and DATABASE.HOLD_MESSAGE are two settings, each set on
+its own. Set in the wrong order, a client that logs in between is
+refused REFUSED with the default text, and a client never retries
+08T01, so it keeps that text. A 20-run loop of the SIGHUP test showed
+it once.
+
+So the program sets the message first. As it starts, DATABASE.HOLD is
+given after every other setting, wherever the file or `--set` names it
+(`config_file::given`). On SIGHUP, `Held::retake` sets what the file
+names, the message before the hold, then puts back what it no longer
+names, the hold before the message, so a hold lifted is lifted before
+its message goes. Both take the order from one rule,
+`settings::set_last`, so it lives in one place. SQL sets neither (D2485), so no statement opens the
+window, and one SET for both is not needed. A program that embeds the
+database and sets both sets the message first, as Appendix C and the
+Operator's Guide say, as its API sets one setting a call.
+
+Each SIGHUP retakes the holds on a thread of its own, and every
+program in a process hears every SIGHUP, so two retakes may run at
+once. Interleaved, one that read the file before it changed may set
+the hold after the other put the message back, and the client is told
+the default text all the same. So `held::retake_all` takes every
+database's hold again under a lock of its own, the file read and the
+settings set under it, and the later retake reads the file last and
+wins. The holds are locked only to be listed, never while a file is
+read, so a slow disk stalls nothing else that lists them. The
+SIGHUP test, beside a test of another program that signals the same
+process, showed it.
+
 #### D2520. The processors are counted again as the settings change and on SIGHUP, and what follows them follows
 
 A server in a container, or held by an operator to some processors,
@@ -35996,7 +36038,8 @@ STATEMENT_BEGAN, NODE_ID, NODE_KIND, MEMBER_ID, ROWS_DONE and
 ROWS_ESTIMATED, named as the information schema names a view's
 columns. ROWS_ESTIMATED is null where the planner made none. Who sees
 which rows is as CONNECTIONS (D520), every connection's for the
-database's owner and a holder of MONITOR, and a user's own for any
+database's owner and a holder of MONITOR, a holder of USER_ADMIN's own
+and those of the users it manages (D2747), and a user's own for any
 other. A point read and a point write of a prepared statement run no
 plan's nodes and count nothing, so the paths that run most pay
 nothing.
@@ -36328,6 +36371,164 @@ later change of the way would bring back a password no one chose for
 it. So each is refused for such a user (SQLCODE -103), and a password is
 given only with the way that takes it. A user of PASSWORD OR
 CERTIFICATE takes a new password as a user of PASSWORD does.
+
+#### D2740. USER_ADMIN is a predefined role of every database, an extension, which no one creates or drops and no user is named
+
+A tool that keeps a database's users in step with a directory outside
+it, as an identity provider or a hosting service, would otherwise hold
+the owner's password, since the owner alone ran CREATE, ALTER and DROP
+USER (D43). Every routine sign-in would then be the owner's, and a new
+password of the owner's would stop the tool and with it the revocations
+it enforces. So the owner grants the power to manage users as a role,
+by the standard's own GRANT and REVOKE of roles.
+
+The role is USER_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format.
+`Roles::is_role` knows the name, so CREATE ROLE USER_ADMIN and CREATE
+USER USER_ADMIN are refused as any name of a role is (§12.4 SR1), and
+DROP ROLE USER_ADMIN is refused (SQLCODE -103). The Definition Schema's
+USERS lists it among the authorization identifiers. A predefined role is
+an extension. The standard's roles are each created by a `<role
+definition>`. MONITOR (D520) is a role the owner creates, and a role of
+that name another user created gives nothing. USER_ADMIN needs no such
+check, since no one creates it.
+
+#### D2741. Only the owner grants and revokes USER_ADMIN, to users alone and without the admin option, logged and kept as every role authorization
+
+A GRANT or REVOKE naming USER_ADMIN is checked as the statement runs to
+have the owner's user identifier as its grantor (`role_access`), as a
+rule that reads the users is (D75). A GRANT by another is refused as the
+standard refuses a grantor that does not hold the role WITH ADMIN OPTION
+(§12.5 GR1), SQLCODE -104 and SQLSTATE 0P000, and a REVOKE by another as
+§12.7 AR1b refuses one, SQLCODE -104. So a holder that creates a user
+cannot make it a holder, and no holder escalates past another.
+
+The grant is to users alone. WITH ADMIN OPTION, PUBLIC and a role as the
+grantee are refused (SQLCODE -103), checked against the catalog so a
+replay checks them again. Without the admin option no one but the owner
+could pass it on, and with no role or PUBLIC between, a holder is
+exactly a user it is granted to. A role granted USER_ADMIN that a holder
+administered would otherwise let the holder make holders.
+
+The owner changes by ALTER DATABASE OWNER TO, so a grant made by one
+owner is revoked by the next. A REVOKE of USER_ADMIN identifies its
+authorizations to the grantees named whichever grantor made them, an
+extension of §12.7 GR1b, which identifies those of the grantor alone.
+Since none is grantable, none depends on another and none is abandoned.
+
+Each grant is a role authorization descriptor, made by a role statement
+in a transaction, logged with the statement's text and replayed as every
+statement of roles is. So it needs no record kind of its own, a
+checkpoint's image keeps it among the role authorizations, and every
+replica, standby, backup and restore has it. The record kinds 29 to 32
+stay as they were.
+
+#### D2742. A holder is a user USER_ADMIN is granted to, read from the grants at each statement, so a revoke takes the power from its next statement
+
+`State::user_admin` is whether a name is a user and has an authorization
+of USER_ADMIN to it. Each statement reads it from the definitions it
+runs against, as MONITOR's power is read (D520), so the role need not be
+set. SET ROLE USER_ADMIN is taken, as of any role granted, and adds
+nothing.
+
+A revoke committed takes the power at the holder's next statement, even
+where its session set USER_ADMIN as its role. That differs from D2607,
+by which a role revoked stays an open session's current role with its
+privileges. Those privileges are on objects and follow the standard's
+model, while managing users is a power over who may sign in, which the
+owner revokes to stop it at once. The owner's own password changes
+nothing of a holder, which signs in by its own.
+
+#### D2743. A holder runs CREATE, ALTER and DROP USER of each user but the owner, the holders and itself, checked in the change that makes it
+
+A holder runs every form of CREATE, ALTER and DROP USER, a password, a
+way of signing in (D2730), limits (D1485), a default role (D2601) and
+the right to create roles among them, for each user it manages. It
+manages every user but the owner, a holder of USER_ADMIN, and itself. So
+it takes over neither the owner nor another administrator, and raises
+neither its own limits nor its own rights. ALTER DATABASE stays the
+owner's (D43), as do backups by their own rules. The host program's API
+manages users unrestricted, as before.
+
+`State::may_manage` checks a statement's user and its target in the same
+change of the definitions that makes it (`Database::change`), after a
+first check against a snapshot so no verifier is made for a statement
+refused. A REVOKE of USER_ADMIN is a role statement whose change is
+published as it commits. So CREATE USER racing a revoke is ordered. A
+revoke committed first refuses it, and one not yet committed finds it
+made, which a test shows by interleaving the two.
+
+#### D2744. A holder makes no user of a name the database knows as an authorization identifier, so a new user inherits nothing
+
+A user dropped leaves what its authorization identifier owns and holds
+(D43). A holder that made a user of that name again, with a password it
+chose, would take over what the old user owned and was granted. That
+includes a dropped holder's grant of USER_ADMIN. So a holder makes a
+user only of a name the database knows nothing of, no schema's owner,
+no grantor or grantee of a privilege or role, and no role (§12.4 SR1's
+list, `known_identifier`). The owner makes a user of any name, as
+before. A holder may drop a user that owns objects. They stay, and only
+the owner can make the user again.
+
+#### D2745. A holder gives no more than it has, the right to create roles only if it has it and a default role only of a role the user holds
+
+Who may create roles is implementation-defined (§12.4, IW141), and is
+the owner and each user it allows (D43, `creators`). USER_ADMIN adds no
+one to them. A holder creates roles only if the owner allowed it, and
+gives a user it manages ALTER USER ... CREATE ROLE only then (SQLCODE
+-104). It may take the right away. It grants and revokes a role only as
+the standard lets any grantor, by the admin option (§12.5 GR1), so a
+role whose privileges it lacks reaches no user through it.
+
+A default role a holder sets must be granted to the user or to PUBLIC,
+as a session would begin with it (D2603), else it is refused (SQLCODE
+-103). USER_ADMIN is no default role a holder sets (SQLCODE -104), and
+since no session's role gives the power (D2742) it would give nothing.
+The owner sets any role, as D2601 says.
+
+#### D2746. A holder ends and cancels the connections of the users it manages, whose users a server's `ServedConnections` tells
+
+END CONNECTION and CANCEL CONNECTION (D42) are run by the owner, and by
+a holder for a connection whose user it manages. `ServedConnections`
+gains `user_of`, which tells a connection's user as a `ConnectionUser`,
+untold, still logging in, or a user. The server tells it from its
+CONNECTIONS rows (`Operator`). A holder is refused a connection still
+logging in or of a user it does not manage (SQLSTATE 42T01), and asks no
+connection whose user is not told, which it is told is not served
+(SQLSTATE 08003). By default an extension's `ServedConnections` tells
+none, so a holder ends nothing through it until it tells.
+
+#### D2747. A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages
+
+INFORMATION_SCHEMA.USERS shows the owner every user and any other user
+itself (D43). A holder sees itself and each user it manages, so a tool
+reads back what it keeps. CONNECTIONS shows a holder its own
+connections and those of the users it manages, as the owner and MONITOR
+see every one (D520). The owner's rows and other holders' stay hidden
+from it. CONNECTION_ATTRIBUTES and SERVER stay the owner's.
+
+#### D2748. A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had
+
+A refusal of a privilege is SQLCODE -104 in class 42, access rule
+violation. A tool keeping users in step needs to tell a target the
+owner protects from a power it lacks, so a holder refused the owner, a
+holder, itself, a connection of one, or a new user's name the database
+knows, fails with 42T01, a subclass of Turborel's own in the standard's
+class (§24.1). Where a refusal has a code already it keeps it. A GRANT
+of USER_ADMIN by other than the owner is 0P000 as §12.5 GR1's refusal,
+ALTER DATABASE and a user statement by a user that holds nothing are
+-104 with 42000, and a rule of the grant's form is -103.
+
+#### D2749. A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach
+
+A holder sets the password of each user it manages, so it may sign in
+as any of them and use their privileges. That is the power a directory
+holds over its people, and no rule here hides it. The manual says so,
+so the owner grants USER_ADMIN only to whom it would trust with those
+users' privileges. What a holder cannot reach is the owner, its
+password, its sessions and the right to grant USER_ADMIN, and the other
+holders. A holder refused none of these escalates no further than the
+users it manages.
 
 ## 2. Project layout
 
