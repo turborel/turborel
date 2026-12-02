@@ -74,6 +74,7 @@ fn a_user_granted_backup_takes_backups_and_reads_their_views() {
     assert_eq!(rows(&b, "SELECT * FROM INFORMATION_SCHEMA.FILES").unwrap(), Vec::<String>::new());
     exec(&owner, "REVOKE BACKUP FROM B RESTRICT").unwrap();
     owner.commit().unwrap();
+    b.rollback().unwrap();
     assert_eq!(exec(&b, "CREATE RESTORE POINT AFTER_LOAD").unwrap_err(), Code::Privilege, "revoked");
     assert_eq!(rows(&b, backups).unwrap(), Vec::<String>::new(), "revoked");
 }
