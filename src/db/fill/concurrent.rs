@@ -5,7 +5,12 @@
 //! (`ConcurrentLoad::add_each`), beside the other runs adding theirs, until no
 //! part is left. So the parts even out among the threads, and the adds,
 //! most of such a build, are on every thread. The thread filling the index
-//! then ends the load (`ConcurrentLoad::finish`).
+//! then ends the load (`ConcurrentLoad::finish`). A load beside writers,
+//! as CREATE INDEX makes, then trains what its method trains once it holds
+//! enough entries, its passes run by the fill's workers (`fill/spread.rs`),
+//! before the index's definition is logged. So an index built on a table
+//! that holds enough rows is logged trained, and every copy holds it so
+//! before any write (RULES.md D1565, D1580, D1584).
 //!
 //! Nothing is held, so the work area is not drawn on. A part that fails
 //! stops every run past it, and the error raised is that of the first part
@@ -18,6 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::State;
 use super::parts::Parts;
 use super::sorted::Failed;
+use super::spread::Workers;
 use crate::error::{Code, Result, SqlError};
 use crate::exec::{Morsels, Work};
 use crate::index::{ConcurrentLoad, Index, LoadKind};
@@ -40,7 +46,7 @@ fn not_concurrent() -> SqlError {
 ///
 /// # Errors
 ///
-/// The first part's to fail, then the index's as its load ends.
+/// The first part's to fail, then the index's as its load ends and trains.
 pub(super) fn fill(st: &State, (index, parts): (&Arc<dyn Index>, &Arc<Parts>), (degree, kind): (usize, LoadKind)) -> Result<u64> {
     let load = index.concurrent_load(kind).ok_or_else(not_concurrent)?;
     let shared = Arc::new(Shared::default());
@@ -58,6 +64,9 @@ pub(super) fn fill(st: &State, (index, parts): (&Arc<dyn Index>, &Arc<Parts>), (
     }
     parts.checked()?;
     load.finish(kind)?;
+    if kind == LoadKind::BesideWriters {
+        load.train(&Workers { st, stop: parts.stop.clone(), degree })?;
+    }
     Ok(entries)
 }
 

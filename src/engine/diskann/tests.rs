@@ -18,6 +18,7 @@ mod linked;
 mod merged;
 mod pq;
 mod recall;
+mod trained;
 
 /// Page size of the tests' pager files.
 const PAGE: u32 = 8192;

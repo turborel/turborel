@@ -14,7 +14,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
-use crate::engine::spread::Alone;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
@@ -73,10 +73,7 @@ impl DiskAnn {
     /// following another's deltas consolidates and trains nothing of its
     /// own (RULES.md D1584).
     fn maintain_once(&self) -> Result<bool> {
-        if self.training_due() {
-            let sample = self.sample(SAMPLE)?;
-            self.train(&sample, &Alone)?;
-            self.refresh_cache()?;
+        if self.train_due(&Alone)? {
             return Ok(true);
         }
         if self.consolidation_due() {
@@ -88,6 +85,27 @@ impl DiskAnn {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// \[DESIGN\] (RULES.md D1565, D1584) Trains its codes if training is
+    /// due, the codebook's passes and the encoding run by `spread`, and
+    /// makes its hot-node cache again. Whether it trained. Maintenance
+    /// trains so on its one thread, and a build beside writers on the
+    /// fill's workers as it ends, before its definition is logged. The
+    /// codebook's delta is pushed, and a build logs the index whole after
+    /// its definition, its codebook with it.
+    ///
+    /// # Errors
+    ///
+    /// As `train` and `refresh_cache`.
+    pub fn train_due(&self, spread: &dyn Spread) -> Result<bool> {
+        if !self.training_due() {
+            return Ok(false);
+        }
+        let sample = self.sample(SAMPLE)?;
+        self.train(&sample, spread)?;
+        self.refresh_cache()?;
+        Ok(true)
     }
 
     /// Up to `most` live vectors, evenly spread over the nodes.

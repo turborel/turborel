@@ -232,6 +232,11 @@ impl Engine for IvfEngine {
             LoadKind::BesideWriters => false,
         }
     }
+    // Its centroids and codec trained as a build ends, on the fill's
+    // workers, once it holds enough entries (RULES.md D1565, D1580).
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.ivf.train_built(spread)
+    }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
     }

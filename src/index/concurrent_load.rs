@@ -5,10 +5,13 @@
 //! here (`Index::concurrent_load`). A parallel fill then has each of its
 //! workers add the entries of the parts it takes, beside the others, and
 //! ends the load on the thread filling the index (`db/fill/concurrent.rs`).
+//! A load beside writers then trains, on those workers, what the method
+//! trains once it holds enough entries (`ConcurrentLoad::train`).
 //! The index holds the entries a load by one thread holds, though its
 //! structure depends on the order the adds met in. The contract test is
 //! `test/integration/parallel/builds.rs`.
 
+use crate::engine::spread::Spread;
 use crate::error::Result;
 use crate::index::{Key, LoadKind};
 use crate::storage::RowId;
@@ -49,4 +52,18 @@ pub trait ConcurrentLoad: Send + Sync {
     ///
     /// The index's storage's, and a check of its entries the load makes.
     fn finish(&self, kind: LoadKind) -> Result<()>;
+
+    /// \[DESIGN\] (RULES.md D1565) Once a load beside writers has ended,
+    /// trains what the method trains once it holds enough entries, as its
+    /// maintenance would, its passes run by `spread`, the fill's workers.
+    /// It is called once, from the thread filling the index, before the
+    /// index is logged. By default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// The method's, training, and the spread's.
+    fn train(&self, spread: &dyn Spread) -> Result<()> {
+        let _ = spread;
+        Ok(())
+    }
 }

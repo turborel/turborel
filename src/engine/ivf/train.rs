@@ -86,8 +86,7 @@ impl Ivf {
     fn training_due(&self) -> Option<bool> {
         let inner = &*self.inner;
         let Ok(state) = read(&inner.state) else { return None };
-        let rows = u64::try_from(MIN_LISTS.saturating_mul(TRAIN_PER_LIST)).unwrap_or(u64::MAX);
-        let untrained = state.trained_on == 0 && state.live >= rows;
+        let untrained = untrained((state.live, state.trained_on));
         let grown = state.trained_on > 0 && state.live >= state.trained_on.saturating_mul(RETRAIN_GROWTH);
         let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) > state.live.saturating_add(state.dead);
         let set = inner.tuning.lists.load(Relaxed);
@@ -111,8 +110,12 @@ impl Ivf {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        let (centres, target) =
-            if anew { self.trained_anew(&old, counts)? } else { ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target) };
+        // Maintenance runs as a job of its own, on its one thread.
+        let (centres, target) = if anew {
+            self.trained_anew(&old, counts, &Alone)?
+        } else {
+            ((old.centroids.clone(), old.codec.clone()), read(&inner.state)?.target)
+        };
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
         let mut built = self.rebuild(centres, &Source::Lists(&old))?;
@@ -136,25 +139,90 @@ impl Ivf {
 
     /// Centroids and a codec trained anew on a sample of `old`'s lists, of
     /// an index of `counts` live entries and rows trained on, and the lists
-    /// trained for.
+    /// trained for. The passes run on `spread`'s threads.
     ///
     /// # Errors
     ///
-    /// As `maintain`.
-    fn trained_anew(&self, old: &Shape, counts: (u64, u64)) -> Result<(Centres, usize)> {
+    /// As `maintain`, and the spread's.
+    fn trained_anew(&self, old: &Shape, counts: (u64, u64), spread: &dyn Spread) -> Result<(Centres, usize)> {
         let inner = &*self.inner;
         let (flat, target, codec, held) = self.sampled(old, counts)?;
         let (dims, flat) = (inner.dims, Arc::new(flat));
         let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
-        // Maintenance runs as a job of its own, on its one thread.
-        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, &Alone)? } else { Vec::new() };
+        let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed, spread)? } else { Vec::new() };
         let codec = match (codec, inner.quantizer.as_ref().filter(|_| !flat.is_empty())) {
             (Some(codec), _) => Some(codec),
-            (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
+            (None, Some(quantizer)) => Some(quantizer.train_spread(&flat, dims, inner.seed, spread)?),
             (None, None) => None,
         };
         drop((flat, held));
         Ok(((centroids, codec), target))
+    }
+
+    /// \[DESIGN\] (RULES.md D1565, D1580) Trains it as a build beside
+    /// writers ends, if it is untrained, keeps full vectors and holds
+    /// enough live entries to train, as maintenance trains it on its one
+    /// thread. A sample of its lists, k-means and its quantizer's codec are
+    /// trained by `spread`, the fill's workers, and each live entry is
+    /// placed by `spread` in the list of its nearest centroid. A database
+    /// following a log trains nothing. Whether it trained. A change
+    /// meanwhile lets the work go, and maintenance trains it later. What it
+    /// trained is logged after its definition (`db/trained.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `maintain`, and the spread's.
+    pub fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        let inner = &*self.inner;
+        let (old, changes, counts) = {
+            let state = read(&inner.state)?;
+            (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
+        };
+        if !untrained(counts) || old.codec.is_some() || inner.following.load(Acquire) {
+            return Ok(false);
+        }
+        let ((centroids, codec), target) = self.trained_anew(&old, counts, spread)?;
+        let (flat, rows, held) = self.live_flat(&old)?;
+        let flat = Arc::new(flat);
+        let placed = placed(&inner.metric, (&centroids, codec.as_ref()), (&flat, inner.dims), spread)?;
+        let mut built = self.rebuild((centroids, codec), &Source::Flat(&flat, &rows, &placed))?;
+        drop((flat, held));
+        built.target = target;
+        let mut state = write(&inner.state)?;
+        if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
+            drop(state);
+            // Unpublished; a failed free leaks pages only.
+            let _ = free_state(&inner.pool, inner.file, &built);
+            return Ok(false);
+        }
+        self.swap(&mut state, built)?;
+        Ok(true)
+    }
+
+    /// Every live entry of `shape`'s lists, which keep full vectors, as its
+    /// vector, one after another, and its row, an entry counted twice given
+    /// twice, with the room they hold of the memory budget.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget refuses them, and the buffer pool's.
+    fn live_flat(&self, shape: &Shape) -> Result<(Vec<f32>, Vec<u64>, Reservation)> {
+        let inner = &*self.inner;
+        let mut held = inner.budget.reserve(0, "an IVF index's entries trained in its build")?;
+        let (mut flat, mut rows, mut buf, mut v) = (Vec::new(), Vec::new(), Vec::new(), vec![0.0_f32; inner.dims]);
+        for head in &shape.heads {
+            lists::walk(&inner.pool, inner.file, (*head, shape.layout.width), &mut buf, &mut |_, _, e| {
+                let Some((row, count, _)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
+                decoded(shape, e.get(lists::ENTRY_HEAD..).unwrap_or_default(), &mut v);
+                for _ in 0..count {
+                    held.resize(held.bytes().saturating_add(size_of_val(v.as_slice())))?;
+                    flat.extend_from_slice(&v);
+                    rows.push(row);
+                }
+                Ok(())
+            })?;
+        }
+        Ok((flat, rows, held))
     }
 
     /// A sample of the live vectors, as stored, at most the target lists'
@@ -421,6 +489,14 @@ fn placed(
             (kmeans::nearest(&m, &c, dims, &stored).0, payload)
         }
     })
+}
+
+/// Whether an index of `live` entries, trained on `trained_on` rows, is
+/// untrained and holds enough to train, `MIN_LISTS` lists of
+/// `TRAIN_PER_LIST` each.
+fn untrained((live, trained_on): (u64, u64)) -> bool {
+    let rows = u64::try_from(MIN_LISTS.saturating_mul(TRAIN_PER_LIST)).unwrap_or(u64::MAX);
+    trained_on == 0 && live >= rows
 }
 
 /// The vector an entry's stored bytes stand for in `state`, into `out`.

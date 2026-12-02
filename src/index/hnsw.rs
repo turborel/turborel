@@ -212,6 +212,12 @@ impl Engine for HnswEngine {
             LoadKind::Whole => self.hnsw.save(),
         }
     }
+    // Its quantizer trained and its nodes recoded as a build ends, on the
+    // fill's workers, once it holds HNSW.TRAIN_AT nodes (RULES.md D1565,
+    // D1584).
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.hnsw.train_built(spread)
+    }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.hnsw.entries()
     }

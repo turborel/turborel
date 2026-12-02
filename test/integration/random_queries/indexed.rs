@@ -42,7 +42,7 @@ fn dense(parts: [u32; 4]) -> String {
 }
 
 /// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, SRC, DST,
-/// XD, XV), its shape a point at (X, Y) or, of every third row, a short
+/// XD, XV, HV, AV), HV and AV the vector DV, its shape a point at (X, Y) or, of every third row, a short
 /// line from it, its edge from SRC to DST and its order XD, a gift in
 /// every seventh, and XV the same order.
 fn row(k: u32) -> String {
@@ -57,7 +57,7 @@ fn row(k: u32) -> String {
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order}, {order}, {dense}, {dense})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -68,12 +68,17 @@ fn row(k: u32) -> String {
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
 /// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
 /// index of DV, an adjacency index of (SRC, DST), an `xml_path` index of
-/// XD and an `xml_value` index of XV, in `db`, whose log a member reads.
+/// XD, an `xml_value` index of XV, and an HNSW index of HV and a DiskANN
+/// index of AV that keep codes, in `db`, whose log a member reads. Each
+/// is built on the table filled, so each vector index is trained as it is
+/// built (RULES.md D1565): maintenance then finds nothing to train, and
+/// leaves its fingerprint and count of changes as they were.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
-         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT), XV XML(DOCUMENT))",
+         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT), XV XML(DOCUMENT), \
+         HV VECTOR(4, FLOAT32), AV VECTOR(4, FLOAT32))",
     )
     .unwrap();
     let s = db.session("I");
@@ -95,11 +100,21 @@ fn made(db: &Database) {
         "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
         "CREATE INDEX D_XV ON D (XV) USING xml_value",
+        "CREATE INDEX D_HV ON D (HV) USING hnsw WITH (HNSW.METRIC = EUCLIDEAN, HNSW.QUANTIZER = SQ8, HNSW.TRAIN_AT = 500)",
+        "CREATE INDEX D_AV ON D (AV) USING diskann WITH (DISKANN.QUANTIZER = PQ, DISKANN.PQ_BYTES = 2, DISKANN.TRAIN_AT = 500)",
     ] {
         exec(&s, index).unwrap();
     }
     s.commit().unwrap();
+    let stamps: Vec<_> = VECTORS.iter().map(|index| db.linked_stamp(index).unwrap()).collect();
+    assert!(db.index_lists("D_DV").unwrap().unwrap().1.len() > 1, "IVF trained in its build");
+    db.maintain().unwrap();
+    let after: Vec<_> = VECTORS.iter().map(|index| db.linked_stamp(index).unwrap()).collect();
+    assert_eq!(after, stamps, "each trained in its build");
 }
+
+/// The vector indexes of dense vectors, each trained as it is built.
+const VECTORS: [&str; 3] = ["D_DV", "D_HV", "D_AV"];
 
 /// A filter beyond any index's probe, of K, or of none.
 fn beyond(rng: &mut Rng) -> String {
@@ -165,7 +180,7 @@ fn probe(rng: &mut Rng) -> String {
 /// their shapes, or with calls of JSON and XML query operators of their
 /// documents, which go to members as what made them (RULES.md D1509), a
 /// count by group, the nearest rows of the inverted index by DOT or of
-/// the IVF index by EUCLIDEAN, or the best ranked of the full-text index,
+/// the IVF, HNSW or DiskANN index by EUCLIDEAN, or the best ranked of the full-text index,
 /// with a condition or none.
 fn query(rng: &mut Rng) -> String {
     let (cond, other) = (probe(rng), beyond(rng));
@@ -189,7 +204,8 @@ fn query(rng: &mut Rng) -> String {
             let near = dense([0, 1, 2, 3].map(|_| u32::try_from(rng.below(17_usize)).unwrap()));
             let filter = if rng.chance(50) { format!("WHERE {other}") } else { String::new() };
             let first = 1 + rng.below(12_usize);
-            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE(DV, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
+            let column = rng.pick(&["DV", "HV", "AV"]);
+            format!("SELECT K FROM D {filter} ORDER BY VECTOR_DISTANCE({column}, {near}, 'EUCLIDEAN') FETCH APPROX FIRST {first} ROWS ONLY")
         }
         _ => {
             let near = sparse(&[(u32::try_from(rng.below(23_usize)).unwrap(), 10), (40 + u32::try_from(rng.below(7_usize)).unwrap(), 3)]);
@@ -275,17 +291,19 @@ fn cut_as_shown(parts: &Session, (own, sql): (u64, &str)) -> (usize, usize) {
     (cut, scans.len() - cut)
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583; R-TEST-11.
-/// Random queries through a B-link, a hash, an R-tree, a full-text, a
-/// json, an inverted, an IVF, an adjacency, an `xml_path` and an
-/// `xml_value` index, and an R-tree of geometries deciding a window's or a
-/// distance's call, each with a filter beyond its probe, give the same
-/// outcome alone, in parts on two threads, and spread over two members
-/// faulted at random. Some are planned to spread and have morsels given by
-/// members. EXPLAIN of each in parts names the cut of an index it scans
-/// only if its index cuts the scan's probe, which its method says before
-/// the read, and some scans are cut and some not. Each query is made from
-/// a seed of its own, and a failure prints it and the SQL.
+/// Verifies: [DESIGN] RULES.md D1565, D1570, D1579, D1580, D1583;
+/// R-TEST-11. Random queries through a B-link, a hash, an R-tree, a
+/// full-text, a json, an inverted, an IVF, an adjacency, an `xml_path`, an
+/// `xml_value`, and a coded HNSW and DiskANN index, each built on the
+/// table filled and the vector ones trained so, and an R-tree of
+/// geometries deciding a window's or a distance's call, each with a filter
+/// beyond its probe, give the same outcome alone, in parts on two threads,
+/// and spread over two members faulted at random. Some are planned to
+/// spread and have morsels given by members. EXPLAIN of each in parts
+/// names the cut of an index it scans only if its index cuts the scan's
+/// probe, which its method says before the read, and some scans are cut
+/// and some not. Each query is made from a seed of its own, and a failure
+/// prints it and the SQL.
 #[test]
 fn random_queries_through_each_index_answer_alike_spread() {
     let (db, loopback, sessions) = setting();

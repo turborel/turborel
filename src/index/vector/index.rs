@@ -36,7 +36,7 @@ use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
 use crate::value::Value;
-use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
+use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric};
 
 mod loads;
 mod parts;
@@ -106,6 +106,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn loaded(&self, kind: LoadKind) -> Result<()> {
         let _ = kind;
         Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1565) As `ConcurrentLoad::train`, and whether
+    /// it trained. By default nothing.
+    ///
+    /// # Errors
+    ///
+    /// The engine's, training, and the spread's.
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        let _ = spread;
+        Ok(false)
     }
     /// The row of every entry, once each, read as taken.
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
@@ -323,21 +333,6 @@ impl<E: Engine> VectorIndex<E> {
 
     fn engine(&self) -> &E {
         &self.held.engine
-    }
-
-    /// The declared properties of a metric not built in checked on
-    /// `sample`, the first vectors the index is built of (R8.3). The
-    /// built-in metrics' properties are their tests'.
-    ///
-    /// # Errors
-    ///
-    /// VEC-0021, SQLCODE -910, if one fails.
-    fn spot_checked(&self, sample: &[Value]) -> Result<()> {
-        if crate::vector::is_built_in(self.measuring.name()) {
-            return Ok(());
-        }
-        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
-        spot_check(&*self.measuring, &views)
     }
 
     /// The vector of `key`, or none for a null.

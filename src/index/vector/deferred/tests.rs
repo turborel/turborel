@@ -18,6 +18,7 @@ struct Counts {
     links: AtomicUsize,
     runs: AtomicUsize,
     loads: AtomicUsize,
+    trains: AtomicUsize,
     refuse: AtomicBool,
 }
 
@@ -53,6 +54,10 @@ impl Engine for Counting {
     }
     fn concurrent(&self, kind: LoadKind) -> bool {
         kind == LoadKind::BesideWriters
+    }
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.0.trains.fetch_add(spread.degree(), Ordering::SeqCst);
+        Ok(true)
     }
     fn loaded(&self, _kind: LoadKind) -> Result<()> {
         self.0.flushes.fetch_add(1, Ordering::SeqCst);
@@ -263,8 +268,8 @@ impl Spread for Four {
 /// answers each method of the trait whose body is a default as its engine
 /// does, opening it to ask: a whole load is spread, a load beside writers
 /// is inserts at once, a run of inserts reaches the engine as one run, a
-/// load is handed the spread of four threads, and a concurrent load's end
-/// reaches it too.
+/// load is handed the spread of four threads, a concurrent load's end
+/// reaches it too, and so does a build's training, handed the same spread.
 #[test]
 fn a_deferred_engine_answers_every_default_as_its_engine() {
     let (engine, counts) = deferred();
@@ -276,5 +281,7 @@ fn a_deferred_engine_answers_every_default_as_its_engine() {
     assert_eq!(counts.loads.load(Ordering::SeqCst), 4);
     engine.loaded(LoadKind::Whole).unwrap();
     assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+    assert!(engine.train_built(&Four).unwrap());
+    assert_eq!(counts.trains.load(Ordering::SeqCst), 4);
     assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
 }

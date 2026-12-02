@@ -232,6 +232,9 @@ impl<E: Engine> Engine for Deferred<E> {
     fn loaded(&self, kind: LoadKind) -> Result<()> {
         self.engine()?.loaded(kind)
     }
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.engine()?.train_built(spread)
+    }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         match self.engine() {
             Ok(engine) => engine.entries(),
