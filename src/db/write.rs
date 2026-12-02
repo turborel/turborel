@@ -440,6 +440,7 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
         ObjectRows::Filled(logical) => (Some(logical), None),
         ObjectRows::Kept(plan, reads) => (None, Some((plan, reads))),
         ObjectRows::Point(kept, reads, _) => {
+            tx.stop.activity().planned(kept.plan_id());
             let entries = pointed::object_row(st, tx, (&bound, &kept, &reads), (&db, slots.as_deref().unwrap_or_default()))?;
             return Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries));
         }

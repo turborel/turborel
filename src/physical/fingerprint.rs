@@ -46,7 +46,7 @@ fn described(node: &Plan) -> (&'static str, Vec<String>) {
         }
         Plan::IndexJoin { table, index, .. } => ("IndexJoin", vec![table.to_string(), index.to_string()]),
         Plan::Nearest(read) => ("Nearest", vec![read.table.to_string(), read.index.clone()]),
-        Plan::System { read } => ("System", vec![read.name().to_owned()]),
+        Plan::System { read } => ("System", vec![read.name().to_string()]),
         Plan::Filter { .. } => ("Filter", Vec::new()),
         Plan::Product { .. } => ("Product", Vec::new()),
         Plan::HashJoin { .. } => ("HashJoin", Vec::new()),

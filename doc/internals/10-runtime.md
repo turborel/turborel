@@ -197,6 +197,20 @@ server tells its own through the database it serves. A failure of a
 statement's own SQL belongs to its client and is no event. What is
 counted stays in counters and is read when wanted.
 
+A statement's own counts are kept where its work is (D2540). Each thread
+counts the bytes it reads and writes through the file manager and the
+pages it finds in a pool or has read in, in cells of its own that no
+other thread writes (D2541). A statement reads them as each span of its
+work begins and ends, so a cursor fetched on several threads is counted
+on each, and a parallel part hands its workers' counts to the thread
+that reads its results. The thread's CPU time is read from the
+scheduler's own count for one statement in 15 of a session, since each
+read is a system call (D2542). A session times its waits for locks and
+for the log's sync as it wakes, and a server tells it how long its
+request waited for a worker (D2543). The tally keeps each statement's
+calls in fixed buckets of latency, and the identifier of its plan, a
+hash of the plan's shape (D2544, D2545).
+
 Events carry no wall-clock time, since the sink stamps them as it takes
 them. They carry no row data except a slow statement's text, and not
 that while anything is encrypted (D56). Anything that could flood is

@@ -48,7 +48,7 @@ fn a_statement_counts_its_pages_and_bytes() {
     let s = db.session("APP");
     rows(&s, "SELECT COUNT(*) FROM T WHERE K >= 0").unwrap();
     s.run("UPDATE T SET V = V + 1 WHERE K = 3").unwrap();
-    s.commit().unwrap();
+    s.run("COMMIT").unwrap();
     assert_eq!(spent(&s, "POOL_HITS + POOL_MISSES > 0", "SELECT COUNT"), "TRUE", "the scan asked the pool");
     assert_eq!(spent(&s, "BYTES_WRITTEN > 0", "COMMIT"), "TRUE", "the commit wrote the log");
     assert_eq!(spent(&s, "BYTES_READ, BYTES_WRITTEN", "SELECT COUNT"), "0,0", "the pages were held");

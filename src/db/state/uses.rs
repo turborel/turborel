@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::State;
 use crate::error::Result;
+use crate::clock::Clock;
 use crate::index::Uses;
 
 impl State {

@@ -154,7 +154,12 @@ database alive only through a read. So no statement and no reply takes a
 lock to be counted, and the sums are made as the server's table of
 counts is read. The bytes on disk it shows are the file manager's own
 count, the one the storage limit admits a change against (D1487), so
-what the operator watches is what the limit sees.
+what the operator watches is what the limit sees. The table shows when
+the database's counts began, kept as it is opened again in place, and
+when the server's own did, as it started, so a reader tells a restart
+from a quiet spell (D2551). A worker's permit times its own wait, and
+the connection tells the session before it runs the request, so the
+statement counts its wait for a worker (D2543).
 
 The server's limits are the database's settings, read as they are
 needed, so a change takes effect without a restart (D36). The program's

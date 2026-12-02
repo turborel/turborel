@@ -33,7 +33,7 @@ impl SystemTable for StatementLatency {
             counted("BUCKET", true),
             counted("LOWER_MICROS", true),
             counted("UPPER_MICROS", false),
-            counted("CALLS", true),
+            counted("CALLS", false),
         ]
     }
 
