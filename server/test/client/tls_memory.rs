@@ -116,8 +116,8 @@ fn an_expired_certificate_is_refused_before_connecting() {
 /// Verifies: [EXTENSION] RULES.md D2560. A key that is not its
 /// certificate's is refused as the identity is made, before any
 /// connection, as PEM and as DER, saying whose certificate. A chain of no
-/// certificate, a key that cannot be read and a certificate not of X.509
-/// are refused, and no failure quotes the key.
+/// certificate, a key that cannot be read, a key cut short and a
+/// certificate not of X.509 are refused, and no failure quotes the key.
 #[test]
 fn a_key_not_of_its_certificate_is_refused() {
     let pki = pki("client-tls-memory-mismatch");
@@ -130,11 +130,13 @@ fn a_key_not_of_its_certificate_is_refused() {
     let bent = ann.key_pem.replacen('M', "!", 1);
     for unread in [
         Identity::from_pem(ann.chain_pem.as_bytes(), bent.as_bytes()).unwrap_err(),
-        Identity::from_der(&[ann.chain_der.as_slice()], &ann.key_der[..20]).unwrap_err(),
+        Identity::from_der(&[ann.chain_der.as_slice()], b"not a key").unwrap_err(),
     ] {
         assert!(unread.message.starts_with("the private key held in memory cannot be read"), "{}", unread.message);
         assert!(base64_lines(&ann.key_pem).iter().all(|l| !unread.message.contains(l)));
     }
+    let cut = Identity::from_der(&[ann.chain_der.as_slice()], &ann.key_der[..20]).unwrap_err();
+    assert!(cut.message.starts_with("cannot present the certificate of CN=ANN"), "{}", cut.message);
     let not_x509 = Identity::from_der(&[&b"\x30\x00"[..]], &ann.key_der).unwrap_err();
     assert!(not_x509.message.contains("cannot be read as an X.509 certificate"), "{}", not_x509.message);
 }
