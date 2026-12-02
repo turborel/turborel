@@ -323,41 +323,41 @@ pub fn stalling() -> Plan {
     plan
 }
 
-/// Three replicas through the faults of `three`, the last `plain` of them
+/// Three replicas through the faults of `three`, the last `elders` of them
 /// speaking none of the links' capabilities, as members of a build without
 /// them (RULES.md D1682). With one plain, the two others ask each other
 /// before a view change and count it willing. With two, the one left asks
 /// none, and the plain ones change views by their own timers.
-pub fn mixed(plain: u32) -> Plan {
+pub fn mixed(elders: u32) -> Plan {
     let mut plan = of(3);
-    plan.plain = plain;
+    plan.plain = elders;
     plan
 }
 
-/// Three replicas of which the last `plain` speak none of the links'
+/// Three replicas of which the last `elders` speak none of the links'
 /// capabilities, whose members crash at 4 moments in a thousand, the
 /// primary among them, and nothing else goes wrong (RULES.md D1682).
 /// Frames take up to 10 moments, and none is lost. A view change follows a
 /// primary's crash, and the others count a plain member willing.
-pub fn lapsing(plain: u32) -> Plan {
+pub fn lapsing(elders: u32) -> Plan {
     let mut plan = of(3);
     plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
     (plan.faults.partition, plan.faults.disk_error) = (0, 0);
-    plan.plain = plain;
+    plan.plain = elders;
     plan
 }
 
-/// Three replicas of which the last `plain` speak none of the links'
+/// Three replicas of which the last `elders` speak none of the links'
 /// capabilities, one member at a time deaf at 2 moments in a thousand, for
 /// up to 300 moments, six view timeouts, so a deaf backup times out and
 /// asks again and again (RULES.md D1620, D1682). Frames take up to 10
 /// moments, and none is lost. There is no partition, crash or failing
 /// disk, so a deaf backup's timer is the one reason to change views.
-pub fn deafening(plain: u32) -> Plan {
+pub fn deafening(elders: u32) -> Plan {
     let mut plan = of(3);
     plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
     (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
     (plan.faults.deaf, plan.faults.deaf_moments) = (2, 300);
-    plan.plain = plain;
+    plan.plain = elders;
     plan
 }
