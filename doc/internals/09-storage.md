@@ -347,6 +347,15 @@ one commit point, so a commit is durable in the store before it is
 acknowledged and a database whose local disk is lost is recovered from
 the store alone (D1533).
 
+A file's lock is never held across a fetch or a put, so a writer that
+copies a chunk to change it fetches the chunk with the lock let go. The
+copy is held only if the chunk's bytes are still where they were
+fetched from, as another writer and a put may have moved them on, and a
+write grows the file's size under the same lock as it changes the
+chunk, so a put sees both or neither. A writer whose chunk moved tries
+again holding the file's syncing turn, which no put can then take, so
+it never races puts without end (D2720).
+
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
 taken is fenced (D1534). A bounded cache of what is read, reserved of the
@@ -359,7 +368,7 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
-  D1146, D1530 to D1536 and D1541, and rules R-ERR-4 and R-SAFE-1, in
+  D1146, D1530 to D1536, D1541 and D2720, and rules R-ERR-4 and R-SAFE-1, in
   RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.

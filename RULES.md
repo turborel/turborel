@@ -1064,6 +1064,7 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
+| D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size under the same lock |
 
 ### The project
 
@@ -34267,6 +34268,34 @@ REPLICATION.TLS, which says whether there is TLS at all, waits for the
 next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
+
+#### D2720. A chunk's write is copied only from where its bytes still are, and grows the file's size under the same lock
+
+A write to a chunk of a store's file that is not held unsynced fetches
+the chunk, copies it and writes its piece into the copy (D1532). The
+file's lock is let go across the fetch, so readers and writers of one
+file never wait on each other's store. Meanwhile another writer may
+write another page of the chunk, and a put (D1535) or a sync (D1533) may
+take that write on to the store. A check that only the chunk was not
+held unsynced passed then, and the copy, made of the bytes before the
+other write, was held and put over it. So the copy is held only if the
+chunk's bytes are still where they were fetched from, the same held
+bytes or the same object, compared under the lock. If they moved, the
+writer takes the file's syncing turn and tries again. With that turn no
+put moves the chunk, so the next try holds its copy, or finds the chunk
+held unsynced and writes there, unless the file was cut meanwhile. A
+writer so never races puts without end.
+
+A put cuts each chunk at the file's size as it takes the chunks. A
+write grew the size only after it had changed the chunk, so a put
+between the two left the store's chunk short of the write, and a chunk
+wholly past the older size named by no leaf. The cache kept the whole
+chunk, so the process read it right until it was opened again. A write
+now grows the size under the same lock as it changes the chunk, and a
+put sees both or neither.
+
+Each race is made to happen in a test by hooks the `test-hooks` feature
+alone builds (`disk::store::pause_next_write`).
 
 ## 2. Project layout
 

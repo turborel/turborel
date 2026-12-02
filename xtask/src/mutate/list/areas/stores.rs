@@ -1,11 +1,11 @@
 //! Mutations of a database's files in a store and of its copies
-//! (RULES.md R-TEST-9, D1530 to D1546), each breaking one mechanism.
+//! (RULES.md R-TEST-9, D1530 to D1546, D2720), each breaking one mechanism.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 7] = [
+pub const STORES: [Mutation; 9] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -64,6 +64,26 @@ pub const STORES: [Mutation; 7] = [
         original: "        let past = self.shared.cache.dirtied(chunk_bytes(made));\n        if !past {",
         replacement: "        let past = self.shared.cache.dirtied(chunk_bytes(made));\n        if !past || made > 0 {",
         integration: &["store::backend::the_cache_holds_no_more_than_its_bound"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-copy-held-though-moved",
+        package: Package::Core,
+        breaks: "a writer holds its copy of a chunk though a put moved the chunk on with another's write since it fetched it (D2720)",
+        file: "src/disk/store/file.rs",
+        original: "        if !source.same(&source_in(&st, chunk)) {",
+        replacement: "        if st.dirty.contains_key(&chunk) {",
+        integration: &["store::races::a_chunk_put_while_a_writer_copies_it_keeps_both_writes"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-size-grown-after-write",
+        package: Package::Core,
+        breaks: "a write grows the file's size only after it changed the chunk, so a put between cuts the chunk short (D2720)",
+        file: "src/disk/store/file.rs",
+        original: "            if self.write_chunk(shared, chunk, (within, piece), end)? {\n                dirtied = dirtied.saturating_add(1);\n            }\n            #[cfg(feature = \"test-hooks\")]\n            super::hooks::paused(super::hooks::Pause::Written);\n",
+        replacement: "            if self.write_chunk(shared, chunk, (within, piece), at)? {\n                dirtied = dirtied.saturating_add(1);\n            }\n            #[cfg(feature = \"test-hooks\")]\n            super::hooks::paused(super::hooks::Pause::Written);\n            {\n                let mut st = self.state()?;\n                st.size = st.size.max(end);\n            }\n",
+        integration: &["store::races::a_write_that_grows_a_file_is_put_with_its_size"],
         unit: &[],
     },
     Mutation {
