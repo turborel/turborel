@@ -18,7 +18,7 @@ use crate::sync::lock_builtin;
 use crate::txn::{LockMode, TxId, Txn};
 
 /// Stripes of a lock's shared holds.
-const STRIPES: u64 = 16;
+pub(super) const STRIPES: u64 = 16;
 
 /// The shared holds of one table's lock taken in stripes.
 pub(super) struct Stripes {

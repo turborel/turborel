@@ -72,6 +72,8 @@ pub const USAGE: &str = "usage: turborel [options]
   -U, --user NAME        who connects (default the user of the environment)
   -d, --database NAME    the database of those the server serves (default its
                          own, or TURBOREL_DATABASE's)
+      --role NAME        set the role NAME as the session signs in, as SET ROLE
+                         would (default TURBOREL_ROLE's, or the user's own)
   -W, --password         prove it by a password, typed without its echo
   -c, --command SQL      run SQL's statements; more than once for more
   -f, --file FILE        run FILE's statements; more than once for more
@@ -171,11 +173,10 @@ pub fn banner(options: &Options, connection: &Connected) -> String {
 pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Connected, String> {
     in_the_clear(options)?;
     let mut mechanism = mechanism(&options.credentials, typed)?;
-    reach(&options.server, (&options.user, mechanism.as_mut()), (options.timeouts, options.database.as_deref())).map_err(|unreached| {
-        match unreached {
-            Unreached::Address(why) => why,
-            Unreached::Refused(failure) => failure.to_string(),
-        }
+    let offer = offer(options.database.as_deref(), options.role.as_deref());
+    reach(&options.server, (&options.user, mechanism.as_mut()), (options.timeouts, offer)).map_err(|unreached| match unreached {
+        Unreached::Address(why) => why,
+        Unreached::Refused(failure) => failure.to_string(),
     })
 }
 
@@ -211,19 +212,25 @@ enum Unreached {
     Refused(Failure),
 }
 
+/// What a connection asks for as it opens. It names `database`, of those
+/// the server serves, and `role`, which its session sets as it signs in,
+/// each if given (RULES.md D1550, D2605).
+fn offer(database: Option<&str>, role: Option<&str>) -> Offer {
+    Offer { database: database.map(str::to_owned), role: role.map(str::to_owned), ..Offer::default() }
+}
+
 /// Connects to `server` as `user`, proved by `mechanism`, waiting on it as
-/// `timeouts` say, its session of `database`, or of the server's default
-/// for none (RULES.md D1550). Each of its addresses is tried in turn, until one is
+/// `timeouts` say, asking what `offer` asks, its database and its role
+/// (RULES.md D1550, D2605). Each of its addresses is tried in turn, until one is
 /// connected to or refuses. If none is reached, the failure says why of
 /// each. So one address's, as a TLS handshake failed, is not hidden by
 /// another's, as one nothing listens at.
 fn reach(
     server: &Server,
     (user, mechanism): (&str, &mut dyn Mechanism),
-    (timeouts, database): (Timeouts, Option<&str>),
+    (timeouts, offer): (Timeouts, Offer),
 ) -> Result<Connected, Unreached> {
     let mut failures: Vec<(String, Failure)> = Vec::new();
-    let offer = database.map_or_else(Offer::default, |name| Offer::default().database(name));
     for target in targets(server).map_err(Unreached::Address)? {
         match connect_offering(&target, (user, mechanism), (timeouts, offer.clone())) {
             Ok(connection) => return Ok(connection),

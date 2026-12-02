@@ -1087,6 +1087,12 @@ as the core of its verification approach (§8).
 | D1630 | A store's version is a claim's epoch of 24 bits above a count of 40, each refused once spent |
 | D1631 | A large file's root names nodes of up to 1,024 refs, as many levels as it needs, and a sync puts only the nodes above what it changed |
 | D1632 | Every count and offset sized by data holds a petabyte, or refuses past its width, never wraps |
+| D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
+| D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
+| D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
+| D1643 | A checkpoint names the positions of each log stream, its own first |
+| D1644 | The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own |
+| D1645 | A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again |
 | D1880 | The simulator runs many groups on many nodes under one seed, each generator split from it in one order |
 | D1881 | A node's faults fall on every replica it hosts, kills at any moment, links cut one way in any shape, and clocks moved past the maximum offset |
 | D1882 | Stand-ins of the page service and of page transfers run beside the groups, checked against the committed logs |
@@ -1100,6 +1106,19 @@ as the core of its verification approach (§8).
 | D2560 | A client's certificate and key may be held in memory, loaded as they are given, the key kept only as a signing key and never shown |
 | D2561 | A client reads the subject and validity of the certificate it presents by the protocol's DER reader, and refuses one held in memory that expired |
 | D2562 | Credentials held in memory are shared by their clones and replaced for the connections made after |
+| D2600 | A user may have a default role, written DEFAULT ROLE or NO DEFAULT ROLE in CREATE and ALTER USER |
+| D2601 | A default role is kept with its user, must be a role as it is set, and changes no session already begun |
+| D2602 | A default role is logged as a record of its own kind, kept by a checkpoint, and so replicated, backed up and restored |
+| D2603 | A session begins with its user's default role where it is granted to the user or to PUBLIC then, and with no role where not |
+| D2604 | INFORMATION_SCHEMA.USERS shows the default role, and one passed over is told to the diagnostics and to the client as warning 01T03 |
+| D2605 | A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000 |
+| D2606 | ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again |
+| D2607 | A role revoked from a user stays the current role of its open sessions, as the standard's security model says, and a role dropped takes its privileges from them at once |
+| D2680 | A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics |
+| D2681 | A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done |
+| D2682 | A column store counts in its storage the groups its scans read and passed over and the rows it froze |
+| D2683 | A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename |
+| D2720 | A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock |
 
 ### The project
 
@@ -34779,8 +34798,8 @@ member read it (D1515).
 The bound is derived from the record's layout. The most a record may take
 is a leaf entry less the row id's key and the version's header
 (`rows/table.rs`). On the smallest page, 4096 bytes, under the default
-checksum and no encodings, that is 942 bytes. The bound is half of it,
-471, so that a column in place leaves a row as much room again for its
+checksum and no encodings, that is 940 bytes. The bound is half of it,
+470, so that a column in place leaves a row as much room again for its
 other columns, their own fields and a reference of 12 bytes and an end of
 4 for each value out of line, about thirty of them. A row of a vector at
 the bound and twenty-nine long texts fits on that page. Every page size
@@ -35374,6 +35393,115 @@ leaf's page is four bytes, and a leaf past it is found without one. A
 log record or image is at most a block of 64 MiB. A writer of a length
 of more than a u32 holds is guarded by its caller.
 
+#### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
+
+The formats stay at version 1 (VERSIONING.md), so a later release that
+adds a record kind, a field or a file needs another way to say a reader
+must know it. Each block file's header, each pager file's header, each
+catalog image and each object of a store carries two sets of feature
+bits, each a u64 (`disk/features.rs`). The first holds what a reader
+must know to read the file at all, and the second what the writer used
+that a reader may pass over.
+
+A reader refuses a file requiring a bit it does not know, with SQLCODE
+-916 naming the file and the lowest such bit, as it refuses a version it
+does not know, before it reads a byte wrongly. It passes over a bit of
+the optional set. A header's bits are read once its digest holds, so
+damage is told as damage, not as a later release. This release writes
+both sets as 0 and knows no bit of either. Each kind of file has its
+own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
+`STORE_KNOWS`), so a bit of one kind means nothing to another.
+
+#### D1641. A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused
+
+A segment of one database's log copied into another's, by hand or by a
+tool that moved the wrong files, was read as the other's own, its
+records replayed into tables they were never of. So a database is given
+a random UUID as it is made (RFC 9562 version 4), kept in each catalog
+image, and a block file's header names the log stream and the database
+whose log it is (`disk/block/owner.rs`). Stream 0 is a database's one
+log. A later release gives other streams their numbers.
+
+The id is recorded in a first image before the log is made, so no log
+is found whose database is not named. The database's log storage opens
+and makes its segments for that owner (`StorePlace::owned_by`), and
+opening a segment of another stream or another database is refused with
+SQLCODE -916 naming the segment and both owners. A file of no log, as
+the catalog file and a replication journal are, names no owner, all
+zeros, and is not checked. A restored or copied database keeps the id
+of the one it was taken from, as its image does, since it is that
+database again. A replica that installs an export keeps its own id, as
+the journal in its `log/` is its own and kept, so the image it records
+names it, not the exporter.
+
+#### D1642. Each page carries the version it was written at, from the commit clock, checked on read against a floor
+
+A page a disk lost the write of, or a copy of a page put back from
+before a change, is whole by its digest and its number, and was read as
+current. So each page's trailer carries a version, a u64 before its page
+number, inside its digest (`disk/pager/version.rs`). As a page is
+sealed for write-back the pager asks its clock once, and a database's
+pager's clock is its latest commit timestamp (`PageClock`), so a page's
+version is no older than any commit whose change it may hold. A pager
+given no clock writes 0.
+
+A read names a floor (`Pager::read_at_least`), and a page whose version
+is below it is refused with SQLCODE -916 naming the page and both
+versions. A plain read sets none, as one database's pages are kept whole
+by its shadowed data file and its checkpoints. The floor is for what
+knows a page's last version, as page redo and the coherence of a
+cluster's caches will. The version is not in an encryption's associated
+data, as the digest over it, keyed where the hash function is keyed,
+already binds it. That module is the one place a page's version is
+written, read and checked.
+
+#### D1643. A checkpoint names the positions of each log stream, its own first
+
+A database with more than one log stream recovers each from its own
+position, so a checkpoint must say where each stands. The catalog image
+and a store's checkpoint object each hold a list of streams, each its
+number, the position the checkpoint holds every change of it before,
+and where recovery reads it from (`log/streams.rs`). The database's own
+stream, 0, comes first and is always there, and a list without it, or
+beginning with another, is refused as damaged. A store's checkpoint
+names its own stream's position in its object name as before. Today
+the list holds stream 0 alone.
+
+#### D1644. The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own
+
+Ids are given in strides of 64, each thread on its stripe, while commit
+timestamps go up by one. An image named one highest, the greater of the
+two, and a database opened again moved both counters past it. So each
+restart pushed the commit timestamps up to the ids, gaps of thousands
+with no commit between, and a timestamp told nothing of how many
+commits came before it.
+
+So the image names the highest id and the highest commit timestamp
+apart, as recovery finds them apart, the id from each record's
+transaction and the timestamp from each commit and abort. Opened again,
+the ids move past the highest id and the timestamps past the highest
+timestamp, each alone (`Clock::advance_past`). A store's checkpoint
+object names both.
+
+#### D1645. A file made before the version-1 formats were settled is refused as such, naming it, and its database is made again
+
+D1640 to D1644 changed the block file's and the pager file's headers,
+each page's trailer, the catalog image and the store's objects in place,
+at version 1, as every format stays 1 until the first release
+(VERSIONING.md). No release wrote the formats before them, so no reader
+of them is kept, and a database made before them is made again and its
+data loaded into it.
+
+Such a file still says version 1, so its version cannot refuse it, and
+read as this layout it fails its header's digest, which would call it
+damaged. So a header that fails its digest, or whose key's name is
+malformed, is tried in the earlier layout (`disk/earlier.rs`). If its
+digest holds there, the file is refused with SQLCODE -916 naming it and
+saying it was made before the formats were settled. A database's catalog
+file is opened first, so such a database is refused before anything of
+it is read or changed, and opened again it is refused the same way. A
+file of this layout pays nothing for the check, as its digest holds.
+
 #### D1680. Each link of a member offers its build's capabilities and names its group after the hello, and speaks the set both ends have
 
 A group's link (TBREPL, D57) and a part's (TBPART, D1515) began with the
@@ -35836,6 +35964,288 @@ presented, a pool's idle ones until their lifetime ends. Replacing takes
 an identity, never bytes, so what a program gives is loaded once and
 held nowhere else. A poisoned lock is SQLCODE -910 (R-ERR-4).
 
+#### D2600. A user may have a default role, written DEFAULT ROLE or NO DEFAULT ROLE in CREATE and ALTER USER
+
+ISO/IEC 9075-2:2023 begins every SQL-session with no SQL-session role
+name (§4.45.2), so a user given its privileges through a role alone has
+none of them until SET ROLE names it (§19.3). Every program that signs
+in must then know the role and set it. A default role spares that. It is
+an [EXTENSION] the standard leaves room for, as no part of ISO/IEC 9075
+has a statement of users (D43).
+
+A `<user property>` is a `<user limit>` (D1485) or a `<default role>`,
+which is `DEFAULT ROLE <role name>` or `NO DEFAULT ROLE`. CREATE USER
+takes any number of user properties after its password, and ALTER USER
+one or more in place of a password or CREATE ROLE, as it takes limits.
+A `<default role>` is written once in a statement, else SQLCODE -103 at
+the second. ROLE is a non-reserved word already, and DEFAULT and NO are
+reserved, so no key word is added.
+
+#### D2601. A default role is kept with its user, must be a role as it is set, and changes no session already begun
+
+The default role is a definition, as the user is, made outside any
+transaction (`db/users/default_role.rs`). The role named must be a role
+as the statement runs, else SQLCODE -103, and nothing of the statement
+is done, limits named with it included. It need not be granted to the
+user yet, so an operator may set the default and grant the role in
+either order. `Database::set_default_role` and `default_role` do the
+same by API. A user dropped loses its default role, and a user made
+again of the name has none.
+
+A change of the default role changes no session already begun. Each
+keeps the role it has, as a session that ran SET ROLE keeps its role
+when another session changes things. The next session of the user
+begins with the new one.
+
+#### D2602. A default role is logged as a record of its own kind, kept by a checkpoint, and so replicated, backed up and restored
+
+Each change is logged as a record of kind 31, USER_ROLE, of the user's
+name and the role's, or of none for NO DEFAULT ROLE. Replay sets it and
+needs nothing before it. Kinds 29 and 30 are the index structures'. A
+checkpoint image keeps every user's default role as its last field,
+after the ways users sign in (D2731), as a count and each user's name
+and role's. So an image written before them ends where they would begin
+and reads whole, its users with none. Formats stay 1, the record and the
+image changed in place. As a log record it reaches every
+replica, a backup promoted keeps it, and a backup and its restore carry
+it, as they carry the users and their limits (D1485).
+
+#### D2603. A session begins with its user's default role where it is granted to the user or to PUBLIC then, and with no role where not
+
+`Database::session` begins every session, embedded or a server's, with
+its user's default role as its SQL-session role name, as if SET ROLE of
+it had run first. SET ROLE asks that the role be granted to the current
+user or to PUBLIC (§19.3 GR3c), and so does the default, checked as the
+session begins. A default role revoked from the user, or dropped, since
+it was set is passed over and the session begins with no role, as the
+standard's always does. The login is not refused, since a revocation
+should take away the role's privileges and never the user's access.
+The name stays with the user, so the role made again or granted again
+is set once more. SET ROLE and SET ROLE NONE change it within the
+session, and SET SESSION AUTHORIZATION takes it away as it takes any
+role (§19.2 GR8).
+
+The well-known roles are roles as any, so MONITOR (D520) and BACKUP may
+each be a user's default role. Their powers come from being applicable
+to the user, whether set or not, so a default role adds to them only
+CURRENT_ROLE and the privileges granted to the role.
+
+#### D2604. INFORMATION_SCHEMA.USERS shows the default role, and one passed over is told to the diagnostics and to the client as warning 01T03
+
+INFORMATION_SCHEMA.USERS shows each user's default role in DEFAULT_ROLE,
+null where it has none. A role passed over (D2603) is not passed over
+in silence, so an operator and the user see why privileges are missing.
+The database tells its diagnostics `Event::RolePassedOver`, of the user
+and the role, at warning level, logged by a server as
+`role_passed_over`. A server tells a client granted `notices` a Notice
+of SQLSTATE 01T03, a warning of this implementation's subclass, naming
+the role, before Ready at a Hello, a Reset and a ChangeUser. Its tail
+says severity WARNING where `diagnostics` was granted, as every
+Notice's does, so the replies before Ready are told with the
+diagnostics granted, and compression still begins after Ready.
+`Database::default_role_passed_over` says the same to an embedding
+program before it begins a session.
+
+#### D2605. A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000
+
+A connection option `role=NAME`, in the URL, in a client's settings, in
+TURBOREL_ROLE and in the program's `--role`, names a role the session
+sets as it signs in, over its user's default. The name is carried in
+the Hello and not sent as a SET ROLE after Ready, so a pool or a driver
+gets the role in the same round trip as the login, and no statement of
+the session ever runs without it. It is tail 22 of the Hello, after the
+database's tail 21 (D1550), sent where the capability `role` is granted,
+which a server of version 1 grants. A server sets it after it signs the
+user in and before Ready, by `Session::set_role_named`, whose rules are
+SET ROLE's. A role that is no role, or one granted neither to the user
+nor to PUBLIC, refuses the login with SQLSTATE 0P000 (§19.3 GR3), the
+standard's error, and the connection ends cleanly with that error as
+its reply. Reset sets the role again, and if it is granted no more,
+Reset is refused with 0P000 and the connection ends.
+
+#### D2606. ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again
+
+ChangeUser makes the connection another user's, with a new session, as
+a new connection would. So the new session begins with the new user's
+default role (D2603), and the role the Hello named is not set again, as
+it was named for the user the connection began as. A ChangeUser may
+name a role of its own in a tail 22 after its first bytes, under the
+same capability, set as a Hello's is and refused with 0P000 as a
+Hello's is, which ends the connection. Reset after a ChangeUser sets the
+role the ChangeUser named. A client's `change_user_as` names it.
+
+#### D2607. A role revoked from a user stays the current role of its open sessions, as the standard's security model says, and a role dropped takes its privileges from them at once
+
+A default role makes a question sharper that SET ROLE already asked.
+When a role is revoked from a user, does a session that set it, or began
+with it, keep its privileges? ISO/IEC 9075-2:2023 answers it, so it is
+no choice of this implementation. An authorization identifier is
+enabled if it is the current user identifier, the current role name, or
+a role applicable for the current role name, and a privilege is current
+if it is applicable for an enabled one (§4.42.4). Only SET ROLE and SET
+SESSION AUTHORIZATION change the current role name (§4.42.1.2), and
+SET ROLE checks that the role is granted only as it runs (§19.3 GR3c).
+REVOKE of a role destroys role authorization descriptors and what they
+abandon (§12.7 GR), and touches no SQL-session context. "Applicable
+for" is a relationship between persistent objects that in no way
+depends on a session (§4.42.4 NOTE 95). So the role stays the session's
+current role, its own privileges and those of the roles applicable for
+it current, until the session sets another role, sets none, changes its
+authorization or ends. Turborel keeps exactly that, whether the role
+was set by SET ROLE, by a connection's `role` or by the default role,
+on the primary and on every replica alike, as a session's role is the
+session's alone and no record carries it.
+
+What a revocation takes away still takes effect at once. A privilege
+revoked from the role, or the role dropped, which destroys its
+privilege descriptors (§12.6), leaves the open session without them
+from its next statement. A session begun after the revocation passes the
+default role over (D2603), and a Reset sets the connection's named role
+again and is refused if it is granted no more (D2605). An operator who
+must end a user's use of a role at once drops the role, revokes its
+privileges from it, or ends the user's connections.
+
+Tests parse and refuse each form, show the role, begin sessions with
+it, pass over one revoked or dropped and tell it, keep a session's role
+when the user is altered, keep the role across a crash, a checkpoint, a
+backup and its restore, and replicate it to every member and through a
+promotion. Server tests set and refuse a named role at sign-in, at
+Reset and at ChangeUser, and see the notice. The replication simulator
+sets the default role at random with the limits (R-TEST-11).
+
+#### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
+
+An operator watching which tables are read and written, and how, wants
+counts that rise as the work is done and that a monitor may read every
+second. TABLE_STATISTICS is not that view. Its counts are of what a
+table holds, and reading it measures each table's bytes, which reads the
+nodes of its tree above the leaves and the headers of its frozen groups.
+So the counts of what is done to a table are a view of their own,
+TABLE_ACTIVITY (`system/activity.rs`), which reads only the counts, no
+page and no row of a table, and asks for no statistics. A test reads it,
+ends its transaction and does the background work due, which gathers
+none.
+
+A row of it is of a base table. SCANS is the scans of the table begun,
+by queries and by the searches of data changes, and ROWS_READ the rows
+they read, counted as a session's ROWS_READ counts them (D1487). A row
+found through an index is the index's, counted in INDEX_STATISTICS
+(D522), so an index search adds nothing here. A bare COUNT(*) the
+table's storage answers is a scan of no row. ROWS_INSERTED,
+ROWS_UPDATED and ROWS_DELETED are the rows written, those of triggers
+and referential actions too. A partition has a row of its own counts,
+and a partitioned table's row sums its partitions'. A user sees the
+rows of the tables TABLE_STATISTICS shows it (D522). A count past what
+a column of counts holds is null.
+
+#### D2681. A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done
+
+A count that every row read or written adds to, in one place all
+threads write, would cost each row a contended line. So a table's counts
+are a `Sums` of five (D2640), held in its lock (`txn/locks/activity.rs`),
+which every snapshot that knows the table shares. Each thread adds to a
+stripe of its own, and a read sums the stripes. The stripes are made as
+the table is first counted, by a `OnceLock`, so the write path takes no
+lock and a table never counted takes no memory past the cell. There is
+one stripe a processor, at most 16, the stripes the lock takes its
+writers' shared holds in, since threads that meet there meet as often
+here.
+
+A scan counts its rows in its own fields and adds them once, as it ends
+or is dropped (`txn/stop.rs`), with its one scan. A scan split into
+morsels counts the scan as its first morsel opens and each morsel's
+rows on the thread that read them (`exec/parallel/tallied.rs`). A
+statement's writes of a table count in the cell of what it resolved of
+the table once (D872), and add once as that is dropped
+(`txn/writing.rs`). A bulk insert adds once a batch. A row read or
+written costs no atomic add, and a point search through an index costs
+nothing. The counts are of work done. The rows of a transaction rolled
+back, and those a statement wrote and undid as it failed, stay counted,
+as the work was done and its undoing cost as much again.
+
+The changes a replica replays, and those a restore or a recovery redoes,
+go to the tables' storage by the log's own paths, not by a statement,
+and are not counted. A replica counts what its own sessions do.
+
+#### D2682. A column store counts in its storage the groups its scans read and passed over and the rows it froze
+
+A column store reads its frozen groups whole or passes over them by
+their summaries, and what it does with them is its own. Its storage
+keeps a `Sums` of three (`engine/rows/frozen/tallies.rs`), striped as
+D2681 says. GROUPS_READ is the frozen groups its scans read and
+GROUPS_SKIPPED those they passed over, each scan adding its groups once
+as it is dropped. ROWS_FROZEN is the rows its maintenance moved from its
+tree into groups, added once a freeze. A table's storage gives them by
+`TableStorage::group_counts`, none by default, so a table of the row
+store, and any engine that keeps no groups, shows them null. The counts
+are its storage's and begin again when ALTER TABLE or TRUNCATE TABLE
+gives the table new storage.
+
+#### D2683. A table's counts begin at 0 as the database is opened and as the table is made, and last through ALTER TABLE, TRUNCATE TABLE and a rename
+
+The counts are kept in memory alone, as the counts of SERVER are
+(D1487), and none is written to the database's files. A database opened
+again, or a replica opened again in place, makes its tables' locks anew,
+and their counts begin at 0. A table's lock is its name's while the
+database is open, and a table dropped and made again under the name
+gets it back, so the table made sets the counts' starting point to what
+they hold (`TableActivity::restart`), and its counts begin at 0. That
+starting point is the one hook a later point counted from would set.
+Until one is set, the counts are since the database was opened or the
+table made. A table renamed gets a lock of its new name, and its counts
+are carried to it (`TableActivity::carry`). ALTER TABLE, TRUNCATE TABLE
+and the maintenance keep the table's lock, so its counts go on. The rows
+ALTER TABLE copies into new storage are no change of SQL-data, and the
+counts are set back to what they were before the copy
+(`TableActivity::begin_at`). TRUNCATE TABLE deletes no row one at a time
+and counts none.
+
+#### D2720. A chunk's write is copied only from where its bytes still are, and grows the file's size and the cache's count under the same lock
+
+A write to a chunk of a store's file that is not held unsynced fetches
+the chunk, copies it and writes its piece into the copy (D1532). The
+file's lock is let go across the fetch, so readers and writers of one
+file never wait on each other's store. Meanwhile another writer may
+write another page of the chunk, and a put (D1535) or a sync (D1533) may
+take that write on to the store. A check that only the chunk was not
+held unsynced passed then, and the copy, made of the bytes before the
+other write, was held and put over it. So the copy is held only if the
+chunk's bytes are still where they were fetched from, the same held
+bytes or the same object, compared under the lock. If they moved, the
+writer takes the file's syncing turn and tries again. With that turn no
+put moves the chunk, so the next try holds its copy, or finds the chunk
+held unsynced and writes there, unless the file was cut meanwhile. A
+writer so never races puts without end.
+
+A put cuts each chunk at the file's size as it takes the chunks. A
+write grew the size only after it had changed the chunk, so a put
+between the two left the store's chunk short of the write, and a chunk
+wholly past the older size named by no leaf. The cache kept the whole
+chunk, so the process read it right until it was opened again. A write
+now grows the size under the same lock as it changes the chunk, and a
+put sees both or neither.
+
+The bytes held unsynced are counted against the cache's bound (D1535).
+A write counted the chunk it made unsynced only once it had returned,
+so a put between took the chunk and cleaned bytes not yet counted. The
+count, which never goes below zero, then lost the put and kept the
+write, and the cache held a chunk too many for good. A chunk is now
+counted under the same lock as it is made unsynced, so a put only ever
+cleans what was counted. What is let go is taken off the count under
+the lock it is let go in, by the put, by a cut and by a file's removal,
+which drops its unsynced chunks. A sync that fails after its put so
+leaves the count right, as it once kept the chunks put for good. A put
+that fails puts its chunks back, and one dropped for a newer write of
+the same chunk is cleaned then. The count still stops at zero rather
+than fail a write, so a drift is silent in the product. The `test-hooks` feature gives the count beside the chunks
+the open files hold (`StoreFileSystem::unsynced_bytes`), and the store's
+tests compare the two once each database is closed and after each put
+they force, so a drift fails them. The cache's other subtractions are
+of bytes it added under the same lock, or bounds, so none can drift.
+
+Each race is made to happen in a test by hooks the `test-hooks` feature
+alone builds (`disk::store::pause_next_write`).
+
 #### D2730. A user signs in by PASSWORD, by CERTIFICATE, or by PASSWORD OR CERTIFICATE, kept, logged and replicated with it and shown in USERS
 
 A deployment that issues certificates to some users, as services or
@@ -35871,8 +36281,9 @@ closes the path across mechanisms at once. Only a way set is kept, and
 a user with none kept takes the default each time it is asked.
 
 Formats stay 1. The record is a new kind, which an older log never
-holds. An image keeps the ways set as its last field, after the indexes
-(`db/image.rs`), so an image written before them ends where they would
+holds. An image keeps the ways set after the indexes and before only
+the default roles (D2602, `db/image.rs`), so an image written before
+them ends where they would
 begin and reads whole, with none kept, and each of its users takes the
 default.
 

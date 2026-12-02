@@ -118,6 +118,7 @@ fn begin(raw: &mut Raw, user: &str, (client, nonce): (&mut Client, &str)) -> Vec
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     });
     let Some(Reply::Challenge(server_first)) = raw.receive() else { panic!("no server-first") };
     server_first

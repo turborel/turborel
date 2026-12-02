@@ -408,16 +408,18 @@ impl Clock {
         self.stripes.iter().map(|s| s.oldest.load(Ordering::SeqCst)).fold(durable, u64::min)
     }
 
-    /// Moves the counters past `highest`, an id or timestamp found in the
-    /// log. No commit is under way, as in recovery, so every commit up to it
-    /// counts as ended. While it follows, only its ids move, as its
-    /// timestamps are the followed log's (RULES.md D1503).
-    pub(super) fn advance_past(&self, highest: u64) {
-        let next = highest.saturating_add(1);
-        self.next_id.fetch_max(stride_after(next), Ordering::SeqCst);
+    /// Moves the ids past `id` and the commit timestamps past `at`, the
+    /// highest of each found in an image or the log. Each counter moves past
+    /// its own alone, so ids running ahead never push the timestamps past
+    /// them (RULES.md D1644). No commit is under way, as in recovery, so
+    /// every commit up to `at` counts as ended. While it follows, only its
+    /// ids move, as its timestamps are the followed log's (RULES.md D1503).
+    pub(super) fn advance_past(&self, (id, at): (TxId, Timestamp)) {
+        self.next_id.fetch_max(stride_after(id.saturating_add(1)), Ordering::SeqCst);
         if self.following.load(Ordering::SeqCst) {
             return;
         }
+        let next = at.saturating_add(1);
         let commit = self.next_commit.fetch_max(next, Ordering::SeqCst).max(next);
         self.stable.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
         self.durable.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
@@ -425,11 +427,10 @@ impl Clock {
         self.last_horizon.fetch_max(commit.saturating_sub(1), Ordering::SeqCst);
     }
 
-    /// The highest transaction id or commit timestamp given so far, or past
-    /// which the counters were moved, or a followed log named.
-    pub(super) fn highest(&self) -> u64 {
-        let given = self.next_id.load(Ordering::SeqCst).max(self.next_commit.load(Ordering::SeqCst)).saturating_sub(1);
-        given.max(self.seen.load(Ordering::SeqCst))
+    /// The highest transaction id given so far, before its thread's stripe,
+    /// or past which the ids were moved.
+    pub(super) fn highest_id(&self) -> TxId {
+        self.next_id.load(Ordering::SeqCst).saturating_sub(1)
     }
 
     /// The latest commit timestamp given, or a followed log named, 0 for
@@ -488,9 +489,24 @@ mod tests {
             ended(&clock, at);
         }
         assert_eq!(clock.durable(), 2 + RING * 2);
-        clock.advance_past(10 * RING);
+        clock.advance_past((10 * RING, 10 * RING));
         assert_eq!((clock.durable(), clock.take_commit()), (10 * RING, 10 * RING + 1));
         assert!(clock.next_id() > 10 * RING);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1644. Each counter moves past its own
+    /// highest alone. Ids far ahead of the timestamps leave the next commit
+    /// timestamp where its own highest puts it, and timestamps ahead of the
+    /// ids leave the next id where its own puts it.
+    #[test]
+    fn ids_and_timestamps_move_past_their_own_highest_alone() {
+        let clock = Clock::new(1);
+        clock.advance_past((1_000_000, 5));
+        assert_eq!(clock.take_commit(), 6, "not pushed past the ids");
+        assert!(clock.next_id() > 1_000_000 && clock.highest_id() >= 1_000_000);
+        let id = clock.next_id();
+        clock.advance_past((0, 9_000_000));
+        assert_eq!((clock.next_id(), clock.take_commit()), (id, 9_000_001), "the ids stay");
     }
 
     /// Verifies: [DESIGN] RULES.md D29, D844. Ids are given in the order
@@ -517,8 +533,8 @@ mod tests {
             clock.dropped(id);
         }
         assert_eq!(clock.active(), 0);
-        let highest = clock.highest();
-        clock.advance_past(highest.saturating_add(100));
+        let highest = clock.highest_id();
+        clock.advance_past((highest.saturating_add(100), 0));
         let (next, _) = clock.begin();
         assert!(next > highest.saturating_add(100) && next % ID_STRIDE == clock.begin().0 % ID_STRIDE, "{next}");
     }

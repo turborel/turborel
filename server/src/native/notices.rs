@@ -13,9 +13,10 @@
 //! before the last reply. Any other is not told them. The server's own, of
 //! no statement, are always a Notice.
 
-use turborel::db::Session;
-use turborel::error::SqlState;
-use turborel_protocol::{Diagnostics, Failure, NOTICE, Notice, Reply, WARNING};
+use turborel::db::{Database, Session};
+use turborel::error::{Result, SqlState};
+use turborel_protocol::capability::NOTICES;
+use turborel_protocol::{Capabilities, Diagnostics, Failure, NOTICE, Notice, Reply, WARNING};
 
 /// [ISO/IEC 9075:1992 §22.1 Table 23] The class of a warning.
 const WARNING_CLASS: &str = "01";
@@ -27,6 +28,12 @@ const SQLCODE_NO_DATA: i32 = 100;
 /// back the transaction it found active. It is a subclass of warning this
 /// implementation defines.
 pub(super) const ROLLED_BACK: &str = "01T01";
+
+/// \[EXTENSION\] The SQLSTATE of a notice that a user's default role was
+/// passed over as its session began, granted to it or to PUBLIC no more
+/// (RULES.md D2604). It is a subclass of warning this implementation
+/// defines.
+pub(super) const ROLE_PASSED_OVER: &str = "01T03";
 
 /// [ISO/IEC 9075:1992 §22.1 Table 23] Each subclass of warning, and its
 /// subcondition's name.
@@ -72,6 +79,23 @@ pub(super) fn condition(notice: Notice, active: bool) -> Failure {
 /// was rolled back by `what`, a Reset or a ChangeUser.
 pub(super) fn rolled_back(what: &str) -> Reply {
     Reply::Notice(notice(ROLLED_BACK, format!("[DESIGN] {what} rolled back the transaction that was active"), NOTICE))
+}
+
+/// \[EXTENSION\] The notice, with `notices` among `granted`, that the
+/// session of `user` just begun passed over its default role, as granted
+/// to it or to PUBLIC no more (RULES.md D2604). So the client sees why the
+/// role's privileges are missing, though no statement has run.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the database is closed.
+pub(super) fn passed_over(db: &Database, user: &str, granted: Capabilities) -> Result<Option<Reply>> {
+    if !granted.has(NOTICES) {
+        return Ok(None);
+    }
+    let Some(role) = db.default_role_passed_over(user)? else { return Ok(None) };
+    let message = format!("[EXTENSION] the default role {role} of {user} is granted to it no more, so its session began with no role");
+    Ok(Some(Reply::Notice(notice(ROLE_PASSED_OVER, message, WARNING))))
 }
 
 /// The notices of the statement `session` ran, whose last reply is

@@ -189,11 +189,11 @@ fn malformed_pages_are_refused() {
 }
 
 /// Verifies: [DESIGN] CONFORMANCE.md, Limits. The longest entry a hash
-/// table holds is 8,112 bytes at 8 KiB pages and 65,456 at 64 KiB, with
+/// table holds is 8,104 bytes at 8 KiB pages and 65,448 at 64 KiB, with
 /// the default XXH3-64 page checksums.
 #[test]
 fn the_longest_entry_is_as_documented() {
-    for (page_size, most) in [(8_192_u32, 8_112_usize), (65_536, 65_456)] {
+    for (page_size, most) in [(8_192_u32, 8_104_usize), (65_536, 65_448)] {
         let pager =
             Pager::create(&MemoryFileSystem::new(), Path::new("/t"), Arc::new(crate::hash::xxhash::Xxh3Hash), Pipeline::none(), page_size)
                 .unwrap();
