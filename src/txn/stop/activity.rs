@@ -310,10 +310,20 @@ impl Activity {
         Some(watched)
     }
 
+    /// \[EXTENSION\] The progress of its statement's index build or load,
+    /// `kind`, of rows `estimated` if known, counted by up to `threads`
+    /// threads at once, listed while it is held (RULES.md D2643, D2644).
+    pub(crate) fn watch_one(&self, kind: &'static str, (estimated, threads): (Option<u64>, usize), pace: &Paced) -> Arc<Watched> {
+        let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
+        let watched = progress::single(kind, (estimated, began), threads, Some(pace));
+        self.watching(&watched);
+        watched
+    }
+
     /// \[EXTENSION\] Lists `watched`, the progress of a statement running,
     /// while it is held. Those no longer held are forgotten.
     pub(crate) fn watching(&self, watched: &Arc<Watched>) {
-        let mut listed = lock_builtin(&self.watching);
+        let mut listed = lock_builtin(&self.watched);
         listed.retain(|w| w.strong_count() > 0);
         listed.push(Arc::downgrade(watched));
     }
@@ -321,7 +331,7 @@ impl Activity {
     /// \[EXTENSION\] The progress of each node of its statements running,
     /// read without stopping them (RULES.md D2641).
     pub fn progress(&self) -> Vec<Progress> {
-        let held: Vec<Arc<Watched>> = lock_builtin(&self.watching).iter().filter_map(Weak::upgrade).collect();
+        let held: Vec<Arc<Watched>> = lock_builtin(&self.watched).iter().filter_map(Weak::upgrade).collect();
         held.iter().flat_map(|w| w.progress()).collect()
     }
 

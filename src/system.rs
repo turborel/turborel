@@ -105,6 +105,7 @@ impl Since {
     }
 }
 pub use statements::{DEFAULT_KEPT as STATEMENTS_KEPT_DEFAULT, GROUP as STATEMENTS_GROUP, KEPT as STATEMENTS_KEPT, Statements, Text};
+pub use statements::{KEY_DIGITS, key_digits};
 
 use std::collections::HashMap;
 use std::fmt;

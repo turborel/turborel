@@ -46,6 +46,22 @@ impl std::fmt::Debug for Paced {
 }
 
 #[cfg(feature = "test-hooks")]
+impl crate::db::Database {
+    /// \[EXTENSION\] Runs `pace` at the end of each batch each node of its
+    /// statements counts from now, or nothing, so a test holds a scan
+    /// between two batches while it reads the scan's progress (RULES.md
+    /// D2642).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn pace_progress(&self, pace: Option<crate::physical::Pace>) -> crate::error::Result<()> {
+        self.snapshot()?.ran.pace.set(pace);
+        Ok(())
+    }
+}
+
+#[cfg(feature = "test-hooks")]
 impl Paced {
     /// Runs `pace` at the end of each batch counted from now, or nothing.
     pub fn set(&self, pace: Option<crate::physical::Pace>) {
