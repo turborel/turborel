@@ -419,7 +419,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	de444b94e3efa6d8	
+08-log	chapter	-	1354198bc3161218	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -441,7 +441,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1580	1ee7ec0123ebb4ab	
-08-log	decision	D1584	684bcc66462509c0	
+08-log	decision	D1584	4dc5c00389784caf	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -667,7 +667,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	678845a52292bdcd	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	8240a61fb58278e7	
-12-replication	decision	D1584	684bcc66462509c0	
+12-replication	decision	D1584	4dc5c00389784caf	what changed is when a graph run is synced, which the log chapter states; promotion and a gap read as they did
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
