@@ -20,10 +20,10 @@ const PAGE: usize = 4096;
 /// file of `pages` pages, each holding its number.
 fn pool_of(frames: usize, budget: usize, pages: u8) -> (Arc<MemoryBudget>, BufferPool, FileId, Vec<PageId>) {
     let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
-    let pager = Pager::create(&MemoryFileSystem::new(), Path::new("/p"), hash, Pipeline::none(), 4096).unwrap();
+    let file_pages = Pager::create(&MemoryFileSystem::new(), Path::new("/p"), hash, Pipeline::none(), 4096).unwrap();
     let budget = MemoryBudget::new(budget * PAGE);
     let pool = BufferPool::in_budget(&budget, (frames * PAGE, PAGE), "the pool").unwrap();
-    let file = pool.add_pager(Arc::new(pager));
+    let file = pool.add_pager(Arc::new(file_pages));
     let ids = (0..pages)
         .map(|n| {
             let (id, mut held) = pool.new_page(file).unwrap();

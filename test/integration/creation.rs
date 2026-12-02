@@ -202,7 +202,7 @@ fn the_pool_is_given_as_the_database_opens() {
     assert_eq!(db.memory().unwrap().1, 8 * 8192, "shrunk at once");
     let refused = db.set_setting("STORAGE.POOL_BYTES", &number(1 << 40)).err().map(|e| e.code);
     assert_eq!(refused, Some(Code::Resources), "past the budget");
-    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap(), number(8 * 8192), "as it was");
+    assert_eq!(db.setting("STORAGE.POOL_BYTES").unwrap().to_string(), number(8 * 8192).to_string(), "as it was");
     db.set_setting("STORAGE.POOL_BYTES", &number(24 * 8192)).unwrap();
     db.close().unwrap();
     drop(db);

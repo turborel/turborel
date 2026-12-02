@@ -411,6 +411,6 @@ mod tests {
         hints.hit();
         hints.hit();
         assert_eq!(hints.hits(), 2);
-        assert_eq!(hints.slots.len(), 32);
+        assert_eq!(hints.table().slots.len(), 32);
     }
 }
