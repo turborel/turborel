@@ -14,6 +14,8 @@ use turborel::log::{FileLog, FileLogOptions, Log, LogRecovery, Lsn, MemoryLog, O
 use crate::common::{Scratch, crc32c, os, small_segments};
 use crate::logs::{self, BuiltIn, all, contract, record};
 
+mod widths;
+
 fn fs() -> Arc<dyn FileSystem> {
     os()
 }

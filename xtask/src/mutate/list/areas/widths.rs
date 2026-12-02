@@ -7,7 +7,7 @@
 use super::super::{Mutation, Package};
 
 /// The test of the log's last segment.
-const LAST: &str = "log_widths::the_last_segment_is_filled_and_then_records_are_refused";
+const LAST: &str = "log::widths::the_last_segment_is_filled_and_then_records_are_refused";
 /// The test of a store file of three levels.
 const LEVELS: &str = "store::backend::a_file_of_a_million_leaves_syncs_one_node_a_level";
 
@@ -40,7 +40,7 @@ pub const WIDTHS: [Mutation; 14] = [
         file: "src/log/file/open.rs",
         original: "numbered.iter().find(|(n, _)| *n > LAST_SEGMENT)",
         replacement: "numbered.iter().find(|(n, _)| *n > u64::MAX - 1)",
-        integration: &["log_widths::a_segment_past_the_last_is_refused"],
+        integration: &["log::widths::a_segment_past_the_last_is_refused"],
         unit: &[],
     },
     Mutation {
@@ -50,7 +50,7 @@ pub const WIDTHS: [Mutation; 14] = [
         file: "src/disk/block.rs",
         original: "start.checked_add(len).filter(|end| *end <= self.options.limit)",
         replacement: "start.checked_add(len)",
-        integration: &["log_widths::a_block_file_refuses_an_append_past_its_limit"],
+        integration: &["log::widths::a_block_file_refuses_an_append_past_its_limit"],
         unit: &[],
     },
     Mutation {
