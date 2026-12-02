@@ -687,7 +687,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	69c18c39ae98d2a2	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	8240a61fb58278e7	
-12-replication	decision	D1584	5d2dcfff7a836f23	D1584 now names the registry of the links' tags, which the chapter already describes as taking every frame's first byte once (D1680), so it stays true
+12-replication	decision	D1584	5d2dcfff7a836f23	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	508d3e489663e38e	
 12-replication	decision	D1620	46c70e0ff5843fb9	
