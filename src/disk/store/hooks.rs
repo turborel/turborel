@@ -1,7 +1,7 @@
-//! \[DESIGN\] Hooks a test holds a write of a store's file at, so it puts
-//! the file between two steps of the write, and the check of the count of
-//! unsynced bytes (RULES.md D2720). They are not part of the product, and
-//! only the `test-hooks` feature builds them.
+//! \[DESIGN\] Hooks a test holds a read or write of a store's file at, so
+//! it puts or sweeps the file between two steps of it, and the check of
+//! the count of unsynced bytes (RULES.md D2720, D2721). They are not part
+//! of the product, and only the `test-hooks` feature builds them.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -11,9 +11,12 @@ use super::tree::CHUNK_BYTES;
 use crate::error::Result;
 use crate::sync::lock;
 
-/// \[DESIGN\] Where a write of a store's file is held.
+/// \[DESIGN\] Where a read or write of a store's file is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pause {
+    /// Once the place of a chunk's bytes is taken, before they are fetched
+    /// from it, by a read or by a write that copies the chunk.
+    Taken,
     /// Once a chunk not held unsynced is fetched to be copied, before the
     /// copy is held.
     Fetched,
@@ -30,8 +33,8 @@ std::thread_local! {
     static PAUSE: RefCell<Due> = const { RefCell::new(None) };
 }
 
-/// \[DESIGN\] Runs `pause` on this thread once its next write of a store's
-/// file reaches `at`, with no lock of the file held.
+/// \[DESIGN\] Runs `pause` on this thread once its next read or write of
+/// a store's file reaches `at`, with no lock of the file held.
 pub fn pause_next_write(at: Pause, pause: Box<dyn FnOnce()>) {
     PAUSE.with(|slot| slot.replace(Some((at, pause))));
 }

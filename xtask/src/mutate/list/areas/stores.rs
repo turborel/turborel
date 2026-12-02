@@ -1,11 +1,11 @@
 //! Mutations of a database's files in a store and of its copies
-//! (RULES.md R-TEST-9, D1530 to D1546, D2720), each breaking one mechanism.
+//! (RULES.md R-TEST-9, D1530 to D1546, D2720, D2721), each breaking one mechanism.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of the store and of copies broken alone, and the tests
 /// that fail.
-pub const STORES: [Mutation; 10] = [
+pub const STORES: [Mutation; 12] = [
     Mutation {
         name: "store-manifest-taken-not-fenced",
         package: Package::Core,
@@ -94,6 +94,26 @@ pub const STORES: [Mutation; 10] = [
         original: "        let past = shared.cache.dirtied(CHUNK_BYTES);\n        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        Ok(Some(past))",
         replacement: "        drop(st);\n        #[cfg(feature = \"test-hooks\")]\n        super::hooks::paused(super::hooks::Pause::Written);\n        Ok(Some(shared.cache.dirtied(CHUNK_BYTES)))",
         integration: &["store::races::a_chunk_put_before_its_write_returns_is_counted_once"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-read-swept-not-retried",
+        package: Package::Core,
+        breaks: "a read whose object a sweep took once the chunk moved fails, not read again where the chunk is now (D2721)",
+        file: "src/disk/store/file.rs",
+        original: "                Err(e) if !self.moved(chunk, &source)? => return Err(e),",
+        replacement: "                Err(e) if !self.moved(chunk, &source)? || true => return Err(e),",
+        integration: &["store::sweeps::a_read_of_a_chunk_swept_meanwhile_reads_where_it_is_now"],
+        unit: &[],
+    },
+    Mutation {
+        name: "store-copy-swept-not-retried",
+        package: Package::Core,
+        breaks: "a write that copies a chunk whose object a sweep took once the chunk moved fails, not fetched again (D2721)",
+        file: "src/disk/store/file.rs",
+        original: "            Err(e) => return self.moved(chunk, &source).and_then(|moved| if moved { Ok(None) } else { Err(e) }),",
+        replacement: "            Err(e) => return Err(e),",
+        integration: &["store::sweeps::a_write_of_a_chunk_swept_meanwhile_copies_it_where_it_is_now"],
         unit: &[],
     },
     Mutation {
