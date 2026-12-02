@@ -31,10 +31,11 @@ use crate::db::State;
 use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::Runner;
+use crate::exec::scan::{batch_rows, of_table};
 use crate::logical::{Window, pushed_conjuncts};
 use crate::physical::{JoinKey, Plan, Watch};
 use crate::storage::{Batch, Conjunct, Conjunction, Sel};
-use crate::txn::{TxId, counted_for};
+use crate::txn::{TxId, watched_scan};
 
 /// A batch, and the rows of it a filter kept, if one did.
 pub(in crate::exec) type Kept = (Batch, Option<Sel>);
@@ -273,7 +274,7 @@ fn ordered_batches(plan: Plan, db: &Db, tx: TxId) -> Result<Batches> {
         let storage = Arc::clone(db.storage_of(table)?);
         if let Some(batches) = storage.scan_ordered_batches(tx, columns, (order, *backward, *most), None) {
             let counts = (db.tx.stop_of(tx), watch.counted().cloned());
-            return Ok(Box::new(counted_for(batches, counts, |b| u64::try_from(b.rows).unwrap_or(u64::MAX)).map(|b| b.map(|b| (b, None)))));
+            return Ok(Box::new(watched_scan(batches, counts, batch_rows, of_table(db, table)).map(|b| b.map(|b| (b, None)))));
         }
     }
     let columns = layout(&plan, db).map(|l| l.0).unwrap_or_default();
@@ -573,10 +574,9 @@ fn scan_of(scan: (&QualifiedName, &[usize], Option<Filtering<'_>>, &Watch), defe
     if !more.is_empty() {
         pushed.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(more);
     }
-    let hears = scan.2.map(|(_, said)| said);
-    let read = vetted::scanned(storage, tx, (scan.1, pushed.as_ref()), deferred, hears);
+    let read = vetted::scanned(storage, tx, (scan.1, pushed.as_ref()), deferred, scan.2.map(|(_, said)| said));
     let counts = (db.tx.stop_of(tx), scan.3.counted().cloned());
-    let batches = Box::new(counted_for(read, counts, |(b, _)| u64::try_from(b.rows).unwrap_or(u64::MAX)));
+    let batches = Box::new(watched_scan(read, counts, |(b, _)| batch_rows(b), of_table(db, scan.0)));
     Ok(runtime::applied(batches, told.to_vec(), scan.1, (db, true)))
 }
 

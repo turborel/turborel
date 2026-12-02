@@ -40,8 +40,10 @@ pub(super) const INSERT_ROWS: u8 = 26;
 pub(super) const GROUP_LOADED: u8 = 27;
 /// \[EXTENSION\] A user's limits (RULES.md D1485).
 pub(super) const USER_LIMITS: u8 = 28;
-/// \[EXTENSION\] How a user signs in (RULES.md D2730). Tags 29 to 31 are
-/// those of other kinds.
+/// \[EXTENSION\] A user's default role (RULES.md D2602). Tags 29 and 30
+/// are those of the records of index structures.
+pub(super) const USER_ROLE: u8 = 31;
+/// \[EXTENSION\] How a user signs in (RULES.md D2730).
 pub(super) const USER_SIGN_IN: u8 = 32;
 
 /// \[DESIGN\] The tag of every kind of record, in tag order (RULES.md
@@ -49,7 +51,7 @@ pub(super) const USER_SIGN_IN: u8 = 32;
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 29] = [
+pub const KINDS: [u8; 30] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -78,6 +80,7 @@ pub const KINDS: [u8; 29] = [
     INSERT_ROWS,
     GROUP_LOADED,
     USER_LIMITS,
+    USER_ROLE,
     USER_SIGN_IN,
 ];
 
@@ -118,6 +121,7 @@ impl Change {
             Change::Sequence { .. } => SEQUENCE,
             Change::RoleCreator { .. } => ROLE_CREATOR,
             Change::UserLimits { .. } => USER_LIMITS,
+            Change::UserRole { .. } => USER_ROLE,
             Change::UserSignIn { .. } => USER_SIGN_IN,
             Change::Spatial(_) => SPATIAL,
             Change::RestorePoint { .. } => RESTORE_POINT,

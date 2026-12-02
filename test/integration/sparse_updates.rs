@@ -12,7 +12,7 @@ use turborel::clock::FixedClock;
 use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::disk::io::FileSystem;
 
-use crate::common::{Scratch, after_crash, bytes_of, holds, os, rows};
+use crate::common::{Scratch, after_crash, holds, os, records_of, rows};
 
 /// T, with its primary key's index and one on each of A and B. Its CHECK
 /// reads a column no UPDATE here reads, so each is written whole from the
@@ -142,7 +142,7 @@ fn updates_by_the_columns_set_leave_what_whole_updates_leave() {
         assert_eq!(contents(&s), before, "rolled back, compiled {compiled}");
         let held = entries(&db);
         drop((s, db));
-        seen.push((before, held, bytes_of(&dir, "log")));
+        seen.push((before, held, records_of(&dir)));
     }
     let (compiled, interpreted) = (seen.pop().unwrap(), seen.pop().unwrap());
     assert_eq!(compiled.0, interpreted.0, "rows and the keys found under each value");

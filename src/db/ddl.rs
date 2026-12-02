@@ -188,6 +188,7 @@ impl State {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
+            | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
@@ -234,6 +235,7 @@ impl State {
                 | Change::Owner { .. }
                 | Change::RoleCreator { .. }
                 | Change::UserLimits { .. }
+                | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
                 | Change::Sequence { .. }
                 | Change::Spatial(_)

@@ -45,7 +45,7 @@ pub use activity::{
     Activity, BUCKETS, CPU_SAMPLED, Counted, Now, SessionCounts, Spent, Tallied, Tallies, Tally, Waiting, bucket_of, bucket_upper,
 };
 pub(crate) use changed::Changed;
-pub(crate) use counted::{checked, counted, counted_for};
+pub(crate) use counted::{checked, counted, counted_for, counted_scan, watched_scan};
 pub(crate) use debugged::{Debugged, attached as debuggers_attached};
 pub use served::{MAX_NOTES, Served};
 

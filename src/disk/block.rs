@@ -39,6 +39,7 @@ mod counts;
 mod cursor;
 mod fill;
 mod format;
+mod owner;
 mod parts;
 #[cfg(test)]
 mod publish;
@@ -59,11 +60,14 @@ use counts::{Counters, add};
 pub use cursor::Cursor;
 pub(crate) use format::LEN_BYTES;
 pub use format::{FORMAT_VERSION, HEADER_LEN};
+pub use owner::{DATABASE_ID_BYTES, DATABASE_STREAM, Owner};
 pub use parts::{frame_onto, framed_len};
 pub use stream::{Available, BlockReader, BlockWriter, STREAM_HEADER};
+pub use tail::Recovery;
 pub(crate) use tail::damaged;
 
 use super::encoding::{Encoding, Pipeline};
+use super::features::Features;
 use super::io::{DiskFile, Durability, FileSystem, begin_file};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, HashId};
@@ -108,6 +112,11 @@ pub struct BlockOptions {
     /// since they were last, so a file never synced grows by its appends
     /// alone (`fill.rs`, RULES.md D921).
     pub ahead_once_synced: bool,
+    /// \[DESIGN\] The features a file made declares (RULES.md D1640).
+    pub features: Features,
+    /// \[DESIGN\] Whose log a file made is, and a file opened must be,
+    /// or none for a file of no log, checked by no one (RULES.md D1641).
+    pub owner: Option<Owner>,
     /// \[DESIGN\] The bytes the file may hold. An append ending past
     /// them is refused, so a log's positions never lose a block id
     /// (RULES.md D1628).
@@ -116,23 +125,9 @@ pub struct BlockOptions {
 
 impl Default for BlockOptions {
     fn default() -> Self {
-        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail: TailPolicy::Truncate, ahead: 0, ahead_once_synced: false, limit: u64::MAX }
+        let (tail, limit, features, owner) = (TailPolicy::Truncate, u64::MAX, Features::NONE, None);
+        BlockOptions { max_block: DEFAULT_MAX_BLOCK, tail, ahead: 0, ahead_once_synced: false, limit, features, owner }
     }
-}
-
-/// What opening a block file found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Recovery {
-    /// The end of the last valid block, where the next block goes.
-    pub end: BlockId,
-    /// Bytes after it that were cut off.
-    pub cut: u64,
-    /// The first valid block after those bytes, if one follows them.
-    pub follows: Option<BlockId>,
-    /// Whether those bytes show a write a crash interrupted. The signs are a
-    /// sector of zeros never written, a zero length ending them, or a block
-    /// running past the end of the file (`tail.rs`).
-    pub interrupted: bool,
 }
 
 /// The hash functions and encodings a file may be read with.
@@ -238,7 +233,8 @@ impl BlockFile {
         (pipeline, options): (Pipeline, BlockOptions),
         durable: bool,
     ) -> Result<BlockFile> {
-        let file = begin_file(fs, path, &format::header(&*hash, &pipeline), durable)?;
+        let declared = (options.features, options.owner.unwrap_or_default());
+        let file = begin_file(fs, path, &format::header(&*hash, &pipeline, declared), durable)?;
         let mut blocks = BlockFile::new(file, path, hash, options, HEADER_LEN);
         blocks.pipeline = pipeline;
         Ok(blocks)

@@ -187,6 +187,12 @@ impl Cache {
     pub(crate) fn held(&self) -> usize {
         lock_builtin(&self.slots).held.saturating_add(self.dirty.load(Ordering::Acquire))
     }
+
+    /// The bytes it counts held unsynced, for a test to check the count.
+    #[cfg(feature = "test-hooks")]
+    pub(crate) fn dirty(&self) -> usize {
+        self.dirty.load(Ordering::Acquire)
+    }
 }
 
 // Unit tests of the cache's bound (RULES.md R-TEST-1).

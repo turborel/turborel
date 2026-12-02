@@ -167,12 +167,14 @@ async fn stopped<T>(worked: impl Future<Output = T>, present: &Present, watch: O
 }
 
 /// Who a connection's session is of. It holds the cancel key, registered
-/// while this lives, the user it logged in as if that was a user, and its
-/// authorization identifier.
+/// while this lives, the user it logged in as if that was a user, its
+/// authorization identifier, and the role its Hello named, which a Reset
+/// sets again (RULES.md D2605).
 struct Login {
     key: Registered,
     user: Option<String>,
     authorization: String,
+    role: Option<String>,
 }
 
 /// A client authenticated, with its session, its login and what it was
@@ -187,10 +189,12 @@ struct Admitted {
 }
 
 /// What a Hello offers beside its credentials, the capabilities it asks
-/// for and the connection's attributes (RULES.md D185, D191).
+/// for, the connection's attributes (RULES.md D185, D191), and the role its
+/// session sets as it signs in (RULES.md D2605).
 struct Offer {
     capabilities: Vec<String>,
     attributes: Attributes,
+    role: Option<String>,
 }
 
 /// SERVER.MAX_MESSAGE_BYTES of the database `services` serves.
@@ -253,8 +257,8 @@ async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: 
             services.cancel(&key);
             Ok(None)
         }
-        Request::Hello { version, user, mechanism, initial, capabilities, attributes, database } => {
-            let offer = Offer { capabilities, attributes };
+        Request::Hello { version, user, mechanism, initial, capabilities, attributes, database, role } => {
+            let offer = Offer { capabilities, attributes, role };
             let entered = entered(services, present, database.as_deref()).inspect_err(|e| {
                 told::hello_refused(services.database(), (&user, peer, &mechanism), e);
             })?;
@@ -319,6 +323,10 @@ async fn authenticate(
     // [EXTENSION] Turned away, once it proved who it is, while the database
     // is held REFUSED, told why as the operator wrote it (RULES.md D2486).
     session.held_out().map_or(Ok(()), Err)?;
+    // [EXTENSION] The role the Hello names is set as SET ROLE sets it, and
+    // one not granted to the user refuses the login before Ready
+    // (RULES.md D2605).
+    named_role(&session, offer.role.as_deref())?;
     // A user's session lasts while the user does (RULES.md D43).
     let member = db.is_user(&authorization)?.then(|| authorization.clone());
     let key = services.register_cancel(session.canceller())?;
@@ -331,12 +339,28 @@ async fn authenticate(
     let granted = Capabilities::of(&offer.capabilities).and(offered);
     let mut told = status::Status::default();
     let mut replies = if granted.has(STATUS) { told.begun(&session) } else { Vec::new() };
+    replies.extend(notices::passed_over(db, &authorization, granted)?);
     let ready =
         Reply::Ready { authorization: authorization.clone(), key: key.key, capabilities: granted.names(), server: turborel::product() };
     replies.push(ready);
+    // The Notices before Ready carry their diagnostics as every later one
+    // does where `diagnostics` was granted (RULES.md D186, D2604), and
+    // compression begins only after Ready.
+    wire.grant(None, granted.has(DIAGNOSTICS));
     wire.send_all(&replies).await?;
     wire.grant(granted.has(COMPRESSION).then_some(threshold), granted.has(DIAGNOSTICS));
-    Ok(Admitted { session, login: Login { key, user: member, authorization }, granted, told })
+    Ok(Admitted { session, login: Login { key, user: member, authorization, role: offer.role }, granted, told })
+}
+
+/// \[EXTENSION\] Sets `role`, a role a Hello named, as `session`'s current
+/// role, as SET ROLE of it would (RULES.md D2605).
+///
+/// # Errors
+///
+/// SQLSTATE 0P000 if no role of the name is granted to the session's user
+/// or to PUBLIC, as SET ROLE refuses it.
+fn named_role(session: &Session, role: Option<&str>) -> Result<()> {
+    role.map_or(Ok(()), |role| session.set_role_named(role))
 }
 
 /// Refuses `authorization` as a session's user (SQLSTATE 28000) if it is
@@ -447,8 +471,9 @@ async fn run(wire: Wire, (services, present, peer): (&Services, &Present, &Peer)
                 Ok(()) => continue,
                 Err(e) => break Err(e),
             },
-            Ok(Next::ChangeUser { user, mechanism, initial }) => {
-                let changed = renew::change_user(&mut lent, (services, present, peer), &mut login, (user, mechanism, initial)).await;
+            Ok(Next::ChangeUser { user, mechanism, initial, role }) => {
+                let asked = (user, mechanism, initial, role);
+                let changed = renew::change_user(&mut lent, (services, present, peer), &mut login, asked).await;
                 running = Running::new(services, present, login.user.as_deref());
                 match changed {
                     Ok(()) => continue,

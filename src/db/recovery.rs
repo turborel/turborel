@@ -275,6 +275,7 @@ impl Database {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
+            | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }) => {
@@ -374,6 +375,7 @@ impl Database {
                 Change::Owner { name } => st.users.replay_owner(name),
                 Change::RoleCreator { name, allowed } => st.users.replay_creator(name, *allowed),
                 Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),
+                Change::UserRole { name, role } => st.users.replay_default_role(name, role.as_deref()),
                 Change::UserSignIn { name, sign_in } => st.users.replay_sign_in(name, Some(*sign_in)),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}

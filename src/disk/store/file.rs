@@ -9,7 +9,11 @@
 //! names nothing past its cut until it is synced again.
 //!
 //! The file's lock is held only to look up or change these maps, never
-//! across a fetch or put, so readers of one file fetch at once.
+//! across a fetch or put, so readers of one file fetch at once. A writer
+//! that fetched a chunk to copy it holds its copy only if the chunk's
+//! bytes are still where it fetched them from, and a write grows the
+//! file's size under the same lock as it changes the chunk, so a put sees
+//! both or neither (RULES.md D2720).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -59,6 +63,7 @@ pub(crate) struct StoredFile {
 }
 
 /// Where a chunk's present bytes are.
+#[derive(Clone)]
 enum Source {
     /// Held here.
     Held(Arc<Vec<u8>>),
@@ -68,6 +73,57 @@ enum Source {
     InLeaf(u64, Ref, usize),
     /// Nowhere, so zeros.
     Zeros,
+}
+
+impl Source {
+    /// Whether it is where `other` is, the same bytes held or the same
+    /// object named, so the bytes are the same too.
+    fn same(&self, other: &Source) -> bool {
+        match (self, other) {
+            (Source::Held(a), Source::Held(b)) => Arc::ptr_eq(a, b),
+            (Source::Object(a), Source::Object(b)) => a == b,
+            (Source::InLeaf(leaf, a, place), Source::InLeaf(other_leaf, b, other_place)) => {
+                leaf == other_leaf && a == b && place == other_place
+            }
+            (Source::Zeros, Source::Zeros) => true,
+            (
+                Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros,
+                Source::Held(_) | Source::Object(_) | Source::InLeaf(..) | Source::Zeros,
+            ) => false,
+        }
+    }
+}
+
+/// Where chunk `chunk`'s present bytes are in `st`.
+fn source_in(st: &FileState, chunk: u64) -> Source {
+    if let Some(held) = st.dirty.get(&chunk).or_else(|| st.flying.get(&chunk)) {
+        return Source::Held(Arc::clone(held));
+    }
+    if let Some(r) = st.written.get(&chunk) {
+        return Source::Object(r.clone());
+    }
+    if st.cut.is_some_and(|cut| chunk >= cut) {
+        return Source::Zeros;
+    }
+    let (leaf, place) = leaf_of(chunk);
+    let named = usize::try_from(leaf).ok().and_then(|n| st.leaves.get(n)).cloned().flatten();
+    named.map_or(Source::Zeros, |r| Source::InLeaf(leaf, r, place))
+}
+
+/// The bytes at `source`, of chunk `chunk`, a whole chunk, none if zeros.
+fn fetch(shared: &Shared, source: Source, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
+    match source {
+        Source::Held(bytes) => Ok(Some(bytes)),
+        Source::Object(r) => fetch_chunk(shared, &r, chunk).map(Some),
+        Source::InLeaf(leaf, r, place) => {
+            let refs = fetch_leaf(shared, &r, leaf)?;
+            match refs.get(place).cloned().flatten() {
+                Some(c) => fetch_chunk(shared, &c, chunk).map(Some),
+                None => Ok(None),
+            }
+        }
+        Source::Zeros => Ok(None),
+    }
 }
 
 impl StoredFile {
@@ -111,37 +167,10 @@ impl StoredFile {
         Ok(FileEntry { id: self.id, size: st.synced_size, leaves })
     }
 
-    /// Where chunk `chunk`'s present bytes are.
-    fn source(&self, chunk: u64) -> Result<Source> {
-        let st = self.state()?;
-        if let Some(held) = st.dirty.get(&chunk).or_else(|| st.flying.get(&chunk)) {
-            return Ok(Source::Held(Arc::clone(held)));
-        }
-        if let Some(r) = st.written.get(&chunk) {
-            return Ok(Source::Object(r.clone()));
-        }
-        if st.cut.is_some_and(|cut| chunk >= cut) {
-            return Ok(Source::Zeros);
-        }
-        let (leaf, place) = leaf_of(chunk);
-        let named = usize::try_from(leaf).ok().and_then(|n| st.leaves.get(n)).cloned().flatten();
-        Ok(named.map_or(Source::Zeros, |r| Source::InLeaf(leaf, r, place)))
-    }
-
     /// Chunk `chunk`'s present bytes, a whole chunk, none if zeros.
     pub(crate) fn chunk(&self, shared: &Shared, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
-        match self.source(chunk)? {
-            Source::Held(bytes) => Ok(Some(bytes)),
-            Source::Object(r) => fetch_chunk(shared, &r, chunk).map(Some),
-            Source::InLeaf(leaf, r, place) => {
-                let refs = fetch_leaf(shared, &r, leaf)?;
-                match refs.get(place).cloned().flatten() {
-                    Some(c) => fetch_chunk(shared, &c, chunk).map(Some),
-                    None => Ok(None),
-                }
-            }
-            Source::Zeros => Ok(None),
-        }
+        let source = source_in(&*self.state()?, chunk);
+        fetch(shared, source, chunk)
     }
 
     /// Reads into `buf` from `offset`, up to its size, and how much.
@@ -163,69 +192,94 @@ impl StoredFile {
         Ok(n)
     }
 
-    /// Writes `data` at `offset`, growing it as needed, and how many chunks
-    /// it made unsynced that were not.
-    pub(crate) fn write_at(&self, shared: &Shared, data: &[u8], offset: u64) -> Result<usize> {
-        let mut dirtied = 0_usize;
+    /// Writes `data` at `offset`, growing it as needed, and whether a chunk
+    /// it made unsynced passed the cache's bound.
+    pub(crate) fn write_at(&self, shared: &Shared, data: &[u8], offset: u64) -> Result<bool> {
+        let mut past = false;
         let mut done = 0_usize;
         while done < data.len() {
             let at = offset.saturating_add(u64::try_from(done).unwrap_or(u64::MAX));
             let (chunk, within) = chunk_of(at);
             let take = data.len().saturating_sub(done).min(CHUNK_BYTES.saturating_sub(within));
             let piece = data.get(done..done.saturating_add(take)).unwrap_or_default();
-            if self.write_chunk(shared, chunk, (within, piece))? {
-                dirtied = dirtied.saturating_add(1);
-            }
             let end = at.saturating_add(u64::try_from(take).unwrap_or(u64::MAX));
-            let mut st = self.state()?;
-            st.size = st.size.max(end);
+            past |= self.write_chunk(shared, chunk, (within, piece), end)?;
             done = done.saturating_add(take);
         }
-        Ok(dirtied)
+        Ok(past)
     }
 
-    /// Writes `piece` at `within` of chunk `chunk`, and whether the chunk
-    /// was not held unsynced before.
-    fn write_chunk(&self, shared: &Shared, chunk: u64, (within, piece): (usize, &[u8])) -> Result<bool> {
+    /// Writes `piece` at `within` of chunk `chunk`, the file then at least
+    /// `end` bytes, and whether it made the chunk unsynced and so passed
+    /// the cache's bound (RULES.md D2720). A first try fetches with no turn
+    /// held. If the chunk moved meanwhile, the file's syncing turn is
+    /// taken, so no put moves it again, and each later try ends unless the
+    /// file was cut meanwhile. So a writer never waits on puts it races,
+    /// one after another, without end.
+    fn write_chunk(&self, shared: &Shared, chunk: u64, (within, piece): (usize, &[u8]), end: u64) -> Result<bool> {
+        if let Some(past) = self.try_write(shared, chunk, (within, piece), end)? {
+            return Ok(past);
+        }
+        let _turn = lock(&self.syncing)?;
         loop {
-            if self.write_held(chunk, (within, piece))? {
-                return Ok(false);
+            if let Some(past) = self.try_write(shared, chunk, (within, piece), end)? {
+                return Ok(past);
             }
-            // Fetched with the lock let go, then written unless another
-            // writer made it unsynced meanwhile, when it is written there.
-            let mut bytes = self.chunk(shared, chunk)?.map_or_else(|| vec![0; CHUNK_BYTES], |b| b.to_vec());
-            bytes.resize(CHUNK_BYTES, 0);
-            let mut st = self.state()?;
-            if st.dirty.contains_key(&chunk) {
-                continue;
-            }
-            bytes.get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
-            st.dirty.insert(chunk, Arc::new(bytes));
-            return Ok(true);
         }
     }
 
-    /// Writes `piece` into chunk `chunk` if it is held unsynced, and
-    /// whether it was.
-    fn write_held(&self, chunk: u64, (within, piece): (usize, &[u8])) -> Result<bool> {
+    /// One try of `write_chunk`. A chunk held unsynced is written there.
+    /// Any other is fetched with the lock let go and copied, and the copy
+    /// is held only if the chunk's bytes are still where they were fetched
+    /// from. The chunk made unsynced is counted against the cache's bound
+    /// under the same lock, so a put that takes it never cleans bytes not
+    /// yet counted. Whether it made the chunk unsynced and passed the
+    /// bound, or none if the chunk moved.
+    fn try_write(&self, shared: &Shared, chunk: u64, (within, piece): (usize, &[u8]), end: u64) -> Result<Option<bool>> {
+        let source = {
+            let mut st = self.state()?;
+            if let Some(held) = st.dirty.get_mut(&chunk) {
+                Arc::make_mut(held).get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
+                st.size = st.size.max(end);
+                drop(st);
+                #[cfg(feature = "test-hooks")]
+                super::hooks::paused(super::hooks::Pause::Written);
+                return Ok(Some(false));
+            }
+            source_in(&st, chunk)
+        };
+        let fetched = fetch(shared, source.clone(), chunk)?;
+        #[cfg(feature = "test-hooks")]
+        super::hooks::paused(super::hooks::Pause::Fetched);
+        let mut bytes = fetched.map_or_else(|| vec![0; CHUNK_BYTES], |b| b.to_vec());
+        bytes.resize(CHUNK_BYTES, 0);
         let mut st = self.state()?;
-        let Some(held) = st.dirty.get_mut(&chunk) else { return Ok(false) };
-        Arc::make_mut(held).get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
-        Ok(true)
+        if !source.same(&source_in(&st, chunk)) {
+            return Ok(None);
+        }
+        bytes.get_mut(within..within.saturating_add(piece.len())).unwrap_or_default().copy_from_slice(piece);
+        st.dirty.insert(chunk, Arc::new(bytes));
+        st.size = st.size.max(end);
+        let past = shared.cache.dirtied(CHUNK_BYTES);
+        drop(st);
+        #[cfg(feature = "test-hooks")]
+        super::hooks::paused(super::hooks::Pause::Written);
+        Ok(Some(past))
     }
 
     /// Makes it `size` bytes. What lay past a cut reads as zeros if it
     /// grows again, and the chunk it is cut within keeps its bytes before
-    /// the cut alone. How many chunks it made unsynced, and how many
-    /// unsynced it let go.
-    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<(usize, usize)> {
+    /// the cut alone. The unsynced chunks it lets go are taken off the
+    /// cache's count under the same lock (RULES.md D2720). Whether a chunk
+    /// it made unsynced passed the cache's bound.
+    pub(crate) fn set_size(&self, shared: &Shared, size: u64) -> Result<bool> {
         let (chunk, within) = chunk_of(size);
         let keep = if within == 0 { chunk } else { chunk.saturating_add(1) };
         let shrinks = size < self.state()?.size;
-        let mut made = 0_usize;
+        let mut past = false;
         if within > 0 && shrinks {
             let zeros = vec![0; CHUNK_BYTES.saturating_sub(within)];
-            made = usize::from(self.write_chunk(shared, chunk, (within, &zeros))?);
+            past = self.write_chunk(shared, chunk, (within, &zeros), size)?;
         }
         let mut st = self.state()?;
         let before = st.dirty.len();
@@ -236,6 +290,7 @@ impl StoredFile {
             st.cut = Some(st.cut.map_or(keep, |cut| cut.min(keep)));
         }
         st.size = size;
-        Ok((made, before.saturating_sub(st.dirty.len())))
+        shared.cache.cleaned(before.saturating_sub(st.dirty.len()).saturating_mul(CHUNK_BYTES));
+        Ok(past)
     }
 }

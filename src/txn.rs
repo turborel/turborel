@@ -103,8 +103,8 @@ pub(crate) use collect::remove_entries;
 pub(crate) use followed::{Covered, Ended, Followed, FollowedRecords, Following};
 pub(crate) use kept::Sharing;
 pub use locks::Damage;
-pub(crate) use locks::TableLock;
 use locks::WaitsFor;
+pub(crate) use locks::{TableCounts, TableLock, Wrote, counted_stripes};
 pub(crate) use logging::Held;
 pub(crate) use marks::Mark;
 pub use modes::{LockMode, LockWait, SessionEnd};
@@ -116,7 +116,7 @@ pub use stop::{
     Activity, BUCKETS, CPU_SAMPLED, Counted, MAX_NOTES, Now, Served, SessionCounts, Spent, Stop, Tallied, Tallies, Tally, Waiting,
     bucket_of, bucket_upper,
 };
-pub(crate) use stop::{checked, counted, counted_for, debuggers_attached};
+pub(crate) use stop::{checked, counted, counted_for, counted_scan, debuggers_attached, watched_scan};
 use undo::UndoLog;
 
 /// How a transaction begins. It holds whether the transaction waits for
@@ -369,10 +369,12 @@ impl Transactions {
         self.clock.horizon()
     }
 
-    /// Moves the clock past `highest`, a transaction id or timestamp found
-    /// in the log, so no new transaction is given one again, and its last
-    /// commit's wall time up to `wall`, so no commit is dated before it.
-    pub(crate) fn advance_past(&self, highest: u64, wall: i64) {
+    /// Moves the clock past `highest`, the highest transaction id and the
+    /// highest commit timestamp found in an image or the log, each counter
+    /// past its own (RULES.md D1644), so no new transaction is given either
+    /// again, and its last commit's wall time up to `wall`, so no commit is
+    /// dated before it.
+    pub(crate) fn advance_past(&self, highest: (TxId, Timestamp), wall: i64) {
         self.clock.advance_past(highest);
         self.clock.wall_past(wall);
     }
@@ -382,14 +384,14 @@ impl Transactions {
         self.clock.last_wall()
     }
 
-    /// The highest transaction id or commit timestamp given, kept in each
-    /// checkpoint for a database reopened to go on past (`db/checkpoint.rs`).
-    pub(crate) fn highest(&self) -> u64 {
-        self.clock.highest()
+    /// The highest transaction id given, kept in each checkpoint apart from
+    /// the latest commit timestamp, for a database reopened to go on past
+    /// both (`db/checkpoint.rs`, RULES.md D1644).
+    pub(crate) fn highest_id(&self) -> TxId {
+        self.clock.highest_id()
     }
 
-    /// The latest commit timestamp given. It is never an id, because ids
-    /// are given 64 apart and so run ahead of commits (RULES.md D844).
+    /// The latest commit timestamp given, or a followed log named.
     pub(crate) fn latest_commit(&self) -> Timestamp {
         self.clock.latest_commit()
     }
@@ -564,3 +566,12 @@ struct UndoFailure {
 
 #[cfg(test)]
 mod tests;
+
+/// \[DESIGN\] A page written back takes the latest commit timestamp as its
+/// version, so it is no older than any commit whose change it may hold
+/// (`disk/pager/version.rs`, RULES.md D1642).
+impl crate::disk::pager::PageClock for Transactions {
+    fn page_version(&self) -> u64 {
+        self.clock.latest_commit()
+    }
+}

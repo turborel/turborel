@@ -27,9 +27,9 @@
 //!           `catalog/codec/roles.rs` writes them), the users allowed to
 //!           create roles (count u32, each str), the users' limits (count
 //!           u32, each str and limits, as `db/users/limits.rs` writes
-//!           them), SQL-server modules (count
-//!           u32, each a module, in the order of their timestamps of
-//!           creation), structured types (count u32, each a type),
+//!           them), SQL-server modules (count u32, each a module, in the
+//!           order of their timestamps of creation), structured types
+//!           (count u32, each a type),
 //!           user-defined casts, orderings and transforms (likewise),
 //!           property graphs (count u32, each a graph, by name),
 //!           embedding models and vector pipelines (`catalog/embedding.rs`),
@@ -112,6 +112,9 @@ pub(super) struct Snapshot {
     creators: Vec<String>,
     /// \[EXTENSION\] The limits of each user with any, by name (RULES.md D1485).
     user_limits: Vec<(String, crate::db::UserLimits)>,
+    /// \[EXTENSION\] The default role of each user with one, which its
+    /// image keeps at its end (`db/image.rs`, RULES.md D2602).
+    pub(super) default_roles: Vec<(String, String)>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -161,7 +164,6 @@ impl Snapshot {
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
         let schemas = schemas_of(st);
-        let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
@@ -178,7 +180,7 @@ impl Snapshot {
             sequences,
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
-            users,
+            users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
             sign_ins: st.users.all_sign_ins().map(|(n, w)| (n.clone(), *w)).collect(),
             owner: st.users.owner().map(str::to_owned),
             epochs,
@@ -188,6 +190,7 @@ impl Snapshot {
             roles: st.catalog.roles().clone(),
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
+            default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -364,6 +367,7 @@ impl Snapshot {
             extensions,
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
+            default_roles: Vec::new(),
         })
     }
 }
@@ -468,6 +472,7 @@ impl State {
         }
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
+        snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         catalog.set_roles(snapshot.roles.clone());
         self.catalog = Arc::from(catalog);
         Ok(())

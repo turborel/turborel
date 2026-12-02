@@ -37,10 +37,10 @@ pub const SIGN_INS: [Mutation; 10] = [
         package: Package::Core,
         breaks: "the ways an image keeps at its end are not read",
         file: "src/db/image.rs",
-        original: "snapshot.sign_ins = crate::db::sign_ins(&mut r)?;",
-        replacement: "drop(crate::db::sign_ins(&mut r)?);",
+        original: "snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;",
+        replacement: "drop(crate::db::users::sign_ins(&mut r)?);",
         integration: &[KEPT],
-        unit: &["db::image::tests::an_image_keeps_how_users_sign_in_at_its_end"],
+        unit: &["db::image::tests::an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end"],
     },
     Mutation {
         name: "sign-in-default-password",

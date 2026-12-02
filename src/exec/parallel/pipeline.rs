@@ -207,6 +207,7 @@ fn scan_branch(
         told.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(ranges);
     }
     let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return false };
+    let split = super::tallied::tallied(split, db.lock_of(table).ok());
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).

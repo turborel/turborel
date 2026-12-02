@@ -35,7 +35,7 @@ use crate::physical::Telling;
 use crate::spill::row_bytes;
 use crate::storage::lanes::Records;
 use crate::storage::{Loaded, Row, RowId, TableStorage};
-use crate::txn::{Txn, Undo, UndoEntry};
+use crate::txn::{Txn, Undo, UndoEntry, Wrote};
 use crate::value::{DataType, Value};
 
 /// \[DESIGN\] The rows a batch holds at most. They are enough that the
@@ -159,6 +159,7 @@ impl State {
         // This comes after any wait for a lock, so a checkpoint never waits on a waiter.
         let _gate = self.tx.gate.enter();
         let ids = self.stored_together(tx, together, rows)?;
+        self.counted_inserts(table, ids.len());
         let mut alone = vec![true; ids.len()];
         for ix in &together.indexes {
             index_rows(tx, ix, (rows, &ids), (notes, &mut alone))?;
@@ -256,6 +257,7 @@ impl State {
         // Held to the last entry, so a checkpoint holds the group and its entries or neither.
         let _gate = self.tx.gate.enter();
         let Some(loaded) = loading.insert_records(tx.id, columns, true)? else { return Ok(None) };
+        self.counted_inserts(together.table, loaded.ids.len());
         let logged = self.logged_records(tx, together, columns, &loaded)?;
         if together.indexes.is_empty() {
             return Ok(Some(Gone { alone: vec![true; loaded.ids.len()], ids: loaded.ids }));
@@ -267,6 +269,15 @@ impl State {
         };
         let alone = Self::index_group(tx, together, (&rows, &loaded.ids))?;
         Ok(Some(Gone { ids: loaded.ids, alone }))
+    }
+
+    /// \[EXTENSION\] Adds `rows` rows inserted together to the counts of
+    /// `table`, once for them all (RULES.md D2681). A row inserted alone is
+    /// counted through what its statement resolved (`Writing`).
+    fn counted_inserts(&self, table: &QualifiedName, rows: usize) {
+        if let Ok(lock) = self.lock_of(table) {
+            lock.activity.wrote(Wrote::inserted(rows));
+        }
     }
 
     /// Logs the group `loaded`, of the rows `columns` holds, if the table

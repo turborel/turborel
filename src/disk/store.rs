@@ -30,6 +30,7 @@
 //! * `file` and `sync` are a file and how it is made durable.
 //! * `space` is a database's directory, claimed and committed.
 //! * `handle` is a file opened, and the routing of paths.
+//! * `hooks` holds a write where a test asks, with `test-hooks` alone.
 //! * `versions` keeps checkpoints and copies (`Versions`).
 //! * `collect` sweeps the objects nothing names.
 //! * `history` counts the bytes of the checkpoints kept but the newest,
@@ -46,6 +47,8 @@ mod file;
 mod frame;
 mod handle;
 mod history;
+#[cfg(feature = "test-hooks")]
+mod hooks;
 pub(crate) mod keys;
 mod manifest;
 mod moved;
@@ -59,6 +62,7 @@ pub use frame::STORE_FORMAT;
 #[cfg(feature = "test-hooks")]
 pub use history::hold_walk;
 pub use history::{HistoryCount, StoreHistory};
+pub use hooks::{Pause, pause_next_write};
 pub use keys::space_name;
 pub use manifest::Descriptor;
 pub use nodes::NODE_REFS;

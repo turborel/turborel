@@ -1,7 +1,8 @@
 //! \[DESIGN\] Rows read only while their statement is not canceled
 //! (RULES.md D44), their weights counted as rows read of the session
 //! (RULES.md D521) and, for a node of a plan that counts its progress, of
-//! the node (RULES.md D2642).
+//! the node (RULES.md D2642) and, of a table's own rows, of the table
+//! (RULES.md D2681).
 
 use std::sync::Arc;
 
@@ -40,6 +41,38 @@ where
     counted_for(rows, (stop, None), weigh)
 }
 
+/// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
+/// `table`'s first, if given. The weights read are added to the table's
+/// rows read as they are to the session's, with the scans begun its second
+/// gives, as the read ends (RULES.md D2681). A scan gives 1, and a morsel
+/// of a scan split gives 0, its split counting the scan once.
+pub(crate) fn counted_scan<T>(
+    rows: impl Iterator<Item = Result<T>> + Send + 'static,
+    stop: Option<Arc<Stop>>,
+    weigh: fn(&T) -> u64,
+    table: Option<(Arc<crate::txn::TableLock>, u64)>,
+) -> impl Iterator<Item = Result<T>> + Send + 'static
+where
+    T: Send + 'static,
+{
+    watched_scan(rows, (stop, None), weigh, table)
+}
+
+/// \[EXTENSION\] `counted_scan`, the weights told also to `watch` as
+/// `counted_for` tells them (RULES.md D2642, D2681).
+pub(crate) fn watched_scan<T>(
+    rows: impl Iterator<Item = Result<T>> + Send + 'static,
+    (stop, watch): (Option<Arc<Stop>>, Option<Arc<Watching>>),
+    weigh: fn(&T) -> u64,
+    table: Option<(Arc<crate::txn::TableLock>, u64)>,
+) -> impl Iterator<Item = Result<T>> + Send + 'static
+where
+    T: Send + 'static,
+{
+    let next = if watch.is_some() { TOLD_EVERY } else { u64::MAX };
+    Checked { rows, stop, weigh, read: 0, cut: None, watch, told: 0, next, table }
+}
+
 /// \[EXTENSION\] `counted`, the weights told also to `watch`, the count of
 /// the plan's node reading them, for its statement's progress (RULES.md
 /// D2642). They are told at the end of each batch, as the weights since
@@ -54,8 +87,7 @@ pub(crate) fn counted_for<T>(
 where
     T: Send + 'static,
 {
-    let next = if watch.is_some() { TOLD_EVERY } else { u64::MAX };
-    Checked { rows, stop, weigh, read: 0, cut: None, watch, told: 0, next }
+    watched_scan(rows, (stop, watch), weigh, None)
 }
 
 /// The rows of `counted`.
@@ -76,6 +108,9 @@ struct Checked<I, T> {
     told: u64,
     /// The weight read at which `watch` is told next, never with none.
     next: u64,
+    /// The lock of the table whose own rows they are, if they are, and the
+    /// scans begun not yet given to its counts.
+    table: Option<(Arc<crate::txn::TableLock>, u64)>,
 }
 
 impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
@@ -131,10 +166,14 @@ impl<I, T> Checked<I, T> {
         if self.read > self.told {
             self.tell();
         }
-        if let Some(stop) = self.stop.as_deref().filter(|_| self.read > 0) {
-            stop.activity.read(std::mem::take(&mut self.read));
-            self.told = 0;
-            self.next = if self.watch.is_some() { TOLD_EVERY } else { u64::MAX };
+        let read = std::mem::take(&mut self.read);
+        self.told = 0;
+        self.next = if self.watch.is_some() { TOLD_EVERY } else { u64::MAX };
+        if let Some((lock, scans)) = self.table.as_mut() {
+            lock.activity.scanned(std::mem::take(scans), read);
+        }
+        if let Some(stop) = self.stop.as_deref().filter(|_| read > 0) {
+            stop.activity.read(read);
         }
     }
 }
