@@ -216,16 +216,6 @@ impl NearestRead {
     }
 }
 
-/// The conjuncts of `c`.
-fn conjuncts(c: &Cond) -> Vec<&Cond> {
-    if let Cond::And(a, b) = c {
-        let mut all = conjuncts(a);
-        all.extend(conjuncts(b));
-        return all;
-    }
-    vec![c]
-}
-
 /// What `nearest` reads. That is the table scanned, its columns needed,
 /// and its filter.
 struct Scanned<'p> {
