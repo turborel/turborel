@@ -90,9 +90,15 @@ fn a_hot_key_moves_back_below_half_a_page() {
     let (pool, file) = pool(32);
     let table = filled(&pool, file, 2_000);
     let fewest = table.fewest(HOT);
+    let mut last = String::new();
     for n in 1..=2_000 - fewest {
         assert!(table.remove(HOT, &row(n)).unwrap(), "row {n}");
-        assert_eq!(markers(&table), 1, "DEBUG after row {n}, {} left, buckets {}", table.get(HOT).unwrap().len(), table.buckets());
+        let chain_hot: usize = (0..table.buckets()).map(|b| table.chain(table.head(b).unwrap()).unwrap().1.iter().filter(|(_, (k, v))| k == HOT && table.marked(v).is_none()).count()).sum();
+        let metas: Vec<u64> = (0..table.buckets()).flat_map(|b| table.chain(table.head(b).unwrap()).unwrap().1.into_iter().filter_map(|(_, (_, v))| table.marked(&v)).map(|p| p.0).collect::<Vec<_>>()).collect();
+        let in_tree: usize = metas.iter().map(|m| table.tree(PageId(*m)).unwrap().scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward).count()).sum();
+        let state = format!("row {n}: chain {chain_hot}, trees {metas:?} holding {in_tree}, buckets {}", table.buckets());
+        assert_eq!(metas.len(), 1, "DEBUG {state} before {last}");
+        last = state;
     }
     assert_eq!(markers(&table), 1, "the key keeps its tree at {fewest} rows");
     assert!(table.remove(HOT, &row(2_000 - fewest + 1)).unwrap());
