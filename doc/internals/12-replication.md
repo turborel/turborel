@@ -483,9 +483,12 @@ spreads a part only where the rows it reads, zones passed by left out,
 outweigh those sent back and each morsel's round trips, where its
 threads here read more than a part costs to open, and only as far as
 EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
-EXPLAIN shows where its morsels ran (D1513). A node of one thread counts
-the same with its one thread here, and spreads a part of degree 1 that
-its members are worth (D1511, D1518).
+EXPLAIN shows where its morsels ran (D1513). The count weighs each
+member by the threads it gives, EXECUTOR.SPREAD_WORKERS or else those it
+stated in the offer that began its link, taking members in order while
+their threads fit (D1518). A node of one thread counts the same with its
+one thread here, and spreads a part of degree 1 that its members are
+worth (D1511, D1518).
 
 ## See also
 

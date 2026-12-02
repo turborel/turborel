@@ -22,6 +22,19 @@ impl Database {
         Ok(())
     }
 
+    /// \[EXTENSION\] (RULES.md D1518) The threads it runs a part another
+    /// member asks on, its EXECUTOR.WORKERS or, at 0, the system's, as a
+    /// server states them to the other members as each link opens. A later
+    /// change of the setting is stated on the next link, and a part asked
+    /// for more threads is still given no more than these.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn part_threads(&self) -> Result<u32> {
+        Ok(u32::try_from(crate::physical::workers_of(&self.snapshot()?)).unwrap_or(u32::MAX))
+    }
+
     /// \[EXTENSION\] (RULES.md D1512, D1516) Serves the part another member
     /// asks over `link`, until its morsels are done or the link is lost. It
     /// waits up to `catch_up` to have applied the log through the part's

@@ -13,10 +13,10 @@ use crate::catalog::{Who, applicable};
 use crate::db::{Database, State};
 use crate::error::Result;
 use crate::exec::Db;
-use crate::parts::PartLink;
 #[cfg(feature = "test-hooks")]
 use crate::parts::behind::holds;
 use crate::parts::wire::{Message, Open};
+use crate::parts::{Member, PartLink};
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
 
@@ -29,14 +29,22 @@ pub(crate) struct Asking {
     pub(crate) open: Open,
 }
 
-/// The threads a member is asked to give a part of `db` run on `degree`
-/// threads here. They are EXECUTOR.SPREAD_WORKERS, or as many as here.
-pub(crate) fn workers(db: &Db, degree: usize) -> usize {
-    match db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS) {
-        0 => degree,
-        n => n,
+/// The threads `member` is asked to give a part of `db` run on `degree`
+/// threads here, as `threads` counts them.
+pub(crate) fn workers(db: &Db, degree: usize, member: Member) -> usize {
+    threads(db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS), member.threads, degree)
+}
+
+/// \[EXTENSION\] (RULES.md D1518) The threads a member gives a part run
+/// on `degree` threads here. They are `set`, EXECUTOR.SPREAD_WORKERS, if it
+/// is not 0, else those the member `stated` as its link opened, else as
+/// many as here. A member stating 0 states none, and a count is at least
+/// one, so no bound divides by none.
+pub(crate) fn threads(set: usize, stated: Option<u32>, degree: usize) -> usize {
+    if set > 0 {
+        return set;
     }
-    .max(1)
+    stated.filter(|&n| n > 0).map_or(degree, |n| usize::try_from(n).unwrap_or(usize::MAX)).max(1)
 }
 
 /// What opens the part whose fragment is `fragment`, of the statement of
@@ -159,7 +167,24 @@ fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
 // Unit tests of a member's look at a part's position (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::looked;
+    use super::{looked, threads};
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A member of a part on
+    /// one thread here gives the four threads it stated with
+    /// EXECUTOR.SPREAD_WORKERS at 0, so its statement decides. Stating none
+    /// it gives the one here, and stating 0 it gives the two here of a part
+    /// on two, as stating none. The setting at
+    /// 3 gives 3 whatever it stated, so the setting decides. The threads
+    /// here at 0 are still one.
+    #[test]
+    fn a_member_gives_the_threads_set_else_stated_else_those_here() {
+        assert_eq!(threads(0, Some(4), 1), 4, "stated");
+        assert_eq!(threads(0, None, 1), 1, "none stated");
+        assert_eq!(threads(0, Some(0), 2), 2, "0 stated, as none");
+        assert_eq!(threads(3, Some(4), 1), 3, "the setting over what it stated");
+        assert_eq!(threads(3, None, 1), 3, "the setting over none stated");
+        assert_eq!(threads(0, None, 0), 1, "at least one");
+    }
 
     /// Verifies: [EXTENSION] RULES.md D1512 (MC/DC). A member serves a part
     /// once it applied the log through the part's position, declines it

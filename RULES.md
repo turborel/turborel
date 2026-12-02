@@ -32594,9 +32594,10 @@ read and stepped, and costs this node the decoding of the rows it gives
 back, where one run here costs this node the first. Decoding a row of
 the value codec does the work decoding a stored record does, so a row
 given back costs a row read, the cost model's unit (`ROW_RETURNED`).
-With d threads here and w on each member, a morsel costing c here and
-r to take back, this node takes what k members give while k·w/c ≤ d/r,
-so the most worth asking is ⌊d·c/(w·r)⌋. The planner takes c as the
+With d threads here and w_i on member i, a morsel costing c here and
+r to take back, this node takes what the first k members give while
+(w_1 + … + w_k)/c ≤ d/r, so their threads together are at most
+⌊d·c/r⌋. The planner takes c as the
 cost of the part's scans as it priced them, the zones and frozen chunks
 they pass by left out (D31), or the rows its tables hold where a scan
 is not a table's, the part's own estimate (D291). It takes r as the
@@ -32613,15 +32614,37 @@ because the cost is the network's, and zero counts none, as of links in
 memory. A part whose morsels cost as much to take back as to read gains
 nothing and is not spread. Nor is one whose threads here each read no
 more than a part costs to open, nor one of no more morsels than its threads here,
-and no member is asked more threads than leave each a morsel. Every member holds every partition,
+and no member is asked more threads than leave each a morsel, the
+members' threads together at most the morsels less d. Members are taken
+in the order of their numbers, as the part runs on them, while the next
+one's threads still fit both bounds. With every w alike the two bounds
+are ⌊d·c/(w·r)⌋ and ⌊(morsels − d)/w⌋ members, so a group of members
+alike plans as it did when one w was counted for all, and a unit test
+holds the two counts equal.
+
+A member's w is EXECUTOR.SPREAD_WORKERS where it is not 0. At 0 it is
+the threads the member stated as its link opened, its EXECUTOR.WORKERS
+or the system's threads at 0, carried in the offer that begins the link
+(D1680). A member stating none, as one of a build whose offer ends
+before the count, or stating 0, counts as the threads here, and every
+count is at least one, so no bound divides by none. A member counted
+past those linked as the part is planned counts as the threads here
+too. A member's later change of EXECUTOR.WORKERS is stated on its next
+link, and a member never gives a part more threads than its own setting
+allows, whatever it stated or was asked. So a small node spreading to
+large members asks each its own threads, as the part asks each member
+for its w and the morsels are dealt by every node's share of all the
+threads (D1514). Unit tests check the count of each w, stated, not
+stated and set, and that members are taken in order while they fit. Every member holds every partition,
 so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it
 is back. A unit test checks the bound of each case.
 
 A node of one thread counts the same bound with d of 1, as its one
-thread takes a share of the morsels, and w of EXECUTOR.SPREAD_WORKERS or,
-at 0, its own one thread. Its part reads at least
+thread takes a share of the morsels, and each member's w as above, its
+stated threads at EXECUTOR.SPREAD_WORKERS of 0, so a one-thread node
+asks large members for all their threads. Its part reads at least
 EXECUTOR.PARALLEL_MIN_ROWS rows, as any part does, and one a serial scan
 by batch serves better stays serial. A part worth no member stays
 serial there, so a part that does not pay its links is not made one,

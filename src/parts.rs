@@ -32,6 +32,12 @@ use crate::error::Result;
 pub struct Member {
     /// Its number in the group (REPLICATION.MEMBERS).
     pub id: u32,
+    /// \[EXTENSION\] (RULES.md D1518) The threads its executor runs a part
+    /// on, its EXECUTOR.WORKERS as it stated them when its link opened,
+    /// None if it stated none. A later change of its setting is stated on
+    /// its next link, and a member never gives a part more threads than
+    /// its own setting allows, whatever it stated.
+    pub threads: Option<u32>,
 }
 
 /// \[EXTENSION\] (RULES.md D1515) The link to one member, carrying one

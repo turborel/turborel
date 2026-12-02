@@ -18,9 +18,13 @@ rows. So the query's rows are those it gives read on one member alone.
 A session asks it by EXECUTOR.SPREAD_MEMBERS, the most other members a
 part spreads to. It is 0 by default, and every part then stays on its
 own member. EXECUTOR.SPREAD_WORKERS is the threads each member is asked
-to give a part, 0 for as many as the part has on its own member. A
-member gives no more than its own EXECUTOR.WORKERS
-([Appendix C](../appendix/c-settings.md)).
+to give a part. At 0, its default, each member is asked for the threads
+it stated as its link to the others opened, its own EXECUTOR.WORKERS
+then, so a small member spreading to large ones uses all their threads.
+A member of an older build states none and is asked for as many as the
+part has on its own member. A change of EXECUTOR.WORKERS on a member is
+stated on its next link. A member gives no more than its own
+EXECUTOR.WORKERS ([Appendix C](../appendix/c-settings.md)).
 
 A query on the primary and one on a backup spread alike. A change, and
 the rows it reads to change, stays on the primary.
@@ -32,7 +36,8 @@ morsel read on another member costs that member what it costs here, and
 costs this member the decoding of the rows it sends back. A part whose
 filters keep a fraction of what it reads spreads over at most as many
 members as that fraction leaves this member's threads time to decode,
-and never more than SPREAD_MEMBERS. Each morsel a member gives back
+each member counted by the threads it gives, and never more than
+SPREAD_MEMBERS. Each morsel a member gives back
 also costs the round trips of its link, EXECUTOR.SPREAD_MORSEL_COST
 rows read, a part's opening twenty times that, so a part whose morsels
 read little, as a scan its zone maps cut short, keeps them here. The

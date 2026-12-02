@@ -7,7 +7,10 @@
 //! written as a fragment, read back, read at the asking statement's
 //! snapshot and gathered as over a group's links, the network aside. From
 //! each query's seed a member is cut off, declines the part, fails a
-//! morsel or is lost midway, and the morsels it held are read here.
+//! morsel or is lost midway, and the morsels it held are read here. Each
+//! member states threads of its own drawn from the seed, or none, as the
+//! costing and the dealing of morsels count them (RULES.md D1518), and the
+//! rows are the same whatever they state.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -85,11 +88,17 @@ impl PartLink for End {
     }
 }
 
+/// The threads a member may state as its link opens, none among them,
+/// and 0, which states none (RULES.md D1518).
+const STATED: [Option<u32>; 5] = [None, Some(0), Some(1), Some(2), Some(4)];
+
 /// Two members that are the database itself, each part served on a
-/// thread of its own, a member's faults drawn from the query's seed.
+/// thread of its own, a member's faults and the threads it states drawn
+/// from the query's seed.
 pub(super) struct Loopback {
     db: Mutex<Option<Database>>,
     rng: Mutex<Rng>,
+    stated: Mutex<[Option<u32>; 2]>,
     served: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -97,13 +106,20 @@ impl Loopback {
     /// Members that are `db` itself, its spreader set to them, their
     /// faults drawn from seed 0 until `reseeded`.
     pub(super) fn set_on(db: &Database) -> Arc<Loopback> {
-        let loopback = Arc::new(Loopback { db: Mutex::new(Some(db.clone())), rng: Mutex::new(Rng::new(0)), served: Mutex::default() });
+        let loopback = Arc::new(Loopback {
+            db: Mutex::new(Some(db.clone())),
+            rng: Mutex::new(Rng::new(0)),
+            stated: Mutex::default(),
+            served: Mutex::default(),
+        });
         db.set_spreader(Some(Arc::clone(&loopback) as Arc<dyn Spreader>)).unwrap();
         loopback
     }
 
-    /// Draws the members' faults from `seed`.
+    /// Draws the members' faults, and the threads each states, from `seed`.
     pub(super) fn reseeded(&self, seed: u64) {
+        let mut stating = Rng::new(seed ^ 0x5EED_0000_1518);
+        *self.stated.lock().unwrap() = [STATED[stating.below(STATED.len())], STATED[stating.below(STATED.len())]];
         *self.rng.lock().unwrap() = Rng::new(seed);
     }
 
@@ -123,7 +139,8 @@ impl Loopback {
 
 impl Spreader for Loopback {
     fn members(&self) -> Vec<Member> {
-        vec![Member { id: 1 }, Member { id: 2 }]
+        let [one, two] = *self.stated.lock().unwrap();
+        vec![Member { id: 1, threads: one }, Member { id: 2, threads: two }]
     }
 
     fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {
