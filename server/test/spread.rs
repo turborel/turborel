@@ -15,6 +15,7 @@ pub(crate) mod indexes;
 mod lateral;
 mod padded;
 mod single;
+mod stated;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;
