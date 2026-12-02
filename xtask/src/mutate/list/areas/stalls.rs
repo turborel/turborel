@@ -13,8 +13,6 @@ const PAUSED: &str = "liveness::a_replica_paused_while_its_primary_is_heard_keep
 const STALLED: &str = "simulation::groups_stalled_whole_keep_their_view";
 /// The test of a statement waiting for its lease.
 const WAITS: &str = "stalls::a_statement_waits_a_while_for_its_lease_confirmed_again";
-/// The test of a group frozen by turns.
-const FROZEN: &str = "starved::a_group_frozen_by_turns_keeps_its_view_and_serves";
 
 /// Each mechanism of a slowed group taken away, which its tests must then
 /// fail.
@@ -61,12 +59,12 @@ pub const STALLS: [Mutation; 5] = [
     },
     Mutation {
         name: "statement-waits-by-the-wall",
-        package: Package::Server,
+        package: Package::Replication,
         breaks: "a statement's wait counts a stall of its process whole, so a freeze within it refuses the statement",
         file: "replication/src/driver/reads.rs",
         original: "                (waited, tick) = (waited.saturating_add(1), Instant::now());",
         replacement: "                (waited, tick) = (waited.saturating_add(u64::try_from(tick.elapsed().as_millis() / period.as_millis().max(1)).unwrap_or(u64::MAX)), Instant::now());",
-        integration: &[FROZEN],
+        integration: &[WAITS],
         unit: &[],
     },
 ];
