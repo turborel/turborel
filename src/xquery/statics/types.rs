@@ -32,7 +32,7 @@ pub const MAX_TYPE_DEPTH: usize = 256;
 pub fn deeper(depth: usize) -> Result<usize> {
     let next = depth.saturating_add(1);
     if next > MAX_TYPE_DEPTH {
-        return Err(beyond("a static type nests deeper than turborel's limit"));
+        return Err(beyond("a static type nests deeper than Turborel's limit"));
     }
     Ok(next)
 }

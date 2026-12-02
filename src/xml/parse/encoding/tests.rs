@@ -56,7 +56,7 @@ fn declared_encodings() {
     assert_eq!(shape_of_bytes(&[&b"<?xml version='1.0' encoding='ISO-8859-1'?><a>"[..], &[0xE9], b"</a>"].concat()), "<a>é</>");
     assert_eq!(shape_of_bytes(b"<?xml version='1.0' encoding='US-ASCII'?><a/>"), "<a></>");
     assert!(refused(&[&b"<?xml version='1.0' encoding='US-ASCII'?><a>"[..], &[0xE9], b"</a>"].concat()).contains("not US-ASCII"));
-    assert!(refused(b"<?xml version='1.0' encoding='Shift_JIS'?><a/>").contains("'Shift_JIS', which turborel does not read"));
+    assert!(refused(b"<?xml version='1.0' encoding='Shift_JIS'?><a/>").contains("'Shift_JIS', which Turborel does not read"));
     assert!(refused(&[0, 0, 0xFE, 0xFF, 0, 0, 0, b'<']).contains("UCS-4"));
 }
 

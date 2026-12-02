@@ -101,7 +101,7 @@ impl Parser {
             return Err(if declared {
                 self.malformed(&format!("the entity '{name}' is not declared [XML §4.1 WFC: Entity Declared]"))
             } else {
-                self.malformed(&format!("the entity '{name}' is not declared in what turborel reads, and the data model has every entity expanded [XML §5.1] [XQueryDM §3.2]"))
+                self.malformed(&format!("the entity '{name}' is not declared in what Turborel reads, and the data model has every entity expanded [XML §5.1] [XQueryDM §3.2]"))
             });
         };
         if declared && entity.in_parameter {

@@ -139,6 +139,6 @@ fn table_columns(mut columns: Vec<usize>, plan: &LogicalPlan) -> Result<Vec<usiz
 fn unordered() -> SqlError {
     SqlError::new(
         Code::Unsupported,
-        "[ISO/IEC 9075-2:2023 §14.3, Feature F833] turborel orders an updatable cursor by each row's own values alone, and not by a window function",
+        "[ISO/IEC 9075-2:2023 §14.3, Feature F833] Turborel orders an updatable cursor by each row's own values alone, and not by a window function",
     )
 }

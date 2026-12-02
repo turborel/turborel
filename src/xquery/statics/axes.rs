@@ -117,7 +117,7 @@ fn closure(t: &Type, by: Basic, and_self: bool) -> Result<Type> {
         for next in prime(&one(&item, by)?)? {
             if !seen.contains(&next) {
                 if seen.len() >= MAX_CLOSURE {
-                    return Err(beyond("an axis's closure holds more item types than turborel's limit"));
+                    return Err(beyond("an axis's closure holds more item types than Turborel's limit"));
                 }
                 seen.push(next.clone());
                 left.push(next);

@@ -63,7 +63,7 @@ impl Parser {
             (true, None) => {
                 let rule = if commit { "§17.7 CR1" } else { "§17.8 CR2" };
                 let msg = format!(
-                    "[ISO/IEC 9075-2:2023 {rule}] AND CHAIN needs Feature T261, “Chained transactions”, which turborel does not support"
+                    "[ISO/IEC 9075-2:2023 {rule}] AND CHAIN needs Feature T261, “Chained transactions”, which Turborel does not support"
                 );
                 Err(super::routines::not_supported(chain_at, &msg))
             }

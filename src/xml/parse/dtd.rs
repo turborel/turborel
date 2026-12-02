@@ -270,7 +270,7 @@ impl Parser {
                 Some(Value::Internal(text)) => text.iter().collect::<String>().trim_matches(is_space).to_owned(),
                 Some(Value::External | Value::Unparsed) | None => {
                     return Err(self.malformed(&format!(
-                        "the keyword of a conditional section is the entity '{name}', which turborel does not read [XML §5.1]"
+                        "the keyword of a conditional section is the entity '{name}', which Turborel does not read [XML §5.1]"
                     )));
                 }
             }
