@@ -28,6 +28,18 @@ const ROWS: usize = 3_000;
 /// The rows of L, each a large object of 6,000 characters.
 const LOBS: usize = 300;
 
+/// Whether `sql`, read as Y on `db`, comes to give the one row `want`.
+/// Each try takes a session of its own, since a database opened again in
+/// place refuses every session begun before (RULES.md D1413).
+pub(crate) fn caught_up(db: &Database, sql: &str, want: &str) -> bool {
+    eventually(|| rows(&db.session("Y"), sql) == Ok(vec![want.to_owned()]))
+}
+
+/// What `sql` gives read as Y on `db` now, for a failure's message.
+pub(crate) fn now(db: &Database, sql: &str) -> Result<Vec<String>, Code> {
+    rows(&db.session("Y"), sql)
+}
+
 /// What a session reading in parts of few morsels sets, so even a small
 /// table is read in many morsels on two threads, its links counted as
 /// costing nothing, so its parts spread.
@@ -95,8 +107,8 @@ fn made(group: &Group) {
     });
     let count = format!("{ROWS}");
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM C") == Ok(vec![count.clone()])), "{:?}", node.kept.all());
+        let sql = "SELECT COUNT(*) FROM C";
+        assert!(caught_up(&node.db, sql, &count), "{:?}\n{:?}", now(&node.db, sql), node.kept.all());
     }
 }
 

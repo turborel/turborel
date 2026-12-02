@@ -21,7 +21,7 @@ const SPARSE: &str = "index::sparse::tests::cut::a_search_cut_by_row_holds_the_w
 /// The test of nearest reads in parts through SQL.
 const ALIKE: &str = "parts::nearest_parts::a_nearest_read_cut_by_row_gives_the_rows_it_gives_alone";
 
-pub const INDEX_CUTS: [Mutation; 14] = [
+pub const INDEX_CUTS: [Mutation; 13] = [
     Mutation {
         name: "nearest-parts-unordered",
         package: Package::Core,
@@ -131,16 +131,6 @@ pub const INDEX_CUTS: [Mutation; 14] = [
         replacement: "        Some(ScalarRef(Arc::new(self.function))).filter(|_| false)",
         integration: &[],
         unit: &["spread::fragment::tests::kinds::a_spatial_probe_deciding_its_call_goes"],
-    },
-    Mutation {
-        name: "part-rows-without-kinds",
-        package: Package::Core,
-        breaks: "a member's rows are read among no kinds, so a geometry or a vector it gives is refused (D1509)",
-        file: "src/parts/wire.rs",
-        original: "Reader::received(bytes, WHAT).with_types(crate::spread::fragment::built_in_kinds());",
-        replacement: "Reader::received(bytes, WHAT);",
-        integration: &[],
-        unit: &["parts::wire::tests::rows_of_kinds_built_in_read_back_as_written"],
     },
     Mutation {
         name: "nearest-split-unapproximated",

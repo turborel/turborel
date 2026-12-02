@@ -275,7 +275,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	1b6c021923d43d66	A new view of the archive in src/system and a setting description in src/settings; 5.6 and 5.7 still hold, as the view is one more of Turborel's own system tables built the same way
-06-tables	chapter	-	73dc1403e6723b8d	
+06-tables	chapter	-	db6e2048e0295932	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -307,19 +307,19 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1568	2b1b49db9240d4a6	
-06-tables	decision	D1569	aa99080617f3ff63	
-06-tables	decision	D1570	678845a52292bdcd	
+06-tables	decision	D1569	94f0ff3e1b11059a	
+06-tables	decision	D1570	69c18c39ae98d2a2	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	
 06-tables	decision	D1574	7e93cd247e2a8536	
-06-tables	decision	D1575	c3e199307e0a0ce8	
+06-tables	decision	D1575	961a7931453dec4e	
 06-tables	decision	D1576	e1f4d5c08b22582b	
 06-tables	decision	D1577	f89536fabaa60069	
 06-tables	decision	D1578	4cdcd5bffe4e07ca	
 06-tables	decision	D1580	1ee7ec0123ebb4ab	
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
-06-tables	decision	D1584	0000000000000000	
+06-tables	decision	D1584	23e4e3a3b9253b4c	
 06-tables	decision	D1608	508d3e489663e38e	D1608 added that a spread part gives its vectors back, which the chapter, of how a table keeps its rows, does not speak of, so it stays true
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
@@ -443,7 +443,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1580	1ee7ec0123ebb4ab	
-08-log	decision	D1584	cebc961c04d5a104	D1584 now also cuts a graph's nearest read into shares of one whole walk, which reads the graph and logs nothing, so what this chapter says of the log holds.
+08-log	decision	D1584	23e4e3a3b9253b4c	D1584 adds that a whole ask takes tag 15, no other frame's, and is answered only if it reads back whole, which the chapter, of what the log holds, does not speak of, so it stays true
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -635,7 +635,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	6ecd781e58ed39a1	
+12-replication	chapter	-	e39cf8d46a26d91e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -670,11 +670,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1517	6565e33ecf8befaa	
 12-replication	decision	D1518	0ac847d57d53bf56	
 12-replication	decision	D1519	66c179d07d807994	
-12-replication	decision	D1570	39707aafcf711dc6	
+12-replication	decision	D1570	69c18c39ae98d2a2	
 12-replication	decision	D1571	4832b406d3a04250	
-12-replication	decision	D1579	58098a58ba267ee6	
-12-replication	decision	D1584	cebc961c04d5a104	
+12-replication	decision	D1579	8240a61fb58278e7	
+12-replication	decision	D1584	23e4e3a3b9253b4c	
 12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1608	508d3e489663e38e	
 12-replication	decision	D1620	46c70e0ff5843fb9	
 12-replication	decision	D1621	2235675982f5b6f8	
 12-replication	decision	D1622	cfd2059d170f8b19	
