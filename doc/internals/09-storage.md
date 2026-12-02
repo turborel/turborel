@@ -391,6 +391,13 @@ fails after.
 A writer whose chunk moved tries again holding the file's syncing turn,
 which no put can then take, so it never races puts without end (D2720).
 
+A sweep takes what no manifest names and is not held off by readers. So
+a read or copy whose fetch fails looks again under the lock, and if the
+chunk moved since it took the place, it fetches from the chunk's present place,
+which the sweep keeps. A name the sweep took is never put again, as a
+version is given once (D1630), so a fetch of it finds nothing, never
+other bytes (D2721).
+
 A store tells no opener whether another runs, so the lock of a directory
 claims its space, and a claimant that finds its next manifest number
 taken is fenced (D1534). A bounded cache of what is read, reserved of the
@@ -404,7 +411,7 @@ which is how a copy is made (8.13) and what the sweep keeps (D1541).
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139,
   D1146, D1530 to D1536, D1541, D1628, D1630, D1631, D1640 to D1642,
-  D1645 and D2720, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
+  D1645, D2720 and D2721, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.

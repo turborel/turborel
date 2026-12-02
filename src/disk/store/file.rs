@@ -9,7 +9,10 @@
 //! names nothing past its cut until it is synced again.
 //!
 //! The file's lock is held only to look up or change these maps, never
-//! across a fetch or put, so readers of one file fetch at once. A writer
+//! across a fetch or put, so readers of one file fetch at once. A sweep
+//! may take an object once no manifest names it, so a read or copy whose
+//! fetch fails where the chunk has moved since tries again where it is
+//! now (RULES.md D2721). A writer
 //! that fetched a chunk to copy it holds its copy only if the chunk's
 //! bytes are still where it fetched them from, and a write grows the
 //! file's size under the same lock as it changes the chunk, so a put sees
@@ -112,6 +115,8 @@ fn source_in(st: &FileState, chunk: u64) -> Source {
 
 /// The bytes at `source`, of chunk `chunk`, a whole chunk, none if zeros.
 fn fetch(shared: &Shared, source: Source, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
+    #[cfg(feature = "test-hooks")]
+    super::hooks::paused(super::hooks::Pause::Taken);
     match source {
         Source::Held(bytes) => Ok(Some(bytes)),
         Source::Object(r) => fetch_chunk(shared, &r, chunk).map(Some),
@@ -167,10 +172,30 @@ impl StoredFile {
         Ok(FileEntry { id: self.id, size: st.synced_size, leaves })
     }
 
-    /// Chunk `chunk`'s present bytes, a whole chunk, none if zeros.
+    /// Chunk `chunk`'s present bytes, a whole chunk, none if zeros. The
+    /// object its place named may be swept once a newer names the chunk,
+    /// before it is fetched, so a fetch that fails where the chunk has
+    /// moved since is made again where it is now (RULES.md D2721). The
+    /// first try takes no turn. A later one holds the file's syncing turn,
+    /// so no put moves the chunk again and it ends.
     pub(crate) fn chunk(&self, shared: &Shared, chunk: u64) -> Result<Option<Arc<Vec<u8>>>> {
-        let source = source_in(&*self.state()?, chunk);
-        fetch(shared, source, chunk)
+        let mut turn = None;
+        loop {
+            let source = source_in(&*self.state()?, chunk);
+            match fetch(shared, source.clone(), chunk) {
+                Ok(bytes) => return Ok(bytes),
+                Err(e) if !self.moved(chunk, &source)? => return Err(e),
+                Err(_) => {}
+            }
+            if turn.is_none() {
+                turn = Some(lock(&self.syncing)?);
+            }
+        }
+    }
+
+    /// Whether chunk `chunk` is no longer at `source`.
+    fn moved(&self, chunk: u64, source: &Source) -> Result<bool> {
+        Ok(!source.same(&source_in(&*self.state()?, chunk)))
     }
 
     /// Reads into `buf` from `offset`, up to its size, and how much.
@@ -231,7 +256,8 @@ impl StoredFile {
     /// One try of `write_chunk`. A chunk held unsynced is written there.
     /// Any other is fetched with the lock let go and copied, and the copy
     /// is held only if the chunk's bytes are still where they were fetched
-    /// from. The chunk made unsynced is counted against the cache's bound
+    /// from. A fetch that fails where the chunk has moved since is tried
+    /// again, as `chunk` does (RULES.md D2721). The chunk made unsynced is counted against the cache's bound
     /// under the same lock, so a put that takes it never cleans bytes not
     /// yet counted. Whether it made the chunk unsynced and passed the
     /// bound, or none if the chunk moved.
@@ -248,7 +274,10 @@ impl StoredFile {
             }
             source_in(&st, chunk)
         };
-        let fetched = fetch(shared, source.clone(), chunk)?;
+        let fetched = match fetch(shared, source.clone(), chunk) {
+            Ok(fetched) => fetched,
+            Err(e) => return self.moved(chunk, &source).and_then(|moved| if moved { Ok(None) } else { Err(e) }),
+        };
         #[cfg(feature = "test-hooks")]
         super::hooks::paused(super::hooks::Pause::Fetched);
         let mut bytes = fetched.map_or_else(|| vec![0; CHUNK_BYTES], |b| b.to_vec());
