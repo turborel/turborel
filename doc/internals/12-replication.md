@@ -73,14 +73,17 @@ another carries out what the database is asked (D1425, D55), and the
 third makes the journal durable (D1635). A replay, a promotion, an
 opening again or a sync on a slow disk can take longer than the
 consensus may go quiet, and the consensus must still hear its primary
-and, as primary, send its heartbeats meanwhile. So a sync is begun
-under the driver's lock, waited for with no lock held, and ended under
-it again, the records it made durable then told to the consensus in
-order. A record whose position is written again while its sync flies
-waits for the next sync, since the record written again may not be
-durable yet (D1636). A retention is made durable by the next sync,
-which then cuts the log, so no sync waits under the lock for it
-(D1637).
+and, as primary, send its heartbeats meanwhile. So a sync is begun under
+the driver's lock, waited for with no lock held, and ended under it
+again, the records it made durable then told to the consensus in order.
+A record is told durable only once its own sync returns, and the
+primary counts itself toward a commit only then, so the order a commit
+rests on is kept. The journal's writes are still given under the lock,
+to the file system's cache. A record whose position is written again
+while its sync flies waits for the next sync, since the record written
+again may not be durable yet (D1636). A retention is made durable by the
+next sync, which then cuts the log, so no sync waits under the lock for
+it (D1637).
 
 A driver also tells the other members the room its database's files
 leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
