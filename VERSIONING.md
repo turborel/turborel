@@ -79,9 +79,9 @@ version, and comes with a major release (see
 
 | Format | Version | Where it is written | Defined in |
 |---|---|---|---|
-| Block file (the log's segments, the catalog file, the replication journal) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION` |
-| Page file (tables and indexes) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION` |
-| Catalog and checkpoint image | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT` |
+| Block file (the log's segments, the catalog file, the replication journal), its feature sets and its log's owner, a stream and a database's id, among it (RULES.md D1640, D1641) | 1 | the file's header | `disk/block/format.rs`, `FORMAT_VERSION`; `disk/block/owner.rs` |
+| Page file (tables and indexes), its feature sets and each page's version in its trailer among it (RULES.md D1640, D1642) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION`; `disk/pager/version.rs` |
+| Catalog and checkpoint image, its feature sets, the database's id, each log stream's positions and the highest id and timestamp apart among it (RULES.md D1640, D1641, D1643, D1644) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT`; `log/streams.rs` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
 | Log record | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
@@ -130,7 +130,17 @@ version, and comes with a major release (see
 | Backup manifest | 1 | the manifest's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
-| Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
+| Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind, its feature sets and an XXH3-64 digest; a checkpoint naming each log stream's positions and the highest id and timestamp apart) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT`; `disk/store/manifest.rs` |
+
+Block files, page files, catalog images and store objects also declare
+the features a reader must know and those it may pass over, two sets of
+bits beside the version (RULES.md D1640). A reader refuses a file that
+requires a bit it does not know, naming the file and the bit, and
+passes over an optional one. So a later release adds to a format behind
+a bit, and the format's version stays as it is. Turborel 0.1.0 writes
+both sets empty. A database made before these sets, the log's owner and
+the page versions were added is made again, as the formats changed in
+place.
 
 Turborel 0.1.0 speaks version 1 of the native protocol, and version 1
 alone. Its server, its client library and its command-line client speak

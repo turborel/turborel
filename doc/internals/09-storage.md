@@ -161,6 +161,12 @@ they show an interrupted write. The log, the catalog, the side files,
 the loads' segments and a backup's objects all follow this one framing
 and this one rule (D161).
 
+A block file's header names whose log it is, a log stream and the id
+of the database that keeps it (D1641). A database's log makes and opens
+its segments for its own stream and id, and refuses a segment naming
+another, as one copied in from another database would. A block file of
+no log names no owner and is not checked.
+
 A pager file is a header and pages of one size, read and written in
 place by number (D30). Above the pager a page's content may be of any
 length, and what does not fit goes to overflow pages, listed as runs of
@@ -171,9 +177,16 @@ of the last sync, which two meta slots in the header record in turn,
 each checked by a digest of its own, so a sync torn in one leaves the
 other to read.
 
-Every page ends with its own number and a digest of its body and number.
-A torn or corrupted page fails the digest, and a page written in the
-wrong place names the wrong number. The pager knows nothing of what pages
+Every page ends with its version, its own number and a digest of its
+body, version and number. A torn or corrupted page fails the digest, and
+a page written in the wrong place names the wrong number. The version is
+the database's latest commit timestamp as the page is written back, so
+a page is never older than a commit whose change it holds (D1642). A
+read that knows the last version written gives it as a floor, and a
+page below the floor is refused as stale, as a lost write or a page put
+back from an older copy leaves it. A plain read gives no floor. One
+module writes, reads and checks the version, and every part that needs
+it calls that module. The pager knows nothing of what pages
 hold, of caching or of logging. Two writers of one page are kept apart
 above it, and so are torn writes, by shadowing. The page size and the
 checksum function are fixed when a database is made (D30, D48).
@@ -330,6 +343,13 @@ Turborel's version is 0.y.z every format's version stays 1 and a format
 changes in place, so a database made by one release may not open with
 the next (2.13). The ids of hash functions and encodings are never
 reused, so a file is always checked and decoded as its writer wrote it.
+
+Beside its version, a block file's header, a pager file's header, a
+catalog image and a store's object each declare two sets of features,
+those a reader must know and those it may pass over (D1640). A reader
+refuses a file requiring a feature it does not know, naming the file and
+the feature, and passes over an optional one. So a later release adds a
+record kind, a field or a file behind a feature, and the version stays.
 The byte layouts are in the documentation of the modules that write
 them.
 

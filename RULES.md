@@ -1059,6 +1059,11 @@ as the core of its verification approach (§8).
 | D1625 | A replica presents a certificate of its own to the other members, both ways, on a listener of its own, and the server's where it has none |
 | D1626 | A member's certificate must allow both serverAuth and clientAuth, checked as it is taken |
 | D1627 | A member's certificate, key and authorities are taken again as their settings change and on SIGHUP, as the server's are |
+| D1640 | Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused |
+| D1641 | A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused |
+| D1642 | Each page carries the version it was written at, from the commit clock, checked on read against a floor |
+| D1643 | A checkpoint names the positions of each log stream, its own first |
+| D1644 | The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own |
 
 ### The project
 
@@ -34117,6 +34122,94 @@ REPLICATION.TLS, which says whether there is TLS at all, waits for the
 next start. Where the member presents the server's pair, a change of
 that pair is taken for the members too. Each is read before the
 database is opened, as the node needs them to link (`read_before_open`).
+
+#### D1640. Every block file, pager file, catalog image and store object declares the features it requires and those it may use, and an unknown required one is refused
+
+The formats stay at version 1 (VERSIONING.md), so a later release that
+adds a record kind, a field or a file needs another way to say a reader
+must know it. Each block file's header, each pager file's header, each
+catalog image and each object of a store carries two sets of feature
+bits, each a u64 (`disk/features.rs`). The first holds what a reader
+must know to read the file at all, and the second what the writer used
+that a reader may pass over.
+
+A reader refuses a file requiring a bit it does not know, with SQLCODE
+-916 naming the file and the lowest such bit, as it refuses a version it
+does not know, before it reads a byte wrongly. It passes over a bit of
+the optional set. A header's bits are read once its digest holds, so
+damage is told as damage, not as a later release. This release writes
+both sets as 0 and knows no bit of either. Each kind of file has its
+own known set (`BLOCK_KNOWS`, `PAGER_KNOWS`, `IMAGE_KNOWS`,
+`STORE_KNOWS`), so a bit of one kind means nothing to another.
+
+#### D1641. A database is given an id as it is made, and its log's segments name it and their stream, so a segment of another log is refused
+
+A segment of one database's log copied into another's, by hand or by a
+tool that moved the wrong files, was read as the other's own, its
+records replayed into tables they were never of. So a database is given
+a random UUID as it is made (RFC 9562 version 4), kept in each catalog
+image, and a block file's header names the log stream and the database
+whose log it is (`disk/block/owner.rs`). Stream 0 is a database's one
+log. A later release gives other streams their numbers.
+
+The id is recorded in a first image before the log is made, so no log
+is found whose database is not named. The database's log storage opens
+and makes its segments for that owner (`StorePlace::owned_by`), and
+opening a segment of another stream or another database is refused with
+SQLCODE -916 naming the segment and both owners. A file of no log, as
+the catalog file and a replication journal are, names no owner, all
+zeros, and is not checked. A restored or copied database keeps the id
+of the one it was taken from, as its image does, since it is that
+database again.
+
+#### D1642. Each page carries the version it was written at, from the commit clock, checked on read against a floor
+
+A page a disk lost the write of, or a copy of a page put back from
+before a change, is whole by its digest and its number, and was read as
+current. So each page's trailer carries a version, a u64 before its page
+number, inside its digest (`disk/pager/version.rs`). As a page is
+sealed for write-back the pager asks its clock once, and a database's
+pager's clock is its latest commit timestamp (`PageClock`), so a page's
+version is no older than any commit whose change it may hold. A pager
+given no clock writes 0.
+
+A read names a floor (`Pager::read_at_least`), and a page whose version
+is below it is refused with SQLCODE -916 naming the page and both
+versions. A plain read sets none, as one database's pages are kept whole
+by its shadowed data file and its checkpoints. The floor is for what
+knows a page's last version, as page redo and the coherence of a
+cluster's caches will. The version is not in an encryption's associated
+data, as the digest over it, keyed where the hash function is keyed,
+already binds it. That module is the one place a page's version is
+written, read and checked.
+
+#### D1643. A checkpoint names the positions of each log stream, its own first
+
+A database with more than one log stream recovers each from its own
+position, so a checkpoint must say where each stands. The catalog image
+and a store's checkpoint object each hold a list of streams, each its
+number, the position the checkpoint holds every change of it before,
+and where recovery reads it from (`log/streams.rs`). The database's own
+stream, 0, comes first and is always there, and a list without it, or
+beginning with another, is refused as damaged. A store's checkpoint
+names its own stream's position in its object name as before. Today
+the list holds stream 0 alone.
+
+#### D1644. The highest transaction id and the highest commit timestamp are kept apart, and each counter moves past its own
+
+Ids are given in strides of 64, each thread on its stripe, while commit
+timestamps go up by one. An image named one highest, the greater of the
+two, and a database opened again moved both counters past it. So each
+restart pushed the commit timestamps up to the ids, gaps of thousands
+with no commit between, and a timestamp told nothing of how many
+commits came before it.
+
+So the image names the highest id and the highest commit timestamp
+apart, as recovery finds them apart, the id from each record's
+transaction and the timestamp from each commit and abort. Opened again,
+the ids move past the highest id and the timestamps past the highest
+timestamp, each alone (`Clock::advance_past`). A store's checkpoint
+object names both.
 
 ## 2. Project layout
 

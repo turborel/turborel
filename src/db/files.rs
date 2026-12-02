@@ -241,6 +241,11 @@ impl<'a> Place<'a> {
         self.dir.join(name)
     }
 
+    /// It, of the database `image` names, if one does.
+    fn named(self, image: Option<&Image>) -> Place<'a> {
+        Place { database: image.map_or(self.database, |image| image.database), ..self }
+    }
+
     /// It as its stores see it, its log its database's.
     fn store(&self) -> StorePlace<'_> {
         StorePlace::new(self.fs, self.dir, &self.layout.formats).telling(&self.events).owned_by(Owner::log_of(self.database))
@@ -381,10 +386,7 @@ impl Database {
         if let Some(Value::Char(word)) = recorded("LOG.DURABILITY") {
             layout.durability = Durability::of(&word);
         }
-        let mut place = Place::new(fs, dir, layout, (options, held, self.events()));
-        if let Some(image) = &image {
-            place.database = image.database;
-        }
+        let place = Place::new(fs, dir, layout, (options, held, self.events())).named(image.as_ref());
         snapshot.keep_plugins_in(&place)?;
         // Read in the encodings its files name; opened again in its own
         // formats, their encodings bound to their arguments (a key's name),
@@ -519,10 +521,10 @@ impl Database {
         // [DESIGN] RULES.md D1641. Its id is recorded before its log is
         // made, so a log is never found with no image to name whose it is.
         let (snapshot, compact) = (Snapshot::of(&*self.snapshot()?)?, self.snapshot()?.compact_after());
-        let first = Image { snapshot, database: place.database, ..Image::default() };
-        catalog.record(&first.encode()?, compact)?;
+        let named = Image { snapshot, database: place.database, ..Image::default() };
+        catalog.record(&named.encode()?, compact)?;
         let log = self.log_storage(&place.log_options())?.create(&place.store())?;
-        catalog.record(&Image { through: mode.end(&*log), start: mode.end(&*log), ..first }.encode()?, compact)?;
+        catalog.record(&Image { through: mode.end(&*log), start: mode.end(&*log), ..named }.encode()?, compact)?;
         let first = mode.end(&*log);
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
