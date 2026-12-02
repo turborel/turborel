@@ -70,7 +70,7 @@ pub const INDEX_CUTS: [Mutation; 13] = [
         original: "Some(before) => rows.get(before)?.checked_add(1)?,",
         replacement: "Some(before) => *rows.get(before)?,",
         integration: &[],
-        unit: &["index::sparse::tests::cut::a_parts_rows_and_its_boundaries", SPARSE],
+        unit: &["index::sparse::tests::cut::a_parts_rows_follow_its_cuts_and_bad_cuts_or_queries_give_none", SPARSE],
     },
     Mutation {
         name: "sparse-part-past-its-last",

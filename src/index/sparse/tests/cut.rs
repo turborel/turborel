@@ -84,7 +84,7 @@ fn a_search_cut_by_row_holds_the_whole_and_matches_a_copy() {
 /// none of is cut into one part. A query the index does not serve, not of
 /// DOT, gives no cuts.
 #[test]
-fn a_parts_rows_and_its_boundaries() {
+fn a_parts_rows_follow_its_cuts_and_bad_cuts_or_queries_give_none() {
     let cut = |n: u64| n.to_be_bytes().to_vec();
     let cuts = [cut(10), cut(20)];
     assert_eq!(rows_of(&cuts, 0), Some((0, 10)));

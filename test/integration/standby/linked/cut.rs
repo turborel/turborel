@@ -21,6 +21,15 @@ use crate::common::{Scratch, after_crash};
 /// The bytes of the one piece of the run the log keeps, a few records.
 const KEPT_BYTES: usize = 4_096;
 
+/// The index of the crash test. Each test cuts the runs of an index of its
+/// own name, as `cut_next_run` is keyed by it, so tests running at once
+/// never cut each other's runs.
+const RUN_INDEX: &str = "T_CUT_RUN";
+/// The index of the promotion test.
+const PROMOTED_INDEX: &str = "T_CUT_PROMOTED";
+/// The index of the gap test.
+const GAP_INDEX: &str = "T_CUT_GAP";
+
 /// Verifies: [DESIGN] RULES.md D1584, D25. For each graph method, built on
 /// one thread and on four, a database crashed after it logged a run of
 /// its whole graph a member asked for, only the run's first records logged, recovered
@@ -34,36 +43,36 @@ fn recovery_builds_a_graph_whose_whole_run_a_crash_cut() {
         let (crashed, _) = open(&dir);
         filled(&crashed, degree);
         let s = crashed.session("S");
-        s.run(&format!("CREATE INDEX T_CUT ON T (V) USING {method}")).unwrap();
+        s.run(&format!("CREATE INDEX {RUN_INDEX} ON T (V) USING {method}")).unwrap();
         s.commit().unwrap();
-        cut_next_run("T_CUT", KEPT_BYTES);
-        assert!(crashed.whole_wanted("T_CUT", Lsn(0)).unwrap(), "{method} {degree}");
+        cut_next_run(RUN_INDEX, KEPT_BYTES);
+        assert!(crashed.whole_wanted(RUN_INDEX, Lsn(0)).unwrap(), "{method} {degree}");
         // The rest of the run, never logged, as the crash came first.
-        cut_next_run("", 0);
+        cut_next_run(RUN_INDEX, 0);
         let found = answers(&crashed);
-        assert_eq!(crashed.index_entries("T_CUT").unwrap(), 1_000, "{method} {degree}");
+        assert_eq!(crashed.index_entries(RUN_INDEX).unwrap(), 1_000, "{method} {degree}");
         let (db, opened) = open(&dir);
         assert!(matches!(opened, Opened::Recovered(_)), "{method} {degree}: {opened:?}");
-        assert_eq!(db.index_entries("T_CUT").unwrap(), 1_000, "{method} {degree}");
+        assert_eq!(db.index_entries(RUN_INDEX).unwrap(), 1_000, "{method} {degree}");
         assert_eq!(answers(&db), found, "{method} {degree}");
         drop((s, crashed));
     }
 }
 
-/// A primary of S.T and its graph index T_CUT of `method`, on `log`, that
+/// A primary of S.T and its graph index `index` of `method`, on `log`, that
 /// logged a run of its whole graph a member asked for of which only the
 /// first records reached the log, as a crash of the member following it
 /// leaves the member holding.
-fn cut_primary(method: &str, log: &Arc<MemoryLog>) -> Database {
+fn cut_primary(index: &str, method: &str, log: &Arc<MemoryLog>) -> Database {
     let primary = Database::new();
     primary.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
     filled(&primary, 1);
     let s = primary.session("S");
-    s.run(&format!("CREATE INDEX T_CUT ON T (V) USING {method}")).unwrap();
+    s.run(&format!("CREATE INDEX {index} ON T (V) USING {method}")).unwrap();
     s.commit().unwrap();
-    cut_next_run("T_CUT", KEPT_BYTES);
-    assert!(primary.whole_wanted("T_CUT", Lsn(0)).unwrap(), "{method}");
-    cut_next_run("", 0);
+    cut_next_run(index, KEPT_BYTES);
+    assert!(primary.whole_wanted(index, Lsn(0)).unwrap(), "{method}");
+    cut_next_run(index, 0);
     primary
 }
 
@@ -87,14 +96,14 @@ fn a_follower_promoted_with_a_whole_run_cut_builds_the_graph_of_its_rows() {
     for method in METHODS {
         let scratch = Scratch::new(&format!("linked-cut-promoted-{method}"));
         let log = Arc::new(MemoryLog::new());
-        let primary = cut_primary(method, &log);
+        let primary = cut_primary(PROMOTED_INDEX, method, &log);
         let (first, _) = crashed_follower(&scratch.path("follower"), &log);
         drop(first);
         let (follower, _) = crashed_follower(&scratch.path("follower"), &log);
         follower.promote(Arc::new(MemoryLog::new())).unwrap();
-        assert_eq!(follower.index_entries("T_CUT").unwrap(), 1_000, "{method}");
+        assert_eq!(follower.index_entries(PROMOTED_INDEX).unwrap(), 1_000, "{method}");
         assert_eq!(answers(&follower), answers(&primary), "{method}");
-        assert!(follower.linked_stamp("T_CUT").unwrap().0.is_some(), "{method}");
+        assert!(follower.linked_stamp(PROMOTED_INDEX).unwrap().0.is_some(), "{method}");
     }
 }
 
@@ -110,22 +119,22 @@ fn a_follower_past_a_gap_after_a_whole_run_cut_asks_for_the_graph() {
     for method in METHODS {
         let scratch = Scratch::new(&format!("linked-cut-gap-{method}"));
         let log = Arc::new(MemoryLog::new());
-        let primary = cut_primary(method, &log);
+        let primary = cut_primary(GAP_INDEX, method, &log);
         let (first, _) = crashed_follower(&scratch.path("follower"), &log);
         drop(first);
         let (follower, at) = crashed_follower(&scratch.path("follower"), &log);
         insert(&primary.session("S"), (5_000, 5_010));
         let at = replayed(&follower, &log, at);
         let (replayed_through, wanted) = follower.wanted_wholes().unwrap();
-        assert_eq!(wanted, vec!["T_CUT".to_owned()], "{method}");
-        assert!(primary.whole_wanted("T_CUT", replayed_through).unwrap(), "{method}");
+        assert_eq!(wanted, vec![GAP_INDEX.to_owned()], "{method}");
+        assert!(primary.whole_wanted(GAP_INDEX, replayed_through).unwrap(), "{method}");
         let at = replayed(&follower, &log, at);
-        assert_eq!(follower.linked_stamp("T_CUT").unwrap(), primary.linked_stamp("T_CUT").unwrap(), "{method}");
-        assert_eq!(follower.index_entries("T_CUT").unwrap(), 1_010, "{method}");
+        assert_eq!(follower.linked_stamp(GAP_INDEX).unwrap(), primary.linked_stamp(GAP_INDEX).unwrap(), "{method}");
+        assert_eq!(follower.index_entries(GAP_INDEX).unwrap(), 1_010, "{method}");
         // It follows the primary's changes again.
         insert(&primary.session("S"), (6_000, 6_010));
         replayed(&follower, &log, at);
-        assert_eq!(follower.linked_stamp("T_CUT").unwrap(), primary.linked_stamp("T_CUT").unwrap(), "{method}: followed");
+        assert_eq!(follower.linked_stamp(GAP_INDEX).unwrap(), primary.linked_stamp(GAP_INDEX).unwrap(), "{method}: followed");
         assert_eq!(answers(&follower), answers(&primary), "{method}");
     }
 }

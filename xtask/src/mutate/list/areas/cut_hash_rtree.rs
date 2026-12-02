@@ -13,7 +13,7 @@ const TABLE_PARTS: &str = "engine::hash::tests::parts_by_reversed_hash_hold_each
 /// The hash index's test of copies cut alike.
 const HASH_ALIKE: &str = "index::hash::tests::cut::every_entry_and_a_key_are_cut_alike_on_copies_of_other_shapes";
 /// The hash index's test of its bounds and refusals.
-const HASH_BOUNDS: &str = "index::hash::tests::cut::bounds_and_refusals";
+const HASH_BOUNDS: &str = "index::hash::tests::cut::small_or_empty_finds_are_one_part_and_bad_cuts_or_calls_cut_nothing";
 /// The R-tree's test of stripes held and branches met.
 const STRIPES: &str = "engine::rtree::stripe::tests::stripes_hold_and_meet_mcdc";
 /// The R-tree index's test of copies cut alike.

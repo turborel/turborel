@@ -11,7 +11,7 @@
 //! read selecting the vectors gives them back from the members.
 
 use super::super::{ordered, reader, spread};
-use super::{Case, Extra, compared_with};
+use super::{Case, Extra, compared_with, dense};
 
 /// The rows of the table.
 const ROWS: u32 = 3_000;
@@ -27,13 +27,6 @@ const EXTRA: Extra<'static> = Extra {
     sessions: &["SET EXECUTOR.MORSEL_ROWS = 2"],
     stamped: Some(INDEX),
 };
-
-/// A vector of `dims` dimensions of FLOAT32 of row `k`, near one of 12
-/// centres.
-fn dense(k: u32, dims: u32) -> String {
-    let parts: Vec<String> = (0..dims).map(|d| format!("{}", (k % 12) * 10 + (k * 7 + d * 3) % 9)).collect();
-    format!("TO_VECTOR('[{}]', {dims}, 'FLOAT32')", parts.join(","))
-}
 
 /// The four reads of vectors of `dims` dimensions, each giving its rows'
 /// keys and distances, the last their vectors too, which the index is

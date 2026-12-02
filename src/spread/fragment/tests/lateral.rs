@@ -92,7 +92,8 @@ fn a_lateral_steps_list_of_slots_goes_settled_to_their_values() {
     let Plan::Unnest(v) = &settled_counted else { panic!("no step: {settled_counted:?}") };
     let Plan::Counted(c) = &v.input else { panic!("not counted: {v:?}") };
     assert_eq!(shown(&c.input), ["1", "3"], "each counted slot its value");
-    assert!(settled(&listed(vec![slot(0), slot(2)]), (&slotted, crate::txn::NO_TRANSACTION)).is_err(), "a slot of no value");
+    let unsettled = settled(&listed(vec![slot(0), slot(2)]), (&slotted, crate::txn::NO_TRANSACTION));
+    assert_eq!(unsettled.err().map(|e| e.code), Some(crate::error::Code::Api), "a slot of no value");
 }
 
 /// Verifies: [DESIGN] RULES.md D1605, D1509. MC/DC of a lateral step a

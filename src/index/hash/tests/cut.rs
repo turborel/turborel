@@ -75,7 +75,7 @@ fn every_entry_and_a_key_are_cut_alike_on_copies_of_other_shapes() {
 /// of what the search finds. Cuts that do not ascend, or are not a hash
 /// index's, cut nothing, nor is a function's call cut.
 #[test]
-fn bounds_and_refusals() {
+fn small_or_empty_finds_are_one_part_and_bad_cuts_or_calls_cut_nothing() {
     let method = HashMethod::in_memory();
     let empty = Arc::<dyn Index>::from(method.create(&[INTEGER]).unwrap());
     assert_eq!(covering(&empty, &Probe::All, 8).1, vec![Vec::new()], "an empty index, one empty part");

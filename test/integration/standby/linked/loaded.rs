@@ -9,7 +9,7 @@ use std::sync::Arc;
 use turborel::db::{Database, Opened};
 use turborel::log::{Log, Lsn, MemoryLog};
 
-use super::{answers, filled, following, insert, open, replayed};
+use super::{answers, filled, following_by_hand, insert, open, replayed};
 use crate::common::Scratch;
 
 /// Each load, its method, its options and its threads.
@@ -42,7 +42,7 @@ fn followers_hold_a_quantized_load() {
         loaded(&primary, (method, options));
         let stamp = primary.linked_stamp("T_V").unwrap();
         assert!(stamp.1.is_some(), "{method} {degree}: {stamp:?}");
-        let (a, b) = (following(), following());
+        let (a, b) = (following_by_hand(), following_by_hand());
         replayed(&a, &log, Lsn(0));
         replayed(&b, &log, Lsn(0));
         assert_eq!((a.linked_stamp("T_V").unwrap().1, b.linked_stamp("T_V").unwrap().1), (stamp.1, stamp.1), "{method} {degree}");

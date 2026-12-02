@@ -49,9 +49,9 @@ fn est_of(plan: &str, node: &str) -> Option<f64> {
 /// call of each entry, the filter of the conjuncts left keeps a share of
 /// the rows the probe finds, not all of them.
 ///
-/// Regression test (R-TEST-7). The share was taken of the whole table and
-/// capped at the probe's rows, so the filter seemed to keep every row it
-/// read and its part was never spread.
+/// Regression test (R-TEST-7), which fails without its fix. The share was
+/// taken of the whole table and capped at the probe's rows, so the filter
+/// seemed to keep every row it read and its part was never spread.
 #[test]
 fn a_filter_over_a_deciding_spatial_probe_keeps_a_share_of_its_rows() {
     let db = registered();

@@ -423,11 +423,14 @@ fn distances(s: &Session, sql: &str) -> Vec<f64> {
 }
 
 /// Verifies: [EXTENSION] vector_standard §9.2 R9.4, RULES.md D1565,
-/// D1580; R-TEST-11. Each vector index of dense vectors, built on the
-/// table filled and trained so, at its default options, finds at least
-/// 90% of the ten nearest of random vectors, a row counted found if it
-/// is as near as the tenth exact one. An IVF index probes the least lists
-/// it measured to meet the target accuracy of 90% as it trained.
+/// D1580; R-TEST-11. The unquantized vector indexes of dense vectors, the
+/// IVF index of DV, the HNSW index of HV and the DiskANN index of AV,
+/// built on the table filled and trained so, at their default options,
+/// each find at least 90% of the ten nearest of random vectors, a row
+/// counted found if it is as near as the tenth exact one. The IVF index
+/// meets it at the probes it measured as it trained, as no option sets
+/// them. The quantized indexes and the hybrid index's vector part are
+/// not held to the target here.
 #[test]
 fn each_vector_index_meets_its_target_accuracy_at_default_options() {
     let (db, loopback, [alone, ..]) = setting();
@@ -452,9 +455,10 @@ fn each_vector_index_meets_its_target_accuracy_at_default_options() {
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. A range of a B-link read
 /// in parts under EXPLAIN ANALYZE, spread over members of which one's
 /// link is lost midway as seed 13089481818611526540 draws, ends with the
-/// rows read alone. It never ended while a link lost in memory closed at
-/// one end alone, the member waiting for morsels released and this node
-/// for the end of a morsel the member had begun (`spread.rs`).
+/// rows read alone. It is a regression test (R-TEST-7), and fails without
+/// its fix. It never ended while a link lost in memory closed at one end
+/// alone, the member waiting for morsels released and this node for the
+/// end of a morsel the member had begun (`spread.rs`).
 #[test]
 fn a_link_lost_midway_under_explain_analyze_ends() {
     let (db, loopback, sessions) = setting();

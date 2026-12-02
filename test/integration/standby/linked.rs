@@ -13,11 +13,11 @@ use std::thread;
 use turborel::clock::FixedClock;
 use turborel::db::backup::BackupOptions;
 use turborel::db::{Database, OpenOptions, Opened, Session, Standby};
-use turborel::log::record::Record;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
+use super::{following_by_hand, kind, vector};
 use crate::backups::{dir_target, options, restored};
 use crate::common::{Scratch, after_crash, rows};
 
@@ -32,23 +32,16 @@ mod unfollowed;
 /// The tag of a record of changes of an index's structure.
 const LINKED: u8 = 30;
 
+/// The dimensions of the vectors the graph indexes hold.
+const DIMS: u64 = 8;
+
 /// The graph methods whose links are logged.
 const METHODS: [&str; 2] = ["hnsw", "diskann"];
-
-/// A vector of 8 dimensions of row `n`, near one of 8 centres.
-fn vector(n: u64) -> String {
-    let unit = |seed: u64| {
-        let x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (seed >> 7);
-        f64::from(u32::try_from(x >> 40).unwrap()) / 16_777_216.0
-    };
-    let parts: Vec<String> = (0..8).map(|d| format!("{:.2}", unit((n % 8) * 131 + d) * 10.0 + unit(n * 977 + d) * 2.0)).collect();
-    format!("TO_VECTOR('[{}]', 8, 'FLOAT32')", parts.join(","))
-}
 
 /// Rows `from..to` of S.T inserted through `s`, committed.
 fn insert(s: &Session, (from, to): (u64, u64)) {
     for start in (from..to).step_by(100) {
-        let values: Vec<String> = (start..to.min(start + 100)).map(|n| format!("({n}, {})", vector(n))).collect();
+        let values: Vec<String> = (start..to.min(start + 100)).map(|n| format!("({n}, {})", vector(n, DIMS))).collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(","))).unwrap();
     }
     s.commit().unwrap();
@@ -94,7 +87,7 @@ fn ended(s: &Session, sql: &str, (undone, partly): (bool, bool)) {
 /// past the first 1,000, every fifth batch rolled back, every seventh
 /// rolled back to a savepoint, and some deleted.
 fn changes(n: u64) -> Vec<(String, (bool, bool))> {
-    let batch = |start: u64| (start..start + 20).map(|k| format!("({k}, {})", vector(k))).collect::<Vec<_>>().join(",");
+    let batch = |start: u64| (start..start + 20).map(|k| format!("({k}, {})", vector(k, DIMS))).collect::<Vec<_>>().join(",");
     let mut out: Vec<(String, (bool, bool))> =
         (0..30_u64).map(|b| (format!("INSERT INTO T VALUES {}", batch(1_000 + (b * 2 + n) * 20)), (b % 5 == 4, b % 7 == 6))).collect();
     out.extend(
@@ -122,15 +115,6 @@ fn built_beside(db: &Database, method: &str) {
     db.maintain().unwrap();
 }
 
-/// A database following another's log, its background work run only when
-/// asked.
-fn following() -> Database {
-    let db = Database::new();
-    db.set_job_policy(JobPolicy::Manual).unwrap();
-    db.set_log(Arc::new(MemoryLog::new())).unwrap();
-    db
-}
-
 /// Gives `follower` the records of `log` from `from` and has it do its
 /// maintenance. Where the log ends.
 fn replayed(follower: &Database, log: &MemoryLog, from: Lsn) -> Lsn {
@@ -142,7 +126,8 @@ fn replayed(follower: &Database, log: &MemoryLog, from: Lsn) -> Lsn {
 /// The nearest rows of four queries through `db`.
 fn answers(db: &Database) -> Vec<Vec<String>> {
     let s = db.session("S");
-    let asked = |q: u64| format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q));
+    let asked =
+        |q: u64| format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q, DIMS));
     let found = (0..4).map(|q| rows(&s, &asked(q * 7_919 + 1_000_003)).unwrap()).collect();
     s.commit().unwrap();
     found
@@ -163,7 +148,7 @@ fn two_followers_hold_the_primarys_graph() {
             primary.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
             filled(&primary, degree);
             built_beside(&primary, method);
-            let (a, b) = (following(), following());
+            let (a, b) = (following_by_hand(), following_by_hand());
             let at = replayed(&a, &log, Lsn(0));
             replayed(&b, &log, Lsn(0));
             let stamp = primary.linked_stamp("T_V").unwrap();
@@ -184,11 +169,6 @@ fn two_followers_hold_the_primarys_graph() {
             assert!(kinds.contains(&LINKED), "{method} {degree}");
         }
     }
-}
-
-/// The kind of the record `bytes` holds.
-fn kind(bytes: &[u8]) -> u8 {
-    Record::decode(bytes, &Database::new().types().unwrap()).unwrap().change.kind()
 }
 
 /// A database kept in `dir`, as a crash left it, its checkpoints only when
@@ -216,7 +196,7 @@ fn recovery_holds_the_graph_the_crash_left() {
         built_beside(&crashed, method);
         insert(&crashed.session("S"), (5_000, 5_500));
         let open_tx = crashed.session("S");
-        open_tx.run(&format!("INSERT INTO T VALUES (9999, {})", vector(3))).unwrap();
+        open_tx.run(&format!("INSERT INTO T VALUES (9999, {})", vector(3, DIMS))).unwrap();
         // A commit after syncs the log through the insert's changes.
         insert(&crashed.session("S"), (6_000, 6_001));
         let (stamp, found) = (crashed.linked_stamp("T_V").unwrap(), answers(&crashed));

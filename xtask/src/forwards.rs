@@ -70,7 +70,7 @@ mod tests {
         assert_eq!(missing, Some(Vec::new()), "methods of Engine that Deferred does not forward");
     }
 
-    /// Verifies: [DESIGN] R-TEST-2. A method a wrapper leaves out is named,
+    /// Verifies: [TOOL] R-TOOL-2, R-TEST-2. A method a wrapper leaves out is named,
     /// and a trait or impl not found gives none, so the check cannot pass
     /// by finding nothing.
     #[test]

@@ -50,7 +50,7 @@ const HYBRID_RECOVERED: &str = "standby::linked::hybrid::recovery_holds_both_par
 /// The test of a hybrid index's part taking the rows.
 const TEXT_PART: &str = "index::vector::hybrid::tests::linked::the_part_taking_the_rows_is_the_text_part";
 /// The test of recovery building each index again.
-const REBUILT: &str = "parallel_builds::recovered::recovery_rebuilds_each_index_in_parallel";
+const REBUILT: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 /// The HNSW test of a whole run cut and one ended.
 const HNSW_CUT: &str = "engine::hnsw::tests::linked::a_copy_tells_a_whole_run_cut_from_one_ended";
 /// The test of when recovery builds a linked index of its rows.

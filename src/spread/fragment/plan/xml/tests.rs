@@ -74,12 +74,12 @@ fn an_xml_probe_is_read_back_as_it_was() {
 /// not written, so its part stays home.
 #[test]
 fn malformed_xml_probe_bytes_are_refused() {
-    let bytes = written(&probe());
-    for end in 0..bytes.len() {
-        assert!(xml(&mut Reader::new(&bytes[..end], "a part")).is_err(), "cut at {end}");
-    }
     let refused = |given: &[u8]| xml(&mut Reader::new(given, "a part")).unwrap_err().code;
     let code = crate::error::Code::Corrupt;
+    let bytes = written(&probe());
+    for end in 0..bytes.len() {
+        assert_eq!(refused(&bytes[..end]), code, "cut at {end}");
+    }
     assert_eq!(refused(&[2, 0, 0, 0, 0, 0]), code, "a flag of 2");
     let lookups = u32::try_from(MAX_LOOKUPS + 1).unwrap().to_le_bytes();
     assert_eq!(refused(&[[0, 0, 0, 0, 0, 0].as_slice(), &lookups].concat()), code, "too many lookups");

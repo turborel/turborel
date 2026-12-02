@@ -8,14 +8,14 @@
 //! gate runs these twenty times over.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use turborel::db::Database;
 use turborel::error::{Code, SqlError};
 
 use super::group::Group;
-use super::{PARTS, analyzed, caught_up, now, reader, spread};
+use super::{PARTS, analyzed, caught_up, now, reader, shown, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
@@ -25,17 +25,6 @@ const AMOUNT: usize = 100;
 const EVERY: usize = 10;
 /// The accounts summed.
 const SUMMED: usize = 300;
-
-/// The longest a read may take while a member is silent, ten view timeouts
-/// of the group's ticks of 50 ms (`VrOptions::view_timeout_ticks`, 10).
-/// A part open on the member is given up one view timeout after it was
-/// last heard, and opening one to it waits at most another.
-const SILENT_READ: Duration = Duration::from_secs(5);
-
-/// A read longer than this waited on a silent member, as it is most of a
-/// view timeout, 500 ms, less a heartbeat of 100 ms since it was last
-/// heard, and a read alone takes a few tens of milliseconds.
-const CAUGHT: Duration = Duration::from_millis(350);
 
 /// The sum a reader reads, as one spread part over the accounts. It keeps
 /// one row in `EVERY`, so its rows given back leave members room to gain
@@ -120,13 +109,15 @@ fn writer(dbs: Vec<Database>, writing: Arc<Writing>) -> std::thread::JoinHandle<
 }
 
 /// The reads of the sum counted, and the last refused, which a test that
-/// waits for reads in vain shows, and the longest a read took in
-/// milliseconds.
+/// waits for reads in vain shows. Then the reads of the sum under EXPLAIN
+/// ANALYZE counted, and whether one noted morsels placed on a member read
+/// here, as a part given up on a member leaves them.
 #[derive(Default)]
 struct Reads {
     count: AtomicUsize,
     refused: std::sync::Mutex<Option<Code>>,
-    slowest: AtomicU64,
+    analyses: AtomicUsize,
+    reran: AtomicBool,
 }
 
 impl Reads {
@@ -174,11 +165,8 @@ fn summer(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread:
                 std::thread::sleep(Duration::from_millis(20));
                 continue;
             };
-            let began = Instant::now();
             let got = summed(s);
             drop(s.rollback());
-            let took = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
-            read.slowest.fetch_max(took, Ordering::SeqCst);
             // A view changing may refuse a read, never give another sum. A
             // database opened again from another member's state refuses its
             // sessions begun before, so the reader connects again. One begun
@@ -194,6 +182,35 @@ fn summer(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread:
             }
             assert_eq!(got.map_err(|e| format!("{e:?}")), Ok(vec![kept()]), "a spread read keeps the sum");
             read.count.fetch_add(1, Ordering::SeqCst);
+        }
+    })
+}
+
+/// Reads the sum spread from `db` under EXPLAIN ANALYZE until `writing` is
+/// done, counting the reads in `read` and noting there each that shows
+/// morsels placed on a member read here. A read refused is not counted,
+/// and one refused as the database is opened again connects again.
+fn analyst(db: Database, writing: Arc<Writing>, read: Arc<Reads>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut session = None;
+        while !writing.done.load(Ordering::SeqCst) {
+            let Some(s) = &session else {
+                session = reading(&db);
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            };
+            let got = shown(s, &format!("EXPLAIN ANALYZE {SUM}"));
+            drop(s.rollback());
+            match got {
+                Ok(text) => {
+                    if text.contains("rerun here=") {
+                        read.reran.store(true, Ordering::SeqCst);
+                    }
+                    read.analyses.fetch_add(1, Ordering::SeqCst);
+                }
+                Err(Code::TransactionState) => {}
+                Err(_) => session = None,
+            }
         }
     })
 }
@@ -306,10 +323,12 @@ fn members_cut_off_and_stopped_never_change_a_read() {
 /// the first read the sum spread and a writer moves amounts. A part open on
 /// the silent member is given up once nothing is heard from it for a view
 /// timeout, and its morsels are read on the first. So every read gives the
-/// sum kept, none takes longer than `SILENT_READ`, and reads go on. Rounds
-/// go on until a read caught waiting on a silent member, one taking more
-/// than `CAUGHT`, ended. The rows read spread once every member is heard
-/// again.
+/// sum kept and reads go on. Rounds go on until a read under EXPLAIN
+/// ANALYZE while a member is silent notes morsels placed on a member read
+/// here, as a part given up on the silent member leaves them. The rows
+/// read spread once every member is heard again. Whether it passes never
+/// turns on how long a read takes, as the waits only turn a hang into a
+/// failure (R-TEST-5).
 #[test]
 fn a_member_gone_silent_with_its_links_open_leaves_reads_whole() {
     let group = Group::new("spread-silent", 3);
@@ -320,28 +339,29 @@ fn a_member_gone_silent_with_its_links_open_leaves_reads_whole() {
         writer(dbs, Arc::clone(&writing)),
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
         summer(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
+        analyst(group.nodes[0].db.clone(), Arc::clone(&writing), Arc::clone(&read)),
     ];
-    let mut caught = None;
+    let mut caught = false;
     for round in 0..40 {
         let me = 1 + round % 2;
         let before = read.counted();
         assert!(eventually(|| read.counted() > before + 3), "reads before member {me} is silenced, round {round}");
         writing.avoid(Some(me));
-        read.slowest.store(0, Ordering::SeqCst);
+        read.reran.store(false, Ordering::SeqCst);
         group.silence(me, true);
-        let after = read.counted();
+        let (after, analyses) = (read.counted(), read.analyses.load(Ordering::SeqCst));
         let went = eventually(|| read.counted() > after + 3);
         assert!(went, "reads go on with member {me} silent, round {round}, refused {:?}", read.refused());
-        let slowest = Duration::from_millis(read.slowest.load(Ordering::SeqCst));
-        assert!(slowest < SILENT_READ, "a read with member {me} silent took {slowest:?}");
+        let analyzed_silent = eventually(|| read.analyses.load(Ordering::SeqCst) > analyses + 1);
+        assert!(analyzed_silent, "reads under EXPLAIN ANALYZE go on with member {me} silent, round {round}");
+        caught = read.reran.load(Ordering::SeqCst);
         group.silence(me, false);
         writing.avoid(None);
-        if slowest > CAUGHT {
-            caught = Some(slowest);
+        if caught {
             break;
         }
     }
-    assert!(caught.is_some(), "a read was caught waiting on a silent member");
+    assert!(caught, "a read noted morsels of a part given up on a silent member read here");
     writing.done.store(true, Ordering::SeqCst);
     for thread in threads {
         thread.join().unwrap();

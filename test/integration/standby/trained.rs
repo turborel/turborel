@@ -9,31 +9,24 @@ use std::sync::Arc;
 use std::thread;
 
 use turborel::db::{Database, OpenOptions, Opened, Session, Standby};
-use turborel::log::record::Record;
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::threads::JobPolicy;
 use turborel::value::{Decimal, Value};
 
+use super::{following_by_hand, kind, vector};
 use crate::common::{Scratch, after_crash, rows};
 
 /// The tag of a record of what an index trained.
 const TRAINED: u8 = 29;
 
-/// A vector of 16 dimensions of row `n`, near one of 16 centres.
-fn vector(n: u64) -> String {
-    let unit = |seed: u64| {
-        let x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (seed >> 7);
-        f64::from(u32::try_from(x >> 40).unwrap()) / 16_777_216.0
-    };
-    let parts: Vec<String> = (0..16).map(|d| format!("{:.2}", unit((n % 16) * 131 + d) * 10.0 + unit(n * 977 + d) * 2.0)).collect();
-    format!("TO_VECTOR('[{}]', 16, 'FLOAT32')", parts.join(","))
-}
+/// The dimensions of the vectors the IVF index holds.
+const DIMS: u64 = 16;
 
 /// Inserts rows `from..to` into S.T through `db`, committed.
 fn insert(db: &Database, (from, to): (u64, u64)) {
     let s = db.session("S");
     for start in (from..to).step_by(250) {
-        let values: Vec<String> = (start..to.min(start + 250)).map(|n| format!("({n}, {})", vector(n))).collect();
+        let values: Vec<String> = (start..to.min(start + 250)).map(|n| format!("({n}, {})", vector(n, DIMS))).collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(","))).unwrap();
     }
     s.commit().unwrap();
@@ -90,20 +83,11 @@ fn ended(s: &Session, sql: &str, undone: bool) {
 /// The changes writer `n` of two makes, each a transaction: rows inserted
 /// past the first 3,000, every fifth batch rolled back, and some deleted.
 fn changes(n: u64) -> Vec<(String, bool)> {
-    let batch = |start: u64| (start..start + 50).map(|k| format!("({k}, {})", vector(k))).collect::<Vec<_>>().join(",");
+    let batch = |start: u64| (start..start + 50).map(|k| format!("({k}, {})", vector(k, DIMS))).collect::<Vec<_>>().join(",");
     let mut out: Vec<(String, bool)> =
         (0..40_u64).map(|b| (format!("INSERT INTO T VALUES {}", batch(3_000 + (b * 2 + n) * 50)), b % 5 == 4)).collect();
     out.extend((0..4_u64).map(|b| (format!("DELETE FROM T WHERE N >= {} AND N < {}", (b * 2 + n) * 100, (b * 2 + n) * 100 + 30), false)));
     out
-}
-
-/// A database following another's log, its background work run only when
-/// asked.
-fn following() -> Database {
-    let db = Database::new();
-    db.set_job_policy(JobPolicy::Manual).unwrap();
-    db.set_log(Arc::new(MemoryLog::new())).unwrap();
-    db
 }
 
 /// Gives `follower` the records of `log` from `from`, those `keep` takes,
@@ -118,15 +102,11 @@ fn replayed(follower: &Database, log: &MemoryLog, from: Lsn, keep: &dyn Fn(&[u8]
     log.end()
 }
 
-/// The kind of the record `bytes` holds.
-fn kind(bytes: &[u8]) -> u8 {
-    Record::decode(bytes, &Database::new().types().unwrap()).unwrap().change.kind()
-}
-
 /// The nearest rows of five queries through `db`, read on four threads.
 fn answers(db: &Database) -> Vec<Vec<String>> {
     let s = db.session("S");
-    let asked = |q: u64| format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q));
+    let asked =
+        |q: u64| format!("SELECT N FROM T ORDER BY VECTOR_DISTANCE(V, {}, 'EUCLIDEAN') FETCH APPROX FIRST 10 ROWS ONLY", vector(q, DIMS));
     let found = (0..5).map(|q| rows(&s, &asked(q * 7_919 + 1_000_003)).unwrap()).collect();
     s.commit().unwrap();
     found
@@ -144,7 +124,7 @@ fn answers(db: &Database) -> Vec<Vec<String>> {
 fn a_following_database_holds_the_primarys_lists() {
     let log = Arc::new(MemoryLog::new());
     let primary = primary(&log);
-    let (copy, bare) = (following(), following());
+    let (copy, bare) = (following_by_hand(), following_by_hand());
     let at = replayed(&copy, &log, Lsn(0), &|_| true);
     let lists = primary.index_lists("T_V").unwrap().unwrap();
     assert!(lists.1.len() > 1, "trained: {} lists", lists.1.len());
@@ -228,7 +208,7 @@ fn a_build_beside_writers_leaves_the_copy_the_primarys_lists() {
     let primary = filled(&log);
     built_beside(&primary);
     primary.maintain().unwrap();
-    let copy = following();
+    let copy = following_by_hand();
     replayed(&copy, &log, Lsn(0), &|_| true);
     let lists = primary.index_lists("T_V").unwrap().unwrap();
     assert!(lists.1.len() > 1, "trained: {} lists", lists.1.len());
