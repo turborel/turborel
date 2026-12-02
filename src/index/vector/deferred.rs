@@ -205,6 +205,7 @@ fn never_opened() -> SqlError {
 impl<E: Engine> Engine for Deferred<E> {
     const METHOD: &'static str = E::METHOD;
     const LIST_OPTION: &'static str = E::LIST_OPTION;
+    const LINKED: bool = E::LINKED;
     fn meta(&self) -> PageId {
         self.meta
     }
