@@ -17,21 +17,21 @@ fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().unwrap()
 }
 
-/// What member 1 makes of a connection it makes, offering `maker`, to
-/// member 2 offering `taker`, and what member 2 makes of it, the taker's
-/// first.
-fn met(maker: Offer, taker: Offer) -> (Result<Capabilities, String>, Result<Capabilities, String>) {
+/// What member 2 makes of a connection member 1 makes to it, member 1
+/// offering `one` and member 2 `two`, and what member 1 makes of it, the
+/// taker's first.
+fn met(one: Offer, two: Offer) -> (Result<Capabilities, String>, Result<Capabilities, String>) {
     runtime().block_on(async {
-        let (mut made, mut taken) = tokio::io::duplex(1024);
-        made.write_all(&hello(*TBREPL, ReplicaId(1))).await.unwrap();
-        write_frame(&mut made, &maker.frame()).await.unwrap();
+        let (mut first_end, mut second_end) = tokio::io::duplex(1024);
+        first_end.write_all(&hello(*TBREPL, ReplicaId(1))).await.unwrap();
+        write_frame(&mut first_end, &one.frame()).await.unwrap();
         let mut bytes = [0_u8; LEN];
-        taken.read_exact(&mut bytes).await.unwrap();
+        second_end.read_exact(&mut bytes).await.unwrap();
         assert_eq!(read_hello(&bytes), (TBREPL.as_slice(), ReplicaId(1)));
-        let (theirs, first) = offered(&mut taken).await.unwrap();
-        assert_eq!((theirs, first), (Some(maker), None), "the offer read back");
-        let took = answer(&mut taken, taker, (ReplicaId(1), theirs)).await;
-        (took, answered(&mut made, maker, (ReplicaId(2), WAIT)).await)
+        let (theirs, first) = offered(&mut second_end).await.unwrap();
+        assert_eq!((theirs, first), (Some(one), None), "the offer read back");
+        let took = answer(&mut second_end, two, (ReplicaId(1), theirs)).await;
+        (took, answered(&mut first_end, one, (ReplicaId(2), WAIT)).await)
     })
 }
 
@@ -62,10 +62,10 @@ fn an_offer_is_read_back_as_written() {
 fn members_of_two_builds_agree_on_what_both_have() {
     let built = Capabilities::built();
     let older = built.without(ASKED_CHANGES);
-    let (newer_maker, older_taker) = met(offer(built, ONE_GROUP), offer(older, ONE_GROUP));
-    assert_eq!((newer_maker, older_taker), (Ok(older), Ok(older)), "the newer one makes it");
-    let (older_maker, newer_taker) = met(offer(older, ONE_GROUP), offer(built, ONE_GROUP));
-    assert_eq!((older_maker, newer_taker), (Ok(older), Ok(older)), "the older one makes it");
+    let newer_first = met(offer(built, ONE_GROUP), offer(older, ONE_GROUP));
+    assert_eq!(newer_first, (Ok(older), Ok(older)), "the newer one makes it");
+    let older_first = met(offer(older, ONE_GROUP), offer(built, ONE_GROUP));
+    assert_eq!(older_first, (Ok(older), Ok(older)), "the older one makes it");
     let plain = met(offer(Capabilities::NONE, ONE_GROUP), offer(built, ONE_GROUP));
     assert_eq!(plain, (Ok(Capabilities::NONE), Ok(Capabilities::NONE)), "a member of none");
     assert_eq!(met(offer(built, 5), offer(built, 5)), (Ok(built), Ok(built)), "one build");
@@ -78,9 +78,9 @@ fn members_of_two_builds_agree_on_what_both_have() {
 #[test]
 fn a_member_of_another_group_is_refused_at_both_ends() {
     let built = Capabilities::built();
-    let (taker, maker) = met(offer(built, ONE_GROUP), offer(built, 9));
-    assert_eq!(taker, Err("member 1 is of group 0, and this member of group 9".to_owned()));
-    assert_eq!(maker, Err("member 2 is of group 9, and this member of group 0".to_owned()));
+    let (at_two, at_one) = met(offer(built, ONE_GROUP), offer(built, 9));
+    assert_eq!(at_two, Err("member 1 is of group 0, and this member of group 9".to_owned()));
+    assert_eq!(at_one, Err("member 2 is of group 9, and this member of group 0".to_owned()));
 }
 
 /// Verifies: [DESIGN] RULES.md D1680, D1683. The exact bytes a member of a
@@ -117,14 +117,14 @@ fn a_hello_of_a_build_before_offers_speaks_nothing() {
 fn an_offer_unanswered_speaks_nothing() {
     let ours = offer(Capabilities::built(), ONE_GROUP);
     let (silent, closed, beaten) = runtime().block_on(async {
-        let (mut made, _kept) = tokio::io::duplex(1024);
-        let silent = answered(&mut made, ours, (ReplicaId(2), WAIT)).await;
-        let (mut made, taken) = tokio::io::duplex(1024);
-        drop(taken);
-        let closed = answered(&mut made, ours, (ReplicaId(2), WAIT)).await;
-        let (mut made, mut taken) = tokio::io::duplex(1024);
-        write_frame(&mut taken, &[]).await.unwrap();
-        (silent, closed, answered(&mut made, ours, (ReplicaId(2), WAIT)).await)
+        let (mut quiet, _kept) = tokio::io::duplex(1024);
+        let silent = answered(&mut quiet, ours, (ReplicaId(2), WAIT)).await;
+        let (mut ended, gone) = tokio::io::duplex(1024);
+        drop(gone);
+        let closed = answered(&mut ended, ours, (ReplicaId(2), WAIT)).await;
+        let (mut beating, mut beater) = tokio::io::duplex(1024);
+        write_frame(&mut beater, &[]).await.unwrap();
+        (silent, closed, answered(&mut beating, ours, (ReplicaId(2), WAIT)).await)
     });
     assert_eq!(silent, Ok(Capabilities::NONE));
     assert_eq!(beaten, Ok(Capabilities::NONE));

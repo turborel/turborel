@@ -260,17 +260,17 @@ fn a_link_without_heartbeats_beats_none_and_is_never_dropped_for_silence() {
         assert_eq!(read_frame(&mut far).await.unwrap(), b"frame", "no heartbeat before it");
         carried.abort();
 
-        let (near, mut far) = tokio::io::duplex(1 << 16);
+        let (hearing, mut speaker) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard = tokio::spawn(async move { hear(near, (TICK, spoken), |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard = tokio::spawn(async move { hear(hearing, (TICK, spoken), |frame| keeping.lock().unwrap().push(frame)).await });
         tokio::time::sleep(silence().saturating_mul(3)).await;
         assert!(!heard.is_finished(), "a link taken, kept through the silence");
-        write_frame(&mut far, b"one").await.unwrap();
+        write_frame(&mut speaker, b"one").await.unwrap();
         tokio::time::sleep(TICK).await;
         assert_eq!(*taken.lock().unwrap(), [b"one".to_vec()]);
         let mut beat = [0_u8; 4];
-        assert!(tokio::time::timeout(TICK.saturating_mul(3), far.read_exact(&mut beat)).await.is_err(), "no heartbeat back");
+        assert!(tokio::time::timeout(TICK.saturating_mul(3), speaker.read_exact(&mut beat)).await.is_err(), "no heartbeat back");
         heard.abort();
     });
 }
