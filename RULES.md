@@ -6389,7 +6389,14 @@ The evaluation recurses as the plan nests and as functions call
 functions. So it counts each operation evaluated within another, each
 FLWOR clause and each call, and is SQLCODE -900 past `xquery::MAX_DEPTH`,
 256. The deepest evaluation of each shape that a test tries runs within
-half of a thread's default stack.
+half of a thread's default stack, 1 MiB. The deepest of them, a
+recursive function binding a FLWOR variable at each level, was measured
+in the tests' build on hosted runners of Linux, macOS and Windows. It
+needed at most 842,528 octets, on macOS, so a fifth of that 1 MiB is
+left. Each frame it recurs through holds results that may hold an
+error, so the error is kept small for it (D1585). An error of 88 octets
+once took it to 1,053,344 octets on macOS, past the 1 MiB. The threads
+that run statements have the stack of D1472, eight times as much.
 
 - A sequence holds at most `xml::MAX_NODES` items, and a string at most
   `xml::MAX_TEXT` octets.
