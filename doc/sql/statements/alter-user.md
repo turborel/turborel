@@ -146,7 +146,7 @@ OK
 (1 row)
 OK
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): a <default role> is written once (at character 35)
+turborel: SQLCODE -103 (SQLSTATE 42000): a <default role> is written once (at character 34)
 ```
 
 ## STANDARD

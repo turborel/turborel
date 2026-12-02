@@ -149,6 +149,7 @@ fn a_connection_made_is_proved_and_secured_as_the_first() {
 #[test]
 fn the_role_option_sets_the_role_at_sign_in() {
     let (db, server) = served("T", 1);
+    db.create_user("X", b"x").unwrap();
     let owner = db.session("X");
     owner.run("CREATE ROLE R").unwrap();
     owner.run("GRANT R TO X").unwrap();

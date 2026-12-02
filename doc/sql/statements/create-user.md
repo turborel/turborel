@@ -171,7 +171,7 @@ OK
  GINA                                                         | CLERK
 (1 row)
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): there is no role NOBODY to be the default role of HAL (at character 43)
+turborel: SQLCODE -103 (SQLSTATE 42000): there is no role NOBODY to be the default role of HAL (at character 42)
 ```
 
 ## STANDARD
