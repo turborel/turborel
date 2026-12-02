@@ -1064,6 +1064,7 @@ as the core of its verification approach (§8).
 | D2485 | The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it |
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
+| D2488 | SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it |
 
 ### The project
 
@@ -34176,6 +34177,24 @@ for each request. The program `turborel` gives a refusal as it is told
 and tries no other address after any refusal. The embedded CONNECT
 keeps the standard's 08004 for a server's refusal [ISO/IEC 9075:1992
 §15.1 GR11], its message the server's.
+
+#### D2488. SIGHUP takes each database's hold again from its configuration file, a line taken out lifting it
+
+A hold is put on and lifted while the node runs, and a node setting is
+kept nowhere, so its file is where the operator writes it. The program
+already takes TLS's files again on SIGHUP, so the same signal reads each
+database's configuration file again for DATABASE.HOLD and
+DATABASE.HOLD_MESSAGE (`turboreld/src/held.rs`, `Held::retake`), the
+default's `--config` and the `turboreld.toml` of each database served
+beside it. It is one reload, with the TLS taken again, not a handler of
+its own.
+
+A value `--set` gave stays, as the command line wins at the start too. A
+setting the file no longer names goes back to its default, so taking the
+line out lifts the hold, as a restart without it would. A file that
+cannot be read, or a value its setting refuses, changes that setting not
+at all and is told on the database's sink as a failure, so a mistyped
+file never lifts or puts on a hold by accident.
 
 ## 2. Project layout
 

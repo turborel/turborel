@@ -543,6 +543,9 @@ async fn serve(
 
 mod backup;
 pub mod config_file;
+// Wired to SIGHUP with the TLS it takes again (RULES.md D2488).
+#[cfg(test)]
+mod held;
 mod hosted;
 mod opening;
 mod password_file;

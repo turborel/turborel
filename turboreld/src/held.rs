@@ -1,0 +1,138 @@
+//! \[DESIGN\] The node's hold on each database `turboreld` serves, taken
+//! again from its configuration file on SIGHUP (RULES.md D2488). The hold,
+//! DATABASE.HOLD and DATABASE.HOLD_MESSAGE, is the node's and kept nowhere,
+//! so the file is where the operator changes it with no restart. Each
+//! database's file is its own, `--config` for the default and
+//! `turboreld.toml` in the directory of one served beside it. A value
+//! `--set` gave stays, as the command line wins at the start. A setting
+//! the file no longer names goes back to its default, so taking a line out
+//! lifts the hold. A file that cannot be read changes nothing, and a value
+//! refused leaves its setting as it was. Each failure is told on the
+//! database's sink.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use turborel::db::Database;
+use turborel::diagnostics::Event;
+use turborel::error::{Code, SqlError};
+use turborel::value::Value;
+
+use crate::config_file;
+
+/// The settings of the hold, which SIGHUP takes again.
+const HOLD: [&str; 2] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"];
+
+/// The databases whose hold SIGHUP takes again, by name, the default's
+/// named by nothing.
+pub(crate) type Holds = Arc<Mutex<BTreeMap<String, Held>>>;
+
+/// A database whose hold SIGHUP takes again, with where it comes from.
+#[derive(Clone)]
+pub(crate) struct Held {
+    /// The database.
+    db: Database,
+    /// Its configuration file, if it has one.
+    file: Option<PathBuf>,
+    /// The values `--set` gave it, which a file does not change.
+    set: Vec<(String, Value)>,
+}
+
+impl Held {
+    /// `db`, its hold taken from `file`, but for what `set` gives.
+    pub(crate) fn new(db: Database, file: Option<PathBuf>, set: &[(String, Value)]) -> Held {
+        let set = set.iter().filter(|(n, _)| HOLD.iter().any(|h| h.eq_ignore_ascii_case(n.trim()))).cloned().collect();
+        Held { db, file, set }
+    }
+
+    /// Reads its file again and sets the hold as the file says, each
+    /// setting `--set` gave kept and each the file does not name put back
+    /// to its default. Each failure is told on its database's sink, the
+    /// setting it is of left as it was.
+    pub(crate) fn retake(&self) {
+        let entries = match self.entries() {
+            Ok(entries) => entries,
+            Err(why) => return self.told(&why),
+        };
+        for name in HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim()))) {
+            let given = entries.iter().find(|e| e.name.eq_ignore_ascii_case(name));
+            let done = match given {
+                Some(entry) => self.db.set_setting(name, &entry.value),
+                None => self.db.reset_setting(name),
+            };
+            if let Err(e) = done {
+                self.told(&format!("cannot set {name}: {e}"));
+            }
+        }
+    }
+
+    /// The entries of its file read again, none if it has none.
+    fn entries(&self) -> Result<Vec<config_file::Entry>, String> {
+        let Some(path) = &self.file else { return Ok(Vec::new()) };
+        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        config_file::read(&text).map_err(|refusal| format!("{}:{refusal}", path.display()))
+    }
+
+    /// Tells `why` the hold was not taken again on its database's sink.
+    fn told(&self, why: &str) {
+        let msg = format!("[DESIGN] SIGHUP kept the hold as it was: {why}");
+        self.db.tell(&Event::Failed(SqlError::new(Code::Api, msg)));
+    }
+}
+
+/// Takes the hold of each database `holds` holds again.
+pub(crate) fn retake_all(holds: &Holds) {
+    let held: Vec<Held> = holds.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();
+    held.iter().for_each(Held::retake);
+}
+
+#[cfg(test)]
+mod tests {
+    use turborel_test_support::Scratch;
+
+    use super::*;
+
+    /// The value of `name` in `db`, as text.
+    fn value(db: &Database, name: &str) -> String {
+        db.setting(name).unwrap().to_string()
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2485, D2486, D2488. A reload takes the
+    /// hold and its message from the file as it now is. A line taken out
+    /// puts its setting back to its default, so the hold is lifted. A value
+    /// `--set` gave stays whatever the file says. A file that cannot be
+    /// read, and a value refused, leave the hold as it was. MC/DC of a
+    /// setting taken from the file: named there and not given by `--set`
+    /// (taken), not named (its default), and given by `--set` (kept).
+    #[test]
+    fn a_reload_takes_the_hold_from_the_file_as_it_is() {
+        let scratch = Scratch::new("turboreld-held");
+        let file = scratch.path("turboreld.toml");
+        let db = Database::new();
+        let held = Held::new(db.clone(), Some(file.clone()), &[]);
+        std::fs::write(&file, "[DATABASE]\nHOLD = 'REFUSED'\nHOLD_MESSAGE = 'moved, call support'\n").unwrap();
+        held.retake();
+        assert_eq!((value(&db, "DATABASE.HOLD"), value(&db, "DATABASE.HOLD_MESSAGE")), ("REFUSED".into(), "moved, call support".into()));
+        std::fs::write(&file, "[DATABASE]\nHOLD = 'READ_ONLY'\n").unwrap();
+        held.retake();
+        assert_eq!((value(&db, "DATABASE.HOLD"), value(&db, "DATABASE.HOLD_MESSAGE")), ("READ_ONLY".into(), String::new()));
+        std::fs::write(&file, "[DATABASE]\nHOLD = 'NEVER'\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "DATABASE.HOLD"), "READ_ONLY", "a value refused");
+        std::fs::write(&file, "[DATABASE\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "DATABASE.HOLD"), "READ_ONLY", "a file not of the subset");
+        std::fs::remove_file(&file).unwrap();
+        held.retake();
+        assert_eq!(value(&db, "DATABASE.HOLD"), "READ_ONLY", "a file not there");
+        std::fs::write(&file, "[SERVER]\nWORKERS = 2\n").unwrap();
+        held.retake();
+        assert_eq!(value(&db, "DATABASE.HOLD"), "OFF", "lifted as the line went");
+        let given = [("database.hold".to_owned(), Value::Char("REFUSED".into()))];
+        db.set_setting("DATABASE.HOLD", &given[0].1).unwrap();
+        Held::new(db.clone(), Some(file), &given).retake();
+        assert_eq!(value(&db, "DATABASE.HOLD"), "REFUSED", "--set wins");
+        retake_all(&Holds::default());
+    }
+}
