@@ -35,6 +35,9 @@ use crate::{Configuration, Lsn, Mark, Member, Recovered, ReplicaId};
 ///   a slow disk may make its writes durable after `sync` returns.
 /// * `flush` makes every write durable, before it returns, and returns
 ///   as `sync` does.
+/// * \[DESIGN\] A sync may be begun under the driver's lock and waited for
+///   apart from it (`begin_sync`, `end_sync`, RULES.md D1635). One is in
+///   flight at a time. `end_sync` then returns as `sync` does.
 /// * Opened again, it holds what a crash kept (`Recovered`), the records
 ///   as the writes left them, and the last state.
 pub trait Journal: Send {
@@ -97,6 +100,27 @@ pub trait Journal: Send {
     ///
     /// As `sync`.
     fn flush(&mut self) -> Result<Vec<Lsn>>;
+    /// \[DESIGN\] Begins to make every write given so far durable, and
+    /// gives what waits for the disk, which its driver calls with no lock
+    /// held (RULES.md D1635). So the driver's ticks, its heartbeats and the
+    /// appends of its database go on while a slow disk syncs. `end_sync`
+    /// follows once that returns. None, as by default, has the driver sync
+    /// at once under its lock (`sync`).
+    ///
+    /// # Errors
+    ///
+    /// As `sync`.
+    fn begin_sync(&mut self) -> Result<Option<SyncWait>> {
+        Ok(None)
+    }
+    /// \[DESIGN\] Ends the sync begun, its wait returned, and returns as
+    /// `sync` does. A record written before it began whose position was
+    /// truncated or let go meanwhile waits for the next sync, as the record
+    /// written again there may not be durable yet (RULES.md D1636). By
+    /// default it returns none.
+    fn end_sync(&mut self) -> Vec<Lsn> {
+        Vec::new()
+    }
     /// \[EXTENSION\] Records that the records through `through`, which it
     /// holds, are committed and its database was given them (RULES.md
     /// D1413). Opened again, its `Recovered::delivered` has it, as long as
@@ -112,6 +136,10 @@ pub trait Journal: Send {
         Ok(())
     }
 }
+
+/// \[DESIGN\] What waits for a journal's writes to be durable, apart from
+/// its driver's lock (`Journal::begin_sync`, RULES.md D1635).
+pub type SyncWait = Box<dyn FnOnce() -> Result<()> + Send>;
 
 /// What the entries of a [`LogJournal`] are called in errors.
 const JOURNAL: &str = "replication journal entry";
@@ -188,6 +216,15 @@ pub struct LogJournal {
     unsynced: Option<Lsn>,
     /// The records written and not yet synced, by position.
     waiting: Vec<Lsn>,
+    /// \[DESIGN\] The records the sync in flight makes durable, by
+    /// position, and the log's position it syncs through (RULES.md D1635).
+    flight: (Vec<Lsn>, Option<Lsn>),
+    /// \[DESIGN\] Whether a truncation or retention came while a sync was
+    /// in flight, so its records wait for the next (RULES.md D1636).
+    cut_in_flight: bool,
+    /// \[DESIGN\] The log's first entry to keep, written by the last
+    /// retention, once what was written is durable (RULES.md D1637).
+    cut: Option<Lsn>,
     /// The records made durable and not yet returned by `sync`.
     owed: Vec<Lsn>,
     /// Where in the log each record held was written, by its position.
@@ -215,7 +252,18 @@ impl LogJournal {
         let last = recovered.first.0.saturating_add(u64::try_from(recovered.records.len()).unwrap_or(u64::MAX));
         recovered.marks.retain(|&marked, _| marked.0 <= last);
         recovered.delivered = recovered.delivered.min(Lsn(last));
-        Ok((LogJournal { log, unsynced: None, waiting: Vec::new(), owed: Vec::new(), written, marking: None }, recovered))
+        let journal = LogJournal {
+            log,
+            unsynced: None,
+            waiting: Vec::new(),
+            flight: (Vec::new(), None),
+            cut_in_flight: false,
+            cut: None,
+            owed: Vec::new(),
+            written,
+            marking: None,
+        };
+        Ok((journal, recovered))
     }
 
     /// Writes `entry`.
@@ -224,13 +272,20 @@ impl LogJournal {
         Ok(())
     }
 
-    /// Syncs what was written, if anything was.
+    /// Syncs what was written, if anything was, the writes of a sync in
+    /// flight among them. Then the log before the first entry the last
+    /// retention keeps is let go.
     fn sync_writes(&mut self) -> Result<()> {
-        if let Some(through) = self.unsynced {
+        if let Some(through) = self.unsynced.or(self.flight.1) {
             self.log.sync(through)?;
             self.unsynced = None;
         }
+        if let Some(kept) = self.cut.take() {
+            self.log.truncate_before(kept)?;
+        }
+        self.owed.append(&mut self.flight.0);
         self.owed.append(&mut self.waiting);
+        self.cut_in_flight = false;
         Ok(())
     }
 }
@@ -259,21 +314,23 @@ impl Journal for LogJournal {
         entry.put_u64(after.0);
         self.written.split_off(&after.0.saturating_add(1));
         self.marking = None;
+        self.cut_in_flight |= !self.flight.0.is_empty();
         self.write(&entry)
     }
 
-    /// The retention is written and made durable first, so the log is never
-    /// cut before a journal that does not say so. Then the log before the
-    /// first record kept is let go.
+    /// The retention is written, and made durable by the next sync before
+    /// the log before the first record kept is let go. So the log is never
+    /// cut before a journal that does not say so, and no sync waits under
+    /// the driver's lock for it (RULES.md D1637).
     fn retain(&mut self, through: Lsn) -> Result<()> {
         let mut entry = vec![RETAIN];
         entry.put_u64(through.0);
         self.marking = None;
         self.write(&entry)?;
-        self.sync_writes()?;
+        self.cut_in_flight |= !self.flight.0.is_empty();
         self.written = self.written.split_off(&through.0.saturating_add(1));
         if let Some(&kept) = self.written.values().next() {
-            self.log.truncate_before(kept)?;
+            self.cut = Some(kept);
         }
         Ok(())
     }
@@ -303,6 +360,35 @@ impl Journal for LogJournal {
 
     fn flush(&mut self) -> Result<Vec<Lsn>> {
         self.sync()
+    }
+
+    /// The records written so far are in flight, and the wait syncs the
+    /// log through the last entry written, then lets go of what the last
+    /// retention cut.
+    fn begin_sync(&mut self) -> Result<Option<SyncWait>> {
+        self.flight.0.append(&mut self.waiting);
+        let through = self.unsynced.take();
+        self.flight.1 = through.or(self.flight.1);
+        let cut = self.cut.take();
+        let log = Arc::clone(&self.log);
+        Ok(Some(Box::new(move || {
+            if let Some(through) = through {
+                log.sync(through)?;
+            }
+            cut.map_or(Ok(()), |kept| log.truncate_before(kept))
+        })))
+    }
+
+    fn end_sync(&mut self) -> Vec<Lsn> {
+        let mut flown = std::mem::take(&mut self.flight.0);
+        self.flight.1 = None;
+        if std::mem::take(&mut self.cut_in_flight) {
+            flown.append(&mut self.waiting);
+            self.waiting = flown;
+        } else {
+            self.owed.append(&mut flown);
+        }
+        std::mem::take(&mut self.owed)
     }
 
     fn delivered(&mut self, through: Lsn) -> Result<()> {
