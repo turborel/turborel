@@ -61,7 +61,7 @@ pub(super) use self::passes::Placed as KeptParts;
 use self::pipeline::Pipeline;
 pub(crate) use self::pipeline::settled;
 pub(super) use self::probe::pipelined;
-pub(crate) use self::remote::served;
+pub(crate) use self::remote::{served, source as part_source};
 pub(crate) use self::run::{Morsels, Work, window as morsel_window};
 use super::{RowIter, Runner, broken, execute, failed};
 use crate::db::State;

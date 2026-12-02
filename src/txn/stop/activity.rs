@@ -313,12 +313,6 @@ impl Activity {
         Some(watched)
     }
 
-    /// \[EXTENSION\] Its counts of rows read and written, for a member's
-    /// part to tell how far it has read (RULES.md D2645).
-    pub(crate) fn session_counts(&self) -> Arc<SessionCounts> {
-        Arc::clone(&self.counts)
-    }
-
     /// \[EXTENSION\] The progress of its statement's index build or load,
     /// `kind`, of rows `estimated` if known, counted by up to `threads`
     /// threads at once, listed while it is held (RULES.md D2643, D2644).

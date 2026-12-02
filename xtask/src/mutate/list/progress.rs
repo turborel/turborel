@@ -127,7 +127,7 @@ pub const PROGRESS: [Mutation; 13] = [
         package: Package::Server,
         breaks: "a member tells no rows read with its morsels, so its progress is not known",
         file: "src/exec/parallel/remote/served.rs",
-        original: "            counts.push(super::progressed::read_since(&read));\n",
+        original: "            counts.push(read.rows());\n",
         replacement: "",
         integration: &[MEMBERS],
         unit: &[],

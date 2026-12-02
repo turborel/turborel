@@ -22,15 +22,16 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::parallel::{CutPart, Recounts};
 use crate::parts::PartLink;
 use crate::parts::wire::Message;
+use crate::physical::Watching;
 use crate::storage::BATCH_ROWS;
 use crate::storage::Row;
-use crate::txn::{SessionCounts, Stop, TxId};
+use crate::txn::{Stop, TxId};
 use crate::value::Value;
 use crate::value::lob::{Lob, Part};
 
-/// \[EXTENSION\] A part's session's count of rows read, and what it held as
-/// the part began (RULES.md D2645).
-type Read = Arc<(Arc<SessionCounts>, u64)>;
+/// \[EXTENSION\] The count of the rows the part's scan reads on this
+/// member, given it as the part began (RULES.md D2645).
+type Read = Arc<Watching>;
 
 /// What the link's thread and the run share.
 #[derive(Default)]
@@ -61,7 +62,7 @@ impl Told {
 /// SQLCODE -918 if the run's thread cannot be started.
 pub(crate) fn served(
     db: &State,
-    (part, tx, stop): (CutPart, TxId, &Stop),
+    (part, tx, stop, read): (CutPart, TxId, &Stop, Read),
     (morsels, workers): (&[u32], usize),
     link: &Arc<dyn PartLink>,
 ) -> Result<()> {
@@ -87,8 +88,6 @@ pub(crate) fn served(
             }
         }
     };
-    // [EXTENSION] The rows its scans read from here on are told with each morsel (RULES.md D2645).
-    let read = Arc::new((stop.activity().session_counts(), stop.activity().counts().0));
     crate::threads::beside("served", || run(db, (&part, tx, &read), (morsels, workers), link, &told), here)
 }
 
@@ -119,7 +118,7 @@ fn run(
             } else {
                 morsel((&part, Vec::new()), m, &link)
             };
-            counts.push(super::progressed::read_since(&read));
+            counts.push(read.rows());
             drop(link.send(Message::Done(m, counts, failed).encode()));
             Ok(())
         })

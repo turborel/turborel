@@ -1,7 +1,8 @@
 //! \[EXTENSION\] How far each member has read of a part spread to it
 //! (RULES.md D2645). A member tells, with each morsel's done message,
-//! after the counts of its counted steps, the rows its scans have read in
-//! the part so far, from its session's count of rows read. The node here
+//! after the counts of its counted steps, the rows the part's scan has
+//! read on it so far, by a count its scan is given as the part begins
+//! (`parts/asked.rs`). The node here
 //! takes the latest each member told as that member's progress of the
 //! pipeline's source, its scan, beside the scan's own count of the
 //! morsels read here. The count is one more in the done message's list of
@@ -14,11 +15,10 @@ use std::sync::Arc;
 
 use super::Remote;
 use crate::physical::{Plan, Watch};
-use crate::txn::SessionCounts;
 
 /// The watch of the scan the stream `plan` reads, its pipeline's source,
 /// none if it reads none.
-pub(super) fn source(plan: &Plan) -> Watch {
+pub(crate) fn source(plan: &Plan) -> Watch {
     let mut node = plan;
     loop {
         node = match node {
@@ -71,13 +71,6 @@ fn told(watch: &Watch, member: u32, (counts, steps): (&[u64], usize)) {
     if let Some(watching) = watch.counted() {
         watching.member_counted(u64::from(member), counts.get(steps).copied());
     }
-}
-
-/// What a member's part has read so far, of the session's count `read`
-/// from `base`, as it rose since the part began.
-pub(super) fn read_since(read: &(Arc<SessionCounts>, u64)) -> u64 {
-    let (counts, base) = read;
-    counts.rows_read().saturating_sub(*base)
 }
 
 #[cfg(test)]

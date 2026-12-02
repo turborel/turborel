@@ -29,6 +29,7 @@ mod served;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use progressed::source;
 pub(crate) use served::served;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};

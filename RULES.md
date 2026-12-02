@@ -35052,9 +35052,10 @@ rest told before it ends. The scan finding its rows counts beside it.
 
 A part spread over the members of a replica group (D1514) reads some
 morsels on each member, whose rows the node gathering it would not
-count. So a member ends each morsel's done message with the rows its
-part's scans have read so far, from its session's count of rows read,
-after the counts of its counted steps (D378). The node keeps the most
+count. So a member gives the scan of the part it begins a count of its
+own, as a statement gives its nodes theirs (D2641), and ends each
+morsel's done message with the rows that scan has read so far, after
+the counts of its counted steps (D378). The node keeps the most
 each member told on the count of the pipeline's scan, and shows a row
 for each member beside the node's own, MEMBER_ID the member's number.
 
