@@ -88,8 +88,8 @@ fn a_role_named_at_sign_in_is_set_or_refused() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D2604. A default role revoked is passed
-/// over: the login is taken with no role, and a notice of 01T03, a
-/// warning's subclass naming the role, is told before Ready, and again at Reset; a
+/// over. The login is taken with no role, and a notice of 01T03, a
+/// warning naming the role, is told before Ready, and again at Reset. A
 /// client not granted notices is told nothing.
 #[test]
 fn a_default_role_passed_over_is_told_at_sign_in() {
