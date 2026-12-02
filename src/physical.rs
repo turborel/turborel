@@ -75,15 +75,20 @@ pub use transfer::{Phase, Step, Transfer};
 pub(crate) use transfer::{leaves_mut, transferred};
 pub(crate) mod spatial;
 mod streamed;
+mod watch;
+#[cfg(feature = "test-hooks")]
+pub use watch::Pace;
+pub use watch::Watch;
+pub(crate) use watch::{TOLD_EVERY, Telling, Watching};
 
 pub use cardinality::Injected;
 pub use cost::{CostModel, DEFAULT_EQUAL, DEFAULT_ESTIMATE_MARGIN, DEFAULT_INDEX_DESCENT, DEFAULT_NULL, DEFAULT_RANGE};
 pub use cost::{DEFAULT_REORDER_GAIN, DEFAULT_SORT_COMPARE, MOST_ESTIMATE_MARGIN, parallel::Degrees};
 pub use enumerate::{ADAPTIVE, DEFAULT_DP_BUDGET, DEFAULT_LINEARIZED, ENUMERATIONS, GREEDY};
+pub(crate) use fingerprint::inputs;
 pub use fingerprint::plan_id;
 pub(crate) use kept::{Kept, filled_plan_as_is, keepable, placed, prepared_plan, same_shape};
 pub use kept::{Place, ProbeSlot};
-use std::sync::Arc;
 
 use built::{Built, of_left};
 use cardinality::Estimates;
@@ -130,6 +135,9 @@ pub enum Plan {
         /// Whether each row it reads is followed by the row's id
         /// (`LogicalPlan::Scan`).
         located: bool,
+        /// \[EXTENSION\] Its count of rows read, for its statement's
+        /// progress (RULES.md D2641).
+        watch: Watch,
     },
     /// The rows of a table an index finds for a probe, in index order.
     IndexScan {
@@ -171,6 +179,9 @@ pub enum Plan {
         /// from the point. Its row is read only if `columns` names one or not
         /// every reader sees it. Any other entry is decided on its row.
         decided: Option<Box<Decided>>,
+        /// \[EXTENSION\] Its count of entries read, for its statement's
+        /// progress (RULES.md D2641).
+        watch: Watch,
     },
     /// The rows of `input` for which `cond` is true [X3.135-1986 §5.21 GR2].
     Filter {
@@ -254,6 +265,9 @@ pub enum Plan {
         /// Whether each table row found is followed by its id, of a LEFT
         /// join a null with the nulls (`LogicalPlan::Scan`).
         located: bool,
+        /// \[EXTENSION\] Its count of entries its probes found, for its
+        /// statement's progress (RULES.md D2641).
+        watch: Watch,
     },
     /// [ISO/IEC 9075:1992 §7.5] An outer join. Each row of `left` is given
     /// with the rows of `right` whose `keys` are equal and for which `cond`
@@ -388,6 +402,9 @@ pub enum Plan {
         input: Box<Plan>,
         /// Of its first rows alone asked for, how many (`exec/limit.rs`).
         most: Option<Most>,
+        /// \[EXTENSION\] Its count of rows taken to sort, for its
+        /// statement's progress (RULES.md D2641).
+        watch: Watch,
     },
     /// [ISO/IEC 9075-2:2023 §7.17 GR6, GR7] The rows of `input` that
     /// `limit` keeps, in their order (`exec/limit.rs`).
@@ -540,50 +557,6 @@ impl<'a> PhysicalPlanner<'a> {
     /// or ordered greedily (`physical/order.rs`).
     fn build(&self, logical: &LogicalPlan, want: &[SortKey]) -> Built {
         self.ordered_joins(logical, want)
-    }
-
-    /// Build `logical` as it is. A chain of products below it is not
-    /// reordered (`build_node` of its operands), but others are. The first
-    /// rows a FETCH FIRST reads pass to the inputs of a node that gives its
-    /// rows as it reads them, divided as it loses or makes rows, and stop
-    /// at any other (`physical/goals.rs`).
-    fn build_node(&self, logical: &LogicalPlan, want: &[SortKey]) -> Built {
-        if self.first.is_some() && !goals::passes(logical) {
-            return self.whole().build_node(logical, want);
-        }
-        match logical {
-            LogicalPlan::Scan { table, names, needed, located } => {
-                let read = TableRead { table, shown: self.showing(names), needed, located: *located, above: None };
-                self.access(read, Vec::new(), want)
-            }
-            LogicalPlan::Filter { cond, input } => self.filter(cond, input, want, None),
-            LogicalPlan::Product { left, right } => self.product(left, right, want),
-            LogicalPlan::OuterJoin { kind, cond, left, right } => self.outer_join((*kind, cond), left, right, want),
-            LogicalPlan::SemiJoin { anti, cond, left, right } => self.semi_join((*anti, cond), (left, right), want),
-            LogicalPlan::MarkJoin(m) => self.mark_join(m, want),
-            LogicalPlan::Aggregate { .. } => self.aggregate(logical, want),
-            LogicalPlan::Project { exprs, input } => self.project(exprs, input, want),
-            LogicalPlan::Distinct { input } => self.distinct(input, want),
-            LogicalPlan::SetOp { .. } => self.set_operation(logical, want),
-            LogicalPlan::System { read, .. } => Self::system(read),
-            LogicalPlan::Values { rows, .. } => self.values(rows),
-            LogicalPlan::Sort { keys, input } => self.sort(keys, input),
-            LogicalPlan::Limit { limit, input } => self.limited(limit, input, want),
-            LogicalPlan::Recursive { member, fixpoint, .. } => self.recursive(*member, fixpoint),
-            LogicalPlan::WorkTable { member, .. } => Self::work_table(*member),
-            LogicalPlan::Transition { rows, .. } => Built::unordered(Plan::Transition { rows: rows.clone() }),
-            LogicalPlan::Unnest(u) => self.unnest(u),
-            LogicalPlan::Window(w) => self.window(w, want),
-            LogicalPlan::Recognize(r) => self.recognize(r),
-            // Each input is read whole, in no order of its own. Its rows are
-            // partitioned and ordered as the function says.
-            LogicalPlan::Polymorphic(p) => Built::unordered(Plan::Polymorphic(Box::new(Polymorphic {
-                call: Arc::clone(&p.call),
-                arguments: p.arguments.clone(),
-                inputs: p.inputs.iter().map(|input| self.build(input, &[]).plan).collect(),
-                names: p.names.clone(),
-            }))),
-        }
     }
 }
 

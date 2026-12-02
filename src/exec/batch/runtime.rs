@@ -434,6 +434,7 @@ mod tests {
     fn scan(t: &str) -> Box<Plan> {
         let table = QualifiedName { auth: "A".into(), ident: t.into() };
         Box::new(Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table,
             columns: vec![0, 1],
             rows: 0,

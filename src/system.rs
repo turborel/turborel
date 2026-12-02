@@ -75,6 +75,10 @@ pub struct Ran {
     /// \[EXTENSION\] When the database's counts began, those SERVER shows
     /// of it (RULES.md D1487) and TABLE_STATISTICS's times.
     pub counts_since: Since,
+    /// \[EXTENSION\] What runs at the end of each batch a node counts of its
+    /// statement's progress, under the feature `test-hooks` alone (RULES.md
+    /// D2642).
+    pub pace: crate::exec::progress::Paced,
 }
 
 /// \[EXTENSION\] When counts began, in microseconds from 1970, by the

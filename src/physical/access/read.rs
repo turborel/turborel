@@ -47,6 +47,7 @@ impl PhysicalPlanner<'_> {
                 let order = best.order;
                 let (columns, backward) = (read.needed.to_vec(), best.reverse);
                 let plan = Plan::SeqScan {
+                    watch: crate::physical::Watch::default(),
                     table: read.table.clone(),
                     columns,
                     rows,

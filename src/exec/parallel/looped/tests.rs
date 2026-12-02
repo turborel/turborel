@@ -28,6 +28,7 @@ fn detail_of(plan: &Plan) -> &str {
 /// as `outer` says.
 fn index_join(outer: Preserved, cond: Option<Cond>, left: Plan) -> Plan {
     Plan::IndexJoin {
+        watch: crate::physical::Watch::default(),
         outer,
         spatial: None,
         left: Box::new(left),

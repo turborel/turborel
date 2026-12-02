@@ -286,6 +286,7 @@ mod tests {
     /// A scan of `columns` of table `ident` of schema A.
     fn scan(ident: &str, columns: Vec<usize>) -> Plan {
         Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: crate::catalog::QualifiedName { auth: "A".into(), ident: ident.into() },
             columns,
             rows: 0,

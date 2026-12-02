@@ -14,6 +14,7 @@ use crate::logical::{Cond, and_all, judged_by_sets, render_cond};
 /// no rows, with the guesses `cost`.
 pub(super) fn unstored(read: TableRead<'_>, conds: Vec<Cond>, cost: &CostModel) -> Built {
     let plan = Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table: read.table.clone(),
         columns: read.needed.to_vec(),
         rows: 0,

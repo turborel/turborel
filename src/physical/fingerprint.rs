@@ -79,7 +79,7 @@ fn described(node: &Plan) -> (&'static str, Vec<String>) {
 }
 
 /// The inputs of `node`, in the order EXPLAIN shows them.
-fn inputs(node: &Plan) -> Vec<&Plan> {
+pub(crate) fn inputs(node: &Plan) -> Vec<&Plan> {
     match node {
         Plan::SeqScan { .. }
         | Plan::Nearest(_)

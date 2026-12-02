@@ -18,9 +18,9 @@ use crate::error::Result;
 use crate::index::{Key, KeyProjection, Probe};
 use crate::logical::{Cond, Truth, pushed_conjuncts};
 use crate::noted::{self, Noted, Notes};
-use crate::physical::{Decided, Plan};
+use crate::physical::{Decided, Plan, Watch};
 use crate::storage::{Conjunction, Near, Row, RowId, TableStorage, row_id_of};
-use crate::txn::{TxId, checked, counted};
+use crate::txn::{TxId, checked, counted_for};
 use crate::value::{DataType, Value};
 
 /// What the fetches of one scan of an index share, the columns they read,
@@ -253,12 +253,13 @@ fn object_entries(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
 fn entries_in(plan: Plan, db: &Db, tx: TxId) -> Result<Entries> {
     match plan {
         Plan::Project { input, .. } => entries_in(*input, db, tx),
-        Plan::SeqScan { table, columns, .. } => {
-            Ok(Box::new(counted(Arc::clone(db.storage_of(&table)?).scan(tx, &columns), db.tx.stop_of(tx), |_| 1)))
+        Plan::SeqScan { table, columns, watch, .. } => {
+            let counts = (db.tx.stop_of(tx), watch.counted().cloned());
+            Ok(Box::new(counted_for(Arc::clone(db.storage_of(&table)?).scan(tx, &columns), counts, |_| 1)))
         }
-        Plan::IndexScan { table, index, probe, slots, reverse, decided, .. } => {
+        Plan::IndexScan { table, index, probe, slots, reverse, decided, watch, .. } => {
             let probe = super::scan::slotted(probe, &slots, db)?;
-            index_entries((&table, &index, probe, reverse), decided, db, tx)
+            index_entries((&table, &index, probe, reverse), (decided, &watch), db, tx)
         }
         Plan::Filter { cond, input, .. } => {
             let rows = match pushed_conjuncts(&cond) {
@@ -375,22 +376,24 @@ fn told_entries(input: Plan, condition: &Conjunction, db: &Db, tx: TxId) -> Resu
     if let Plan::Counted(c) = input {
         return super::counted::entries_through(*c, db, |scan| told_entries(scan, condition, db, tx));
     }
-    let Plan::SeqScan { table, columns, .. } = &input else { return table_entries(input, db, tx) };
-    Ok(Box::new(counted(Arc::clone(db.storage_of(table)?).scan_where(tx, columns, condition), db.tx.stop_of(tx), |_| 1)))
+    let Plan::SeqScan { table, columns, watch, .. } = &input else { return table_entries(input, db, tx) };
+    let counts = (db.tx.stop_of(tx), watch.counted().cloned());
+    Ok(Box::new(counted_for(Arc::clone(db.storage_of(table)?).scan_where(tx, columns, condition), counts, |_| 1)))
 }
 
 /// The rows, with their ids, the probe `probe` of index `index` of `table`
 /// finds, read `reverse` if so. Of an XML query the index answers, they are
 /// those it answers (`exec/answered.rs`). The conjunct the scan decides of each
 /// entry, `decided` (`Plan::IndexScan`), is judged of each row read, as
-/// its filter would.
+/// its filter would. The entries are counted as the node's rows read, if
+/// it counts them (RULES.md D2642).
 ///
 /// # Errors
 ///
 /// As `table_entries`.
 fn index_entries(
     (table, index, probe, reverse): (&QualifiedName, &str, Probe, bool),
-    decided: Option<Box<Decided>>,
+    (decided, watch): (Option<Box<Decided>>, &Watch),
     db: &Db,
     tx: TxId,
 ) -> Result<Entries> {
@@ -408,7 +411,7 @@ fn index_entries(
         judged.rechecked();
         Ok((eval_cond(&decided.cond, &row, &runner)? == Truth::True).then_some((id, row)))
     };
-    let rows = counted(entries, db.tx.stop_of(tx), |_| 1).filter_map(move |entry| {
+    let rows = counted_for(entries, (db.tx.stop_of(tx), watch.counted().cloned()), |_| 1).filter_map(move |entry| {
         let fetched = entry.and_then(|(key, id)| fetch(&*storage, &ix, &mut reading, (tx, id), &key));
         fetched.and_then(|found| found.map_or(Ok(None), |row| judge(row, &mut reading))).transpose()
     });

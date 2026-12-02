@@ -27,13 +27,14 @@ use super::{Completion, Database, State};
 use crate::binder::OutColumn;
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError, fail};
+use crate::exec::progress::Watched;
 use crate::exec::{Db, HeldIter, HeldRows, RowIter, Slots, execute};
 use crate::logical::LogicalPlan;
 use crate::physical::Plan;
 use crate::spill::ListSpace;
 use crate::storage::Row;
 use crate::sync::lock_builtin;
-use crate::txn::{Stop, TxId, Txn};
+use crate::txn::{Stop, Txn};
 use crate::value::datetime::show_in;
 
 #[cfg(test)]
@@ -52,6 +53,9 @@ pub(super) struct Stream {
     reads: Arc<[QualifiedName]>,
     /// Where rows read ahead are held, its statement's work area.
     space: ListSpace,
+    /// \[EXTENSION\] Its statement's progress, listed by its session while
+    /// it is held (RULES.md D2641).
+    _watched: Option<Arc<Watched>>,
 }
 
 impl Stream {
@@ -71,7 +75,7 @@ impl Stream {
         for (table, needed) in optimized.columns_read() {
             st.read_lock_of(tx, (&table, needed))?;
         }
-        Stream::open(physical, optimized.tables().into(), &Db::of(st), tx.id)
+        Stream::open(physical, optimized.tables().into(), &Db::of(st), tx)
     }
 
     /// The rows of `run`, a prepared query's plan kept, which reads
@@ -101,10 +105,10 @@ impl Stream {
                     // Its error is fetched, as its plan's would be.
                     let row = point.read(st, tx.id, slots.as_deref().unwrap_or_default()).transpose();
                     let rest: RowIter = Box::new(row.into_iter());
-                    return Ok(Stream { ready: None, failure: None, rest: Some(rest), reads, space: st.list_space() });
+                    return Ok(Stream { ready: None, failure: None, rest: Some(rest), reads, space: st.list_space(), _watched: None });
                 }
                 if let Some(read) = ranged::read(st, tx, &kept, (&reads, slots.as_ref()))? {
-                    return Ok(Stream { ready: Some(read), failure: None, rest: None, reads, space: st.list_space() });
+                    return Ok(Stream { ready: Some(read), failure: None, rest: None, reads, space: st.list_space(), _watched: None });
                 }
                 let (physical, slots) = kept.opened(slots, crate::optimizer::prepared::budget(st))?;
                 (physical, slots, Some(Arc::clone(kept.subqueries())))
@@ -130,23 +134,24 @@ impl Stream {
         for t in reads.iter() {
             st.read_lock(tx, t)?;
         }
-        Stream::open(physical, reads, st, tx.id)
+        Stream::open(physical, reads, st, tx)
     }
 
-    /// The rows of `physical`, which reads `reads`, for transaction `tx`.
+    /// The rows of `physical`, which reads `reads`, for transaction `txn`.
     /// They are read now if the plan can raise an error, else as they are
-    /// fetched.
+    /// fetched. Its nodes count their progress while it is held.
     ///
     /// # Errors
     ///
     /// The plan, read now, raises one, or its rows cannot be held.
-    pub(super) fn open(physical: Plan, reads: Arc<[QualifiedName]>, st: &Db, tx: TxId) -> Result<Stream> {
-        let read_now = physical.can_raise();
+    pub(super) fn open(physical: Plan, reads: Arc<[QualifiedName]>, st: &Db, txn: &Txn) -> Result<Stream> {
+        let (read_now, tx) = (physical.can_raise(), txn.id);
         let buffered = !read_now && chunks::eligible(&physical);
         let space = st.list_space();
+        let watched = txn.stop.activity().watch(&physical, &st.ran.pace);
         let input = execute(physical, st, tx);
         let rest = Some(if buffered { chunks::read(input, &st.memory, space.limit, st.tx.stop_of(tx)) } else { input });
-        let mut stream = Stream { ready: None, failure: None, rest, reads, space };
+        let mut stream = Stream { ready: None, failure: None, rest, reads, space, _watched: watched };
         if read_now {
             stream.read_ahead();
             if let Some(e) = stream.failure.take() {
@@ -168,7 +173,7 @@ impl Stream {
         for row in rows {
             held.push(row)?;
         }
-        Ok(Stream { ready: Some(held.into_iter()), failure: None, rest: None, reads: Arc::from([]), space })
+        Ok(Stream { ready: Some(held.into_iter()), failure: None, rest: None, reads: Arc::from([]), space, _watched: None })
     }
 
     /// Itself with every row read now, of a query of a delta table, so

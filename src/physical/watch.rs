@@ -1,0 +1,173 @@
+//! \[EXTENSION\] What a plan's node counts of its rows done as it runs, for
+//! its statement's progress (RULES.md D2641). A scan, an index scan, an
+//! index join and a sort each hold one. A plan made holds none, and the
+//! statement about to run it gives each of those nodes one of its own
+//! (`exec/progress.rs`). So a plan kept for a prepared statement, cloned
+//! for each execution, counts each apart.
+//!
+//! The rows are counted by the threads doing the work, on a `Summed` of
+//! as many stripes as threads run the node, and only at the end of a
+//! batch (`txn::counted`), never a row at a time.
+
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+
+use crate::sync::Summed;
+
+/// \[EXTENSION\] What runs at the end of each batch a node counts, under the
+/// feature `test-hooks` alone, so a test holds a scan between two batches.
+#[cfg(feature = "test-hooks")]
+pub type Pace = Arc<dyn Fn() + Send + Sync>;
+
+/// \[EXTENSION\] The count of a node's rows done, as the module says.
+pub(crate) struct Watching {
+    /// The rows done.
+    rows: Summed,
+    /// What runs at the end of each batch, if anything.
+    #[cfg(feature = "test-hooks")]
+    pace: Option<Pace>,
+}
+
+impl Watching {
+    /// A count of rows that `stripes` threads may add to at once.
+    pub(crate) fn new(stripes: usize) -> Watching {
+        Watching {
+            rows: Summed::new(stripes),
+            #[cfg(feature = "test-hooks")]
+            pace: None,
+        }
+    }
+
+    /// The count, which runs `pace` at the end of each batch.
+    #[cfg(feature = "test-hooks")]
+    pub(crate) fn paced(self, pace: Option<Pace>) -> Watching {
+        Watching { pace, ..self }
+    }
+
+    /// `rows` more rows done, at the end of a batch.
+    pub(crate) fn add(&self, rows: u64) {
+        self.rows.add(rows);
+        #[cfg(feature = "test-hooks")]
+        if let Some(pace) = &self.pace {
+            pace();
+        }
+    }
+
+    /// The rows done now.
+    pub(crate) fn rows(&self) -> u64 {
+        self.rows.sum()
+    }
+}
+
+/// \[EXTENSION\] A node's count of its rows done, once its statement gives
+/// it one. It is given once, as the plan is about to run, through a shared
+/// reference, by a walk in the order that numbers the plan's nodes
+/// (`fingerprint.rs`). A clone holds the same count, as a part run in
+/// parallel clones its plan for each thread and each counts as the node.
+#[derive(Clone, Default)]
+pub struct Watch(OnceLock<Arc<Watching>>);
+
+impl Watch {
+    /// Gives it the count `watching`, unless it has one.
+    pub(crate) fn give(&self, watching: &Arc<Watching>) {
+        // A plan is given its counts once, right before it runs and is
+        // consumed, so one it has already is its statement's.
+        let _ = self.0.set(Arc::clone(watching));
+    }
+
+    /// Its count, if it has one.
+    pub(crate) fn counted(&self) -> Option<&Arc<Watching>> {
+        self.0.get()
+    }
+
+    /// `rows` more rows done, if it counts them.
+    pub(crate) fn add(&self, rows: u64) {
+        if let Some(watching) = self.0.get() {
+            watching.add(rows);
+        }
+    }
+}
+
+/// \[EXTENSION\] The rows done between two tellings of a node's progress
+/// (RULES.md D2642). They are the executor's batch, `BATCH_ROWS`, so a
+/// node done a row at a time tells as often as one done by batch, which
+/// tells at each (a test holds them equal).
+pub(crate) const TOLD_EVERY: u64 = 2_048;
+
+/// \[EXTENSION\] What one thread has done of a node and not yet told its
+/// count (RULES.md D2642). It tells once `TOLD_EVERY` rows gather and as
+/// it is dropped, so a row done costs a compare, and a batch one relaxed
+/// add on the thread's stripe.
+pub(crate) struct Telling {
+    /// The node's count, if it counts.
+    watch: Option<Arc<Watching>>,
+    /// The rows done and not yet told.
+    pending: u64,
+}
+
+impl Telling {
+    /// What a thread tells `watch`'s count.
+    pub(crate) fn of(watch: &Watch) -> Telling {
+        Telling { watch: watch.counted().cloned(), pending: 0 }
+    }
+
+    /// What a thread tells `watch`, if any.
+    pub(crate) fn to(watch: Option<Arc<Watching>>) -> Telling {
+        Telling { watch, pending: 0 }
+    }
+
+    /// `rows` more done, told if a batch has gathered.
+    #[inline]
+    pub(crate) fn add(&mut self, rows: u64) {
+        if self.watch.is_some() {
+            self.pending = self.pending.saturating_add(rows);
+            if self.pending >= TOLD_EVERY {
+                self.tell();
+            }
+        }
+    }
+
+    /// Tells what gathered.
+    pub(crate) fn tell(&mut self) {
+        if let Some(watch) = self.watch.as_deref().filter(|_| self.pending > 0) {
+            watch.add(std::mem::take(&mut self.pending));
+        }
+    }
+}
+
+impl Drop for Telling {
+    fn drop(&mut self) {
+        self.tell();
+    }
+}
+
+impl fmt::Debug for Watch {
+    /// A plan's text names no count, so two plans that differ only in
+    /// theirs print alike.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Watch")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D2642. A node's progress is told at
+    /// the executor's batch, what gathered below it told as its teller is
+    /// dropped, and a teller of no count tells nothing.
+    #[test]
+    fn progress_is_told_by_batch() {
+        assert_eq!(usize::try_from(TOLD_EVERY), Ok(crate::storage::BATCH_ROWS));
+        let watching = Arc::new(Watching::new(1));
+        let mut telling = Telling::to(Some(Arc::clone(&watching)));
+        telling.add(TOLD_EVERY - 1);
+        assert_eq!(watching.rows(), 0, "below a batch");
+        telling.add(2);
+        assert_eq!(watching.rows(), TOLD_EVERY + 1, "a batch gathered");
+        telling.add(5);
+        drop(telling);
+        assert_eq!(watching.rows(), TOLD_EVERY + 6, "the rest as it is dropped");
+        Telling::of(&Watch::default()).add(TOLD_EVERY);
+    }
+}

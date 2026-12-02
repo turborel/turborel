@@ -25,7 +25,7 @@ use crate::index::{Entries, Index, Key, KeyOrder, Using};
 use crate::logical::{Cond, Truth};
 use crate::memory::MemoryBudget;
 use crate::optimizer::prepared;
-use crate::physical::{JoinProbe, Plan, Preserved, Spatial};
+use crate::physical::{JoinProbe, Plan, Preserved, Spatial, Telling};
 use crate::storage::{self, Row, RowId, TableStorage};
 use crate::txn::{Stop, TxId, checked};
 use crate::value::Value;
@@ -76,7 +76,7 @@ pub(in crate::exec) fn indexed_over(plan: Plan, read: Reads, db: &Db, tx: TxId) 
 
 /// `projected`, the rows of its left operand those `read` gives.
 pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Columns>, Reads), db: &Db, tx: TxId) -> RowIter {
-    let Plan::IndexJoin { outer, spatial, left, table, index, probe, cond, width, columns: needed, located, .. } = plan else {
+    let Plan::IndexJoin { outer, spatial, left, table, index, probe, cond, width, columns: needed, located, watch, .. } = plan else {
         return failed(broken("an index join is not one"));
     };
     let inner = matches!(outer, Preserved::Inner);
@@ -105,6 +105,7 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                     located,
                     routes,
                     using: Using::of(db.uses_of(&index)),
+                    told: Telling::of(&watch),
                 },
                 budget: prepared::budget(db).filter(|_| matches!(probe, JoinProbe::Predicate { .. })).map(Arc::clone),
                 prepared: None,
@@ -179,6 +180,9 @@ struct Probed {
     /// Its probes and the entries they gave, counted as the index's
     /// (RULES.md D522).
     using: Using,
+    /// \[EXTENSION\] The entries its probes gave, told its node's count
+    /// by batch (RULES.md D2642).
+    told: Telling,
 }
 
 impl Probed {
@@ -207,6 +211,7 @@ impl Probed {
     fn row(&mut self, entry: Result<(Key, RowId)>) -> Result<Option<Row>> {
         let (key, id) = entry?;
         self.using.gave(1);
+        self.told.add(1);
         let found = fetch(&*self.storage, &self.ix, &mut self.reading, (self.tx, id), &key)?;
         Ok(found.map(|(_, mut row)| {
             if self.located {
@@ -391,6 +396,7 @@ mod tests {
     fn join_of_e() -> Plan {
         let name = QualifiedName { auth: "A".into(), ident: "E".into() };
         Plan::IndexJoin {
+            watch: crate::physical::Watch::default(),
             outer: Preserved::Inner,
             spatial: None,
             left: Box::new(Plan::Values { rows: Vec::new(), detail: String::new() }),

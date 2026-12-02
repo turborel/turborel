@@ -163,7 +163,17 @@ mod tests {
     /// A scan of T, located or not, in the order of `order`.
     fn scan(located: bool, order: Vec<usize>) -> Plan {
         let table = QualifiedName { auth: "A".into(), ident: "T".into() };
-        Plan::SeqScan { table, columns: vec![], rows: 0, cost: 0.0_f64, order, backward: false, most: None, located }
+        Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
+            table,
+            columns: vec![],
+            rows: 0,
+            cost: 0.0_f64,
+            order,
+            backward: false,
+            most: None,
+            located,
+        }
     }
 
     /// Verifies: [DESIGN] (RULES.md D351) An aggregation is counted by the

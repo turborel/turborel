@@ -83,6 +83,7 @@ pub(super) fn planned(choice: Choice, outer: Plan, (cond, width): (Cond, usize),
     let table_shown = joined_names.as_ref().map_or(shown, |names| Shown::of(Some(names)));
     let detail = table_shown.text(|names| condition.as_ref().map(|c| render_cond(c, names)).unwrap_or_default());
     let joined = Plan::IndexJoin {
+        watch: crate::physical::Watch::default(),
         outer: kept,
         spatial,
         left: Box::new(outer),

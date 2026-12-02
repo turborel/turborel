@@ -193,7 +193,17 @@ mod tests {
     /// A scan of `rows` rows priced `cost`.
     fn scan(rows: usize, cost: f64) -> Box<Plan> {
         let table = QualifiedName { auth: "A".into(), ident: "T".into() };
-        Box::new(Plan::SeqScan { table, columns: vec![0], rows, cost, order: vec![], backward: false, most: None, located: false })
+        Box::new(Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
+            table,
+            columns: vec![0],
+            rows,
+            cost,
+            order: vec![],
+            backward: false,
+            most: None,
+            located: false,
+        })
     }
 
     /// `name` set to `n` in `st`.

@@ -92,6 +92,7 @@ fn plan(regions: Vec<Row>, argument: usize) -> Plan {
         vec![Expr::Column(1), Expr::Column(width.saturating_add(1))]
     };
     Plan::IndexJoin {
+        watch: crate::physical::Watch::default(),
         outer: crate::physical::Preserved::Inner,
         spatial: Some(Box::new(crate::physical::Spatial::Adaptive)),
         left: Box::new(Plan::Values {

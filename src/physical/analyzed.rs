@@ -318,7 +318,13 @@ mod tests {
     fn each_operator_is_counted_but_a_parallel_mark() {
         let distinct = Plan::Distinct { input: Box::new(values()), est: 1.0_f64, streamed: false };
         let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: distinct, spread: 0 }));
-        let plan = Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(part), most: None };
+        let plan = Plan::Sort {
+            watch: crate::physical::Watch::default(),
+            keys: Vec::new(),
+            detail: String::new(),
+            input: Box::new(part),
+            most: None,
+        };
         let (counted, made) = counted(plan);
         assert_eq!(made.len(), 3);
         let Plan::Counted(sort) = &counted else { panic!("the sort is counted") };

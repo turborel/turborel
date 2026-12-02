@@ -39,6 +39,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
             // The `?`s are of a probe alone, the one of a point path.
             let slots = std::mem::take(&mut slots);
             Plan::IndexScan {
+                watch: crate::physical::Watch::default(),
                 table,
                 index,
                 method,

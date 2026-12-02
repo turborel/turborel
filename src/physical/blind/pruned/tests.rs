@@ -25,6 +25,7 @@ fn state() -> Arc<State> {
 fn scan(t: &str, columns: &[usize]) -> Plan {
     let table = QualifiedName { auth: "S".into(), ident: t.into() };
     Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table,
         columns: columns.to_vec(),
         rows: 10,
@@ -113,6 +114,7 @@ fn a_joins_keys_are_given_null_after_it() {
 #[test]
 fn a_sort_carries_only_its_keys_and_what_is_read_above_it() {
     let sort = Plan::Sort {
+        watch: crate::physical::Watch::default(),
         keys: vec![SortKey::ascending(2)],
         detail: String::new(),
         input: Box::new(filter(1, scan("T", &[0, 1, 2]))),
@@ -213,7 +215,13 @@ fn a_sort_by_a_columns_octets_reads_the_column_and_ties_keep_the_key() {
         let key = Expr::SortKey(Box::new(Expr::Column(1)), crate::value::collation::unpadded_scalar());
         let exprs = vec![Expr::Column(0), Expr::Column(1), key];
         let input = Plan::Project { exprs, detail: "T.A, T.B, T.B COLLATE UCS_BASIC".to_owned(), input: Box::new(scan("T", &[0, 1, 2])) };
-        Plan::Sort { keys: vec![SortKey::ascending(2)], detail: "T.B COLLATE UCS_BASIC".to_owned(), input: Box::new(input), most: None }
+        Plan::Sort {
+            watch: crate::physical::Watch::default(),
+            keys: vec![SortKey::ascending(2)],
+            detail: "T.B COLLATE UCS_BASIC".to_owned(),
+            input: Box::new(input),
+            most: None,
+        }
     };
     let st = state();
     let plan = PhysicalPlanner::describing(&st).pruned(project(&[0], keyed()));
@@ -234,7 +242,13 @@ fn a_sort_by_a_columns_octets_reads_the_column_and_ties_keep_the_key() {
 /// call's column.
 fn windowed(kind: WindowKind) -> Plan {
     let call = WindowCall { kind, frame: Frame::implied(false), label: "W()".to_owned(), nested: Vec::new() };
-    let sort = Plan::Sort { keys: vec![SortKey::ascending(1)], detail: String::new(), input: Box::new(scan("T", &[0, 1, 2])), most: None };
+    let sort = Plan::Sort {
+        watch: crate::physical::Watch::default(),
+        keys: vec![SortKey::ascending(1)],
+        detail: String::new(),
+        input: Box::new(scan("T", &[0, 1, 2])),
+        most: None,
+    };
     let window = Window { partition: vec![1], order: Vec::new(), calls: vec![call], input: sort };
     let plan = Plan::Window { window: Box::new(window), detail: String::new(), est: 1.0_f64, ordered: true };
     project(&[0, 3], plan)

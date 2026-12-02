@@ -19,14 +19,15 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::Db;
 use crate::index::{Entries as IndexEntries, Index, KeyOrder, KeyProjection, Probe, Used, Uses, used};
 use crate::logical::{Cond, Most, SortKey, pushed_conjuncts};
-use crate::physical::{Plan, ProbeSlot};
+use crate::physical::{Plan, ProbeSlot, Watch};
 use crate::storage::{self, Condition, Conjunction, Row, RowId, ScanOrder, TableStorage};
-use crate::txn::{TxId, checked, counted};
+use crate::txn::{TxId, checked, counted_for};
 use crate::value::SortOrder;
 
-/// A table to read, with its name, the columns read, and whether each row is
-/// followed by its id.
-type ReadOf<'a> = (&'a QualifiedName, &'a [usize], bool);
+/// A table to read, with its name, the columns read, whether each row is
+/// followed by its id, and its node's count of rows read, if it counts
+/// (RULES.md D2642).
+type ReadOf<'a> = (&'a QualifiedName, &'a [usize], bool, &'a Watch);
 
 /// The row `row` of id `id`, followed by the id if `located` as the last
 /// column of a located read (`storage::located`).
@@ -40,11 +41,13 @@ pub(super) fn read_row(located: bool, (id, mut row): (RowId, Row)) -> Row {
 /// The rows of the scan `plan`.
 #[inline(never)]
 pub(super) fn scanned_plan(plan: Plan, db: &Db, tx: TxId) -> RowIter {
-    let Plan::SeqScan { table, columns, order, backward, most, located, .. } = plan else { return failed(broken("a scan is not one")) };
+    let Plan::SeqScan { table, columns, order, backward, most, located, watch, .. } = plan else {
+        return failed(broken("a scan is not one"));
+    };
     if order.is_empty() {
-        return scanned((&table, &columns, located), None, db, tx);
+        return scanned((&table, &columns, located, &watch), None, db, tx);
     }
-    ordered_scan((&table, &columns, located), (&order, backward, most), None, db, tx)
+    ordered_scan((&table, &columns, located, &watch), (&order, backward, most), None, db, tx)
 }
 
 /// The rows of `table`, `columns` read, in the order of the columns
@@ -54,7 +57,7 @@ pub(super) fn scanned_plan(plan: Plan, db: &Db, tx: TxId) -> RowIter {
 /// read and sorted if it cannot, its option changed since the plan was
 /// made, the first `most` alone if only those are asked for.
 fn ordered_scan(
-    (table, columns, located): ReadOf<'_>,
+    (table, columns, located, watch): ReadOf<'_>,
     (order, backward, most): ScanOrder<'_>,
     condition: Option<&Conjunction>,
     db: &Db,
@@ -64,9 +67,9 @@ fn ordered_scan(
         Ok(storage) => Arc::clone(storage),
         Err(e) => return failed(e),
     };
-    let stop = db.tx.stop_of(tx);
+    let counts = (db.tx.stop_of(tx), watch.counted().cloned());
     if let Some(rows) = Arc::clone(&storage).scan_ordered(tx, columns, (order, backward, most), condition) {
-        return Box::new(counted(rows.map(move |read| read.map(|r| read_row(located, r))), stop, |_| 1));
+        return Box::new(counted_for(rows.map(move |read| read.map(|r| read_row(located, r))), counts, |_| 1));
     }
     let read = match condition {
         Some(c) => storage.scan_where(tx, columns, c),
@@ -75,7 +78,7 @@ fn ordered_scan(
     // Sorted as ORDER BY sorts, in a work area that spills (RULES.md D38).
     // A row's id, last, is no sort key.
     let keys: Vec<SortKey> = order.iter().map(|&column| SortKey::new(column, SortOrder::of(backward, None))).collect();
-    let rows: RowIter = Box::new(counted(read.map(move |r| r.map(|r| read_row(located, r))), stop, |_| 1));
+    let rows: RowIter = Box::new(counted_for(read.map(move |r| r.map(|r| read_row(located, r))), counts, |_| 1));
     match most {
         Some(rows_asked) => sort::first(&keys, rows, Most { rows: rows_asked, ties: false }, db, tx),
         None => sort::sort(&keys, rows, db, tx),
@@ -85,7 +88,7 @@ fn ordered_scan(
 /// The rows of `table`'s columns `columns`, only those `condition` may
 /// match if given.
 #[inline(never)]
-fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction>, db: &Db, tx: TxId) -> RowIter {
+fn scanned((table, columns, located, watch): ReadOf<'_>, condition: Option<&Conjunction>, db: &Db, tx: TxId) -> RowIter {
     match db.storage_of(table) {
         Ok(storage) => {
             let storage = Arc::clone(storage);
@@ -93,7 +96,8 @@ fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction
                 Some(c) => storage.scan_where(tx, columns, c),
                 None => storage.scan(tx, columns),
             };
-            Box::new(counted(read.map(move |r| r.map(|r| read_row(located, r))), db.tx.stop_of(tx), |_| 1))
+            let counts = (db.tx.stop_of(tx), watch.counted().cloned());
+            Box::new(counted_for(read.map(move |r| r.map(|r| read_row(located, r))), counts, |_| 1))
         }
         Err(e) => failed(e),
     }
@@ -103,11 +107,11 @@ fn scanned((table, columns, located): ReadOf<'_>, condition: Option<&Conjunction
 /// conditions, if it has simple ones (`logical::pushed_conjuncts`).
 pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> RowIter {
     match (input, pushed_conjuncts(cond)) {
-        (Plan::SeqScan { table, columns, order, backward, located, .. }, Some(condition)) => {
+        (Plan::SeqScan { table, columns, order, backward, located, watch, .. }, Some(condition)) => {
             if order.is_empty() {
-                return scanned((&table, &columns, located), Some(&condition), db, tx);
+                return scanned((&table, &columns, located, &watch), Some(&condition), db, tx);
             }
-            ordered_scan((&table, &columns, located), (&order, backward, None), Some(&condition), db, tx)
+            ordered_scan((&table, &columns, located, &watch), (&order, backward, None), Some(&condition), db, tx)
         }
         // [EXTENSION] a counted scan told them too (RULES.md D378).
         (Plan::Counted(c), Some(_)) => super::counted::through(*c, db, |counted| filtered_input(counted, cond, db, tx)),
@@ -123,7 +127,7 @@ pub(super) fn filtered_input(input: Plan, cond: &Cond, db: &Db, tx: TxId) -> Row
 /// stack (RULES.md R-CF-6), as are the helpers below.
 #[inline(never)]
 pub(super) fn indexed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
-    let Plan::IndexScan { table, index, probe, slots, reverse, covering, columns: needed, located, decided, .. } = plan else {
+    let Plan::IndexScan { table, index, probe, slots, reverse, covering, columns: needed, located, decided, watch, .. } = plan else {
         return failed(broken("an index scan is not one"));
     };
     let probe = match slotted(probe, &slots, db) {
@@ -147,14 +151,14 @@ pub(super) fn indexed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     // checks it in place compares the keys as the index holds them.
     let in_place = deciding.is_none() && width.is_none() && opened.plain();
     if let Some(found) = in_place.then(|| Arc::clone(&opened.index).search_encoded(&probe, order_of(reverse))).flatten() {
-        return encoded::rows(opened, found, (&needed, located), db, tx);
+        return encoded::rows(opened, found, (&needed, located, &watch), db, tx);
     }
     let Found { storage, ix, entries, projection, read, pruning, mark } = opened.searched(&probe, (reverse, reads_rows));
     if let Err(e) = read.record(&*storage, tx) {
         return failed(e);
     }
     let mut reading = Reading::of(&ix, Some(&needed), projection).pruned(pruning).marked(mark);
-    let rows = counted(entries, db.tx.stop_of(tx), |_| 1).filter_map(move |entry| {
+    let rows = counted_for(entries, (db.tx.stop_of(tx), watch.counted().cloned()), |_| 1).filter_map(move |entry| {
         let row = |(key, id)| {
             let row = match &deciding {
                 Some(deciding) => deciding.row((&*storage, &ix), &mut reading, (tx, id), &key)?,

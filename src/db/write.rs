@@ -466,7 +466,10 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
     };
     // [EXTENSION] The plan its statement found its rows by (RULES.md D2545).
     tx.stop.activity().planned(crate::physical::plan_id(&physical));
-    let entries = row_entries(super::explain::analyzing(tx, st, (physical, optimized.as_ref())), &db, tx.id)?;
+    let plan = super::explain::analyzing(tx, st, (physical, optimized.as_ref()));
+    // [EXTENSION] Its nodes count their progress while its rows are found (RULES.md D2641).
+    let _watched = tx.stop.activity().watch(&plan, &st.ran.pace);
+    let entries = row_entries(plan, &db, tx.id)?;
     Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries))
 }
 

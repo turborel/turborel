@@ -230,6 +230,7 @@ impl PhysicalPlanner<'_> {
             est,
             cost,
             located,
+            watch,
         } = plan
         else {
             return (plan, Gone::default());
@@ -247,7 +248,7 @@ impl PhysicalPlanner<'_> {
         let outer = if semi { Preserved::Semi } else { outer };
         let left = Box::new(reduced);
         let joined =
-            Plan::IndexJoin { outer, spatial, left, table, index, method, probe, cond, width, columns, detail, est, cost, located };
+            Plan::IndexJoin { watch, outer, spatial, left, table, index, method, probe, cond, width, columns, detail, est, cost, located };
         (joined, if semi { gone.beside(Gone(vec![(0, width)]), lw) } else { gone })
     }
 }

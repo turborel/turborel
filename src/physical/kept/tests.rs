@@ -81,6 +81,7 @@ fn state(unique: bool) -> State {
 /// An index scan of `index` by `probe`, with `slots`.
 fn scan(index: &str, probe: Probe, slots: Vec<ProbeSlot>) -> Plan {
     Plan::IndexScan {
+        watch: crate::physical::Watch::default(),
         table: table(),
         index: index.into(),
         method: BTREE_METHOD.into(),
@@ -160,6 +161,7 @@ fn a_probe_of_a_whole_unique_key_alone_is_kept() {
     assert!(!keepable(&scan("I", Probe::Prefix { equal: vec![int(1)], then: None }, Vec::new()), &st), "a prefix of the key");
     assert!(!keepable(&scan("I", Probe::All, Vec::new()), &st), "every key");
     let seq = Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table: table(),
         columns: vec![0],
         rows: 0,
@@ -170,7 +172,13 @@ fn a_probe_of_a_whole_unique_key_alone_is_kept() {
         located: false,
     };
     assert!(!keepable(&seq, &st));
-    let sorted = Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(scan("I", whole(), Vec::new())), most: None };
+    let sorted = Plan::Sort {
+        watch: crate::physical::Watch::default(),
+        keys: Vec::new(),
+        detail: String::new(),
+        input: Box::new(scan("I", whole(), Vec::new())),
+        most: None,
+    };
     assert!(!keepable(&sorted, &st));
     assert!(!keepable(&scan("X", whole(), Vec::new()), &st), "no such index");
 }
@@ -251,7 +259,13 @@ fn a_kept_plan_is_filled_with_each_executions_values() {
     assert!(same(&after, &Probe::Prefix { equal: vec![int(1)], then: Some((CompOp::Gt, int(6))) }), "{after:?}");
     let low_of_prefix = scan("I", Probe::Prefix { equal: vec![int(1)], then: None }, vec![ProbeSlot::of(Place::Low, slot(0))]);
     assert_eq!(filled_plan(low_of_prefix, &[int(1)]).unwrap_err().code, Code::Api, "a bound of no range");
-    let sorted = Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(scan("I", Probe::All, Vec::new())), most: None };
+    let sorted = Plan::Sort {
+        watch: crate::physical::Watch::default(),
+        keys: Vec::new(),
+        detail: String::new(),
+        input: Box::new(scan("I", Probe::All, Vec::new())),
+        most: None,
+    };
     assert!(filled_plan(Plan::Distinct { input: Box::new(sorted), est: 0.0_f64, streamed: false }, &[]).is_ok());
     let probed = || scan("I", Probe::Prefix { equal: vec![Value::Null], then: None }, vec![ProbeSlot::of(Place::Key(0), slot(0))]);
     let product = Plan::Product { left: Box::new(probed()), right: Box::new(probed()), est: 0.0_f64 };
