@@ -48,19 +48,22 @@ impl Held {
 
     /// Reads its file again and sets the hold as the file says, each
     /// setting `--set` gave kept and each the file does not name put back
-    /// to its default. Each failure is told on its database's sink, the
-    /// setting it is of left as it was.
+    /// to its default. Those the file names are set first, the message
+    /// before the hold, and those it does not are put back after, the hold
+    /// before the message. So a client turned away is told the message the
+    /// file now gives, never the one before nor none. Each failure is told
+    /// on its database's sink, the setting it is of left as it was.
     pub(crate) fn retake(&self) {
         let entries = match self.entries() {
             Ok(entries) => entries,
             Err(why) => return self.told(&why),
         };
-        for name in HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim()))) {
-            let given = entries.iter().find(|e| e.name.eq_ignore_ascii_case(name));
-            let done = match given {
-                Some(entry) => self.db.set_setting(name, &entry.value),
-                None => self.db.reset_setting(name),
-            };
+        let own = HOLD.iter().rev().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));
+        let named = own.map(|name| (*name, entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)).map(|e| &e.value)));
+        let (given, gone): (Vec<_>, Vec<_>) = named.partition(|(_, value)| value.is_some());
+        let set = given.into_iter().filter_map(|(name, value)| Some((name, self.db.set_setting(name, value?))));
+        let reset = gone.into_iter().rev().map(|(name, _)| (name, self.db.reset_setting(name)));
+        for (name, done) in set.chain(reset) {
             if let Err(e) = done {
                 self.told(&format!("cannot set {name}: {e}"));
             }
