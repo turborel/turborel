@@ -4,8 +4,8 @@
 //! Integers are little-endian. Strings and bytes are a length u32, then
 //! them. Rows and values are as `value/codec.rs` writes them, each large
 //! object held whole in its row, as no member reads another's stores. A
-//! value of a kind beyond the standard is read among the kinds built in,
-//! as a part's are (RULES.md D1509).
+//! row's value of a kind beyond the standard is read among the gathering
+//! database's kinds (`Message::decode_with`, RULES.md D1608).
 //!
 //! ```text
 //! to the member:
@@ -32,6 +32,7 @@ use crate::bytes::{Put, Reader, count_of};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::storage::Row;
 use crate::value::codec::{put_row, row};
+use crate::value::types::TypeRegistry;
 
 /// The kinds of message.
 const OPEN: u8 = 1;
@@ -135,9 +136,21 @@ impl Message {
     ///
     /// SQLCODE -919 if they are malformed.
     pub fn decode(bytes: &[u8]) -> Result<Message> {
-        // A row a member gives may hold a value of a kind built in, as a
-        // geometry or a vector, read among the kinds a part's are.
-        let mut r = Reader::received(bytes, WHAT).with_types(crate::spread::fragment::built_in_kinds());
+        Message::read(Reader::received(bytes, WHAT))
+    }
+
+    /// The message `bytes` hold, the kind of each value of its rows beyond
+    /// the standard, as a VECTOR, found among `types` (RULES.md D1608).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919 if they are malformed.
+    pub fn decode_with(bytes: &[u8], types: &TypeRegistry) -> Result<Message> {
+        Message::read(Reader::received(bytes, WHAT).with_types(types))
+    }
+
+    /// The message `r` reads.
+    fn read(mut r: Reader<'_>) -> Result<Message> {
         let message = match r.u8()? {
             OPEN => Message::Open(open(&mut r)?),
             RELEASE => Message::Release(r.u32()?),

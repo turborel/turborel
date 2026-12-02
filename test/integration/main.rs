@@ -262,6 +262,7 @@ mod log;
 mod log_buffer;
 mod log_durability;
 mod log_sync;
+mod long_vectors;
 mod made_discarded;
 mod manifest_settings;
 mod marked_semi;

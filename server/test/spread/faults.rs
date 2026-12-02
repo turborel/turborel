@@ -13,10 +13,9 @@ use std::time::{Duration, Instant};
 
 use turborel::db::Database;
 use turborel::error::{Code, SqlError};
-use turborel_test_support::database::rows;
 
 use super::group::Group;
-use super::{PARTS, analyzed, reader, spread};
+use super::{PARTS, analyzed, caught_up, now, reader, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
@@ -61,8 +60,7 @@ fn accounts(group: &Group) {
         s.commit().map_err(|e| e.code)
     });
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, SUM) == Ok(vec![kept()])), "{:?}", node.kept.all());
+        assert!(caught_up(&node.db, SUM, &kept()), "{:?}\n{:?}", now(&node.db, SUM), node.kept.all());
     }
 }
 

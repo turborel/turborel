@@ -1,4 +1,5 @@
 use super::*;
+use crate::value::types::TypeRegistry;
 use crate::value::{Decimal, Value};
 
 fn int(n: i128) -> Value {
@@ -41,18 +42,6 @@ fn every_message_of_a_part_reads_back_as_written() {
     {
         assert_eq!(format!("{:?}", Message::decode(&each.encode()).unwrap()), format!("{each:?}"));
     }
-}
-
-/// Verifies: [EXTENSION] RULES.md D1509, D1515. Rows a member gives that
-/// hold values of kinds built in, a geometry, read back as written, as a
-/// part's are.
-#[test]
-fn rows_of_kinds_built_in_read_back_as_written() {
-    let point = crate::geometry::Geometry::from_wkt("POINT (1.5 -3)", 4326).unwrap().to_value();
-    let rows = vec![vec![int(1), point]];
-    let Message::Rows(at, given) = Message::decode(&Message::Rows(3, rows.clone()).encode()).unwrap() else { panic!("not rows") };
-    assert_eq!(at, 3);
-    assert_eq!(format!("{given:?}"), format!("{rows:?}"));
 }
 
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. The error a read raises,
@@ -100,4 +89,19 @@ fn every_code_is_listed_once() {
         assert_eq!(listed(c), i);
         assert_eq!(code_of(SqlError::new(c, String::new()).sqlcode()), Some(c));
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D1515, D1608. Rows holding a VECTOR of
+/// 768 dimensions, as long as a vector kept out of line, read back as
+/// written given the database's kinds of type, and are refused without
+/// them, as no kind beyond the standard is known.
+#[test]
+fn rows_of_vectors_read_back_given_their_kinds() {
+    let vector =
+        crate::vector::Vector::dense(crate::vector::Element::Float32, (0..768_u16).map(f64::from).collect()).unwrap().value().unwrap();
+    let bytes = Message::Rows(3, vec![vec![int(1), vector.clone()], vec![int(2), Value::Null]]).encode();
+    let Message::Rows(at, given) = Message::decode_with(&bytes, &TypeRegistry::builtin()).unwrap() else { panic!("not rows") };
+    assert_eq!(at, 3);
+    assert_eq!(format!("{given:?}"), format!("{:?}", vec![vec![int(1), vector], vec![int(2), Value::Null]]));
+    assert!(Message::decode(&bytes).is_err());
 }

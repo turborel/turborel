@@ -54,7 +54,7 @@ mod named;
 mod plan;
 
 pub use built::{broadcast, built, settled};
-pub(crate) use named::built_in_kinds;
+use named::built_in_kinds;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
