@@ -47,8 +47,8 @@ mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
-// The estimator's, beside the areas as `list.rs` holds no more modules.
 mod access;
+// The estimator's, beside the areas as `list.rs` holds no more modules.
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;

@@ -24,9 +24,10 @@ fn a_tally_past_a_bigint_is_shown_as_null() {
     assert!(shown[9].is_null(), "BYTES_SPILLED");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2540, D2550. A row shows what the calls
-/// spent past LAST_RUN, in order. The CPU time is the null value while no
-/// call read the clock, and nanoseconds are shown as whole microseconds.
+/// Verifies: [EXTENSION] RULES.md D2540, D2547, D2550. A row shows what the
+/// calls spent past LAST_RUN, in order. The CPU time is the null value
+/// while no call read the clock, and else the time of the calls read
+/// scaled to all of them. Nanoseconds are shown as whole microseconds.
 /// The plan identifier is the null value of none noted, and the row ends
 /// with when the tallies began.
 #[test]
@@ -37,9 +38,9 @@ fn a_row_shows_what_its_calls_spent() {
     assert!(unspent[11].is_null(), "CPU_MICROS of none read");
     assert!(unspent[20].is_null(), "PLAN_ID of none noted");
     tally.spent = Spent { cpu: Some(2_999), bytes: (8, 9), pool: (3, 1), waits: [1_000, 2_000, 5_500], plan: 0xab };
-    tally.cpu_calls = 1;
+    (tally.calls, tally.cpu_calls) = (3, 1);
     let shown: Vec<String> = row(&tally, true, 0).iter().map(ToString::to_string).collect();
-    assert_eq!(shown[11..20], ["2", "1", "8", "9", "3", "1", "1", "2", "5"]);
+    assert_eq!(shown[11..20], ["8", "1", "8", "9", "3", "1", "1", "2", "5"]);
     assert_eq!(shown[20], "00000000000000ab");
     assert_eq!(shown.len(), 22);
 }

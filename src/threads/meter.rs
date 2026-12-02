@@ -56,6 +56,30 @@ impl Metered {
             pool_misses: self.pool_misses.saturating_add(other.pool_misses),
         }
     }
+
+    /// Its counts less `other`'s, wrapping, so a sum less one reading and
+    /// then plus a later one, by `wrapping_plus`, is the sum and what the
+    /// counts grew by between, with no reading kept.
+    #[must_use]
+    pub(crate) fn wrapping_less(self, other: Metered) -> Metered {
+        Metered {
+            bytes_read: self.bytes_read.wrapping_sub(other.bytes_read),
+            bytes_written: self.bytes_written.wrapping_sub(other.bytes_written),
+            pool_hits: self.pool_hits.wrapping_sub(other.pool_hits),
+            pool_misses: self.pool_misses.wrapping_sub(other.pool_misses),
+        }
+    }
+
+    /// Its counts and `other`'s added, wrapping, as `wrapping_less` says.
+    #[must_use]
+    pub(crate) fn wrapping_plus(self, other: Metered) -> Metered {
+        Metered {
+            bytes_read: self.bytes_read.wrapping_add(other.bytes_read),
+            bytes_written: self.bytes_written.wrapping_add(other.bytes_written),
+            pool_hits: self.pool_hits.wrapping_add(other.pool_hits),
+            pool_misses: self.pool_misses.wrapping_add(other.pool_misses),
+        }
+    }
 }
 
 /// A thread's cells.
@@ -155,7 +179,22 @@ pub(crate) fn wait_ended() -> Option<Duration> {
 /// a tick, and the time between two reads is exact over many statements.
 /// Elsewhere there is none.
 pub(crate) fn cpu_nanos() -> Option<u64> {
+    #[cfg(test)]
+    CPU_READS.with(|r| r.set(r.get().saturating_add(1)));
     cpu::nanos()
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The times this thread asked for its CPU time, for a test that a run
+    /// not sampled asks for none.
+    static CPU_READS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The times this thread asked for its CPU time.
+#[cfg(test)]
+pub(crate) fn cpu_reads() -> u64 {
+    CPU_READS.with(Cell::get)
 }
 
 #[cfg(target_os = "linux")]

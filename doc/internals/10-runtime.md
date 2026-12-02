@@ -211,8 +211,12 @@ other thread writes (D2541). A statement reads them as each span of its
 work begins and ends, so a cursor fetched on several threads is counted
 on each, and a parallel part hands its workers' counts to the thread
 that reads its results. The thread's CPU time is read from the
-scheduler's own count for one statement in 15 of a session, since each
-read is a system call (D2542). A session times its waits for locks and
+scheduler's own count for about one statement a second of a session,
+since each read is a system call and the kernel's formatting (D2542).
+A random countdown of statements chooses which, its mean from the
+session's rate over the last 16 seconds, so the time read,
+scaled to every call, estimates the statement's CPU without bias
+(D2546, D2547). A session times its waits for locks and
 for the log's sync as it wakes, and a server tells it how long its
 request waited for a worker (D2543). The tally keeps each statement's
 calls in fixed buckets of latency, and the identifier of its plan, a

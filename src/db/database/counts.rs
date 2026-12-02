@@ -157,6 +157,19 @@ impl Database {
         }
     }
 
+    /// \[DESIGN\] Its sessions read the CPU clock once in each `every`, on
+    /// average, in place of `txn::CPU_EVERY`, so a test of the estimate it
+    /// gives takes many reads in a short run (RULES.md D2547).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a lock is poisoned.
+    #[cfg(feature = "test-hooks")]
+    pub fn set_cpu_every(&self, every: std::time::Duration) -> crate::error::Result<()> {
+        self.snapshot()?.ran.statements.set_cpu_every(every);
+        Ok(())
+    }
+
     /// \[EXTENSION\] A handle that reads its counts, as SERVER does, and
     /// keeps no more of it alive.
     pub fn counting(&self) -> Counting {
