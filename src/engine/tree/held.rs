@@ -41,11 +41,14 @@ const STRIPES: usize = 16;
 /// failing to free them once.
 const FREEING_PASSES: usize = 3;
 
+/// Leaves noted, each with the least key deleted from it.
+type Noted = BTreeMap<PageId, Vec<u8>>;
+
 /// Whether deletes take out the leaves they leave empty or sparse, and the
-/// leaves noted while they do not, each with the least key deleted from it.
+/// leaves noted while they do not, in stripes by page.
 pub(super) struct Held {
     on: AtomicBool,
-    noted: Box<[Mutex<BTreeMap<PageId, Vec<u8>>>]>,
+    noted: Box<[Mutex<Noted>]>,
 }
 
 impl Default for Held {
