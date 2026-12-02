@@ -498,8 +498,12 @@ impl State {
         self.storage.insert(Arc::new(d.name.clone()), Arc::clone(&storage));
         let lock = self.tx.name_lock(&d.name);
         // [EXTENSION] A table made counts from 0, though one of its name
-        // dropped held the lock before (RULES.md D2683).
-        lock.activity.restart();
+        // dropped held the lock before; placed again as its statement
+        // commits, with the storage it was made with, it keeps what it
+        // counted since (RULES.md D2683).
+        if made.is_none_or(|m| m.storage.is_none()) {
+            lock.activity.restart();
+        }
         self.locks.insert(d.name.clone(), lock);
         let method = Arc::clone(
             self.methods

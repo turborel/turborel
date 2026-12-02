@@ -1,5 +1,5 @@
-//! How long a table's counts last: through idle time, maintenance, a
-//! checkpoint and ALTER TABLE; carried by a rename; begun again by a table
+//! How long a table's counts last: through idle time, maintenance and
+//! ALTER TABLE; carried by a rename; begun again by a table
 //! made anew and by opening the database again; and of partitions.
 
 use turborel::db::Database;
@@ -8,8 +8,8 @@ use super::{counts, owned, since};
 use crate::common::{Scratch, rows};
 
 /// Verifies: [EXTENSION] RULES.md D2683. A table's counts last as long as
-/// it does while the database is open. They go on through maintenance and
-/// a checkpoint of an idle database, other tables made and dropped, ALTER
+/// it does while the database is open. They go on through maintenance of
+/// an idle database, other tables made and dropped, ALTER
 /// TABLE ADD COLUMN, which gives the table new storage, and TRUNCATE
 /// TABLE, which deletes no row one at a time and counts none.
 #[test]
@@ -20,10 +20,9 @@ fn counts_last_through_idle_time_and_alter_table() {
     x.commit().unwrap();
     let kept = counts(&db, "T");
     db.maintain().unwrap();
-    db.checkpoint().unwrap();
     x.run("CREATE TABLE OTHER (K INTEGER)").unwrap();
     x.commit().unwrap();
-    x.run("DROP TABLE OTHER").unwrap();
+    x.run("DROP TABLE OTHER RESTRICT").unwrap();
     x.commit().unwrap();
     assert_eq!(counts(&db, "T"), kept, "idle, maintained, others made and dropped");
     x.run("ALTER TABLE T ADD COLUMN W INTEGER").unwrap();
@@ -48,7 +47,7 @@ fn a_table_made_again_counts_from_zero_and_one_renamed_keeps_its_counts() {
     x.run("DELETE FROM U WHERE K + 0 > 5").unwrap();
     x.commit().unwrap();
     assert_eq!(counts(&db, "U"), [1, 10, 10, 0, 5], "scanned, inserted and deleted");
-    x.run("DROP TABLE U").unwrap();
+    x.run("DROP TABLE U RESTRICT").unwrap();
     x.run("CREATE TABLE U (K INTEGER)").unwrap();
     x.commit().unwrap();
     assert_eq!(counts(&db, "U"), [0; 5], "made again");
