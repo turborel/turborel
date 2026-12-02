@@ -7,6 +7,7 @@
 
 mod clustered;
 mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod geometry;
 mod paired;
 mod probe;

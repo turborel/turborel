@@ -28,6 +28,7 @@ mod load;
 mod maintain;
 mod options;
 mod read;
+pub(in crate::index) use read::cut_probe;
 mod write;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

@@ -102,3 +102,14 @@ fn bounds_and_refusals() {
     };
     assert!(index.cuts(&call, 8).is_none() && Arc::clone(&index).ranges_at(&call, &[]).is_none(), "a call is not cut");
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1572. A populated hash index cuts a
+/// probe of each kind exactly when its method says before the read that it
+/// does, every kind but a function's call.
+#[test]
+fn a_hash_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let index = filled(&HashMethod::in_memory(), 0..3_000, |row| i128::from(row % 50));
+    let probes = crate::index::cut_check::every_kind(&exact(7, 0), vec![crate::index::cut_check::any_call()]);
+    let cut = crate::index::cut_check::agrees(&index, HASH_METHOD, &probes);
+    assert_eq!(cut, probes.len() - 1, "all but the call");
+}

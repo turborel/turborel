@@ -60,11 +60,19 @@ enum Read {
     Within(Option<Bounds>),
 }
 
+/// \[DESIGN\] (RULES.md D1570, D1573) Whether an R-tree, of a geometry key
+/// if `geometry`, cuts a probe of `probe`'s kind. Its search answers a
+/// function's call only of a geometry index (`Index::search_for`), and
+/// every other kind of either. It is of the kind and the key alone, as
+/// EXPLAIN shows the cut before the read (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(geometry: bool, probe: &Probe) -> bool {
+    geometry || !matches!(probe, Probe::Predicate { .. })
+}
+
 impl RTreeIndex {
-    /// Whether the index answers `probe`: a function's call only of a
-    /// geometry index (`Index::search_for`).
+    /// Whether the index answers `probe` (`cut_probe`).
     fn cuttable(&self, probe: &Probe) -> bool {
-        self.srid.is_some() || !matches!(probe, Probe::Predicate { .. })
+        cut_probe(self.srid.is_some(), probe)
     }
 
     /// What `probe` reads of the tree.

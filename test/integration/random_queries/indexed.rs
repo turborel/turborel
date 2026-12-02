@@ -8,7 +8,10 @@
 //! group (`spread.rs`), cut off, declining, failing a morsel or lost
 //! midway as each query's seed draws, and the outcomes compared. Each
 //! method's cut is so taken here, on the asking node, and on a member
-//! cutting its own copy where it is told.
+//! cutting its own copy where it is told. EXPLAIN of each plan in parts
+//! names the cut of an index scan only if its index cuts its probe when
+//! asked, of a probe of `xml_value` compared with no value among them,
+//! which is never cut.
 
 use std::sync::Arc;
 
@@ -39,9 +42,9 @@ fn dense(parts: [u32; 4]) -> String {
 }
 
 /// Row `k`'s values of table D (K, G, N, X, Y, T, J, SV, S, DV, SRC, DST,
-/// XD), its shape a point at (X, Y) or, of every third row, a short line
-/// from it, its edge from SRC to DST and its order XD, a gift in every
-/// seventh.
+/// XD, XV), its shape a point at (X, Y) or, of every third row, a short
+/// line from it, its edge from SRC to DST and its order XD, a gift in
+/// every seventh, and XV the same order.
 fn row(k: u32) -> String {
     let text: Vec<&str> = (0..3).map(|i| WORDS[usize::try_from((k * 7 + i * 3) % 8).unwrap()]).collect();
     let kind = KINDS[usize::try_from(k % 4).unwrap()];
@@ -54,7 +57,7 @@ fn row(k: u32) -> String {
     let order = format!("XMLPARSE(DOCUMENT '<order k=\"{k}\"><item price=\"{}\">{gift}</item></order>' STRIP WHITESPACE)", k % 50);
     let edge = format!("{}, {}", k % 13, (k * 7) % 29);
     format!(
-        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order})",
+        "({k}, {}, {}, {x}, {y}, '{}', {document}, {vector}, ST_GEOMFROMTEXT('{shape}', 0), {dense}, {edge}, {order}, {order})",
         k % 9,
         (k * 31) % 101,
         text.join(" ")
@@ -64,13 +67,13 @@ fn row(k: u32) -> String {
 /// Schema I's table D of `ROWS` rows and its indexes, a B-link of (G, N),
 /// a hash of N, an R-tree of (X, Y), a full-text index of T, a json index
 /// of J, an inverted index of SV, an R-tree of the geometries S, an IVF
-/// index of DV, an adjacency index of (SRC, DST) and an `xml_path` index
-/// of XD, in `db`, whose log a member reads.
+/// index of DV, an adjacency index of (SRC, DST), an `xml_path` index of
+/// XD and an `xml_value` index of XV, in `db`, whose log a member reads.
 fn made(db: &Database) {
     db.schema(
         "CREATE SCHEMA AUTHORIZATION I CREATE TABLE D (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, N INTEGER, \
          X DOUBLE PRECISION, Y DOUBLE PRECISION, T VARCHAR(100), J VARCHAR(200), SV VECTOR(100, 257), S GEOMETRY(0), \
-         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT))",
+         DV VECTOR(4, FLOAT32), SRC INTEGER NOT NULL, DST INTEGER NOT NULL, XD XML(DOCUMENT), XV XML(DOCUMENT))",
     )
     .unwrap();
     let s = db.session("I");
@@ -91,6 +94,7 @@ fn made(db: &Database) {
         "CREATE INDEX D_DV ON D (DV) USING ivf WITH (IVF.METRIC = EUCLIDEAN)",
         "CREATE INDEX D_SD ON D (SRC, DST) USING adjacency",
         "CREATE INDEX D_XD ON D (XD) USING xml_path",
+        "CREATE INDEX D_XV ON D (XV) USING xml_value",
     ] {
         exec(&s, index).unwrap();
     }
@@ -109,7 +113,7 @@ fn beyond(rng: &mut Rng) -> String {
 /// A condition read through one of D's indexes, as its probe, of the
 /// method drawn.
 fn probe(rng: &mut Rng) -> String {
-    match rng.below(8_usize) {
+    match rng.below(9_usize) {
         0 => match rng.below(3_usize) {
             0 => format!("G = {}", rng.below(9_usize)),
             1 => format!("G = {} AND N < {}", rng.below(9_usize), rng.below(101_usize)),
@@ -144,9 +148,15 @@ fn probe(rng: &mut Rng) -> String {
             1 => format!("SRC = {} AND DST = {}", rng.below(13_usize), rng.below(29_usize)),
             _ => format!("DST = {}", rng.below(29_usize)),
         },
-        _ => match rng.below(2_usize) {
+        7 => match rng.below(2_usize) {
             0 => format!("XMLEXISTS('//item[@price = \"{}\"]' PASSING BY REF XD)", rng.below(50_usize)),
             _ => "XMLEXISTS('//order[.//gift]/item' PASSING BY REF XD)".to_owned(),
+        },
+        // A lookup of `xml_value` compared with no value, which its index
+        // never cuts, or with a value, which it does.
+        _ => match rng.below(2_usize) {
+            0 => format!("XMLEXISTS('//item[@price = \"{}\"]' PASSING BY REF XV)", rng.below(50_usize)),
+            _ => "XMLEXISTS('//order[.//gift]/item' PASSING BY REF XV)".to_owned(),
         },
     }
 }
@@ -271,29 +281,62 @@ fn asked(loopback: &Loopback, [alone, parts, spread]: &[Session; 3], (own, sql):
     (planned, analyzed.contains("morsels on members=") && !analyzed.contains("morsels on members=0"))
 }
 
-/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583, D1605; R-TEST-11.
-/// Random queries through a B-link, a hash, an R-tree, a full-text, a
-/// json, an inverted, an IVF, an adjacency and an `xml_path` index, and
-/// an R-tree of geometries deciding a window's or a distance's call, each
-/// with a filter beyond its probe, and lateral derived tables of such
-/// reads for each row before them, give the same outcome alone, in parts
-/// on two threads, and spread over two members faulted at random. Some
-/// are planned to spread and have morsels given by members. Each query is
-/// made from a seed of its own, and a failure prints it and the SQL.
+/// The indexes the part lines of `shown`, an EXPLAIN's text, name a cut
+/// of, each `, cut by <order>s of <index>`.
+fn named_cuts(shown: &str) -> Vec<&str> {
+    let parts = shown.lines().filter(|line| line.contains("Parallel  (degree="));
+    let words = parts.flat_map(|line| line.split(", cut by ").skip(1));
+    words.filter_map(|word| word.split(" of ").nth(1)).map(|rest| rest.split([',', ')']).next().unwrap_or(rest)).collect()
+}
+
+/// Asserts of each index scan of the plan of `sql` in `parts`, made from
+/// seed `own`, that its method cuts its probe as the plan takes it exactly
+/// when its index gives cuts of it, and that EXPLAIN names a cut of an
+/// index it scans only if the index cuts each such scan. It answers how
+/// many scans are cut and how many are not.
+fn cut_as_shown(parts: &Session, (own, sql): (u64, &str)) -> (usize, usize) {
+    let scans = parts.scan_cuts(sql).unwrap_or_else(|e| panic!("TURBOREL_QUERY_SEED={own}: {sql}: {e}"));
+    let shown = explained(parts, &format!("EXPLAIN {sql}"));
+    for scan in &scans {
+        assert_eq!(scan.planned, scan.cut, "TURBOREL_QUERY_SEED={own}: {sql}: {scan:?}\n{shown}");
+    }
+    for named in named_cuts(&shown) {
+        let read = scans.iter().filter(|scan| scan.index == named);
+        assert!(read.clone().all(|scan| scan.cut), "TURBOREL_QUERY_SEED={own}: {sql}: {named} named cut: {scans:?}\n{shown}");
+    }
+    let cut = scans.iter().filter(|scan| scan.cut).count();
+    (cut, scans.len() - cut)
+}
+
+/// Verifies: [DESIGN] RULES.md D1570, D1579, D1580, D1583, D1605;
+/// R-TEST-11. Random queries through a B-link, a hash, an R-tree, a
+/// full-text, a json, an inverted, an IVF, an adjacency, an `xml_path` and
+/// an `xml_value` index, and an R-tree of geometries deciding a window's
+/// or a distance's call, each with a filter beyond its probe, and lateral
+/// derived tables of such reads for each row before them, give the same
+/// outcome alone, in parts on two threads, and spread over two members
+/// faulted at random. Some are planned to spread and have morsels given by
+/// members. EXPLAIN of each in parts names the cut of an index it scans
+/// only if its index cuts the scan's probe, which its method says before
+/// the read, and some scans are cut and some not. Each query is made from
+/// a seed of its own, and a failure prints it and the SQL.
 #[test]
 fn random_queries_through_each_index_answer_alike_spread() {
     let (db, loopback, sessions) = setting();
     let (seed, count) = plan();
     let mut seeds = Rng::new(seed ^ 0x5EED_0000_1583);
-    let (mut planned, mut given) = (0_usize, 0_usize);
+    let (mut planned, mut given, mut cut, mut whole) = (0_usize, 0_usize, 0_usize, 0_usize);
     for _ in 0_u64..count {
         let own = seeds.next();
         let sql = query(&mut Rng::new(own));
         let (spreads, gave) = asked(&loopback, &sessions, (own, &sql));
         (planned, given) = (planned + usize::from(spreads), given + usize::from(gave));
+        let (scans_cut, scans_whole) = cut_as_shown(&sessions[1], (own, &sql));
+        (cut, whole) = (cut + scans_cut, whole + scans_whole);
     }
     loopback.taken_off(&db);
     assert!(planned > 0 && given > 0, "{planned} queries planned to spread, members gave morsels of {given}");
+    assert!(cut > 0 && whole > 0, "{cut} index scans cut, {whole} not");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1515, D1519. A range of a B-link read

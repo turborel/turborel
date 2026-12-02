@@ -130,7 +130,7 @@ pub const GRAPH_JSON_XML_CUTS: [Mutation; 20] = [
         package: Package::Core,
         breaks: "every method declines to cut a probe of a lookup compared with no value, as only xml_value reads every entry of",
         file: "src/index/xml/cut.rs",
-        original: "self.method == super::Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())",
+        original: "method == Method::Value && asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())",
         replacement: "asked.lookups.iter().any(|lookup| lookup.comparisons.is_empty())",
         integration: &[],
         unit: &[XML],

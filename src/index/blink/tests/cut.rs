@@ -30,3 +30,13 @@ fn a_copy_filled_otherwise_cuts_into_the_same_morsels() {
     let (cuts, parts) = covering(&forward, &Probe::Compare { op: CompOp::Gt, value: exact(600, 0) }, 8);
     assert!(parts.iter().all(Vec::is_empty), "a range of no entry, cut at {cuts:?}, holds none in any morsel");
 }
+
+/// Verifies: [DESIGN] RULES.md D1570. A populated B-link index cuts a
+/// probe of each kind exactly when its method says before the read that it
+/// does, every kind but a function's call and an XML query.
+#[test]
+fn a_b_link_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let probes = crate::index::cut_check::every_kind(&exact(120, 0), vec![crate::index::cut_check::any_call()]);
+    let cut = crate::index::cut_check::agrees(&filled(0..4_000), BTREE_METHOD, &probes);
+    assert_eq!(cut, probes.len() - 3, "all but the call and the two XML queries");
+}

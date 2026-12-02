@@ -112,6 +112,10 @@ of its morsels, so a batch of query vectors spreads by query
 A morsel with a row whose probed value is null is read on the query's
 own member.
 
+A read of a probe its method never cuts, as a function's call through a
+B-link index or a path compared with no value through XML_VALUE, is
+planned whole, in no part, and read on the query's own member.
+
 EXPLAIN names each index a part reads and how it is cut. Here a part
 reads the 200 rows of sensor 3 through an index of a table READINGS of
 20,000 rows, cut by their keys and rows, in morsels of 4 rows on two

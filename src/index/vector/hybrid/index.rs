@@ -34,6 +34,16 @@ pub(super) const TEXT: usize = 0;
 /// The position in the key of the vector column.
 pub(super) const VECTOR: usize = 1;
 
+/// \[DESIGN\] (RULES.md D1570, D1582) Whether a hybrid index cuts a probe
+/// of `probe`'s kind, a call of its text that its full-text part cuts. Its
+/// every entry is its two parts' rows, whose orders differ, so it stays
+/// whole. It is of the probe alone, as EXPLAIN shows the cut before the
+/// read (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    let Probe::Predicate { predicate, .. } = probe else { return false };
+    predicate.column == TEXT && crate::index::fulltext::cut_probe(probe)
+}
+
 fn malformed() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a hybrid index's key is a text and a vector")
 }
@@ -367,15 +377,13 @@ impl Index for HybridIndex {
     /// vector part's beside them, whose order no cut of one part keeps, so
     /// it stays whole.
     fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
-        let Probe::Predicate { predicate, .. } = probe else { return None };
-        if predicate.column != TEXT {
+        if !cut_probe(probe) {
             return None;
         }
         self.text.cuts(probe, most)
     }
     fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
-        let Probe::Predicate { predicate, .. } = probe else { return None };
-        if predicate.column != TEXT {
+        if !cut_probe(probe) {
             return None;
         }
         let ranges = Arc::clone(&self.text).ranges_at(probe, cuts)?;

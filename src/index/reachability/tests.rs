@@ -221,3 +221,16 @@ fn a_read_of_every_edge_is_cut_into_the_same_parts_on_either_copy() {
     assert!(crate::index::cut_check::alike(&first, &second, &Probe::All, 16) > 4, "many parts");
     assert!(first.cuts(&Probe::Compare { op: CompOp::Eq, value: n(1) }, 4).is_none());
 }
+
+/// Verifies: [DESIGN] RULES.md D1570, D1576. A populated reachability
+/// index cuts a probe of each kind exactly when its method says before the
+/// read that it does, which is every edge alone.
+#[test]
+fn a_reachability_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let ix = index(&ReachabilityMethod::in_memory());
+    for (row, (s, t)) in random_edges(9, 200, 2_000).iter().enumerate() {
+        ix.insert(Key(vec![n(*s), n(*t)]), u64::try_from(row).unwrap()).unwrap();
+    }
+    let probes = crate::index::cut_check::every_kind(&n(5), vec![crate::index::cut_check::any_call()]);
+    assert_eq!(crate::index::cut_check::agrees(&ix, REACHABILITY_METHOD, &probes), 1, "every edge alone");
+}

@@ -49,5 +49,8 @@ fn the_part_taking_the_rows_is_the_text_part() {
     assert_eq!(every_row(&index), [3]);
     assert!(part.insert(Key(vec![Value::Null]), 9).is_err(), "a key of one column");
     assert!(Arc::clone(&of_ivf(&method)).unlogged_part().is_none());
-    assert_eq!(crate::index::cut_order(HYBRID_METHOD), Some("row"), "its text searches cut as its full-text part's");
+    let function = ScalarRef(Arc::new(crate::fulltext::matches::TextMatches));
+    let call =
+        Probe::Predicate { predicate: Box::new(Predicate { function, column: TEXT, argument: Some(0) }), value: Value::Char("dog".into()) };
+    assert_eq!(crate::index::scan_cut_order(HYBRID_METHOD, &call), Some("row"), "its text searches cut as its full-text part's");
 }

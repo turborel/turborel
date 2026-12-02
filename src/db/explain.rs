@@ -9,6 +9,8 @@
 mod analyzed;
 mod changed;
 mod injected;
+#[cfg(feature = "test-hooks")]
+mod scans;
 mod unrun;
 
 use std::sync::Arc;
