@@ -429,17 +429,14 @@ fn rooted(plan: &Plan, db: Option<&State>) -> Option<usize> {
         return stream_in(input, db);
     }
     // [DESIGN] (RULES.md D1579) A nearest read its index cuts into parts,
-    // of the rows its table held, or of a graph's, of the candidates its
-    // whole walk gives, which are all its parts share (D1584).
+    // of the rows its table held, or a graph's of its walk's candidates (D1584).
     if let Plan::Nearest(read) = plan {
         let calm_read = calm(&read.measure) && read.condition.as_ref().is_none_or(calm_cond);
         if !calm_read || read.located || read.cut.is_none() {
             return None;
         }
-        if read.cut == Some(crate::index::WALK_ORDER) {
-            return db.and_then(|db| spread::walk_of(db, read)).map(|walk| walk.given);
-        }
-        return Some(rows_of(read.rows));
+        let walked = (read.cut == Some(crate::index::WALK_ORDER)).then(|| db.and_then(|db| spread::walk_of(db, read)));
+        return walked.map_or(Some(rows_of(read.rows)), |walk| walk.map(|walk| walk.given));
     }
     // A HAVING condition over a grouping that is a part is judged of each
     // group by the part's threads, one that can raise too, as the order
