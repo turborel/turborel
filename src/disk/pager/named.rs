@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::super::encoding::{Encoding, EncodingId, Pipeline};
-use super::format::PAGE_NUMBER_BYTES;
+use super::format::TRAILER_NUMBERS;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, KEY_FIELD};
 use crate::sync::lock_builtin;
@@ -169,12 +169,12 @@ impl Keyed {
         Ok(other)
     }
 
-    /// Bytes of a page's trailer. It holds the page's number, the key's
-    /// name if the function is keyed, and the digest.
+    /// Bytes of a page's trailer. It holds the page's version and number,
+    /// the key's name if the function is keyed, and the digest.
     pub(super) fn trailer_len(&self) -> usize {
         let current = self.current();
         let key = if current.keyed() { KEY_FIELD } else { 0 };
-        PAGE_NUMBER_BYTES.saturating_add(key).saturating_add(current.digest_len())
+        TRAILER_NUMBERS.saturating_add(key).saturating_add(current.digest_len())
     }
 }
 

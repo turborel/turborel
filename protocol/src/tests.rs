@@ -10,6 +10,7 @@ mod debug;
 mod declared;
 mod frames;
 mod geometry;
+mod role;
 mod truncated;
 mod uuid;
 
@@ -76,6 +77,7 @@ fn requests_read_back_as_written() {
         capabilities: vec!["one".into(), String::new()],
         attributes: Vec::new(),
         database: None,
+        role: None,
     };
     let key = CancelKey([7; KEY_BYTES]);
     let requests = [

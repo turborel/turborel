@@ -1,20 +1,27 @@
 //! \[DESIGN\] How every object of a store is framed (RULES.md D1532). An
-//! object is its kind, the format of the store's objects, its body, and a
-//! digest of all before it by XXH3-64, little-endian. So damage to an
-//! object, or an object of another kind where one is looked for, is found
-//! where it is read, whatever its body holds.
+//! object is its kind, the format of the store's objects, the features it
+//! declares (`disk/features.rs`, RULES.md D1640), its body, and a digest of
+//! all before it by XXH3-64, little-endian. So damage to an object, or an
+//! object of another kind where one is looked for, is found where it is
+//! read, whatever its body holds. An object requiring a feature this
+//! release does not know is refused as it is read, naming the object and
+//! the feature's bit.
 //!
 //! ```text
-//! object: kind u8, format u8 (STORE_FORMAT), body, digest u64
+//! object: kind u8, format u8 (STORE_FORMAT), requires u64, optional u64,
+//!         body, digest u64
 //! ```
 
+use crate::disk::features::{FEATURES_BYTES, Features, STORE_KNOWS};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_64;
 
 /// \[DESIGN\] The format of a store's objects (RULES.md D1532).
 pub const STORE_FORMAT: u8 = 1;
-/// The bytes of an object's kind and format, before its body.
-const HEAD: usize = 2;
+/// The bytes of an object's kind and format.
+const KIND_AND_FORMAT: usize = 2;
+/// The bytes before an object's body, its kind, format and features.
+const HEAD: usize = KIND_AND_FORMAT + FEATURES_BYTES;
 /// The bytes of an object's digest, after its body.
 const DIGEST: usize = 8;
 
@@ -80,9 +87,15 @@ impl Framed {
 
 /// `body` framed as an object of `kind`.
 pub(crate) fn frame(kind: Framed, body: &[u8]) -> Vec<u8> {
+    frame_declaring(kind, Features::NONE, body)
+}
+
+/// `body` framed as an object of `kind` declaring `features`.
+pub(crate) fn frame_declaring(kind: Framed, features: Features, body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(body.len().saturating_add(HEAD).saturating_add(DIGEST));
     out.push(kind.code());
     out.push(STORE_FORMAT);
+    out.extend_from_slice(&features.to_bytes());
     out.extend_from_slice(body);
     let digest = xxh3_64(&out);
     out.extend_from_slice(&digest.to_le_bytes());
@@ -98,8 +111,8 @@ pub(crate) fn damaged(name: &str, why: &str) -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if it is cut short, fails its digest, or is of another
-/// kind or format.
+/// SQLCODE -916 if it is cut short, fails its digest, is of another kind
+/// or format, or requires a feature this release does not know.
 pub(crate) fn unframe<'a>(kind: Framed, name: &str, bytes: &'a [u8]) -> Result<&'a [u8]> {
     let split = bytes.len().checked_sub(DIGEST).filter(|n| *n >= HEAD).ok_or_else(|| damaged(name, "it is cut short"))?;
     let (framed, digest) = bytes.split_at(split);
@@ -108,9 +121,11 @@ pub(crate) fn unframe<'a>(kind: Framed, name: &str, bytes: &'a [u8]) -> Result<&
         return Err(damaged(name, "its digest does not match"));
     }
     let (head, body) = framed.split_at(HEAD);
-    if head != [kind.code(), STORE_FORMAT] {
+    let (kind_and_format, features) = head.split_at(KIND_AND_FORMAT);
+    if kind_and_format != [kind.code(), STORE_FORMAT] {
         return Err(damaged(name, &format!("it is not {} of format {STORE_FORMAT}", kind.name())));
     }
+    Features::from_bytes(features).unwrap_or_default().check(STORE_KNOWS, &format!("the store's object {name}"))?;
     Ok(body)
 }
 
@@ -132,5 +147,19 @@ mod tests {
             assert_eq!(unframe(Framed::Leaf, "x", &bad).unwrap_err().code, Code::Corrupt);
         }
         assert_eq!(unframe(Framed::Root, "x", &object).unwrap_err().code, Code::Corrupt);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1640. An object requiring a feature
+    /// bit this release does not know is refused with SQLCODE -916, naming
+    /// the object and the bit, though its digest holds. One using a bit of
+    /// its optional set reads as framed.
+    #[test]
+    fn an_object_of_an_unknown_required_feature_is_refused() {
+        let later = frame_declaring(Framed::Leaf, Features { requires: 1 << 33, optional: 0 }, b"body");
+        let refused = unframe(Framed::Leaf, "s/f/9", &later).unwrap_err();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("s/f/9") && refused.msg.contains("bit 33"), "{}", refused.msg);
+        let optional = frame_declaring(Framed::Leaf, Features { requires: 0, optional: 1 << 33 }, b"body");
+        assert_eq!(unframe(Framed::Leaf, "x", &optional).unwrap(), b"body");
     }
 }

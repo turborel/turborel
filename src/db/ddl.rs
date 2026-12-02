@@ -188,6 +188,7 @@ impl State {
             | Change::Owner { .. }
             | Change::RoleCreator { .. }
             | Change::UserLimits { .. }
+            | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
@@ -236,6 +237,7 @@ impl State {
                 | Change::Owner { .. }
                 | Change::RoleCreator { .. }
                 | Change::UserLimits { .. }
+                | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
                 | Change::Sequence { .. }
                 | Change::Spatial(_)

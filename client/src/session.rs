@@ -7,7 +7,7 @@
 
 use std::io::{Read, Write};
 
-use turborel_protocol::capability::{CHANGE_USER, MULTI_STATEMENT, PING, QUERY_ATTRIBUTES, RESET};
+use turborel_protocol::capability::{CHANGE_USER, MULTI_STATEMENT, PING, QUERY_ATTRIBUTES, RESET, ROLE};
 use turborel_protocol::{Attributes, Capabilities, Failure, Notice, Reply, Request};
 
 use crate::connection::{Connection, Outcome, Result, failed};
@@ -174,16 +174,31 @@ impl<S: Read + Write> Connection<S> {
 
     /// \[DESIGN\] The connection authenticated again as `user` by
     /// `mechanism` (RULES.md D189). Its session is renewed as that user's,
-    /// as `reset` renews it, under a new cancel key.
+    /// as `reset` renews it, under a new cancel key. It begins with the
+    /// user's default role (RULES.md D2603).
     ///
     /// # Errors
     ///
     /// The server's refusal, which closes the connection. A connection
     /// failure, if `change-user` is not granted or the server is gone.
     pub fn change_user(&mut self, user: &str, mechanism: &mut dyn Mechanism) -> Result<()> {
+        self.change_user_as(user, mechanism, None)
+    }
+
+    /// \[EXTENSION\] The connection authenticated again as `change_user`
+    /// does, its new session setting the role `role`, if given, as SET ROLE
+    /// of it would (RULES.md D2606).
+    ///
+    /// # Errors
+    ///
+    /// As `change_user`'s; SQLSTATE 0P000 if no role `role` is granted to
+    /// the user or to PUBLIC, which closes the connection. A connection
+    /// failure, if `role` is given and the capability `role` is not granted.
+    pub fn change_user_as(&mut self, user: &str, mechanism: &mut dyn Mechanism, role: Option<&str>) -> Result<()> {
         self.needs(false, CHANGE_USER)?;
+        self.needs(role.is_none(), ROLE)?;
         let (name, initial) = (mechanism.name().to_owned(), mechanism.initial());
-        self.send(&Request::ChangeUser { user: user.to_owned(), mechanism: name, initial })?;
+        self.send(&Request::ChangeUser { user: user.to_owned(), mechanism: name, initial, role: role.map(str::to_owned) })?;
         loop {
             match self.receive()? {
                 Reply::Challenge(challenge) => {

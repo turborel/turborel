@@ -235,6 +235,7 @@ fn hello(address: std::net::SocketAddr, (version, user, mechanism): (u32, &str, 
         capabilities: vec![],
         attributes: Vec::new(),
         database: None,
+        role: None,
     };
     let mut bytes = Vec::new();
     hello.encode(&mut bytes);

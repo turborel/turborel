@@ -6,9 +6,11 @@
 //! It holds each table's and index's locator, and the log position the
 //! checkpoint holds every change before (`through`). It holds the
 //! position of the first record of the oldest transaction open then
-//! (`start`), from which recovery reads the log. It holds the highest
-//! transaction id or timestamp given, and the wall time of the last commit
-//! (RULES.md D164). It holds the covered timestamp, below which every
+//! (`start`), from which recovery reads the log. Both are named for each
+//! log stream, the database's own first (`log/streams.rs`, RULES.md D1643).
+//! It holds the highest transaction id given and the highest commit
+//! timestamp given, apart (RULES.md D1644), and the wall time of the last
+//! commit (RULES.md D164). It holds the covered timestamp, below which every
 //! commit it holds is read, with the timestamps past it that the abort
 //! records it holds name (`txn/followed/covered.rs`, RULES.md D1503). A
 //! primary's is its stable timestamp, which every commit then had reached,
@@ -17,63 +19,96 @@
 //! not raise, so its store of older row versions begins its next life past
 //! it (RULES.md D1546, D1607).
 //!
+//! It declares the features a reader must know (`disk/features.rs`,
+//! RULES.md D1640), and names the database by the id it was given as it was
+//! made, which its log's segments name too (RULES.md D1641).
+//!
 //! `clean` says the database was closed there, so nothing has changed
 //! since. If the log ends there, it is reopened with nothing replayed
 //! (`db/files.rs`). A database opened records its image again, not clean,
 //! before anything else runs.
 //!
 //! ```text
-//! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
-//!         start u64, highest u64, wall i64, covered u64, stamped u64,
+//! image:  format u8 (IMAGE_FORMAT), requires u64, optional u64,
+//!         clean u8 (0 or 1), database 16 bytes, highest id u64,
+//!         highest timestamp u64, wall i64, covered u64, stamped u64,
+//!         streams u32, each stream u64, through u64, start u64,
 //!         above u32, each u64, snapshot (`db/snapshot.rs`),
 //!         tables u32, each auth (str), ident (str), generation u32,
 //!           locator (bytes),
 //!         indexes u32, each name (str), its table's generation u32,
 //!           locator (bytes),
-//!         sign-ins u32, each user (str), way u8
+//!         sign-ins u32, each user (str), way u8,
+//!         default roles u32, each user (str), role (str)
 //! ```
 //!
-//! \[EXTENSION\] How each user whose way is kept signs in comes last, so an
-//! image written before there were any ends before it and reads whole,
-//! each of its users signing in as its verifier says (`db/users/sign_in.rs`,
-//! RULES.md D2731).
+//! \[EXTENSION\] How each user whose way is kept signs in comes after the
+//! indexes, so an image written before there were any ends before it and
+//! reads whole, each of its users signing in as its verifier says
+//! (`db/users/sign_in.rs`, RULES.md D2731). Each user's default role comes
+//! last, so an image written before there were any ends before them and
+//! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
+//! D2602).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
 
+use std::ops::Range;
+
 use super::snapshot::Snapshot;
 use crate::bytes::{Put, Reader, count_of, fits};
 use crate::catalog::QualifiedName;
+use crate::disk::block::DATABASE_ID_BYTES;
+use crate::disk::features::{FEATURES_BYTES, Features, IMAGE_KNOWS};
 use crate::error::Result;
-use crate::log::Lsn;
-use crate::txn::Covered;
+use crate::log::{Lsn, StreamPositions, get_streams, put_streams};
+use crate::txn::{Covered, Timestamp, TxId};
 use crate::value::types::TypeRegistry;
 
 /// The format of an image.
 pub const IMAGE_FORMAT: u8 = 1;
-/// Where an image's `through` lies in its bytes, after its format and
-/// clean flag.
-const THROUGH: std::ops::Range<usize> = 2..10;
-/// Where its `highest` lies, after `through` and `start`.
-const HIGHEST: std::ops::Range<usize> = 18..26;
-/// Where the covered timestamp is in an image's bytes, after the wall time.
-const COVERED: std::ops::Range<usize> = 34..42;
-/// Where the highest commit timestamp a version may carry is, after the
-/// covered timestamp.
-const STAMPED: std::ops::Range<usize> = 42..50;
+/// Where an image's clean flag lies in its bytes, after its format and
+/// features.
+const CLEAN: usize = 1 + FEATURES_BYTES;
+/// The bytes of a u64 field, and of a count.
+const WORD: usize = 8;
+const COUNT: usize = 4;
+/// The fields after it, each a u64 but the database's id, in order.
+const HIGHEST_ID: Range<usize> = word(CLEAN + 1 + DATABASE_ID_BYTES);
+const HIGHEST_TIMESTAMP: Range<usize> = word(HIGHEST_ID.end);
+const WALL: Range<usize> = word(HIGHEST_TIMESTAMP.end);
+const COVERED: Range<usize> = word(WALL.end);
+const STAMPED: Range<usize> = word(COVERED.end);
+/// Where the database's own log stream's `through` lies, after the count
+/// of streams and its stream number.
+const THROUGH: Range<usize> = word(STAMPED.end + COUNT + WORD);
+
+/// The bytes of a u64 field at `at`.
+const fn word(at: usize) -> Range<usize> {
+    at..at.saturating_add(WORD)
+}
 
 /// \[DESIGN\] A database as of a checkpoint.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Image {
+    /// The features it declares, each required one known.
+    pub(super) features: Features,
     /// Whether it was closed there.
     pub(super) clean: bool,
-    /// The log position the checkpoint holds every change before.
+    /// The database's id, given as it was made (RULES.md D1641).
+    pub(super) database: [u8; DATABASE_ID_BYTES],
+    /// The log position the checkpoint holds every change of the
+    /// database's own log stream before.
     pub(super) through: Lsn,
-    /// Where recovery reads the log from. It is the first record of the
+    /// Where recovery reads that log from. It is the first record of the
     /// oldest transaction open at the checkpoint, or `through`.
     pub(super) start: Lsn,
-    /// The highest transaction id or timestamp it had given.
-    pub(super) highest: u64,
+    /// The other log streams, as found (RULES.md D1643).
+    pub(super) streams: Vec<StreamPositions>,
+    /// The highest transaction id it had given.
+    pub(super) highest_id: TxId,
+    /// The highest commit timestamp it had given (RULES.md D1644).
+    pub(super) highest_timestamp: Timestamp,
     /// The wall time of its last commit, in microseconds from 1970.
     pub(super) wall: i64,
     /// Its covered timestamp, and the abort records past it.
@@ -100,13 +135,15 @@ impl Image {
     pub(super) fn encode(&self) -> Result<Vec<u8>> {
         self.sized()?;
         let mut out = vec![IMAGE_FORMAT];
+        out.extend_from_slice(&self.features.to_bytes());
         out.put_u8(u8::from(self.clean));
-        out.put_u64(self.through.0);
-        out.put_u64(self.start.0);
-        out.put_u64(self.highest);
+        out.extend_from_slice(&self.database);
+        out.put_u64(self.highest_id);
+        out.put_u64(self.highest_timestamp);
         out.put_u64(self.wall.cast_unsigned());
         out.put_u64(self.covered.through());
         out.put_u64(self.stamped);
+        put_streams(&mut out, (self.through, self.start), &self.streams);
         let abandoned = self.covered.abandoned();
         out.put_u32(count_of(abandoned.len()));
         for at in abandoned {
@@ -130,7 +167,8 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        crate::db::put_sign_ins(&mut out, &self.snapshot.sign_ins);
+        crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
+        crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
         Ok(out)
     }
 
@@ -145,18 +183,20 @@ impl Image {
         fits(self.tables.len(), "an image's list of tables")?;
         fits(self.indexes.len(), "an image's list of indexes")?;
         fits(self.covered.abandoned().len(), "an image's list of abort records")?;
+        fits(self.streams.len().saturating_add(1), "an image's list of log streams")?;
         self.snapshot.sized()
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
-    /// highest id given, the covered timestamp and the highest commit
-    /// timestamp a version may carry, each no higher than its own (RULES.md
-    /// D1164, D1503, D1607). Recording it again would change nothing. An
-    /// image of the same log position follows no record logged, so nothing
-    /// kept holds an id given since, nor a version of a commit since.
+    /// highest id and commit timestamp given, the covered timestamp and the
+    /// highest commit timestamp a version may carry, each no higher than its
+    /// own (RULES.md D1164, D1503, D1607, D1644). Recording it again would
+    /// change nothing. An image of the same log position follows no record
+    /// logged, so nothing kept holds an id given since, nor a version of a
+    /// commit since.
     pub(super) fn recorded_in(&self, last: &[u8]) -> bool {
         let Ok(mut mine) = self.encode() else { return false };
-        let as_last = |bytes: &mut Vec<u8>, at: std::ops::Range<usize>, own: u64| {
+        let as_last = |bytes: &mut Vec<u8>, at: Range<usize>, own: u64| {
             let word = last.get(at.clone()).and_then(|b| <[u8; 8]>::try_from(b).ok());
             let Some(was) = word.map(u64::from_le_bytes) else { return false };
             bytes.get_mut(at).is_some_and(|to| {
@@ -164,36 +204,42 @@ impl Image {
                 was <= own
             })
         };
-        let highest = as_last(&mut mine, HIGHEST, self.highest);
+        let ids = as_last(&mut mine, HIGHEST_ID, self.highest_id);
+        let timestamps = as_last(&mut mine, HIGHEST_TIMESTAMP, self.highest_timestamp);
         let covered = as_last(&mut mine, COVERED, self.covered.through());
         let stamped = as_last(&mut mine, STAMPED, self.stamped);
-        highest && covered && stamped && mine == last
+        ids && timestamps && covered && stamped && mine == last
     }
 
     /// The log position `last`, the image recorded last, holds every change
-    /// before, if it is of a clean close.
+    /// of the database's own log stream before, if it is of a clean close.
     pub(super) fn clean_through(last: &[u8]) -> Option<Lsn> {
-        let through = last.get(THROUGH).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes)?;
-        (last.first() == Some(&IMAGE_FORMAT) && last.get(1) == Some(&1)).then_some(Lsn(through))
+        let through = last.get(THROUGH).and_then(|b| <[u8; WORD]>::try_from(b).ok()).map(u64::from_le_bytes)?;
+        (last.first() == Some(&IMAGE_FORMAT) && last.get(CLEAN) == Some(&1)).then_some(Lsn(through))
     }
 
     /// The image `bytes` give.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not one of this format, whole.
+    /// SQLCODE -916 if they are not one of this format, whole, or require
+    /// a feature this release does not know.
     pub(super) fn decode(bytes: &[u8], types: &TypeRegistry) -> Result<Image> {
         let mut r = Reader::new(bytes, "catalog image").with_types(types);
         if r.u8()? != IMAGE_FORMAT {
             return Err(r.corrupt("its format is not known"));
         }
+        let features = Features::from_bytes(r.take(FEATURES_BYTES)?).unwrap_or_default();
+        features.check(IMAGE_KNOWS, "the catalog image")?;
         let clean = match r.u8()? {
             0 => false,
             1 => true,
             _ => return Err(r.corrupt("its clean flag is neither 0 nor 1")),
         };
-        let (through, start, highest, wall) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?, r.u64()?.cast_signed());
+        let database = <[u8; DATABASE_ID_BYTES]>::try_from(r.take(DATABASE_ID_BYTES)?).unwrap_or_default();
+        let (highest_id, highest_timestamp, wall) = (r.u64()?, r.u64()?, r.u64()?.cast_signed());
         let (covered, stamped) = (r.u64()?, r.u64()?);
+        let ((through, start), streams) = get_streams(&mut r)?;
         let abandoned = (0..r.u32()?).map(|_| r.u64()).collect::<Result<Vec<_>>>()?;
         let covered = Covered::of(covered, &abandoned);
         let mut snapshot = Snapshot::get(&mut r)?;
@@ -201,9 +247,25 @@ impl Image {
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
-        snapshot.sign_ins = crate::db::sign_ins(&mut r)?;
+        snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
+        snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
         r.finish()?;
-        Ok(Image { clean, through, start, highest, wall, covered, stamped, snapshot, tables, indexes })
+        Ok(Image {
+            features,
+            clean,
+            database,
+            through,
+            start,
+            streams,
+            highest_id,
+            highest_timestamp,
+            wall,
+            covered,
+            stamped,
+            snapshot,
+            tables,
+            indexes,
+        })
     }
 }
 
@@ -216,10 +278,14 @@ mod tests {
 
     fn image(clean: bool) -> Image {
         Image {
+            features: Features::NONE,
             clean,
+            database: [7; DATABASE_ID_BYTES],
             through: Lsn(77),
             start: Lsn(40),
-            highest: 9,
+            streams: vec![StreamPositions { stream: 3, through: Lsn(90), start: Lsn(80) }],
+            highest_id: 9,
+            highest_timestamp: 6,
             wall: -3,
             covered: Covered::of(7, &[9, 11]),
             stamped: 8,
@@ -229,34 +295,47 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, D1503, D1607, an image. Its flag,
-    /// positions, highest id, last commit's wall time, covered timestamp
-    /// and the abort records past it, the highest commit timestamp a
-    /// version may carry, definitions and locators read back as written.
+    /// Verifies: [DESIGN] RULES.md D25, D1503, D1607, D1641, D1643, D1644,
+    /// an image. Its features, flag, database, positions of each log
+    /// stream, highest id and highest commit timestamp apart, last
+    /// commit's wall time, covered timestamp and the abort records past
+    /// it, the highest commit timestamp a version may carry, definitions
+    /// and locators read back as written.
     #[test]
     fn an_image_reads_back_as_written() {
-        let read = Image::decode(&image(true).encode().unwrap(), &TypeRegistry::default()).unwrap();
-        assert_eq!((read.clean, read.through, read.start, read.highest, read.wall), (true, Lsn(77), Lsn(40), 9, -3));
+        let written = Image { features: Features { requires: 0, optional: 1 << 4 }, ..image(true) };
+        let read = Image::decode(&written.encode().unwrap(), &TypeRegistry::default()).unwrap();
+        assert_eq!((read.features, read.clean, read.database), (written.features, true, [7; DATABASE_ID_BYTES]));
+        assert_eq!((read.through, read.start, read.streams), (Lsn(77), Lsn(40), image(true).streams));
+        assert_eq!((read.highest_id, read.highest_timestamp, read.wall), (9, 6, -3));
         assert_eq!((read.covered, read.stamped), (Covered::of(7, &[9, 11]), 8));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
+        assert_eq!(Image::clean_through(&written.encode().unwrap()), Some(Lsn(77)));
+        assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D2730, D2731. How each user signs in
-    /// is kept at an image's end and read back. An image that ends before
-    /// it, as one written before there were any, reads whole with none
-    /// kept, so its users sign in as their verifiers say.
+    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731. How each user
+    /// signs in, and then each user's default role, are kept at an image's
+    /// end and read back. An image that ends before the default roles, or
+    /// before both, as one written before there were any, reads whole
+    /// with none kept, so its users sign in as their verifiers say and
+    /// have no default role.
     #[test]
-    fn an_image_keeps_how_users_sign_in_at_its_end() {
+    fn an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end() {
         let mut kept = image(true);
         kept.snapshot.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
+        kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
-        assert_eq!(read.snapshot.sign_ins, kept.snapshot.sign_ins);
+        assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
         let none = image(true).encode().unwrap();
-        let older = &none[..none.len() - 4];
-        let old = Image::decode(older, &TypeRegistry::default()).unwrap();
-        assert!(old.snapshot.sign_ins.is_empty() && old.indexes == image(true).indexes, "an older image reads whole");
+        for cut in [4, 8] {
+            let older = &none[..none.len() - cut];
+            let old = Image::decode(older, &TypeRegistry::default()).unwrap();
+            let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
+            assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
+        }
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
@@ -272,34 +351,55 @@ mod tests {
         assert_eq!(count_of(3), 3);
     }
 
-    /// Verifies: [DESIGN] RULES.md D25. An image of an unknown format, a
-    /// clean flag neither 0 nor 1, bytes past its end, or cut short, is
-    /// refused with SQLCODE -916.
+    /// Verifies: [DESIGN] RULES.md D25, D1643. An image of an unknown
+    /// format, a clean flag neither 0 nor 1, bytes past its end, cut short,
+    /// naming no log stream, or naming another first, is refused with
+    /// SQLCODE -916.
     #[test]
     fn malformed_images_are_refused() {
         let whole = image(false).encode().unwrap();
         let mut flag = whole.clone();
-        flag[1] = 2;
+        flag[CLEAN] = 2;
         let mut format = whole.clone();
         format[0] = 9;
-        for bad in [format, flag, [whole.clone(), vec![0]].concat(), whole[..whole.len() - 1].to_vec()] {
+        let streams = STAMPED.end;
+        let mut none = whole.clone();
+        none[streams..streams + COUNT].copy_from_slice(&0_u32.to_le_bytes());
+        let mut other = whole.clone();
+        other[streams + COUNT] = 5;
+        for bad in [format, flag, [whole.clone(), vec![0]].concat(), whole[..whole.len() - 1].to_vec(), none, other] {
             assert_eq!(Image::decode(&bad, &TypeRegistry::default()).err().map(|e| e.code), Some(Code::Corrupt));
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1164, D1503, D1607. An image is the
-    /// one recorded last if it differs only by a higher id given, a higher
-    /// covered timestamp or a higher commit timestamp a version may carry,
-    /// as a start that changes nothing moves them. One whose covered or
-    /// carried timestamp is lower, or whose abort records past it differ,
-    /// is not. MC/DC pairs, each timestamp higher against lower, and the
-    /// abort records the same against not.
+    /// Verifies: [DESIGN] RULES.md D1640. An image requiring a feature bit
+    /// this release does not know is refused with SQLCODE -916, naming the
+    /// image and the bit. One using a bit of its optional set reads.
+    #[test]
+    fn an_image_of_an_unknown_required_feature_is_refused() {
+        let later = Image { features: Features { requires: 1 << 12, optional: 0 }, ..image(false) };
+        let refused = Image::decode(&later.encode().unwrap(), &TypeRegistry::default()).unwrap_err();
+        assert_eq!(refused.code, Code::Corrupt);
+        assert!(refused.msg.contains("catalog image") && refused.msg.contains("bit 12"), "{}", refused.msg);
+        let optional = Image { features: Features { requires: 0, optional: u64::MAX }, ..image(false) };
+        assert!(Image::decode(&optional.encode().unwrap(), &TypeRegistry::default()).is_ok());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1164, D1503, D1607, D1644. An image is
+    /// the one recorded last if it differs only by a higher id or commit
+    /// timestamp given, a higher covered timestamp or a higher commit
+    /// timestamp a version may carry, as a start that changes nothing moves
+    /// them. One whose covered or carried timestamp, or highest commit
+    /// timestamp, is lower, or whose abort records past it differ, is not.
+    /// MC/DC pairs, each timestamp higher against lower, and the abort
+    /// records the same against not.
     #[test]
     fn an_image_is_the_last_but_for_a_later_id_or_covered_timestamp() {
         let last = image(true).encode().unwrap();
-        let later = Image { highest: 12, covered: Covered::of(8, &[9, 11]), stamped: 10, ..image(true) };
+        let later = Image { highest_id: 12, highest_timestamp: 7, covered: Covered::of(8, &[9, 11]), stamped: 10, ..image(true) };
         assert!(later.recorded_in(&last));
         assert!(!Image { stamped: 7, ..image(true) }.recorded_in(&last), "a lower carried timestamp");
+        assert!(!Image { highest_timestamp: 5, ..image(true) }.recorded_in(&last), "a lower commit timestamp");
         assert!(!Image { covered: Covered::of(6, &[9, 11]), ..image(true) }.recorded_in(&last), "lower");
         assert!(!Image { covered: Covered::of(7, &[9]), ..image(true) }.recorded_in(&last), "other abort records");
     }

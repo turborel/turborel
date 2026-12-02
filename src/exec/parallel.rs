@@ -48,6 +48,7 @@ mod remote;
 mod rows;
 mod run;
 mod sorted;
+mod tallied;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

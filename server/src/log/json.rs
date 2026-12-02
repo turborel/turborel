@@ -87,6 +87,14 @@ fn setting_changed(json: &mut Json, name: &str, value: Option<&Value>) {
     }
 }
 
+/// That the user `name` was made or changed, or `dropped`, written to
+/// `json`.
+fn user_changed(json: &mut Json, name: &str, dropped: bool) {
+    json.text("event", "user_changed");
+    json.text("name", name);
+    json.raw("dropped", if dropped { "true" } else { "false" });
+}
+
 /// `event`'s kind and fields, written to `json`.
 fn fields(json: &mut Json, event: &Event) {
     match event {
@@ -94,13 +102,10 @@ fn fields(json: &mut Json, event: &Event) {
         Event::Closed => json.text("event", "closed"),
         Event::CheckpointTaken { taken, took } => checkpoint_taken(json, *taken, took),
         Event::SettingChanged { name, value } => setting_changed(json, name, value.as_ref()),
-        Event::UserChanged { name, dropped } => {
-            json.text("event", "user_changed");
-            json.text("name", name);
-            json.raw("dropped", if *dropped { "true" } else { "false" });
-        }
+        Event::UserChanged { name, dropped } => user_changed(json, name, *dropped),
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
         Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
+        Event::RolePassedOver { user, role } => json.texts(&[("event", "role_passed_over"), ("user", user), ("role", role)]),
         Event::Reconfigured { members } => json.texts(&[("event", "reconfigured"), ("members", members)]),
         Event::Registered { kind, name } => json.texts(&[("event", "registered"), ("kind", &format!("{kind:?}")), ("name", name)]),
         Event::Failed(e) => failed(json, e),
