@@ -223,10 +223,12 @@ An index's build reads its table by morsels on the same pool, its
 workers making the entries and, for most methods, writing them too
 (D1520, D1565 to D1569, 6.12). A load that takes every entry before it
 writes any runs the pieces of its passes on the pool, cut by its data
-alone, so it builds the same index at any degree (D1569). A whole load
-cut at its sort loads ranges of its keys on the pool, and a full-text
-index's adds beside writers are written a batch at a time in pieces on
-it, so they too build the same index at any degree (D1568).
+alone, so it builds the same index at any degree, but for an HNSW graph,
+whose entries it links beside one another once its quantizer is trained
+(D1569). A whole load cut at its sort loads ranges of its keys on the
+pool, and a full-text index's adds beside writers are written a batch at
+a time in pieces on it, so they too build the same index at any degree
+(D1568).
 
 Graph algorithms and path searches cut their work into morsels too.
 They run them on threads of their own, scoped to the statement and

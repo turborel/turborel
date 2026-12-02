@@ -379,6 +379,26 @@ fn a_quantized_hnsw_whole_load_runs_on_a_fills_workers() {
     assert!(plain.concurrent_load(LoadKind::Whole).is_some());
 }
 
+/// Verifies: [DESIGN] RULES.md D1495, D1565, D1569. An index opened by
+/// its locator, its engine deferred to its first use, offers the loads the
+/// index made does. IVF's and DiskANN's whole loads spread, and an HNSW
+/// index's does once it keeps codes, and each method's load beside writers
+/// is inserts at once.
+#[test]
+fn an_index_reopened_offers_the_parallel_loads() {
+    for method in methods() {
+        let made = method.create(&[column()]).unwrap();
+        let reopened: Arc<dyn Index> = Arc::from(method.open(&[column()], &made.locator()).unwrap().unwrap());
+        assert!(reopened.concurrent_load(LoadKind::BesideWriters).is_some(), "{}", method.name());
+        assert_eq!(reopened.spread_load(LoadKind::Whole).is_some(), method.name() != "hnsw", "{}", method.name());
+    }
+    let (table, desc) = described("hnsw", &[("HNSW.QUANTIZER", "SQ8")]);
+    let method = HnswMethod::in_memory();
+    let made = method.create_on(&[column()], (&table, &desc)).unwrap();
+    let reopened: Arc<dyn Index> = Arc::from(method.open_on(&[column()], &made.locator(), (&table, &desc)).unwrap().unwrap());
+    assert!(reopened.spread_load(LoadKind::Whole).is_some());
+}
+
 /// Adds `n` entries of rows from 0, then a null, to an empty index of
 /// `method` built beside writers, as one part, and gives the index and the
 /// entries it counted.

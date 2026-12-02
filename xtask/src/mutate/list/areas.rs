@@ -134,6 +134,7 @@ mod stores;
 mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
+mod trained_builds;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -412,7 +413,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 36] {
+fn grouping() -> [&'static [Mutation]; 37] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -435,6 +436,7 @@ fn grouping() -> [&'static [Mutation]; 36] {
         &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
         &parallel_builds::PARALLEL_BUILDS,
+        &trained_builds::TRAINED_BUILDS,
         &cut_hash_rtree::CUT_HASH_RTREE,
         &open_time::OPEN_TIME,
         &super::counters::COUNTERS,

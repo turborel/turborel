@@ -1,6 +1,8 @@
 //! Unit tests of the quantizers. They cover training, codes, tables,
 //! bytes, and recall against exact distances.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
 use crate::engine::spread::{Piece, Spread};
 use crate::error::Result;
@@ -179,14 +181,16 @@ fn product_cosine_tables_use_the_centroid_norms() {
 }
 
 /// A spread of four threads that runs each pass's pieces last first, as
-/// threads may end them.
-struct Backwards;
+/// threads may end them, and counts the pieces it ran.
+#[derive(Default)]
+struct Backwards(AtomicUsize);
 
 impl Spread for Backwards {
     fn degree(&self) -> usize {
         4
     }
     fn each(&self, count: usize, work: Piece) -> Result<()> {
+        self.0.fetch_add(count, Ordering::Relaxed);
         (0..count).rev().try_for_each(|n| work(n))
     }
 }
@@ -194,16 +198,20 @@ impl Spread for Backwards {
 /// Verifies: [DESIGN] RULES.md D1569. PQ trained with its k-means
 /// measured in pieces, run last first, writes byte for byte the codebook
 /// it trains on one thread, and so do SQ8 and BQ, which do not cut theirs.
+/// PQ's rounds run many pieces, and the others none.
 #[test]
 fn quantizers_train_alike_at_any_degree() {
     let points = clustered(11);
     for name in [PQ, SQ8, BQ] {
         let q = quantizer_named(&built_in_quantizers(), name).unwrap();
         let mut sample = points.iter().cloned().map(Ok);
-        let spread = q.train_spread(&mut sample, u32::try_from(DIMS).unwrap(), (0, 7), &Backwards).unwrap();
+        let backwards = Backwards::default();
+        let spread = q.train_spread(&mut sample, u32::try_from(DIMS).unwrap(), (0, 7), &backwards).unwrap();
         let (mut one, mut many) = (Vec::new(), Vec::new());
         train(name, &points, 0, 7).write(&mut one);
         spread.write(&mut many);
         assert_eq!(one, many, "{name}");
+        let pieces = backwards.0.load(Ordering::Relaxed);
+        assert_eq!(pieces > 8, name == PQ, "{name}: {pieces} pieces");
     }
 }
