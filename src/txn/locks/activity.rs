@@ -178,7 +178,7 @@ mod tests {
         // The threads first count together, each making the stripes or
         // waiting for the one making them, and none of their counts is lost.
         let together = std::sync::Arc::new(std::sync::Barrier::new(4));
-        let threads: Vec<_> = (0..4)
+        let threads: Vec<_> = (0..4_u32)
             .map(|_| {
                 let (activity, together) = (std::sync::Arc::clone(&activity), std::sync::Arc::clone(&together));
                 std::thread::spawn(move || {
@@ -188,7 +188,9 @@ mod tests {
                 })
             })
             .collect();
-        threads.into_iter().for_each(|t| t.join().unwrap());
+        for t in threads {
+            t.join().unwrap();
+        }
         assert!(activity.made());
         assert_eq!(activity.now(), TableCounts { scans: 4, rows_read: 40, inserted: 12, updated: 8, deleted: 4 });
     }
