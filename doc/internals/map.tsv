@@ -305,7 +305,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
 06-tables	decision	D1569	aa99080617f3ff63	
-06-tables	decision	D1608	508d3e489663e38e	D1608 added that a spread part gives its vectors back, which the chapter, of how a table keeps its rows, does not speak of, so it stays true
+06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
 06-tables	decision	D226	3c0b8c5b4538978d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -406,7 +406,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	7f4e2e0e0a70acf3	
+08-log	chapter	-	226382be4264d645	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -440,9 +440,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1615	24eb491f43b9a227	
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	c2d424d63bbf42ae	
-08-log	decision	D1641	0000000000000000	
-08-log	decision	D1643	0000000000000000	
-08-log	decision	D1644	0000000000000000	
+08-log	decision	D1641	4a45e2070aacbf47	
+08-log	decision	D1643	b0099109fada6aed	
+08-log	decision	D1644	9309704d4b513ab8	
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -468,11 +468,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	9873b305035c0702	
-08-log	tree	src/db/checkpoint	74e1e561d363ec57	
+08-log	tree	src/db/checkpoint	4c3f620b07bc96de	
 08-log	tree	src/db/recovery	c1689d6f9b002312	
-08-log	tree	src/log	06cb68d34a79f700	
+08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	db8999c1f4c7632c	
+09-storage	chapter	-	39b8a2526979c392	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -491,10 +491,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1541	4d4b49f364ba7185	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	e2341c7819f87835	D162 gains only a cross-reference to the backup a restore chooses, and the pages a backup copies are as the chapter tells
-09-storage	decision	D1640	0000000000000000	
-09-storage	decision	D1641	0000000000000000	
-09-storage	decision	D1642	0000000000000000	
-09-storage	decision	D1645	0000000000000000	
+09-storage	decision	D1640	d3a8b10576fe9764	
+09-storage	decision	D1641	4a45e2070aacbf47	
+09-storage	decision	D1642	4adea9197757045f	
+09-storage	decision	D1645	6789f7bbab3c59d1	
 09-storage	decision	D166	0b3057d4235ee5f2	D166 gains the history's entry of the timelines a database began, and the chapter tells only that a store is a backup target, so it stays true
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
@@ -522,10 +522,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	item	src/hash.rs#HashFunction	ce6e050ca59abbb5	
 09-storage	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	rule	R-SAFE-1	7b71b084a106f1d1	
-09-storage	tree	src/disk	62e7b202a4e14e6f	
-09-storage	tree	src/disk/block	8a28c3923a96ad4f	
+09-storage	tree	src/disk	3ca752decc226e05	
+09-storage	tree	src/disk/block	7010bbedd362af23	
 09-storage	tree	src/disk/buffer	404d9b83501d8e7f	
-09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
+09-storage	tree	src/disk/pager	a26e094105be6322	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
