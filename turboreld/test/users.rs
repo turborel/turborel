@@ -92,8 +92,10 @@ fn an_operator_grants_monitor_and_backup_offline() {
     let (ann, bob) = (db.session("ANN"), db.session("BOB"));
     assert!(ann.may_monitor() && bob.may_monitor());
     assert!(ann.owner_made_role("BACKUP") && db.session("OWN").owner_made_role("MONITOR"));
-    let backups = |s: &turborel::db::Session| turborel_test_support::database::rows(s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.BACKUPS");
-    assert_eq!(backups(&bob).unwrap(), ["0"]);
+    let mut backups = bob.open_cursor("SELECT COUNT(*) FROM INFORMATION_SCHEMA.BACKUPS").unwrap();
+    assert_eq!(backups.fetch().unwrap().unwrap()[0].to_string(), "0");
+    drop(backups);
+    bob.commit().unwrap();
     let restore_point = |s: &turborel::db::Session| s.execute("CREATE RESTORE POINT P", &mut turborel::params::Params::new()).map(drop);
     restore_point(&bob).unwrap();
     assert!(restore_point(&ann).is_err(), "MONITOR takes no restore point");

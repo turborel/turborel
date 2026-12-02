@@ -63,10 +63,10 @@ impl<S: Read + Write> Connection<S> {
         let Err(failure) = self.send(hello) else { return Ok(()) };
         let waiting = self.next_frame().ok().and_then(|(kind, body)| Reply::decode(kind, &body).ok());
         self.lost = Some(failure.clone());
-        match waiting {
-            Some(Reply::Error(refused)) => Err(refused),
-            Some(_) | None => Err(failure),
+        if let Some(Reply::Error(refused)) = waiting {
+            return Err(refused);
         }
+        Err(failure)
     }
 
     /// Loses the connection, for `failure`.

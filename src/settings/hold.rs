@@ -28,7 +28,7 @@ const HOLDS: &[&str] = &[OFF, HOLD_READ_ONLY, HOLD_REFUSED];
 
 /// \[DESIGN\] The longest message a hold tells, a few lines for a person
 /// to read.
-const HOLD_MESSAGE_LENGTH: u32 = 1024;
+const HOLD_MESSAGE_LENGTH: usize = 1024;
 
 /// The settings of the operator's hold, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 2] {
