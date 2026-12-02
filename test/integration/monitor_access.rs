@@ -47,17 +47,24 @@ fn direct_lines(s: &Session, sql: &str) -> Result<Vec<String>, Code> {
 
 /// Verifies: [EXTENSION] RULES.md D2482. A user granted the owner's
 /// MONITOR sees the rows of FILES, JOBS and MEMORY_RESERVATIONS; one
-/// granted nothing sees none.
+/// granted nothing sees none. A monitor's PATH is the file's name, with no
+/// directory, while the owner's names the database's directory. MC/DC of
+/// the path's directory shown, owner or monitor.
 #[test]
 fn a_monitor_reads_the_files_jobs_and_memory() {
     let scratch = Scratch::new("monitor-views");
-    let db = watched(&scratch.path("db"));
+    let dir = scratch.path("db");
+    let db = watched(&dir);
     let (m, y) = (db.session("M"), db.session("Y"));
     for view in ["FILES", "JOBS", "MEMORY_RESERVATIONS"] {
         let sql = format!("SELECT COUNT(*) FROM INFORMATION_SCHEMA.{view}");
         assert_ne!(rows(&m, &sql).unwrap(), ["0"], "{view} to a monitor");
         assert_eq!(rows(&y, &sql).unwrap(), ["0"], "{view} to another user");
     }
+    let paths = "SELECT TRIM(PATH) FROM INFORMATION_SCHEMA.FILES";
+    let under = dir.display().to_string();
+    assert!(rows(&m, paths).unwrap().iter().all(|p| !p.contains(&under) && !p.is_empty()), "names alone");
+    assert!(rows(&db.session("OWNER"), paths).unwrap().iter().any(|p| p.contains(&under)), "the owner's whole");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2483. A monitor lacking SELECT on X.W

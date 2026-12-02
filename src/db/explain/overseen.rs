@@ -55,7 +55,7 @@ impl Session {
     /// may not monitor.
     pub(super) fn explained_text(&self, st: &Arc<State>, sql: &str, params: &Params) -> Result<String> {
         let change = analyzed::changes(sql)?;
-        let plan = |st: &Arc<State>| if change { self.unrun_change(st, sql, params) } else { self.planned(st, sql, params) };
+        let plan = |at: &Arc<State>| if change { self.unrun_change(at, sql, params) } else { self.planned(at, sql, params) };
         let shown = plan(st);
         let refused = shown.as_ref().is_err_and(|e| e.code == Code::Privilege);
         if !refused || !may_monitor(st, &self.auth()) {

@@ -1056,6 +1056,14 @@ as the core of its verification approach (§8).
 | D1614 | The release's workflows name each action by commit, give each job only the rights it uses, and hold the credentials in the jobs that sign alone |
 | D1615 | A timeline taken is refused each round, told once, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS |
 | D1619 | The work a program does on a database it opened for a server begins once the server serves it |
+| D2480 | A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL |
+| D2481 | The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else |
+| D2482 | MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back |
+| D2483 | A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark |
+| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing |
+| D2485 | The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it |
+| D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
+| D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
 
 ### The project
 
@@ -34033,6 +34041,141 @@ not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
 node's stop.
+
+#### D2480. A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL
+
+EXPLAIN is a statement of direct SQL alone, run by `Session::direct` and
+by a server's request to run a text. A prepared statement is one the
+standard's rules name, and EXPLAIN is none of them. A client that
+prepared it was refused as the parser read a table's name at its first
+word, so the message spoke of a name and not of the statement.
+
+So `kind_of` (`db/prepared.rs`) asks first whether the text is an
+EXPLAIN, by the same reading of its first words that direct SQL uses
+(`parser::explained`), and refuses it with SQLSTATE 42000 and the message
+"EXPLAIN is direct SQL and is not prepared, so run it directly". EXPLAIN
+ANALYZE is refused so too. A table named EXPLAIN is still prepared, as
+the words that follow tell it from the statement.
+
+#### D2481. The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else
+
+A backup is an operator's daily work, and one who takes it need not
+hold the database. Before, the owner alone took one. Now a user for whom
+the role BACKUP is applicable, if the owner created that role, takes it
+too, as MONITOR is given (D520). The owner creates it and grants it with
+the standard's statements, and REVOKE takes it back. A role of that name
+another user created gives nothing. No catalog change is made, as a role
+and its grants are kept already.
+
+The role allows BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
+TARGET (`db/backup/statements.rs`, `as_backer`), and the rows of
+INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS and
+RESTORE_POINTS (`system/backups.rs`, `system/archive.rs`). It allows
+nothing else. A copy of the database, SET DATABASE, a table's rows and a
+monitor's views stay the owner's, as the copy is a database of its own
+and the settings change what the database does. `system::holds_well_known`
+answers for both roles, the owner holding each.
+
+#### D2482. MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back
+
+A monitoring tool needs the server's counts and the database's files,
+jobs and memory, and a group's members, not only the sessions. Before,
+the owner alone saw those views. Now a user granted MONITOR sees their
+rows too (`Seen::may_monitor`). What would tell the node's layout, or
+how to reach it, is held back from a monitor and shown to the owner
+alone. FILES.PATH is the file's name, with no directory.
+JOBS.LAST_ERROR is the error's SQLCODE and SQLSTATE, as its message may
+name a path or an address. REPLICAS.ADDRESS is null, so the column is
+nullable. SERVER and MEMORY_RESERVATIONS hold counts and users' names
+alone, and are shown whole.
+
+#### D2483. A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark
+
+A monitor sees a slow statement's text and needs its plan, but holds no
+privilege on its tables. The privileges are checked across the binder,
+not in one place, so lending them is the narrow way. When a plan is
+refused for a privilege and the session may monitor, it is bound again
+against a copy of the catalog in which every schema's owner is a role
+granted to the monitor (`db/explain/overseen.rs`, `widened`). Nothing is
+kept, and the copy goes with the plan.
+
+A plan so made shows each literal as `?`, a view's and a default's as
+well as the statement's, so it tells no value the monitor could not
+read. The text is read once, after it is made. A quoted string and a
+number that begins where no name goes on are hidden, and a delimited
+name is kept whole (`redacted`). Estimates, which are the planner's own,
+stay. A monitor that holds the privileges sees the plan as any user
+does. EXPLAIN ANALYZE runs its statement, so a monitor is refused it as
+any user lacking the privileges is.
+
+#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing
+
+An operator who sets a node up has no session yet. `turboreld user add
+NAME --monitor` adds a user and grants it MONITOR, and `turboreld user
+grant NAME ROLE` grants MONITOR or BACKUP to a user there. Each opens
+the database as the other user commands do and runs, as the owner,
+CREATE ROLE if no role of that name the owner created is there, then
+GRANT, and commits (`turboreld/src/users.rs`, `granted`). So the right
+is the one the owner gives in SQL, kept and revoked so. A database with
+no owner, or another role, is refused, saying why.
+
+#### D2485. The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it
+
+The operator of a node may need to stop a database's changes whatever
+its owner wants, as a host whose tenant is past its bill, or a disk to
+be moved. DATABASE.READ_ONLY is the owner's, logged and kept, so it
+cannot serve. DATABASE.HOLD is the node's, OFF, READ_ONLY or REFUSED,
+given by `--set` or the configuration file and kept nowhere (D57). It is
+among the settings SQL may not set (`HOST_ONLY`), so the owner it holds
+cannot lift it.
+
+READ_ONLY and REFUSED hold the database read only as DATABASE.READ_ONLY
+ON does (D1481), with SQLSTATE 25006. The two combine as an OR. Either
+refuses a change, and the hold is named first, its message naming
+DATABASE.HOLD and saying the change is refused whatever DATABASE.READ_ONLY
+says (`State::refused_change`). So the owner who turns its switch off
+learns why a change is still refused. The hold changes nothing logged,
+so a replica applies the group's log as before, and each member holds
+what its own operator set. A backup promoted is held by its own node's
+setting, not the old primary's.
+
+#### D2486. DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's
+
+REFUSED turns the database's clients away. A refusal of class 08 a
+client may retry, as 08004 past SERVER.MAX_CONNECTIONS is, and one that
+fails over tries the next host. A hold is no reason to try again, so its
+refusal has a state of its own, 08T01, of the class's subclasses the
+standard leaves to an implementation [ISO/IEC 9075-2:2023 §24.1]. Its
+message is DATABASE.HOLD_MESSAGE as the operator wrote it, or that the
+database is held if it is empty (`Session::held_out`).
+
+A login is refused once its credentials are proved, after the user is
+known and before Ready. A refusal before would tell any client the
+operator's message, and refusing some names and challenging others would
+tell which hold BACKUP. A session already open is ended at its next
+request, as a dropped user's is (D43), its transaction rolled back, so
+REFUSED holds every client out at once and not as their connections
+end. A user for whom the owner's BACKUP is applicable is not refused,
+so backups go on under the hold, and their statements are the
+database's own, which a read-only database takes. A replica's links are
+not logins and are not held.
+
+#### D2487. A client reads a refusal written before its Hello was read, and tries no other host after 08T01
+
+A server may write its refusal as a connection is made, before it reads
+the Hello, and close (D1452). A client whose Hello then fails to send
+would report a broken pipe and lose the reason. So `send_hello`
+(`client/src/frames.rs`) reads one frame when the send fails, and gives
+the Error it finds, or the send's failure if none waits. Protocol 1
+carries this as it is, its version staying 1.
+
+A connection over several hosts tries the next after a failure (D201).
+After 08T01 it stops and gives the refusal as the server told it
+(`failover::not_retried`), as does a pool, which makes one connection
+for each request. The program `turborel` gives a refusal as it is told
+and tries no other address after any refusal. The embedded CONNECT
+keeps the standard's 08004 for a server's refusal [ISO/IEC 9075:1992
+§15.1 GR11], its message the server's.
 
 ## 2. Project layout
 

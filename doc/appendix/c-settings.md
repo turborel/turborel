@@ -40,7 +40,10 @@ plug-in may declare a setting of its own to be a node's.
 
 Of the database's settings, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS,
 PLUGINS.REQUIRE_SIGNED and PLUGINS.HOST are the node's. They bound what
-the node runs, so only its operator sets them, and SQL never does. Of the
+the node runs, so only its operator sets them, and SQL never does. So
+are DATABASE.HOLD and DATABASE.HOLD_MESSAGE, the operator's hold on the
+database, which its owner cannot lift
+([Databases](../operator/03-databases.md#a-hold-on-a-database)). Of the
 server's settings, those of REPLICATION marked *node* are the node's.
 
 ## The database's settings
@@ -60,6 +63,8 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | CHECKPOINT.AFTER_CHANGES | 4000000 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
 | CHECKPOINT.OVERDUE_FACTOR | 4 | INTEGER FROM 1 TO 1000000 | at once |  |
 | COLUMNSTORE.HEADER_CACHE_BYTES | -1 | INTEGER FROM -1 TO 9223372036854775807 | at once |  |
+| DATABASE.HOLD | OFF | ONE OF OFF, READ_ONLY, REFUSED | at once | *node* |
+| DATABASE.HOLD_MESSAGE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | at once | *node* |
 | DATABASE.READ_ONLY | OFF | ONE OF ON, OFF | at once |  |
 | DEBUGGER.PAUSE_TIMEOUT_MS | 300000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | DIAGNOSTICS.LEVEL | INFO | ONE OF ERROR, WARNING, INFO | at once |  |
@@ -201,6 +206,8 @@ Each is described in a sentence.
 - CHECKPOINT.AFTER_CHANGES. The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.
 - CHECKPOINT.OVERDUE_FACTOR. How many times CHECKPOINT.AFTER_CHANGES or CHECKPOINT.AFTER_BYTES the log, or the data file's side file, grows to with no checkpoint giving it up before the diagnostics are told that checkpoints are overdue.
 - COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
+- DATABASE.HOLD. The node operator's hold on the database. READ_ONLY refuses every change with SQLSTATE 25006 whatever DATABASE.READ_ONLY says. REFUSED does that too, and refuses each client's login and ends each session at its next request with SQLSTATE 08T01, not to be retried, but a user's granted BACKUP. OFF holds nothing. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.
+- DATABASE.HOLD_MESSAGE. What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held.
 - DATABASE.READ_ONLY. Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.
 - DEBUGGER.PAUSE_TIMEOUT_MS. The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once. It counts only a pause, so a breakpoint whose condition is not true, which pauses nothing, is never timed.
 - DIAGNOSTICS.LEVEL. The least level of the events told to the diagnostics. ERROR tells those alone, WARNING warnings too, and INFO every event.
