@@ -8,6 +8,7 @@ use crate::disk::encoding::Pipeline;
 use crate::disk::io::Durability;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
+use crate::engine::spread::{Alone, Piece};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
 mod fingerprint;
@@ -170,4 +171,43 @@ fn an_index_built_by_a_load_alone_reopens() {
     for q in points.iter().step_by(97) {
         assert_eq!(reopened.search(q, &ten()).unwrap().0, index.search(q, &ten()).unwrap().0);
     }
+}
+
+/// A spread that runs the pieces last first, as threads that take them in
+/// another order would.
+struct Reversed;
+
+impl Spread for Reversed {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: Piece) -> Result<()> {
+        (0..count).rev().try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569. A load trains its codes and encodes
+/// its nodes in pieces run last first, and each node keeps the code of its
+/// own vector, the codes those of a load on one thread.
+#[test]
+fn a_load_codes_each_node_by_its_own_vector_at_any_degree() {
+    let points = clustered(1500, 16, 10, 13);
+    let made = |spread: &dyn Spread| {
+        let (pool, file, budget) = pool();
+        let index = DiskAnn::create(pool, file, layout(16, 24), (tuning(), plugins(true)), budget).unwrap();
+        index.load_on(&mut points.iter().cloned().zip(0_u64..).map(Ok), spread).unwrap();
+        index
+    };
+    let (one, many) = (made(&Alone), made(&Reversed));
+    let book = read(&many.inner.book).unwrap();
+    let codes = book.codes.clone().unwrap();
+    let (mut node, mut code) = (node::Node::default(), vec![0_u8; book.width]);
+    let next = lock_builtin(&many.inner.alloc).next;
+    assert_eq!(next, 1500);
+    for id in 0..next {
+        many.read_node(id, &mut node).unwrap();
+        codes.encode(&node.vector, &mut code);
+        assert_eq!(book.code(id), Some(code.as_slice()), "node {id}");
+    }
+    assert_eq!(book.bytes, read(&one.inner.book).unwrap().bytes);
 }

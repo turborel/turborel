@@ -33665,10 +33665,15 @@ A DiskANN index's whole load ran the paper's two Vamana passes, each
 point searched for and linked in turn. Its passes now insert their
 points in batches, as the published parallel builds do, in their
 deterministic form (Manohar and others, "ParlayANN", 2024). A pass's
-random order is cut into batches whose sizes double from 1 to a 50th of
-the points, the largest batch of that work. A batch's points do not see
-each other's edges, so the share bounds what a search misses, and the
-doubling keeps the first searches, over a graph still sparse, few
+random order is cut into batches whose sizes double from 1, the first
+searches, over a graph still sparse, few. A batch's points do not see
+each other's edges, and the doubling keeps each batch no larger than the
+points linked before it, plus one. That work caps a batch at a 50th of
+the points. A sweep of the cap from the whole to a 200th, on 200,000
+points built at one thread and eight, found recall at 10 the same at
+every cap, within a 20th of a percent, and the build fastest with the
+largest batches, as each batch has a cost of its own. A cap of half or
+more never cuts a batch the doubling makes, so a batch has no cap
 (`engine/diskann/batched.rs`). Each point of a batch is
 searched for, and its edges pruned, against the graph the batches before
 it left, the points cut into pieces of 32 that the fill's workers take.

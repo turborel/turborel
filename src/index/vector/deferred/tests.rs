@@ -16,6 +16,8 @@ struct Counts {
     retunes: AtomicUsize,
     follows: AtomicUsize,
     links: AtomicUsize,
+    runs: AtomicUsize,
+    loads: AtomicUsize,
     refuse: AtomicBool,
 }
 
@@ -32,13 +34,28 @@ impl Engine for Counting {
     fn insert(&self, _vector: &[f32], _row: u64) -> Result<()> {
         Ok(())
     }
+    fn insert_run(&self, _run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.0.runs.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
     fn remove(&self, _vector: &[f32], _row: u64) -> Result<()> {
         Ok(())
     }
     fn rows(&self, _vector: &[f32]) -> Result<Vec<u64>> {
         Ok(vec![1])
     }
-    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, _spread: &dyn Spread) -> Result<()> {
+    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.0.loads.fetch_add(spread.degree(), Ordering::SeqCst);
+        Ok(())
+    }
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole
+    }
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
+    }
+    fn loaded(&self, _kind: LoadKind) -> Result<()> {
+        self.0.flushes.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
@@ -228,4 +245,36 @@ fn a_deferred_engine_keeps_what_it_is_told_until_it_opens() {
     let (whole, more) = deferred();
     whole.link_to(None, true).unwrap();
     assert_eq!(told(&more), (1, 0, 1), "a whole run opens it");
+}
+
+/// A spread of four threads that runs its pieces on the calling thread.
+struct Four;
+
+impl Spread for Four {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: crate::engine::spread::Piece) -> Result<()> {
+        (0..count).try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1495, D1565, D1569. An engine deferred
+/// answers each method of the trait whose body is a default as its engine
+/// does, opening it to ask: a whole load is spread, a load beside writers
+/// is inserts at once, a run of inserts reaches the engine as one run, a
+/// load is handed the spread of four threads, and a concurrent load's end
+/// reaches it too.
+#[test]
+fn a_deferred_engine_answers_every_default_as_its_engine() {
+    let (engine, counts) = deferred();
+    assert!(engine.spreads(LoadKind::Whole) && !engine.spreads(LoadKind::BesideWriters));
+    assert!(engine.concurrent(LoadKind::BesideWriters) && !engine.concurrent(LoadKind::Whole));
+    engine.insert_run(&[(vec![0.0], 1), (vec![1.0], 2)]).unwrap();
+    assert_eq!(counts.runs.load(Ordering::SeqCst), 1);
+    engine.load(&mut std::iter::empty(), &Four).unwrap();
+    assert_eq!(counts.loads.load(Ordering::SeqCst), 4);
+    engine.loaded(LoadKind::Whole).unwrap();
+    assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
 }

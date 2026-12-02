@@ -171,7 +171,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
 03-statements	tree	src/physical	3237d0ceda979f51	
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	d91e782b4b0cd4f1	
+04-execution	chapter	-	7ca5353c5b9c24c7	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -189,8 +189,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D1565	9c83d9e421028731	
 04-execution	decision	D1567	58f3599b5b88ae62	
-04-execution	decision	D1568	2b1b49db9240d4a6	
-04-execution	decision	D1569	94f0ff3e1b11059a	
+04-execution	decision	D1568	ac5ac8ea3731812c	
+04-execution	decision	D1569	511032699c7aabbf	
 04-execution	decision	D1605	4d34b916b1d49a38	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
@@ -277,7 +277,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	cef4f5c21c88e741	The settings added are named in Appendix C and change no catalog structure
 05-catalog	tree	src/system	09f51796dd157df5	
-06-tables	chapter	-	f581d41a72dcf646	
+06-tables	chapter	-	f4e4f1759521e8b7	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	d1707cb32293678d	
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -308,8 +308,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1565	9c83d9e421028731	
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	58f3599b5b88ae62	
-06-tables	decision	D1568	2b1b49db9240d4a6	
-06-tables	decision	D1569	94f0ff3e1b11059a	
+06-tables	decision	D1568	ac5ac8ea3731812c	
+06-tables	decision	D1569	511032699c7aabbf	
 06-tables	decision	D1570	69c18c39ae98d2a2	
 06-tables	decision	D1572	52cd4dd87bd3a188	
 06-tables	decision	D1573	a41a7420c0e9ce17	

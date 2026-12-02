@@ -485,11 +485,11 @@ Vamana's passes, runs the pieces of its passes on the workers, cut by
 its data and never by the threads (D1569). A quantizer that trains
 does so there too, PQ's k-means cut by its sample alone, and an HNSW
 index whose quantizer trains takes every entry before it links any, so
-its whole load is such a load and not inserts at once (D1569). The index
-is the one a fill on one thread makes, whatever the degree, or for a
-graph whose shape
-depends on the order its inserts meet in, one holding the same rows and
-vectors. Tests show it by a read built for them alone of everything each
+its whole load is such a load and not inserts at once, then on more than
+one thread links them in pieces beside one another (D1569). The index is
+the one a fill on one thread makes, whatever the degree, or for a graph
+whose shape depends on the order its inserts meet in, one holding the
+same rows and vectors. Tests show it by a read built for them alone of everything each
 index holds, an approximate one's rows and vectors and its structure's
 invariants (D1529). The fill is bounded by the statement's degree and
 cancel and by its work area (D1523, D1525), and each is told as an

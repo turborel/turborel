@@ -9,8 +9,9 @@
 //! pieces of a load spread over a fill's workers, a DiskANN whole load's
 //! passes in batches, an IVF whole load's passes measured on the fill's
 //! workers and its build beside writers by inserts on every worker, a
-//! full-text index's adds beside writers in pieces, and a whole load cut
-//! into ranges of its keys.
+//! full-text index's adds beside writers in pieces, a whole load cut into
+//! ranges of its keys, and a quantizer trained and a load's codes made on
+//! a fill's workers.
 
 use super::super::{Mutation, Package};
 
@@ -22,7 +23,7 @@ const BESIDE: &str = "parallel::builds::beside::writers_beside_a_build_in_parall
 const RECOVERED: &str = "parallel::builds::recovered::recovery_rebuilds_each_index_in_parallel";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 53] = [
+pub const PARALLEL_BUILDS: [Mutation; 57] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -373,14 +374,14 @@ pub const PARALLEL_BUILDS: [Mutation; 53] = [
         unit: &["engine::diskann::batched::tests::a_pass_writes_each_points_chosen_edges_then_its_back_edges"],
     },
     Mutation {
-        name: "parallel-builds-diskann-batch-share",
+        name: "parallel-builds-diskann-batch-doubling",
         package: Package::Core,
-        breaks: "a DiskANN pass's batches double past a 50th of its points, so a batch's searches miss much of the graph (D1569)",
+        breaks: "a DiskANN pass's batches grow fourfold, past the points linked before them, so a batch's searches miss most of the graph (D1569)",
         file: "src/engine/diskann/batched.rs",
-        original: "size = size.saturating_mul(2).min(most);",
-        replacement: "size = size.saturating_mul(2);",
+        original: "size = size.saturating_mul(2);",
+        replacement: "size = size.saturating_mul(4);",
         integration: &[],
-        unit: &["engine::diskann::batched::tests::batches_double_from_one_to_a_fiftieth"],
+        unit: &["engine::diskann::batched::tests::batches_double_from_one"],
     },
     Mutation {
         name: "parallel-builds-fulltext-remove-waits",
@@ -561,5 +562,45 @@ pub const PARALLEL_BUILDS: [Mutation; 53] = [
         replacement: "taken = 0;",
         integration: &[],
         unit: &["index::vector::tests::a_parts_entries_are_inserted_in_runs"],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-quantized-spread",
+        package: Package::Core,
+        breaks: "an HNSW whole load that trains a quantizer is no spread load, so it trains and links on the one thread filling it (D1569)",
+        file: "src/index/hnsw.rs",
+        original: "kind == LoadKind::Whole && self.hnsw.has_quantizer()",
+        replacement: "false",
+        integration: &[],
+        unit: &["index::vector::tests::a_quantized_hnsw_whole_load_runs_on_a_fills_workers"],
+    },
+    Mutation {
+        name: "parallel-builds-pq-spread",
+        package: Package::Core,
+        breaks: "PQ trained for a spread load measures its k-means on the calling thread alone (D1569)",
+        file: "src/vector/pq.rs",
+        original: "trained(sample, dims, (code_bytes, seed), spread)",
+        replacement: "trained(sample, dims, (code_bytes, seed), &Alone)",
+        integration: &[],
+        unit: &["vector::tests::quantizers::quantizers_train_alike_at_any_degree"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-code-order",
+        package: Package::Core,
+        breaks: "the pieces of a DiskANN load's encoding are joined last first, so a node keeps another's code (D1569)",
+        file: "src/engine/diskann/codes.rs",
+        original: "Ok(made.concat())",
+        replacement: "Ok(made.into_iter().rev().flatten().collect())",
+        integration: &[],
+        unit: &["engine::diskann::tests::a_load_codes_each_node_by_its_own_vector_at_any_degree"],
+    },
+    Mutation {
+        name: "parallel-builds-deferred-run",
+        package: Package::Core,
+        breaks: "a vector engine opened on first use takes a run of inserts one at a time, each under its own hold of the index's lock (D1565)",
+        file: "src/index/vector/deferred.rs",
+        original: "self.engine()?.insert_run(run)",
+        replacement: "run.iter().try_for_each(|(vector, row)| self.insert(vector, *row))",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::a_deferred_engine_answers_every_default_as_its_engine"],
     },
 ];
