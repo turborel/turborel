@@ -305,9 +305,9 @@ impl Engine for IvfEngine {
             return None;
         }
         let probed = self.probed(ask).ok()?;
-        let (live, _) = self.ivf.counts().ok()?;
-        let entries = usize::try_from(live).ok()?.saturating_mul(probed).div_euclid(lists);
-        Some(Round { lists: probed, entries })
+        let live = usize::try_from(self.ivf.counts().ok()?.0).ok()?;
+        let entries = live.saturating_mul(probed).div_euclid(lists);
+        Some(Round { lists: probed, entries, all: lists, live, dims: self.dims })
     }
     fn fingerprint(&self) -> Option<u64> {
         self.ivf.fingerprint().ok()

@@ -25,6 +25,12 @@ pub struct Round {
     /// The live entries those lists hold, about, each measured and, of an
     /// in-filter, its row fetched and checked.
     pub entries: usize,
+    /// The lists of the index, which later rounds read no more than.
+    pub all: usize,
+    /// The live entries of the index.
+    pub live: usize,
+    /// The dimensions of each entry's vector.
+    pub dims: usize,
 }
 
 /// \[DESIGN\] (RULES.md D1580) An index's search of the k nearest in

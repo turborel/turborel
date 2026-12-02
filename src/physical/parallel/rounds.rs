@@ -6,29 +6,64 @@
 //! and checked. The rows of its table, which the degree of another part is
 //! of, say nothing of that work.
 //!
-//! A round on this node's threads costs besides its start, its threads
-//! woken, every part ordering the lists anew and the asker gathering the
-//! candidates (`ROUND_START`). So a read is cut into parts only where the
-//! work its threads take off the statement's thread outweighs that, and a
-//! read of a few short lists, as most are, stays whole. Spread, it weighs
-//! its work against its rows given back and its links as any part does
-//! (`spread.rs`), each list a morsel.
+//! A filter keeping a share `s` of the rows has the serial search scan
+//! lists until it took as many entries as its first lists held, so about
+//! `1/s` times them, and the rounds double the lists they read until they
+//! cover those, in `1 + ⌈log2(1/s)⌉` rounds.
+//!
+//! Each list read as a part costs, beyond its entries, its part's start
+//! (`LIST_PART_COST`), wherever it runs. Read on this node's threads alone,
+//! the parts measured slower than the read alone at every size, so a read
+//! in rounds is cut into parts only to spread. Spread over members it runs
+//! about `SPREAD_SPEEDUP` times faster, its work and its parts' starts
+//! shared, besides its links, each round's opening and each list's trips
+//! and rows given back. So it spreads only where its work `W`, its lists
+//! `n`, parts' start `p`, speedup `T` and links `L` give `W·(T−1) > n·p +
+//! T·L`, and then over the members `spread.rs` counts.
 
-use super::spread::{OPENED_MORSELS, ROW_RETURNED};
+use super::super::Plan;
+use super::spread::{OPENED_MORSELS, ROW_RETURNED, members};
 use crate::db::State;
 use crate::index::Round;
 use crate::logical::Strategy;
 use crate::physical::NearestRead;
 use crate::settings::EXECUTOR_PARALLEL_MIN_ROWS;
-use crate::storage::{DEFAULT_FETCH_COST, cost_of};
+use crate::storage::cost_of;
 
-/// \[DESIGN\] What an entry of a list costs a part to measure, in rows read
-/// of a scan, the cost model's unit. MEASURED_ENTRY_COST_PLACEHOLDER
-pub(in crate::physical) const ENTRY_COST: f64 = 1.0;
+/// \[DESIGN\] What an entry of a list costs to measure, in rows read of a
+/// scan, the cost model's unit, past what each dimension of its vector
+/// adds (`ENTRY_DIMS`). Unfiltered reads of an index of 1,000 lists of
+/// 1,000 entries of 8 dimensions, probing 6 to 192 lists, took 41.5 ns an
+/// entry more for each entry more, and those of 223 lists of 224 entries
+/// of 256 dimensions, probing 6 and 48, 139 ns, where a whole scan of the
+/// table of 8 dimensions took 55.4 ns a row. So an entry costs 0.749 rows
+/// read at 8 dimensions and 2.51 at 256, 0.69 and a 141st of a row for
+/// each dimension.
+pub(in crate::physical) const ENTRY_COST: f64 = 0.69;
 
-/// \[DESIGN\] What a round of a read in rounds costs to start on this
-/// node's threads, in rows read. MEASURED_ROUND_START_PLACEHOLDER
-pub(in crate::physical) const ROUND_START: f64 = 1.0;
+/// \[DESIGN\] The dimensions of an entry's vector that cost a row read to
+/// measure, as `ENTRY_COST` says.
+pub(in crate::physical) const ENTRY_DIMS: f64 = 141.0;
+
+/// \[DESIGN\] What an entry of a list costs besides of a filter asked as
+/// the index searches, its row fetched and the condition evaluated, in
+/// rows read. Reads filtered so took 0.892 to 0.927 µs an entry, 0.895 the
+/// middle one, 16.2 rows read, of which measuring is 0.75.
+pub(in crate::physical) const FILTERED_ENTRY_COST: f64 = 15.4;
+
+/// \[DESIGN\] What a list read as a part of a round costs beyond its
+/// entries, in rows read: its part's start, the lists ordered by their
+/// centroids again, and its candidates handed to the asker. Unfiltered
+/// reads in parts on two threads took twice their time less the read
+/// alone's, over their lists, 160 to 220 µs a list, 165 µs the middle
+/// one, about 3,000 rows read.
+pub(in crate::physical) const LIST_PART_COST: f64 = 3_000.0;
+
+/// \[DESIGN\] How many times faster a read in rounds runs spread over two
+/// members of two threads each than alone, where its parts' starts and
+/// links are a small share of it. Such reads, of 0.94 and 1.0 s alone,
+/// took 2.02 and 2.08 times less spread.
+pub(in crate::physical) const SPREAD_SPEEDUP: f64 = 2.0;
 
 /// The first round of `read`, if its index searches it in rounds.
 pub(super) fn round_of(db: &State, read: &NearestRead) -> Option<Round> {
@@ -38,41 +73,71 @@ pub(super) fn round_of(db: &State, read: &NearestRead) -> Option<Round> {
     db.index_of(&read.index).ok()?.nearest_round(read.position, &read.cut_approximation()?)
 }
 
-/// What the parts of `read`'s round `round` share, in rows read: each
-/// entry of its lists measured, and of a filter asked as the index
-/// searches, each entry's row fetched besides.
-fn work(db: &State, read: &NearestRead, round: Round) -> f64 {
-    let filtered = read.condition.is_some() && read.approximate.as_ref().is_some_and(|a| a.strategy == Strategy::In);
-    let fetch = if filtered { db.storage_of(&read.table).map_or(DEFAULT_FETCH_COST, |s| s.fetch_cost(read.columns.len())) } else { 0.0 };
-    cost_of(round.entries) * (ENTRY_COST + fetch)
+/// The share of the rows a filter asked as `read`'s index searches keeps,
+/// or none of a read so filtered by nothing.
+fn kept(read: &NearestRead) -> Option<f64> {
+    let plan = read.approximate.as_ref().filter(|a| a.strategy == Strategy::In && read.condition.is_some())?;
+    Some(plan.selectivity.clamp(f64::MIN_POSITIVE, 1.0_f64))
 }
 
-/// The threads a read in rounds runs on, of `degree` the settings give. It
-/// is no more than the lists of its first round, and one unless its
-/// threads take more work off the statement's thread than a round costs
-/// to start. EXECUTOR.PARALLEL_MIN_ROWS of 0 reads every part on workers,
-/// such a read among them. A read whose index searches it in no rounds
-/// keeps `degree`.
-pub(super) fn degree(db: &State, read: &NearestRead, degree: usize) -> usize {
+/// What a read whose first round is `round`, its filter keeping `kept`
+/// if any, reads in all: its work in rows read, its lists and its rounds.
+fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize) {
+    let widened = |n: usize, most: usize| kept.map_or(n, |s| crate::physical::parallel::rows_of(cost_of(n) / s).min(most).max(n));
+    let (entries, lists) = (widened(round.entries, round.live), widened(round.lists, round.all));
+    let each = ENTRY_COST + cost_of(round.dims) / ENTRY_DIMS + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
+    let mut rounds = 1_usize;
+    let mut read = round.lists.max(1);
+    while read < lists {
+        read = read.saturating_mul(2);
+        rounds = rounds.saturating_add(1);
+    }
+    (cost_of(entries) * each, lists, rounds)
+}
+
+/// Whether a read of work `work` over `lists` lists in `rounds` rounds,
+/// `first` rows asked of each list, gains spread, its links costing
+/// `trips` a morsel: `W·(T−1) > n·p + T·L`, as the module says.
+fn gains(work: f64, (lists, rounds, first): (usize, usize, usize), trips: f64) -> bool {
+    let links = cost_of(rounds) * trips * OPENED_MORSELS + cost_of(lists) * (trips + cost_of(first) * ROW_RETURNED);
+    work * (SPREAD_SPEEDUP - 1.0_f64) > cost_of(lists) * LIST_PART_COST + SPREAD_SPEEDUP * links
+}
+
+/// Whether EXECUTOR.PARALLEL_MIN_ROWS of 0 asks every part be read on
+/// workers and members, a read in rounds among them.
+fn forced(db: &State) -> bool {
+    db.settings.count(EXECUTOR_PARALLEL_MIN_ROWS) == 0
+}
+
+/// The threads the read in rounds `read`, the part `plan` reading `rows`
+/// rows, runs on, of `degree` the settings give. It keeps them only to
+/// spread, or as EXECUTOR.PARALLEL_MIN_ROWS of 0 asks, no more than the
+/// lists of its first round, and is read alone otherwise. A read whose
+/// index searches it in no rounds keeps `degree`.
+pub(super) fn degree(db: &State, (plan, read): (&Plan, &NearestRead), (rows, degree): (usize, usize)) -> usize {
     let Some(round) = round_of(db, read) else { return degree };
     let threads = degree.min(round.lists).max(1);
-    let forced = db.settings.count(EXECUTOR_PARALLEL_MIN_ROWS) == 0;
-    if forced || saves(work(db, read, round), threads) { threads } else { 1 }
-}
-
-/// Whether `threads` threads sharing `work` take more of it off the
-/// statement's thread than a round costs to start.
-fn saves(work: f64, threads: usize) -> bool {
-    threads > 1 && work - work / cost_of(threads) > ROUND_START
+    if forced(db) || members(db, plan, (rows, threads)).members > 0 { threads } else { 1 }
 }
 
 /// The morsels of a read in rounds whose first round is `round`, and what
 /// they share, take back and cost to open on members, a morsel taken back
 /// costing `trips` (`spread.rs`). Each list is a morsel giving back the
 /// rows the read asks at most, and the read's opening costs its links as
-/// any part's does.
+/// any part's does. A read that gains nothing spread shares nothing, so
+/// it is worth no member, unless EXECUTOR.PARALLEL_MIN_ROWS of 0 asks it
+/// spread.
 pub(super) fn costs_of(db: &State, (read, round): (&NearestRead, Round), trips: f64) -> (usize, (f64, f64, f64)) {
-    (round.lists, costs(work(db, read, round), (read.first, round.lists), trips))
+    let shared = if forced(db) { read_in_all(round, kept(read)).0 } else { shared(round, (kept(read), read.first), trips) };
+    (round.lists, costs(shared, (read.first, round.lists), trips))
+}
+
+/// The work a read whose first round is `round` shares spread, its filter
+/// keeping `kept` if any and `first` rows asked, a morsel taken back
+/// costing `trips`: all of it if it gains spread, else none.
+fn shared(round: Round, (kept, first): (Option<f64>, usize), trips: f64) -> f64 {
+    let (work, lists, rounds) = read_in_all(round, kept);
+    if gains(work, (lists, rounds, first), trips) { work } else { 0.0_f64 }
 }
 
 /// What the parts of a read in rounds share, take back and cost to open on
