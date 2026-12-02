@@ -114,7 +114,7 @@ impl PluginIndex {
         crate::bytes::Put::put_bytes(&mut payload, &self.0.locator);
         put_values(&mut payload, &key.0)?;
         crate::bytes::Put::put_u64(&mut payload, row);
-        let held = answer(&self.0.link.plain(INDEX_HOLDS, payload)?, |r| r.u8())?;
+        let held = answer(&self.0.link.plain(INDEX_HOLDS, payload)?, crate::bytes::Reader::u8)?;
         match held {
             0 => Ok(false),
             1 => Ok(true),
