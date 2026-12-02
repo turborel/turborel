@@ -226,8 +226,8 @@ fn a_primary_whose_changes_stopped_as_a_hand_over_failed_is_started_again() {
         assert_eq!(stopped, Some(SqlState::CONNECTION_FAILURE), "its abort record refused as a connection lost");
         let probe = primary.db.session("APP");
         let refused = probe.run("INSERT INTO T VALUES (4)").and_then(|_| probe.commit()).unwrap_err();
-        let class = refused.sqlstate().class();
-        assert!(class == "08" || class == "40", "a known refusal: {refused}");
+        let state = refused.sqlstate();
+        assert!(state.class() == "08" || state.class() == "40", "a known refusal: {refused}");
         mute(&muted, &[(other, primary.id)], false);
         assert!(handing.join().unwrap().is_err(), "the hand-over failed, the member asked never caught up");
         pending.join().unwrap().is_ok()

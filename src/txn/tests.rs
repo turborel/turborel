@@ -567,6 +567,9 @@ impl Log for Lost {
     fn end(&self) -> Lsn {
         self.0.end()
     }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.0.bytes_between(from, to)
+    }
 }
 
 /// Verifies: [DESIGN] RULES.md D1618, D1413. A sync its log refuses as a
