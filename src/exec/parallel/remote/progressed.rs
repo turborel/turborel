@@ -123,8 +123,8 @@ mod tests {
         told(&watch, 2, (&counts, 1));
         assert_eq!(rows.members(), [(2, Some(900))]);
         let older = done(&[7]);
-        let counts = counts_of(&older).unwrap();
-        told(&watch, 5, (&counts, 1));
+        let fewer = counts_of(&older).unwrap();
+        told(&watch, 5, (&fewer, 1));
         assert_eq!(rows.members(), [(2, Some(900)), (5, None)], "not known");
     }
 }
