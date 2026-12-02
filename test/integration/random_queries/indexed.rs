@@ -346,23 +346,29 @@ fn a_link_lost_midway_under_explain_analyze_ends() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1518, D1580. A filtered nearest read
-/// through the IVF index, searched in rounds and spread, has members give
-/// morsels of its rounds while a round holds more morsels than this
-/// node's threads, and gives them none once each round holds no more,
-/// every round then read here, its rows the same each way, whatever the
-/// members' faults.
+/// through the IVF index, searched in rounds and planned to spread, has
+/// members give morsels of its rounds while a round holds more morsels
+/// than this node's threads, and gives them none once each round holds no
+/// more, every round then read here, its rows the same each way, whatever
+/// the members' faults. Its morsels of eight rows and members of one
+/// thread each have the planner spread it at either degree, where the
+/// morsels of four rows the other cases read cost more to take back than
+/// a read asking six rows a morsel saves.
 #[test]
 fn a_round_of_no_more_morsels_than_threads_stays_here() {
     let (db, loopback, [alone, _, spread]) = setting();
     let sql = "SELECT K FROM D WHERE K < 130 ORDER BY VECTOR_DISTANCE(DV, TO_VECTOR('[3,5,7,9]', 4, 'FLOAT32'), 'EUCLIDEAN') \
                FETCH APPROX FIRST 6 ROWS ONLY HINT (VECTOR_INFILTER)";
     db.maintain().unwrap();
+    for set in ["SET EXECUTOR.MORSEL_ROWS = 8", "SET EXECUTOR.SPREAD_WORKERS = 1"] {
+        exec(&spread, set).unwrap();
+    }
     let expected = rows(&alone, sql);
     let last = std::cell::RefCell::new(String::new());
     let gave = |s: &Session| {
         let shown = explained(s, &format!("EXPLAIN ANALYZE {sql}"));
         loopback.joined();
-        assert!(shown.contains("rounds="), "{shown}");
+        assert!(shown.contains("in rounds, spread over up to") && shown.contains("rounds="), "{shown}");
         let given = shown.contains("morsels on members=") && !shown.contains("morsels on members=0");
         last.replace(shown);
         given
@@ -375,7 +381,7 @@ fn a_round_of_no_more_morsels_than_threads_stays_here() {
         gave(&spread)
     });
     assert!(some, "two threads here leave members morsels:\n{}", last.borrow());
-    exec(&spread, "SET EXECUTOR.DEGREE = 4096").unwrap();
+    exec(&spread, "SET EXECUTOR.DEGREE = 64").unwrap();
     assert_eq!(rows(&spread, sql), expected);
     loopback.joined();
     let none = (0..16).all(|seed| {
