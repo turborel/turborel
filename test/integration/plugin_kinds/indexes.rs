@@ -114,15 +114,15 @@ fn an_index_method_serves_the_nearest() {
     s.rollback().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D227. An index whose program was told
-/// writes after its last checkpoint, and is not clean as a crash leaves
-/// it, is rebuilt from its table as the database reopens; a clean one is
-/// reopened as it is.
-#[test]
-fn an_index_is_rebuilt_after_a_crash() {
-    let scratch = Scratch::new("plugin-indexes-recovery");
+/// A database of KINDS, its objects `objects`, with T of 40 rows and an
+/// index of SORTED, checkpointed, then rows inserted and deleted, fewer
+/// than a BATCH so the program is told none of them, committed, and the
+/// database opened again as after a crash. It asserts the index answers
+/// for the rows the table holds.
+fn reopened_after_a_crash(test: &str, objects: &str) {
+    let scratch = Scratch::new(test);
     let root = scratch.path("plugins");
-    install(&root, ("KINDS", "1.0.0"), &manifest("KINDS", "1.0.0", "", KINDS));
+    install(&root, ("KINDS", "1.0.0"), &manifest("KINDS", "1.0.0", "", objects));
     let dir = scratch.path("db");
     let open = || {
         let db = Database::new();
@@ -149,4 +149,24 @@ fn an_index_is_rebuilt_after_a_crash() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K BETWEEN 0 AND 1000").unwrap(), ["32"]);
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 101").unwrap(), ["after"]);
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = 5").unwrap(), ["0"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D227. An index whose program was told
+/// writes after its last checkpoint, and is not clean as a crash leaves
+/// it, is rebuilt from its table as the database reopens; a clean one is
+/// reopened as it is, and mended by its key's rows.
+#[test]
+fn an_index_is_rebuilt_after_a_crash() {
+    reopened_after_a_crash("plugin-indexes-recovery", KINDS);
+}
+
+/// Verifies: [EXTENSION] RULES.md D2754, D1497. A clean index of a method
+/// whose manifest says it SUPPORTS HOLDS is mended after a crash by HOLDS,
+/// asked of each row recovery touched, and answers for the rows the table
+/// holds, every row redone found and none deleted.
+#[test]
+fn an_index_of_a_method_that_supports_holds_is_mended_by_it() {
+    let objects = KINDS.replace("INDEX METHOD SORTED SUPPORTS (EQUALITY, RANGE)", "INDEX METHOD SORTED SUPPORTS (EQUALITY, RANGE, HOLDS)");
+    assert_ne!(objects, KINDS, "SORTED supports HOLDS");
+    reopened_after_a_crash("plugin-indexes-holds", &objects);
 }
