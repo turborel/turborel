@@ -34228,7 +34228,8 @@ trains, repairs and consolidates nothing, and only writes its pages.
   view it knows for a run, in a frame of its own beside the consensus's
   (`replication/wholes.rs`). Its first byte, 15, is no other frame's on
   the links, where the consensus takes 1 to 14 and the driver 0xF0 to
-  0xF2, and a frame is answered as an ask only if it reads back whole as
+  0xF3, as the registry of the links' tags holds and its test checks
+  (D1680), and a frame is answered as an ask only if it reads back whole as
   one, so a frame of another kind is never taken for one. The node asks
   at once, as the primary changes, and again after a view timeout, each
   wait doubling up to eight of it. The
