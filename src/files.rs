@@ -1,31 +1,29 @@
 //! \[DESIGN\] The file manager (RULES.md D56). Every file a database opens
 //! through the `FileSystem` it was given is registered and limited here.
 //!
-//! `FileManager` is a `FileSystem` over the one the database was given.
-//! Each file it opens is a handle that keeps where it is and how it is
-//! opened again, and counts its reads, writes and syncs. At most
-//! FILES.MAX_OPEN of a database's files are open at once (0 for no
-//! limit). To open one past it, the one used least recently and not being
-//! read or written is closed, and opened again as it is next used. While
-//! every open file is being read or written, the next waits for one to be
-//! done. Reads and writes of one file take its handle shared, so they go
-//! on at once, and only closing it takes it whole.
+//! `FileManager` is a `FileSystem` over the one the database was given. Each
+//! file it opens is a handle that keeps where it is and how it is opened again,
+//! and counts its reads, writes and syncs. At most FILES.MAX_OPEN of a
+//! database's files are open at once (0 for no limit). To open one past it, the
+//! one used least recently and not being read or written is closed, and opened
+//! again as it is next used. While every open file is being read or written,
+//! the next waits for one to be done. Reads and writes of one file take its
+//! handle shared, so they go on at once, and only closing it takes it whole.
 //!
 //! A file closed with writes not yet synced would lose the error of their
-//! writeback, because on Linux a sync through a descriptor opened after the error
-//! need not report it, so a later sync could succeed though data was lost.
-//! So a file with writes not yet synced is closed only after the files
-//! without, and synced (`Durability::Data`) before it is closed. If that
-//! sync fails, the file stays open, the failure is told, and it is kept
-//! for the file's next sync to return, so no later sync stands for the
-//! writes lost.
+//! writeback, because on Linux a sync through a descriptor opened after the
+//! error need not report it, so a later sync could succeed though data was
+//! lost. So a file with writes not yet synced is closed only after the files
+//! without, and synced (`Durability::Data`) before it is closed. If that sync
+//! fails, the file stays open, the failure is told, and it is kept for the
+//! file's next sync to return, so no later sync stands for the writes lost.
 //!
 //! The registry is the database's, shared by its snapshots, so
-//! INFORMATION_SCHEMA.FILES shows each file (`system/files.rs`), of its
-//! kind, class of durability and owner (`classes.rs`). As the
-//! database closes, every descriptor is closed (`Registry::close_all`),
-//! a file with writes not yet synced synced first, before its directory's
-//! lock is given up, and none is opened after.
+//! INFORMATION_SCHEMA.FILES shows each file (`system/files.rs`), of its kind,
+//! class of durability and owner (`classes.rs`). As the database closes, every
+//! descriptor is closed (`Registry::close_all`), a file with writes not yet
+//! synced synced first, before its directory's lock is given up, and none is
+//! opened after.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -446,8 +444,7 @@ struct Managed {
 
 impl DiskFile for Managed {
     fn read_at(&self, buf: &mut [u8], offset: u64) -> Result<usize> {
-        // [DESIGN] The bytes are counted on the thread's meter, for its
-        // statement (RULES.md D2541).
+        // [DESIGN] The bytes are counted on the thread's meter, for its statement (RULES.md D2541).
         self.handle.with(self.id, Use::Read, |f| f.read_at(buf, offset)).inspect(|&n| crate::threads::meter::read(n))
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
