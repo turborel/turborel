@@ -1,4 +1,4 @@
-//! A refusal not to be retried, SQLSTATE 08T01 (RULES.md D2486). The
+//! A refusal not to be retried, SQLSTATE 08T01 (RULES.md D2486, D2487). The
 //! client gives it as the server told it, tries no other host, and reads
 //! it even when its Hello could not be sent, as a server may write it
 //! before it reads one (D1452).
@@ -63,7 +63,7 @@ fn settings(uri: &str) -> Settings {
     Settings::resolve_in(&Options::from_uri(uri).unwrap(), |_| None).unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D2486, D201. A refusal of SQLSTATE 08T01,
+/// Verifies: [EXTENSION] RULES.md D2487, D2486, D201. A refusal of SQLSTATE 08T01,
 /// written before the Hello is read or in reply to it, is given as the
 /// server told it, and the next host of the list is never tried. A pool
 /// gets it once, after one try. MC/DC of trying the next host, 08T01 or
@@ -103,7 +103,7 @@ impl Write for Closed {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D2486, D1452. A Hello that cannot be sent
+/// Verifies: [EXTENSION] RULES.md D2487, D1452. A Hello that cannot be sent
 /// gives the refusal the server wrote before it closed, as told. With
 /// none waiting it gives the failure to send, SQLSTATE 08006.
 #[test]

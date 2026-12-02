@@ -1,16 +1,18 @@
 //! The mutations of who may watch, back up and reach a database (RULES.md
-//! D2480 to D2487) cover a prepared EXPLAIN refused, the role BACKUP's
+//! D2480 to D2489) cover a prepared EXPLAIN refused, the role BACKUP's
 //! statements and views, a monitor's views with paths held back, a
 //! monitor's EXPLAIN widened and its literals hidden, the role a grant
 //! with no session makes, the node's hold over the owner's switch and out
 //! of SQL's reach, the hold's refusal of logins and of open sessions but a
-//! BACKUP holder's, and a client stopping at 08T01 and reading a refusal
-//! its Hello could not be sent past.
+//! BACKUP holder's, a client stopping at 08T01 and reading a refusal its
+//! Hello could not be sent past, and SIGHUP taking the hold again from the
+//! file, a line taken out lifting it, `--set` winning, and the message set
+//! before the hold.
 
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 19] = [
+pub const ACCESS: [Mutation; 21] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -200,5 +202,25 @@ pub const ACCESS: [Mutation; 19] = [
         replacement: "",
         integration: &[],
         unit: &["held::tests::a_reload_tells_no_refusal_without_its_message"],
+    },
+    Mutation {
+        name: "hold-line-gone-kept",
+        package: Package::Turboreld,
+        breaks: "a reload leaves a setting the file no longer names as it was, so taking the line out lifts no hold (RULES.md D2488)",
+        file: "turboreld/src/held.rs",
+        original: "(name, self.db.reset_setting(name))",
+        replacement: "(name, Ok::<(), SqlError>(()))",
+        integration: &[],
+        unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
+    },
+    Mutation {
+        name: "hold-reload-over-set",
+        package: Package::Turboreld,
+        breaks: "a reload sets what `--set` gave as the file says, so the command line no longer wins (RULES.md D2488)",
+        file: "turboreld/src/held.rs",
+        original: "        let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));",
+        replacement: "        let own = HOLD.iter();",
+        integration: &[],
+        unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
     },
 ];
