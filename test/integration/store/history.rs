@@ -84,8 +84,8 @@ fn changed(db: &Database, clock: &FixedClock, at: &mut i64) {
 /// pages of a table never changed, which the newest checkpoint reads too,
 /// are no part of it. A
 /// crash and an opening walk them afresh and find the same. Past the
-/// minute, a checkpoint lets them go and both count none, after another
-/// opening too. A database on a store has no archive or backup here, and
+/// minute, a checkpoint lets them go and both count none, after a close
+/// past it and another opening too. A database on a store has no archive or backup here, and
 /// counts none of either.
 #[test]
 fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
@@ -117,6 +117,9 @@ fn a_store_counts_the_checkpoints_it_keeps_and_lets_go() {
     let none = vec![vec![Some(0), Some(0), Some(0), Some(0), Some(0)]];
     assert_eq!(retained(&db, "OWNER"), none, "past the retention");
     assert_eq!(walked_checkpoints(&*store, &dir), 0);
+    // The close's checkpoint keeps the one before while it is young, so
+    // the clock passes the retention first.
+    clock.set(at + 120 * SECOND);
     db.close().unwrap();
     drop(db);
     let db = opened_at(&store, &dir, &clock);
