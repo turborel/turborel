@@ -268,8 +268,10 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// SQLCODE -916 if the bytes are not its parameters.
     fn params(&self, r: &mut Reader<'_>) -> Result<DataType>;
 
-    /// The width of a value of `t` in a record's fixed part, if it has one.
-    /// None for a value of variable length.
+    /// The width every value of `t` takes in a record, if they all take
+    /// one. None for a value of variable length. The record keeps a column
+    /// of a width past `engine::record::IN_PLACE_MOST` with those of
+    /// varying width, not in its fixed part (RULES.md D1608).
     fn record_width(&self, t: &DataType) -> Option<usize>;
 
     /// The bytes of `v`, not null, as a column of `t` in a record. They are
