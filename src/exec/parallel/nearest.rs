@@ -83,7 +83,7 @@ impl NearestSplit {
 
     /// The rows of morsel `n`, a part of a round of a search in rounds by
     /// `rounds` for `query`, its tally kept.
-    fn rounded(&self, (rounds, query): (&dyn NearestRounds, &NearestQuery), n: usize) -> crate::error::Result<Vec<Row>> {
+    fn rounded(&self, (rounds, query): (&dyn NearestRounds, &NearestQuery), n: usize) -> Result<Vec<Row>> {
         let (rows, tally) = round_part(&self.read, (rounds, query), (&self.db, self.tx), (&self.cuts, n))?;
         if let (Some(tally), Some(slot)) = (tally, self.tallies().get_mut(n)) {
             *slot = Some(tally);
@@ -142,7 +142,7 @@ pub(super) fn run(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<H
     if let Plan::Nearest(read) = plan
         && let Some(rounds) = rounds_of(read, db)?
     {
-        return Ok(super::rounds::run(plan, (db, tx), degree, rounds));
+        return Ok(Held::Kept(super::rounds::run(plan, (db, tx), degree, rounds)));
     }
     let Held::Kept(streamed) = super::streamed(plan, (db, tx), degree)? else { return Ok(Held::GaveWay) };
     let (plan, db) = (plan.clone(), db.clone());
