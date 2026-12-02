@@ -70,7 +70,7 @@ fn of(replicas: u32) -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
+    Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0, plain: 0 }
 }
 
 /// A group of three.
@@ -132,7 +132,7 @@ pub fn retaining() -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas keeping 200 bytes of the log, crashing often, half of
@@ -157,7 +157,7 @@ pub fn losing() -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas with real databases, with 2000 moments of faults and
@@ -184,7 +184,7 @@ pub fn databases() -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0 }
+    Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas and four spares, through the faults of `three` but
@@ -229,7 +229,7 @@ pub fn filling() -> Plan {
         stall: 0,
         stall_moments: 1,
     };
-    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0 }
+    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults, spread: 0, plain: 0 }
 }
 
 /// Three replicas with the faults of `databases`, whose primary is asked
@@ -286,5 +286,16 @@ pub fn stalling() -> Plan {
     plan.faults.weather = Weather { drop: 0, duplicate: 0, delay: 10, late: 0, late_delay: 1 };
     (plan.faults.partition, plan.faults.crash, plan.faults.disk_error) = (0, 0, 0);
     (plan.faults.stall, plan.faults.stall_moments) = (3, 150);
+    plan
+}
+
+/// Three replicas through the faults of `three`, the last `plain` of them
+/// speaking none of the links' capabilities, as members of a build without
+/// them (RULES.md D1682). With one plain, the two others ask each other
+/// before a view change and count it willing. With two, the one left asks
+/// none, and the plain ones change views by their own timers.
+pub fn mixed(plain: u32) -> Plan {
+    let mut plan = of(3);
+    plan.plain = plain;
     plan
 }

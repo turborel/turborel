@@ -26,6 +26,7 @@ pub mod plans;
 mod plugged;
 mod rng;
 mod seeding;
+mod speech;
 mod world;
 
 use std::path::PathBuf;
@@ -45,6 +46,7 @@ pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
 pub use plugged::{ALL_PARTS, Part, Plug, Plugging};
 pub use rng::{PER_MILLE, Rng};
+pub use speech::Speech;
 pub use world::{Moved, World};
 
 use super::group::Make;
@@ -132,6 +134,10 @@ pub struct Plan {
     /// primary's real database reads spread over the members
     /// (`sim/databases/spreading.rs`).
     pub spread: u32,
+    /// \[DESIGN\] The last replicas, the spares counted, that speak none
+    /// of the links' capabilities, as members of a build without them
+    /// (`sim/speech.rs`).
+    pub plain: u32,
 }
 
 impl Plan {
@@ -175,6 +181,9 @@ pub struct Report {
     pub seeded: u64,
     /// Stalls of the whole group (RULES.md D1624).
     pub stalls: u64,
+    /// \[DESIGN\] Frames the consensus sent a member whose link does not
+    /// speak them, each withheld (`sim/speech.rs`).
+    pub strays: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by

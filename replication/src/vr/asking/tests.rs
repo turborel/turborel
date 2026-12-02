@@ -4,7 +4,8 @@
 
 use super::super::frame::{AskChange, ChangeAnswer, Message};
 use super::super::{Status, Vr, VrOptions};
-use crate::{Member, Output, ReplicaId};
+use crate::capabilities::ASKED_CHANGES;
+use crate::{Capabilities, Consensus, Member, Output, ReplicaId};
 
 /// Replica `me` of a group of three, new, normal in view 0, its options
 /// the defaults: a view timeout of 10 ticks.
@@ -167,4 +168,54 @@ fn an_answer_normal_in_a_later_view_teaches_it() {
     let mut ahead = asking(ahead);
     ahead.on_change_answer(refusal(3, 1, true), &mut Vec::new());
     assert_eq!((ahead.status, ahead.view), (Status::ViewChange, 2), "an earlier view, changing");
+}
+
+/// The members `out` sends an ASKCHANGE to.
+fn asked(out: &[Output]) -> Vec<ReplicaId> {
+    sent(out).into_iter().filter(|(_, m)| matches!(m, Message::AskChange(_))).map(|(to, _)| to).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D1682. A member whose link does not speak
+/// asked view changes is sent no ASKCHANGE and counts as willing, so a
+/// replica of three whose one other speaker is silent still starts the
+/// view change at once, as the member without them would by its timer.
+/// MC/DC of counting it: with its link speaking them it is asked and not
+/// counted, and the view change waits for an answer. A member told again
+/// that it speaks them is asked again, and one told it does not is kept
+/// unasked as the replica asks again at the next beat.
+#[test]
+fn a_member_without_asked_changes_is_never_asked_and_counts_as_willing() {
+    let built = Capabilities::built();
+    let mut speaking = replica(2);
+    speaking.spoken(ReplicaId(3), built);
+    speaking.timers.heard = speaking.options.view_timeout_ticks;
+    let mut out = Vec::new();
+    speaking.ask_change(false, &mut out);
+    assert_eq!(asked(&out), [ReplicaId(1), ReplicaId(3)], "both speak them");
+    assert_eq!(speaking.status, Status::Normal, "no answer yet");
+
+    let mut mixed = replica(2);
+    mixed.spoken(ReplicaId(3), built.without(ASKED_CHANGES));
+    mixed.timers.heard = mixed.options.view_timeout_ticks;
+    let mut out = Vec::new();
+    mixed.ask_change(false, &mut out);
+    assert_eq!(asked(&out), [ReplicaId(1)], "never asked");
+    assert_eq!((mixed.status, mixed.view), (Status::ViewChange, 1), "counted willing");
+
+    let mut again = replica(2);
+    again.spoken(ReplicaId(3), Capabilities::NONE);
+    again.spoken(ReplicaId(3), built);
+    again.timers.heard = again.options.view_timeout_ticks;
+    let mut out = Vec::new();
+    again.ask_change(false, &mut out);
+    assert_eq!(asked(&out), [ReplicaId(1), ReplicaId(3)], "told again it speaks them");
+
+    let mut kept = replica(2);
+    kept.spoken(ReplicaId(1), Capabilities::NONE);
+    kept.spoken(ReplicaId(3), Capabilities::NONE);
+    kept.timers.heard = kept.options.view_timeout_ticks.saturating_add(1);
+    let mut out = Vec::new();
+    kept.ask_change(true, &mut out);
+    assert!(asked(&out).is_empty(), "a beat asks none of them");
+    assert_eq!(kept.status, Status::ViewChange);
 }

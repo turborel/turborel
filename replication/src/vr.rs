@@ -571,6 +571,9 @@ impl Consensus for Vr {
     fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
         self.acknowledged()
     }
+    fn spoken(&mut self, member: ReplicaId, capabilities: crate::Capabilities) {
+        self.asking.spoken(member, capabilities);
+    }
 
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
