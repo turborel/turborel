@@ -221,7 +221,9 @@ The database then refuses row changes, commits that wrote, definitions
 and checkpoints. Reads, rollbacks and commits that wrote nothing go on.
 An abort record that cannot be appended after its transaction's records
 stops the database the same way, or recovery could put rows back over
-later commits (D1258).
+later commits (D1258). Each change after is refused as an I/O error,
+or as a connection lost if the log refused the record as one, as a
+group's log does while its replica takes no record (D1618).
 
 The transaction whose sync failed is in doubt. Its session is told that
 whether it committed is not known, it never becomes durable, and no
@@ -314,7 +316,9 @@ recovery's memory does not grow with the log (D38).
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
 images are gathered as the change is redone and looked up in batches,
-spread over the workers by row. The few still there are taken back on
+spread over the workers by row. Each look up finds the one entry,
+however many rows share its key, or reads a key's rows once for the
+batch where the method cannot find one entry (D2750). The few still there are taken back on
 one thread after, in order, so the pages a removal frees are freed as
 one thread frees them, whatever order the workers ran in. The image after of a change logged past
 the capture is left out, as the checkpoint captured nothing after its
@@ -448,7 +452,8 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599, D1615, D1628, D1629, D1641, D1643 and D1644 in RULES.md.
+  to D1599, D1615, D1618, D1628, D1629, D1641, D1643 and D1644 in
+  RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,
