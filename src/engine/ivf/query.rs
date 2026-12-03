@@ -20,7 +20,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use super::write::floats_of;
 use super::{Inner, Ivf, Shape, lists};
 use crate::disk::pager::PageId;
-use crate::engine::hnsw::{Filter, Gauge, RERANK_FACTOR, Search, finish};
+use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
@@ -182,7 +182,7 @@ impl Ivf {
         let rerank = inner.tuning.rerank.load(Relaxed);
         let again = state.codec.is_some() && gauge.decodes_pool(rerank);
         let wanted = if state.codec.is_some() && (rerank || again) { pool } else { k };
-        let width = state.codec.as_deref().map_or(0, |c| c.code_bytes());
+        let width = state.codec.as_deref().map_or(0, Codec::code_bytes);
         codes.clear();
         codes.resize(if again { wanted.saturating_mul(width) } else { 0 }, 0);
         for (n, (_, at)) in order.iter().enumerate() {
@@ -205,21 +205,7 @@ impl Ivf {
                 }
             }
         }
-        // Not re-ranked, the rows asked are the pool's nearest decoded, as
-        // a search decoding every code found them. Only the pool's codes
-        // are decoded, once the scan is done.
-        b.vector.resize(inner.dims, 0.0);
-        let mut found: Vec<(f32, u64)> = match state.codec.as_deref().filter(|_| again) {
-            Some(book) => heap
-                .drain()
-                .map(|n| {
-                    let at = n.slot.saturating_mul(width);
-                    book.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), &mut b.vector);
-                    (gauge.metric.between(gauge.probe, (&b.vector, n.norm)), n.row)
-                })
-                .collect(),
-            None => heap.drain().map(|n| (n.distance, n.row)).collect(),
-        };
+        let mut found = pooled(&mut heap, (state.codec.as_deref().filter(|_| again), gauge), (&codes, width), &mut b.vector);
         drop(scorer);
         drop(state);
         (b.heap, b.order, b.codes) = (heap, order, codes);
@@ -277,10 +263,37 @@ impl Ivf {
     }
 }
 
+/// The (distance, row) of each of `heap`'s entries, which it empties.
+/// Given a codec, a search not re-ranked whose pool is measured again on
+/// decoded vectors (D2790), each entry's code kept in `codes` is decoded
+/// into `vector` and measured by `gauge`, so the rows asked are the pool's
+/// nearest decoded, as a search decoding every code found them. Only the
+/// pool's codes are decoded, once the scan is done.
+fn pooled(
+    heap: &mut BinaryHeap<Near>,
+    (codec, gauge): (Option<&dyn Codec>, Gauge<'_>),
+    (codes, width): (&[u8], usize),
+    vector: &mut Vec<f32>,
+) -> Vec<(f32, u64)> {
+    let Some(codec) = codec else { return heap.drain().map(|n| (n.distance, n.row)).collect() };
+    vector.resize(gauge.probe.0.len(), 0.0);
+    heap.drain()
+        .map(|n| {
+            let at = n.slot.saturating_mul(width);
+            codec.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
+            (gauge.metric.between(gauge.probe, (vector.as_slice(), n.norm)), n.row)
+        })
+        .collect()
+}
+
+/// Codes kept by slot, of `width` bytes each, with the code of the entry
+/// at hand: (codes, code, width).
+type Slots<'a> = Option<(&'a mut [u8], &'a [u8], usize)>;
+
 /// Keeps `near` among the `k` nearest of `heap`. Given `codes`, of codes
 /// of `width` bytes, its code goes in the slot of the entry it displaces,
 /// or the next slot free.
-fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Option<(&mut [u8], &[u8], usize)>)) {
+fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Slots<'_>)) {
     let full = heap.len() >= k;
     if full && heap.peek().is_none_or(|far| near >= *far) {
         return;

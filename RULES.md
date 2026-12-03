@@ -36473,6 +36473,13 @@ vectors they decode to. Which do is fixed by `Codebook::ranks`.
   ranks as the metric does.
 - Inserts, links and repairs measure decoded vectors as before
   (`Gauge::full`), so the graph an index builds does not change.
+- A query's measure is made once a search, so its cost is a read's,
+  apart from each code's. PQ's table of a long vector is many spans
+  of a few dimensions each, and called a kernel for each centroid of
+  each, which cost more than scanning a few thousand codes. Spans
+  shorter than the kernels' lanes are summed in a loop of its own, in
+  the order every kernel sums them (D571), so the table is the same bit
+  for bit.
 
 With RERANK ON, the default, the engine gives `RERANK_FACTOR` (4) times
 the rows asked, and the executor measures each exactly (D94). PQ's and
@@ -36491,7 +36498,9 @@ measure of codes, as they were the nearest decoded. Of BQ the nearest by
 Hamming distance found fewer of the true nearest than the nearest decoded
 had, so the engine takes the widened pool by Hamming distance, measures
 only those codes again decoded, and gives the rows asked nearest by that
-(`Gauge::decodes_pool`). The tests hold each method's recall with each
+(`Gauge::decodes_pool`). IVF keeps the pool's codes as it scans and
+decodes them once the scan is done, as decoding each code the pool took
+on the way cost more than the scan. The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
 
 ## 2. Project layout
