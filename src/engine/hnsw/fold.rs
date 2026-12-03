@@ -77,7 +77,7 @@ impl Hnsw {
     pub(super) fn fold_written(&self) -> Result<Option<Folded>> {
         let inner = &*self.inner;
         let used = lock(&inner.memory)?.1;
-        let Ok(held) = inner.budget.reserve(used, "an HNSW index's copy for its image") else { return Ok(None) };
+        let Ok(reserved) = inner.budget.reserve(used, "an HNSW index's copy for its image") else { return Ok(None) };
         let (graph, codec) = self.codec_bytes()?;
         let (copy, over, mark, records) = {
             let hashes = graph.hashes();
@@ -93,7 +93,7 @@ impl Hnsw {
             let _ = w.abandon();
             return Err(error);
         }
-        drop((copy, held));
+        drop((copy, reserved));
         let (head, pages) = w.finish()?;
         Ok(Some(Folded { head, pages, over, mark, records }))
     }
@@ -102,40 +102,41 @@ impl Hnsw {
     /// records appended since its copy, and frees the old pages.
     pub(super) fn publish(&self, folded: Folded) -> Result<()> {
         let inner = &*self.inner;
+        let Folded { head, pages, over, mark, records } = folded;
         let graph = read(&inner.graph)?;
         let _appends = graph.hashes();
         let mut log = lock(&inner.log)?;
         let mut image_head = lock(&inner.image)?;
-        if *image_head != folded.over {
-            return free_pages(&inner.pool, inner.file, &folded.pages);
+        if *image_head != over {
+            return free_pages(&inner.pool, inner.file, &pages);
         }
-        let named = self.named(&folded, log.0.head).and_then(|old| self.new_log(folded.mark).map(|tail| (old, tail)));
+        let named = self.named(over, log.0.head).and_then(|old| self.new_log(mark).map(|tail| (old, tail)));
         let (old, tail) = match named {
             Ok(both) => both,
             Err(error) => {
                 // As above, as the meta page still names the old ones.
-                let _ = free_pages(&inner.pool, inner.file, &folded.pages);
+                let _ = free_pages(&inner.pool, inner.file, &pages);
                 return Err(error);
             }
         };
         let quantizer = inner.quantizer.as_ref().map(|q| q.name());
-        let bytes = meta_bytes(&self.config(), (inner.metric.name(), quantizer), (folded.head, tail.head));
+        let bytes = meta_bytes(&self.config(), (inner.metric.name(), quantizer), (head, tail.head));
         if let Err(error) = inner.pool.write(inner.file, inner.meta).map(|mut page| *page = bytes) {
             // As above, the new log's pages with the image's.
-            let _ = free_pages(&inner.pool, inner.file, &folded.pages);
+            let _ = free_pages(&inner.pool, inner.file, &pages);
             let _ = ChainReader::new(&inner.pool, inner.file, tail.head).and_then(ChainReader::pages).and_then(|pages| free_pages(&inner.pool, inner.file, &pages));
             return Err(error);
         }
-        *image_head = folded.head;
-        *log = (tail, log.1.saturating_sub(folded.records));
+        *image_head = head;
+        *log = (tail, log.1.saturating_sub(records));
         old.iter().try_for_each(|chain| free_pages(&inner.pool, inner.file, chain))
     }
 
-    /// The pages of the image `folded` was taken over and of the log of
-    /// first page `log`, which a publish frees.
-    fn named(&self, folded: &Folded, log: PageId) -> Result<[Vec<PageId>; 2]> {
+    /// The pages of the image of first page `image` and of the log of first
+    /// page `log`, which a publish frees.
+    fn named(&self, image: PageId, log: PageId) -> Result<[Vec<PageId>; 2]> {
         let inner = &*self.inner;
-        Ok([ChainReader::new(&inner.pool, inner.file, folded.over)?.pages()?, ChainReader::new(&inner.pool, inner.file, log)?.pages()?])
+        Ok([ChainReader::new(&inner.pool, inner.file, image)?.pages()?, ChainReader::new(&inner.pool, inner.file, log)?.pages()?])
     }
 
     /// A new log of the records of the log from `mark` to its end.
