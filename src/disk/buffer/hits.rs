@@ -90,8 +90,15 @@ impl Hints {
     fn table(&self) -> &Table {
         match self.current.load(Ordering::Acquire).checked_sub(1) {
             None => &self.first,
-            Some(n) => self.more.get(n).and_then(OnceLock::get).unwrap_or(&self.first),
+            Some(n) => self.grown(n),
         }
+    }
+
+    /// Table `n` of `more`, the one read once a pool has grown. It is kept
+    /// out of line so `table`, read on every hit, stays small.
+    #[inline(never)]
+    fn grown(&self, n: usize) -> &Table {
+        self.more.get(n).and_then(OnceLock::get).unwrap_or(&self.first)
     }
 
     /// Makes a table for a pool of `frames` frames, if they are past half
