@@ -32161,10 +32161,16 @@ indexes after the rest, though the entries mending adds and its
 workers' time on them are unchanged. Neither is in the look ups, which
 only taking back makes, nor in the pool, which reads and writes back
 the same pages either way. A profile of the whole open finds the
-threads' time a sixth more, spread thin: the hashes that seal pages read
-and written, the copying of pages in and out of the kernel, allocation,
-and threads waiting on locks, no function carrying a tenth of the rise.
-So no one change was found to win it back.
+threads' time a sixth more, on the same paths in near the same shares as
+before: the hashes that check a page read and seal a page written back
+when a frame is claimed, and those of the log's frames, the copying of
+pages in and out of the kernel, allocation, and threads waiting on
+locks, no function carrying a tenth of the rise. What moves is the
+thread. The thread replaying claims more of the frames, so it writes
+back and reads in more of the pages itself, two to three times its
+former share of the sealing, while the workers wait less. No path seals
+or reads a page that it did not before, so no one change was found to
+win it back.
 An open after a crash of a database grown past its checkpoint, with
 few deletes to take back, takes as long as before. An index
 that cannot hold its shape back has its entries only looked up on the
