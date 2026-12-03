@@ -55,6 +55,8 @@ pub(super) struct Folded {
     mark: (PageId, usize),
     /// The log's records at the mark.
     records: u64,
+    /// The pages of the old image, and of the old log up to the mark's.
+    old: Vec<PageId>,
 }
 
 impl Hnsw {
@@ -86,12 +88,12 @@ impl Hnsw {
     pub(super) fn fold_written(&self) -> Result<Folded> {
         let inner = &*self.inner;
         let (graph, codec) = self.codec_bytes()?;
-        let (frozen, over, mark, records) = {
+        let (frozen, over, (head, mark), records) = {
             let _appends = graph.hashes();
             let log = lock(&inner.log)?;
             let over = *lock(&inner.image)?;
             let end = inner.pool.read(inner.file, log.0.last.0)?.len();
-            (image::Frozen::copied(&graph), over, (log.0.last, end), log.1)
+            (image::Frozen::copied(&graph), over, (log.0.head, (log.0.last, end)), log.1)
         };
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
         if let Err(error) = image::write(&graph, &codec, &frozen, &mut w) {
@@ -100,15 +102,26 @@ impl Hnsw {
             return Err(error);
         }
         drop(graph);
-        let (head, pages) = w.finish()?;
-        Ok(Folded { head, pages, over, mark, records })
+        let (image_head, pages) = w.finish()?;
+        // The pages a publish frees, read now as writers go on, as only the
+        // log past the mark changes. A save meanwhile may free them, so a
+        // failed read then is no error, as the publish gives the fold up.
+        match self.before(over, head, mark.0) {
+            Ok(old) => Ok(Folded { head: image_head, pages, over, mark, records, old }),
+            Err(_) if *lock(&inner.image)? != over => Ok(Folded { head: image_head, pages, over, mark, records, old: Vec::new() }),
+            Err(error) => {
+                // As above.
+                let _ = free_pages(&inner.pool, inner.file, &pages);
+                Err(error)
+            }
+        }
     }
 
     /// Names `folded`'s image in the meta page, with a new log of the
     /// records appended since its mark, and frees the old pages.
     pub(super) fn publish(&self, folded: Folded) -> Result<()> {
         let inner = &*self.inner;
-        let Folded { head, pages, over, mark, records } = folded;
+        let Folded { head, pages, over, mark, records, mut old } = folded;
         let graph = read(&inner.graph)?;
         let _appends = graph.hashes();
         let mut log = lock(&inner.log)?;
@@ -116,8 +129,10 @@ impl Hnsw {
         if *image_head != over {
             return free_pages(&inner.pool, inner.file, &pages);
         }
-        let named = self.named(over, log.0.head).and_then(|old| self.new_log(mark).map(|tail| (old, tail)));
-        let (old, tail) = match named {
+        // The log's pages past the mark's, appended since.
+        let since = ChainReader::new(&inner.pool, inner.file, mark.0).and_then(ChainReader::pages);
+        let named = since.and_then(|since| self.new_log(mark).map(|tail| (since, tail)));
+        let (since, tail) = match named {
             Ok(both) => both,
             Err(error) => {
                 // As above, as the meta page still names the old ones.
@@ -135,14 +150,17 @@ impl Hnsw {
         }
         *image_head = head;
         *log = (tail, log.1.saturating_sub(records));
-        old.iter().try_for_each(|chain| free_pages(&inner.pool, inner.file, chain))
+        old.extend(since.iter().skip(1));
+        free_pages(&inner.pool, inner.file, &old)
     }
 
-    /// The pages of the image of first page `image` and of the log of first
-    /// page `log`, which a publish frees.
-    fn named(&self, image: PageId, log: PageId) -> Result<[Vec<PageId>; 2]> {
+    /// The pages of the image of first page `image`, and of the log of
+    /// first page `log` up to its page `last`, which a publish frees.
+    fn before(&self, image: PageId, log: PageId, last: PageId) -> Result<Vec<PageId>> {
         let inner = &*self.inner;
-        Ok([ChainReader::new(&inner.pool, inner.file, image)?.pages()?, ChainReader::new(&inner.pool, inner.file, log)?.pages()?])
+        let mut old = ChainReader::new(&inner.pool, inner.file, image)?.pages()?;
+        old.extend(ChainReader::new(&inner.pool, inner.file, log)?.pages_to(last)?);
+        Ok(old)
     }
 
     /// A new log of the records of the log from `mark` to its end.

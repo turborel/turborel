@@ -152,7 +152,7 @@ pub const MENDED_LOOKUPS: [Mutation; 13] = [
         breaks: "a fold's image takes each count as it is written, so a remove after the mark is replayed over a count it already holds",
         file: "src/engine/hnsw/image.rs",
         original: "top: graph.top(), counts: Some(counts) }",
-        replacement: "top: graph.top(), counts: { drop(counts); None } }",
+        replacement: "top: graph.top(), counts: { drop::<Vec<u32>>(counts); None } }",
         integration: &[],
         unit: &[COUNTED],
     },

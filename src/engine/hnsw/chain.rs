@@ -232,6 +232,17 @@ impl<'p> Reader<'p> {
         Ok(self.pages)
     }
 
+    /// The pages of the stream from its first to `last`, one of them, as
+    /// `pages` gives them, though a writer appends pages past `last`.
+    ///
+    /// # Errors
+    ///
+    /// As `new`.
+    pub fn pages_to(mut self, last: PageId) -> Result<Vec<PageId>> {
+        while self.id != last && self.advance()? {}
+        Ok(self.pages)
+    }
+
     /// Whether a read failed for the stream's end, not a malformed page.
     pub fn ended(&self) -> bool {
         self.ended

@@ -115,11 +115,12 @@ fn an_index_method_serves_the_nearest() {
 }
 
 /// A database of KINDS, its objects `objects`, with T of 40 rows and an
-/// index of SORTED, checkpointed, then rows inserted and deleted, fewer
-/// than a BATCH so the program is told none of them, committed, and the
-/// database opened again as after a crash. It asserts the index is
+/// index of SORTED, checkpointed, then two rows inserted and ten deleted
+/// by `delete`, fewer than a BATCH, committed, and the database opened
+/// again as after a crash. The program is told the writes only if
+/// `delete` reads the index, which gives them first. It asserts the index is
 /// searched and answers for the rows the table holds.
-fn reopened_after_a_crash(test: &str, objects: &str) {
+fn reopened_after_a_crash(test: &str, objects: &str, delete: &str) {
     let scratch = Scratch::new(test);
     let root = scratch.path("plugins");
     install(&root, ("KINDS", "1.0.0"), &manifest("KINDS", "1.0.0", "", objects));
@@ -140,7 +141,7 @@ fn reopened_after_a_crash(test: &str, objects: &str) {
     s.commit().unwrap();
     db.checkpoint().unwrap();
     s.run("INSERT INTO T VALUES (100, 'after'), (101, 'after')").unwrap();
-    s.run("DELETE FROM T WHERE K < 10").unwrap();
+    s.run(delete).unwrap();
     s.commit().unwrap();
     drop(s);
     drop(db);
@@ -155,20 +156,22 @@ fn reopened_after_a_crash(test: &str, objects: &str) {
 
 /// Verifies: [EXTENSION] RULES.md D227. An index whose program was told
 /// writes after its last checkpoint, and is not clean as a crash leaves
-/// it, is rebuilt from its table as the database reopens; a clean one is
-/// reopened as it is, and mended by its key's rows.
+/// it, is rebuilt from its table as the database reopens. The delete
+/// reads the index, so the program is told the inserts before it.
 #[test]
 fn an_index_is_rebuilt_after_a_crash() {
-    reopened_after_a_crash("plugin-indexes-recovery", KINDS);
+    reopened_after_a_crash("plugin-indexes-recovery", KINDS, "DELETE FROM T WHERE K < 10");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2754, D1497. A clean index of a method
 /// whose manifest says it SUPPORTS HOLDS is mended after a crash by HOLDS,
 /// asked of each row recovery touched, and answers for the rows the table
-/// holds, every row redone found and none deleted.
+/// holds, every row redone found and none deleted. The delete reads no
+/// index, so the program is told no write and the index stays clean.
 #[test]
 fn an_index_of_a_method_that_supports_holds_is_mended_by_it() {
     let objects = KINDS.replace("INDEX METHOD SORTED SUPPORTS (EQUALITY, RANGE)", "INDEX METHOD SORTED SUPPORTS (EQUALITY, RANGE, HOLDS)");
     assert_ne!(objects, KINDS, "SORTED supports HOLDS");
-    reopened_after_a_crash("plugin-indexes-holds", &objects);
+    let values: Vec<String> = (0..10).map(|k| format!("'v{k}'")).collect();
+    reopened_after_a_crash("plugin-indexes-holds", &objects, &format!("DELETE FROM T WHERE V IN ({})", values.join(", ")));
 }
