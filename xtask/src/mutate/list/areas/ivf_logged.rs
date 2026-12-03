@@ -30,11 +30,13 @@ const WIDENED: &str = "physical::parallel::rounds::tests::a_filter_widens_a_read
 const GAINS: &str = "physical::parallel::rounds::tests::a_read_in_rounds_gains_spread_past_its_rounds_and_links";
 /// The test of an entry's cost by its code and dimensions.
 const ENTRY: &str = "physical::parallel::rounds::tests::an_entry_costs_as_its_code_and_dimensions_measured";
+/// The test of an entry read past the buffer pool.
+const COLD: &str = "physical::parallel::rounds::tests::an_entry_past_the_buffer_pool_costs_its_bytes_read_cold";
 /// The file of a read in rounds' prices.
 const PRICES: &str = "src/physical/parallel/rounds.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 32] = [
+pub const IVF_LOGGED: [Mutation; 33] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -342,16 +344,6 @@ pub const IVF_LOGGED: [Mutation; 32] = [
         unit: &[CROSSOVER, WIDENED],
     },
     Mutation {
-        name: "ivf-rounds-codes-alike",
-        package: Package::Core,
-        breaks: "an entry of BQ's code is priced as a full vector",
-        file: PRICES,
-        original: "        Coded::Binary => BINARY_ENTRY,",
-        replacement: "        Coded::Binary => FULL_ENTRY,",
-        integration: &[],
-        unit: &[ENTRY],
-    },
-    Mutation {
         name: "ivf-rounds-no-least-entry",
         package: Package::Core,
         breaks: "a full vector of few dimensions is priced below what it measured",
@@ -360,5 +352,25 @@ pub const IVF_LOGGED: [Mutation; 32] = [
         replacement: "    base + cost_of(dims) * each",
         integration: &[],
         unit: &[ENTRY],
+    },
+    Mutation {
+        name: "ivf-rounds-no-knee",
+        package: Package::Core,
+        breaks: "a full vector past 256 dimensions is priced below what it measured",
+        file: PRICES,
+        original: "    let past = cost_of(dims.saturating_sub(KNEE_DIMS)) * PAST_KNEE;",
+        replacement: "    let past = 0.0_f64;",
+        integration: &[],
+        unit: &[ENTRY, COLD],
+    },
+    Mutation {
+        name: "ivf-rounds-cold-free",
+        package: Package::Core,
+        breaks: "an index larger than the buffer pool is priced as if the pool held it",
+        file: PRICES,
+        original: "    if round.live.saturating_mul(bytes) > pool { cost_of(bytes) * COLD_BYTE } else { 0.0_f64 }",
+        replacement: "    0.0_f64",
+        integration: &[],
+        unit: &[COLD],
     },
 ];

@@ -1,8 +1,11 @@
 use super::super::spread::OPENED_MORSELS;
-use super::{Coded, READ_AGAIN, ROUND_COST, Round, costs, entry_cost, gains, read_in_all, shared};
+use super::{Coded, READ_AGAIN, ROUND_COST, Round, cold_cost, costs, entry_cost, gains, read_in_all, shared};
 
 /// A morsel taken back, EXECUTOR.SPREAD_MORSEL_COST's default.
 const TRIPS: f64 = 700.0_f64;
+
+/// The buffer pool's bytes, STORAGE.POOL_BYTES's default.
+const POOL: usize = 128 << 20;
 
 /// The first round of `probes` lists of an index of `all` lists holding
 /// `live` entries of `dims` dimensions.
@@ -26,18 +29,18 @@ fn a_read_in_rounds_spreads_only_past_the_measured_crossover() {
     let third = Some(1.0_f64 / 3.0_f64);
     let fiftieth = Some(0.02_f64);
     for (probes, first) in [(6, 7), (48, 7), (192, 7), (48, 100), (192, 1_000)] {
-        assert_eq!(shared(round(probes, many, 8), (None, first), TRIPS), 0.0_f64, "{probes} probes, {first} rows");
+        assert_eq!(shared((round(probes, many, 8), POOL), (None, first), TRIPS), 0.0_f64, "{probes} probes, {first} rows");
     }
-    assert_eq!(shared(round(6, many, 8), (third, 7), TRIPS), 0.0_f64, "a third kept of 6 probes");
-    assert_eq!(shared(round(6, few, 8), (None, 7), TRIPS), 0.0_f64, "6 long lists");
+    assert_eq!(shared((round(6, many, 8), POOL), (third, 7), TRIPS), 0.0_f64, "a third kept of 6 probes");
+    assert_eq!(shared((round(6, few, 8), POOL), (None, 7), TRIPS), 0.0_f64, "6 long lists");
     for (probes, kept) in [(6, None), (48, None), (6, third)] {
-        assert_eq!(shared(round(probes, long, 256), (kept, 7), TRIPS), 0.0_f64, "{probes} probes of 256 dimensions");
+        assert_eq!(shared((round(probes, long, 256), POOL), (kept, 7), TRIPS), 0.0_f64, "{probes} probes of 256 dimensions");
     }
-    assert!(shared(round(48, many, 8), (third, 7), TRIPS) > 0.0_f64, "a third kept of 48 probes");
-    assert!(shared(round(6, many, 8), (fiftieth, 7), TRIPS) > 0.0_f64, "a fiftieth kept");
-    assert!(shared(round(24, many, 8), (fiftieth, 100), TRIPS) > 0.0_f64, "a fiftieth kept, 100 rows");
-    assert!(shared(round(16, few, 8), (None, 7), TRIPS) > 0.0_f64, "16 long lists");
-    assert!(shared(round(6, few, 8), (third, 7), TRIPS) > 0.0_f64, "long lists, a third kept");
+    assert!(shared((round(48, many, 8), POOL), (third, 7), TRIPS) > 0.0_f64, "a third kept of 48 probes");
+    assert!(shared((round(6, many, 8), POOL), (fiftieth, 7), TRIPS) > 0.0_f64, "a fiftieth kept");
+    assert!(shared((round(24, many, 8), POOL), (fiftieth, 100), TRIPS) > 0.0_f64, "a fiftieth kept, 100 rows");
+    assert!(shared((round(16, few, 8), POOL), (None, 7), TRIPS) > 0.0_f64, "16 long lists");
+    assert!(shared((round(6, few, 8), POOL), (third, 7), TRIPS) > 0.0_f64, "long lists, a third kept");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580. A filter keeping a third has the
@@ -49,16 +52,16 @@ fn a_read_in_rounds_spreads_only_past_the_measured_crossover() {
 #[test]
 fn a_filter_widens_a_read_in_rounds_as_its_serial_search_widens() {
     let first = round(6, (1_000, 1_000_000), 8);
-    let plain = read_in_all(first, None);
+    let plain = read_in_all((first, POOL), None);
     assert_eq!((plain.1, plain.2, plain.3), (6, 1, 1.0_f64));
-    let third = read_in_all(first, Some(1.0_f64 / 3.0_f64));
+    let third = read_in_all((first, POOL), Some(1.0_f64 / 3.0_f64));
     assert_eq!((third.1, third.2, third.3), (18, 3, READ_AGAIN));
     assert!(third.0 > 3.0_f64 * plain.0, "each entry filtered costs a fetch besides");
-    let fiftieth = read_in_all(first, Some(0.02_f64));
+    let fiftieth = read_in_all((first, POOL), Some(0.02_f64));
     assert_eq!((fiftieth.1, fiftieth.2), (300, 7));
-    let all = read_in_all(first, Some(1e-9_f64));
+    let all = read_in_all((first, POOL), Some(1e-9_f64));
     assert_eq!((all.1, all.3), (1_000, 1.0_f64), "no more than the index's lists, each read once");
-    assert!(read_in_all(round(6, (1_000, 1_000_000), 256), None).0 > plain.0, "longer vectors");
+    assert!(read_in_all((round(6, (1_000, 1_000_000), 256), POOL), None).0 > plain.0, "longer vectors");
 }
 
 /// Verifies: [DESIGN] RULES.md D1580 (MC/DC). A read gains spread only if
@@ -89,31 +92,41 @@ fn a_read_in_rounds_weighs_its_lists_work_against_its_links() {
     assert_eq!(costs(1.0_f64, (0, 3), 0.0_f64).1, 1.0_f64, "at least one row given back");
 }
 
-/// Verifies: [DESIGN] RULES.md D1580. An entry costs to measure what the
-/// sweep over dimensions and codes measured of it, within a tenth, in
-/// rows read of a whole scan's 55.4 ns: a full vector of 8, 32, 64, 128
-/// and 256 dimensions, and SQ8's, PQ's and BQ's codes of 64, 256 and 768.
+/// Verifies: [DESIGN] RULES.md D1580. An entry of a full vector costs to
+/// measure what the sweep over dimensions measured of it, within a tenth,
+/// in rows read of a whole scan's 55.4 ns, at 8, 32, 64, 128, 256 and 768
+/// dimensions, and each quantizer's code is priced as a full vector.
 #[test]
 fn an_entry_costs_as_its_code_and_dimensions_measured() {
-    let measured: [(Coded, usize, f64); 14] = [
-        (Coded::Full, 8, 40.4),
-        (Coded::Full, 32, 41.4),
-        (Coded::Full, 64, 62.2),
-        (Coded::Full, 128, 95.5),
-        (Coded::Full, 256, 169.3),
-        (Coded::Scalar, 64, 49.5),
-        (Coded::Scalar, 256, 122.6),
-        (Coded::Scalar, 768, 293.3),
-        (Coded::Product, 64, 105.3),
-        (Coded::Product, 256, 366.0),
-        (Coded::Product, 768, 1_088.4),
-        (Coded::Binary, 64, 405.4),
-        (Coded::Binary, 256, 1_523.5),
-        (Coded::Binary, 768, 4_264.8),
-    ];
-    for (coded, dims, ns) in measured {
+    let measured: [(usize, f64); 6] = [(8, 40.4), (32, 41.4), (64, 62.2), (128, 95.5), (256, 169.3), (768, 377.0)];
+    for (dims, ns) in measured {
         let rows = ns / 55.4_f64;
-        let priced = entry_cost(coded, dims);
-        assert!((priced / rows - 1.0_f64).abs() < 0.1_f64, "{coded:?} of {dims}: {priced} against {rows}");
+        let priced = entry_cost(Coded::Full, dims);
+        assert!((priced / rows - 1.0_f64).abs() < 0.1_f64, "{dims}: {priced} against {rows}");
+        for coded in [Coded::Scalar, Coded::Product, Coded::Binary] {
+            assert_eq!(entry_cost(coded, dims), priced, "{coded:?} of {dims}");
+        }
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1580. An index whose vectors the buffer
+/// pool holds reads each entry at what measuring it costs, and one whose
+/// vectors are more than the pool at what the reads past the pool
+/// measured, within a tenth. Tables of 80,000 rows of 768 dimensions and
+/// 160,000 of 256 took 1,905 and 729 ns an entry, and 10,000 of 768 read
+/// cold 1,962 ns.
+#[test]
+fn an_entry_past_the_buffer_pool_costs_its_bytes_read_cold() {
+    let entry = |rows: usize, dims: usize| {
+        let round = Round { lists: 50, entries: rows, all: 50, live: rows, dims, coded: Coded::Full };
+        entry_cost(Coded::Full, dims) + cold_cost(round, POOL)
+    };
+    assert_eq!(entry(20_000, 768), entry_cost(Coded::Full, 768), "held by the pool");
+    for (rows, dims, ns) in [(80_000, 768, 1_905.0_f64), (160_000, 256, 729.0_f64)] {
+        let priced = entry(rows, dims);
+        let read = ns / 55.4_f64;
+        assert!((priced / read - 1.0_f64).abs() < 0.1_f64, "{rows} of {dims}: {priced} against {read}");
+    }
+    let cold = entry_cost(Coded::Full, 768) + cold_cost(Round { lists: 50, entries: 1, all: 50, live: 1 << 30, dims: 768, coded: Coded::Full }, POOL);
+    assert!((cold / (1_962.0_f64 / 55.4_f64) - 1.0_f64).abs() < 0.1_f64, "read cold: {cold}");
 }

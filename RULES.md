@@ -34270,9 +34270,15 @@ the index's live entries times the lists probed over its lists. A filter
 asked as the index searches, keeping a share s of the rows, has the
 serial search scan about 1/s times those lists and entries, up to the
 index's, in 1 + ⌈log2(1/s)⌉ rounds. An entry of d dimensions costs to
-measure, in rows read, 0.437 + d/98 and at least 0.738 as a full vector,
-0.551 + d/161 as SQ8's code, 0.224 + d/39.5 as PQ's and 1.55 + d/10.2 as
-BQ's, and of such a filter 15.4 more for its row fetched and checked. Read on this
+measure, in rows read, 0.437 + d/98 and at least 0.738 as a full vector
+up to 256 dimensions, and a 137th of a row more for each dimension past
+256. Where the index's vectors are more than the buffer pool holds, a
+scan of its lists lets each page go before it is read again, so each
+entry costs a 102nd of a row more for each byte of its vector. Of such a
+filter an entry costs 15.4 more for its row fetched and checked. A
+quantizer's code is priced as a full vector, as its search decodes each
+entry and measures the vector, until each code is measured by its own
+distance, whose prices then follow. Read on this
 node's threads alone the parts were slower than the read alone at every
 size measured, up to reads of a second, so a read in rounds is cut into
 parts only to spread. Spread over two members of two threads its work
@@ -34297,11 +34303,15 @@ read's median of seven runs, against a whole scan's time a row. An
 entry's cost is a sweep. Unfiltered reads probing every one of 50 lists
 of tables of 10,000, 20,000 and 40,000 rows, so of exactly that many
 entries, gave each entry's time as their slope, straight in the entries
-at every point, for full vectors of 8, 32, 64, 128 and 256 dimensions
-and for each quantizer's code of 64, 256 and 768. A full vector cost
-the same at 8 and 32 dimensions and a line above, each code a line
-within 7% of every point. Full vectors of 768 dimensions were held by
-the cache, not their measuring, and are left out. The reads of the
+at every point, for full vectors of 8, 32, 64, 128 and 256 dimensions.
+A full vector cost the same at 8 and 32 dimensions and a line above,
+within 3% of every point. At 768 dimensions tables of 10,000 to 80,000
+rows were read again and again alone, and right after a table larger
+than the buffer pool. Those the pool held cost 377 ns an entry, below the
+line, so the price bends at 256 dimensions. Read past the pool every
+table cost 0.497 to 0.606 ns more a byte of its vectors, over seven reads
+at 768 and 256 dimensions, and tables of more vector bytes than the pool
+cost as much read again alone, within a tenth. The reads of the
 crossover were of indexes of 1,000 lists of 1,000 entries and 64 lists
 of 15,625 entries of 8 dimensions and 223 lists of 224 entries of 256
 dimensions. A filtered entry's cost is the slope of the filtered reads, the reading

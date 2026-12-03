@@ -42,25 +42,46 @@ use crate::storage::cost_of;
 /// entries at every point, where a whole scan took 55.4 ns a row. A full
 /// vector took 40.4, 41.4, 62.2, 95.5 and 169.3 ns at 8, 32, 64, 128 and
 /// 256 dimensions, a line from 32 dimensions up and no less below, so 0.437
-/// rows and a 98th of a row a dimension, at least 0.738. Its reads at 768
-/// dimensions were held by the cache, not their measuring, so they say
-/// nothing of it.
+/// rows and a 98th of a row a dimension, at least 0.738. Past 256
+/// dimensions it costs `PAST_KNEE` more a dimension.
 pub(in crate::physical) const FULL_ENTRY: (f64, f64, f64) = (0.437, 0.010_2, 0.738);
 
+/// \[DESIGN\] The dimensions past which an entry costs `PAST_KNEE` a
+/// dimension more, not `FULL_ENTRY`'s.
+pub(in crate::physical) const KNEE_DIMS: usize = 256;
+
+/// \[DESIGN\] What each dimension past `KNEE_DIMS` adds to an entry's cost,
+/// in rows read. Full vectors of 768 dimensions in the buffer pool, read
+/// again and again, took 377 ns an entry, the slope of tables of 10,000
+/// and 20,000 rows, 207.7 ns more than at 256 dimensions over 512
+/// dimensions, a 137th of a row each, where `FULL_ENTRY`'s line would give
+/// 459 ns.
+pub(in crate::physical) const PAST_KNEE: f64 = 0.007_32;
+
+/// \[DESIGN\] What a byte of an entry costs more to read when the index's
+/// vectors are more than the buffer pool holds, in rows read. A scan of
+/// lists larger than the pool lets each page go before it is read again,
+/// so every entry is read from outside it. Tables of 768 and 256
+/// dimensions read right after a table larger than the pool, and tables of
+/// more vector bytes than the pool read again alone, took 0.497 to 0.606
+/// ns a byte of their vectors more an entry than those the pool held, over
+/// seven reads, 0.544 the mean, a 102nd of a row.
+pub(in crate::physical) const COLD_BYTE: f64 = 0.009_82;
+
 /// \[DESIGN\] What an entry of SQ8's code costs to measure, as
-/// `FULL_ENTRY` says. It took 49.5, 122.6 and 293.3 ns at 64, 256 and 768
-/// dimensions, a line within 6% of each.
-pub(in crate::physical) const SCALAR_ENTRY: (f64, f64, f64) = (0.551, 0.006_21, 0.0);
+/// `FULL_ENTRY` says. A quantized index's search measures each entry
+/// through its code's own distance once that is built, so its codes are
+/// priced as full vectors until then, and their prices follow that
+/// change.
+pub(in crate::physical) const SCALAR_ENTRY: (f64, f64, f64) = FULL_ENTRY;
 
-/// \[DESIGN\] What an entry of PQ's code costs to measure, as `FULL_ENTRY`
-/// says. It took 105.3, 366.0 and 1,088.4 ns at 64, 256 and 768
-/// dimensions, a line within 3% of each.
-pub(in crate::physical) const PRODUCT_ENTRY: (f64, f64, f64) = (0.224, 0.025_3, 0.0);
+/// \[DESIGN\] What an entry of PQ's code costs to measure, as
+/// `SCALAR_ENTRY` says.
+pub(in crate::physical) const PRODUCT_ENTRY: (f64, f64, f64) = FULL_ENTRY;
 
-/// \[DESIGN\] What an entry of BQ's code costs to measure, as `FULL_ENTRY`
-/// says. It took 405.4, 1,523.5 and 4,264.8 ns at 64, 256 and 768
-/// dimensions, a line within 7% of each.
-pub(in crate::physical) const BINARY_ENTRY: (f64, f64, f64) = (1.55, 0.098_5, 0.0);
+/// \[DESIGN\] What an entry of BQ's code costs to measure, as
+/// `SCALAR_ENTRY` says.
+pub(in crate::physical) const BINARY_ENTRY: (f64, f64, f64) = FULL_ENTRY;
 
 /// \[DESIGN\] What an entry of a list costs besides of a filter asked as
 /// the index searches, its row fetched and the condition evaluated, in
@@ -105,7 +126,7 @@ fn kept(read: &NearestRead) -> Option<f64> {
 }
 
 /// What an entry of `dims` dimensions, held as `coded`, costs to measure,
-/// as `FULL_ENTRY` says.
+/// as `FULL_ENTRY` and `PAST_KNEE` say.
 fn entry_cost(coded: Coded, dims: usize) -> f64 {
     let (base, each, least) = match coded {
         Coded::Full => FULL_ENTRY,
@@ -113,16 +134,26 @@ fn entry_cost(coded: Coded, dims: usize) -> f64 {
         Coded::Product => PRODUCT_ENTRY,
         Coded::Binary => BINARY_ENTRY,
     };
-    (base + cost_of(dims) * each).max(least)
+    let past = cost_of(dims.saturating_sub(KNEE_DIMS)) * PAST_KNEE;
+    (base + cost_of(dims.min(KNEE_DIMS)) * each).max(least) + past
 }
 
-/// What a read whose first round is `round`, its filter keeping `kept`
-/// if any, reads in all, its work in rows read, its lists and its rounds,
-/// and how many times its rounds read its entries.
-fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize, f64) {
+/// What an entry of `round` costs more to read from outside a buffer pool
+/// of `pool` bytes, all its vector's bytes at `COLD_BYTE` if the index's
+/// vectors are more than the pool, else nothing.
+fn cold_cost(round: Round, pool: usize) -> f64 {
+    let bytes = round.dims.saturating_mul(4);
+    if round.live.saturating_mul(bytes) > pool { cost_of(bytes) * COLD_BYTE } else { 0.0_f64 }
+}
+
+/// What a read whose first round is `round`, of a buffer pool of `pool`
+/// bytes, its filter keeping `kept` if any, reads in all, its work in rows
+/// read, its lists and its rounds, and how many times its rounds read its
+/// entries.
+fn read_in_all((round, pool): (Round, usize), kept: Option<f64>) -> (f64, usize, usize, f64) {
     let widened = |n: usize, most: usize| kept.map_or(n, |s| crate::physical::parallel::rows_of(cost_of(n) / s).min(most).max(n));
     let (entries, lists) = (widened(round.entries, round.live), widened(round.lists, round.all));
-    let each = entry_cost(round.coded, round.dims) + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
+    let each = entry_cost(round.coded, round.dims) + cold_cost(round, pool) + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
     let mut rounds = 1_usize;
     let mut read = round.lists.max(1);
     while read < lists {
@@ -170,16 +201,18 @@ pub(super) fn degree(db: &State, (plan, read): (&Plan, &NearestRead), (rows, deg
 /// A read that gains nothing spread shares nothing, so it is worth no
 /// member, unless EXECUTOR.PARALLEL_MIN_ROWS of 0 asks it spread.
 pub(super) fn costs_of(db: &State, (read, round): (&NearestRead, Round), trips: f64) -> (usize, (f64, f64, f64)) {
-    let (work, lists, _, _) = read_in_all(round, kept(read));
-    let shared = if forced(db) { work } else { shared(round, (kept(read), read.first), trips) };
+    let pool = crate::settings::pool_bytes(db.settings.get(crate::settings::POOL_BYTES));
+    let (work, lists, _, _) = read_in_all((round, pool), kept(read));
+    let shared = if forced(db) { work } else { shared((round, pool), (kept(read), read.first), trips) };
     (round.all, costs(shared, (read.first, lists), trips))
 }
 
-/// The work a read whose first round is `round` shares spread, its filter
-/// keeping `kept` if any and `first` rows asked, a morsel taken back
-/// costing `trips`: all of it if it gains spread, else none.
-fn shared(round: Round, (kept, first): (Option<f64>, usize), trips: f64) -> f64 {
-    let (work, lists, rounds, again) = read_in_all(round, kept);
+/// The work a read whose first round is `round` shares spread, of a buffer
+/// pool of `pool` bytes, its filter keeping `kept` if any and `first` rows
+/// asked, a morsel taken back costing `trips`, all of it if it gains
+/// spread, else none.
+fn shared((round, pool): (Round, usize), (kept, first): (Option<f64>, usize), trips: f64) -> f64 {
+    let (work, lists, rounds, again) = read_in_all((round, pool), kept);
     if gains((work, again), (lists, rounds, first), trips) { work } else { 0.0_f64 }
 }
 
