@@ -25,11 +25,17 @@ use crate::error::Result;
 use crate::sync::{lock, read};
 
 /// \[DESIGN\] The nodes of an image whose writing costs as much as one
-/// record's replay, which is an insert. Measured (RULES.md D2753).
-pub(super) const REPLAY_NODES: u64 = 1;
+/// record's replay, which is an insert. Measured at the default M and
+/// efConstruction in a release build, a record's replay cost as much as
+/// writing 556, 790, 1,286 and 748 nodes of image at 4, 32, 128 and 768
+/// dimensions. The least is rounded down, so a fold is never due before
+/// a replay would cost more (RULES.md D2753).
+pub(super) const REPLAY_NODES: u64 = 500;
 /// \[DESIGN\] The nodes of an image whose writing costs as much as a save
-/// of an empty graph, its pages and meta page. Measured (RULES.md D2753).
-pub(super) const SAVE_NODES: u64 = 1;
+/// apart from its nodes, its first pages and meta page. Measured as above,
+/// a save of one node cost as much as writing 33 nodes at the fewest
+/// dimensions, and fewer at more, rounded down (RULES.md D2753).
+pub(super) const SAVE_NODES: u64 = 32;
 
 /// An image written of a copy of the graph, which the meta page does not
 /// name yet.
