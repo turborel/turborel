@@ -157,7 +157,7 @@ impl Filling<'_> {
         else {
             return fail(Code::Api, "[DESIGN] a kept plan holds an index join no kept plan holds");
         };
-        let (left, cond) = (self.boxed(*left)?, cond.map(|c| self.cond(c)).transpose()?);
+        let (left, cond) = (self.boxed(*left)?, cond.map(|c| self.cond(*c).map(Box::new)).transpose()?);
         let outer = Preserved::Inner;
         Ok(Plan::IndexJoin {
             watch: crate::physical::Watch::default(),

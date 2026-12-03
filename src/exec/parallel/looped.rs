@@ -49,7 +49,7 @@ type Wave = Arc<Vec<Mutex<Vec<Row>>>>;
 fn joins_alone(plan: &Plan) -> bool {
     let Plan::IndexJoin { outer, spatial: None, probe, cond, .. } = plan else { return false };
     let gives_as_read = !matches!(outer, Preserved::Both(_));
-    gives_as_read && !matches!(probe, JoinProbe::Predicate { .. }) && cond.as_ref().is_none_or(calm_cond)
+    gives_as_read && !matches!(probe, JoinProbe::Predicate { .. }) && cond.as_deref().is_none_or(calm_cond)
 }
 
 /// The degree the index join `plan` probes on, by the parts run in

@@ -211,7 +211,7 @@ fn table_join(probing: Probing, join: Equijoin<'_>, (left, rows): (Plan, f64), s
                 JoinProbe::Range(Box::new(Ranged { equal: keys.into_boxed_slice(), bounds: probing.bounds.into_boxed_slice() }))
             }
         },
-        cond,
+        cond: cond.map(Box::new),
         width: probing.width,
         columns: probing.needed.into_boxed_slice(),
         detail: detail.into(),

@@ -36,7 +36,7 @@ fn index_join(outer: Preserved, cond: Option<Cond>, left: Plan) -> Plan {
         index: "T_K".into(),
         method: "btree".into(),
         probe: JoinProbe::Prefix(vec![0].into_boxed_slice()),
-        cond,
+        cond: cond.map(Box::new),
         width: 1,
         columns: vec![0].into_boxed_slice(),
         detail: "".into(),

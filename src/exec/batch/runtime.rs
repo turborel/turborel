@@ -144,7 +144,7 @@ fn row_by_row(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
         // A DISTINCT's every column is a grouping column (RULES.md D1066).
         Plan::IndexScan { .. } | Plan::Distinct { .. } => Some((column, false)),
         Plan::IndexJoin { left, cond, .. } => {
-            (!subqueried(cond.as_ref()) && column < stream::layout(left, db)?.1).then_some((column, false))
+            (!subqueried(cond.as_deref()) && column < stream::layout(left, db)?.1).then_some((column, false))
         }
         Plan::MergeJoin(m) => {
             if subqueried(m.cond.as_ref()) {

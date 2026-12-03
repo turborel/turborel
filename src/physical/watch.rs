@@ -238,6 +238,21 @@ impl fmt::Debug for Watch {
 mod tests {
     use super::*;
 
+    /// The bytes a plan took before its counting nodes held their watches,
+    /// as measured of the plan of that build. Planning moves plans by
+    /// value at every step, so a larger one costs each query planned.
+    const PLAN_BYTES: usize = 352;
+
+    /// Verifies: [EXTENSION] RULES.md D2641. A plan whose scans, index
+    /// scans, index joins and sorts each hold a watch is no larger than a
+    /// plan was before they held one, so a short query planned anew moves
+    /// no more bytes for its progress.
+    #[test]
+    fn a_plan_is_no_larger_for_its_watches() {
+        let bytes = std::mem::size_of::<crate::physical::Plan>();
+        assert!(bytes <= PLAN_BYTES, "a plan takes {bytes} bytes");
+    }
+
     /// Verifies: [EXTENSION] RULES.md D2642. A node's progress done a row at
     /// a time is told at the executor's batch, what gathered below it told
     /// as its teller is dropped, a batch done whole is told at once, and a

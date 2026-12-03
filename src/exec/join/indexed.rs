@@ -110,7 +110,7 @@ pub(in crate::exec) fn projected_over(plan: Plan, (output, read): (Option<Column
                 budget: prepared::budget(db).filter(|_| matches!(probe, JoinProbe::Predicate { .. })).map(Arc::clone),
                 prepared: None,
                 probe,
-                cond,
+                cond: cond.map(|c| *c),
                 nulls,
                 first,
                 matched,

@@ -107,7 +107,7 @@ fn plan(regions: Vec<Row>, argument: usize) -> Plan {
             outer: 1,
             beside: None,
         },
-        cond: Some(Cond::Compare(Expr::Call(function, args), CompOp::Eq, Expr::Const(number(1)))),
+        cond: Some(Box::new(Cond::Compare(Expr::Call(function, args), CompOp::Eq, Expr::Const(number(1))))),
         width: 2,
         columns: Box::new([0, 1]),
         detail: "".into(),

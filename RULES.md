@@ -37328,7 +37328,11 @@ plan is walked once. The hash streams the plan's form into its state as
 it walks the nodes, with nothing built or allocated, and the walk
 pushes each node's inputs on its one stack. The nodes' counts are held
 in the statement's one list, each node given its place in it, so a
-node allocates nothing for its count and a short query pays little. A statement's progress
+node allocates nothing for its count and a short query pays little.
+A plan is moved by value at each step of planning, so the watches leave
+it no larger than it was. The index join, the largest node, holds its
+condition boxed, and a test holds a plan within the bytes it took
+before its nodes held watches. A statement's progress
 is listed by its connection and the time it began, the plan's
 identifier naming it. So the plan's identifier and the node's number
 name one step of one plan on every run of it, and a plan kept for a

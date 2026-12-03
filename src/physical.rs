@@ -248,8 +248,10 @@ pub enum Plan {
         /// How each outer row supplies the index search bounds.
         probe: JoinProbe,
         /// The rest of the condition, over the pair's columns. It holds the
-        /// table's own filter and the join's.
-        cond: Option<Cond>,
+        /// table's own filter and the join's. It is boxed, so that this
+        /// node, the largest, makes every plan no larger than it was before
+        /// each counting node held its watch, as a test holds.
+        cond: Option<Box<Cond>>,
         /// The table's degree, the width of its nulls, and one more if
         /// `located`.
         width: usize,
