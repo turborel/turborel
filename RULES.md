@@ -32147,8 +32147,10 @@ pages taken out are freed only at a batch's end and the pool reuses
 none before. The replay's own work pays as much, and mending the
 indexes after the rest, though the entries mending adds and its
 workers' time on them are unchanged. Neither is in the look ups, which
-only taking back makes, so both are taken to be the pool left by the
-held frees, the pages it holds and those it must write back. An index
+only taking back makes, nor in the pool, which reads and writes back
+the same pages either way, so no cheap change was found to win it back.
+An open after a crash of a database grown past its checkpoint, with
+few deletes to take back, takes as long as before. An index
 that cannot hold its shape back has its entries only looked up on the
 workers, and those it holds taken back after, in the order the batch met
 them, by one worker of its own. Taking back every index's entries so
