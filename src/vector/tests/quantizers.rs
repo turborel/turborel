@@ -182,7 +182,7 @@ fn product_cosine_tables_use_the_centroid_norms() {
 /// JACCARD each decodes. Where a table ranks in a metric's units, it
 /// measures a code as the metric measures its decoded vector. Each
 /// decodes into the caller's buffer the vector it decodes into a vector
-/// of its own.
+/// of its own, and BQ's decoded vector codes as the code it came of.
 #[test]
 fn each_codebook_ranks_where_its_table_agrees_d2790() {
     let points = clustered(5);
@@ -207,5 +207,10 @@ fn each_codebook_ranks_where_its_table_agrees_d2790() {
         book.decode(&code, &mut own);
         book.decode_into(&code, &mut into);
         assert_eq!(own, into, "{name}");
+        if name == BQ {
+            let mut again = vec![0; book.code_bytes()];
+            book.encode(&into, &mut again);
+            assert_eq!(again, code, "a BQ code decodes to the corner it codes");
+        }
     }
 }
