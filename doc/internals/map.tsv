@@ -492,6 +492,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
 08-log	decision	D921	78dd5b638834b22f	
+08-log	decision	D2791	0000000000000000	
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
@@ -772,6 +773,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D56	450b654a7fedc868	
 12-replication	decision	D57	dfa75bb7172cc318	
 12-replication	decision	D926	6bf8a12bf4914104	
+12-replication	decision	D2792	0000000000000000	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	
 12-replication	item	replication/src/transfer.rs#StateTransfer	79573a7749725ba1	
