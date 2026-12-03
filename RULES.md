@@ -36919,7 +36919,13 @@ statements. CPU_CALLS counts the calls read. The CPU of a parallel
 part's workers is not counted, since each morsel would read the clock
 twice. A statement's CPU is then its reader's alone, as the column's
 documentation says. A run not sampled never asks for the clock, and a
-test counts the asks (`db/slow.rs`). A run's metering takes the meters'
+test counts the asks (`db/slow.rs`). A sampled run reads it in its first
+part and in a later one only once CPU_EVERY has passed since its last
+read. A cursor's parts are its opening and each fetch, and read at each,
+a cursor of many rows would read the file twice a row, more work than
+a fast fetch itself. Its CPU is that of the parts read, in the measure of their
+time to all of its time, which is right over many runs as a read
+statement's is over many statements. A run's metering takes the meters'
 readings from its sums as each part begins and adds the later ones as
 it pauses, wrapping, so it keeps no reading and is held in its cursor
 with no allocation.

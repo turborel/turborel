@@ -139,8 +139,10 @@ read of the CPU clock is a system call, so a session reads it for
 about one statement a second. The statement read is chosen by a random
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
-spell does not change which. CPU_MICROS scales the time read to every
-call. It is an estimate, within a quarter of the CPU run over a mixed
+spell does not change which. A query read reads the clock as it opens,
+and as a later fetch begins and ends only once a second has passed
+since, and its time is scaled from the spans read to all its work.
+CPU_MICROS scales the time read to every call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
 last call read, and of a prepared statement that of its plan. A changed PLAN_ID

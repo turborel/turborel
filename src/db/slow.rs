@@ -64,43 +64,74 @@ pub(super) struct Timed<T> {
 /// A part begun takes its readings from the sums, wrapping, and a part
 /// paused adds the later ones, so no reading is kept and the run's timing
 /// stays small enough to be held in its cursor with no allocation. A run
-/// not sampled never asks for the clock.
+/// not sampled never asks for the clock. A sampled one reads it in its
+/// first part, and in a later part only once CPU_EVERY has passed since
+/// it last read it, so a cursor fetched row by row reads it as seldom as
+/// its session reads it for statements. Its CPU time is that of the parts
+/// read, in the measure of their time to all of its time.
 struct Metering {
     /// What the parts before it grew the meters by, less the meters as the
     /// part working began, while one works.
     metered: Metered,
-    /// The CPU time likewise, if the run is sampled.
+    /// The CPU time of the parts read likewise, if the run is sampled.
     cpu: Option<u64>,
+    /// Reading the CPU clock: the time of the parts read, when it last read
+    /// it, if it has, and whether the part working reads it.
+    clock: Clock,
     /// The nanoseconds the server's requests of its parts waited for a
     /// worker (RULES.md D2543).
     worker: u64,
 }
 
+/// How a sampled run reads the CPU clock (RULES.md D2542).
+#[derive(Default)]
+struct Clock {
+    /// The time between reads.
+    every: Duration,
+    /// When it last read it, as a part paused, if it has.
+    last: Option<Instant>,
+    /// The time of the parts read.
+    read: Duration,
+    /// The part working reads it.
+    reading: bool,
+}
+
 impl Metering {
-    /// A run's metering, reading the CPU clock if `cpu`.
-    fn new(cpu: bool) -> Metering {
-        Metering { metered: Metered::default(), cpu: cpu.then_some(0), worker: 0 }
+    /// A run's metering, reading the CPU clock once in each `every` if
+    /// `cpu`.
+    fn new(cpu: bool, every: Duration) -> Metering {
+        Metering { metered: Metered::default(), cpu: cpu.then_some(0), clock: Clock { every, ..Clock::default() }, worker: 0 }
     }
 
-    /// A part of its work begins on this thread, of `activity`'s session.
-    fn resumed(&mut self, activity: &Activity) {
+    /// A part of its work begins on this thread at `now`, of `activity`'s
+    /// session.
+    fn resumed(&mut self, activity: &Activity, now: Instant) {
         self.worker = self.worker.saturating_add(activity.take_worker_wait());
         self.metered = self.metered.wrapping_less(meter::now());
-        // A system that tells no CPU time counts the run as reading none.
-        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_sub(now)));
+        let due = self.clock.last.is_none_or(|last| now.saturating_duration_since(last) >= self.clock.every);
+        self.clock.reading = self.cpu.is_some() && due;
+        if self.clock.reading {
+            // A system that tells no CPU time counts the run as reading none.
+            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|t| c.wrapping_sub(t)));
+        }
     }
 
-    /// The part working paused, on the thread it began on.
-    fn paused(&mut self) {
+    /// The part working paused at `now`, on the thread it began on, after
+    /// working `part`.
+    fn paused(&mut self, part: Duration, now: Instant) {
         self.metered = self.metered.wrapping_plus(meter::now());
-        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now)));
+        if std::mem::take(&mut self.clock.reading) {
+            self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|t| c.wrapping_add(t)));
+            self.clock.read = self.clock.read.saturating_add(part);
+            self.clock.last = Some(now);
+        }
     }
 
-    /// What it spent, summed.
-    fn spent(&self) -> Spent {
+    /// What it spent, summed, of its parts' time `busy`.
+    fn spent(&self, busy: Duration) -> Spent {
         let m = self.metered;
         Spent {
-            cpu: self.cpu,
+            cpu: self.cpu.map(|c| in_measure(c, busy, self.clock.read)),
             bytes: (m.bytes_read, m.bytes_written),
             pool: (m.pool_hits, m.pool_misses),
             waits: [0, 0, self.worker],
@@ -142,8 +173,9 @@ impl Session {
         let slow = slow(st, text, (&user, &self.stop)).map(Box::new);
         let now = Instant::now();
         let metering = tallied.as_ref().map(|_| {
-            let mut metering = Metering::new(activity.sampled(now, st.ran.statements.cpu_every()));
-            metering.resumed(activity);
+            let every = st.ran.statements.cpu_every();
+            let mut metering = Metering::new(activity.sampled(now, every), every);
+            metering.resumed(activity, now);
             metering
         });
         (slow.is_some() || tallied.is_some()).then(|| Timed { slow, tallied, since: Some(now), busy: Duration::ZERO, rows: 0, metering })
@@ -166,18 +198,21 @@ impl<T: AsRef<str>> Timed<T> {
         if self.since.is_some() {
             return;
         }
+        let now = Instant::now();
         if let Some(metering) = self.metering.as_mut() {
-            metering.resumed(activity);
+            metering.resumed(activity, now);
         }
-        self.since = Some(Instant::now());
+        self.since = Some(now);
     }
 
     /// Its work paused, until resumed.
     pub(super) fn paused(&mut self) {
         let Some(since) = self.since.take() else { return };
-        self.busy = self.busy.saturating_add(since.elapsed());
+        let now = Instant::now();
+        let part = now.saturating_duration_since(since);
+        self.busy = self.busy.saturating_add(part);
         if let Some(metering) = self.metering.as_mut() {
-            metering.paused();
+            metering.paused(part, now);
         }
     }
 
@@ -192,7 +227,7 @@ impl<T: AsRef<str>> Timed<T> {
         self.paused();
         stop.activity().sample_ended();
         if let Some(tallied) = self.tallied.take() {
-            let spent = self.metering.as_ref().map(Metering::spent).unwrap_or_default();
+            let spent = self.metering.as_ref().map(|m| m.spent(self.busy)).unwrap_or_default();
             tallied.done(stop.activity(), (u64::try_from(self.busy.as_micros()).unwrap_or(u64::MAX), self.rows), spent);
         }
         let Some(slow) = self.slow.take().filter(|s| self.busy >= s.after) else { return };
@@ -202,28 +237,59 @@ impl<T: AsRef<str>> Timed<T> {
     }
 }
 
+/// The CPU time `cpu` of parts that took `read` of a run's time `busy`,
+/// in the measure of all of it. Parts read in all of its time, or in none
+/// that a clock could tell, give it as it is.
+fn in_measure(cpu: u64, busy: Duration, read: Duration) -> u64 {
+    if read.is_zero() || read >= busy {
+        return cpu;
+    }
+    let scaled = u128::from(cpu).saturating_mul(busy.as_nanos()).checked_div(read.as_nanos()).unwrap_or(0);
+    u64::try_from(scaled).unwrap_or(u64::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Verifies: [DESIGN] RULES.md D2542, D2546. A run not sampled never
     /// asks for the CPU clock, over all the parts of its work begun and
-    /// paused, and a sampled one asks as each begins and pauses.
+    /// paused. A sampled one asks as its first part begins and pauses, and
+    /// as a later part does only once CPU_EVERY has passed since.
     #[test]
     fn a_run_not_sampled_reads_no_clock() {
         let activity = Activity::default();
+        let (every, at) = (Duration::from_secs(1), Instant::now());
         let before = meter::cpu_reads();
-        let mut unsampled = Metering::new(false);
+        let mut unsampled = Metering::new(false, every);
         for _ in 0..3_u8 {
-            unsampled.resumed(&activity);
-            unsampled.paused();
+            unsampled.resumed(&activity, at);
+            unsampled.paused(Duration::ZERO, at);
         }
         assert_eq!(meter::cpu_reads(), before, "no read");
-        assert_eq!(unsampled.spent().cpu, None);
-        let mut sampled = Metering::new(true);
-        sampled.resumed(&activity);
-        sampled.paused();
+        assert_eq!(unsampled.spent(Duration::ZERO).cpu, None);
+        let mut sampled = Metering::new(true, every);
+        for _ in 0..3_u8 {
+            sampled.resumed(&activity, at);
+            sampled.paused(Duration::ZERO, at);
+        }
         let asked: u64 = if cfg!(target_os = "linux") { 2 } else { 1 };
-        assert_eq!(meter::cpu_reads().saturating_sub(before), asked, "a read at each end");
+        assert_eq!(meter::cpu_reads().saturating_sub(before), asked, "a read at each end of the first part");
+        sampled.resumed(&activity, at.checked_add(every).unwrap_or(at));
+        sampled.paused(Duration::ZERO, at);
+        let later: u64 = if cfg!(target_os = "linux") { 4 } else { 1 };
+        assert_eq!(meter::cpu_reads().saturating_sub(before), later, "a part a CPU_EVERY later reads it again");
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2542. A run's CPU time is that of the
+    /// parts that read the clock, in the measure of their time to all of
+    /// its time, and as it is if they took all of it or none.
+    #[test]
+    fn a_runs_cpu_is_its_parts_read_in_measure() {
+        let ms = Duration::from_millis;
+        assert_eq!(in_measure(300, ms(40), ms(10)), 1200);
+        assert_eq!(in_measure(300, ms(10), ms(10)), 300);
+        assert_eq!(in_measure(300, ms(10), Duration::ZERO), 300);
+        assert_eq!(in_measure(u64::MAX, ms(40), ms(10)), u64::MAX);
     }
 }
