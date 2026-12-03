@@ -32088,9 +32088,19 @@ that cannot hold its shape back has its entries only looked up on the
 workers, and those it holds taken back after, in the order the batch met
 them, by one worker of its own. Taking back every index's entries so
 made the open after a crash of heavy deletes far slower, as their entries
-lie in a few indexes of one table. The B-tree and hash indexes also take back every entry of
-a row under a key in one pass over where it lies (`Index::remove_every`),
-not a look up before each removal and one after the last. A checkpoint captures its tables and indexes with the gate
+lie in a few indexes of one table. Each entry is looked up first, and
+most are not held. One held is taken back by the B-tree and hash indexes
+in one pass over where it lies (`Index::remove_every`), not a look up
+before each removal and one after the last. A removal latches its page
+for writing, and the latch marks the page to be written back before the
+change is known, as it takes the copy a capture is owed of the page
+then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not
+there wrote back a page that never changed. Removing every entry at
+once, unlooked, had a recovery of heavy deletes write back many pages it
+never changed, and take longer than the look up first. Marking a page only
+once its bytes change would move the owed copy's taking, which a
+capture's order rests on, so the look up first stays, and a removal that
+finds nothing still costs its page's write. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a

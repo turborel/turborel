@@ -122,15 +122,18 @@ impl Replaying {
 /// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
-/// Takes back every entry of `row` under `key` in `index`, by the index's
-/// own taking back if it has one (`Index::remove_every`), else by a look
-/// up before each removal.
+/// Takes back every entry of `row` under `key` in `index`. It is looked up
+/// first, as most entries taken back are not held, and a removal latches
+/// its page for writing, which marks the page to be written back even when
+/// nothing in it changes. One held is taken back by the index's own taking
+/// back if it has one (`Index::remove_every`), else by a look up before
+/// each removal.
 ///
 /// # Errors
 ///
 /// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
-    if index.remove_every(key, row)?.is_some() {
+    if !index.holds(key, row)? || index.remove_every(key, row)?.is_some() {
         return Ok(());
     }
     for _ in 0..MOST_ENTRIES {

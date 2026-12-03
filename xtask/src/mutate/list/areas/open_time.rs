@@ -21,7 +21,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 23] = [
+pub const OPEN_TIME: [Mutation; 24] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -204,6 +204,16 @@ pub const OPEN_TIME: [Mutation; 23] = [
             "checkpoint_phases::crash_loop::every_index_holds_its_tables_rows_after_a_crash_at_random",
         ],
         unit: &[],
+    },
+    Mutation {
+        name: "take-back-absent-removed",
+        package: Package::Core,
+        breaks: "recovery removes every entry it takes back without looking it up, so each leaf it reaches is written back",
+        file: "src/db/recovery.rs",
+        original: "if !index.holds(key, row)? || index.remove_every(key, row)?.is_some() {",
+        replacement: "if index.remove_every(key, row)?.is_some() {",
+        integration: &[],
+        unit: &["db::recovery::tests::an_entry_an_index_does_not_hold_is_taken_back_without_a_removal"],
     },
     Mutation {
         name: "take-back-capture-ignored",
