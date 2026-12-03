@@ -21,8 +21,9 @@ const DIMS: u64 = 64;
 /// The rows of T, enough for each method to train its codes as its
 /// index is made.
 const ROWS: u64 = 1_000;
-/// The rows an HNSW index trains its codes at, below T's rows.
-const HNSW_TRAIN_AT: u64 = 500;
+/// The rows an HNSW or DiskANN index trains its codes at, below T's
+/// rows.
+const TRAIN_AT: u64 = 500;
 /// The rows asked of a nearest query.
 const K: usize = 10;
 /// The query vectors a search or a recall is measured over.
@@ -30,10 +31,11 @@ const QUERIES: u64 = 20;
 /// The built-in quantizers.
 const QUANTIZERS: [&str; 3] = [SQ8, PQ, BQ];
 
-/// The vector of row `id`, near one of 16 centres.
+/// The vector of row `id`, about one of 16 centres that its spread
+/// overlaps, so codes rank some rows otherwise than their vectors.
 fn vector_of(id: u64) -> Vec<f64> {
     let centre = id % 16;
-    (0..DIMS).map(|d| (unit(centre * 131 + d) * 10.0 + unit(id * 977 + d) * 2.0 * 100.0).round() / 100.0).collect()
+    (0..DIMS).map(|d| ((unit(centre * 131 + d) * 4.0 + unit(id * 977 + d) * 4.0) * 100.0).round() / 100.0).collect()
 }
 
 /// `v` as a SQL literal of T's column.
@@ -60,7 +62,7 @@ fn database() -> Database {
 /// `quantizer`, re-ranking as `rerank` says.
 fn create(method: &str, quantizer: &str, rerank: &str) -> String {
     let group = method.to_ascii_uppercase();
-    let train = if method == "hnsw" { format!(", {group}.TRAIN_AT = {HNSW_TRAIN_AT}") } else { String::new() };
+    let train = if method == "ivf" { String::new() } else { format!(", {group}.TRAIN_AT = {TRAIN_AT}") };
     format!(
         "CREATE INDEX T_V ON T (V) USING {method} WITH ({group}.METRIC = EUCLIDEAN, {group}.QUANTIZER = {quantizer}, \
          {group}.RERANK = {rerank}{train})"

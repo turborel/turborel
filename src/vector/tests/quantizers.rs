@@ -67,7 +67,7 @@ fn product_quantization_recalls_neighbours() {
     assert_eq!(book.code_bytes(), 8);
     let r = recall(book.as_ref(), EUCLIDEAN, &points, &queries, 40);
     assert!(r >= 0.9_f64, "PQ recall {r}");
-    let m = metric_named(&built_in_metrics(), metric::EUCLIDEAN_SQUARED).unwrap();
+    let m = metric_named(&built_in_metrics(), EUCLIDEAN_SQUARED).unwrap();
     let mut code = vec![0; 8];
     book.encode(&points[3], &mut code);
     let mut decoded = Vec::new();
