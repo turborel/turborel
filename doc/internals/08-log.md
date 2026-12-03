@@ -245,6 +245,8 @@ order of the steps keeps the rule. So the storage layer never maps a
 file into memory, where the system would choose that order (D30, 9.2).
 
 ```text
+fold        each index method writes anew what its open
+            would otherwise rebuild                      writers go on
 gate shut   write held records, take the log's end L,
             each engine notes what it holds through L    writers wait
 gate open   log stale index entries and large objects
@@ -270,6 +272,16 @@ the log's before-images are what recovery undoes those changes with. The
 image may also hold index entries of versions waiting to be collected. A
 crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
+
+Before the gate shuts, each index method folds what its open would
+otherwise rebuild (D2753). An HNSW index keeps its graph as an image
+and a log of the changes since, and an open replays that log, an insert
+a record. Its fold marks where the log ends and reads each node's count
+with appends held, then writes a new image of the nodes counted while
+writers append to the old log, and then names the image and a new log of
+the records appended meanwhile. It folds only a log whose replay would
+cost more than the image, as measured. The capture then holds the new
+image, so an open after a crash replays only the records the fold left.
 
 The image records the definitions, where each table and index is, L,
 the first record of the oldest transaction open at L, the covered
@@ -318,17 +330,19 @@ for each row recovery touched. Its entries under the keys of that row's
 images are gathered as the change is redone and taken back in batches,
 spread over the workers by row. Each entry is looked up before it is
 removed, as most are not there and a removal's write latch has its page
-written back even when nothing in it changes. A B-tree or hash index holds back the
-change of shape its removals would make while a batch is taken back, so
-they change only entries. A tree notes each leaf left empty or sparse and
-takes none out, and a hash table merges no buckets. After the batch, the
-workers take out the leaves noted, each parent's in page order on one
-worker, as no two parents' leaves share a page. The pages are then freed
-in number order and the buckets merged back. Any other index has
-its entries looked up on the workers and those still there taken back
-after, in order, each index's by one worker. So the pages a removal
-frees are freed as one thread frees them, whatever order the workers ran
-in (D1497). The image after of a change logged past
+written back even when nothing in it changes. Each look up finds the one
+entry, however many rows share its key, or reads a key's rows once for
+the batch where the method cannot find one entry (D2750). A B-tree or
+hash index holds back the change of shape its removals would make while
+a batch is taken back, so they change only entries. A tree notes each
+leaf left empty or sparse and takes none out, and a hash table merges no
+buckets. After the batch, the workers take out the leaves noted, each
+parent's in page order on one worker, as no two parents' leaves share a
+page. The pages are then freed in number order and the buckets merged
+back. Any other index has its entries looked up on the workers and those
+still there taken back after, in order, each index's by one worker. So
+the pages a removal frees are freed as one thread frees them, whatever
+order the workers ran in (D1497). The image after of a change logged past
 the capture is left out, as the checkpoint captured nothing after its
 position (D590), so an insert after it takes back nothing. The rows each
 change touched are kept in a list of

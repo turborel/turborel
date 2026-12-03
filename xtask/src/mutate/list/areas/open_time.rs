@@ -240,7 +240,7 @@ pub const OPEN_TIME: [Mutation; 24] = [
         package: Package::Core,
         breaks: "every worker takes back the entries it looks up in an index that cannot hold its change of shape back, so its shape hangs on how the threads met",
         file: "src/db/recovery/mend.rs",
-        original: "return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));",
+        original: "return Ok(held.then_some(Made::Held));",
         replacement: "return take_back(&**index, &w.key, w.row).map(|()| None);",
         integration: &[],
         unit: &["db::recovery::mend::tests::each_index_has_its_entries_taken_back_by_one_worker_in_order"],

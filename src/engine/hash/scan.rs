@@ -30,7 +30,26 @@ impl Drop for Scanning {
     }
 }
 
+/// A read of a key under way, as `Scanning` is of every bucket, of a
+/// table borrowed.
+pub(super) struct Holding<'t>(&'t HashTable);
+
+impl Drop for Holding<'_> {
+    fn drop(&mut self) {
+        self.0.scans.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 impl HashTable {
+    /// Its shape held, as `held` holds it, until what this gives is
+    /// dropped.
+    pub(super) fn holding(&self) -> Holding<'_> {
+        self.scans.fetch_add(1, Ordering::SeqCst);
+        // A change of shape begun before holds the directory to its end.
+        drop(lock_builtin(&self.directory));
+        Holding(self)
+    }
+
     /// Whether a scan of every bucket is under way, so the shape must not
     /// change.
     pub(super) fn scanned(&self) -> bool {
@@ -38,10 +57,11 @@ impl HashTable {
     }
 
     /// The entries of bucket `b`, in the order added, read under its
-    /// stripe's lock.
+    /// stripe's lock, each key's tree's after (`hash/overflow.rs`). No
+    /// tree is freed while the lock is held.
     fn bucket(&self, b: u64) -> Result<Vec<Entry>> {
         let _locked = self.lock(&[b]);
-        Ok(self.chain(self.head(b)?)?.1.into_iter().map(|(_, e)| e).collect())
+        self.expanded(self.chain(self.head(b)?)?.1.into_iter().map(|(_, e)| e).collect())
     }
 
     /// Its shape held, not changed until what this gives is dropped. It

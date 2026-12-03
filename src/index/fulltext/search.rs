@@ -169,6 +169,7 @@ impl FullTextIndex {
     /// its hashed key, kept by hash, then row id (`Index::holds`).
     pub(super) fn holds_of(&self, key: &Key, row: RowId) -> Result<bool> {
         let Some(hash) = hash_in(key, &self.reading)? else { return Ok(false) };
+        crate::index::visited(1);
         Ok(self.tree.get(&hashed_key(Doc { row, hash }))?.is_some())
     }
 

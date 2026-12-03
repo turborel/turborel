@@ -73,7 +73,8 @@ fn grown(gathered: &mut Vec<Entry>, held: &mut Reservation) -> bool {
 
 impl Packer<'_> {
     /// The root's entry of the tree packed of `entries`, every one held,
-    /// identical entries made one counted entry; none of no entries.
+    /// identical entries made one counted entry and long runs of one
+    /// rectangle one entry standing for their rows; none of no entries.
     pub(super) fn pack_held(&mut self, entries: &mut Vec<Entry>) -> Result<Option<Entry>> {
         entries.sort_unstable_by(|a, b| ordered(a, b, X));
         // Bounds compare by their bits, and their zeros are made one sign,
@@ -88,6 +89,7 @@ impl Packer<'_> {
         if entries.is_empty() {
             return Ok(None);
         }
+        super::runs::fold_held(self.tree, entries, &mut self.made)?;
         let height = self.height(entries.len())?;
         Ok(self.tile_held(height, entries)?.pop())
     }

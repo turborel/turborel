@@ -14,8 +14,14 @@
 //! entry found is checked. One of another kind is checked against every
 //! entry, a bucket at a time as the entries are taken (`engine/hash/scan.rs`).
 //!
+//! A key whose entries outgrow a page keeps them in a B-link tree its
+//! bucket names, of its rows in order (RULES.md D2751). So whether a row
+//! has an entry under a key is one look up of the bucket and one seek of
+//! the tree, and so is a remove, however many rows share the key.
+//!
 //! A key's entries are read as they are taken, a page of its chain at a
-//! time, the table's shape held meanwhile (`HashTable::values`). So a key
+//! time, then its tree's, the table's shape held meanwhile
+//! (`HashTable::values`). So a key
 //! of more rows than memory holds is read whole, for a probe, a
 //! referential search, and a UNIQUE check alike. Its pairs inserted twice
 //! are given once, because the rows given are kept in a set that spills
@@ -30,6 +36,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use super::counted::Files;
 use super::stats::KeyCounts;
+use super::visited;
 use super::{Entries, HASH_METHOD, Index, IndexMethod, IndexSizes, Key, KeyOrder, Probe, RowIds};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -141,7 +148,7 @@ impl IndexMethod for HashMethod {
     }
     fn create(&self, columns: &[DataType]) -> Result<Box<dyn Index>> {
         let (pool, file) = self.files.get()?;
-        Ok(self.index((HashTable::create(pool, file)?, KeyCounts::new()), columns))
+        Ok(self.index((HashTable::create(pool, file)?.of_rows(), KeyCounts::new()), columns))
     }
     /// The index whose table's meta page the locator names, counting the
     /// entries and the keys it holds (`HashIndex::locator`).
@@ -152,7 +159,7 @@ impl IndexMethod for HashMethod {
         };
         let (meta, keys) = KeyCounts::located(located)?;
         let (pool, file) = self.files.get()?;
-        let table = HashTable::open(pool, file, PageId(meta))?.counted((entries, bytes));
+        let table = HashTable::open(pool, file, PageId(meta))?.of_rows().counted((entries, bytes));
         Ok(Some(self.index((table, keys), columns)))
     }
     /// Writes each index's counts, then writes back every page and syncs
@@ -384,28 +391,33 @@ impl Index for HashIndex {
         self.table.reshape_held()
     }
 
-    /// The key's entries are read in its bucket's chain until the row's,
-    /// as a chain is kept in no order of row id that one look up could
-    /// find it by. Nothing of them is gathered or spilled. It keeps the
-    /// default of `remove_every`, as a removal latches each page of the
-    /// chain it reads for writing, so a removal past the last entry would
-    /// have the whole chain written back (RULES.md D1497).
+    /// One look up of the bucket, then one seek of the key's tree.
+    fn holds_one(&self) -> bool {
+        true
+    }
+
+    /// The key's entries in its bucket are compared with the row, no more
+    /// than two pages of them, and the row is sought in the key's tree if
+    /// it has one (RULES.md D2751). Nothing of them is gathered or spilled.
+    /// It keeps the default of `remove_every`, as a removal latches each
+    /// page of the chain it reads for writing, so a removal past the last
+    /// entry would have the whole chain written back (RULES.md D1497).
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
-        for value in self.table.values(&self.encoded(key)?) {
-            if row_of(&value?)? == row {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let (held, compared) = self.table.contains(&self.encoded(key)?, &row.to_be_bytes())?;
+        visited(compared);
+        Ok(held)
     }
 
-    /// The key's entries, in its bucket's chain, each row once, as
-    /// `key_rows` gives them, gathered.
+    /// The key's entries, in its bucket's chain and its tree, each row
+    /// once, as `key_rows` gives them, gathered.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
-        self.rows_of(&self.encoded(key)?).collect()
+        let rows: Vec<RowId> = self.rows_of(&self.encoded(key)?).collect::<Result<_>>()?;
+        visited(rows.len());
+        Ok(rows)
     }
 
-    /// The key's entries, a page of its chain at a time, each row once.
+    /// The key's entries, a page of its chain at a time, then its tree's,
+    /// each row once.
     fn key_rows(self: Arc<Self>, key: &Key) -> RowIds {
         let rows = match self.encoded(key) {
             Ok(encoded) => self.rows_of(&encoded),
