@@ -34,9 +34,11 @@ const POOLED: usize = 64;
 struct Near {
     distance: f32,
     row: u64,
-    /// The distance of the decoded vector, where a search measures its
-    /// pool again on decoded vectors (D2790), and else `distance`.
-    decoded: f32,
+    /// The squared norm of its decoded vector.
+    norm: f32,
+    /// Where a search that measures its pool again on decoded vectors
+    /// (D2790) keeps its code, in codes of `Buffers::codes`.
+    slot: usize,
 }
 
 impl Ord for Near {
@@ -66,6 +68,8 @@ pub struct Buffers {
     vector: Vec<f32>,
     order: Vec<(f32, usize)>,
     heap: BinaryHeap<Near>,
+    /// The codes of a pool measured again on decoded vectors, by slot.
+    codes: Vec<u8>,
 }
 
 impl Inner {
@@ -102,15 +106,15 @@ impl Inner {
     }
 
     /// Scans list `at` of `state`, giving `sink` each live entry's
-    /// distance from the query of `gauge` and row, of the rows `filter`
-    /// takes, and a measure of its decoded vector the sink may ask for;
-    /// the live entries it held, and those taken.
+    /// distance from the query of `gauge`, row and norm, and its stored
+    /// code or vector, of the rows `filter` takes; the live entries it
+    /// held, and those taken.
     fn scan(
         &self,
         state: &Shape,
         (gauge, at): (Gauge<'_>, usize),
         b: &mut Buffers,
-        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near, &mut dyn FnMut() -> f32)),
+        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near, &[u8])),
     ) -> Result<(u64, u64)> {
         let Buffers { page, vector, .. } = b;
         vector.resize(self.dims, 0.0);
@@ -137,14 +141,7 @@ impl Inner {
                         gauge.metric.between(gauge.probe, (vector, norm))
                     }
                 };
-                let mut decoded = || match &state.codec {
-                    Some(codec) if gauge.codes.is_some() => {
-                        codec.decode(stored, vector);
-                        gauge.metric.between(gauge.probe, (vector, norm))
-                    }
-                    _ => distance,
-                };
-                sink(Near { distance, row, decoded: distance }, &mut decoded);
+                sink(Near { distance, row, norm, slot: 0 }, stored);
             }
         }
         Ok((held, taken))
@@ -172,6 +169,7 @@ impl Ivf {
         inner.order(&state, q, &mut b.order);
         let mut heap = std::mem::take(&mut b.heap);
         heap.clear();
+        let mut codes = std::mem::take(&mut b.codes);
         let order = std::mem::take(&mut b.order);
         let mut scanned = Ok(());
         // The entries the first `probes` lists held, and those the filter
@@ -184,6 +182,9 @@ impl Ivf {
         let rerank = inner.tuning.rerank.load(Relaxed);
         let again = state.codec.is_some() && gauge.decodes_pool(rerank);
         let wanted = if state.codec.is_some() && (rerank || again) { pool } else { k };
+        let width = state.codec.as_deref().map_or(0, |c| c.code_bytes());
+        codes.clear();
+        codes.resize(if again { wanted.saturating_mul(width) } else { 0 }, 0);
         for (n, (_, at)) in order.iter().enumerate() {
             if n >= probes && heap.len() >= wanted && taken >= quota {
                 break;
@@ -192,7 +193,7 @@ impl Ivf {
                 &state,
                 (gauge, *at),
                 &mut b,
-                (&mut filter, &mut |near, decode| keep(&mut heap, near, (wanted, again.then_some(decode)))),
+                (&mut filter, &mut |near, code| keep(&mut heap, near, (wanted, again.then_some((&mut *codes, code, width))))),
             ) {
                 Ok((held, took)) => {
                     quota = if n < probes { quota.saturating_add(held) } else { quota };
@@ -204,12 +205,24 @@ impl Ivf {
                 }
             }
         }
+        // Not re-ranked, the rows asked are the pool's nearest decoded, as
+        // a search decoding every code found them. Only the pool's codes
+        // are decoded, once the scan is done.
+        b.vector.resize(inner.dims, 0.0);
+        let mut found: Vec<(f32, u64)> = match state.codec.as_deref().filter(|_| again) {
+            Some(codec) => heap
+                .drain()
+                .map(|n| {
+                    let at = n.slot.saturating_mul(width);
+                    codec.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), &mut b.vector);
+                    (gauge.metric.between(gauge.probe, (&b.vector, n.norm)), n.row)
+                })
+                .collect(),
+            None => heap.drain().map(|n| (n.distance, n.row)).collect(),
+        };
         drop(scorer);
         drop(state);
-        // Not re-ranked, the rows asked are the pool's nearest decoded, as
-        // a search decoding every code found them.
-        let mut found: Vec<(f32, u64)> = heap.drain().map(|n| (if again { n.decoded } else { n.distance }, n.row)).collect();
-        (b.heap, b.order) = (heap, order);
+        (b.heap, b.order, b.codes) = (heap, order, codes);
         inner.give(b);
         scanned?;
         let kept = if exact.is_some() || again { k } else { wanted };
@@ -264,18 +277,21 @@ impl Ivf {
     }
 }
 
-/// Keeps `near` among the `k` nearest of `heap`, measuring its decoded
-/// vector by `decode`, if given, only once it is kept.
-fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, decode): (usize, Option<&mut dyn FnMut() -> f32>)) {
+/// Keeps `near` among the `k` nearest of `heap`. Given `codes`, of codes
+/// of `width` bytes, its code goes in the slot of the entry it displaces,
+/// or the next slot free.
+fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Option<(&mut Vec<u8>, &[u8], usize)>)) {
     let full = heap.len() >= k;
     if full && heap.peek().is_none_or(|far| near >= *far) {
         return;
     }
-    if let Some(decode) = decode {
-        near.decoded = decode();
-    }
-    if full {
-        heap.pop();
+    near.slot = if full { heap.pop().map_or(0, |far| far.slot) } else { heap.len() };
+    if let Some((codes, code, width)) = codes {
+        let at = near.slot.saturating_mul(width);
+        let (slot, kept) = (codes.get_mut(at..at.saturating_add(width)), code.get(..width));
+        if let (Some(slot), Some(kept)) = (slot, kept) {
+            slot.copy_from_slice(kept);
+        }
     }
     heap.push(near);
 }

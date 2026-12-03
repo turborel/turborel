@@ -13,7 +13,7 @@ use super::quantizer::{
 use super::random::Random;
 use crate::error::Result;
 use crate::kernels::DistanceTerm;
-use crate::kernels::portable::distance::distance_f32;
+use crate::kernels::portable::distance::{LANES, distance_f32};
 use crate::vector::metric::VectorMetric;
 
 /// The most centroids a subspace has, one for each value of a byte.
@@ -115,6 +115,23 @@ fn spans(dims: usize, m: usize) -> Vec<(usize, usize)> {
 
 fn part(v: &[f32], (start, width): (usize, usize)) -> &[f32] {
     v.get(start..start.saturating_add(width)).unwrap_or_default()
+}
+
+/// \[DESIGN\] (RULES.md D571, D2790) Appends to `out` the term of `q`
+/// with each of the `k` centroids of `width` dimensions in `cents`, a
+/// span shorter than the kernels' lanes. Every kernel sums so short a
+/// span pair by pair from 0, after lanes that hold 0, so this loop gives
+/// its sums bit for bit, with no call a centroid. A query's table of a
+/// long vector's codes is many such spans, and a call for each of its
+/// centroids cost a search more than its scan of a few thousand codes.
+fn short_terms(q: &[f32], (cents, width, k): (&[f32], usize, usize), term: DistanceTerm, out: &mut Vec<f32>) {
+    let rows = cents.chunks_exact(width.max(1)).take(k);
+    let sum = |f: fn(f32, f32) -> f32| rows.map(move |c| 0.0_f32 + q.iter().zip(c).fold(0.0_f32, |s, (p, x)| s + f(*p, *x)));
+    match term {
+        DistanceTerm::Square => out.extend(sum(|p, x| (p - x) * (p - x))),
+        DistanceTerm::Dot => out.extend(sum(|p, x| p * x)),
+        DistanceTerm::Gap => out.extend(sum(|p, x| (p - x).abs())),
+    }
 }
 
 fn centroid(all: &[f32], width: usize, c: usize) -> &[f32] {
@@ -321,7 +338,11 @@ impl Codebook for ProductCodebook {
         let mut terms = Vec::with_capacity(self.norms.len());
         for (span, cents) in self.spans.iter().zip(&self.centroids) {
             let q = part(query, *span);
-            terms.extend((0..self.k).map(|c| kernels.distance_f32(q, centroid(cents, span.1, c), term)));
+            if span.1 < LANES {
+                short_terms(q, (cents, span.1, self.k), term, &mut terms);
+            } else {
+                terms.extend((0..self.k).map(|c| kernels.distance_f32(q, centroid(cents, span.1, c), term)));
+            }
         }
         Box::new(Table { measure: m, k: self.k, terms, norms: &self.norms, query_norm: super::quantizer::norm_of(query) })
     }

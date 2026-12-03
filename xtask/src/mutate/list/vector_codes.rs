@@ -2,12 +2,12 @@
 //! (RULES.md R-TEST-9, D2790) cover the IVF scan and the HNSW walk by
 //! codes, which measures serve nearest and range searches, which metrics
 //! each built-in codebook's table ranks for, the engines' SQ8 measure,
-//! and BQ's widened re-rank pool.
+//! PQ's table of short spans, and BQ's widened re-rank pool.
 
 use super::super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail D2790's requirements.
-pub const VECTOR_CODES: [Mutation; 10] = [
+pub const VECTOR_CODES: [Mutation; 11] = [
     Mutation {
         name: "vector-codes-ivf-scan",
         package: Package::Core,
@@ -110,5 +110,15 @@ pub const VECTOR_CODES: [Mutation; 10] = [
         replacement: "self.ranks_only && rerank && !rerank",
         integration: &["vector_indexes::codes::each_quantizer_keeps_its_recall_with_each_method_7_1"],
         unit: &[],
+    },
+    Mutation {
+        name: "vector-codes-pq-short-spans",
+        package: Package::Core,
+        breaks: "a PQ table of short spans sums their gaps, not their squares, so its codes rank otherwise than their decoded vectors",
+        file: "src/vector/pq.rs",
+        original: "DistanceTerm::Square => out.extend(sum(|p, x| (p - x) * (p - x))),",
+        replacement: "DistanceTerm::Square => out.extend(sum(|p, x| (p - x).abs())),",
+        integration: &[],
+        unit: &["engine::hnsw::tests::scored::searches_by_codes_give_the_rows_decoding_gave_d2790"],
     },
 ];
