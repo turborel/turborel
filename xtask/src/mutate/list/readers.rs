@@ -177,7 +177,7 @@ pub const READERS: [Mutation; 24] = [
         original: "        self.noted.store(false, Ordering::Release);",
         replacement: "        let _ = &self.noted;",
         integration: &[],
-        unit: &["txn::tests::maintenance_is_due_from_a_note_until_taken"],
+        unit: &["txn::tests::maintenance::maintenance_is_due_from_a_note_until_taken"],
     },
     Mutation {
         name: "maintenance-asked-each-end",
@@ -187,7 +187,7 @@ pub const READERS: [Mutation; 24] = [
         original: "            && !self.maintenance_asked.swap(true, Ordering::AcqRel)",
         replacement: "            && !self.maintenance_asked.load(Ordering::Relaxed)",
         integration: &[],
-        unit: &["txn::tests::maintenance_is_asked_for_once_a_round"],
+        unit: &["txn::tests::maintenance::maintenance_is_asked_for_once_a_round"],
     },
     Mutation {
         name: "maintenance-ask-kept-after-take",
@@ -197,7 +197,7 @@ pub const READERS: [Mutation; 24] = [
         original: "        self.maintenance_asked.store(false, Ordering::Release);",
         replacement: "        let _ = &self.maintenance_asked;",
         integration: &[],
-        unit: &["txn::tests::maintenance_is_asked_for_once_a_round"],
+        unit: &["txn::tests::maintenance::maintenance_is_asked_for_once_a_round"],
     },
     Mutation {
         name: "maintenance-look-again-unheard",
@@ -207,7 +207,7 @@ pub const READERS: [Mutation; 24] = [
         original: "        self.maintenance_asked.store(true, Ordering::Release);",
         replacement: "        let _ = &self.maintenance_asked;",
         integration: &[],
-        unit: &["txn::tests::maintenance_is_asked_for_once_a_round"],
+        unit: &["txn::tests::maintenance::maintenance_is_asked_for_once_a_round"],
     },
     Mutation {
         name: "kept-after-end",

@@ -512,44 +512,6 @@ fn a_rollback_failing_in_a_drop_stops_the_database() {
     assert_eq!(*lock_builtin(&panicking.calls), ["rollback"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D29. Maintenance is due from a table's note,
-/// looked at without a lock, until the tables noted are taken, each once.
-#[test]
-fn maintenance_is_due_from_a_note_until_taken() {
-    let shared = Transactions::default();
-    assert!(!shared.maintenance_due(), "none noted");
-    let table = QualifiedName { auth: "A".into(), ident: "T".into() };
-    shared.note_maintenance(&table);
-    shared.note_maintenance(&table);
-    assert!(shared.maintenance_due());
-    assert_eq!(shared.take_maintenance().len(), 1);
-    assert!(!shared.maintenance_due(), "taken");
-}
-
-/// Verifies: [DESIGN] RULES.md D2810. The job is asked for once a table
-/// is noted, then not again until it takes the tables noted, and not while
-/// it looks again itself.
-#[test]
-fn maintenance_is_asked_for_once_a_round() {
-    let shared = Transactions::default();
-    assert!(!shared.ask_maintenance(), "none noted");
-    let table = QualifiedName { auth: "A".into(), ident: "T".into() };
-    shared.note_maintenance(&table);
-    assert!(shared.ask_maintenance(), "noted");
-    shared.note_maintenance(&table);
-    assert!(!shared.ask_maintenance(), "asked already");
-    assert_eq!(shared.take_maintenance().len(), 1);
-    shared.note_maintenance(&table);
-    assert!(shared.ask_maintenance(), "noted after the take");
-    shared.take_maintenance();
-    shared.note_maintenance(&table);
-    shared.maintenance_looks_again();
-    assert!(!shared.ask_maintenance(), "the job looks again itself");
-    shared.take_maintenance();
-    shared.note_maintenance(&table);
-    assert!(shared.ask_maintenance(), "taken again");
-}
-
 /// Verifies: [DESIGN] RULES.md D441, R-ERR-2, R-TEST-7. A sync of the log
 /// that fails stops the database's changes. The failure kept says that the
 /// database takes no change until it is opened again, and gives the log's
@@ -615,3 +577,7 @@ fn a_change_after_a_sync_refused_as_a_connection_lost_is_refused_so() {
     assert!(failed.sync(&crate::log::MemoryLog::default(), Lsn(5)).is_err());
     assert_eq!(failed.taking_changes().unwrap_err().code, Code::Io);
 }
+
+// Unit tests that the ends of transactions note tables for the maintenance
+// job and ask for it (RULES.md D29, D2810, R-TEST-1).
+mod maintenance;
