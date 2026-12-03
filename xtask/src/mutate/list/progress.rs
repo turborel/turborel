@@ -107,7 +107,7 @@ pub const PROGRESS: [Mutation; 15] = [
         package: Package::Server,
         breaks: "every user sees every connection's progress",
         file: "server/src/shown/progress.rs",
-        original: "every || e.user.as_deref() == Some(seen.auth)",
+        original: "every || e.user.as_deref().is_some_and(|u| u == seen.auth || seen.manages(u))",
         replacement: "every || e.user.is_some()",
         integration: &[SEEN],
         unit: &[],
