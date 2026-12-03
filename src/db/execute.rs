@@ -93,8 +93,10 @@ impl Session {
         if parsed.is_err() && diagnostics_statement(sql) {
             return parsed.map(|_| Completion::Success);
         }
-        let (command, function) =
-            parsed.as_deref().map_or((commands::UNRECOGNIZED, commands::UNRECOGNIZED), |stmt| (command_of(stmt), prepared_command(stmt)));
+        let (command, function) = parsed.as_deref().map_or((commands::UNRECOGNIZED, commands::UNRECOGNIZED), |stmt| {
+            let command = command_of(stmt);
+            (command, prepared_command(stmt, command))
+        });
         // [ISO/IEC 9075:1992 §17.10, §17.11] EXECUTE runs the statement
         // prepared as a statement of its own.
         if let Ok(SqlStatement::Execute(e)) = parsed.as_deref() {

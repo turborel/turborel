@@ -14,15 +14,14 @@ use crate::lexer::{Tok, Token, kw, lex};
 /// `stmt`, prepared. A positioned DELETE or UPDATE prepared is a
 /// `<preparable dynamic delete statement: positioned>` or `<preparable
 /// dynamic update statement: positioned>` [§17.6, §17.19, §17.20]. Any
-/// other is named as COMMAND_FUNCTION names it.
-pub(super) fn prepared_command(stmt: &SqlStatement) -> Command {
-    if let SqlStatement::DeletePositioned { .. } = stmt {
-        return commands::PREPARABLE_DELETE_CURSOR;
+/// other is named as COMMAND_FUNCTION names it, `command`, which the
+/// caller found by `command_of`, so a statement's command is found once.
+pub(super) fn prepared_command(stmt: &SqlStatement, command: Command) -> Command {
+    match stmt {
+        SqlStatement::DeletePositioned { .. } => commands::PREPARABLE_DELETE_CURSOR,
+        SqlStatement::UpdatePositioned { .. } => commands::PREPARABLE_UPDATE_CURSOR,
+        _ => command,
     }
-    if let SqlStatement::UpdatePositioned { .. } = stmt {
-        return commands::PREPARABLE_UPDATE_CURSOR;
-    }
-    command_of(stmt)
 }
 
 /// Whether `sql` begins as a `<get diagnostics statement>` does.
