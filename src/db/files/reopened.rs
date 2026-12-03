@@ -43,14 +43,34 @@ impl Database {
         // Recovery writes the whole log. A following database's files hold
         // no change past where each table is durable (D1607).
         let newest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).max().unwrap_or(image.through);
-        let stamped = self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })?;
+        let from = oldest.min(image.start);
+        let replayed = !(image.clean && oldest >= log.end());
+        // A database recovering reads the commits past its image as its
+        // replay reads them, so it reads its log once. One following, or
+        // replaying none of it, reads them first (`stamped`).
+        let served = replayed && mode == Mode::Serve && from <= image.through;
+        let mut stamped =
+            if served { image.stamped } else { self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })? };
         let replaying = Instant::now();
-        let (report, mut touched) = if image.clean && oldest >= log.end() {
+        let (report, mut touched) = if !replayed {
             self.settle_closed_loads(mode)?;
             (None, Touched::default())
         } else {
-            let from = oldest.min(image.start);
             let (report, touched) = match mode {
+                Mode::Serve if served => {
+                    let (encodings, types) = self.openers()?;
+                    let mut opened = log.read_from(from).map(|read| {
+                        let (position, bytes) = read?;
+                        let record = sealed::open(&bytes, &encodings, &types)?;
+                        if let Change::Commit { at, .. } = record.change
+                            && position >= image.through
+                        {
+                            stamped = stamped.max(at);
+                        }
+                        Ok((position, record))
+                    });
+                    self.replay_records(&mut opened, Definitions::From(image.through))?
+                }
                 Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
                 Mode::Follow => self.replay_to_image(log, from, image.through)?,
             };

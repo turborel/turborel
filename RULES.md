@@ -35181,7 +35181,8 @@ names that timestamp (`stamped`, `db/image.rs`), a primary's latest
 commit and a following database's highest timestamp a followed log
 named. At open it is the image's, or a commit's the log names after the
 image. Recovery writes the log to its end, so the log is read to there.
-A following database's files hold no change past where its newest table
+It reads those commits as its replay reads the log, so the log is read
+once, not once for them and again for the replay. A following database's files hold no change past where its newest table
 is durable (`TableStorage::durable_through`), so the log is read to
 there. The clock then holds the timestamp as named, so the next image
 names none lower.
