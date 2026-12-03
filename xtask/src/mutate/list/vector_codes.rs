@@ -2,12 +2,13 @@
 //! (RULES.md R-TEST-9, D2790) cover the IVF scan and the HNSW walk by
 //! codes, which measures serve nearest and range searches, which metrics
 //! each built-in codebook's table ranks for, the engines' SQ8 measure,
-//! PQ's table of short spans, and BQ's widened re-rank pool.
+//! PQ's table of short spans, SQ8's table of the cosine, BQ's decoding
+//! a byte at once, and BQ's widened re-rank pool.
 
 use super::super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail D2790's requirements.
-pub const VECTOR_CODES: [Mutation; 11] = [
+pub const VECTOR_CODES: [Mutation; 13] = [
     Mutation {
         name: "vector-codes-ivf-scan",
         package: Package::Core,
@@ -120,5 +121,25 @@ pub const VECTOR_CODES: [Mutation; 11] = [
         replacement: "DistanceTerm::Square => across(q, (column, k), out, |p, x| (p - x).abs()),",
         integration: &[],
         unit: &["engine::hnsw::tests::scored::searches_by_codes_give_the_rows_decoding_gave_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-sq8-table-cosine",
+        package: Package::Core,
+        breaks: "an SQ8 table of the cosine sums no squares, so it measures every code as of no norm",
+        file: "src/vector/sq8.rs",
+        original: "Measure::Cosine => self.summed::<true>(code, |q, x| q * x),",
+        replacement: "Measure::Cosine => self.summed::<false>(code, |q, x| q * x),",
+        integration: &[],
+        unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-bq-decode-flips",
+        package: Package::Core,
+        breaks: "BQ's decoding flips the spread of a set bit, not a clear one, so a code decodes to the opposite corner",
+        file: "src/vector/bq.rs",
+        original: "u32::from(byte & (HIGH_BIT >> bit) == 0) << SIGN_SHIFT",
+        replacement: "u32::from(byte & (HIGH_BIT >> bit) != 0) << SIGN_SHIFT",
+        integration: &[],
+        unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
     },
 ];

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, built_in_metrics, metric_named};
-use crate::vector::quantizer::{BQ, Codebook, PQ, Ranking, SQ8, built_in_quantizers, quantizer_named};
+use crate::vector::quantizer::{BQ, CodeDistance, Codebook, Decoding, PQ, Ranking, SQ8, built_in_quantizers, quantizer_named};
 
 const DIMS: usize = 32;
 const CLUSTERS: usize = 20;
@@ -179,8 +179,10 @@ fn product_cosine_tables_use_the_centroid_norms() {
 /// Verifies: [DESIGN] RULES.md D2790. PQ's and SQ8's tables rank as each
 /// metric of nearness in space does, in its units, and BQ's Hamming
 /// distance ranks for those and HAMMING but is in no metric's units. Of
-/// JACCARD each decodes. Each decodes into the caller's buffer the vector
-/// it decodes into a vector of its own.
+/// JACCARD each decodes. Where a table ranks in a metric's units, it
+/// measures a code as the metric measures its decoded vector. Each
+/// decodes into the caller's buffer the vector it decodes into a vector
+/// of its own.
 #[test]
 fn each_codebook_ranks_where_its_table_agrees_d2790() {
     let points = clustered(5);
@@ -191,6 +193,13 @@ fn each_codebook_ranks_where_its_table_agrees_d2790() {
             let m = metric_named(&built_in_metrics(), metric).unwrap();
             let want = if near.contains(metric) || (name == BQ && *metric == HAMMING) { ranked } else { Ranking::Decoded };
             assert_eq!(book.ranks(m.as_ref()), want, "{name} {metric}");
+            if want == Ranking::Metric {
+                let mut code = vec![0; book.code_bytes()];
+                book.encode(&points[3], &mut code);
+                let table = book.table(&points[9], m.as_ref()).distance(&code);
+                let decoded = Decoding::new(book.as_ref(), &points[9], m.as_ref()).distance(&code);
+                assert!((table - decoded).abs() <= 1e-4 * decoded.abs().max(1.0), "{name} {metric}: {table} against {decoded}");
+            }
         }
         let mut code = vec![0; book.code_bytes()];
         book.encode(&points[7], &mut code);
