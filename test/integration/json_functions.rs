@@ -74,7 +74,7 @@ fn json_value_behaviors_9_48() {
     assert_eq!(fails("VALUES JSON_VALUE('{}', 'lax $.a' RETURNING INTEGER DEFAULT 'x' ON EMPTY ERROR ON ERROR)"), "22018");
     assert_eq!(fails("VALUES JSON_VALUE('[]', 'lax $' RETURNING INTEGER DEFAULT 'x' ON ERROR)"), "22018");
     let deep = format!("VALUES JSON_VALUE('{}1{}', 'lax $' NULL ON ERROR)", "[".repeat(200), "]".repeat(200));
-    assert_eq!(failed(&s, &deep).sqlcode(), -900, "a limit of turborel's is no exception ON ERROR replaces");
+    assert_eq!(failed(&s, &deep).sqlcode(), -900, "a limit of Turborel's is no exception ON ERROR replaces");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR1b, SR4 to SR9;

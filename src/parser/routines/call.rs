@@ -66,7 +66,7 @@ impl Parser {
         let value = self.value_expression()?;
         if self.is_kw(kw::AS) {
             let msg = "[ISO/IEC 9075-2:2023 §10.4 CR1] a <generalized expression> needs Feature S023, “Basic structured types”, which \
-                       turborel does not support";
+                       Turborel does not support";
             return Err(not_supported(self.here(), msg));
         }
         Ok(SqlArgument::Value(value))

@@ -29,7 +29,7 @@ impl Statics<'_> {
     pub(super) fn expr(&mut self, op: &Op, frame: &mut Frame) -> Result<Type> {
         self.depth = self.depth.saturating_add(1);
         let typed = if self.depth > super::super::MAX_DEPTH {
-            Err(beyond("the static typing nests deeper than turborel's limit"))
+            Err(beyond("the static typing nests deeper than Turborel's limit"))
         } else {
             self.typed(op, frame)
         };

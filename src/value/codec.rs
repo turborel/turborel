@@ -97,7 +97,7 @@ pub(crate) fn put_spaced(out: &mut Vec<u8>, text: &[u8], pad: usize) -> Result<(
     let octets = text.len().checked_add(pad).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| {
         SqlError::new(
             Code::Unsupported,
-            format!("[DESIGN] a character string is beyond turborel's limits: a value written whole holds at most {} octets", u32::MAX),
+            format!("[DESIGN] a character string is beyond Turborel's limits: a value written whole holds at most {} octets", u32::MAX),
         )
     })?;
     out.put_u8(CHARACTER);

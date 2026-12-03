@@ -2704,6 +2704,19 @@ made by the binder (`binder/json.rs`) and registered nowhere.
   other clauses are never taken for one expression.
 - A PASSING argument's identifier names the variable of its value as SQL
   defines it, upper case unless delimited [§9.46 SR4].
+- JSON_VALUE evaluates a DEFAULT that can raise only when its behavior
+  is taken [§9.48 GR4c iii, GR5d]. It is one call that evaluates the path
+  once of each row (`JsonValueOnce`), the DEFAULT's columns, outer
+  references and dynamic parameters among its arguments. A DEFAULT with
+  a subquery or a routine's invocation is bound instead as a CASE of the
+  behavior taken (`JsonValueTaken`), and the path is evaluated again in
+  the branch of a row that takes no DEFAULT. Such a DEFAULT stays in the
+  plan, where the statement sees it. A statement finds its subqueries by
+  walking its expressions, to keep their plans with a prepared statement
+  and to run on parallel workers only what reads no subquery and invokes
+  no routine, and a call is opaque to that walk. A CASE is the plan's one
+  form that evaluates a branch only when taken, and its condition hands
+  no value to its branch, so the second evaluation is accepted.
 - A cast's warning reaches the statement through
   `ScalarFunction::call_warned`, as a CAST's does.
 - The query operators are potential sources of non-determinism
@@ -4002,6 +4015,12 @@ Events cover these:
 Anything that may flood is reported at most once a minute, with a count.
 A failure of a statement's own SQL goes to its client, and is not an
 event.
+
+A setting's change is told once. A value given before the database opens
+is set again over its definitions' as it opens, untold, and a setting set
+to the value it has already is not told, as a replica's presented files
+are set again once it serves (D57). So each `--set` of `turboreld` is told
+once as the program starts.
 
 No lock is held while an event is delivered. An event carries no row data
 except a slow statement's text, and no wall-clock time. A sink never calls

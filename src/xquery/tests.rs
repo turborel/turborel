@@ -275,7 +275,7 @@ fn nesting_is_bounded_within_the_stack() {
         let first_rejected = first_rejected(open, close);
         let error = parse(&deep(first_rejected), Version::V11).unwrap_err();
         assert_eq!(error.code, Code::Unsupported, "{open}: {error}");
-        assert!(error.msg.contains("deeper than turborel's limit of 64 levels"), "{error}");
+        assert!(error.msg.contains("deeper than Turborel's limit of 64 levels"), "{error}");
         assert_eq!(parse(&deep(100_000), Version::V11).unwrap_err().code, Code::Unsupported, "{open}");
         let deepest = deep(first_rejected - 1);
         assert!(

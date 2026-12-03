@@ -9,9 +9,11 @@
 //! statement, which evaluates VE only when its behavior is taken
 //! (`JsonValueOnce`), or, of a VE with a subquery or a routine's
 //! invocation, a CASE (`binder/json/lazy.rs`) of which behavior is taken
-//! (`JsonValueTaken`), whose branches evaluate VE. A DEFAULT that cannot raise is still an
-//! argument, evaluated every row, since no row could tell. So is one that
-//! draws a sequence's value, which §6.14 draws of every row.
+//! (`JsonValueTaken`), whose branches evaluate VE, and whose path is
+//! evaluated again in the branch of a row that takes no DEFAULT (RULES.md
+//! D84). A DEFAULT that cannot raise is still an argument, evaluated every
+//! row, since no row could tell. So is one that draws a sequence's value,
+//! which §6.14 draws of every row.
 
 use super::{JsonCall, ValueSlot, arity};
 use crate::error::Result;

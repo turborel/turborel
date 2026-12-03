@@ -185,7 +185,7 @@ impl Parser {
         }
         if let Some((Some(language), at)) = &written.language {
             let msg =
-                format!("[ISO/IEC 9075-2:2023 §11.60 SR9i] LANGUAGE {language} makes an external routine, which turborel does not support");
+                format!("[ISO/IEC 9075-2:2023 §11.60 SR9i] LANGUAGE {language} makes an external routine, which Turborel does not support");
             return Err(not_supported(*at, &msg));
         }
         if let Some(refused) = sql_only {
@@ -204,7 +204,7 @@ impl Parser {
             && sets > 0
         {
             let msg = "[ISO/IEC 9075-2:2023 §11.60 CR1] DYNAMIC RESULT SETS above 0 needs Feature T471, “Result sets return value”, which \
-                       turborel does not support";
+                       Turborel does not support";
             self.refuse_later(not_supported(at, msg));
         }
         let deterministic = written.deterministic.is_some_and(|(deterministic, _)| deterministic);

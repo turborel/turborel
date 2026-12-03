@@ -41,7 +41,7 @@ fn deep() -> Vec<(&'static str, Type)> {
 fn beyond<T: Debug>(what: &str, result: Result<T>) {
     let error = result.expect_err(what);
     assert_eq!(error.sqlcode(), -900_i32, "{what}: {error}");
-    assert!(error.msg.contains("deeper than turborel's limit"), "{what}: {error}");
+    assert!(error.msg.contains("deeper than Turborel's limit"), "{what}: {error}");
 }
 
 /// Verifies: [DESIGN] RULES.md D106, R-CF-6: prime, quantifier, the
