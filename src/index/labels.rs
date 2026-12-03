@@ -236,9 +236,14 @@ impl Index for LabelsIndex {
         }
         Ok(())
     }
+    /// One look up of the entry.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// One look up of the entry, kept by row id, then key, where `rows`
     /// reads every entry.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        crate::index::visited(1);
         Ok(self.tree.get(&self.entry(key, row)?)?.is_some())
     }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {

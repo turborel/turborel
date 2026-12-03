@@ -245,6 +245,8 @@ order of the steps keeps the rule. So the storage layer never maps a
 file into memory, where the system would choose that order (D30, 9.2).
 
 ```text
+fold        each index method writes anew what its open
+            would otherwise rebuild                      writers go on
 gate shut   write held records, take the log's end L,
             each engine notes what it holds through L    writers wait
 gate open   log stale index entries and large objects
@@ -270,6 +272,16 @@ the log's before-images are what recovery undoes those changes with. The
 image may also hold index entries of versions waiting to be collected. A
 crash loses the collection, so the checkpoint logs each such entry after
 L, and recovery from that checkpoint takes it back.
+
+Before the gate shuts, each index method folds what its open would
+otherwise rebuild (D2753). An HNSW index keeps its graph as an image
+and a log of the changes since, and an open replays that log, an insert
+a record. Its fold marks where the log ends and reads each node's count
+with appends held, then writes a new image of the nodes counted while
+writers append to the old log, and then names the image and a new log of
+the records appended meanwhile. It folds only a log whose replay would
+cost more than the image, as measured. The capture then holds the new
+image, so an open after a crash replays only the records the fold left.
 
 The image records the definitions, where each table and index is, L,
 the first record of the oldest transaction open at L, the covered
@@ -316,7 +328,9 @@ recovery's memory does not grow with the log (D38).
 Indexes come last. An index reopened as the checkpoint left it is mended
 for each row recovery touched. Its entries under the keys of that row's
 images are gathered as the change is redone and looked up in batches,
-spread over the workers by row. The few still there are taken back on
+spread over the workers by row. Each look up finds the one entry,
+however many rows share its key, or reads a key's rows once for the
+batch where the method cannot find one entry (D2750). The few still there are taken back on
 one thread after, in order, so the pages a removal frees are freed as
 one thread frees them, whatever order the workers ran in. The image after of a change logged past
 the capture is left out, as the checkpoint captured nothing after its

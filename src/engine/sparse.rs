@@ -201,13 +201,29 @@ impl SparseTree {
         self.scan(keys::tag_range(keys::DOCUMENT)).map(|entry| keys::document_of(&entry?.0))
     }
 
+    /// Whether `row` holds a vector of hash `hash`, by one look up of its
+    /// document's key, kept by hash, then row id (RULES.md D2753).
+    ///
+    /// # Errors
+    ///
+    /// The tree's.
+    pub fn holds(&self, hash: &[u8; HASH_BYTES], row: RowId) -> Result<bool> {
+        crate::index::visited(1);
+        Ok(self.inner.tree.get(&keys::document_key(hash, row))?.is_some())
+    }
+
     /// The rows with a vector of hash `hash`, each once.
     ///
     /// # Errors
     ///
     /// The tree's.
     pub fn rows(&self, hash: &[u8; HASH_BYTES]) -> Result<Vec<RowId>> {
-        self.scan(keys::hash_range(hash)).map(|entry| Ok(keys::document_of(&entry?.0)?.1)).collect()
+        self.scan(keys::hash_range(hash))
+            .map(|entry| {
+                crate::index::visited(1);
+                Ok(keys::document_of(&entry?.0)?.1)
+            })
+            .collect()
     }
 
     /// What its postings take, read whole.

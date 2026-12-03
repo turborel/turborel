@@ -25,7 +25,8 @@ fn failed_split_and_root_allocation_leave_no_insert() {
 }
 
 /// Verifies: [DESIGN] The reference counter cannot wrap to zero and
-/// silently delete every version of an entry. Overflow is SQLCODE -910
+/// silently delete every version of an entry, nor reach the bit that marks
+/// an entry standing for overflow rows (D2752). Overflow is SQLCODE -910
 /// and leaves the old count unchanged.
 #[test]
 fn reference_count_overflow_changes_nothing() {
@@ -33,10 +34,11 @@ fn reference_count_overflow_changes_nothing() {
     tree.insert(point(0), 0).unwrap();
     let root = tree.root().unwrap();
     let mut node = tree.read(root.id).unwrap();
-    node.entries[0].value = u64::MAX;
+    let most = node::OVERFLOWED.saturating_sub(1);
+    node.entries[0].value = most;
     tree.store(root.id, &node).unwrap();
     assert_eq!(tree.insert(point(0), 0).unwrap_err().code, Code::Api);
-    assert_eq!(tree.read(root.id).unwrap().entries[0].value, u64::MAX);
+    assert_eq!(tree.read(root.id).unwrap().entries[0].value, most);
     assert_eq!(ids(&tree, None), [0]);
 }
 

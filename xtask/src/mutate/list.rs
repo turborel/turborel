@@ -89,6 +89,7 @@ mod routines;
 mod rtree;
 mod rtree_costs;
 mod rtree_joins;
+mod rtree_overflow;
 mod rtree_pack;
 mod rtree_windows;
 mod savepoints;
