@@ -212,26 +212,49 @@ fn searches_measure_codes_without_decoding_them_d2790() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §7.2, R7.1. An index of each
-/// method keeping codes of each built-in quantizer finds, over the
-/// queries, at least the share of the exact ten nearest rows it found
-/// when its searches decoded every code, re-ranked or not.
+/// The recall each method found with each built-in quantizer, re-ranked
+/// and not, when its searches decoded every code, measured on the code
+/// this test was written against. A search by codes keeps at least it.
+const RECALLS_DECODING: [(&str, &str, &str, f64); 18] = [
+    ("diskann", SQ8, "ON", 1.0),
+    ("diskann", SQ8, "OFF", 1.0),
+    ("diskann", PQ, "ON", 1.0),
+    ("diskann", PQ, "OFF", 1.0),
+    ("diskann", BQ, "ON", 0.97),
+    ("diskann", BQ, "OFF", 0.97),
+    ("hnsw", SQ8, "ON", 1.0),
+    ("hnsw", SQ8, "OFF", 0.995),
+    ("hnsw", PQ, "ON", 1.0),
+    ("hnsw", PQ, "OFF", 0.75),
+    ("hnsw", BQ, "ON", 0.93),
+    ("hnsw", BQ, "OFF", 0.44),
+    ("ivf", SQ8, "ON", 0.995),
+    ("ivf", SQ8, "OFF", 0.99),
+    ("ivf", PQ, "ON", 0.995),
+    ("ivf", PQ, "OFF", 0.785),
+    ("ivf", BQ, "ON", 0.925),
+    ("ivf", BQ, "OFF", 0.435),
+];
+
+/// Verifies: [EXTENSION] vector_standard §7.2, R7.1, [DESIGN] RULES.md
+/// D2790. An index of each method keeping codes of each built-in
+/// quantizer finds, over the queries, at least the share of the exact ten
+/// nearest rows it found when its searches decoded every code, re-ranked
+/// or not.
 #[test]
 fn each_quantizer_keeps_its_recall_with_each_method_7_1() {
     let db = database();
     let s = db.session("S");
-    let mut table = Vec::new();
-    for method in METHODS {
-        for quantizer in QUANTIZERS {
-            for rerank in ["ON", "OFF"] {
-                made(&db, &s, (method, quantizer, rerank));
-                let found = recall(&s);
-                table.push(format!("{method} {quantizer} RERANK {rerank}: {found:.3}"));
-                s.commit().unwrap();
-                s.run("DROP INDEX T_V").unwrap();
-                s.commit().unwrap();
-            }
+    let mut fell = Vec::new();
+    for (method, quantizer, rerank, before) in RECALLS_DECODING {
+        made(&db, &s, (method, quantizer, rerank));
+        let found = recall(&s);
+        if found < before - 1e-9 {
+            fell.push(format!("{method} {quantizer} RERANK {rerank}: {found:.3}, {before:.3} decoding"));
         }
+        s.commit().unwrap();
+        s.run("DROP INDEX T_V").unwrap();
+        s.commit().unwrap();
     }
-    panic!("RECALLS\n{}", table.join("\n"));
+    assert!(fell.is_empty(), "recall fell\n{}", fell.join("\n"));
 }

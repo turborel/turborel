@@ -83,8 +83,9 @@ impl Hnsw {
         let mut wanted = k;
         let probe = inner.metric.probe(q);
         let mut found = self.searched(&mut |src, s| {
-            wanted = if src.codec().is_some() && rerank { k.saturating_mul(RERANK_FACTOR) } else { k };
             gauged(src, (&inner.metric, q, probe), false, &mut |walked, gauge| {
+                let pool = k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening());
+                wanted = if walked.codec().is_some() && rerank { pool } else { k };
                 knn(walked, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))
             })
         })?;

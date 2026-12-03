@@ -156,7 +156,6 @@ impl Ivf {
         // The shape is taken under the lock, and its lists read after
         // (R-ERR-4), so the filter, codec and metric run with no lock held.
         let state = self.snapshot()?;
-        let wanted = if state.codec.is_some() && inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k };
         let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
@@ -170,6 +169,8 @@ impl Ivf {
         let (mut quota, mut taken) = (0_u64, 0_u64);
         let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
+        let pool = k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening());
+        let wanted = if state.codec.is_some() && inner.tuning.rerank.load(Relaxed) { pool } else { k };
         for (n, (_, at)) in order.iter().enumerate() {
             if n >= probes && heap.len() >= wanted && taken >= quota {
                 break;

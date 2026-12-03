@@ -8,7 +8,7 @@ use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 57] = [
+pub const VECTOR_INDEXES: [Mutation; 58] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -584,5 +584,15 @@ pub const VECTOR_INDEXES: [Mutation; 57] = [
         replacement: "let scale = self.query_norm.sqrt();",
         integration: &[],
         unit: &["engine::hnsw::tests::scored::sq8_codes_measure_as_their_decoded_vectors_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-order-widening",
+        package: Package::Core,
+        breaks: "a search ranking BQ codes by Hamming distance gives the executor the pool decoding gave, and finds fewer of the true nearest",
+        file: "src/engine/hnsw/scored.rs",
+        original: "if self.ranks_only { ORDER_WIDENING } else { 1 }",
+        replacement: "if self.ranks_only { 1 } else { 1 }",
+        integration: &[],
+        unit: &["engine::hnsw::tests::scored::searches_by_codes_give_the_rows_decoding_gave_d2790"],
     },
 ];

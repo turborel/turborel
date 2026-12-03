@@ -44,21 +44,42 @@ pub struct Gauge<'a> {
     pub probe: Probe<'a>,
     /// The measure of codes, none to decode each code and measure it.
     pub codes: Option<&'a dyn CodeScore>,
+    /// Whether `codes` only ranks, in no metric's units.
+    ranks_only: bool,
 }
 
 impl<'a> Gauge<'a> {
     /// The gauge that measures decoded vectors only.
     pub fn full(metric: &'a Metric, probe: Probe<'a>) -> Gauge<'a> {
-        Gauge { metric, probe, codes: None }
+        Gauge { metric, probe, codes: None, ranks_only: false }
     }
 
     /// The gauge of `scorer` if it serves, of codes ranked alone, or of
     /// codes compared to a radius where `bounded`.
     pub fn of(metric: &'a Metric, probe: Probe<'a>, (scorer, bounded): (Option<&'a Scorer<'_>>, bool)) -> Gauge<'a> {
-        let codes = scorer.filter(|s| s.units || !bounded).map(|s| &*s.score);
-        Gauge { metric, probe, codes }
+        let serving = scorer.filter(|s| s.units || !bounded);
+        Gauge { metric, probe, codes: serving.map(|s| &*s.score), ranks_only: serving.is_some_and(|s| !s.units) }
+    }
+
+    /// How many times its re-rank pool a search by this gauge gives the
+    /// executor, `ORDER_WIDENING` where its codes only rank and 1
+    /// elsewhere (D2790).
+    pub fn widening(&self) -> usize {
+        if self.ranks_only { ORDER_WIDENING } else { 1 }
     }
 }
+
+/// \[DESIGN\] (RULES.md D2790) How many times `RERANK_FACTOR` rows a
+/// search ranking codes by a measure that only ranks, BQ's Hamming
+/// distance, gives the executor to measure exactly. Hamming distance
+/// ranks some near rows past the rows that decoding ranked first, so the
+/// pool is widened until the search finds at least the rows decoding
+/// found. Over HNSW and IVF searches of BQ codes of three sets of 2,000
+/// clustered vectors of 64 dimensions, 4 times the rows asked found 52 to
+/// 57 in a hundred of the true nearest by Hamming distance and 56 to 62
+/// decoding; 8 times found 86 to 91 and 12 times 99 to 100. So 2 is the
+/// least widening that keeps the recall decoding had.
+pub const ORDER_WIDENING: usize = 2;
 
 /// The elements a sum keeps apart, so the compiler sums them in vector
 /// registers, as eight lanes of `f32` fill a 256-bit register.

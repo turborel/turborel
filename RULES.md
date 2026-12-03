@@ -36479,8 +36479,11 @@ the rows asked, and the executor measures each exactly (D94). PQ's and
 SQ8's tables measure the decoded vector as decoding did, within the
 rounding of a sum taken in another order, so the rows found are those
 found before. BQ's Hamming distance ranks codes otherwise than the
-metric of their decoded vectors, so its candidates differ, and the
-tests hold its recall at least that of decoding. With RERANK OFF the
+metric of their decoded vectors, so its candidates differ. Measured on
+HNSW and IVF searches, its pool of 4 times the rows asked found fewer of
+the true nearest than decoding did, and a pool of 8 times found more in
+every case, so a search whose measure only ranks gives the executor
+`ORDER_WIDENING` (2) times the pool (`Gauge::widening`). With RERANK OFF the
 engine gives the rows asked, nearest by the measure of codes, and the
 executor still orders them by exact distance.
 
