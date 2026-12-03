@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::engine::hnsw::scored::Scorer;
+use crate::engine::hnsw::scored::{CodeScore, Gauge, Scorer};
 use crate::engine::ivf::{self, Ivf};
 use crate::index::vector::{Column, codec_quantizer, distance, normed};
 use crate::vector::Element;
@@ -179,4 +179,66 @@ fn searches_by_codes_give_the_rows_decoding_gave_d2790() {
             }
         }
     }
+}
+
+/// The rows of each of 20 queries within the distance of its tenth
+/// nearest row, by `range` re-scored exactly against `flat`, sorted.
+fn ranged(flat: &[f32], range: &dyn Fn(&[f32], f32, Search<'_>) -> Result<Vec<(f32, u64)>>) -> Vec<Vec<u64>> {
+    let metric = euclidean();
+    let queries = clustered(20, DIMS, 20, 11);
+    let at = |r: u64| usize::try_from(r).unwrap().wrapping_mul(DIMS);
+    queries
+        .chunks_exact(DIMS)
+        .map(|q| {
+            let tenth = *brute(flat, DIMS, q, 10, &|_| true).last().unwrap();
+            let radius = metric.distance(q, &flat[at(tenth)..at(tenth).wrapping_add(DIMS)]);
+            let mut exact = |r: u64| Some(metric.distance(q, &flat[at(r)..at(r).wrapping_add(DIMS)]));
+            let mut rows: Vec<u64> =
+                range(q, radius, Search { exact: Some(&mut exact), ..Search::default() }).unwrap().into_iter().map(|(_, r)| r).collect();
+            rows.sort_unstable();
+            rows
+        })
+        .collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D2790. A range search compares to its
+/// radius only distances in the metric's units, so HNSW and IVF searches
+/// of each quantizer within a radius give the rows that searches decoding
+/// every code give, BQ's too, whose Hamming distances only rank.
+#[test]
+fn range_searches_by_codes_give_the_rows_decoding_gave_d2790() {
+    let flat = clustered(2_000, DIMS, 20, 17);
+    for name in [SQ8, PQ, BQ] {
+        let scored = quantizer(name);
+        let decoded: Arc<dyn Quantizer> = Arc::new(Decoding(quantizer(name)));
+        let ((hnsw, _a), (hnsw_decoded, _b)) = (hnsw_of(&flat, Arc::clone(&scored)), hnsw_of(&flat, Arc::clone(&decoded)));
+        let ((ivf, _c), (ivf_decoded, _d)) = (ivf_of(&flat, scored), ivf_of(&flat, decoded));
+        assert_eq!(ranged(&flat, &|q, r, s| hnsw.range(q, r, s)), ranged(&flat, &|q, r, s| hnsw_decoded.range(q, r, s)), "hnsw {name}");
+        assert_eq!(ranged(&flat, &|q, r, s| ivf.range(q, r, s)), ranged(&flat, &|q, r, s| ivf_decoded.range(q, r, s)), "ivf {name}");
+    }
+}
+
+/// A measure of codes giving each code its first byte.
+struct First;
+
+impl CodeScore for First {
+    fn distance(&self, code: &[u8], _norm: f32) -> f32 {
+        f32::from(code.first().copied().unwrap_or_default())
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2790. A measure of codes in the metric's
+/// units serves nearest and range searches, and one that only ranks, as
+/// BQ's Hamming does, serves nearest searches and no range search.
+#[test]
+fn a_measure_that_only_ranks_serves_no_radius_d2790() {
+    let metric = euclidean();
+    let q = [0.0_f32; 2];
+    let probe = metric.probe(&q);
+    for units in [true, false] {
+        let scorer = Scorer { score: Box::new(First), units };
+        assert!(Gauge::of(&metric, probe, (Some(&scorer), false)).codes.is_some(), "nearest, units {units}");
+        assert_eq!(Gauge::of(&metric, probe, (Some(&scorer), true)).codes.is_some(), units, "range, units {units}");
+    }
+    assert!(Gauge::of(&metric, probe, (None, false)).codes.is_none());
 }

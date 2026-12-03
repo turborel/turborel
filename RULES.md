@@ -1143,6 +1143,7 @@ as the core of its verification approach (§8).
 | D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
 | D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
 | D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
+| D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 
 ### The project
 
@@ -5878,9 +5879,11 @@ count, so a pair that holds only each other is not cut off.
 Beside each node's vector or code, the graph keeps the squared norm of
 the vector that a search reads. It is worked out as a node is added, and
 again when maintenance codes the store (`Graph::recode`). The image keeps
-no norms, since a load adds its nodes one by one. A hop gives its
-callback each neighbor's vector with its norm. A search, or an insert's
-search, measures by those and by a norm of its query worked out once.
+no norms, since a load adds its nodes one by one. A hop measures each
+neighbor by the gauge it is given. A search's gauge measures a code by
+its codec's measure of the query's codes where one serves (D2790), and
+else the vector or decoded code with its norm and a norm of its query
+worked out once, as an insert's search always does.
 
 #### D98. An IVF index writes its lists through, its centroids and directory held in budgeted memory
 
@@ -5897,9 +5900,10 @@ the directory's records, then syncs.
   checked for it.
 
 After its row, count and hash, an entry keeps the squared norm of the
-vector that a scan reads, its code's decoded values if it is coded. So a
-scan measures each entry by it and by the query's norm, worked out once
-for each search. Retraining, which stores each entry again, works it out
+vector that a scan reads, its code's decoded values if it is coded. A
+scan measures a code by its codec's measure of the query's codes where
+one serves (D2790), and else measures each entry by its norm and the
+query's, worked out once for each search. Retraining, which stores each entry again, works it out
 again.
 
 #### D99. The inverted index answers a sparse DOT approximately
@@ -36435,6 +36439,50 @@ users' privileges. What a holder cannot reach is the owner, its
 password, its sessions and the right to grant USER_ADMIN, and the other
 holders. A holder refused none of these escalates no further than the
 users it manages.
+
+#### D2790. A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere
+
+A search of an HNSW or IVF index keeping codes once decoded every code
+it reached into a vector and measured that by the metric. Its cost grew
+with the dimensions of the vector, not with the bytes of the code, so a
+coded index searched no faster than one of full vectors, and PQ and BQ
+much slower. A codebook's table (`Codebook::table`) measures a code from
+the query directly, by distances worked out once for each query. A
+search now asks the codec once for such a measure (`Codec::scorer`) and
+measures each code by it (`engine/hnsw/scored.rs`, the walk in
+`engine/hnsw/view.rs` and the scan in `engine/ivf/query.rs`). DiskANN
+already measured codes by the table (D96).
+
+A measure serves only where it ranks codes as the metric ranks the
+vectors they decode to. Which do is fixed by `Codebook::ranks`.
+
+| Codebook | Ranks as the metric, in its units | Ranks only | Decodes |
+|---|---|---|---|
+| PQ, SQ8, the engines' own SQ8 | EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN, DOT, COSINE | none | HAMMING, JACCARD, a registered metric |
+| BQ | none | the five above and HAMMING, by Hamming distance | JACCARD, a registered metric |
+| A registered codebook | each metric, unless it says otherwise | none | as it says |
+
+- Where none serves, the search decodes each code into a buffer it holds
+  for the whole search and measures the vector, as before. No decode
+  allocates (`Codec::decode`, `Codebook::decode_into`).
+- A range search compares distances to a radius in the metric's units,
+  so a measure that only ranks, BQ's Hamming distance, serves no range
+  search (`Gauge::of`), and BQ's codes are decoded there.
+- BQ's table of JACCARD or a registered metric now decodes, where it
+  measured by Hamming distance, so DiskANN's guide of such an index
+  ranks as the metric does.
+- Inserts, links and repairs measure decoded vectors as before
+  (`Gauge::full`), so the graph an index builds does not change.
+
+With RERANK ON, the default, the engine gives `RERANK_FACTOR` (4) times
+the rows asked, and the executor measures each exactly (D94). PQ's and
+SQ8's tables measure the decoded vector as decoding did, within the
+rounding of a sum taken in another order, so the rows found are those
+found before. BQ's Hamming distance ranks codes otherwise than the
+metric of their decoded vectors, so its candidates differ, and the
+tests hold its recall at least that of decoding. With RERANK OFF the
+engine gives the rows asked, nearest by the measure of codes, and the
+executor still orders them by exact distance.
 
 ## 2. Project layout
 

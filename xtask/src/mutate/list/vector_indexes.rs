@@ -1,13 +1,14 @@
 //! Mutations of the vector index methods and their engines (RULES.md
 //! R-TEST-9, D94 to D98) cover DiskANN's pruning, search lists and
 //! consolidation, HNSW's and IVF's searches and maintenance, the
-//! `Index` the three share, and the built-in distances they serve.
+//! `Index` the three share, the built-in distances they serve, and the
+//! measures of codes their searches use (D2790).
 
 use super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail the vector indexes'
 /// requirements.
-pub const VECTOR_INDEXES: [Mutation; 49] = [
+pub const VECTOR_INDEXES: [Mutation; 57] = [
     Mutation {
         name: "diskann-prune-alpha",
         package: Package::Core,
@@ -500,5 +501,88 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
         replacement: "out.extend_from_slice(&0_u32.to_le_bytes());",
         integration: &[],
         unit: &["index::vector::tests::cosine_by_kept_norms_is_bit_for_bit"],
+    },
+    Mutation {
+        name: "vector-codes-ivf-scan",
+        package: Package::Core,
+        breaks: "an IVF scan decodes every code and measures the vector, as it did before D2790",
+        file: "src/engine/ivf/query.rs",
+        original: "let distance = match (&state.codec, gauge.codes) {",
+        replacement: "let distance = match (&state.codec, gauge.codes.filter(|_| false)) {",
+        integration: &["vector_indexes::codes::searches_measure_codes_without_decoding_them_d2790"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vector-codes-hnsw-walk",
+        package: Package::Core,
+        breaks: "an HNSW walk decodes every code it reaches and measures the vector, as it did before D2790",
+        file: "src/engine/hnsw/view.rs",
+        original: "if let (Some(_), Some(codes)) = (codec, gauge.codes) {",
+        replacement: "if let (Some(_), Some(codes)) = (codec, gauge.codes.filter(|_| false)) {",
+        integration: &["vector_indexes::codes::searches_measure_codes_without_decoding_them_d2790"],
+        unit: &[],
+    },
+    Mutation {
+        name: "vector-codes-order-ranks",
+        package: Package::Core,
+        breaks: "a measure that only ranks, BQ's Hamming, serves no nearest search, so BQ codes are decoded",
+        file: "src/engine/hnsw/scored.rs",
+        original: "scorer.filter(|s| s.units || !bounded)",
+        replacement: "scorer.filter(|s| s.units && !bounded)",
+        integration: &[],
+        unit: &["engine::hnsw::tests::scored::a_measure_that_only_ranks_serves_no_radius_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-range-units",
+        package: Package::Core,
+        breaks: "a range search compares Hamming distances of BQ codes to a radius in the metric's units and keeps the wrong rows",
+        file: "src/engine/hnsw/scored.rs",
+        original: "scorer.filter(|s| s.units || !bounded)",
+        replacement: "scorer.filter(|_| true)",
+        integration: &[],
+        unit: &[
+            "engine::hnsw::tests::scored::a_measure_that_only_ranks_serves_no_radius_d2790",
+            "engine::hnsw::tests::scored::range_searches_by_codes_give_the_rows_decoding_gave_d2790",
+        ],
+    },
+    Mutation {
+        name: "vector-codes-bq-ranks",
+        package: Package::Core,
+        breaks: "BQ's Hamming ranks for HAMMING alone, so a BQ index of a metric of nearness in space decodes every code",
+        file: "src/vector/bq.rs",
+        original: "measure(metric).is_some() || metric.name() == HAMMING",
+        replacement: "metric.name() == HAMMING",
+        integration: &[],
+        unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-pq-ranks",
+        package: Package::Core,
+        breaks: "PQ's table never ranks as a metric does, so a PQ index decodes every code",
+        file: "src/vector/pq.rs",
+        original: "if measure(metric).is_some() { Ranking::Metric } else { Ranking::Decoded }",
+        replacement: "Ranking::Decoded",
+        integration: &[],
+        unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-sq8-ranks",
+        package: Package::Core,
+        breaks: "SQ8's table never ranks as a metric does, so an SQ8 codebook's index decodes every code",
+        file: "src/vector/sq8.rs",
+        original: "if measure(metric).is_some() { Ranking::Metric } else { Ranking::Decoded }",
+        replacement: "Ranking::Decoded",
+        integration: &[],
+        unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-sq8-cosine",
+        package: Package::Core,
+        breaks: "the engine's SQ8 measure of COSINE leaves out the code's norm, so its distances are not the metric's",
+        file: "src/engine/hnsw/scored.rs",
+        original: "let scale = (self.query_norm * norm).sqrt();",
+        replacement: "let scale = self.query_norm.sqrt();",
+        integration: &[],
+        unit: &["engine::hnsw::tests::scored::sq8_codes_measure_as_their_decoded_vectors_d2790"],
     },
 ];

@@ -2,8 +2,8 @@
 //! bytes, and recall against exact distances.
 
 use super::*;
-use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, HAMMING, MANHATTAN, built_in_metrics, metric_named};
-use crate::vector::quantizer::{BQ, Codebook, PQ, SQ8, built_in_quantizers, quantizer_named};
+use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, built_in_metrics, metric_named};
+use crate::vector::quantizer::{BQ, Codebook, PQ, Ranking, SQ8, built_in_quantizers, quantizer_named};
 
 const DIMS: usize = 32;
 const CLUSTERS: usize = 20;
@@ -173,5 +173,30 @@ fn product_cosine_tables_use_the_centroid_norms() {
             let gap = (f64::from(table.distance(&code)) - cosine(&points[3], &decoded)).abs();
             assert!(gap < 1e-4_f64, "{gap}");
         }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2790. PQ's and SQ8's tables rank as each
+/// metric of nearness in space does, in its units, and BQ's Hamming
+/// distance ranks for those and HAMMING but is in no metric's units. Of
+/// JACCARD each decodes. Each decodes into the caller's buffer the vector
+/// it decodes into a vector of its own.
+#[test]
+fn each_codebook_ranks_where_its_table_agrees_d2790() {
+    let points = clustered(5);
+    let near = [EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN, DOT, COSINE];
+    for (name, ranked) in [(PQ, Ranking::Metric), (SQ8, Ranking::Metric), (BQ, Ranking::Order)] {
+        let book = train(name, &points, 0, 3);
+        for metric in near.iter().chain(&[HAMMING, JACCARD]) {
+            let m = metric_named(&built_in_metrics(), metric).unwrap();
+            let want = if near.contains(metric) || (name == BQ && *metric == HAMMING) { ranked } else { Ranking::Decoded };
+            assert_eq!(book.ranks(m.as_ref()), want, "{name} {metric}");
+        }
+        let mut code = vec![0; book.code_bytes()];
+        book.encode(&points[7], &mut code);
+        let (mut own, mut into) = (Vec::new(), vec![0.0_f32; DIMS]);
+        book.decode(&code, &mut own);
+        book.decode_into(&code, &mut into);
+        assert_eq!(own, into, "{name}");
     }
 }

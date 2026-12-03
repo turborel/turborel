@@ -84,8 +84,8 @@ impl Hnsw {
         let probe = inner.metric.probe(q);
         let mut found = self.searched(&mut |src, s| {
             wanted = if src.codec().is_some() && rerank { k.saturating_mul(RERANK_FACTOR) } else { k };
-            gauged(src, (&inner.metric, q, probe), false, &mut |src, gauge| {
-                knn(src, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))
+            gauged(src, (&inner.metric, q, probe), false, &mut |walked, gauge| {
+                knn(walked, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))
             })
         })?;
         let keep = if exact.is_some() { k } else { wanted };
@@ -107,8 +107,8 @@ impl Hnsw {
         let Search { mut filter, exact, .. } = search;
         let probe = inner.metric.probe(q);
         let mut found = self.searched(&mut |src, s| {
-            gauged(src, (&inner.metric, q, probe), true, &mut |src, gauge| {
-                range(src, gauge, (radius, ef), s, &mut |_, row| takes(row, &mut filter))
+            gauged(src, (&inner.metric, q, probe), true, &mut |walked, gauge| {
+                range(walked, gauge, (radius, ef), s, &mut |_, row| takes(row, &mut filter))
             })
         })?;
         let rescored = exact.is_some();

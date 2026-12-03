@@ -55,7 +55,7 @@ impl<'a> Gauge<'a> {
     /// The gauge of `scorer` if it serves, of codes ranked alone, or of
     /// codes compared to a radius where `bounded`.
     pub fn of(metric: &'a Metric, probe: Probe<'a>, (scorer, bounded): (Option<&'a Scorer<'_>>, bool)) -> Gauge<'a> {
-        let codes = scorer.filter(|s| s.units || !bounded).map(|s| &*s.score as &dyn CodeScore);
+        let codes = scorer.filter(|s| s.units || !bounded).map(|s| &*s.score);
         Gauge { metric, probe, codes }
     }
 }
@@ -72,8 +72,8 @@ fn summed(code: &[u8], (terms, steps): (&[f32], &[f32]), term: impl Fn(f32, f32,
     let (ts, terms_rest) = terms.as_chunks::<LANES>();
     let (ss, steps_rest) = steps.as_chunks::<LANES>();
     let mut lanes = [0.0_f32; LANES];
-    for ((c, t), s) in codes.iter().zip(ts).zip(ss) {
-        for (((lane, c), t), s) in lanes.iter_mut().zip(c).zip(t).zip(s) {
+    for ((code8, terms8), steps8) in codes.iter().zip(ts).zip(ss) {
+        for (((lane, c), t), s) in lanes.iter_mut().zip(code8).zip(terms8).zip(steps8) {
             *lane += term(*t, *s, f32::from(*c));
         }
     }
