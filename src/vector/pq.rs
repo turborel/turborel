@@ -45,6 +45,22 @@ pub(crate) struct ProductCodebook {
     /// COSINE table sums these for a code. They are made once with the
     /// codebook, not for each query, and are derived, so never written.
     norms: Vec<f32>,
+    /// Each subspace's centroids by dimension, the `k` centroids' first
+    /// elements, then their second, and so on, so a query's table sums
+    /// each dimension across every centroid at once. Derived, so never
+    /// written.
+    columns: Vec<Vec<f32>>,
+}
+
+/// Each subspace's centroids by dimension (`ProductCodebook::columns`).
+fn columns_of(spans: &[(usize, usize)], centroids: &[Vec<f32>], k: usize) -> Vec<Vec<f32>> {
+    spans
+        .iter()
+        .zip(centroids)
+        .map(|(span, cents)| {
+            (0..span.1).flat_map(|j| (0..k).map(move |c| centroid(cents, span.1, c).get(j).copied().unwrap_or_default())).collect()
+        })
+        .collect()
 }
 
 /// The squared norm of every centroid, subspace by subspace, summed as a
@@ -64,7 +80,8 @@ fn norms_of(spans: &[(usize, usize)], centroids: &[Vec<f32>], k: usize) -> Vec<f
 impl ProductCodebook {
     fn new(dims: u32, k: usize, spans: Vec<(usize, usize)>, centroids: Vec<Vec<f32>>) -> ProductCodebook {
         let norms = norms_of(&spans, &centroids, k);
-        ProductCodebook { dims, k, spans, centroids, norms }
+        let columns = columns_of(&spans, &centroids, k);
+        ProductCodebook { dims, k, spans, centroids, norms, columns }
     }
 }
 
@@ -118,44 +135,36 @@ fn part(v: &[f32], (start, width): (usize, usize)) -> &[f32] {
 }
 
 /// \[DESIGN\] (RULES.md D571, D2790) Appends to `out` the term of `q`
-/// with each of the `k` centroids of `width` dimensions in `cents`, a
-/// span shorter than the kernels' lanes. Every kernel sums so short a
-/// span pair by pair from 0, after lanes that hold 0, so this gives its
-/// sums bit for bit. A query's table of a long vector's codes is many
-/// such spans, and summing each centroid alone waited on each addition
-/// in turn, which cost a search more than its scan of a few thousand
-/// codes. So `SIDE_BY_SIDE` centroids are summed at once, each in its
-/// own order.
-fn short_terms(q: &[f32], (cents, width, k): (&[f32], usize, usize), term: DistanceTerm, out: &mut Vec<f32>) {
-    let rows = (cents, width, k);
+/// with each of the `k` centroids of a span shorter than the kernels'
+/// lanes, whose centroids `column` holds by dimension. Every kernel sums
+/// so short a span pair by pair from 0, after lanes that hold 0, so this
+/// gives its sums bit for bit. A query's table of a long vector's codes
+/// is many such spans, and summing each centroid's span alone waited on
+/// each addition in turn, which cost a search more than its scan of a few
+/// thousand codes. So each dimension is summed across every centroid at
+/// once, each centroid's sum still in its own order.
+fn short_terms(q: &[f32], (column, k): (&[f32], usize), term: DistanceTerm, out: &mut Vec<f32>) {
     match term {
-        DistanceTerm::Square => side_by_side(q, rows, out, |p, x| (p - x) * (p - x)),
-        DistanceTerm::Dot => side_by_side(q, rows, out, |p, x| p * x),
-        DistanceTerm::Gap => side_by_side(q, rows, out, |p, x| (p - x).abs()),
+        DistanceTerm::Square => across(q, (column, k), out, |p, x| (p - x) * (p - x)),
+        DistanceTerm::Dot => across(q, (column, k), out, |p, x| p * x),
+        DistanceTerm::Gap => across(q, (column, k), out, |p, x| (p - x).abs()),
     }
 }
 
-/// The centroids `short_terms` sums at once, as eight lanes of `f32`
-/// fill a 256-bit register.
-const SIDE_BY_SIDE: usize = 8;
-
 /// `short_terms` of the term `f`.
 #[inline]
-fn side_by_side(q: &[f32], (cents, width, k): (&[f32], usize, usize), out: &mut Vec<f32>, f: impl Fn(f32, f32) -> f32) {
-    let width = width.max(1);
-    let all = cents.get(..k.saturating_mul(width)).unwrap_or(cents);
-    let block = width.saturating_mul(SIDE_BY_SIDE);
-    let (blocks, rest) = all.split_at_checked(all.len() / block * block).unwrap_or((&[], all));
-    for rows in blocks.chunks_exact(block) {
-        let mut sums = [0.0_f32; SIDE_BY_SIDE];
-        for (j, p) in q.iter().enumerate() {
-            for (sum, x) in sums.iter_mut().zip(rows.iter().skip(j).step_by(width)) {
-                *sum += f(*p, *x);
-            }
+fn across(q: &[f32], (column, k): (&[f32], usize), out: &mut Vec<f32>, f: impl Fn(f32, f32) -> f32) {
+    let start = out.len();
+    out.resize(start.saturating_add(k), 0.0);
+    let sums = out.get_mut(start..).unwrap_or_default();
+    for (p, xs) in q.iter().zip(column.chunks_exact(k.max(1))) {
+        for (sum, x) in sums.iter_mut().zip(xs) {
+            *sum += f(*p, *x);
         }
-        out.extend(sums.iter().map(|sum| 0.0_f32 + sum));
     }
-    out.extend(rest.chunks_exact(width).map(|c| 0.0_f32 + q.iter().zip(c).fold(0.0_f32, |sum, (p, x)| sum + f(*p, *x))));
+    for sum in sums {
+        *sum = 0.0_f32 + *sum;
+    }
 }
 
 fn centroid(all: &[f32], width: usize, c: usize) -> &[f32] {
@@ -360,10 +369,10 @@ impl Codebook for ProductCodebook {
         // sums on, the database's (RULES.md D571).
         let kernels = metric.kernels();
         let mut terms = Vec::with_capacity(self.norms.len());
-        for (span, cents) in self.spans.iter().zip(&self.centroids) {
+        for ((span, cents), column) in self.spans.iter().zip(&self.centroids).zip(&self.columns) {
             let q = part(query, *span);
             if span.1 < LANES {
-                short_terms(q, (cents, span.1, self.k), term, &mut terms);
+                short_terms(q, (column, self.k), term, &mut terms);
             } else {
                 terms.extend((0..self.k).map(|c| kernels.distance_f32(q, centroid(cents, span.1, c), term)));
             }
