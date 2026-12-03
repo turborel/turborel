@@ -118,7 +118,9 @@ and how they are tuned. A database reopened does not read its vector
 indexes as it opens. Each is read as a query or a write first uses it,
 or by the database's maintenance soon after it opens, so the first
 search after a start may take longer than the next, and finds the same
-rows. A search by words and by vector at once is
+rows. A checkpoint writes an `hnsw` graph anew when its changes since
+would take longer to replay than the graph to read, so that first read
+after a crash takes about as long as after a clean close. A search by words and by vector at once is
 [Hybrid Search](../sql/15-hybrid-search.md).
 
 A large table's vector index is built on several threads, the

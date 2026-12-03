@@ -1146,7 +1146,7 @@ as the core of its verification approach (§8).
 | D2750 | Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch |
 | D2751 | A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key |
 | D2752 | An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it |
-| D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows |
+| D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows, and a checkpoint folds an HNSW log an open would replay |
 | D2754 | A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows |
 
 ### The project
@@ -36631,7 +36631,7 @@ transaction left open to the crash, hold that its changes are undone and
 compare the mended index with a new build, and count the entries a look
 up and a remove compare, as many of 40 rows as of 4,000.
 
-#### D2753. A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows
+#### D2753. A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows, and a checkpoint folds an HNSW log an open would replay
 
 A vector index's `holds` asks its engine (`Engine::holds`), which every
 engine answers as `rows` would give the row but by a look up of the
@@ -36659,17 +36659,52 @@ them made again. Its reservation of a node's bytes grows by the second
 map's share, 19 bytes, to 71, as `NODE_OVERHEAD` derives. Nothing it
 writes changes, so formats stay 1.
 
-The open of an HNSW index after a crash was timed by its phases, before
-the map and after it, on the unit test of D2750. It took as long after as
-before, at either size and either spread of keys, as did the inserts
-that built the graph. Mending an index of 2,000 rows touched took as long
-as inserting those rows did before the crash, whatever the rows
-checkpointed, as the graph the checkpoint left lacks them and mending
-inserts each. What grew with the rows checkpointed was the replay of the
-graph's change log before mending, which took as long as building the
-graph, as an image is folded only past `LOG_LEAST` records or a quarter
-of the nodes (`engine/hnsw/keep.rs`), and every open pays it, after a
-crash or not. A hybrid index's vector is the same graph.
+An open of an HNSW index after a crash, timed by its phases, took as
+long after the map as before. Mending an index of 2,000 rows touched took
+as long as inserting those rows did before the crash, as the graph the
+checkpoint left lacks them. What grew with the rows checkpointed was the
+first read of the index, which replayed every record of its log, an
+insert each, as long as building the graph. A checkpoint captured the
+index's pages but never wrote its image, which only a close and
+maintenance did, maintenance past 4,096 records and a quarter of the
+nodes, numbers no measure gave. So an open after a crash replayed every
+insert since the last close.
+
+So a checkpoint has each index method fold what its open would rebuild
+(`IndexMethod::fold`), before the gate shuts, and a following database's
+checkpoint the same with replay held (`db/checkpoint`). An HNSW index,
+and a hybrid index's, folds its log into a new image if replaying the log
+would cost more than writing the image (`engine/hnsw/fold.rs`). Measured
+at the default M and efConstruction in a release build, a record's
+replay cost as much as writing 556, 790, 1,286 and 748 nodes of image at
+4, 32, 128 and 768 dimensions, and a save's own pages as much as 33
+nodes or fewer. So a log is folded once its records times 500 pass the
+nodes and 32, the least of each rounded down. Maintenance no longer folds
+a log, as a database opened again replays only what its last checkpoint
+held, and a close saves.
+
+Writers go on through a fold. The graph is copied with the vector hashes
+held, so no node is appended as it is copied, and where the log ends is
+marked. The image is written from the copy with no lock held, as writers
+append to the old log. Then, the hashes held again, the records after
+the mark are copied to a new log, and the meta page, written last, names
+the new image and log. Until then it names the old ones, which hold
+every change, so a crash at any step leaves the index whole, and the new
+pages are space lost only. A save meanwhile, which frees the log the mark
+is in, gives the fold up. A budget that refuses the copy leaves the log
+to replay. With a writer inserting one row at a time beside a checkpoint
+of an index of 32 dimensions, of 20,000 and of 60,000 rows, the
+checkpoint took 1.8 times as long, counted against the writes' own pace
+on each run. Its median write beside it took 1.16 and 1.02 times the
+median away from it, as against 1.05 and 1.09 before. Its slowest write
+beside it took 4.6 and 0.6 times the slowest away from it, as against
+0.06 and 0.61 before, the copy holding appends. A unit test checkpoints
+an index of 4,000 rows, crashes, and holds that the first read replays no
+record, then that one replays only the records a second checkpoint
+found too few to fold. Others open the pages amid a fold, which replays
+the old log whole, and after its publish, which replays only the records
+made after the copy, both answering as the live index, and give a fold
+up for a save. A hybrid index's vector is the same graph.
 
 #### D2754. A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows
 

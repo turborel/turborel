@@ -3,7 +3,9 @@
 //! `holds` by a look up of the row's entry, and says so, a vector engine
 //! by the row and the vector's hash. An index whose `holds` reads its
 //! key's rows has them read once a batch. A plug-in's method that
-//! SUPPORTS HOLDS is asked it.
+//! SUPPORTS HOLDS is asked it. A checkpoint folds an HNSW index's change
+//! log into a new image, writers going on, so an open replays only what
+//! it did not fold.
 
 use super::super::{Mutation, Package};
 
@@ -13,9 +15,15 @@ const LINEAR: &str = "db::recovery::mend::linear::mending_each_method_compares_a
 const GROUPED: &str = "db::recovery::mend::linear::mending_reads_a_keys_rows_once_a_batch_of_a_method_that_asks_them";
 /// The integration test of a plug-in's index mended by HOLDS.
 const HOLDS: &str = "plugin_kinds::indexes::an_index_of_a_method_that_supports_holds_is_mended_by_it";
+/// The unit test of an open after a checkpoint's fold.
+const FOLDED: &str = "engine::hnsw::tests::folded::an_open_after_a_checkpoint_replays_only_the_records_it_did_not_fold";
+/// The unit test of a crash amid a fold.
+const AMID: &str = "engine::hnsw::tests::folded::a_crash_amid_a_fold_leaves_the_old_image_and_log";
+/// The unit test of a save amid a fold.
+const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MENDED_LOOKUPS: [Mutation; 9] = [
+pub const MENDED_LOOKUPS: [Mutation; 13] = [
     Mutation {
         name: "mend-holds-one-ignored",
         package: Package::Core,
@@ -105,5 +113,45 @@ pub const MENDED_LOOKUPS: [Mutation; 9] = [
         replacement: "        0 => Ok(true),\n        1 => Ok(false),",
         integration: &[HOLDS],
         unit: &[],
+    },
+    Mutation {
+        name: "checkpoint-fold-skipped",
+        package: Package::Core,
+        breaks: "a checkpoint leaves an HNSW index's log, so an open after a crash replays every insert since its last image",
+        file: "src/db/checkpoint/taking.rs",
+        original: "        current.methods.values().try_for_each(|method| method.fold())?;\n",
+        replacement: "",
+        integration: &[],
+        unit: &[FOLDED],
+    },
+    Mutation {
+        name: "hnsw-fold-never-due",
+        package: Package::Core,
+        breaks: "no log is folded, whatever its replay would cost",
+        file: "src/engine/hnsw/fold.rs",
+        original: "        records.saturating_mul(REPLAY_NODES) > nodes.saturating_add(SAVE_NODES)",
+        replacement: "        records.saturating_mul(REPLAY_NODES) > u64::MAX - nodes.saturating_add(SAVE_NODES)",
+        integration: &[],
+        unit: &[FOLDED, AMID],
+    },
+    Mutation {
+        name: "hnsw-fold-logs-whole",
+        package: Package::Core,
+        breaks: "a fold's new log copies the old one whole, so the records its image holds are replayed again",
+        file: "src/engine/hnsw/fold.rs",
+        original: "self.new_log(mark).map(|tail| (old, tail))",
+        replacement: "self.new_log((log.0.head, 0)).map(|tail| (old, tail))",
+        integration: &[],
+        unit: &[AMID],
+    },
+    Mutation {
+        name: "hnsw-fold-over-a-save",
+        package: Package::Core,
+        breaks: "a fold publishes over a save made since its copy, reading a log the save freed",
+        file: "src/engine/hnsw/fold.rs",
+        original: "        if *image_head != over {",
+        replacement: "        if *image_head != over && over != over {",
+        integration: &[],
+        unit: &[SAVED],
     },
 ];
