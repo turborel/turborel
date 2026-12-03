@@ -36467,8 +36467,21 @@ IVF index, and the hash, R-tree and vector indexes of one key, compared
 many times more. An integration test crashes each method's index in
 the middle of a transaction that inserted, updated and deleted rows,
 after a committed one that did the same, and holds that the index
-mended holds what it holds dropped and made again, entry by entry. So
-mending keeps every entry it should and none of a change undone.
+mended holds what it holds dropped and made again, entry by entry,
+the open transaction's changes in a second checkpoint's pages and
+undone. So mending keeps every entry it should and none of a change
+undone. Another does the same with every row of one key, grown past a
+page of entries after the checkpoint or shrunk below one. A B-link
+entry's hint, which a read sets and a build leaves unset (D500), is not
+compared. A full-text index, and a hybrid one's text, numbers a
+document as it is given it (D86), so one mended numbers the documents
+it is given again after those it numbered before, and one built anew
+numbers them from the first. Their postings, kept in blocks from a
+number on, then fall into blocks differently, a few more for the
+mended. So such an index is compared by what does not hang on its
+numbers, its documents, their lengths and count, each term's documents
+and stems, and by what a reader finds, each term's rows and their rank,
+which reads the term's documents and the counts. All are equal.
 
 #### D2751. A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key
 
