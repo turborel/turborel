@@ -15188,7 +15188,9 @@ The tally sits on every statement's path, so it costs a statement a few
 counts and no shared lock. A text is normalized once, for a prepared
 statement in what it keeps between executions and for a direct one in
 its session's activity. A direct one is lexed once, its normalized text
-made of the tokens its parser reads (`lexer::Lexed`).
+made of the tokens its parser reads (`lexer::Lexed`). Through
+`Session::direct` the tokens that tell the statement apart are taken from
+that one lexing too (`db/direct.rs`).
 
 Each session tallies its own runs in a map only it writes, under a lock
 that only a reader of the table takes besides. A statement takes that
