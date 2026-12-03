@@ -276,7 +276,8 @@ L, and recovery from that checkpoint takes it back.
 Before the gate shuts, each index method folds what its open would
 otherwise rebuild (D2753). An HNSW index keeps its graph as an image
 and a log of the changes since, and an open replays that log, an insert
-a record. Its fold writes a new image of a copy of the graph, while
+a record. Its fold marks where the log ends and reads each node's count
+with appends held, then writes a new image of the nodes counted while
 writers append to the old log, and then names the image and a new log of
 the records appended meanwhile. It folds only a log whose replay would
 cost more than the image, as measured. The capture then holds the new

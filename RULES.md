@@ -33504,8 +33504,9 @@ the entry at once, as it has no lists to wait for.
 A copy of the graph, as maintenance makes, reads the count of changes
 before its words, and each change moves the count on once it is done. So
 a change made beside the copy keeps the copy from being swapped in. A
-checkpoint's image holds the hashes' lock as it is written, so no node is
-appended between the image and the new log. A search may read a list
+save holds the hashes' lock as it writes the image, so no node is
+appended between the image and the new log, and a checkpoint's fold holds
+it as it marks the log (D2753). A search may read a list
 part old and part new while a writer changes it. Each id it reads is a
 node's all the same, and only a writer needs a list whole, which it reads
 under that list's lock.
@@ -36683,28 +36684,42 @@ nodes and 32, the least of each rounded down. Maintenance no longer folds
 a log, as a database opened again replays only what its last checkpoint
 held, and a close saves.
 
-Writers go on through a fold. The graph is copied with the vector hashes
-held, so no node is appended as it is copied, and where the log ends is
-marked. The image is written from the copy with no lock held, as writers
-append to the old log. Then, the hashes held again, the records after
-the mark are copied to a new log, and the meta page, written last, names
-the new image and log. Until then it names the old ones, which hold
-every change, so a crash at any step leaves the index whole, and the new
-pages are space lost only. A save meanwhile, which frees the log the mark
-is in, gives the fold up. A budget that refuses the copy leaves the log
-to replay. With a writer inserting one row at a time beside a checkpoint
-of an index of 32 dimensions, of 20,000 and of 60,000 rows, the
-checkpoint took 1.8 times as long, counted against the writes' own pace
-on each run. Its median write beside it took 1.16 and 1.02 times the
-median away from it, as against 1.05 and 1.09 before. Its slowest write
-beside it took 4.6 and 0.6 times the slowest away from it, as against
-0.06 and 0.61 before, the copy holding appends. A unit test checkpoints
-an index of 4,000 rows, crashes, and holds that the first read replays no
-record, then that one replays only the records a second checkpoint
-found too few to fold. Others open the pages amid a fold, which replays
-the old log whole, and after its publish, which replays only the records
-made after the copy, both answering as the live index, and give a fold
-up for a save. A hybrid index's vector is the same graph.
+Writers go on through a fold. With the vector hashes held, so that no
+node is appended nor count changed, it marks where the log ends and
+reads the node count, the entry and each node's count, a word a node
+(`image::Frozen`). It then writes the image of the nodes counted, with
+those counts, as writers append to the old log. A node's vector, row,
+hash and layer never change once it is appended, and each list is read
+as some writer left it, as a save reads it, so the records after the
+mark replay over the image as over one written at the mark. The pages
+the publish frees are read meanwhile, all but the log's past the mark.
+Then, the hashes held again, the records after the mark are copied to a
+new log, and the meta page, written last, names the new image and log.
+The old pages are freed after the hashes are let go. Until the meta page
+is written it names the old ones, which hold every change, so a crash at
+any step leaves the index whole, and the new pages are space lost only.
+A save meanwhile, which frees the log the mark is in, gives the fold up.
+
+At 1,000,000 nodes of 8 dimensions, at the default M and efConstruction
+in a release build, with one writer inserting a row at a time, copying
+the graph, as the fold first did, held appends for 135 to 218 ms. The
+mark now holds them for 0.4 to 0.8 ms and the publish for 57 to 70
+microseconds, and the image is written in 0.41 to 0.52 s besides. The
+median write beside a fold took 0.97 times the median away from it, and
+the slowest 1.02 times the slowest. With a writer beside a checkpoint of
+an index of 32 dimensions, of 20,000 and of 60,000 rows, the checkpoint
+took 1.40 and 1.59 times as long, counted against the writes' own pace
+on each run. Its median write beside it took 1.06 and 1.02 times the
+median away from it, as against 1.05 and 1.09 before, and its slowest
+0.59 and 0.39 times the slowest away from it, as against 0.06 and 0.61.
+A unit test checkpoints an index of 4,000 rows, crashes, and holds that
+the first read replays no record, then that one replays only the records
+a second checkpoint found too few to fold. Others open the pages amid a
+fold, which replays the old log whole, and after its publish, which
+replays only the records made after the mark, both answering as the live
+index, give a fold up for a save, and hold that the image keeps each
+count as of the mark though a remove changes it as the image is written.
+A hybrid index's vector is the same graph.
 
 #### D2754. A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows
 
