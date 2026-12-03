@@ -19,7 +19,7 @@ mod names;
 pub(crate) use blink::VISITED;
 pub use key::Key;
 pub use names::{BTREE_METHOD, HASH_METHOD, ROUNDS_CUT, RTREE_METHOD, WALK_ORDER, nearest_cut_of, nearest_cut_order, scan_cut_order};
-pub use rounds::{NearestRounds, Round};
+pub use rounds::{Coded, NearestRounds, Round};
 mod counted;
 #[cfg(test)]
 pub(crate) mod cut_check;

@@ -27,31 +27,45 @@
 use super::super::Plan;
 use super::spread::{OPENED_MORSELS, ROW_RETURNED, members};
 use crate::db::State;
-use crate::index::Round;
+use crate::index::{Coded, Round};
 use crate::logical::Strategy;
 use crate::physical::NearestRead;
 use crate::settings::EXECUTOR_PARALLEL_MIN_ROWS;
 use crate::storage::cost_of;
 
 /// \[DESIGN\] What an entry of a list costs to measure, in rows read of a
-/// scan, the cost model's unit, past what each dimension of its vector
-/// adds (`ENTRY_DIMS`). Unfiltered reads of an index of 1,000 lists of
-/// 1,000 entries of 8 dimensions, probing 6 to 192 lists, took 41.5 ns an
-/// entry more for each entry more, and those of 223 lists of 224 entries
-/// of 256 dimensions, probing 6 and 48, 139 ns, where a whole scan of the
-/// table of 8 dimensions took 55.4 ns a row. So an entry costs 0.749 rows
-/// read at 8 dimensions and 2.51 at 256, 0.69 and a 141st of a row for
-/// each dimension.
-pub(in crate::physical) const ENTRY_COST: f64 = 0.69;
+/// scan, the cost model's unit, by how the list holds it, as `(base, each
+/// dimension, least)`, so an entry of `d` dimensions costs `base + d·each`
+/// and no less than `least`. Unfiltered reads probing every one of 50
+/// lists, of tables of 10,000, 20,000 and 40,000 rows, so of exactly that
+/// many entries, gave each entry's time as their slope, straight in the
+/// entries at every point, where a whole scan took 55.4 ns a row. A full
+/// vector took 40.4, 41.4, 62.2, 95.5 and 169.3 ns at 8, 32, 64, 128 and
+/// 256 dimensions, a line from 32 dimensions up and no less below, so 0.437
+/// rows and a 98th of a row a dimension, at least 0.738. Its reads at 768
+/// dimensions were held by the cache, not their measuring, so they say
+/// nothing of it.
+pub(in crate::physical) const FULL_ENTRY: (f64, f64, f64) = (0.437, 0.010_2, 0.738);
 
-/// \[DESIGN\] The dimensions of an entry's vector that cost a row read to
-/// measure, as `ENTRY_COST` says.
-pub(in crate::physical) const ENTRY_DIMS: f64 = 141.0;
+/// \[DESIGN\] What an entry of SQ8's code costs to measure, as
+/// `FULL_ENTRY` says. It took 49.5, 122.6 and 293.3 ns at 64, 256 and 768
+/// dimensions, a line within 6% of each.
+pub(in crate::physical) const SCALAR_ENTRY: (f64, f64, f64) = (0.551, 0.006_21, 0.0);
+
+/// \[DESIGN\] What an entry of PQ's code costs to measure, as `FULL_ENTRY`
+/// says. It took 105.3, 366.0 and 1,088.4 ns at 64, 256 and 768
+/// dimensions, a line within 3% of each.
+pub(in crate::physical) const PRODUCT_ENTRY: (f64, f64, f64) = (0.224, 0.025_3, 0.0);
+
+/// \[DESIGN\] What an entry of BQ's code costs to measure, as `FULL_ENTRY`
+/// says. It took 405.4, 1,523.5 and 4,264.8 ns at 64, 256 and 768
+/// dimensions, a line within 7% of each.
+pub(in crate::physical) const BINARY_ENTRY: (f64, f64, f64) = (1.55, 0.098_5, 0.0);
 
 /// \[DESIGN\] What an entry of a list costs besides of a filter asked as
 /// the index searches, its row fetched and the condition evaluated, in
 /// rows read. Reads filtered so took 0.892 to 0.927 µs an entry, 0.895 the
-/// middle one, 16.2 rows read, of which measuring is 0.75.
+/// middle one, 16.2 rows read, of which measuring is 0.74.
 pub(in crate::physical) const FILTERED_ENTRY_COST: f64 = 15.4;
 
 /// \[DESIGN\] What a round spread costs beyond its work shared, its
@@ -90,13 +104,25 @@ fn kept(read: &NearestRead) -> Option<f64> {
     Some(plan.selectivity.clamp(f64::MIN_POSITIVE, 1.0_f64))
 }
 
+/// What an entry of `dims` dimensions, held as `coded`, costs to measure,
+/// as `FULL_ENTRY` says.
+fn entry_cost(coded: Coded, dims: usize) -> f64 {
+    let (base, each, least) = match coded {
+        Coded::Full => FULL_ENTRY,
+        Coded::Scalar => SCALAR_ENTRY,
+        Coded::Product => PRODUCT_ENTRY,
+        Coded::Binary => BINARY_ENTRY,
+    };
+    (base + cost_of(dims) * each).max(least)
+}
+
 /// What a read whose first round is `round`, its filter keeping `kept`
 /// if any, reads in all, its work in rows read, its lists and its rounds,
 /// and how many times its rounds read its entries.
 fn read_in_all(round: Round, kept: Option<f64>) -> (f64, usize, usize, f64) {
     let widened = |n: usize, most: usize| kept.map_or(n, |s| crate::physical::parallel::rows_of(cost_of(n) / s).min(most).max(n));
     let (entries, lists) = (widened(round.entries, round.live), widened(round.lists, round.all));
-    let each = ENTRY_COST + cost_of(round.dims) / ENTRY_DIMS + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
+    let each = entry_cost(round.coded, round.dims) + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);
     let mut rounds = 1_usize;
     let mut read = round.lists.max(1);
     while read < lists {

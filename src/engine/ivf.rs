@@ -288,6 +288,11 @@ impl Ivf {
         self.inner.dims
     }
 
+    /// The name of the quantizer its lists' codes are of, if any.
+    pub fn quantizer_name(&self) -> Option<&str> {
+        self.inner.quantizer.as_ref().map(|q| q.name())
+    }
+
     /// Changes the options that change in place. These are the lists
     /// maintenance trains, the probes, the sample and re-ranking.
     pub fn tune(&self, config: &Config) {

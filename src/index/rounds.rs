@@ -31,6 +31,37 @@ pub struct Round {
     pub live: usize,
     /// The dimensions of each entry's vector.
     pub dims: usize,
+    /// How its lists hold each entry, which its cost to measure follows.
+    pub coded: Coded,
+}
+
+/// \[DESIGN\] (RULES.md D1580) How an index's lists hold each entry, its
+/// full vector or a quantizer's code of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coded {
+    /// The full vector.
+    Full,
+    /// SQ8's byte a dimension.
+    Scalar,
+    /// PQ's code.
+    Product,
+    /// BQ's bit a dimension.
+    Binary,
+}
+
+impl Coded {
+    /// The coding of a quantizer named `name`, or the full vector of none.
+    /// A quantizer of another name, none built in, counts as the full
+    /// vector.
+    pub fn of(name: Option<&str>) -> Coded {
+        use crate::vector::quantizer::{BQ, PQ, SQ8};
+        match name {
+            Some(n) if n.eq_ignore_ascii_case(SQ8) => Coded::Scalar,
+            Some(n) if n.eq_ignore_ascii_case(PQ) => Coded::Product,
+            Some(n) if n.eq_ignore_ascii_case(BQ) => Coded::Binary,
+            _ => Coded::Full,
+        }
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1580) An index's search of the k nearest in

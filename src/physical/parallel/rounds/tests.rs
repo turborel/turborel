@@ -1,5 +1,5 @@
 use super::super::spread::OPENED_MORSELS;
-use super::{READ_AGAIN, ROUND_COST, Round, costs, gains, read_in_all, shared};
+use super::{Coded, READ_AGAIN, ROUND_COST, Round, costs, entry_cost, gains, read_in_all, shared};
 
 /// A morsel taken back, EXECUTOR.SPREAD_MORSEL_COST's default.
 const TRIPS: f64 = 700.0_f64;
@@ -7,7 +7,7 @@ const TRIPS: f64 = 700.0_f64;
 /// The first round of `probes` lists of an index of `all` lists holding
 /// `live` entries of `dims` dimensions.
 fn round(probes: usize, (all, live): (usize, usize), dims: usize) -> Round {
-    Round { lists: probes, entries: live.saturating_mul(probes).div_euclid(all), all, live, dims }
+    Round { lists: probes, entries: live.saturating_mul(probes).div_euclid(all), all, live, dims, coded: Coded::Full }
 }
 
 /// Verifies: [DESIGN] RULES.md D1580, D1518. The planner's choice on each
@@ -87,4 +87,33 @@ fn a_read_in_rounds_weighs_its_lists_work_against_its_links() {
     assert_eq!(given, 42.0_f64 + 6.0_f64 * TRIPS);
     assert_eq!(opened, TRIPS * OPENED_MORSELS);
     assert_eq!(costs(1.0_f64, (0, 3), 0.0_f64).1, 1.0_f64, "at least one row given back");
+}
+
+/// Verifies: [DESIGN] RULES.md D1580. An entry costs to measure what the
+/// sweep over dimensions and codes measured of it, within a tenth, in
+/// rows read of a whole scan's 55.4 ns: a full vector of 8, 32, 64, 128
+/// and 256 dimensions, and SQ8's, PQ's and BQ's codes of 64, 256 and 768.
+#[test]
+fn an_entry_costs_as_its_code_and_dimensions_measured() {
+    let measured: [(Coded, usize, f64); 14] = [
+        (Coded::Full, 8, 40.4),
+        (Coded::Full, 32, 41.4),
+        (Coded::Full, 64, 62.2),
+        (Coded::Full, 128, 95.5),
+        (Coded::Full, 256, 169.3),
+        (Coded::Scalar, 64, 49.5),
+        (Coded::Scalar, 256, 122.6),
+        (Coded::Scalar, 768, 293.3),
+        (Coded::Product, 64, 105.3),
+        (Coded::Product, 256, 366.0),
+        (Coded::Product, 768, 1_088.4),
+        (Coded::Binary, 64, 405.4),
+        (Coded::Binary, 256, 1_523.5),
+        (Coded::Binary, 768, 4_264.8),
+    ];
+    for (coded, dims, ns) in measured {
+        let rows = ns / 55.4_f64;
+        let priced = entry_cost(coded, dims);
+        assert!((priced / rows - 1.0_f64).abs() < 0.1_f64, "{coded:?} of {dims}: {priced} against {rows}");
+    }
 }

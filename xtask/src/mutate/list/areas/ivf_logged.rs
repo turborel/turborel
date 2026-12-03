@@ -28,11 +28,13 @@ const CROSSOVER: &str = "physical::parallel::rounds::tests::a_read_in_rounds_spr
 const WIDENED: &str = "physical::parallel::rounds::tests::a_filter_widens_a_read_in_rounds_as_its_serial_search_widens";
 /// The test of a read in rounds gaining spread past its rounds and links.
 const GAINS: &str = "physical::parallel::rounds::tests::a_read_in_rounds_gains_spread_past_its_rounds_and_links";
+/// The test of an entry's cost by its code and dimensions.
+const ENTRY: &str = "physical::parallel::rounds::tests::an_entry_costs_as_its_code_and_dimensions_measured";
 /// The file of a read in rounds' prices.
 const PRICES: &str = "src/physical/parallel/rounds.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IVF_LOGGED: [Mutation; 30] = [
+pub const IVF_LOGGED: [Mutation; 32] = [
     Mutation {
         name: "ivf-trained-logged-again",
         package: Package::Core,
@@ -294,7 +296,7 @@ pub const IVF_LOGGED: [Mutation; 30] = [
         package: Package::Core,
         breaks: "a read in rounds prices the entries it measures at nothing",
         file: PRICES,
-        original: "    let each = ENTRY_COST + cost_of(round.dims) / ENTRY_DIMS + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
+        original: "    let each = entry_cost(round.coded, round.dims) + kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
         replacement: "    let each = kept.map_or(0.0_f64, |_| FILTERED_ENTRY_COST);",
         integration: &[],
         unit: &[CROSSOVER, WIDENED],
@@ -338,5 +340,25 @@ pub const IVF_LOGGED: [Mutation; 30] = [
         replacement: "    let again = 1.0_f64;",
         integration: &[],
         unit: &[CROSSOVER, WIDENED],
+    },
+    Mutation {
+        name: "ivf-rounds-codes-alike",
+        package: Package::Core,
+        breaks: "an entry of BQ's code is priced as a full vector",
+        file: PRICES,
+        original: "        Coded::Binary => BINARY_ENTRY,",
+        replacement: "        Coded::Binary => FULL_ENTRY,",
+        integration: &[],
+        unit: &[ENTRY],
+    },
+    Mutation {
+        name: "ivf-rounds-no-least-entry",
+        package: Package::Core,
+        breaks: "a full vector of few dimensions is priced below what it measured",
+        file: PRICES,
+        original: "    (base + cost_of(dims) * each).max(least)",
+        replacement: "    base + cost_of(dims) * each",
+        integration: &[],
+        unit: &[ENTRY],
     },
 ];
