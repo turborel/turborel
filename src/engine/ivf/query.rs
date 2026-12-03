@@ -193,7 +193,7 @@ impl Ivf {
                 &state,
                 (gauge, *at),
                 &mut b,
-                (&mut filter, &mut |near, code| keep(&mut heap, near, (wanted, again.then_some((&mut *codes, code, width))))),
+                (&mut filter, &mut |near, code| keep(&mut heap, near, (wanted, again.then_some((codes.as_mut_slice(), code, width))))),
             ) {
                 Ok((held, took)) => {
                     quota = if n < probes { quota.saturating_add(held) } else { quota };
@@ -210,11 +210,11 @@ impl Ivf {
         // are decoded, once the scan is done.
         b.vector.resize(inner.dims, 0.0);
         let mut found: Vec<(f32, u64)> = match state.codec.as_deref().filter(|_| again) {
-            Some(codec) => heap
+            Some(book) => heap
                 .drain()
                 .map(|n| {
                     let at = n.slot.saturating_mul(width);
-                    codec.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), &mut b.vector);
+                    book.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), &mut b.vector);
                     (gauge.metric.between(gauge.probe, (&b.vector, n.norm)), n.row)
                 })
                 .collect(),
@@ -280,7 +280,7 @@ impl Ivf {
 /// Keeps `near` among the `k` nearest of `heap`. Given `codes`, of codes
 /// of `width` bytes, its code goes in the slot of the entry it displaces,
 /// or the next slot free.
-fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Option<(&mut Vec<u8>, &[u8], usize)>)) {
+fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Option<(&mut [u8], &[u8], usize)>)) {
     let full = heap.len() >= k;
     if full && heap.peek().is_none_or(|far| near >= *far) {
         return;
