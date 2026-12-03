@@ -18,12 +18,13 @@ use crate::lexer::{Tok, Token, kw, lex};
 /// command too, so a statement's command is found once.
 pub(super) fn commands_of(stmt: &SqlStatement) -> (Command, Command) {
     let command = command_of(stmt);
-    let prepared = match stmt {
-        SqlStatement::DeletePositioned { .. } => commands::PREPARABLE_DELETE_CURSOR,
-        SqlStatement::UpdatePositioned { .. } => commands::PREPARABLE_UPDATE_CURSOR,
-        _ => command,
-    };
-    (command, prepared)
+    if let SqlStatement::DeletePositioned { .. } = stmt {
+        return (command, commands::PREPARABLE_DELETE_CURSOR);
+    }
+    if let SqlStatement::UpdatePositioned { .. } = stmt {
+        return (command, commands::PREPARABLE_UPDATE_CURSOR);
+    }
+    (command, command)
 }
 
 /// Whether `sql` begins as a `<get diagnostics statement>` does.
