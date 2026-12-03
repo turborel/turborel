@@ -4,11 +4,15 @@
 //! neither misses moved entries nor also visits a sibling already queued
 //! from the parent. A leaf is copied once under its buffer-pool latch.
 //! A walk is pinned in the tree's epoch while it lives, so a node retired
-//! by reclamation keeps its frozen entries for it (RULES.md D139).
+//! by reclamation keeps its frozen entries for it (RULES.md D139). An
+//! entry standing for overflow rows gives each of them in turn, read from
+//! the overflow tree as the scan reaches it (`overflow.rs`, RULES.md
+//! D2752), whose rows the pin keeps until it ends.
 
 use std::sync::atomic::Ordering;
 
 use super::node::{Entry, Node};
+use super::overflow::Rows;
 use super::{Pin, RTree, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Result, SqlError};
@@ -24,12 +28,26 @@ pub struct Scan {
     walk: Walk,
     entries: Vec<Entry>,
     at: usize,
+    /// The overflow rows of the entry read last and its rectangle, if it
+    /// stands for some.
+    rows: Option<(Bounds, Rows)>,
     failed: bool,
 }
 
 impl Scan {
     pub(super) fn new(tree: RTree, bounds: Option<Bounds>) -> Scan {
-        Scan { walk: Walk::new(tree, bounds), entries: Vec::new(), at: 0, failed: false }
+        Scan { walk: Walk::new(tree, bounds), entries: Vec::new(), at: 0, rows: None, failed: false }
+    }
+
+    /// The next of the overflow rows being read, if any is left.
+    fn next_row(&mut self) -> Option<Result<(Bounds, RowId)>> {
+        let (bounds, rows) = self.rows.as_mut()?;
+        let bounds = *bounds;
+        let row = rows.next();
+        if row.is_none() {
+            self.rows = None;
+        }
+        row.map(|found| found.map(|(found_row, _)| (bounds, found_row)))
     }
 }
 
@@ -41,10 +59,24 @@ impl Iterator for Scan {
             return None;
         }
         loop {
+            if let Some(row) = self.next_row() {
+                self.failed = row.is_err();
+                return Some(row);
+            }
             if let Some(&entry) = self.entries.get(self.at) {
                 self.at = self.at.saturating_add(1);
-                if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
+                if self.walk.bounds.is_some_and(|b| !b.intersects(entry.bounds)) {
+                    continue;
+                }
+                if !entry.overflowed() {
                     return Some(Ok((entry.bounds, entry.id)));
+                }
+                match self.walk.tree.overflow_rows(&entry) {
+                    Ok(rows) => self.rows = Some((entry.bounds, rows)),
+                    Err(error) => {
+                        self.failed = true;
+                        return Some(Err(error));
+                    }
                 }
             } else {
                 match self.walk.leaf_into(&mut self.entries) {

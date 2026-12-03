@@ -1145,6 +1145,7 @@ as the core of its verification approach (§8).
 | D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
 | D2750 | Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch |
 | D2751 | A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key |
+| D2752 | An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it |
 | D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows |
 | D2754 | A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows |
 
@@ -8438,7 +8439,7 @@ MEMORY.WORK_BYTES as above. Both tile the same tree.
 CREATE INDEX fills an index while writers keep it up to date (D27), so
 `Index::load_beside_writers` lets a method build beside them. The rtree
 packs into a side tree no one can reach. It then holds out every writer
-by taking all its row-lock stripes, inserts the entries the writers made
+by taking all its stripe locks, inserts the entries the writers made
 into the side tree, and names the side tree's root in the meta page. The
 old nodes are retired. Recovery, coordinator tables and reopening call
 `Index::load`, which is the same load into an empty tree. A failed load
@@ -32095,9 +32096,10 @@ method that keeps its entries in an order of key and row id, the B-tree,
 the full-text, JSON, XML, adjacency, labels and reachability indexes and
 a temporary table's, answers by one look up of the entry. A hybrid index
 asks its text's or its vector's. A hash index looks up the key's bucket,
-and the key's tree once its entries outgrow a page (D2751). The R-tree
-indexes read the key's entries until the row's, as their rectangles keep no
-order of row id, and stop there. A vector or sparse index finds the
+and the key's tree once its entries outgrow a page (D2751). An R-tree
+searches the key's rectangle once, comparing at most a sparse leaf's
+share of its entries, and seeks the row in the rectangle's overflow tree
+(D2752). A vector or sparse index finds the
 row's entry by the row and the vector's hash (D2753), and a plug-in's
 index asks HOLDS if it supports it and a key's rows if not (D2754).
 Before, mending gathered every row under the key for each entry
@@ -36563,6 +36565,70 @@ it, free it, read it on other threads as it moves, and hold that a look
 up and a remove compare as many entries for a key of 20,000 rows as for
 one of 2,000. A database test mends such an index after a crash and
 compares it with a rebuild.
+
+#### D2752. An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it
+
+Recovery asks an index whether a row has an entry under a key for every
+row it touched (`Index::holds`, D1497). An R-tree read the entries of the
+key's rectangle until the row's. Identical rectangles of many rows
+spread over leaf after leaf, so the look up took as long as the rows that
+share the rectangle, and so did the remove of one of them. No method's
+look up of one entry may grow with the rows that share its key.
+
+So a rectangle keeps at most the threshold of ordinary entries, the
+minimum fill of a leaf (D139). An insert that would pass it moves the
+rectangle's entries of the leaf that holds the most of them, with the new
+one, to a B-link tree in the same pager file. Its keys are the
+rectangle's coordinates' bits, a generation and the row, and each is
+valued by its count. One leaf entry then stands for them. It keeps the
+rectangle, its id is the generation, and its count, its high bit set,
+says how many rows it stands for. An ordinary count stays below that
+bit. Later rows of the rectangle go to the overflow tree. A look up
+searches the rectangle exactly, as before, compares at most the
+threshold and one more of its entries, and seeks the row once. A
+rectangle of no duplicates is searched as before, bounded by the overlap
+of the leaves that meet it. Splits and the choice of subtree are as they
+were.
+
+The rows of a generation are written before the leaf entry that names
+them, and the one write of the leaf that adds it takes out the ordinary
+entries they came from, so a scan sees each row once. A remove that
+leaves the rows and the rectangle's ordinary entries together at half the
+threshold or less brings the rows back as ordinary entries of the leaf,
+which is split first if they do not fit. The half is the hysteresis, so a
+rectangle whose rows come and go about the threshold moves them once in
+half the threshold of changes. A scan that read the leaf entry before may
+read its rows after, so they are dropped from the overflow tree only once
+every operation that began before has ended, as the B-link tree frees a
+page it took out (D814). The last row's remove takes the entry out.
+
+Every change of a rectangle holds a lock striped by the XXH3 of its
+coordinates' bits, in place of the row's, so a rectangle's rows move one
+change at a time. Scans, nearest neighbours, joins, estimates, packed
+loads and reclamation read an entry standing for rows as its rows.
+Nearest neighbours seek them in row-id order at the rectangle's distance.
+A join pairs every row of each side. An estimate counts the rows the
+entry names. A packed load folds a run of more than the threshold into
+one entry, and a load over a tree that has overflow rows moves them into
+the packed tree, which shares the overflow tree, and drops the old
+generation as a collapse does. Generations come from a counter kept in
+the overflow tree under a key no row has, so the two trees never repeat
+one.
+
+The meta page names the overflow tree, made with the first rectangle
+that overflows. An open reads only the meta page, and the overflow tree
+is opened as an entry that names it is first read, so the open stays
+bounded (D1497). Formats stay 1. The meta page gains the overflow tree's
+page at its end, and one that ends before it has none. A generation's
+rows left by a crash before their drop are named by no entry and given
+again by no counter, so they cost space only. A geometry index keys its
+entries by the keyed envelope, compared to the bit, so two geometries of
+one envelope are one key there, as they are to insert and remove (D85).
+Unit tests move a rectangle's rows to the overflow tree and back, scan,
+seek nearest neighbours, join and pack over them, reclaim leaves around
+them, reopen the tree, crash a database amid writes of one point and
+compare the mended index with a new build, and count the entries a look
+up and a remove compare, as many of 40 rows as of 4,000.
 
 #### D2753. A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows
 

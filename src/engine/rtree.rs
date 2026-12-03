@@ -15,8 +15,10 @@
 //! Bounds are enlarged from the root down before a leaf gains an entry.
 //! A writer rechecks each node's split stamp under its node lock. A stale
 //! path retries instead of adding a point outside a newly split parent's
-//! bounds. Counts of one row are serialized separately, so a changed
-//! subtree choice cannot create a second copy of an existing entry.
+//! bounds. Changes of one rectangle are serialized by its stripe lock, so
+//! a changed subtree choice cannot create a second copy of an existing
+//! entry, and the rows of a duplicated rectangle move to and from its
+//! overflow tree one change at a time (`overflow.rs`, RULES.md D2752).
 //!
 //! An index built whole is packed by Sort-Tile-Recursive from the root
 //! down (`pack.rs`). Nodes that deletes empty or leave under minimum fill
@@ -26,8 +28,10 @@
 
 mod estimate;
 mod join;
+mod meta;
 mod nearest;
 mod node;
+mod overflow;
 mod pack;
 mod reclaim;
 mod scan;
@@ -37,11 +41,10 @@ mod write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::locks::Locks;
-use crate::engine::tree::{Entered, Epochs};
+use crate::engine::tree::{BLinkTree, Entered, Epochs};
 use crate::error::{Code, Result, SqlError};
 use crate::memory::MemoryBudget;
 use crate::spatial::Bounds;
@@ -49,18 +52,15 @@ use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
 pub use join::{Join, Joined};
+use meta::{Meta, meta_bytes};
 pub use nearest::Nearest;
 use node::{ENTRY_BYTES, HEADER, Node};
+use overflow::Dropped;
 pub use scan::Scan;
 pub use shape::Level;
 
-/// The meta page's tag, 'R'. The page holds the tag, the format version,
-/// the root page, the root's stamp and the next split stamp to give.
-const META_TAG: u8 = 82;
-/// The meta page's format.
-const META_VERSION: u8 = 1;
-/// A fixed count of row-lock stripes, independent of tree size.
-const ROW_LOCKS: u64 = 64;
+/// A fixed count of rectangle-lock stripes, independent of tree size.
+const STRIPES: u64 = 64;
 /// At least four entries allow a split into two nonempty legal groups.
 const MIN_CAPACITY: usize = 4;
 /// The stamp of a new tree's root; the counter gives the ones after it.
@@ -80,7 +80,8 @@ struct Inner {
     meta: PageId,
     capacity: usize,
     locks: Locks,
-    rows: Vec<Mutex<()>>,
+    /// Writers of one rectangle, by the XXH3 of its coordinates' bits.
+    stripes: Vec<Mutex<()>>,
     splits: AtomicU64,
     right_moves: AtomicU64,
     /// The operations under way by epoch, and the pages taken out of the
@@ -91,14 +92,17 @@ struct Inner {
     retired: AtomicU64,
     reclaimed: AtomicU64,
     narrowed: AtomicU64,
-}
-
-/// The meta page's fields.
-#[derive(Clone, Copy)]
-struct Meta {
-    root: PageId,
-    stamp: u64,
-    next: u64,
+    /// The tree whose overflow tree this one shares, of a tree packed
+    /// beside it (`pack.rs`); none of a tree of its own.
+    owner: Option<RTree>,
+    /// Its overflow tree once opened or made, never at open (D1497).
+    overflow: Mutex<Option<Arc<BLinkTree>>>,
+    /// The generations collapsed or moved, their rows dropped from the
+    /// overflow tree once no operation may still read them.
+    dropped: Mutex<Vec<Dropped>>,
+    /// The generations in `dropped`, so a remove looks there only when
+    /// there are some.
+    dropping: AtomicU64,
 }
 
 /// An operation or scan counted in the tree's epoch until it is dropped,
@@ -158,11 +162,12 @@ impl RTree {
     ///
     /// The buffer pool's errors; SQLCODE -910 if pages are too small.
     pub fn create(pool: Arc<BufferPool>, file: FileId) -> Result<RTree> {
-        Self::create_from(pool, file, FIRST_STAMP)
+        Self::create_from((pool, file), FIRST_STAMP, None)
     }
 
-    /// A new tree whose stamps start at `first`.
-    fn create_from(pool: Arc<BufferPool>, file: FileId, first: u64) -> Result<RTree> {
+    /// A new tree whose stamps start at `first`, sharing `owner`'s
+    /// overflow tree if one is given.
+    fn create_from((pool, file): (Arc<BufferPool>, FileId), first: u64, owner: Option<RTree>) -> Result<RTree> {
         let capacity = capacity(&pool, file)?;
         let root = {
             let (root, mut page) = pool.new_page(file)?;
@@ -179,10 +184,10 @@ impl RTree {
                     return Err(error);
                 }
             };
-            *page = meta_bytes(Meta { root, stamp: first, next: first.saturating_add(1) });
+            *page = meta_bytes(Meta { root, stamp: first, next: first.saturating_add(1), overflow: None });
             meta
         };
-        Ok(Self::with(pool, file, meta, capacity))
+        Ok(Self::with((pool, file), meta, capacity, owner))
     }
 
     /// Opens a tree at its meta page. Stored pages use the same format on
@@ -193,12 +198,12 @@ impl RTree {
     /// The buffer pool's errors; SQLCODE -916 for malformed metadata.
     pub fn open(pool: Arc<BufferPool>, file: FileId, meta: PageId) -> Result<RTree> {
         let capacity = capacity(&pool, file)?;
-        let tree = Self::with(pool, file, meta, capacity);
+        let tree = Self::with((pool, file), meta, capacity, None);
         tree.root()?;
         Ok(tree)
     }
 
-    fn with(pool: Arc<BufferPool>, file: FileId, meta: PageId, capacity: usize) -> RTree {
+    fn with((pool, file): (Arc<BufferPool>, FileId), meta: PageId, capacity: usize, owner: Option<RTree>) -> RTree {
         RTree {
             inner: Arc::new(Inner {
                 pool,
@@ -206,13 +211,17 @@ impl RTree {
                 meta,
                 capacity,
                 locks: Locks::new(),
-                rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
+                stripes: (0..STRIPES).map(|_| Mutex::new(())).collect(),
                 splits: AtomicU64::new(0),
                 right_moves: AtomicU64::new(0),
                 epochs: Epochs::new(),
                 retired: AtomicU64::new(0),
                 reclaimed: AtomicU64::new(0),
                 narrowed: AtomicU64::new(0),
+                owner,
+                overflow: Mutex::new(None),
+                dropped: Mutex::new(Vec::new()),
+                dropping: AtomicU64::new(0),
             }),
         }
     }
@@ -248,18 +257,19 @@ impl RTree {
     /// Storage errors; SQLCODE -910 if its reference count would overflow.
     /// A failed call adds no reference. Structural splits may remain.
     pub fn insert(&self, bounds: Bounds, row: RowId) -> Result<()> {
-        let stripe = usize::try_from(row % ROW_LOCKS).unwrap_or_default();
-        let lock = self.inner.rows.get(stripe).ok_or_else(|| corrupt("a row-lock stripe is missing"))?;
-        let _row = lock_builtin(lock);
+        let _stripe = self.stripe(bounds)?;
         let _pin = self.pin();
         self.insert_counted(bounds, row, 1)
     }
 
-    fn insert_counted(&self, bounds: Bounds, row: RowId, count: u64) -> Result<()> {
-        if self.change_existing(bounds, row, write::Delta::Add(count))?.is_some() {
-            return Ok(());
-        }
-        self.add(bounds, row, count)
+    /// The lock of writers of `bounds`, by the XXH3 of its coordinates'
+    /// bits (RULES.md D460).
+    fn stripe(&self, bounds: Bounds) -> Result<std::sync::MutexGuard<'_, ()>> {
+        let ([min_x, min_y], [max_x, max_y]) = (bounds.lower().map(f64::to_bits), bounds.upper().map(f64::to_bits));
+        let hash = crate::hash::xxhash::xxh3_64_words(&[min_x, min_y, max_x, max_y], 0);
+        let stripe = usize::try_from(hash % STRIPES).unwrap_or_default();
+        let lock = self.inner.stripes.get(stripe).ok_or_else(|| corrupt("a rectangle-lock stripe is missing"))?;
+        Ok(lock_builtin(lock))
     }
 
     /// Removes one reference to `(bounds, row)`. An absent entry is a
@@ -270,16 +280,15 @@ impl RTree {
     ///
     /// Storage errors. A failed call removes no reference.
     pub fn remove(&self, bounds: Bounds, row: RowId) -> Result<()> {
-        let stripe = usize::try_from(row % ROW_LOCKS).unwrap_or_default();
-        let lock = self.inner.rows.get(stripe).ok_or_else(|| corrupt("a row-lock stripe is missing"))?;
-        let _row = lock_builtin(lock);
+        let stripe = self.stripe(bounds)?;
         let pin = self.pin();
-        if let Some(leaf) = self.change_existing(bounds, row, write::Delta::Remove)? {
+        if let Some(leaf) = self.remove_counted(bounds, row)? {
             // Reclamation only gives space back. The reference is already
             // removed, so its failure leaves a sparse leaf, never a wrong one.
             let _ = self.reclaim(leaf, bounds);
         }
         drop(pin);
+        drop(stripe);
         // Freeing retired pages only gives space back, and a page it fails
         // to free stays allocated.
         let _ = self.release();
@@ -367,6 +376,7 @@ impl RTree {
             pages.push(id);
         }
         drop(walk);
+        self.free_overflow()?;
         pages.extend(self.inner.epochs.all_retired());
         pages.push(self.inner.meta);
         pages.into_iter().try_for_each(|id| self.inner.pool.free(self.inner.file, id))
@@ -378,31 +388,6 @@ impl RTree {
         // whoever visits it.
         let level = Node::level_of(&self.inner.pool.read(self.inner.file, meta.root.0)?)?;
         Ok(Visit { id: meta.root, stamp: meta.stamp, level })
-    }
-
-    fn meta_fields(&self) -> Result<Meta> {
-        let page = self.inner.pool.read(self.inner.file, self.inner.meta.0)?;
-        let mut r = Reader::new(&page, "R-tree metadata");
-        let tag = r.u8()?;
-        let version = r.u8()?;
-        if tag != META_TAG || version != META_VERSION {
-            return Err(r.corrupt("its tag or format version is unsupported"));
-        }
-        let meta = Meta { root: PageId(r.u64()?), stamp: r.u64()?, next: r.u64()? };
-        r.finish()?;
-        Ok(meta)
-    }
-
-    /// A split stamp no node of the tree has had, from the meta page's
-    /// counter, so a page freed and allocated again repeats no stamp a
-    /// scan remembers (RULES.md D139). Taken after the node's own lock.
-    fn fresh_stamp(&self) -> Result<u64> {
-        let _meta = self.inner.locks.lock(self.inner.meta)?;
-        let mut meta = self.meta_fields()?;
-        let stamp = meta.next;
-        meta.next = stamp.checked_add(1).ok_or_else(|| corrupt("its split stamps are exhausted"))?;
-        *self.inner.pool.write(self.inner.file, self.inner.meta)? = meta_bytes(meta);
-        Ok(stamp)
     }
 
     fn read(&self, id: PageId) -> Result<Node> {
@@ -436,19 +421,14 @@ fn capacity(pool: &BufferPool, file: FileId) -> Result<usize> {
     Ok(capacity)
 }
 
-fn meta_bytes(meta: Meta) -> Vec<u8> {
-    let mut bytes = vec![META_TAG, META_VERSION];
-    bytes.put_u64(meta.root.0);
-    bytes.put_u64(meta.stamp);
-    bytes.put_u64(meta.next);
-    bytes
-}
-
 /// The pages taken out and not yet freed are freed as the last clone
-/// goes, since no operation can hold them then. A failure leaves them to
+/// goes, since no operation can hold them then, and so are the overflow
+/// rows of the generations left to drop. A failure leaves them to
 /// the file, which costs space only.
 impl Drop for Inner {
     fn drop(&mut self) {
+        let overflow = lock_builtin(&self.overflow).take();
+        overflow::drop_all(overflow.as_ref(), &mut lock_builtin(&self.dropped));
         for page in self.epochs.all_retired() {
             let _ = self.pool.free(self.file, page);
         }

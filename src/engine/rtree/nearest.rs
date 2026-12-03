@@ -9,6 +9,13 @@
 //! runs by its nearest item. Expanding a node costs one heap build and one push,
 //! not a logarithmic push for every entry, and the entries of a leaf that
 //! a search stops before are never sifted.
+//!
+//! An entry standing for overflow rows (`overflow.rs`, RULES.md D2752) is
+//! queued as the rows from row 0 on, at its rectangle's distance. Popped,
+//! it seeks its first row from there and queues that row, and the row
+//! popped queues the rows after it. So its rows meet the rectangle's other
+//! entries in row-id order, one seek each, and none is held before it is
+//! due.
 
 mod runs;
 
@@ -16,7 +23,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 use std::sync::atomic::Ordering as AtomicOrder;
 
-use super::node::Node;
+use super::node::{Entry, Node};
 use super::{Pin, RTree, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
@@ -86,6 +93,11 @@ impl Metric {
 enum Item {
     Page(Visit),
     Entry(Bounds, RowId),
+    /// The overflow rows of a rectangle and generation from a row on,
+    /// not yet sought.
+    Rows(Bounds, u64, RowId),
+    /// An overflow row of a rectangle and generation, found.
+    Row(Bounds, u64, RowId),
 }
 
 #[derive(Clone, Copy)]
@@ -98,7 +110,7 @@ impl Queued {
     fn tie(self) -> (u8, u64) {
         match self.item {
             Item::Page(visit) => (0, visit.id.0),
-            Item::Entry(_, row) => (1, row),
+            Item::Entry(_, row) | Item::Rows(_, _, row) | Item::Row(_, _, row) => (1, row),
         }
     }
 }
@@ -209,7 +221,9 @@ impl Nearest {
         let count = node.entries.len().saturating_add(usize::from(sibling.is_some()));
         let entries = node.entries.iter().map(|entry| {
             let priority = metric.distance(entry.bounds, query, leaf);
-            let item = if leaf {
+            let item = if leaf && entry.overflowed() {
+                Item::Rows(entry.bounds, entry.id, 0)
+            } else if leaf {
                 Item::Entry(entry.bounds, entry.id)
             } else {
                 Item::Page(Visit { id: PageId(entry.id), stamp: entry.value, level })
@@ -268,26 +282,52 @@ impl Iterator for Nearest {
                 Ok(None) => return None,
                 Err(error) => return Some(Err(self.fail(error))),
             };
-            match queued.item {
-                Item::Entry(bounds, row) => {
-                    let earlier =
-                        self.last.is_some_and(|(distance, id)| queued.distance.total_cmp(&distance).then(row.cmp(&id)) == Ordering::Less);
-                    if !earlier {
-                        self.last = Some((queued.distance, row));
-                        return Some(Ok((queued.distance, bounds, row)));
+            let (bounds, row) = match queued.item {
+                Item::Entry(bounds, row) => (bounds, row),
+                Item::Row(bounds, generation, row) => match self.queue_rows(queued.distance, (bounds, generation), row.checked_add(1)) {
+                    Ok(()) => (bounds, row),
+                    Err(error) => return Some(Err(self.fail(error))),
+                },
+                Item::Rows(bounds, generation, from) => {
+                    if let Err(error) = self.seek_row(queued.distance, (bounds, generation), from) {
+                        return Some(Err(self.fail(error)));
                     }
+                    continue;
                 }
                 Item::Page(visit) => {
                     if let Err(error) = self.expand(visit, queued.distance) {
                         return Some(Err(self.fail(error)));
                     }
+                    continue;
                 }
+            };
+            let earlier = self.last.is_some_and(|(distance, id)| queued.distance.total_cmp(&distance).then(row.cmp(&id)) == Ordering::Less);
+            if !earlier {
+                self.last = Some((queued.distance, row));
+                return Some(Ok((queued.distance, bounds, row)));
             }
         }
     }
 }
 
 impl Nearest {
+    /// Queues the overflow rows of `bounds` and `generation` from `from`,
+    /// if a row may be left there.
+    fn queue_rows(&mut self, distance: f64, (bounds, generation): (Bounds, u64), from: Option<RowId>) -> Result<()> {
+        let Some(from) = from else { return Ok(()) };
+        let queued = Queued { distance, item: Item::Rows(bounds, generation, from) };
+        self.queue.add(1, std::iter::once(queued), &mut self.held)
+    }
+
+    /// Queues the first overflow row of `bounds` and `generation` at or
+    /// after `from`, if there is one.
+    fn seek_row(&mut self, distance: f64, (bounds, generation): (Bounds, u64), from: RowId) -> Result<()> {
+        let marker = Entry { bounds, id: generation, value: 0 };
+        let Some(row) = self.tree.overflow_from(&marker, from)? else { return Ok(()) };
+        let queued = Queued { distance, item: Item::Row(bounds, generation, row) };
+        self.queue.add(1, std::iter::once(queued), &mut self.held)
+    }
+
     /// Ends the search after `error`, dropping what it queued.
     fn fail(&mut self, error: SqlError) -> SqlError {
         self.failed = true;
