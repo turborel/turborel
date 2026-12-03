@@ -20,7 +20,7 @@ fn the_servers_settings_are_the_databases() {
     let listed = db.settings().unwrap();
     let effect = |name: &str| listed.iter().find(|l| l.definition.name == name).map(|l| l.definition.effect);
     assert_eq!((effect(HOST), effect(PORT), effect(WORKERS)), (Some(Effect::Start), Some(Effect::Start), Some(Effect::Statement)));
-    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 28);
+    assert_eq!(listed.iter().filter(|l| l.definition.name.starts_with("SERVER.")).count(), 30);
     assert_eq!(db.setting(PORT).unwrap().to_string(), "7422");
     let workers = db.processors().unwrap().saturating_mul(WORKERS_PER_PROCESSOR).min(MAX_WORKERS);
     assert_eq!(db.setting(WORKERS).unwrap().to_string(), workers.to_string());
