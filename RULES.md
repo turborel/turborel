@@ -31473,6 +31473,14 @@ the next open, and at its length if the manager opens it first. The side
 files and the catalog are also kept apart, as the reserve is derived of
 them. A database opened from no directory counts none.
 
+The walk opens each file and reads its length from the open file, as
+the manager does. A length read from the listing of a directory alone
+is the one the system last wrote to that listing. On Windows a file
+held open and growing is listed at an older length until it is closed,
+so such a walk was found short of the files, a log segment being
+written among them, by the bytes written since. The tests that compare
+the count with the files walk them the same way.
+
 #### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
 
 An operator needs to stop a database's changes for a while, for a
