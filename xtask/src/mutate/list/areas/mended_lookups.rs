@@ -23,11 +23,13 @@ const AMID: &str = "engine::hnsw::tests::folded::a_crash_amid_a_fold_leaves_the_
 const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up";
 /// The unit test of an open's count of its log, and a fold after it.
 const OPEN_COUNT: &str = "engine::hnsw::tests::folded::an_open_counts_its_log_in_deltas_and_a_fold_after_leaves_those_past_its_mark";
+/// The unit test of stale entries of a logged structure taken back.
+const STALE: &str = "db::recovery::tests::stale::stale_entries_of_a_logged_structure_are_taken_back_after_its_changes_replay";
 /// The unit test of the counts a fold images.
 const COUNTED: &str = "engine::hnsw::tests::folded::a_fold_images_the_counts_of_its_mark";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MENDED_LOOKUPS: [Mutation; 16] = [
+pub const MENDED_LOOKUPS: [Mutation; 17] = [
     Mutation {
         name: "mend-holds-one-ignored",
         package: Package::Core,
@@ -187,5 +189,15 @@ pub const MENDED_LOOKUPS: [Mutation; 16] = [
         replacement: "        single(text).map_or(Ok(false), |t| Ok(self.0.rows(&t)?.contains(&row)))",
         integration: &[],
         unit: &[LINEAR],
+    },
+    Mutation {
+        name: "stale-logged-taken-back-at-once",
+        package: Package::Core,
+        breaks: "a stale entry of a logged structure is taken back as its record is met, its change taking the numbers of those after",
+        file: "src/db/recovery/stale.rs",
+        original: "        if index.logs_structure() {\n            deferred.push",
+        replacement: "        if false {\n            deferred.push",
+        integration: &[],
+        unit: &[STALE],
     },
 ];

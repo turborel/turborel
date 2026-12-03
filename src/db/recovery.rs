@@ -98,6 +98,9 @@ struct Replaying {
     definitions: Definitions,
     pending: HashMap<TxId, Vec<(Lsn, Change)>>,
     lobs: HashMap<TxId, Vec<(Lsn, Change)>>,
+    /// The stale entries of indexes whose structure the log holds, taken
+    /// back once every record is replayed (`recovery/stale.rs`).
+    deferred: Vec<(String, RowId, Key)>,
 }
 
 impl Replaying {
@@ -216,7 +219,7 @@ impl Database {
         let keeping = matches!(definitions, Definitions::Following(_));
         let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
-        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
+        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new() };
         for read in records {
             let (lsn, record) = read?;
             report.records = report.records.saturating_add(1);
@@ -225,6 +228,7 @@ impl Database {
                 changes.push(change, &mut encode_change)?;
             }
         }
+        self.take_back_deferred(std::mem::take(&mut replaying.deferred))?;
         // [EXTENSION] The groups of loads still open as a table was stored are
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
@@ -350,7 +354,7 @@ impl Database {
             }
         }
         for (at, kept) in replaying.lobs.remove(&tx).unwrap_or_default() {
-            self.replay_kept(at, kept, &replaying.definitions)?;
+            self.replay_kept(at, kept, replaying)?;
         }
         Ok(())
     }

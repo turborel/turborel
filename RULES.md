@@ -34568,7 +34568,10 @@ trains, repairs and consolidates nothing, and only writes its pages.
   and any other gap is refused. An entry of a version a follower
   collects is taken back only from the part of an index the rows mend
   (`State::collected_part`), as the primary's records take back the
-  rest.
+  rest, and so is a stale entry its checkpoint logged. Recovery takes
+  back a stale entry of such an index only once every record is
+  replayed, so its change is numbered after theirs and none of theirs is
+  passed over as held (`recovery/stale.rs`).
 - A hybrid index's vector part of either method is logged so, and its
   fingerprint is that part's. Its text part takes its entries from the
   rows, as no record holds them (`Index::unlogged_part`,

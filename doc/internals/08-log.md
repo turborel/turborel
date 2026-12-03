@@ -125,7 +125,10 @@ holding neither has lost the stream. That copy warns, builds the index
 again of its rows, and waits for a run of the whole graph, which a
 follower's node asks the primary for. The deltas are numbered, the
 index's pages keep the number of the last, and a copy passes over
-those it holds and refuses a gap. A row rolled back is taken out of the index, and that is logged
+those it holds and refuses a gap. So recovery takes back the stale
+entries such an index's checkpoint logged only once it has replayed
+every record, as a change made before would take the numbers of the
+changes after. A row rolled back is taken out of the index, and that is logged
 too. A built index is logged whole after its definition, as a run that
 empties a copy first and carries the codebook its build trained, and so is each index of a database recovered,
 since recovery mended it before its log is set. The run ends with a
