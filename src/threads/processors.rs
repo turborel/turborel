@@ -99,7 +99,8 @@ impl Processors {
     }
 
     /// Gives `count` in place of the system's from the next asking on, or
-    /// the system's again for none.
+    /// the system's again for none. Only tests and the test hooks ask it.
+    #[cfg(any(test, feature = "test-hooks"))]
     pub(crate) fn simulate(&self, count: Option<usize>) {
         self.simulated.store(count.unwrap_or(0).max(usize::from(count.is_some())), Ordering::Release);
     }
