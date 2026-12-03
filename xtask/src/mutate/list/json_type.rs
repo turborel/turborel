@@ -35,7 +35,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-true-before-false",
         package: Package::Core,
-        breaks: "true's key is before false's, against the order of §8.2 GR10 turborel defines",
+        breaks: "true's key is before false's, against the order of §8.2 GR10 Turborel defines",
         file: "src/json/binary/key.rs",
         original: "            out.push(u8::from(*truth));",
         replacement: "            out.push(u8::from(!*truth));",
@@ -145,7 +145,7 @@ pub const JSON_TYPE: [Mutation; 19] = [
     Mutation {
         name: "json-type-string-not-assignable",
         package: Package::Core,
-        breaks: "a character string's JSON text is not assigned to a JSON column, the extension turborel makes",
+        breaks: "a character string's JSON text is not assigned to a JSON column, the extension Turborel makes",
         file: "src/binder/statements.rs",
         original: "        return matches!(t, DataType::Json) || t.is_character();",
         replacement: "        return matches!(t, DataType::Json);",

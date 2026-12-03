@@ -32,8 +32,12 @@
 //! specification>`" raises, read as the cast's own.
 //!
 //! Of the CASE, the operator's path is evaluated twice of a row that takes
-//! no DEFAULT. A DEFAULT that can neither raise nor draw is still an
-//! argument (`binder/json.rs`), as no row could tell when it is evaluated.
+//! no DEFAULT, as RULES.md D84 accepts. The statement finds a subquery
+//! or an invocation by walking its expressions, to keep its plan and to
+//! keep it off parallel workers (`physical/parallel.rs`), and a call is
+//! opaque to that walk, so VE stays in the plan. A DEFAULT that can
+//! neither raise nor draw is still an argument (`binder/json.rs`), as no
+//! row could tell when it is evaluated.
 
 use std::sync::Arc;
 

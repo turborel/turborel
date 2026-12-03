@@ -74,7 +74,7 @@ impl Parser {
         match (table, generic) {
             (Some((Some(_), false)), None) => {
                 let msg = "[ISO/IEC 9075-2:2023 §11.60 SR4b, CR25] a monomorphic table function needs Feature T326, “Table functions”, \
-                           which turborel does not support";
+                           which Turborel does not support";
                 Err(not_supported(self.here(), msg))
             }
             (Some(table), _) => Ok(Some(table)),

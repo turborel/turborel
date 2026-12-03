@@ -39,6 +39,25 @@ fn a_setting_given_before_opening_is_told_once() {
     db.close().unwrap();
 }
 
+/// Verifies: [DESIGN] RULES.md D40, D57. A setting set to the value it has
+/// is set again untold, as a replica's presented files are once it serves,
+/// and one set to another value is told each time. MC/DC of the told
+/// change, the value before against the value after, the same (untold)
+/// and another (told).
+#[test]
+fn a_setting_set_to_the_value_it_has_is_not_told() {
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    let told = || kept.taken().into_iter().filter(|(_, e)| e.starts_with("SettingChanged")).count();
+    db.set_setting("LOCKS.WAIT", &Value::Char("ON".into())).unwrap();
+    db.set_setting("LOCKS.WAIT", &Value::Char("ON".into())).unwrap();
+    assert_eq!(told(), 1, "the same value again");
+    db.set_setting("LOCKS.WAIT", &Value::Char("OFF".into())).unwrap();
+    db.set_setting("LOCKS.WAIT", &Value::Char("ON".into())).unwrap();
+    assert_eq!(told(), 2, "OFF, then ON again, each a change");
+}
+
 /// Verifies: [DESIGN] RULES.md D40, `Diagnostics`. A database kept in a
 /// directory tells its sink it was created, of each checkpoint taken, of a
 /// setting changed and a plug-in registered, that it closed, and, opened

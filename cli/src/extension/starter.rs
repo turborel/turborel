@@ -107,7 +107,7 @@ fn dependencies(inv: &Invocation) -> Result<String, String> {
     };
     let tree = std::fs::canonicalize(inv.context.at(sdk)).map_err(|e| format!("the source tree {} cannot be found: {e}", sdk.display()))?;
     if !tree.join(SDK_CRATE).join("Cargo.toml").is_file() {
-        return Err(format!("{} is no turborel source tree: it has no {SDK_CRATE}/Cargo.toml", sdk.display()));
+        return Err(format!("{} is no Turborel source tree: it has no {SDK_CRATE}/Cargo.toml", sdk.display()));
     }
     let quoted = |p: &Path| p.display().to_string().replace('\\', "\\\\");
     Ok(format!("turborel = {{ path = \"{}\" }}\nturborel-plugin = {{ path = \"{}\" }}\n", quoted(&tree), quoted(&tree.join(SDK_CRATE))))
@@ -158,7 +158,7 @@ fn uses(s: &Starting<'_>) -> String {
 /// The project's program.
 fn main_rs(s: &Starting<'_>) -> String {
     let mut text = format!(
-        "//! The turborel plug-in {}, served over plug-in protocol 1 by the\n//! plug-in SDK: each object its manifest, \
+        "//! The Turborel plug-in {}, served over plug-in protocol 1 by the\n//! plug-in SDK: each object its manifest, \
          `{MANIFEST_FILE}`,\n//! declares, by its name.\n\n{}",
         s.name,
         uses(s)
@@ -220,7 +220,7 @@ fn readme(s: &Starting<'_>) -> String {
     let call = if s.kinds.iter().any(|k| k.word == DEFAULT_KIND) { "\n    VALUES (TWICE(21));" } else { "" };
     let hosted = s.kinds.iter().any(|k| is_host(k));
     format!(
-        "# {name}\n\nA plug-in of turborel, served by the plug-in SDK. Its objects are\ndeclared in `{MANIFEST_FILE}` and \
+        "# {name}\n\nA plug-in of Turborel, served by the plug-in SDK. Its objects are\ndeclared in `{MANIFEST_FILE}` and \
          served by `src/main.rs`.\n\n\
          ## Build\n\n    cargo build --release\n\n\
          ## Test\n\nThe tests run the plug-in on the SDK's harness, in their own process,\nwith no database.\n\n    cargo test\n\n\

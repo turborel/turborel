@@ -56,7 +56,7 @@ impl Parser {
         let at = self.here();
         let version = self.expect_string(rule)?;
         if version != XQUERY_VERSION {
-            let why = format!("the version declared, '{version}', is not 1.0, the version turborel reads [XQuery §4.1]");
+            let why = format!("the version declared, '{version}', is not 1.0, the version Turborel reads [XQuery §4.1]");
             return Err(xquery_error(ErrorCode::XQST0031, self.lexer.place(at), &why));
         }
         let encoding = if self.accept_keyword(ENCODING) {

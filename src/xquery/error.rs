@@ -159,7 +159,7 @@ pub(super) fn too_deep(place: Place) -> SqlError {
     SqlError::new(
         Code::Unsupported,
         format!(
-            "[DESIGN] the query nests deeper than turborel's limit of {} levels at line {}, column {}",
+            "[DESIGN] the query nests deeper than Turborel's limit of {} levels at line {}, column {}",
             super::MAX_NESTING,
             place.line,
             place.column
