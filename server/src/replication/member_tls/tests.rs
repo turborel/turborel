@@ -1,7 +1,13 @@
 //! Unit tests of the files a member presents (RULES.md R-TEST-1): which
 //! pair it takes, the pair refused when half set, the certificate refused
-//! when it cannot serve a member, and the files taken again.
+//! when it cannot serve a member, the files taken again, and the TLS
+//! version its links take.
 
+use std::sync::Arc;
+
+use rustls::ProtocolVersion;
+use rustls::pki_types::ServerName;
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use turborel::db::Database;
 use turborel::error::Code;
 use turborel::value::Value;
@@ -128,4 +134,40 @@ fn the_member_files_are_taken_again() {
     text(&db, REPLICATION_TLS_KEY, "");
     assert!(!security.reload(), "half the pair");
     drop(security.acceptor());
+}
+
+/// The versions of TLS the handshake of a client by `connector` with a
+/// server by `acceptor` gives the server's end and the client's, over a
+/// pipe in memory, none for an end that fails.
+fn handshake(acceptor: &TlsAcceptor, connector: &TlsConnector) -> (Option<ProtocolVersion>, Option<ProtocolVersion>) {
+    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    runtime.block_on(async {
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let name = ServerName::try_from("localhost").unwrap();
+        let (served, connected) = tokio::join!(acceptor.accept(far), connector.connect(name, near));
+        (served.ok().and_then(|s| s.get_ref().1.protocol_version()), connected.ok().and_then(|s| s.get_ref().1.protocol_version()))
+    })
+}
+
+/// Verifies: [EXTENSION] RULES.md D57, D2755. A member's links are TLS
+/// 1.3 alone, both ends of each, since every member is Turborel and needs
+/// no older version. Two members link by TLS 1.3. A peer of TLS 1.2 alone
+/// is refused by a member's listener, and a member connecting to a
+/// listener of TLS 1.2 alone refuses it, each end failing its handshake.
+/// Without the change both links were made by TLS 1.2.
+#[test]
+fn a_member_links_by_tls_1_3_alone() {
+    let authority = pki("member-tls-13");
+    let (chain, key) = (at(&authority.chain), at(&authority.key));
+    let security = Security::of(&configured(&authority, &[(TLS_CERTIFICATE, &chain), (TLS_KEY, &key)])).unwrap().unwrap();
+    let both = Some(ProtocolVersion::TLSv1_3);
+    assert_eq!(handshake(&security.acceptor(), &security.connector()), (both, both), "member to member");
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let (identity, roots) = (crate::tls::identity(&chain, &key).unwrap(), crate::tls::roots(&at(&authority.authority)).unwrap());
+    let client = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider)).with_protocol_versions(&[&rustls::version::TLS12]);
+    let client = client.unwrap().with_root_certificates(roots).with_client_auth_cert(identity.0.clone(), identity.1.clone_key());
+    assert_eq!(handshake(&security.acceptor(), &TlsConnector::from(Arc::new(client.unwrap()))), (None, None), "a peer of TLS 1.2 alone");
+    let server = rustls::ServerConfig::builder_with_provider(provider).with_protocol_versions(&[&rustls::version::TLS12]).unwrap();
+    let server = server.with_no_client_auth().with_single_cert(identity.0, identity.1).unwrap();
+    assert_eq!(handshake(&TlsAcceptor::from(Arc::new(server)), &security.connector()), (None, None), "a listener of TLS 1.2 alone");
 }
