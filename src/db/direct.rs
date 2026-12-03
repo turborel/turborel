@@ -161,7 +161,7 @@ mod tests {
     /// of more.
     #[test]
     fn a_direct_statements_head_is_taken_from_its_one_lexing() {
-        let texts = ["COMMIT", "COMMIT ", "A B C D", "A B C D ", "A B C D -- note", "INSERT INTO T VALUES (1)", "SELECT 'x' FROM T", ""];
+        let texts = ["COMMIT", "COMMIT ", "A B C D", "A B C D ", "A B C D -- note\n", "INSERT INTO T VALUES (1)", "SELECT 'x' FROM T", ""];
         for sql in texts {
             let whole = lexed(sql).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
             let alone = lex_head(sql, HEAD).unwrap_or_else(|e| panic!("{sql}: {e:?}"));
