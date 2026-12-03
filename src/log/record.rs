@@ -379,15 +379,13 @@ pub enum Change {
         value: Option<Value>,
     },
     /// \[EXTENSION\] A user created, or given a new verifier; or, with
-    /// none, dropped (`db/users.rs`). Made outside any transaction. The
-    /// first user of a database with no owner owns it in the same record,
-    /// so no log holds users and no owner (RULES.md D2791).
+    /// none, dropped (`db/users.rs`). Made outside any transaction.
     User {
         /// Its authorization identifier.
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
-        /// Whether it is made the database's owner, as its first user.
+        /// Whether it owns the database, its first user (RULES.md D2791).
         owns: bool,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
