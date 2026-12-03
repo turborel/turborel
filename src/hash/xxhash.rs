@@ -221,25 +221,21 @@ fn joined(low: u64, high: u64) -> u128 {
 }
 
 /// XXH3-64 of `input`, of seed 0 and the default secret (`XXH3_64bits`).
-#[inline]
 pub fn xxh3_64(input: &[u8]) -> u64 {
     xxh3_64_on(&Scalar, input, 0)
 }
 
 /// XXH3-64 of `input` and `seed` (`XXH3_64bits_withSeed`).
-#[inline]
 pub fn xxh3_64_with_seed(input: &[u8], seed: u64) -> u64 {
     xxh3_64_on(&Scalar, input, seed)
 }
 
 /// XXH3-64 of `input` by `secret` (`XXH3_64bits_withSecret`).
-#[inline]
 pub fn xxh3_64_with_secret(input: &[u8], secret: Secret<'_>) -> u64 {
     long::hash64(&Scalar, input, 0, secret.0)
 }
 
 /// XXH3-64 of `input` and `seed`, its long inputs' stripes by `stripes`.
-#[inline]
 pub fn xxh3_64_on<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64) -> u64 {
     if input.len() <= MIDSIZE_MAX || seed == 0 {
         return long::hash64(stripes, input, seed, &DEFAULT_SECRET);
@@ -249,20 +245,17 @@ pub fn xxh3_64_on<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64) -> 
 
 /// XXH3-128 of `input`, of seed 0 and the default secret (`XXH3_128bits`),
 /// its high half in the high bits.
-#[inline]
 pub fn xxh3_128(input: &[u8]) -> u128 {
     xxh3_128_on(&Scalar, input, 0)
 }
 
 /// XXH3-128 of `input` and `seed` (`XXH3_128bits_withSeed`).
-#[inline]
 pub fn xxh3_128_with_seed(input: &[u8], seed: u64) -> u128 {
     xxh3_128_on(&Scalar, input, seed)
 }
 
 /// XXH3-64 of `words`, each little-endian, by `seed`. A key of a few
 /// numbers is so hashed as their bytes, the same on every machine.
-#[inline]
 pub fn xxh3_64_words(words: &[u64], seed: u64) -> u64 {
     use std::hash::Hasher as _;
     let mut hasher = Xxh3Hasher::with_seed(seed);
@@ -274,19 +267,16 @@ pub fn xxh3_64_words(words: &[u64], seed: u64) -> u64 {
 
 /// XXH3-128 of `input` and `seed`, as its low and high halves. They are
 /// two hashes of one input, as a Bloom filter's probes take them.
-#[inline]
 pub fn xxh3_128_halves(input: &[u8], seed: u64) -> (u64, u64) {
     halves(xxh3_128_with_seed(input, seed))
 }
 
 /// XXH3-128 of `input` by `secret` (`XXH3_128bits_withSecret`).
-#[inline]
 pub fn xxh3_128_with_secret(input: &[u8], secret: Secret<'_>) -> u128 {
     long::hash128(&Scalar, input, 0, secret.0)
 }
 
 /// XXH3-128 of `input` and `seed`, its long inputs' stripes by `stripes`.
-#[inline]
 pub fn xxh3_128_on<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64) -> u128 {
     if input.len() <= MIDSIZE_MAX || seed == 0 {
         return long::hash128(stripes, input, seed, &DEFAULT_SECRET);
