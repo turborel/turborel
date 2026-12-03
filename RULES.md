@@ -34355,7 +34355,14 @@ the last byte read in the ticks its own watch runs, so a stall of the
 member counts as one tick, as D1423 has its consensus count one. The
 member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
-connection and the TLS handshake together. The bytes that arrived are
+connection and the TLS handshake together. Every address the name gives
+is tried at once and the first to connect is taken
+(`net/sockets.rs`). Tried in turn, an address that refused slowly spent
+the attempt's three ticks before the next was tried. On Windows the
+name `localhost` gives the loopback address of IPv6 first, which
+refuses only after about two seconds, so the links of members
+listening at 127.0.0.1 alone were never made, and a primary waited for
+its backups forever. The bytes that arrived are
 read before the silence is judged, so a member slow to run, or stalled
 with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
