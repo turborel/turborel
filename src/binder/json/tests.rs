@@ -19,7 +19,7 @@ fn session() -> crate::db::Session {
 /// The SQLCODE and the rule `sql` is refused with as it is prepared.
 fn refused(sql: &str) -> (i32, String) {
     let e = session().prepare(sql).map(|_| panic!("{sql} prepared")).unwrap_err();
-    (e.sqlcode(), e.rule.unwrap_or_default())
+    (e.sqlcode(), e.rule().unwrap_or_default().to_owned())
 }
 
 /// JSON_VALUE's clauses, of no RETURNING, and of `on_empty` and

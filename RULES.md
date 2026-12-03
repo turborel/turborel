@@ -1170,6 +1170,8 @@ as the core of its verification approach (§8).
 | D2757 | SERVER.TLS_KEY_EXCHANGE names the key exchange groups in order, rustls's hybrid order by default, for clients and links alike |
 | D2758 | The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise |
 | D2759 | A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3 |
+| D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
+| D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 
 ### The project
 
@@ -6488,7 +6490,14 @@ The evaluation recurses as the plan nests and as functions call
 functions. So it counts each operation evaluated within another, each
 FLWOR clause and each call, and is SQLCODE -900 past `xquery::MAX_DEPTH`,
 256. The deepest evaluation of each shape that a test tries runs within
-half of a thread's default stack.
+half of a thread's default stack, 1 MiB. The deepest of them, a
+recursive function binding a FLWOR variable at each level, was measured
+in the tests' build on hosted runners of Linux, macOS and Windows. It
+needed at most 842,528 octets, on macOS, so a fifth of that 1 MiB is
+left. Each frame it recurs through holds results that may hold an
+error, so the error is kept small for it (D1585). An error of 88 octets
+once took it to 1,053,344 octets on macOS, past the 1 MiB. The threads
+that run statements have the stack of D1472, eight times as much.
 
 - A sequence holds at most `xml::MAX_NODES` items, and a string at most
   `xml::MAX_TEXT` octets.
@@ -20893,7 +20902,8 @@ Nothing a debugger does may leave its target stuck.
   does when its connection drops. The target's next debugger may
   attach.
 - The target session's end tells its debugger (`Event::Ended`), whose
-  waits then return at once.
+  waits then return at once. It is detached, and its next Detach
+  succeeds all the same (D2765).
 - A paused statement canceled fails as canceled (SQLCODE -920), as a
   lock wait does. The pause looks at its Stop as a lock wait does,
   every 20 ms (`PAUSE_POLL`), and the debugger is told
@@ -31511,6 +31521,14 @@ the next open, and at its length if the manager opens it first. The side
 files and the catalog are also kept apart, as the reserve is derived of
 them. A database opened from no directory counts none.
 
+The walk opens each file and reads its length from the open file, as
+the manager does. A length read from the listing of a directory alone
+is the one the system last wrote to that listing. On Windows a file
+held open and growing is listed at an older length until it is closed,
+so such a walk was found short of the files, a log segment being
+written among them, by the bytes written since. The tests that compare
+the count with the files walk them the same way.
+
 #### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
 
 An operator needs to stop a database's changes for a while, for a
@@ -32153,17 +32171,80 @@ Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
-change's images are gathered as it is redone and looked up in batches on
-the workers. Those of every index are spread over every worker by the
-hash of their row. The few an index holds are then taken back on the
-thread mending, in the order the batch met them. A removal may take a
-leaf out of a B-link tree, whose page is freed once no operation on the
-tree may hold it (D814). Made on the workers beside each other's look
-ups, which pages were freed, and when, hung on how the threads met, so a
-database's free pages and the room it tells its group differed from one
-open to the next, and a simulated run was not made again from its seed
-(D57). On one thread after the look ups, they free what a taking back on
-one thread frees. A checkpoint captures its tables and indexes with the gate
+change's images are gathered as it is redone and taken back in batches
+on the workers, those of every index spread over every worker by the
+hash of their row. A removal may change an index's shape. One that
+leaves a B-link tree's leaf sparse takes the leaf out, and its page is
+freed once no operation on the tree may hold it (D814). One that empties
+a hash bucket's page merges buckets back. Made by several workers in one
+index at once, which leaves were taken out, which pages freed and when,
+and which buckets merged, hung on how the threads met. So a database's
+free pages and the room it tells its group differed from one open to the
+next, and a simulated run was not made again from its seed (D57). So an
+index that can holds its change of shape back while a batch is taken
+back (`Index::hold_shape`), and its removals change only entries, which
+are left the same whatever their order. A B-link tree notes each leaf a
+delete leaves empty or sparse, with the least key deleted from it, and
+takes none out. A hash table keeps its shape, as a scan of its buckets
+does. Once the batch is taken back, each index makes the change held
+back. The tree notes with each leaf the parent its delete's descent
+passed. A leaf is taken out under its parent alone, with its neighbours
+under that parent, so the leaves of each parent are taken out in the
+order of their pages by one worker, the parents spread over the workers,
+and the pages taken out are freed after in the order of their numbers
+(`engine/tree/held.rs`). The hash table merges its buckets back on the
+thread mending. No other operation is under way, so each makes what one
+thread would, however the removals ran. A batch taking back is bounded
+by MEMORY.WORK_BYTES alone, as every batch of entries is. Batches bounded by
+a share of the buffer pool's pages, so the pages a batch touched were
+still there when its changes of shape were made, read no fewer pages,
+and the cost each batch pays, its threads started and its pages freed,
+grew with their number, so the open after a crash of heavy deletes was
+slower. Taking the leaves out on the
+thread mending alone left the workers idle through a pass as long as the
+removals, and the open after a crash of heavy deletes was slower than
+before. Held as it is now, an open after a crash of heavy deletes into a
+database many times its buffer pool takes a few hundredths longer than
+when the removals changed the shape as they went, and its pages, those
+freed and the room it reports are the same on every open. The price is
+spread over the phases. Taking back pays about two fifths of it, as the
+pages taken out are freed only at a batch's end and the pool reuses
+none before. The replay's own work pays as much, and mending the
+indexes after the rest, though the entries mending adds and its
+workers' time on them are unchanged. Neither is in the look ups, which
+only taking back makes, nor in the pool, which reads and writes back
+the same pages either way. A profile of the whole open finds the
+threads' time a sixth more, on the same paths in near the same shares as
+before: the hashes that check a page read and seal a page written back
+when a frame is claimed, and those of the log's frames, the copying of
+pages in and out of the kernel, allocation, and threads waiting on
+locks, no function carrying a tenth of the rise. What moves is the
+thread. The thread replaying claims more of the frames, so it writes
+back and reads in more of the pages itself, two to three times its
+former share of the sealing, while the workers wait less. No path seals
+or reads a page that it did not before, so no one change was found to
+win it back.
+An open after a crash of a database grown past its checkpoint, with
+few deletes to take back, takes as long as before. An index
+that cannot hold its shape back has its entries only looked up on the
+workers, and those it holds taken back after, in the order the batch met
+them, by one worker of its own. Taking back every index's entries so
+made the open after a crash of heavy deletes far slower, as their entries
+lie in a few indexes of one table. Each entry is looked up first, and
+most are not held. One held is taken back by the B-tree in one descent
+(`Index::remove_every`), not a look up before each removal and one after
+the last. The hash index keeps the look up before each removal, as its
+removal latches each page of the chain it reads for writing, so a removal
+past the last entry had the whole chain written back. A removal latches its page
+for writing, and the latch marks the page to be written back before the
+change is known, as it takes the copy a capture is owed of the page
+then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not
+there wrote back a page that never changed. Removing every entry at
+once, unlooked, had a recovery of heavy deletes write back many pages it
+never changed, and take longer than the look up first. Marking a page only
+once its bytes change would move the owed copy's taking, which a
+capture's order rests on, so the look up first stays, and a removal that
+finds nothing still costs its page's write. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a
@@ -34658,9 +34739,9 @@ nesting (D71) stops it fails each of its levels in turn. Told as each
 level wraps the message of the one within it, the trigger's name and
 the rule were repeated at every level, a message of the bound's depth.
 
-The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
-the triggers whose actions failed and the condition that failed the
-innermost. An action whose failure is such an exception adds its own
+The exception keeps, as its chain (`SqlError::chain`,
+`error/triggered.rs`), the triggers whose actions failed and the
+condition that failed the innermost. An action whose failure is such an exception adds its own
 trigger to that list and does not tell the inner message again. The
 message names the innermost trigger, then the triggers it was nested
 in, a run of one trigger by its name and a count, then the SQLSTATE and
@@ -34669,6 +34750,15 @@ condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
 gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
 own as it fails, so a chain of procedures tells its failure as it
 was raised, and function bodies nest only as they are bound (D1473).
+
+The chain is kept with the rule an error breaks and what it is about,
+behind one box (`SqlError::more`, `error/more.rs`). Kept as a field of
+its own, it grew every error from 80 octets to 88, and every `Result`
+that may hold one with it. The evaluation of a query holds such results
+in each frame it recurs through, so its deepest evaluation grew past
+the stack its test gives it on one platform (D106). An error is now its
+kind, SQLSTATE, message, position and that box, 56 octets on a target
+of 64-bit words, and a const assertion fails the build of a larger one.
 
 #### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
 
@@ -35493,7 +35583,14 @@ the last byte read in the ticks its own watch runs, so a stall of the
 member counts as one tick, as D1423 has its consensus count one. The
 member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
-connection and the TLS handshake together. The bytes that arrived are
+connection and the TLS handshake together. Every address the name gives
+is tried at once and the first to connect is taken
+(`net/sockets.rs`). Tried in turn, an address that refused slowly spent
+the attempt's three ticks before the next was tried. On Windows the
+name `localhost` gives the loopback address of IPv6 first, which
+refuses only after about two seconds, so the links of members
+listening at 127.0.0.1 alone were never made, and a primary waited for
+its backups forever. The bytes that arrived are
 read before the silence is judged, so a member slow to run, or stalled
 with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
@@ -37996,6 +38093,43 @@ says. An ML-DSA signature uses no separate hash, so the certificate
 defines no `tls-server-end-point` [RFC 5929 §4.1], and SCRAM-SHA-256-PLUS
 binds by `tls-exporter` over TLS 1.3 (D43).
 
+#### D2765. A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first
+
+The target session's end detaches its debugger, which is told Ended
+(D1010), and a call it makes after is refused (TBD01, D1013). Detach
+was refused too. A debugger that detaches as its target's session ends
+cannot know which the server saw first, as Ended may be on its way as
+Detach is sent. So the same Detach succeeded or failed by the order of
+two connections. The User's Guide's chapter on the debugger failed so
+where its target's connection closed before the debugger detached.
+
+So a connection whose target's end detached it keeps that it was so
+(`Held::debug_ended`), and its next Detach succeeds and forgets it.
+Detach after that, or on a connection that never attached, is refused
+as before. A Detach sent while attached again forgets it all the same,
+and a session renewed forgets it with the rest (D189). The end lets go
+of the target as Detach does, so a Detach that comes after has nothing
+left to do but answer. The other calls stay refused, as they would act
+on a target that is gone.
+
+#### D2766. The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns
+
+SIGHUP has each database the server serves count its processors again
+(D2520), so `turboreld` keeps the server's databases where SIGHUP finds
+them (`Retaken::databases`). The databases hold the opener of those
+served beside the default (D1551), and the opener holds what SIGHUP
+takes again, to take their holds again (D2488). So the databases held
+themselves, and with them the default database. It was never dropped,
+nor its log's sink, whose writer kept the file open and wrote the last
+lines in its own time. A program that read its log as `run` returned
+could miss `stopping`, and a process that exited then could lose it.
+
+So once the server stops, `serve` takes the databases out. The default
+database goes as the runtime does, its sink with it. The sink's drop
+writes every line queued and joins its writer (D40), so the log holds
+every line told before `run` returns, and is closed. A SIGHUP after the
+server stops counts no processors again, as no database is served.
+
 ## 2. Project layout
 
 ```
@@ -38121,7 +38255,7 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule()`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
 | R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |

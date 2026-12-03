@@ -334,7 +334,7 @@ impl From<&SqlError> for Failure {
             sqlcode: e.sqlcode(),
             sqlstate: e.sqlstate().as_str().to_owned(),
             message: e.msg.clone(),
-            rule: e.rule.clone(),
+            rule: e.rule().map(str::to_owned),
             position: e.pos.and_then(|p| u64::try_from(p).ok()),
             active: false,
             diagnostics: None,

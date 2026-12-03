@@ -46,7 +46,7 @@ fn logged(s: &Session) -> Vec<String> {
 /// The SQLCODE and rule of `sql` run in `s`, which fails.
 fn refused(s: &Session, sql: &str) -> (i32, String) {
     let e = s.run(sql).unwrap_err();
-    (e.sqlcode(), e.rule.unwrap_or_default())
+    (e.sqlcode(), e.rule().unwrap_or_default().to_owned())
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR9b, SR9d, SR9h i, GR3b ii,
@@ -96,7 +96,7 @@ fn an_inout_parameter_takes_its_default_9_18() {
     }
     assert_eq!(p.value("V").to_string(), "2", "V is no target of these");
     let e = a.execute("CALL BUMP(W, NULL)", &mut p).unwrap_err();
-    assert_eq!((e.sqlcode(), e.rule.as_deref()), (-103, Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 2")));
+    assert_eq!((e.sqlcode(), e.rule()), (-103, Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 2")));
     assert_eq!(a.execute("CALL BUMP(X => V)", &mut p).unwrap_err().sqlcode(), -103, "Y has no default");
 }
 

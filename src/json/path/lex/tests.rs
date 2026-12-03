@@ -301,7 +301,7 @@ fn tokens_and_refusals_know_their_place() {
     let places: Vec<usize> = lex("lax  $.a == 'x'").unwrap().iter().map(|lexeme| lexeme.at).collect();
     assert_eq!(places, [0_usize, 5, 6, 7, 9, 12]);
     let error = refused("lax $ = 1");
-    assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.45 SR2"));
+    assert_eq!(error.rule(), Some("ISO/IEC 9075-2:2023 §9.45 SR2"));
     assert!(error.msg.contains("(at character 7)"), "{}", error.msg);
     assert_eq!(error.sqlstate().as_str(), "42000");
     let open = refused("$ ? ('abc");

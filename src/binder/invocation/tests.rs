@@ -235,7 +235,7 @@ fn return_value_not_assignable_is_refused() {
     let f = function("F", &[], "TRUE");
     let st = database(vec![]);
     let e = failure(body_of(&st, &f, &returning(&f, Some("TRUE"))));
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §16.2 SR4")));
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §16.2 SR4")));
     assert!(body_of(&st, &f, &returning(&f, Some("1.5"))).is_ok());
 }
 
@@ -295,7 +295,7 @@ fn no_routine_of_the_name_is_none() {
 fn arity_mismatch_is_refused() {
     let st = database(vec![function("F", &[("P", "INTEGER")], "P")]);
     let more = failure(invoked(&st, ("S", Purpose::Query), "S.F(1, 2)"));
-    assert_eq!((more.code, more.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10a")));
+    assert_eq!((more.code, more.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10a")));
     let fewer = failure(invoked(&st, ("S", Purpose::Query), "F()"));
     assert_eq!(fewer.code, Code::SyntaxRule);
 }
@@ -306,7 +306,7 @@ fn arity_mismatch_is_refused() {
 fn argument_not_assignable_is_refused() {
     let st = database(vec![function("F", &[("P", "INTEGER")], "P")]);
     let e = failure(invoked(&st, ("S", Purpose::Query), "S.F(TRUE)"));
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10d")));
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10d")));
 }
 
 /// Procedure S.`name` of no parameters, as `function` makes a function.
@@ -332,7 +332,7 @@ fn execute_is_required() {
     let name = TableName { auth: Some("S".into()), ident: "P".into(), at: 0 };
     let as_of = |auth: &'static str, db: &State| resolve_procedure(Context::new(db, auth, &params), &name, &[]);
     let e = failure(as_of("R", &owned));
-    assert_eq!((e.code, e.rule.as_deref()), (Code::Privilege, Some("ISO/IEC 9075-2:2023 §9.18 SR6")));
+    assert_eq!((e.code, e.rule()), (Code::Privilege, Some("ISO/IEC 9075-2:2023 §9.18 SR6")));
     assert!(as_of("S", &owned).is_ok());
     let mut granted = procedure("P");
     granted.execute.push(UsageDesc { grantor: "S".into(), grantee: Some("R".into()), grantable: false });
@@ -364,11 +364,11 @@ fn unqualified_name_is_of_the_default_schema() {
     assert_eq!(*noted.borrow(), vec![qn("S", "P")]);
     let elsewhere = Context { schema: "R", ..cx };
     let absent = failure(resolve_procedure(elsewhere, &name, &[]));
-    assert_eq!((absent.code, absent.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR9e")));
+    assert_eq!((absent.code, absent.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR9e")));
     let function = TableName { auth: None, ident: "F".into(), at: 0 };
-    assert_eq!(failure(resolve_procedure(cx, &function, &[])).rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.18 SR9e"));
+    assert_eq!(failure(resolve_procedure(cx, &function, &[])).rule(), Some("ISO/IEC 9075-2:2023 §9.18 SR9e"));
     let more = failure(resolve_procedure(cx, &name, &[None, None]));
-    assert_eq!(more.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.18 SR9b"));
+    assert_eq!(more.rule(), Some("ISO/IEC 9075-2:2023 §9.18 SR9b"));
     assert!(more.msg.contains("have 0"), "{}", more.msg);
 }
 
@@ -381,7 +381,7 @@ fn of_kind(access: DataAccess, deterministic: bool) -> State {
 
 /// The rule the invocation of S.F() bound for `purpose` in `st` breaks.
 fn refused(st: &State, purpose: Purpose) -> Option<String> {
-    failure(invoked(st, ("S", purpose), "S.F()")).rule
+    failure(invoked(st, ("S", purpose), "S.F()")).rule().map(str::to_owned)
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR25, §11.49 SR11,
@@ -481,5 +481,5 @@ fn body_access_is_that_of_the_functions_it_invokes() {
     let writer = SqlRoutineDesc { access: DataAccess::Modifies, ..g };
     let modifies = database(vec![writer, caller.clone()]);
     let e = failure(body_of(&modifies, &caller, &returning(&caller, Some("S.G()"))));
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §7.17 SR25, §11.49 SR11"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §7.17 SR25, §11.49 SR11"));
 }

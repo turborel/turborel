@@ -93,7 +93,7 @@ fn columns_no_grouping_column_determines_are_refused_6_7() {
         assert_eq!(code(&a, sql), Code::SyntaxRule, "{sql}");
     }
     let e = a.open_cursor("SELECT DEPT, NAME FROM STAFF GROUP BY DEPT").err().unwrap();
-    assert!(e.rule.as_deref().is_some_and(|r| r.contains("§6.7 SR8")), "{:?}", e.rule);
+    assert!(e.rule().is_some_and(|r| r.contains("§6.7 SR8")), "{:?}", e.rule());
     assert!(e.msg.contains("functionally dependent") && e.msg.contains("STAFF.NAME"), "{}", e.msg);
     assert_eq!(rows(&a, "SELECT K, V FROM LOOSE GROUP BY K ORDER BY K NULLS FIRST"), expected(&["NULL,20", "1,10"]));
 }
@@ -255,7 +255,7 @@ fn a_constraint_names_a_dependent_number_alone_6_7() {
     let text = "CREATE ASSERTION NAMED CHECK (NOT EXISTS (SELECT ID FROM A.STAFF GROUP BY ID HAVING NAME = ''))";
     let e = a.run(text).err().unwrap();
     assert_eq!(e.code, Code::SyntaxRule);
-    assert!(e.rule.as_deref().is_some_and(|r| r.contains("§6.7 GR1e")), "{:?}", e.rule);
+    assert!(e.rule().is_some_and(|r| r.contains("§6.7 GR1e")), "{:?}", e.rule());
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.7 GR1e; RULES.md D38] the

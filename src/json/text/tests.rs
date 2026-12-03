@@ -267,10 +267,10 @@ fn nesting_is_bounded() {
 fn a_refusal_names_its_rule_and_place() {
     let refused = parse("[1, x]", Keys::Any).unwrap_err();
     assert_eq!(refused.sqlcode(), -301_i32);
-    assert_eq!(refused.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.42 GR3a iii 1"));
+    assert_eq!(refused.rule(), Some("ISO/IEC 9075-2:2023 §9.42 GR3a iii 1"));
     assert!(refused.msg.contains("(at character 5)"), "{}", refused.msg);
     let unpaired = parse("\"\\uD800\\n\"", Keys::Any).unwrap_err();
     assert!(unpaired.msg.contains("(at character 8)"), "{}", unpaired.msg);
     let twice = parse("{\"k\":1,\"k\":2}", Keys::Unique).unwrap_err();
-    assert_eq!(twice.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.42 GR3a iii 2"));
+    assert_eq!(twice.rule(), Some("ISO/IEC 9075-2:2023 §9.42 GR3a iii 2"));
 }

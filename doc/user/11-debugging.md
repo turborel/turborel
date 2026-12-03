@@ -179,7 +179,8 @@ pause too. A debugger that detaches, or whose connection ends, lets its
 session go on at once, as if never debugged. A breakpoint whose
 condition is not true makes no pause, so nothing waits and nothing
 times out there. A session that ends detaches its
-debugger, which is told so.
+debugger, which is told so. Its `\debug detach` after that succeeds
+all the same, as it cannot know whether the end came first.
 
 ## In a program
 

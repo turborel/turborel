@@ -157,6 +157,6 @@ fn other_distinct_set_functions_stay_refused_9_23() {
     let (_db, a) = counted_rows();
     for sql in ["SELECT SUM(DISTINCT V) OVER (ORDER BY I) FROM W", "SELECT MAX(DISTINCT V) OVER (ROWS 2 PRECEDING) FROM W"] {
         let e = fetched(&a, sql).expect_err(sql);
-        assert_eq!((e.code, e.rule.as_deref().is_some_and(|r| r.contains("§9.23 SR8d ii"))), (Code::SyntaxRule, true), "{sql}");
+        assert_eq!((e.code, e.rule().is_some_and(|r| r.contains("§9.23 SR8d ii"))), (Code::SyntaxRule, true), "{sql}");
     }
 }

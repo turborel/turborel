@@ -86,7 +86,8 @@ impl<S: Read + Write> Connection<S> {
     ///
     /// # Errors
     ///
-    /// SQLSTATE TBD01 if it is attached to none.
+    /// SQLSTATE TBD01 if it is attached to none, and its target's end did
+    /// not detach it since it last detached (RULES.md D2765).
     pub fn debug_detach(&mut self) -> Result<()> {
         self.events_dropped();
         self.debug_done(DebugRequest::Detach)

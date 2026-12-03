@@ -37,13 +37,13 @@ fn defined() -> Database {
 /// Asserts that opening `query` in `s` fails with `code` under `rule`.
 fn refused(s: &Session, query: &str, code: Code, rule: &str) {
     let Err(e) = s.open_cursor(query) else { panic!("{query} opened") };
-    assert_eq!((e.code, e.rule.as_deref()), (code, Some(rule)), "{query}: {e:?}");
+    assert_eq!((e.code, e.rule()), (code, Some(rule)), "{query}: {e:?}");
 }
 
 /// Asserts that running `statement` in `s` fails with `code` under `rule`.
 fn refused_run(s: &Session, statement: &str, code: Code, rule: &str) {
     let e = s.run(statement).unwrap_err();
-    assert_eq!((e.code, e.rule.as_deref()), (code, Some(rule)), "{statement}: {e:?}");
+    assert_eq!((e.code, e.rule()), (code, Some(rule)), "{statement}: {e:?}");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.6 SR7d ii, SR7d ii 1, SR7d ii 3 A I, SR7d ii 4]

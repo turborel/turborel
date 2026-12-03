@@ -204,7 +204,7 @@ fn listagg_past_the_work_area_10_9() {
 /// The SQLCODE of `failed`, and whether its message or rule cites `rule`.
 fn cites<T: std::fmt::Debug>(failed: Result<T, SqlError>, rule: &str) -> (Code, bool) {
     let e = failed.expect_err("a failure");
-    let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+    let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
     (e.code, cited.contains(rule))
 }
 

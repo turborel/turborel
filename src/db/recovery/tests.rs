@@ -41,6 +41,45 @@ fn a_row_an_index_never_lets_go_fails_to_be_taken_back() {
     assert!(take_back(&Stuck, &key, 8).is_ok());
 }
 
+/// An index that holds no entry and counts each removal asked of it.
+#[derive(Default)]
+struct Empty(std::sync::atomic::AtomicUsize);
+
+impl Index for Empty {
+    fn insert(&self, _key: Key, _row: RowId) -> Result<()> {
+        Ok(())
+    }
+    fn remove(&self, _key: &Key, _row: RowId) -> Result<()> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+    fn remove_every(&self, _key: &Key, _row: RowId) -> Result<Option<bool>> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(Some(false))
+    }
+    fn rows(&self, _key: &Key) -> Result<Vec<RowId>> {
+        Ok(Vec::new())
+    }
+    fn estimate(&self, _probe: &Probe) -> Option<usize> {
+        None
+    }
+    fn search(self: Arc<Self>, _probe: &Probe, _order: KeyOrder) -> Entries {
+        Box::new(std::iter::empty())
+    }
+}
+
+/// Verifies: [DESIGN] An entry an index does not hold is only looked up
+/// when it is taken back, never removed, as a removal latches its page for
+/// writing and so has the page written back though nothing in it changed
+/// (RULES.md D1497). Regression test. Every entry was removed at once, and
+/// recovery wrote back pages it never changed.
+#[test]
+fn an_entry_an_index_does_not_hold_is_taken_back_without_a_removal() {
+    let index = Empty::default();
+    take_back(&index, &Key(vec![Value::Null]), 7).unwrap();
+    assert_eq!(index.0.load(std::sync::atomic::Ordering::Relaxed), 0, "no removal of an entry not held");
+}
+
 /// The index entries mending reads as a database opens after a crash, of
 /// `rows` rows of one key checkpointed, then `touched` more of the key
 /// inserted after the checkpoint, which recovery redoes and mends.

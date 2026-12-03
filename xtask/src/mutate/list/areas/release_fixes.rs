@@ -3,12 +3,13 @@
 //! standard parallel is refused. An error keeps the rule of SQL/MM and
 //! the other standards it cites apart. The graph algorithms' threads are
 //! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
-//! back. An installed package's file that cannot be read is refused.
+//! back. An installed package's file that cannot be read is refused. The
+//! program lets go of its database and its log as it returns.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 8] = [
+pub const RELEASE_FIXES: [Mutation; 9] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -91,5 +92,15 @@ pub const RELEASE_FIXES: [Mutation; 8] = [
         replacement: "            if e.kind() != std::io::ErrorKind::Interrupted {",
         integration: &[],
         unit: &["plugin::package::tests::installed::a_file_that_cannot_be_read_is_refused_as_unread"],
+    },
+    Mutation {
+        name: "program-databases-kept",
+        package: Package::Turboreld,
+        breaks: "the server's databases stay where SIGHUP finds them once it stops, so its database and its log are never let go",
+        file: "turboreld/src/lib.rs",
+        original: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).take());",
+        replacement: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).clone());",
+        integration: &["closed::the_program_closes_its_log_as_it_returns"],
+        unit: &[],
     },
 ];

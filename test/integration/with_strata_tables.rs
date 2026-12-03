@@ -88,7 +88,7 @@ fn exists_in_path_subqueries_of_a_recursive_reference_7_17() {
     ];
     for (sql, rule) in cases {
         let e = a.open_cursor(&sql).err().unwrap_or_else(|| panic!("{sql} was admitted"));
-        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)), "{sql}: {}", e.msg);
+        assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some(rule)), "{sql}: {}", e.msg);
     }
 }
 

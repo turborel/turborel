@@ -35,7 +35,7 @@ fn state(s: &Session, sql: &str) -> String {
 /// The SQLCODE and the rule `sql` is refused with.
 fn refused(s: &Session, sql: &str) -> (i32, String) {
     let e = failed(s, sql);
-    (e.sqlcode(), e.rule.unwrap_or_default())
+    (e.sqlcode(), e.rule().unwrap_or_default().to_owned())
 }
 
 /// `refused` of a Syntax Rule of ISO/IEC 9075-2:2023 `cited`.

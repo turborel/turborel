@@ -41,7 +41,7 @@ fn keyvalue_of_what_is_no_object_is_an_error() {
     }
     let e = error("strict $.keyvalue()", "[{}]");
     assert_eq!(e.sqlstate().as_str(), "2203C");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VIII 1 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VIII 1 a"));
     assert_eq!((KEY, VALUE, ID), ("key", "value", "id"));
 }
 

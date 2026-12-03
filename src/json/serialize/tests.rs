@@ -114,7 +114,7 @@ fn a_datetime_or_a_number_not_finite_has_no_text() {
     ] {
         let e = serialize(&item).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22032", "{item:?}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a ii"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a ii"));
     }
 }
 
@@ -144,7 +144,7 @@ fn the_text_as_a_value_of_a_character_string_type() {
     assert!(matches!(serialize_as(&item, &clob).unwrap(), Value::Lob(l) if l.chars() == 7_u64));
     let e = serialize_as(&item, &DataType::varying(6)).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22001");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a iii"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a iii"));
     let octets = DataType::Varying { length: 7, units: CharUnits::Octets };
     assert_eq!(serialize_as(&item, &octets).unwrap_err().sqlstate().as_str(), "22001");
     let short_clob = DataType::Lob { kind: LobKind::Character, length: 6_u64, units: CharUnits::Characters };
@@ -166,7 +166,7 @@ fn the_target_is_a_string_type() {
     for target in [DataType::Boolean, DataType::Date, DataType::Approximate { precision: 53, spelled: Spelled::Float }] {
         let e = serialize_as(&Item::Null, &target).unwrap_err();
         assert_eq!(e.sqlcode(), -103_i32, "{target}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.43 SR2a"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.43 SR2a"));
     }
     assert!(string_type(&DataType::varying(1)).is_ok());
 }

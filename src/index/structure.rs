@@ -154,39 +154,28 @@ pub trait Index: Send + Sync {
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         None
     }
-    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134).
-    /// Every entry it returns has a key whose envelope, as the index keys
-    /// it, meets one of them. So a serializable read of its rows is of that
-    /// region alone. It is empty if the search returns none. By default,
-    /// none, and the read counts as of the whole table. It is asked with no
-    /// storage lock held, before the search.
+    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134). Every entry it returns has a key whose envelope, as the
+    /// index keys it, meets one of them. So a serializable read of its rows is of that region alone. It is empty if the search returns
+    /// none. By default, none, and the read counts as of the whole table. It is asked with no storage lock held, before the search.
     fn read_region(&self, _probe: &Probe) -> Option<Vec<crate::spatial::Bounds>> {
         None
     }
-    /// \[DESIGN\] Its keys as a tree of envelopes, which a join descends
-    /// together with another index's (RULES.md D138). Its pairs, as a
-    /// search's entries, may include entries of versions a reader does
-    /// not see. None by default, and the join probes it instead.
+    /// \[DESIGN\] Its keys as a tree of envelopes, which a join descends together with another index's (RULES.md D138). Its pairs, as a
+    /// search's entries, may include entries of versions a reader does not see. None by default, and the join probes it instead.
     fn envelopes(&self) -> Option<Envelopes> {
         None
     }
-    /// Adds an entry of `row` under `key`. Keys containing a null are
-    /// inserted only into the index of a UNIQUE NULLS NOT DISTINCT
-    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`. A
-    /// comparison with null is never true [X3.135-1986 §5.11 GR2], so no
-    /// comparison probe matches them. `Probe::Predicate` may return them
-    /// as extra candidates (D34).
+    /// Adds an entry of `row` under `key`. Keys containing a null are inserted only into the index of a UNIQUE NULLS NOT DISTINCT
+    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`. A comparison with null is never true [X3.135-1986 §5.11 GR2], so
+    /// no comparison probe matches them. `Probe::Predicate` may return them as extra candidates (D34).
     ///
     /// # Errors
     ///
     /// The index cannot hold the entry, or its storage fails.
     fn insert(&self, key: Key, row: RowId) -> Result<()>;
-    /// \[DESIGN\] As `insert`, and whether the index holds no entry of
-    /// another row under `key` once it is in. So a UNIQUE constraint need
-    /// not look for one at the statement's end (`db/assignment.rs`). If two
-    /// rows' entries are inserted at once, one of the two must say not, so
-    /// the index decides as it inserts or after. It says not when unsure.
-    /// By default, `insert`, then `rows` of `key`.
+    /// \[DESIGN\] As `insert`, and whether the index holds no entry of another row under `key` once it is in. So a UNIQUE constraint
+    /// need not look for one at the statement's end (`db/assignment.rs`). If two rows' entries are inserted at once, one of the two
+    /// must say not, so the index decides as it inserts or after. It says not when unsure. By default, `insert`, then `rows` of `key`.
     ///
     /// # Errors
     ///
@@ -218,11 +207,9 @@ pub trait Index: Send + Sync {
     fn insert_sorted(&self, entries: &[(Key, RowId)], alone: bool) -> Result<Vec<bool>> {
         entries.iter().map(|(key, row)| self.insert_from(key, *row, alone)).collect()
     }
-    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the empty
-    /// index, which nothing else reads or writes meanwhile. The default
-    /// inserts them one by one. A method may build it whole instead, sorting
-    /// the entries in a spill area of `work` as its `Area` asks
-    /// (`spill::sorted_records`).
+    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the empty index, which nothing else reads or writes meanwhile. The
+    /// default inserts them one by one. A method may build it whole instead, sorting the entries in a spill area of `work` as its
+    /// `Area` asks (`spill::sorted_records`).
     ///
     /// # Errors
     ///
@@ -321,6 +308,34 @@ pub trait Index: Send + Sync {
     /// `holds` reads `rows`.
     fn holds_one(&self) -> bool {
         false
+    }
+    /// \[DESIGN\] Takes back every entry of `row` under `key`, and gives whether it held any, or none if it cannot take them back so. A
+    /// method that can takes them back in one pass over where they are, not a look up before each removal and one after the last, as
+    /// recovery takes them back otherwise (RULES.md D1497). By default it cannot.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let _ = (key, row);
+        Ok(None)
+    }
+    /// \[DESIGN\] Holds back the change of shape its removals would make, as a B-link tree's taking out of leaves left sparse, until
+    /// `reshape_held`, and gives whether it does. Recovery then takes back its entries on many threads at once, as their removals
+    /// change only entries, so its pages, and those freed, do not hang on how the threads met (RULES.md D1497). By default it holds
+    /// nothing back, and one thread takes back its entries.
+    fn hold_shape(&self) -> bool {
+        false
+    }
+    /// Makes the change of shape held back since `hold_shape`, on up to `threads` threads, the caller's own among them, so the result
+    /// is the same however many, with no other operation on it under way.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        let _ = threads;
+        Ok(())
     }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them

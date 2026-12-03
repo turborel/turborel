@@ -10,7 +10,9 @@
 //! affinity is used without a restart (RULES.md D2520).
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(unix)]
+use std::sync::PoisonError;
+use std::sync::{Arc, Mutex};
 
 use tokio::runtime::Runtime;
 use turborel_server::databases::Databases;
@@ -41,10 +43,12 @@ pub(crate) struct Retaken {
     /// (RULES.md D2488).
     #[cfg(unix)]
     pub(crate) holds: Holds,
-    /// The server's databases, once it serves.
+    /// The server's databases, while it serves (RULES.md D2766).
     pub(crate) databases: Arc<Mutex<Option<Databases>>>,
 }
 
+/// SIGHUP is heard on Unix alone, so off it nothing takes these again.
+#[cfg(unix)]
 impl Retaken {
     /// Asks every sink of the databases beside the default to open its
     /// file again.
@@ -62,7 +66,6 @@ impl Retaken {
 
     /// Asks the transport of each replica's node to take its TLS's files
     /// again, each told either way (RULES.md D1627).
-    #[cfg(unix)]
     fn retake_members(&self) {
         let members: Vec<Arc<TcpTransport>> = self.members.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect();
         for member in &members {

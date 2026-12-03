@@ -251,7 +251,7 @@ fn put_failure(out: &mut Vec<u8>, failed: Option<&SqlError>) {
     out.put_u8(1);
     out.put_u32(u32::from_le_bytes(e.sqlcode().to_le_bytes()));
     out.put_str(e.state.as_ref().map_or("", SqlState::as_str));
-    out.put_str(e.rule.as_deref().unwrap_or_default());
+    out.put_str(e.rule().unwrap_or_default());
     out.put_str(&e.msg);
 }
 
@@ -269,7 +269,9 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     // A part only reads, and invokes no routine and no sequence, as its
     // fragment refuses them (`spread/fragment/expr.rs`), so no trigger
     // fires in it and its error names no triggered action.
-    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None, triggered: None }))
+    let mut e = SqlError { code, msg, pos: None, state, more: None };
+    e.set_rule(rule);
+    Ok(Some(e))
 }
 
 /// The code of SQLCODE `sqlcode`, if one is.

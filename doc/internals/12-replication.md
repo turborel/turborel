@@ -408,7 +408,8 @@ takes, and each end hears the other's heartbeats (D1621). Each end
 drops a link it has heard nothing on for a few of its own ticks,
 counted from the last byte read so that a stall of its own counts as
 one, and the member that made it makes it again, resolving
-the other's name at each attempt. A member restarted at a new address,
+the other's name at each attempt and trying every address it gives at
+once, so one that refuses slowly holds back none of the others. A member restarted at a new address,
 its old one silent, is so reached again within a view timeout, before
 its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
