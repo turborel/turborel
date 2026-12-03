@@ -81,18 +81,34 @@ struct Table<'a> {
 }
 
 impl CodeDistance for Table<'_> {
+    /// Each measure has its own loop, which sums squares only for the
+    /// cosine, as a measure chosen inside the loop slowed the search.
     fn distance(&self, code: &[u8]) -> f32 {
-        let (mut sum, mut squares) = (0.0_f64, 0.0_f64);
-        for (d, (c, q)) in code.iter().zip(&self.query).enumerate() {
-            let (x, q) = (self.book.value(d, *c), f64::from(*q));
-            sum += match self.measure {
-                Measure::Square | Measure::Euclidean => (q - x) * (q - x),
-                Measure::Dot | Measure::Cosine => q * x,
-                Measure::Gap => (q - x).abs(),
-            };
-            squares += x * x;
-        }
+        let (sum, squares) = match self.measure {
+            Measure::Square | Measure::Euclidean => self.summed::<false>(code, |q, x| (q - x) * (q - x)),
+            Measure::Dot => self.summed::<false>(code, |q, x| q * x),
+            Measure::Cosine => self.summed::<true>(code, |q, x| q * x),
+            Measure::Gap => self.summed::<false>(code, |q, x| (q - x).abs()),
+        };
         finish(self.measure, sum, squares, self.query_norm)
+    }
+}
+
+impl Table<'_> {
+    /// The sum of `term` of each dimension's query value and code value,
+    /// in dimension order, and with `SQUARES` the sum of the code values'
+    /// squares.
+    fn summed<const SQUARES: bool>(&self, code: &[u8], term: impl Fn(f64, f64) -> f64) -> (f64, f64) {
+        let (mut sum, mut squares) = (0.0_f64, 0.0_f64);
+        let values = self.book.low.iter().zip(&self.book.step);
+        for ((c, q), (low, step)) in code.iter().zip(&self.query).zip(values) {
+            let x = f64::from(*low) + f64::from(*c) * f64::from(*step);
+            sum += term(f64::from(*q), x);
+            if SQUARES {
+                squares += x * x;
+            }
+        }
+        (sum, squares)
     }
 }
 
