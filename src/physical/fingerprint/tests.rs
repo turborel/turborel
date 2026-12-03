@@ -131,8 +131,15 @@ fn built(plan: &Plan) -> Vec<u8> {
 fn the_streamed_form_hashes_as_the_form_built_whole() {
     let name = |auth: &str, ident: &str| QualifiedName { auth: auth.into(), ident: ident.into() };
     let long = "N".repeat(300);
-    let names = [name("A", "T"), name("A", "a table of a longer name"), name("My \"Schema\"", "t.\"x\""), name("A", ""), name(&long, &long)];
-    let sorted = |input: Plan| Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::default(), input: Box::new(input), most: None };
+    let names =
+        [name("A", "T"), name("A", "a table of a longer name"), name("My \"Schema\"", "t.\"x\""), name("A", ""), name(&long, &long)];
+    let sorted = |input: Plan| Plan::Sort {
+        watch: Watch::default(),
+        keys: Vec::new(),
+        detail: String::default(),
+        input: Box::new(input),
+        most: None,
+    };
     for table in names {
         let mut plans = vec![scanned(table.clone())];
         for index in ["I", "\"an index\"", long.as_str()] {
