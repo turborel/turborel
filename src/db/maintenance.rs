@@ -127,7 +127,7 @@ impl State {
     pub(super) fn note_due_maintenance(&self) {
         for table in self.catalog.tables() {
             let Ok(storage) = self.storage_of(&table.name) else { continue };
-            if storage.maintenance_due() || self.indexes_of(&table.name).any(|ix| ix.maintenance_due()) {
+            if storage.maintenance_due() || self.named_indexes_of(&table.name).iter().any(|(_, ix)| ix.maintenance_due()) {
                 self.tx.note_maintenance(&table.name);
             }
         }
@@ -140,27 +140,35 @@ impl State {
         let (mut worked, mut failed) = (false, None);
         for table in tables {
             let Ok(storage) = self.storage_of(table) else { continue };
-            match self.maintain_table(table, storage, now) {
+            // Its indexes, found once for the pass, as each step asks.
+            let indexes = self.named_indexes_of(table);
+            match self.maintain_table(table, storage, &indexes, now) {
                 Ok(did) => worked |= did,
                 Err(e) => failed = failed.or(Some(e)),
             }
-            if storage.maintenance_due() || self.indexes_of(table).any(|ix| ix.maintenance_due()) {
+            if storage.maintenance_due() || indexes.iter().any(|(_, ix)| ix.maintenance_due()) {
                 self.tx.note_maintenance(table);
             }
         }
         failed.map_or(Ok(worked), Err)
     }
 
-    /// Has `table`, of `storage`, and then each of its indexes, do some of
-    /// its maintenance, under the gate. It says whether one did some. An
+    /// Has `table`, of `storage`, and then each of its `indexes`, do some
+    /// of its maintenance, under the gate. It says whether one did some. An
     /// index's failure leaves the others' work done.
-    fn maintain_table(&self, table: &QualifiedName, storage: &Arc<dyn TableStorage>, now: bool) -> Result<bool> {
+    fn maintain_table(
+        &self,
+        table: &QualifiedName,
+        storage: &Arc<dyn TableStorage>,
+        indexes: &[(&str, &Arc<dyn Index>)],
+        now: bool,
+    ) -> Result<bool> {
         let _gate = self.tx.gate.enter();
         let lock = self.lock_of(table)?;
         if lock.collection_held() || lock.changed_after(self.generation) {
             return Ok(false);
         }
-        let logged = self.indexes_of(table).any(|index| index.logs_structure());
+        let logged = indexes.iter().any(|(_, index)| index.logs_structure());
         let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());
         let passes = storage.statistics_passes();
         let mut worked = storage.maintain(self.tx.horizon(), now)?;
@@ -171,7 +179,7 @@ impl State {
         // The lock stamps when its statistics were last gathered (RULES.md D991).
         lock.gathered((storage.statistics_passes() != passes).then(|| self.clock.now()));
         let mut failed = None;
-        for index in self.indexes_of(table) {
+        for (_, index) in indexes {
             match index.maintain() {
                 Ok(did) => worked |= did,
                 Err(e) => failed = failed.or(Some(e)),
@@ -186,15 +194,9 @@ impl State {
         }
         // [DESIGN] RULES.md D1580. What an index trained, logged under the
         // gate, so no checkpoint holds it before the log does.
-        if let Err(e) = self.log_trained_of(table) {
+        if let Err(e) = self.log_trained_in(indexes) {
             failed = failed.or(Some(e));
         }
         failed.map_or(Ok(worked), Err)
-    }
-
-    /// The indexes of `table` the state has.
-    fn indexes_of<'a>(&'a self, table: &QualifiedName) -> impl Iterator<Item = &'a Arc<dyn Index>> + 'a {
-        let names: Vec<String> = self.catalog.indexes(table).into_iter().map(|ix| ix.name.clone()).collect();
-        names.into_iter().filter_map(|name| self.index_of(&name).ok())
     }
 }
