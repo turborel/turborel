@@ -21,8 +21,6 @@ const HEADER: usize = 5;
 /// The bit of the first dimension in a code byte.
 const HIGH_BIT: u8 = 0x80;
 
-/// The bits of 1.0 of FLOAT32.
-const ONE_BITS: u32 = 1.0_f32.to_bits();
 /// The place of FLOAT32's sign bit.
 const SIGN_SHIFT: u32 = 31;
 
@@ -140,18 +138,22 @@ impl Codebook for BinaryCodebook {
 
     /// Eight dimensions a code byte, highest bit first, so a search
     /// decoding the pool it keeps (D2790) tests no index a dimension. A
-    /// clear bit sets the sign bit of the 1.0 the spread is multiplied by,
-    /// exactly, as a branch on bits of no pattern was mispredicted about
-    /// half the time.
+    /// clear bit flips the sign bit of its spread, which subtracts it
+    /// exactly, and whole bytes go eight dimensions at once, as a loop of
+    /// a bit test and a choice a dimension cost the pool most of its
+    /// decoding.
     fn decode_into(&self, code: &[u8], out: &mut [f32]) {
-        let bytes = code.iter().copied().chain(std::iter::repeat(0));
-        let dims = out.chunks_mut(8).zip(self.mean.chunks(8).zip(self.spread.chunks(8)));
-        for (byte, (o8, (m8, s8))) in bytes.zip(dims) {
-            for (bit, (o, (m, s))) in (0_u32..).zip(o8.iter_mut().zip(m8.iter().zip(s8))) {
-                let sign = f32::from_bits(ONE_BITS | (u32::from(byte & (HIGH_BIT >> bit) == 0) << SIGN_SHIFT));
-                *o = m + s * sign;
-            }
+        let dims = out.len().min(self.mean.len()).min(self.spread.len());
+        let (Some(out), Some(mean), Some(spread)) = (out.get_mut(..dims), self.mean.get(..dims), self.spread.get(..dims)) else {
+            return;
+        };
+        let mut bytes = code.iter().copied().chain(std::iter::repeat(0));
+        let ((outs, out_rest), (means, mean_rest), (spreads, spread_rest)) =
+            (out.as_chunks_mut::<8>(), mean.as_chunks::<8>(), spread.as_chunks::<8>());
+        for ((o8, m8), s8) in outs.iter_mut().zip(means).zip(spreads) {
+            spread_by(flips(bytes.next().unwrap_or_default()), o8, (m8.as_slice(), s8.as_slice()));
         }
+        spread_by(flips(bytes.next().unwrap_or_default()), out_rest, (mean_rest, spread_rest));
     }
 
     fn ranks(&self, metric: &dyn VectorMetric) -> Ranking {
@@ -171,5 +173,19 @@ impl Codebook for BinaryCodebook {
         out.push(CODEBOOK_VERSION);
         out.extend_from_slice(&self.dims().to_le_bytes());
         out.extend(self.mean.iter().chain(&self.spread).flat_map(|x| x.to_le_bytes()));
+    }
+}
+
+/// The sign bits that negate the spreads of a code byte's eight
+/// dimensions whose bits are clear.
+fn flips(byte: u8) -> [u32; 8] {
+    std::array::from_fn(|bit| u32::from(byte & (HIGH_BIT >> bit) == 0) << SIGN_SHIFT)
+}
+
+/// Each of `out` its mean plus its spread, the spread's sign bit flipped
+/// by `flips`.
+fn spread_by(flips: [u32; 8], out: &mut [f32], (mean, spread): (&[f32], &[f32])) {
+    for (((o, m), s), flip) in out.iter_mut().zip(mean).zip(spread).zip(flips) {
+        *o = m + f32::from_bits(s.to_bits() ^ flip);
     }
 }
