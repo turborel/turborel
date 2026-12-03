@@ -36144,7 +36144,9 @@ lock taken. A reader sees each stripe as it was at some moment of its
 read, so a sum read while the work goes on is a count the work passed
 through or will pass, never more than was added. The one who makes the
 count chooses its stripes, one for a count one thread adds to and as
-many as a part's threads for one its workers add to. `Sums` keeps
+many as a part's threads for one its workers add to. One stripe is
+held inline in the count, so a count of one thread allocates nothing
+of its own. `Sums` keeps
 several counts a thread moves together on one stripe, so they take one
 line and not one each. The tree's counts of hinted inserts and edge
 writes are kept so, as the statement's progress is (D2641).
@@ -36158,9 +36160,12 @@ statement about to run it walks it in the preorder that numbers its
 nodes for the plan's identifier (D2545) and gives each of those nodes a
 count of its own, with the rows the planner estimated it does
 (`exec/progress.rs`). A plan its meter did not hash (D2545) is hashed
-here, so PLAN_ID names every statement's plan. The hash streams the
-plan's form into its state as it walks the nodes, with nothing built or
-allocated, so a short query pays little for it. A statement's progress
+in that same walk, so PLAN_ID names every statement's plan and the
+plan is walked once. The hash streams the plan's form into its state as
+it walks the nodes, with nothing built or allocated, and the walk
+pushes each node's inputs on its one stack. The nodes' counts are held
+in the statement's one list, each node given its place in it, so a
+node allocates nothing for its count and a short query pays little. A statement's progress
 is listed by its connection and the time it began, the plan's
 identifier naming it. So the plan's identifier and the node's number
 name one step of one plan on every run of it, and a plan kept for a
@@ -36197,7 +36202,9 @@ larger one would leave the row path's count further behind for no
 saving the batch path could share. A test holds the two equal. A
 scan tells through the one place that counts the session's rows read
 (`txn/stop/counted.rs`), so the count costs a compare a row and a
-relaxed add a batch. A parallel scan's morsels each tell their scan's
+relaxed add a batch. Rows of a node that counts nothing are read by a
+loop that tells nothing, the one that counted the session's rows
+before, so a read watched by no one pays nothing for it. A parallel scan's morsels each tell their scan's
 count of the rows they read the same way, as the pipeline's branch
 holds that count (`parallel/pipeline.rs`). Under the feature `test-hooks` alone,
 `Database::pace_progress` runs a hook after each telling, so a test

@@ -213,7 +213,7 @@ impl Telling {
 
     /// Tells what gathered.
     pub(crate) fn tell(&mut self) {
-        if let Some(watch) = self.watch.as_deref().filter(|_| self.pending > 0) {
+        if let Some(watch) = self.watch.as_ref().filter(|_| self.pending > 0) {
             watch.add(std::mem::take(&mut self.pending));
         }
     }

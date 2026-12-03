@@ -322,7 +322,9 @@ work, and a plan run to be used pays for it only at each batch (D2641,
 D2642). A plan made holds no count. The statement about to run it gives
 each scan, index scan, index join and sort a count of its own, by a
 walk in the order that numbers the plan's nodes for its identifier
-(D2545), so a part cloned for its threads shares its node's count. A
+(D2545), which hashes a plan its meter did not in the same walk. The
+counts are held in the statement's one list, so a node allocates none,
+and a part cloned for its threads shares its node's count. A
 thread gathers its rows in a local and adds them to its own stripe of
 the count once a batch, and a reader sums the stripes with no lock
 (D2640). A parallel scan's pipeline holds its scan's count in each
