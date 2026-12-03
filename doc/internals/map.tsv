@@ -193,6 +193,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1568	2b1b49db9240d4a6	
 04-execution	decision	D1569	511032699c7aabbf	
 04-execution	decision	D1605	4d34b916b1d49a38	
+04-execution	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
+04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2641	d5eabee6ac82b5c3	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
+04-execution	decision	D2642	1f136f32d9105595	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
+04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2645	a3af2382d6439fa8	D2645 now says the member counts on its part scan of its own, and 4.8 still says only that a member tells its rows read with each morsel
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
