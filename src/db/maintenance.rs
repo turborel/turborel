@@ -70,8 +70,9 @@ impl Database {
         Ok(())
     }
 
-    /// Asks for the maintenance job if a table has maintenance due. It asks
-    /// for it a second from now if a table awaits collection and the job's
+    /// Asks for the maintenance job if a table has maintenance due and the
+    /// job was not asked for since it last took the tables noted (RULES.md
+    /// D2810). It asks for it a second from now if a table awaits collection and the job's
     /// pass has not been asked for since its last (RULES.md D920).
     pub(super) fn maintain_if_due(&self) {
         let Ok(st) = self.snapshot() else { return };
