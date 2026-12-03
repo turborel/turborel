@@ -123,7 +123,7 @@ impl Hnsw {
         let inner = &*self.inner;
         let Folded { head, pages, over, mark, records, mut old } = folded;
         let graph = read(&inner.graph)?;
-        let _appends = graph.hashes();
+        let appends = graph.hashes();
         let mut log = lock(&inner.log)?;
         let mut image_head = lock(&inner.image)?;
         if *image_head != over {
@@ -150,6 +150,9 @@ impl Hnsw {
         }
         *image_head = head;
         *log = (tail, log.1.saturating_sub(records));
+        // Named by nothing now, so freed with appends going on.
+        drop((image_head, log, appends));
+        drop(graph);
         old.extend(since.iter().skip(1));
         free_pages(&inner.pool, inner.file, &old)
     }
