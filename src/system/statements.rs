@@ -61,7 +61,7 @@ pub const TEXT_LENGTH: u32 = 4_096;
 const PRECISION: u8 = 6;
 /// The hexadecimal digits of a statement's key, its STATEMENT_ID, and of a
 /// plan identifier, its PLAN_ID.
-const KEY_DIGITS: u32 = 16;
+pub const KEY_DIGITS: u32 = 16;
 /// Nanoseconds in a microsecond, as times kept in nanoseconds are shown.
 const NANOS_PER_MICRO: u64 = 1_000;
 
@@ -228,7 +228,14 @@ pub(crate) fn unix_time(unix: i64) -> Value {
 
 /// A key or identifier, as its hexadecimal digits.
 pub(super) fn hex_key(key: u64) -> Value {
-    text(&format!("{key:016x}"))
+    text(&key_digits(key))
+}
+
+/// \[EXTENSION\] A statement's key or a plan's identifier as the views show
+/// it, its `KEY_DIGITS` hexadecimal digits, so STATEMENT_PROGRESS shows a
+/// plan as STATEMENT_STATISTICS does (RULES.md D2641).
+pub fn key_digits(key: u64) -> String {
+    format!("{key:016x}")
 }
 
 /// Nanoseconds `n` as whole microseconds.

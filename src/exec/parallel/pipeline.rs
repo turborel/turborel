@@ -46,7 +46,7 @@ use crate::exec::batch::{Told, runtime_taken as taken, wanted};
 use crate::exec::{Runner, broken, eval};
 use crate::logical::{Cond, Expr, Unnest, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
-use crate::physical::{JoinKey, NodeCount, Plan};
+use crate::physical::{Count, JoinKey, NodeCount, Plan, Watch};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::{Conjunct, Conjunction, Row, Split, Tally};
 use crate::txn::TxId;
@@ -107,6 +107,10 @@ pub(super) struct Branch {
     /// (`scan_branch`), and that condition cannot raise an error. One that
     /// can sees every row its scan gives.
     pub(super) vets: bool,
+    /// \[EXTENSION\] The count of the scan it reads, if its statement's
+    /// progress is watched, which each morsel adds the rows it reads to
+    /// (RULES.md D2642).
+    pub(super) read: Option<Count>,
 }
 
 impl Branch {
@@ -225,7 +229,7 @@ impl Pipeline {
 /// storage of its own, as a view of the catalog's, is read alone.
 fn scan_branch(
     db: &State,
-    (table, columns): (&QualifiedName, &[usize]),
+    (table, columns, read): (&QualifiedName, &[usize], &Watch),
     (tx, rows): (TxId, Cutting<'_>),
     (cond, filters): (Option<&Cond>, &[Told]),
     out: &mut Vec<Branch>,
@@ -242,7 +246,8 @@ fn scan_branch(
     // A conjunct that can raise is told no scan, so the filter judges it
     // itself (RULES.md D15).
     let vets = cond.is_some();
-    out.push(Branch { split, steps: cond.map(|c| Step::Filter(c.clone())).into_iter().collect(), scanned, vets });
+    let steps = cond.map(|c| Step::Filter(c.clone())).into_iter().collect();
+    out.push(Branch { split, steps, scanned, vets, read: read.counted().cloned() });
     true
 }
 
@@ -251,11 +256,11 @@ fn scan_branch(
 /// (RULES.md D610), judged by the runtime filters `told`. It returns
 /// whether it could be.
 fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
-    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, .. } = plan else { return Ok(false) };
+    let Plan::IndexScan { table, index, probe, slots, columns, covering, est, decided, watch, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
     let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering, decided: decided.as_deref() };
     let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
-    out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false });
+    out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false, read: watch.counted().cloned() });
     Ok(true)
 }
 
@@ -275,9 +280,9 @@ fn branched(
     let (below, here) = taken(plan, told, db);
     let first = out.len();
     let mut after = Vec::new();
-    if let Plan::SeqScan { table, columns, .. } = plan {
+    if let Plan::SeqScan { table, columns, watch, .. } = plan {
         let steps = judged(above(&below).chain(here).collect());
-        return Ok(scan_branch(db, (table, columns), (tx, rows), (None, &below), out) && stepped(out, first, steps));
+        return Ok(scan_branch(db, (table, columns, watch), (tx, rows), (None, &below), out) && stepped(out, first, steps));
     }
     if let Plan::IndexScan { .. } = plan {
         return index_branch(plan, (db, tx, rows), told, out);
@@ -287,22 +292,22 @@ fn branched(
     if let Plan::Values { rows: values, .. } = plan {
         let Ok(values) = constants(values, (db, tx)) else { return Ok(false) };
         let Some(split) = rows.values(&values, out.len()) else { return Ok(false) };
-        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
+        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false, read: None });
         return Ok(true);
     }
     // [DESIGN] (RULES.md D1579) A nearest read, the whole of its part.
     if let Plan::Nearest(read) = plan {
         let Some(split) = rows.nearest(db, tx, read, out.len())? else { return Ok(false) };
-        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false });
+        out.push(Branch { split, steps: Vec::new(), scanned: None, vets: false, read: None });
         return Ok(true);
     }
     if let Plan::Filter { cond, input, .. } = plan
-        && let Plan::SeqScan { table, columns, .. } = input.bare()
+        && let Plan::SeqScan { table, columns, watch, .. } = input.bare()
     {
         let (scanned, unscanned) = taken(input, &below, db);
         after.extend(judged(above(&scanned).chain(unscanned).chain(here).collect()));
         let cond = settled(cond, (db, tx))?;
-        let split = scan_branch(db, (table, columns), (tx, rows), (Some(&cond), &scanned), out);
+        let split = scan_branch(db, (table, columns, watch), (tx, rows), (Some(&cond), &scanned), out);
         return Ok(split && counted_scan(input, out) && stepped(out, first, after));
     }
     let mut filters = below;
@@ -502,6 +507,7 @@ mod tests {
     fn scan(t: &str) -> Box<Plan> {
         let table = QualifiedName { auth: "A".into(), ident: t.into() };
         Box::new(Plan::SeqScan {
+            watch: Watch::default(),
             table,
             columns: vec![0],
             rows: 0,

@@ -17,6 +17,7 @@ use crate::exec::Db;
 use crate::parts::behind::holds;
 use crate::parts::wire::{Message, Open};
 use crate::parts::{Member, PartLink};
+use crate::physical::Count;
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
 
@@ -84,12 +85,12 @@ pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration)
     let st = db.snapshot()?;
     let ready = caught_up(db, awaited(&st, &open), catch_up)?;
     let begun = ready.then(|| begun(&st, &open)).flatten();
-    let Some((txn, stop, part, workers)) = begun else {
+    let Some((txn, stop, (part, read), workers)) = begun else {
         drop(link.send(Message::Declined("[EXTENSION] it cannot read the part as asked".to_owned()).encode()));
         return Ok(());
     };
     let ran = if link.send(Message::Opened(u32::try_from(workers).unwrap_or(u32::MAX)).encode()).is_ok() {
-        crate::exec::served(&st, (part, txn.id, &stop), (&open.morsels, workers), link)
+        crate::exec::served(&st, (part, txn.id, &stop, read), (&open.morsels, workers), link)
     } else {
         Ok(())
     };
@@ -148,20 +149,30 @@ fn looked(applied: Option<u64>, position: u64, over: bool) -> Option<bool> {
     over.then_some(false)
 }
 
-/// The part `open` asks of `st`, begun at its snapshot, with the stop
-/// canceling it and the threads it is given. None if it cannot be read
-/// as asked.
-fn begun(st: &Arc<State>, open: &Open) -> Option<(Txn, Arc<Stop>, crate::exec::CutPart, usize)> {
+/// A part begun on a member, its transaction, the stop canceling it, the
+/// part with the count of its scan's rows, and the threads it is given.
+type Begun = (Txn, Arc<Stop>, (crate::exec::CutPart, Count), usize);
+
+/// The part `open` asks of `st`, begun at its snapshot, as `Begun` holds
+/// it. None if it cannot be read as asked.
+fn begun(st: &Arc<State>, open: &Open) -> Option<Begun> {
     let stop = Arc::new(Stop::default());
     let txn = st.begin_at(open.snapshot, (st.lock_wait(), crate::txn::Reading::Snapshot, Arc::clone(&stop)))?;
+    let workers = usize::try_from(open.workers).unwrap_or(usize::MAX).clamp(1, crate::physical::parallel::workers_of(st).max(1));
+    // [EXTENSION] Its scan counts the rows it reads here, told with each morsel (RULES.md D2645).
+    let read = Count::alone(workers);
     let part = fragment::decode(&open.fragment, st).ok().filter(|f| allowed(st, open, f) && locked(st, &txn, f));
-    let cut = part.and_then(|f| crate::exec::CutPart::of(&f.plan, (&f.db(st), txn.id), &f.cuts).ok().flatten());
+    let cut = part.and_then(|f| {
+        if let Some(watch) = crate::exec::part_source(&f.plan) {
+            watch.give(read.clone());
+        }
+        crate::exec::CutPart::of(&f.plan, (&f.db(st), txn.id), &f.cuts).ok().flatten()
+    });
     let Some(cut) = cut else {
         drop(st.rollback(&txn));
         return None;
     };
-    let workers = usize::try_from(open.workers).unwrap_or(usize::MAX).clamp(1, crate::physical::parallel::workers_of(st).max(1));
-    Some((txn, stop, cut, workers))
+    Some((txn, stop, (cut, read), workers))
 }
 
 /// \[EXTENSION\] (RULES.md D1516) Whether the authorization identifier and

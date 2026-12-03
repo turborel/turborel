@@ -35,7 +35,7 @@ pub const TABLE_ACTIVITY: [Mutation; 13] = [
         name: "activity-rows-read-dropped",
         package: Package::Core,
         breaks: "a scan adds its scan to the table's counts and none of the rows it read (RULES.md D2681)",
-        file: "src/txn/stop.rs",
+        file: "src/txn/stop/counted.rs",
         original: "            lock.activity.scanned(std::mem::take(scans), read);",
         replacement: "            lock.activity.scanned(std::mem::take(scans), 0);",
         integration: &["table_activity::counting::two_reads_a_second_apart_show_that_seconds_work_per_table"],

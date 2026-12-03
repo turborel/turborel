@@ -203,7 +203,7 @@ impl<'a> Writer<'a> {
 
     /// Writes `plan`, a table's scan or an index scan.
     fn scan(&mut self, plan: &Plan) -> Option<()> {
-        if let Plan::SeqScan { table, columns, rows, cost, order, backward, most, located } = plan {
+        if let Plan::SeqScan { table, columns, rows, cost, order, backward, most, located, .. } = plan {
             self.out.put_u8(SCAN);
             put_name(self.out, table);
             self.positions(columns)?;
@@ -218,7 +218,8 @@ impl<'a> Writer<'a> {
             self.flag(*located);
             return Some(());
         }
-        let Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided } = plan
+        let Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided, .. } =
+            plan
         else {
             return None;
         };
@@ -444,7 +445,7 @@ impl<'a> Reading<'a> {
         let (table, columns) = (self.table(r)?, positions(r)?);
         let (rows, cost, order, backward) = (row_count(r)?, float(r)?, positions(r)?, flag(r)?);
         let most = if flag(r)? { Some(row_count(r)?) } else { None };
-        Ok(Plan::SeqScan { table, columns, rows, cost, order, backward, most, located: flag(r)? })
+        Ok(Plan::SeqScan { watch: crate::physical::Watch::default(), table, columns, rows, cost, order, backward, most, located: flag(r)? })
     }
 
     /// An index scan, as `Writer::scan` wrote it.
@@ -457,7 +458,22 @@ impl<'a> Reading<'a> {
         let (est, cost, covering, located) = (float(r)?, float(r)?, flag(r)?, flag(r)?);
         let decided = if flag(r)? { Some(Box::new(Decided { cond: self.cond(r, 1)?, column: position(r)? })) } else { None };
         let slots = if self.rows { self.probe_slots(r)? } else { Vec::new() };
-        Ok(Plan::IndexScan { table, index, method, probe, slots, reverse, columns, detail, est, cost, covering, located, decided })
+        Ok(Plan::IndexScan {
+            watch: crate::physical::Watch::default(),
+            table,
+            index,
+            method,
+            probe,
+            slots,
+            reverse,
+            columns,
+            detail,
+            est,
+            cost,
+            covering,
+            located,
+            decided,
+        })
     }
 
     /// An outer join, as `Writer::join` wrote it.

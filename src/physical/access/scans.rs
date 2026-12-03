@@ -34,11 +34,11 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
         .into_iter()
         .map(|probe| {
             let shown = whole.clone().unwrap_or_else(|| read.shown.text(|names| render_probe(&probe, &columns, names)));
-            let detail = format!("{shown}{deciding}");
             let (index, method, table) = (index.clone(), method.clone(), read.table.clone());
             // The `?`s are of a probe alone, the one of a point path.
             let slots = std::mem::take(&mut slots);
             Plan::IndexScan {
+                watch: crate::physical::Watch::default(),
                 table,
                 index,
                 method,
@@ -46,7 +46,7 @@ pub(super) fn index_scans(read: TableRead<'_>, probed: Probed, answered: Vec<Con
                 slots,
                 reverse,
                 columns: needed.clone(),
-                detail,
+                detail: format!("{shown}{deciding}"),
                 est: est / share,
                 cost: cost / share,
                 covering,

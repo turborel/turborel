@@ -129,7 +129,7 @@ impl Direct {
         let place = |wanted: &[usize]| wanted.iter().map(|c| fetched.iter().position(|f| f == c)).collect::<Option<Vec<usize>>>();
         let (key, given) = (place(&shape.columns)?, place(columns)?);
         let table = Probed { table: table.clone(), index: index.to_string(), shape, key, given, fetched };
-        Some(Direct { table, keys: keys.to_vec(), needed: columns.to_vec(), width: *width, cond: cond.clone() })
+        Some(Direct { table, keys: keys.to_vec(), needed: columns.to_vec(), width: *width, cond: cond.as_deref().cloned() })
     }
 
     /// The pair of the left row `left`, whose values it takes, and the
