@@ -186,7 +186,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D1565	c3b46e491169b656	
-04-execution	decision	D1567	58f3599b5b88ae62	
+04-execution	decision	D1567	fe92b11d8e225fed	D1567 now says a save holds the hashes as it writes an image and a fold as it marks the log, which this chapter does not tell
 04-execution	decision	D1569	aa99080617f3ff63	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
@@ -303,7 +303,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1529	2f0ec15fdd90aae4	
 06-tables	decision	D1565	c3b46e491169b656	
 06-tables	decision	D1566	a2966926f20f347d	
-06-tables	decision	D1567	58f3599b5b88ae62	
+06-tables	decision	D1567	fe92b11d8e225fed	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
 06-tables	decision	D1569	aa99080617f3ff63	
 06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
@@ -315,7 +315,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2750	bf376f25a095579b	
 06-tables	decision	D2751	c3bd1f697c55d77a	
 06-tables	decision	D2752	7d1af319681616bc	
-06-tables	decision	D2753	f6b85a88999fc9cc	D2753 gained the checkpoint fold of an HNSW log, which the log chapter tells and this one does not
+06-tables	decision	D2753	4e660b76ed784253	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
 06-tables	decision	D2754	526fabcc986816e6	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -413,7 +413,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	02f8a82de3bcea9f	
+08-log	chapter	-	ea0f60737b41cc67	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -456,7 +456,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D2750	bf376f25a095579b	
-08-log	decision	D2753	f6b85a88999fc9cc	
+08-log	decision	D2753	4e660b76ed784253	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
