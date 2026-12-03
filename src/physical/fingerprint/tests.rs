@@ -5,9 +5,14 @@ use crate::physical::Watch;
 
 /// The scan of table `t` of schema A.
 fn scan(t: &str) -> Plan {
+    scanned(QualifiedName { auth: "A".into(), ident: t.into() })
+}
+
+/// The scan of `table`.
+fn scanned(table: QualifiedName) -> Plan {
     Plan::SeqScan {
         watch: Watch::default(),
-        table: QualifiedName { auth: "A".into(), ident: t.into() },
+        table,
         columns: vec![0],
         rows: 0,
         cost: 0.0_f64,
@@ -18,16 +23,41 @@ fn scan(t: &str) -> Plan {
     }
 }
 
-/// The form of `plan` built whole, each table by its text, as the
-/// identifier was first made.
+/// A read of `table` by index `index`, of the index alone if `covering`.
+fn indexed(table: QualifiedName, index: &str, covering: bool) -> Plan {
+    Plan::IndexScan {
+        table,
+        index: index.into(),
+        method: crate::index::BTREE_METHOD.into(),
+        probe: crate::index::Probe::All,
+        slots: Vec::new(),
+        reverse: false,
+        columns: vec![0],
+        detail: String::new(),
+        est: 0.0_f64,
+        cost: 0.0_f64,
+        covering,
+        located: false,
+        decided: None,
+        watch: Watch::default(),
+    }
+}
+
+/// The form of `plan` built whole, each table and index by its `Display`
+/// text, as the identifier was first made.
 fn built(plan: &Plan) -> Vec<u8> {
     let mut form = Vec::new();
     let mut stack = vec![(plan, ())];
     while let Some((node, ())) = stack.pop() {
         let inputs = pushed(node, &mut stack, ());
-        // The tests' plans are scans and sorts alone.
-        let (name, objects) =
-            if let Plan::SeqScan { table, .. } = node { ("SeqScan", vec![table.to_string()]) } else { ("Sort", Vec::new()) };
+        // The tests' plans are scans, index scans and sorts alone.
+        let (name, objects) = match node {
+            Plan::SeqScan { table, .. } => ("SeqScan", vec![table.to_string()]),
+            Plan::IndexScan { table, index, covering, .. } => {
+                (if *covering { "IndexOnlyScan" } else { "IndexScan" }, vec![table.to_string(), index.to_string()])
+            }
+            _ => ("Sort", Vec::new()),
+        };
         form.extend_from_slice(name.as_bytes());
         form.push(END);
         for object in objects {
@@ -40,15 +70,29 @@ fn built(plan: &Plan) -> Vec<u8> {
 }
 
 /// Verifies: [EXTENSION] RULES.md D2545. A plan's identifier streamed into
-/// the hash as its nodes are walked is the XXH3-64 of the form built whole,
-/// so the identifiers a database showed before stay as they were, and two
-/// plans of different tables differ.
+/// the hash as its nodes are walked, its tables' and indexes' names put in
+/// as bytes, is the XXH3-64 of the form built whole by their `Display`, so
+/// the identifiers a database showed before stay as they were. It holds of
+/// scans, index scans and index only scans under a sort, of names plain,
+/// delimited, of a schema alone and longer than the hash's buffer, and two
+/// plans of different tables or indexes differ.
 #[test]
 fn the_streamed_form_hashes_as_the_form_built_whole() {
-    let input = Box::new(scan("T"));
-    let sorted = Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::default(), input, most: None };
-    for plan in [scan("T"), scan("a table of a longer name"), sorted] {
-        assert_eq!(plan_id(&plan), xxh3_64(&built(&plan)));
+    let name = |auth: &str, ident: &str| QualifiedName { auth: auth.into(), ident: ident.into() };
+    let long = "N".repeat(300);
+    let names = [name("A", "T"), name("A", "a table of a longer name"), name("My \"Schema\"", "t.\"x\""), name("A", ""), name(&long, &long)];
+    let sorted = |input: Plan| Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::default(), input: Box::new(input), most: None };
+    for table in names {
+        let mut plans = vec![scanned(table.clone())];
+        for (index, covering) in [("I", false), ("\"an index\"", true), (long.as_str(), false)] {
+            plans.push(indexed(table.clone(), index, covering));
+        }
+        for plan in plans {
+            assert_eq!(plan_id(&plan), xxh3_64(&built(&plan)), "{table}");
+            let plan = sorted(plan);
+            assert_eq!(plan_id(&plan), xxh3_64(&built(&plan)), "{table}");
+        }
     }
     assert_ne!(plan_id(&scan("T")), plan_id(&scan("U")));
+    assert_ne!(plan_id(&indexed(name("A", "T"), "I", false)), plan_id(&indexed(name("A", "T"), "J", false)));
 }

@@ -13,6 +13,7 @@
 
 use std::fmt::{self, Display, Write as _};
 
+use crate::catalog::QualifiedName;
 use crate::hash::xxhash::Xxh3;
 
 use super::Plan;
@@ -21,11 +22,12 @@ use super::Plan;
 const END: u8 = 0;
 
 /// \[EXTENSION\] The identifier of `plan`, as the module says. The form is
-/// streamed into the hash as it is walked, each name written by its own
-/// `Display` straight into the state, so no part of it is built or
-/// allocated. A statement whose plan is not kept hashes it at each run,
-/// in the one walk that gives its nodes their counts (`exec/progress.rs`),
-/// so this is on the path of every such statement.
+/// streamed into the hash as it is walked, a table's and an index's names
+/// as their bytes and any other name by its own `Display`, straight into
+/// the state, so no part of it is built or allocated. A statement whose
+/// plan is not kept hashes it at each run, in the one walk that gives its
+/// nodes their counts (`exec/progress.rs`), so this is on the path of
+/// every such statement.
 pub fn plan_id(plan: &Plan) -> u64 {
     let mut form = Form::new();
     let mut stack = vec![(plan, ())];
@@ -65,13 +67,40 @@ impl Form<'_> {
 
     /// Adds `name` and each of `objects`, each ended by `END`.
     fn parts(&mut self, name: &str, objects: &[&dyn Display]) {
-        self.0.update(name.as_bytes());
-        self.0.update(&[END]);
+        self.text(name);
         for object in objects {
             // Writing into the hash cannot fail.
             let _ = write!(self, "{object}");
             self.0.update(&[END]);
         }
+    }
+
+    /// Adds the operator `name` of a read of `table`, by `index` if one,
+    /// each ended by `END`. The table's bytes are those its `Display`
+    /// writes, put straight into the state, so a scan's form is no
+    /// formatting.
+    fn read(&mut self, name: &str, table: &QualifiedName, index: Option<&str>) {
+        self.text(name);
+        self.table(table);
+        if let Some(index) = index {
+            self.text(index);
+        }
+    }
+
+    /// Adds `text` ended by `END`.
+    fn text(&mut self, text: &str) {
+        self.0.update(text.as_bytes());
+        self.0.update(&[END]);
+    }
+
+    /// Adds `table` as its `Display` writes it, ended by `END`.
+    fn table(&mut self, table: &QualifiedName) {
+        let (first, last) = if table.ident.is_empty() { ("schema ", &table.auth) } else { (".", &table.ident) };
+        if !table.ident.is_empty() {
+            self.0.update(table.auth.as_bytes());
+        }
+        self.0.update(first.as_bytes());
+        self.text(last);
     }
 }
 
@@ -79,12 +108,12 @@ impl Form<'_> {
 /// it reads, if any.
 fn described(node: &Plan, form: &mut Form<'_>) {
     match node {
-        Plan::SeqScan { table, .. } => form.parts("SeqScan", &[table]),
+        Plan::SeqScan { table, .. } => form.read("SeqScan", table, None),
         Plan::IndexScan { table, index, covering, .. } => {
-            form.parts(if *covering { "IndexOnlyScan" } else { "IndexScan" }, &[table, index]);
+            form.read(if *covering { "IndexOnlyScan" } else { "IndexScan" }, table, Some(index));
         }
-        Plan::IndexJoin { table, index, .. } => form.parts("IndexJoin", &[table, index]),
-        Plan::Nearest(read) => form.parts("Nearest", &[&read.table, &read.index]),
+        Plan::IndexJoin { table, index, .. } => form.read("IndexJoin", table, Some(index)),
+        Plan::Nearest(read) => form.read("Nearest", &read.table, Some(&read.index)),
         Plan::System { read } => form.parts("System", &[&read.name()]),
         Plan::Polymorphic(p) => form.parts("Polymorphic", &[&p.function()]),
         Plan::Filter { .. } => form.parts("Filter", &[]),

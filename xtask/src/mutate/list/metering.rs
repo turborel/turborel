@@ -123,6 +123,16 @@ pub const METERING: [Mutation; 13] = [
         unit: &[],
     },
     Mutation {
+        name: "metering-plan-table-undotted",
+        package: Package::Core,
+        breaks: "a plan's identifier hashes a table's name apart from how its text reads, so identifiers shown before change",
+        file: "src/physical/fingerprint.rs",
+        original: "(\".\", &table.ident)",
+        replacement: "(\"\", &table.ident)",
+        integration: &[],
+        unit: &["physical::fingerprint::tests::the_streamed_form_hashes_as_the_form_built_whole"],
+    },
+    Mutation {
         name: "metering-tallies-reset-unstamped",
         package: Package::Core,
         breaks: "the statements' tallies reset keep the time they first began",
