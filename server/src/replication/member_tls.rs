@@ -17,8 +17,12 @@
 //! is refused, saying which it lacks (D1626). Taken, it would fail every
 //! link in one direction at the handshake.
 //!
+//! Each link is TLS 1.3 alone, at both ends, whatever
+//! SERVER.TLS_LEAST_VERSION says, and agrees keys by the groups of
+//! SERVER.TLS_KEY_EXCHANGE (`tls/offer.rs`, RULES.md D2755, D2757).
+//!
 //! The files are taken again without a restart, as the server's are
-//! (`tls.rs`). That is done as a link is made or taken after the settings
+//! (`tls.rs`), with what the links offer. That is done as a link is made or taken after the settings
 //! naming them change, and when the program asks, as `turboreld` does on
 //! SIGHUP. The links up go on as they are. A reload that fails keeps what
 //! there was, and is told (D1627).
@@ -31,13 +35,16 @@ use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, Result, SqlError};
 
-use crate::settings::{self, REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, TLS_CERTIFICATE, TLS_KEY};
-use crate::tls::{CLIENT_AUTH, SERVER_AUTH, extended_key_usage};
+use crate::settings::{
+    self, REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE,
+};
+use crate::tls::{CLIENT_AUTH, Offer, SERVER_AUTH, extended_key_usage};
 
 /// \[EXTENSION\] The settings naming the files a member presents and
-/// verifies the others by, which a replica reads before its database is
-/// opened (`read_before_open`).
-pub(super) const PRESENTED: [&str; 5] = [REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, REPLICATION_CA, TLS_CERTIFICATE, TLS_KEY];
+/// verifies the others by, and the groups its links agree keys by, which a
+/// replica reads before its database is opened (`read_before_open`).
+pub(super) const PRESENTED: [&str; 6] =
+    [REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, REPLICATION_CA, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE];
 
 /// \[EXTENSION\] The extended key usages a member's certificate must allow,
 /// each with its name, because a member is a TLS server to the members that
@@ -67,6 +74,8 @@ struct Named {
     own: bool,
     /// REPLICATION.CA.
     authorities: String,
+    /// The groups the links agree keys by, as the server's TLS offers them.
+    offer: Offer,
 }
 
 impl Named {
@@ -77,7 +86,7 @@ impl Named {
         let (chain, key) = (text(REPLICATION_TLS_CERTIFICATE), text(REPLICATION_TLS_KEY));
         let own = !chain.is_empty() || !key.is_empty();
         let (chain, key) = if own { (chain, key) } else { (text(TLS_CERTIFICATE), text(TLS_KEY)) };
-        Named { chain, key, own, authorities: text(REPLICATION_CA) }
+        Named { chain, key, own, authorities: text(REPLICATION_CA), offer: Offer::of(db) }
     }
 
     /// The chain and key a member presents.
@@ -145,8 +154,8 @@ fn take(named: &Named) -> Result<(Taken, String)> {
     fits_members(chain, served_chain.first())?;
     let (own_chain, own_key) = (served_chain.clone(), served_key.clone_key());
     let roots = crate::tls::roots(&named.authorities).map_err(untaken)?;
-    let acceptor = TlsAcceptor::from(crate::tls::mutual_config(served_chain, served_key, roots.clone()).map_err(untaken)?);
-    let connector = TlsConnector::from(crate::tls::presenting_config(roots, own_chain, own_key).map_err(untaken)?);
+    let acceptor = TlsAcceptor::from(crate::tls::mutual_config((served_chain, served_key), roots.clone(), &named.offer).map_err(untaken)?);
+    let connector = TlsConnector::from(crate::tls::presenting_config(roots, (own_chain, own_key), &named.offer).map_err(untaken)?);
     Ok((Taken { acceptor, connector }, chain.to_owned()))
 }
 

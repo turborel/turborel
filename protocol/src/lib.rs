@@ -131,6 +131,7 @@ mod request;
 pub mod scram;
 pub mod split;
 mod tail;
+pub mod tls;
 pub mod zlib;
 
 use turborel::binder::OutColumn;

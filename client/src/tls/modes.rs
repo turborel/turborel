@@ -21,7 +21,7 @@ use crate::connection::{Result, failed};
 use crate::settings::{TlsFiles, TlsMode};
 
 use super::identity::certified;
-use super::{builder, roots, unreadable};
+use super::{offer, roots, unreadable};
 
 /// The cryptography the client's TLS is made of, aws-lc-rs's (RULES.md
 /// D26).
@@ -138,15 +138,16 @@ fn identity(files: &TlsFiles) -> Result<Option<CertifiedKey>> {
     Ok(Some(presented))
 }
 
-/// The client's TLS of `mode`, trusting and presenting what `files` name.
-/// `TlsMode::Disable` has none.
+/// The client's TLS of `mode`, trusting and presenting what `files` name,
+/// and offering what they say (RULES.md D2758). `TlsMode::Disable` has
+/// none.
 ///
 /// # Errors
 ///
 /// A connection failure if a file cannot be read, `verify-ca` or
 /// `verify-full` is asked for with no authority trusted, or rustls
-/// cannot make it. SQLSTATE 08001 if the certificate held in memory has
-/// expired. SQLCODE -910 if the credentials' lock is poisoned.
+/// cannot make it, as of no group offered. SQLSTATE 08001 if the
+/// certificate held in memory has expired. SQLCODE -910 if the credentials' lock is poisoned.
 pub fn config(mode: TlsMode, files: &TlsFiles) -> Result<Option<Arc<ClientConfig>>> {
     let verifier: Arc<dyn ServerCertVerifier> = match mode {
         TlsMode::Disable => return Ok(None),
@@ -154,7 +155,7 @@ pub fn config(mode: TlsMode, files: &TlsFiles) -> Result<Option<Arc<ClientConfig
         TlsMode::VerifyCa => Arc::new(AnyName(trusted(files)?)),
         TlsMode::VerifyFull => trusted(files)?,
     };
-    let wants = builder()?.dangerous().with_custom_certificate_verifier(verifier);
+    let wants = offer::builder(&files.offer)?.dangerous().with_custom_certificate_verifier(verifier);
     let config = match identity(files)? {
         Some(presented) => wants.with_client_cert_resolver(Arc::new(SingleCertAndKey::from(presented))),
         None => wants.with_no_client_auth(),

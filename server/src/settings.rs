@@ -4,10 +4,12 @@
 //! each definition's effect says, and records those read as it starts
 //! (`mark_started`). So a change of one read later takes effect with no
 //! restart. One that cannot be read is read as its default. The native
-//! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`, and
-//! those of a replica's links' TLS in `member_tls.rs`.
+//! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`,
+//! those of a replica's links' TLS in `member_tls.rs`, and those of what
+//! TLS offers in `offered.rs`.
 
 pub mod member_tls;
+mod offered;
 mod protocol;
 pub mod seeding;
 
@@ -20,6 +22,7 @@ use turborel::value::{Decimal, Value};
 use turborel_protocol::{DEFAULT_PORT, MAX_BODY};
 
 pub use member_tls::{REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY};
+pub use offered::{TLS_KEY_EXCHANGE, TLS_LEAST_VERSION};
 pub use protocol::{COMPRESSION_MIN_BYTES, READ_AFTER, read_after};
 
 /// Where TCP connections are taken, as hosts or addresses by commas.
@@ -217,6 +220,7 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(limits());
     all.extend(waits());
     all.extend(proofs());
+    all.extend(offered::definitions());
     all.extend(kept_alive());
     all.extend(node_settings());
     all.extend(protocol::definitions());

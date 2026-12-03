@@ -47,6 +47,12 @@ pub const TLS_CERTIFICATE: &str = "tls_certificate";
 pub const TLS_KEY: &str = "tls_key";
 /// See `HOST`.
 pub const SERVER_NAME: &str = "server_name";
+/// See `HOST`. The least version of TLS taken, 1.2 or 1.3 (RULES.md
+/// D2758).
+pub const TLS_LEAST_VERSION: &str = "tls_least_version";
+/// See `HOST`. The key exchange groups offered, by commas, in order
+/// (RULES.md D2758).
+pub const TLS_KEY_EXCHANGE: &str = "tls_key_exchange";
 /// See `HOST`. \[EXTENSION\] The database the session is of, among those
 /// the server serves, or none for its default (RULES.md D1550).
 pub const DATABASE: &str = "database";
@@ -55,7 +61,7 @@ pub const DATABASE: &str = "database";
 pub const ROLE: &str = "role";
 
 /// Every setting's name.
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 22] = [
     HOST,
     PORT,
     USER,
@@ -74,6 +80,8 @@ pub const KEYS: [&str; 20] = [
     TLS_CERTIFICATE,
     TLS_KEY,
     SERVER_NAME,
+    TLS_LEAST_VERSION,
+    TLS_KEY_EXCHANGE,
     DATABASE,
     ROLE,
 ];
