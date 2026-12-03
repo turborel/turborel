@@ -124,7 +124,7 @@ impl Hnsw {
         if let Err(error) = inner.pool.write(inner.file, inner.meta).map(|mut page| *page = bytes) {
             // As above, the new log's pages with the image's.
             let _ = free_pages(&inner.pool, inner.file, &pages);
-            let _ = ChainReader::new(&inner.pool, inner.file, tail.head).and_then(ChainReader::pages).and_then(|pages| free_pages(&inner.pool, inner.file, &pages));
+            let _ = ChainReader::new(&inner.pool, inner.file, tail.head).and_then(ChainReader::pages).and_then(|written| free_pages(&inner.pool, inner.file, &written));
             return Err(error);
         }
         *image_head = head;
