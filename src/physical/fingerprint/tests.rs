@@ -96,14 +96,16 @@ fn built(plan: &Plan) -> Vec<u8> {
     while let Some((node, ())) = stack.pop() {
         let inputs = pushed(node, &mut stack, ());
         // The tests' plans are scans, index reads and sorts alone.
-        let (name, objects) = match node {
-            Plan::SeqScan { table, .. } => ("SeqScan", vec![table.to_string()]),
-            Plan::IndexScan { table, index, covering, .. } => {
-                (if *covering { "IndexOnlyScan" } else { "IndexScan" }, vec![table.to_string(), index.to_string()])
-            }
-            Plan::IndexJoin { table, index, .. } => ("IndexJoin", vec![table.to_string(), index.to_string()]),
-            Plan::Nearest(read) => ("Nearest", vec![read.table.to_string(), read.index.to_string()]),
-            _ => ("Sort", Vec::new()),
+        let (name, objects) = if let Plan::SeqScan { table, .. } = node {
+            ("SeqScan", vec![table.to_string()])
+        } else if let Plan::IndexScan { table, index, covering, .. } = node {
+            (if *covering { "IndexOnlyScan" } else { "IndexScan" }, vec![table.to_string(), index.clone()])
+        } else if let Plan::IndexJoin { table, index, .. } = node {
+            ("IndexJoin", vec![table.to_string(), index.to_string()])
+        } else if let Plan::Nearest(read) = node {
+            ("Nearest", vec![read.table.to_string(), read.index.clone()])
+        } else {
+            ("Sort", Vec::new())
         };
         form.extend_from_slice(name.as_bytes());
         form.push(END);
