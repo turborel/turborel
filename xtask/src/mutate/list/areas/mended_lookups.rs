@@ -25,11 +25,14 @@ const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up
 const OPEN_COUNT: &str = "engine::hnsw::tests::folded::an_open_counts_its_log_in_deltas_and_a_fold_after_leaves_those_past_its_mark";
 /// The unit test of stale entries of a logged structure taken back.
 const STALE: &str = "db::recovery::tests::stale::stale_entries_of_a_logged_structure_are_taken_back_after_its_changes_replay";
+/// The integration test of each index mended after a crash to what a
+/// rebuild holds, every row of one key.
+const CROWDED: &str = "parallel::builds::rebuilt::recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds";
 /// The unit test of the counts a fold images.
 const COUNTED: &str = "engine::hnsw::tests::folded::a_fold_images_the_counts_of_its_mark";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MENDED_LOOKUPS: [Mutation; 17] = [
+pub const MENDED_LOOKUPS: [Mutation; 18] = [
     Mutation {
         name: "mend-holds-one-ignored",
         package: Package::Core,
@@ -199,5 +202,15 @@ pub const MENDED_LOOKUPS: [Mutation; 17] = [
         replacement: "        if false {\n            deferred.push",
         integration: &[],
         unit: &[STALE],
+    },
+    Mutation {
+        name: "recovery-mends-logged-part-alone",
+        package: Package::Core,
+        breaks: "recovery mends and takes back only the part of a logged structure the rows mend, so it keeps undone and collected entries",
+        file: "src/db/linked.rs",
+        original: "        Ok(Some(Arc::clone(self.index_of(name)?)))\n    }",
+        replacement: "        self.mended_part(name)\n    }",
+        integration: &[CROWDED],
+        unit: &[],
     },
 ];

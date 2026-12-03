@@ -136,7 +136,9 @@ fn a_follower_given_a_hybrid_definition_alone_searches_its_text() {
 /// Verifies: [DESIGN] RULES.md D1584, D25. A database crashed with a
 /// hybrid index, made after its last checkpoint and before it, and an
 /// insert logged but never committed, recovered by the replay of its log,
-/// holds both parts it held, and the uncommitted row is in neither.
+/// holds both parts it held, and the uncommitted row is in neither: its
+/// vector part's graph is the crashed one's once that insert is rolled
+/// back, its node's count taken back as recovery undoes it.
 #[test]
 fn recovery_holds_both_parts_of_a_hybrid_index() {
     for checkpointed in [false, true] {
@@ -153,10 +155,14 @@ fn recovery_holds_both_parts_of_a_hybrid_index() {
         open_tx.run(&format!("INSERT INTO D VALUES (9999, 'grove4 unseen', {})", vector(3, DIMS))).unwrap();
         // A commit after syncs the log through the insert's changes.
         insert(&crashed.session("S"), (6_000, 6_001));
-        let expected = held(&crashed);
         let (db, opened) = open(&dir);
         assert!(matches!(opened, Opened::Recovered(_)), "{checkpointed}: {opened:?}");
         let found = held(&db);
+        drop(db);
+        // Read whole above, so what the crashed database writes now
+        // changes nothing compared.
+        open_tx.rollback().unwrap();
+        let expected = held(&crashed);
         assert_eq!((found.0.1, found.1), (expected.0.1, expected.1), "{checkpointed}");
         drop((open_tx, crashed));
     }

@@ -34542,8 +34542,13 @@ trains, repairs and consolidates nothing, and only writes its pages.
   carries the codebook and every node's code. A database recovered logs each index
   whole again, as what recovery mended was made before its log was set.
   A follower, recovery and a restore apply the records in log order and
-  pass over the deltas an index's pages already hold. Neither a
-  follower nor recovery mends such an index from the rows it replays.
+  pass over the deltas an index's pages already hold. A follower mends
+  no such index from the rows it replays. The log holds no change undone
+  only as recovery undoes it, nor a collection the crash lost, so
+  recovery of a database not following takes those entries back from
+  the whole index and mends it as any other, once every record is
+  replayed, each change a delta its log then holds
+  (`State::recovered_part`).
 - A copy replaying such an index's definition builds no structure of
   its rows, as the run of its whole that follows empties it first
   (`State::replay_index`). Only a part the log does not hold, a hybrid

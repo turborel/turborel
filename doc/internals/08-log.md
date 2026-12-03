@@ -142,7 +142,9 @@ the run after it empties the copy first. It holds a run begun until
 that run ends, and meanwhile every approximate search of the index
 declines and a follower takes no checkpoint. A follower, recovery and
 a restore apply the records in log order, and a follower mends no such
-index from its rows. A hybrid index's vector part is logged so, and
+index from its rows. Recovery does, once every record is replayed, as
+the log holds no change undone only by recovery nor a collection the
+crash lost. A hybrid index's vector part is logged so, and
 its text part, which the log does not hold, is mended from the rows
 replayed, or filled from them if a replayed definition made it.
 
