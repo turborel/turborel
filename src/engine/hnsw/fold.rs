@@ -130,8 +130,8 @@ impl Hnsw {
             return free_pages(&inner.pool, inner.file, &pages);
         }
         // The log's pages past the mark's, appended since.
-        let since = ChainReader::new(&inner.pool, inner.file, mark.0).and_then(ChainReader::pages);
-        let named = since.and_then(|since| self.new_log(mark).map(|tail| (since, tail)));
+        let past = ChainReader::new(&inner.pool, inner.file, mark.0).and_then(ChainReader::pages);
+        let named = past.and_then(|since| self.new_log(mark).map(|tail| (since, tail)));
         let (since, tail) = match named {
             Ok(both) => both,
             Err(error) => {
