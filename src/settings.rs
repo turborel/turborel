@@ -250,6 +250,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             let word = given.map(canonical).filter(|w| words.contains(&w.as_str())).ok_or_else(refused)?;
             Ok(Value::Char(word.into()))
         }
+        Kind::Words(words) => given.and_then(|s| kind::some_of(s, words)).map(|w| Value::Char(w.into())).ok_or_else(refused),
         Kind::Engine | Kind::IndexMethod | Kind::HashFunction => given.map(|s| Value::Char(s.trim().into())).ok_or_else(refused),
         Kind::Encodings => {
             let names: Vec<&str> = given.ok_or_else(refused)?.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();

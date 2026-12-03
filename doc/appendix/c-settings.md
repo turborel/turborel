@@ -347,6 +347,8 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | SERVER.TLS_CERTIFICATE | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
 | SERVER.TLS_CLIENT_CA | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
 | SERVER.TLS_KEY | (empty) | TEXT OF AT MOST 1024 CHARACTERS | from the next connection |  |
+| SERVER.TLS_KEY_EXCHANGE | X25519MLKEM768,X25519,SECP256R1,SECP384R1 | SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS | from the next connection |  |
+| SERVER.TLS_LEAST_VERSION | 1.3 | ONE OF 1.2, 1.3 | from the next connection |  |
 | SERVER.TRUST_LOCAL | OFF | ONE OF ON, OFF | at the next start |  |
 | SERVER.WORKERS | four per processor | INTEGER FROM 1 TO 1024 | at once |  |
 
@@ -390,6 +392,8 @@ Each is described in a sentence.
 - SERVER.TLS_CERTIFICATE. The PEM file of the server's certificate chain, taken again for the connections after a change.
 - SERVER.TLS_CLIENT_CA. The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty.
 - SERVER.TLS_KEY. The PEM file of the server's private key, taken again for the connections after a change.
+- SERVER.TLS_KEY_EXCHANGE. The key exchange groups TLS agrees keys by, by commas, in the order the server prefers them, read as each connection is secured and each link between members is made or taken. MLKEM1024 alone agrees by ML-KEM-1024, as CNSA 2.0 asks.
+- SERVER.TLS_LEAST_VERSION. The least version of TLS a client's connection takes, 1.3 alone or 1.2 too, read as each connection is secured; a replica's links take 1.3 alone whatever it says.
 - SERVER.TRUST_LOCAL. Whether a client of this machine is trusted as who it says (ON), or proves it as every other does (OFF).
 - SERVER.WORKERS. Statements the server runs at once, at most; a worker waiting on its client for the next request runs none.
 

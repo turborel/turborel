@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use turborel_cli::{Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Importing, Input, Options, PASSWORD_VARIABLE, Server, Tls, parse};
 use turborel_client::import::{Dialect, Import};
+use turborel_client::settings::{Group, LeastVersion, TlsOffer};
 use turborel_client::timeouts::{CONNECT_WITHIN, Timeouts};
 
 /// The options of `line`, in an environment of `vars`.
@@ -70,7 +71,13 @@ fn options_are_taken() {
         "5",
     ];
     let options = parsed(&line, &[(PASSWORD_VARIABLE, "secret")]).unwrap();
-    let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), system: false, name: Some("db".into()), identity: None });
+    let tls = Some(Tls {
+        roots: Some(PathBuf::from("ca.pem")),
+        system: false,
+        name: Some("db".into()),
+        identity: None,
+        offer: TlsOffer::default(),
+    });
     assert_eq!(options.server, Server::Tcp { host: "db.example".into(), port: 7000, tls });
     let inputs = [Input::Command("SELECT 1".into()), Input::File(PathBuf::from("a.sql")), Input::Command("SELECT 2".into())];
     assert_eq!((options.user.as_str(), options.inputs.as_slice(), options.null.as_str()), ("carol", inputs.as_slice(), "<null>"));
@@ -94,7 +101,13 @@ fn a_certificate_is_presented() {
     let line = ["--tls", "ca.pem", "--certificate", "c.pem", "--key", "k.pem"];
     let options = parsed(&line, &[("USER", "u")]).unwrap();
     let identity = Some((PathBuf::from("c.pem"), PathBuf::from("k.pem")));
-    let tls = Some(Tls { roots: Some(PathBuf::from("ca.pem")), system: false, name: None, identity: identity.clone() });
+    let tls = Some(Tls {
+        roots: Some(PathBuf::from("ca.pem")),
+        system: false,
+        name: None,
+        identity: identity.clone(),
+        offer: TlsOffer::default(),
+    });
     assert_eq!(options.server, Server::Tcp { host: DEFAULT_HOST.into(), port: DEFAULT_PORT, tls });
     assert!(matches!(options.credentials, Credentials::Certificate));
     let with_password = parsed(&line, &[("USER", "u"), (PASSWORD_VARIABLE, "x")]).unwrap();
@@ -113,9 +126,11 @@ fn a_wrong_command_line_is_refused() {
     assert_eq!(wrong(&["-p", "70000"]), "70000 is no port");
     assert_eq!(wrong(&["--read-timeout", "soon"]), "soon is no number of seconds");
     assert_eq!(wrong(&["--connect-timeout", "-1"]), "-1 is no number of seconds");
-    let of_tls = "--server-name, --certificate and --key are of TLS: name --tls or --tls-system-roots too";
+    let of_tls =
+        "--server-name, --certificate, --key, --tls-least-version and --tls-key-exchange are of TLS: name --tls or --tls-system-roots too";
     assert_eq!(wrong(&["--server-name", "db"]), of_tls);
     assert_eq!(wrong(&["--certificate", "c.pem", "--key", "k.pem"]), of_tls);
+    assert_eq!((wrong(&["--tls-least-version", "1.2"]), wrong(&["--tls-key-exchange", "MLKEM1024"])), (of_tls.into(), of_tls.into()));
     let both = "--certificate and --key name a certificate and its key: both";
     assert_eq!(
         (wrong(&["--tls", "ca.pem", "--certificate", "c.pem"]), wrong(&["--tls", "ca.pem", "--key", "k.pem"])),
@@ -131,6 +146,28 @@ fn a_wrong_command_line_is_refused() {
     assert!(said == elsewhere || said.ends_with("Unix only"), "{said}");
 }
 
+/// Verifies: [DESIGN] RULES.md D2758, D46. Over TLS the client takes TLS
+/// 1.3 alone and offers rustls's groups unless told. `--tls-least-version
+/// 1.2` takes TLS 1.2 too, and `--tls-key-exchange` names the groups
+/// offered, in any case, in order. A version of neither, or a list of no
+/// group, of an unknown one or of one twice, is refused, saying why.
+#[test]
+fn the_tls_offered_is_named_by_options() {
+    let offer = |line: &[&str]| match parsed(line, &[("USER", "u")]).map(|o| o.server) {
+        Ok(Server::Tcp { tls, .. }) => Ok(tls.unwrap().offer),
+        #[cfg(any(unix, windows))]
+        Ok(Server::Socket(_)) => panic!("TCP"),
+        Err(e) => Err(e),
+    };
+    assert_eq!(offer(&["--tls", "ca.pem"]), Ok(TlsOffer::default()));
+    let named = offer(&["--tls", "ca.pem", "--tls-least-version", "1.2", "--tls-key-exchange", "mlkem1024,X25519"]).unwrap();
+    assert_eq!((named.least_version, named.key_exchange), (LeastVersion::Tls12, vec![Group::Mlkem1024, Group::X25519]));
+    assert_eq!(offer(&["--tls", "ca.pem", "--tls-least-version", "1.1"]), Err("1.1 is no version of TLS: 1.2 or 1.3".into()));
+    for wrong in ["", "X448", "X25519,X25519"] {
+        assert!(offer(&["--tls", "ca.pem", "--tls-key-exchange", wrong]).is_err(), "{wrong:?}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D26, D46. `--tls-system-roots` asks for
 /// TLS trusting the platform's certificate authorities, beside the file
 /// `--tls` names, or alone. Without it, only the file's are trusted.
@@ -141,9 +178,9 @@ fn the_platforms_authorities_are_trusted_when_asked() {
         #[cfg(any(unix, windows))]
         Server::Socket(_) => panic!("TCP"),
     };
-    let alone = Tls { roots: None, system: true, name: Some("db".into()), identity: None };
+    let alone = Tls { roots: None, system: true, name: Some("db".into()), identity: None, offer: TlsOffer::default() };
     assert_eq!(tls(&["--tls-system-roots", "--server-name", "db"]), Some(alone));
-    let both = Tls { roots: Some(PathBuf::from("ca.pem")), system: true, name: None, identity: None };
+    let both = Tls { roots: Some(PathBuf::from("ca.pem")), system: true, name: None, identity: None, offer: TlsOffer::default() };
     assert_eq!(tls(&["--tls", "ca.pem", "--tls-system-roots"]), Some(both));
     assert_eq!(tls(&["--tls", "ca.pem"]).map(|t| t.system), Some(false), "only when asked");
     assert_eq!(tls(&[]), None);

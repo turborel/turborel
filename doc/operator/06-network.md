@@ -85,6 +85,71 @@ certificates clients may present, each then signing in as the user its
 common name names ([Certificates](05-users.md#certificates)). When it is
 empty, its default, no client is asked for one.
 
+### Versions and key exchange
+
+The server takes TLS 1.3 alone by default. SERVER.TLS_LEAST_VERSION 1.2
+takes TLS 1.2 too, for a client that has no TLS 1.3. A client of TLS 1.2
+alone is otherwise refused as its handshake fails. The client takes TLS
+1.3 alone too, unless told by `--tls-least-version 1.2` or the
+connection setting `tls_least_version`
+([Connections](../client/04-library-connections.md)). Over TLS 1.2 a
+password proved by SCRAM is bound to the server's certificate, and over
+TLS 1.3 to the connection's own keys
+([Passwords](05-users.md#passwords)). The links between a replica
+group's members take TLS 1.3 alone, whatever the setting says
+([Certificates of the members](09-replication.md#certificates-of-the-members)).
+
+SERVER.TLS_KEY_EXCHANGE names the groups TLS 1.3 agrees its keys by, by
+commas, in the order the server prefers them. These are the groups.
+
+| Group | Keys agreed by |
+|---|---|
+| X25519MLKEM768 | X25519 and ML-KEM-768 together, the first by default |
+| SECP256R1MLKEM768 | P-256 and ML-KEM-768 together |
+| MLKEM768 | ML-KEM-768 alone |
+| MLKEM1024 | ML-KEM-1024 alone |
+| X25519 | X25519 alone |
+| SECP256R1 | P-256 alone |
+| SECP384R1 | P-384 alone |
+
+The default is X25519MLKEM768, X25519, SECP256R1 and SECP384R1, in that
+order. So a client of today agrees its keys by the hybrid, which an
+eavesdropper who keeps the traffic cannot break later with a quantum
+computer while either half holds, and an older client by a curve alone.
+A group of ML-KEM serves TLS 1.3 alone. MLKEM1024 alone, as CNSA 2.0
+asks, refuses every client that does not offer ML-KEM-1024. The client
+offers the default groups unless told otherwise, by `--tls-key-exchange`
+or the connection setting `tls_key_exchange`. A client offering one the
+server takes, though not first, is asked once for its key of it.
+
+```
+$ turboreld --dir db --set SERVER.TLS=REQUIRED --set SERVER.TLS_KEY_EXCHANGE=MLKEM1024 \
+      --set SERVER.TLS_CERTIFICATE=/etc/turborel/cert.pem --set SERVER.TLS_KEY=/etc/turborel/key.pem
+$ turborel -h localhost -U ann -W --tls /etc/turborel/ca.pem --tls-key-exchange MLKEM1024
+```
+
+A client that offers no group the server takes is refused as its
+handshake fails.
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: received fatal alert: HandshakeFailure
+```
+
+Each setting is taken from the next connection, as the files are, and
+the links between members take SERVER.TLS_KEY_EXCHANGE from the next link
+made or taken. A list of no group, a group the server does not know, or a
+group twice is refused, and the setting keeps its value
+([Settings](04-settings.md#when-a-change-takes-effect)).
+
+The server's certificate may be signed by RSA, ECDSA, Ed25519 or ML-DSA.
+One of ML-DSA-87, issued by an authority of ML-DSA-87, as CNSA 2.0 asks,
+is presented and verified as any other is, its key a PKCS #8 file.
+Signatures of ML-DSA are TLS 1.3's alone, so a client of TLS 1.2 fails
+its handshake with such a server whatever SERVER.TLS_LEAST_VERSION says.
+A certificate of ML-DSA defines no binding by its certificate, so a
+password proved by SCRAM-SHA-256-PLUS is bound by the connection's own
+keys, over TLS 1.3.
+
 ### Certificates renewed
 
 The server takes its certificate, key and client authorities again
@@ -93,9 +158,9 @@ already go on as they are, SCRAM's binding of each by
 `tls-server-end-point` to the certificate its handshake presented. The
 server takes them again at these times.
 
-- When SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY or SERVER.TLS_CLIENT_CA is
-  changed, as by the owner's SET DATABASE, as the next connection begins
-  TLS.
+- When SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA,
+  SERVER.TLS_LEAST_VERSION or SERVER.TLS_KEY_EXCHANGE is changed, as by
+  the owner's SET DATABASE, as the next connection begins TLS.
 - On SIGHUP, on Unix, from the same files, for a certificate renewed in
   place ([Signals](02-turboreld.md#signals)).
 

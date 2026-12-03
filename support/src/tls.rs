@@ -27,13 +27,25 @@ pub struct Pki {
     issuer: CertifiedIssuer<'static, KeyPair>,
 }
 
-/// The certificates of `Pki`, for the test `test`.
+/// The certificates of `Pki`, for the test `test`, each key ECDSA's of
+/// P-256.
 pub fn pki(test: &str) -> Pki {
+    pki_of(test, &rcgen::PKCS_ECDSA_P256_SHA256)
+}
+
+/// The certificates of `Pki`, for the test `test`, each key ML-DSA-87's,
+/// as CNSA 2.0 asks, the authority's and the server's (RULES.md D2759).
+pub fn ml_dsa_pki(test: &str) -> Pki {
+    pki_of(test, &rcgen::PKCS_ML_DSA_87)
+}
+
+/// The certificates of `Pki`, for the test `test`, each key of `algorithm`.
+fn pki_of(test: &str, algorithm: &'static rcgen::SignatureAlgorithm) -> Pki {
     let scratch = Scratch::new(test);
     let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    let issuer = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
-    let key = KeyPair::generate().unwrap();
+    let issuer = CertifiedIssuer::self_signed(params, KeyPair::generate_for(algorithm).unwrap()).unwrap();
+    let key = KeyPair::generate_for(algorithm).unwrap();
     let certificate = CertificateParams::new(vec!["localhost".to_owned()]).unwrap().signed_by(&key, &issuer).unwrap();
     let (authority, chain, key_file) = (scratch.path("ca.pem"), scratch.path("chain.pem"), scratch.path("key.pem"));
     std::fs::write(&authority, issuer.pem()).unwrap();

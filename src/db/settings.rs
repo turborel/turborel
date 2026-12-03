@@ -100,6 +100,7 @@ impl State {
                     | Kind::Integer { .. }
                     | Kind::Number { .. }
                     | Kind::Choice(_)
+                    | Kind::Words(_)
                     | Kind::Displacement
                     | Kind::Identifier
                     | Kind::Text { .. }

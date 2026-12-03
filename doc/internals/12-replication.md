@@ -56,7 +56,12 @@ from four contracts, each with contract tests every implementation runs.
   writes, and its state is durable before the next output is carried out.
 - `Transport` moves frames between replicas. A frame may be lost,
   delayed, duplicated or reordered, and the consensus sends again what
-  it needs.
+  it needs. The server's transport carries them over mutual TLS of
+  version 1.3 alone at both ends, since every member is Turborel and
+  none needs an older version to fall back to, and agrees its keys by
+  the database's groups, a hybrid with ML-KEM first by default, so a
+  record overheard today cannot be read by a quantum computer later
+  (D2755, D2757).
 - `StateTransfer` moves a copy of a database's state to a replica the
   log alone cannot bring up to date (12.5).
 
@@ -533,8 +538,8 @@ EXPLAIN shows where its morsels ran (D1513).
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493, D1500 to D1519, D1618, D1680 to D1683
-  and D1880 to D1889 in RULES.md, and R-ERR-4.
+  D1490, D1491, D1492, D1493, D1500 to D1519, D1618, D1680 to D1683,
+  D1880 to D1889, D2755 and D2757 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,
