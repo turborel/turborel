@@ -548,6 +548,9 @@ mod copies;
 // Sparse leaves merged into their right neighbour (RULES.md D814).
 mod merge;
 
+// Leaves taken out after the deletes that left them so (RULES.md D1497).
+mod held;
+
 // Changes in place from where a write left its entry (RULES.md D843).
 mod placed;
 
@@ -571,3 +574,6 @@ mod pages;
 
 // Keys written in key order, a leaf's run at a time (RULES.md D1235).
 mod sorted;
+
+// Ranges of keys loaded apart and joined (RULES.md D1568).
+mod ranges;

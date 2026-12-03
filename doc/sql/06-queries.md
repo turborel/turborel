@@ -450,6 +450,22 @@ set function of a key, as the oldest order of each district is, reads
 one entry of the key for each row before it, and an IN of its rows
 probes the key once for each.
 
+A lateral query of many rows before it runs on several threads. It is
+planned once, each column it names of theirs a value given by the row,
+and each thread runs it whole for the rows of its morsels, an index's
+probe or a nearest read among them, a batch of query vectors written as
+VALUES too. The rows come in the order one thread gives them, a FETCH
+over them stops the threads once it has its rows, and an error is the
+one the first failing row raises. EXPLAIN shows such a part cut by outer
+rows. A query reading only scans, filters, projections, sorts, limits
+and plain set functions runs so, and one that calls a routine or a
+function whose result may change, or reads a sequence or another
+subquery, stays on the statement's thread. Where a value the query
+probes an index or measures a distance by is null, the row runs on the
+statement's own thread as the query alone runs, and EXPLAIN adds that
+rows of null keys run here. Few rows of most tables have one, but a
+column mostly null keeps most of the work there.
+
 ```sql
 CREATE TABLE DISTRICT_ORDERS (DISTRICT INTEGER, ID INTEGER, AMOUNT DECIMAL(6,2), PRIMARY KEY (DISTRICT, ID));
 INSERT INTO DISTRICT_ORDERS VALUES (1, 10, 5.00), (1, 11, 7.50), (1, 12, 2.25), (2, 20, 9.00), (2, 21, 1.00);

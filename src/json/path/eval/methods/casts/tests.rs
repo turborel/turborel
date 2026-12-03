@@ -55,7 +55,7 @@ fn numeric_casts_of_what_is_no_number_or_string_are_errors() {
         }
         let e = error(&format!("strict $.{method}()"), "[1]");
         assert_eq!(e.sqlstate().as_str(), "22036", "{method}");
-        assert_eq!(e.rule.as_deref(), Some(format!("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C {rule} 1 a").as_str()));
+        assert_eq!(e.rule(), Some(format!("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C {rule} 1 a").as_str()));
         assert_eq!(of_a_date(&format!("lax $d.{method}()")).unwrap_err().sqlstate().as_str(), "22036", "{method}");
     }
 }
@@ -107,7 +107,7 @@ fn boolean_casts_truth_values_and_strings() {
         assert_eq!(state("lax $.boolean()", context), "2202V", "{context}");
     }
     let e = error("strict $.boolean()", "[true]");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C X 1 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C X 1 a"));
     assert_eq!(of_a_date("lax $d.boolean()").unwrap_err().sqlstate().as_str(), "2202V");
 }
 
@@ -123,7 +123,7 @@ fn string_casts_strings_numbers_and_truth_values() {
         assert_eq!(state("lax $.string()", context), "2202X", "{context}");
     }
     let e = error("strict $.string()", "[\"a\"]");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XV 1 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XV 1 a"));
     assert_eq!(of_a_date("lax $d.string()").unwrap_err().sqlstate().as_str(), "2202X");
 }
 
@@ -141,7 +141,7 @@ fn date_casts_strings() {
         assert_eq!(state("lax $.date()", context), "2202W", "{context}");
     }
     let e = error("strict $.date()", "[\"2024-01-01\"]");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XI 1 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C XI 1 a"));
     assert_eq!(of_a_date("lax $d.date()").unwrap_err().sqlstate().as_str(), "2202W");
 }
 
@@ -222,7 +222,7 @@ fn datetime_casts_of_what_they_do_not_take_are_errors() {
             assert_eq!(state(&format!("lax $.{method}()"), context), refusal, "{method} of {context}");
         }
         let e = error(&format!("strict $.{method}()"), "[\"12:00:00\"]");
-        assert_eq!(e.rule.as_deref(), Some(format!("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C {rule} 1 a").as_str()));
+        assert_eq!(e.rule(), Some(format!("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C {rule} 1 a").as_str()));
         assert_eq!(of_a_date(&format!("lax $d.{method}()")).unwrap_err().sqlstate().as_str(), refusal, "{method}");
     }
     assert_eq!(state("lax $.time()", "1"), "2202Y");

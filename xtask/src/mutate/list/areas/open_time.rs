@@ -21,7 +21,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 21] = [
+pub const OPEN_TIME: [Mutation; 24] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -189,7 +189,7 @@ pub const OPEN_TIME: [Mutation; 21] = [
         file: "src/db/recovery/mend.rs",
         original: "    fn finish(mut self) -> Result<Vec<MethodMended>> {\n        self.run()?;\n",
         replacement: "    fn finish(self) -> Result<Vec<MethodMended>> {\n",
-        integration: &["parallel_builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
+        integration: &["parallel::builds::mended::recovery_mends_each_index_on_many_threads_as_on_one"],
         unit: &[],
     },
     Mutation {
@@ -204,6 +204,16 @@ pub const OPEN_TIME: [Mutation; 21] = [
             "checkpoint_phases::crash_loop::every_index_holds_its_tables_rows_after_a_crash_at_random",
         ],
         unit: &[],
+    },
+    Mutation {
+        name: "take-back-absent-removed",
+        package: Package::Core,
+        breaks: "recovery removes every entry it takes back without looking it up, so each leaf it reaches is written back",
+        file: "src/db/recovery.rs",
+        original: "if !index.holds(key, row)? || index.remove_every(key, row)?.is_some() {",
+        replacement: "if index.remove_every(key, row)?.is_some() {",
+        integration: &[],
+        unit: &["db::recovery::tests::an_entry_an_index_does_not_hold_is_taken_back_without_a_removal"],
     },
     Mutation {
         name: "take-back-capture-ignored",
@@ -228,11 +238,31 @@ pub const OPEN_TIME: [Mutation; 21] = [
     Mutation {
         name: "take-back-removed-on-workers",
         package: Package::Core,
-        breaks: "the workers take back the entries they look up, so the pages a B-link tree frees hang on how the threads met",
+        breaks: "every worker takes back the entries it looks up in an index that cannot hold its change of shape back, so its shape hangs on how the threads met",
         file: "src/db/recovery/mend.rs",
         original: "return Ok(held.then_some(Made::Held));",
         replacement: "return take_back(&**index, &w.key, w.row).map(|()| None);",
         integration: &[],
-        unit: &["db::recovery::mend::tests::entries_held_are_taken_back_on_the_mending_thread_in_order"],
+        unit: &["db::recovery::mend::tests::each_index_has_its_entries_taken_back_by_one_worker_in_order"],
+    },
+    Mutation {
+        name: "take-back-shape-not-held",
+        package: Package::Core,
+        breaks: "no index holds its change of shape back while a batch is taken back, so each index's entries are taken back by one worker",
+        file: "src/db/recovery/mend.rs",
+        original: "self.held = self.indexes.iter().map(|m| m.index.hold_shape()).collect();",
+        replacement: "self.held = self.indexes.iter().map(|_| false).collect();",
+        integration: &[],
+        unit: &["db::recovery::mend::tests::an_index_holding_its_shape_back_is_taken_back_on_every_worker_and_reshaped_after"],
+    },
+    Mutation {
+        name: "tree-leaves-taken-out-while-held",
+        package: Package::Core,
+        breaks: "a delete takes out the leaf it leaves sparse though the taking out is held back, so leaves and freed pages hang on how deleting threads met",
+        file: "src/engine/tree/write.rs",
+        original: "if sparse && !self.held.noted(leaf, key, path.stack.last().copied()) {",
+        replacement: "if sparse {",
+        integration: &[],
+        unit: &["engine::tree::tests::held::held_deletes_take_out_no_leaf_until_the_held_are_taken_out"],
     },
 ];

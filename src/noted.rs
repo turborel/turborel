@@ -32,6 +32,7 @@ pub struct Notes {
     side: AtomicU64,
     members: AtomicU64,
     rerun: AtomicU64,
+    rounds: AtomicU64,
 }
 
 /// \[EXTENSION\] What an operator's notes count.
@@ -65,6 +66,9 @@ pub enum Noted {
     /// The morsels of its part placed on members that were read here, as
     /// a member declined, failed or was lost (RULES.md D1519).
     Rerun,
+    /// The rounds of a nearest read whose index searched it in rounds
+    /// (RULES.md D1580).
+    Rounds,
 }
 
 /// \[EXTENSION\] What an operator's notes held once it ran. It is each
@@ -94,6 +98,8 @@ pub struct NotesRead {
     pub members: u64,
     /// The morsels of its part placed on members and read here.
     pub rerun: u64,
+    /// The rounds of its nearest read in rounds.
+    pub rounds: u64,
 }
 
 impl Notes {
@@ -111,6 +117,7 @@ impl Notes {
             Noted::Side => &self.side,
             Noted::Members => &self.members,
             Noted::Rerun => &self.rerun,
+            Noted::Rounds => &self.rounds,
         };
         count.fetch_add(n, Ordering::Relaxed);
     }
@@ -130,6 +137,7 @@ impl Notes {
             side: at(&self.side),
             members: at(&self.members),
             rerun: at(&self.rerun),
+            rounds: at(&self.rounds),
         }
     }
 }

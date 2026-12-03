@@ -158,7 +158,7 @@ fn counted_versions_are_found_until_their_last_remove() {
     let found = index.top_k(&query, 5, Ask::default(), &files.budget).unwrap();
     assert_eq!(found.hits, [Hit { row: 7, score: 5.0, exact: false }], "a row is one hit, whatever its versions");
     let mut rescore = |row: u64| Ok(Some(f64::from(u32::try_from(row).unwrap()) / 2.0_f64));
-    let rescored = index.top_k(&query, 5, Ask { filter: None, rescore: Some(&mut rescore) }, &files.budget).unwrap();
+    let rescored = index.top_k(&query, 5, Ask { filter: None, rescore: Some(&mut rescore), rows: None }, &files.budget).unwrap();
     assert_eq!(rescored.hits, [Hit { row: 7, score: 3.5, exact: true }]);
     index.remove(&b, 7).unwrap();
     assert_eq!(rows(&index), [7]);
@@ -214,9 +214,9 @@ fn a_bulk_load_answers_as_inserts_do() {
     for _ in 0_u32..20 {
         let query = vector(&mut random, true);
         let mut exact = |row: u64| Ok(data.iter().find(|(r, _)| *r == row).map(|(_, v)| v.dot(&query)));
-        let a = inserted.top_k(&query, 15, Ask { filter: None, rescore: Some(&mut exact) }, &files.budget).unwrap();
+        let a = inserted.top_k(&query, 15, Ask { filter: None, rescore: Some(&mut exact), rows: None }, &files.budget).unwrap();
         let mut again = |row: u64| Ok(data.iter().find(|(r, _)| *r == row).map(|(_, v)| v.dot(&query)));
-        let b = loaded.top_k(&query, 15, Ask { filter: None, rescore: Some(&mut again) }, &other.budget).unwrap();
+        let b = loaded.top_k(&query, 15, Ask { filter: None, rescore: Some(&mut again), rows: None }, &other.budget).unwrap();
         assert_eq!(a, b);
     }
     loaded.remove(&data[0].1, data[0].0).unwrap();
@@ -252,7 +252,7 @@ fn maintenance_merges_blocks_removes_leave_small() {
     for _ in 0_u32..10 {
         let query = vector(&mut random, false);
         let mut rescore = |row: u64| Ok(left.iter().find(|(r, _)| *r == row).map(|(_, v)| v.dot(&query)));
-        let ask = Ask { filter: None, rescore: Some(&mut rescore) };
+        let ask = Ask { filter: None, rescore: Some(&mut rescore), rows: None };
         let found = index.top_k(&query, 10, ask, &files.budget).unwrap();
         let got: Vec<_> = found.hits.iter().map(|h| (h.row, h.score)).collect();
         assert_eq!(got, brute(&left, &query, 10, &|_| true));
@@ -273,7 +273,7 @@ fn a_quantization_changed_in_place_reads_old_blocks() {
     let exact = brute(&data, &query, 10, &|_| true);
     let check = |tree: &SparseTree| {
         let mut rescore = |row: u64| Ok(data.iter().find(|(r, _)| *r == row).map(|(_, v)| v.dot(&query)));
-        let found = tree.top_k(&query, 10, Ask { filter: None, rescore: Some(&mut rescore) }, &files.budget).unwrap();
+        let found = tree.top_k(&query, 10, Ask { filter: None, rescore: Some(&mut rescore), rows: None }, &files.budget).unwrap();
         assert_eq!(found.hits.iter().map(|h| (h.row, h.score)).collect::<Vec<_>>(), exact);
     };
     check(&index);

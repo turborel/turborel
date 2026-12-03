@@ -23,7 +23,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 24] = [
+pub const SPREAD_PARTS: [Mutation; 26] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -39,7 +39,7 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         package: Package::Server,
         breaks: "a window part that spreads reads its stream whole here by batch, so no member reads its morsels",
         file: "src/exec/parallel/partitioned.rs",
-        original: "    if crate::exec::batched(db) && db.spread() == 0 && by_batch {",
+        original: "    if crate::exec::batched(db) && db.spread().members == 0 && by_batch {",
         replacement: "    if crate::exec::batched(db) && by_batch {",
         integration: &[SAME_ROWS],
         unit: &[],
@@ -57,12 +57,12 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
     Mutation {
         name: "spread-worth-below-one",
         package: Package::Core,
-        breaks: "a part worth less than one member spreads to one",
+        breaks: "a part worth less than one thread of members spreads to one",
         file: "src/physical/parallel/spread.rs",
         original: "    if worth < 1.0_f64 {",
         replacement: "    if worth < 0.0_f64 {",
         integration: &[],
-        unit: &["physical::parallel::spread::tests::a_part_spreads_only_as_each_bound_leaves_a_member"],
+        unit: &["physical::parallel::spread::tests::a_part_is_worth_the_members_its_rows_given_back_leave_room_for"],
     },
     Mutation {
         name: "spread-opening-uncounted",
@@ -79,8 +79,8 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         package: Package::Core,
         breaks: "a part weighs the rows its tables hold, not its scans as priced past their zones, and spreads a scan its zones cut short",
         file: "src/physical/parallel/spread.rs",
-        original: "    let read = scanned(stream).unwrap_or_else(|| cost_of(rows));",
-        replacement: "    let read = cost_of(rows);",
+        original: "(morsels, (scanned(stream).unwrap_or_else(|| cost_of(rows)), given, trips * OPENED_MORSELS))",
+        replacement: "(morsels, (cost_of(rows), given, trips * OPENED_MORSELS))",
         integration: &[],
         unit: &["physical::parallel::spread::tests::a_part_weighs_its_scans_as_priced_and_its_links"],
     },
@@ -199,8 +199,8 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         package: Package::Core,
         breaks: "a part spreads to members its morsels leave none for",
         file: "src/physical/parallel/spread.rs",
-        original: "    asked.min(worth(costs, (degree, workers))).min(morsels.saturating_sub(degree).div_euclid(workers.max(1)))",
-        replacement: "    asked.min(worth(costs, (degree, workers))).min(morsels.max(1))",
+        original: "    crate::physical::parallel::rows_of(worth).min(morsels.saturating_sub(here))",
+        replacement: "    crate::physical::parallel::rows_of(worth)",
         integration: &[],
         unit: &["physical::parallel::spread::tests::a_part_spreads_only_as_each_bound_leaves_a_member"],
     },
@@ -235,6 +235,16 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         unit: &["exec::parallel::remote::tests::a_morsel_lands_only_ended_unfailed_by_the_member_that_began_it"],
     },
     Mutation {
+        name: "refused-link-kept",
+        package: Package::Core,
+        breaks: "a member refusing a part's link keeps the morsels placed on it, none read here",
+        file: "src/exec/parallel/remote/feed.rs",
+        original: "        Err(_) => return shared.lose(i),",
+        replacement: "        Err(_) => return,",
+        integration: &[],
+        unit: &["exec::parallel::remote::tests::a_member_refusing_its_link_has_its_morsels_read_here"],
+    },
+    Mutation {
         name: "waited-for-a-member-gone",
         package: Package::Core,
         breaks: "a morsel placed on a member that declined the part or was lost is waited for, not read here",
@@ -263,5 +273,15 @@ pub const SPREAD_PARTS: [Mutation; 24] = [
         replacement: "",
         integration: &[],
         unit: &["replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once"],
+    },
+    Mutation {
+        name: "failed-morsel-unreleased",
+        package: Package::Core,
+        breaks: "a morsel a member failed is never released to it, so a member of one thread waits for releases while the asker waits for its next morsel (RULES.md D1514)",
+        file: "src/exec/parallel/remote/feed.rs",
+        original: "                    if lost {\n                        self.release(i, at(m));\n                    }\n",
+        replacement: "                    let _unreleased = lost;\n",
+        integration: &[],
+        unit: &["exec::parallel::remote::tests::a_morsel_its_member_failed_is_released_as_that_is_heard"],
     },
 ];

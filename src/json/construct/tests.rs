@@ -95,7 +95,7 @@ fn an_input_format_json_is_parsed() {
 fn an_input_format_json_is_a_string() {
     let e = input_item(&formatted(&Value::Bool(true)), Keys::Any).unwrap_err();
     assert_eq!(e.sqlcode(), -103_i32);
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §10.12 SR6"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §10.12 SR6"));
     for value in [Value::Binary(Binary::default()), Value::Lob(Lob::of_octets(b"1"))] {
         assert_eq!(input_item(&formatted(&value), Keys::Any).unwrap_err().sqlcode(), -900_i32);
     }
@@ -112,11 +112,11 @@ fn a_name_is_a_character_string() {
     assert_eq!(key(&Value::Lob(Lob::of_text("b"))).unwrap(), "b");
     let e = key(&Value::Null).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22004");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 1 D"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 1 D"));
     for value in [Value::Bool(true), Value::Lob(Lob::of_octets(b"a")), Value::Exact(Decimal::new(1_i128, 0_u32))] {
         let wrong = key(&value).unwrap_err();
         assert_eq!(wrong.sqlcode(), -103_i32, "{value:?}");
-        assert_eq!(wrong.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 Format"));
+        assert_eq!(wrong.rule(), Some("ISO/IEC 9075-2:2023 §6.34 Format"));
     }
     let long = Value::Lob(Lob::of_text(&"a".repeat(CHUNK_OCTETS.saturating_add(1))));
     assert_eq!(key(&long).unwrap_err().sqlcode(), -900_i32);
@@ -134,5 +134,5 @@ fn counts_past_the_maximum_are_too_many() {
     assert!(within(0, MAX_ELEMENTS, state, "[DESIGN] many").is_ok());
     let e = within(MAX_ELEMENTS.saturating_add(1), MAX_ELEMENTS, state, "[ISO/IEC 9075-2:2023 §6.34 GR3c ii 2] many").unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "2203D");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 GR3c ii 2"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.34 GR3c ii 2"));
 }

@@ -14,11 +14,14 @@ use crate::memory::MemoryBudget;
 
 mod arrays;
 mod changes;
+mod fingerprint;
 mod folded;
+mod linked;
 mod persistence;
 mod reach;
 mod scored;
 mod shelter;
+mod trained;
 
 /// A pager file of 8 KiB pages in memory, in a pool of its own.
 pub(crate) fn pages(budget: &Arc<MemoryBudget>) -> (Arc<BufferPool>, FileId) {

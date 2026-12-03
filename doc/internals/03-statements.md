@@ -222,7 +222,10 @@ of outer values. Each run is planned with its values as constants, and
 a plan with slots is learned once runs agree (D675). After
 EXECUTOR.DECORRELATE_AFTER_RUNS runs it is run once without its
 correlated equalities and its rows kept by their values (D790). Some
-planning therefore happens while a statement runs.
+planning therefore happens while a statement runs. A lateral derived
+table's query of pure scans, filters, sorts, limits and plain groupings
+is instead planned once with a slot for each outer reference, and run
+with each row's values on the threads of a part (D1605, 4.5).
 
 ## 3.7 Where the numbers come from
 
@@ -248,7 +251,10 @@ asks it (D370). It follows each column down to the base table it comes
 from, so a filter above a join is estimated by its table's statistics.
 Joins are estimated from distinct values by classes of equalities, each
 implied equality counted once, so every order of a set of tables gives
-it the same rows (D302, D384). Every estimate is capped by what the
+it the same rows (D302, D384). A spatial probe is priced by its
+column's grid of envelopes, its vertices and its clustering, and a
+filter over a probe that decides its call keeps a share of the probe's
+rows (D137). Every estimate is capped by what the
 statistics prove (D385), and none is zero while its input has a row,
 after Leis and others, "How Good Are Query Optimizers, Really?" (2015).
 Two parts of the planner never cost one plan at two cardinalities.
@@ -389,7 +395,7 @@ few executions and then not at all.
 ## See also
 
 - Decisions D15, D18, D24, D27, D31, D32, D34, D35, D36, D45, D84, D94,
-  D105, D106, D144, D147, D152, D275 to D277, D291, D300 to D307, D309
+  D105, D106, D137, D144, D147, D152, D275 to D277, D291, D300 to D307, D309
   to D314, D316, D318, D340, D351, D358, D370, D371, D373 to D375, D377,
   D381, D382, D384, D385, D386, D404, D473, D540 to D542, D550, D580,
   D640, D641, D651, D665, D666, D675, D752, D790, D1086, D1089, D1092,

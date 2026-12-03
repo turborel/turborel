@@ -37,12 +37,15 @@ mod each;
 mod grouped;
 mod held;
 mod indexed;
+mod listed;
 mod looped;
+mod nearest;
 mod partitioned;
 mod passes;
 mod pipeline;
 mod probe;
 mod remote;
+mod rounds;
 mod rows;
 mod run;
 mod sorted;
@@ -60,10 +63,10 @@ pub(super) use self::held::{Left, held_left};
 pub(super) use self::looped::{loop_degree, looped};
 pub(super) use self::passes::Placed as KeptParts;
 use self::pipeline::Pipeline;
-pub(crate) use self::pipeline::settled;
+pub(crate) use self::pipeline::{constants, settled};
 pub(super) use self::probe::pipelined;
 pub(crate) use self::remote::served;
-pub(crate) use self::run::{Morsels, Work, window as morsel_window};
+pub(crate) use self::run::{Lead, Morsels, Work, window as morsel_window};
 use super::{RowIter, Runner, broken, execute, failed};
 use crate::db::State;
 use crate::error::Result;
@@ -179,6 +182,8 @@ pub(super) fn parallel(plan: Plan, db: &Db, tx: TxId) -> RowIter {
         partitioned::windowed
     } else if matches!(input, Plan::SetOp { .. }) {
         partitioned::set_operation
+    } else if matches!(input, Plan::Nearest(_)) {
+        nearest::run
     } else {
         streamed
     };
@@ -217,15 +222,23 @@ pub(super) fn top_groups(
 /// grant, or read by the reader as it is given if it outgrows it
 /// (`parallel/charged.rs`, RULES.md D1150).
 fn streamed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Result<Held<RowIter>> {
-    let (limit, ahead) = (Limit::of(db), Ahead::of(degree, db.settings.count(EXECUTOR_MORSEL_ROWS)));
+    let limit = Limit::of(db);
     let Held::Kept(pipeline) = Pipeline::of(plan, (db, tx), &limit)? else { return Ok(Held::GaveWay) };
+    Ok(Held::Kept(flowed(pipeline, plan, (db, tx), (degree, &limit))))
+}
+
+/// The rows of `pipeline`, of the stream `plan`, spread if the part
+/// spreads, its morsels taken by up to `degree` threads within `limit`,
+/// given in order, as `streamed` says.
+fn flowed(pipeline: Pipeline, plan: &Plan, (db, tx): (&Db, TxId), (degree, limit): (usize, &Limit)) -> RowIter {
+    let ahead = Ahead::of(degree, db.settings.count(EXECUTOR_MORSEL_ROWS));
     let pipeline = pipeline.spread(plan, (db, tx), degree);
     let (pipeline, db_for, within) = (Arc::new(pipeline), db.clone(), (limit.clone(), ahead.clone()));
     let count = pipeline.count();
     let work =
         Box::new(move |m: usize| whole_rows(pipeline.morsel_rows(m, (&db_for, tx), Runner::new(&db_for, tx))?, (&within.0, &within.1)));
     let morsels = Morsels::start(db, tx, (count, degree), work);
-    Ok(Held::Kept(Box::new(Flow::of_rows(morsels, (&limit, &ahead), db.tx.stop_of(tx)))))
+    Box::new(Flow::of_rows(morsels, (limit, &ahead), db.tx.stop_of(tx)))
 }
 
 /// Rows given a morsel's at a time, in order, the statement's

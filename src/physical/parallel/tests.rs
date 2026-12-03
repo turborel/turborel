@@ -244,3 +244,36 @@ fn a_grouping_s_exchange_counts_by_the_statistics_its_statement_saw() {
     assert!(!exchange::outweighs(&st, &seen, &grouped, 1_000, (100, 1)), "gathered since its statement asked");
     assert!(exchange::outweighs(&st, &Seen::default(), &grouped, 1_000, (100, 1)), "a statement asking afresh");
 }
+
+/// Verifies: [DESIGN] RULES.md D1570. A scan of a probe its method cuts is
+/// a stream a part reads, and one of a probe its method never cuts, a
+/// B-link's call, `xml_value`'s lookup of no value or any probe of a
+/// plug-in's method, is not, so it is planned whole. It was made a part,
+/// which gave way to the serial read as its index gave no cuts (R-TEST-7).
+#[test]
+fn a_scan_is_a_stream_only_of_a_probe_its_method_cuts() {
+    use crate::index::Probe;
+    use crate::index::xml::{PathPattern, Target, XmlLookup, XmlProbe};
+    let scan = |method: &str, probe: Probe| Plan::IndexScan {
+        table: crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() },
+        index: "IX".into(),
+        method: method.into(),
+        probe,
+        slots: Vec::new(),
+        reverse: false,
+        columns: vec![0],
+        detail: String::new(),
+        est: 100.0_f64,
+        cost: 1.0_f64,
+        covering: false,
+        located: false,
+        decided: None,
+    };
+    let lookup = XmlLookup { pattern: PathPattern { steps: Vec::new(), target: Target::Element }, comparisons: Vec::new(), row: None };
+    let bare = || Probe::Xml(Box::new(XmlProbe { queries: Vec::new(), answered: false, lookups: vec![lookup.clone()], any: false }));
+    assert_eq!(stream(&scan(crate::index::BTREE_METHOD, Probe::All)), Some(100));
+    assert_eq!(stream(&scan(crate::index::XML_PATH_METHOD, bare())), Some(100));
+    assert_eq!(stream(&scan(crate::index::BTREE_METHOD, crate::index::cut_check::any_call())), None);
+    assert_eq!(stream(&scan(crate::index::XML_VALUE_METHOD, bare())), None);
+    assert_eq!(stream(&scan("a_plugin", Probe::All)), None);
+}

@@ -11,6 +11,7 @@
 pub mod matches;
 pub mod pattern;
 pub mod rank;
+pub mod shipped;
 pub mod text;
 pub mod thesaurus;
 pub mod types;

@@ -146,6 +146,18 @@ is the same on any number of threads. EXECUTOR.DEGREE, as the session
 sets it, bounds the threads
 ([CREATE INDEX](../sql/statements/create-index.md)).
 
+On a replica group the primary logs each link its `hnsw` or `diskann`
+graph makes, as a build ends and as each statement inserts or deletes,
+and every other member applies them and links nothing of its own. So
+each member holds the primary's graph link for link, whatever order its
+writers ran in, and so does a database recovered after a crash or
+restored from a backup. A member whose graph damage has parted from
+the primary's tells it as the warning `index_unfollowed`, builds the
+index again, and asks the primary for its whole graph, which it holds
+once the primary's answer is replayed. A hybrid index's graph is linked
+so too, and its text part is kept from the rows each member replays,
+so its searches spread over every member as a full-text index's do.
+
 ```sql
 COMMIT;
 SET EXECUTOR.DEGREE = 2;
@@ -281,6 +293,87 @@ OK
 [CREATE VECTOR DISTANCE FUNCTION](../sql/statements/create-vector-distance-function.md)
 has every rule. The [reference](../sql/14-vectors.md) has sparse
 vectors, the other formats, every function and the catalog's views.
+
+## Reading in parallel
+
+A query reading many rows is read on several threads in morsels
+([Parallel queries](../operator/04-settings.md#parallel-queries)), and
+on a replica group over its other members as well
+([Spreading Queries](../operator/13-spreading.md)). A nearest read
+through an `inverted` index is cut into parts at rows. Each part gives
+its own nearest rows, and the best of them all are the query's, the
+rows it gives read on one thread. The site keeps each recipe's tags as
+a sparse vector of eight tags, and finds those most like a savory
+starter's. Morsels of one row here stand for the many rows a real site
+reads.
+
+A nearest read through an `ivf` index is cut at the lists it probes, a
+run of them a part, the nearest centroid's first. On a replica group
+the primary logs the centroids it trains, and every other member places
+its rows by them, so each member's lists hold the same rows and a part
+reads the same lists wherever it runs. A part whose condition turns
+away a row of its lists, or parts finding fewer rows than asked, make
+the query read the index again on one thread, as the index alone would
+search more lists then. A quantized index that re-ranks its candidates
+reads its nearest rows on one thread. A nearest read through an `hnsw`
+or `diskann` index walks the whole graph in every part, once on each
+member, and each part keeps the candidates of its share of the rows, so
+the parts together give the rows the read gives on one thread. They
+share only the fetching and measuring of the candidates, so the read is
+run in parts where its walk gives many candidates to re-rank, and on one
+thread otherwise. A member whose graph is not the asking member's
+declines its parts, and the asking member reads them.
+
+```sql
+CREATE TABLE TAGS (ID INTEGER PRIMARY KEY, TAGS VECTOR(8, FLOAT32, SPARSE));
+INSERT INTO TAGS VALUES (1, '[8, [0, 3], [1.0, 0.5]]'), (2, '[8, [0, 4], [0.8, 0.9]]'),
+    (3, '[8, [1, 5], [1.0, 0.7]]'), (4, '[8, [1, 6], [0.9, 0.4]]'), (5, '[8, [0, 2], [0.6, 1.0]]');
+COMMIT;
+CREATE VECTOR INDEX TAGS_V ON TAGS (TAGS) ORGANIZATION INVERTED;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 1;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+SELECT ID FROM TAGS ORDER BY VECTOR_DISTANCE(TAGS, '[8, [0, 2], [1.0, 0.5]]', DOT) FETCH APPROX FIRST 2 ROWS ONLY;
+EXPLAIN SELECT ID FROM TAGS ORDER BY VECTOR_DISTANCE(TAGS, '[8, [0, 2], [1.0, 0.5]]', DOT) FETCH APPROX FIRST 2 ROWS ONLY;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+           ID
+--------------
+            5
+            1
+(2 rows)
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, ASSIGN('[8, [0, 2], [1.0, 0.5]]'), ASSIGN('DOT'))
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, ASSIGN('[8, [0, 2], [1.0, 0.5]]'), ASSIGN('DOT'))
+         Scan ANN.TAGS
+ -- rules: constant_folding
+ -- optimized:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+         Scan ANN.TAGS
+ -- physical:
+ Project TAGS.ID
+   Limit fetch 2 approx
+     Sort VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+       Project TAGS.ID, VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')
+         Parallel  (degree=2, cut by rows of TAGS_V)
+           NearestScan ANN.TAGS using TAGS_V [inverted]: VECTOR_DISTANCE(TAGS.TAGS, TO_VECTOR('[8,[0,2],[1,0.5]]', 8, 'FLOAT32', 'SPARSE'), 'DOT')  (first=2, cost=33.0; approximate DOT post-filter, target accuracy=index, search list=index, beam width=index, probes=index, rerank=every candidate by exact distance)
+(20 rows)
+```
 
 ## See also
 

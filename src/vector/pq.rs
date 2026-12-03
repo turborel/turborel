@@ -6,11 +6,14 @@
 //! distances to every centroid are tabulated once, and a code's distance
 //! is then `m` lookups.
 
+use std::sync::Arc;
+
 use super::quantizer::{
     CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, PQ, Quantizer, Ranking, bad_codebook, collect, finish, floats, measure,
     training, word_at,
 };
 use super::random::Random;
+use crate::engine::spread::{Alone, Spread, per_point};
 use crate::error::Result;
 use crate::kernels::DistanceTerm;
 use crate::kernels::portable::distance::{LANES, distance_f32};
@@ -185,34 +188,38 @@ fn nearest(centroids: &[f32], width: usize, point: &[f32]) -> usize {
     best.0
 }
 
-/// k-means over `points`, `width` wide. It starts from `k` of them,
-/// picked in a seeded shuffle, and then runs rounds of assignment and
-/// means until no point moves. A centroid left with no point keeps its
-/// place.
-fn k_means(points: &[&[f32]], width: usize, k: usize, random: &mut Random) -> Vec<f32> {
-    let mut order: Vec<usize> = (0..points.len()).collect();
+/// k-means over `points`, `width` wide one after another. It starts from
+/// `k` of them, picked in a seeded shuffle, and then runs rounds of
+/// assignment and means until no point moves. A centroid left with no
+/// point keeps its place. Each round's assignments are measured in pieces
+/// `spread` runs and gathered in point order (RULES.md D1569), so the
+/// centroids are the same at any degree.
+///
+/// # Errors
+///
+/// As `Spread::each`.
+fn k_means(points: &Arc<Vec<f32>>, width: usize, k: usize, (random, spread): (&mut Random, &dyn Spread)) -> Result<Vec<f32>> {
+    let n = points.len().checked_div(width.max(1)).unwrap_or_default();
+    let mut order: Vec<usize> = (0..n).collect();
     random.shuffle(&mut order);
-    let mut centroids: Vec<f32> = order.iter().take(k).flat_map(|&i| points.get(i).copied().unwrap_or_default().iter().copied()).collect();
-    let mut owner = vec![usize::MAX; points.len()];
+    let mut centroids: Vec<f32> = order.iter().take(k).flat_map(|&i| centroid(points, width, i).iter().copied()).collect();
+    let mut owner = vec![usize::MAX; n];
     for _ in 0..ROUNDS {
-        let mut moved = false;
-        for (slot, point) in owner.iter_mut().zip(points) {
-            let c = nearest(&centroids, width, point);
-            moved |= *slot != c;
-            *slot = c;
-        }
-        if !moved {
+        let now = Arc::new(centroids.clone());
+        let assigned = per_point(spread, (points, width), k, move |point| nearest(&now, width, point))?;
+        if assigned == owner {
             break;
         }
+        owner = assigned;
         means(&mut centroids, width, points, &owner);
     }
-    centroids
+    Ok(centroids)
 }
 
-fn means(centroids: &mut [f32], width: usize, points: &[&[f32]], owner: &[usize]) {
+fn means(centroids: &mut [f32], width: usize, points: &[f32], owner: &[usize]) {
     let mut sums = vec![0.0_f64; centroids.len()];
     let mut counts = vec![0_u32; centroids.len().checked_div(width.max(1)).unwrap_or_default()];
-    for (point, &c) in points.iter().zip(owner) {
+    for (point, &c) in points.chunks_exact(width.max(1)).zip(owner) {
         if let Some(count) = counts.get_mut(c) {
             *count = count.saturating_add(1);
         }
@@ -231,6 +238,32 @@ fn means(centroids: &mut [f32], width: usize, points: &[&[f32]], owner: &[usize]
     }
 }
 
+/// A codebook trained on `sample` as `Quantizer::train` tells, its
+/// k-means measured by `spread`.
+fn trained(
+    sample: &mut dyn Iterator<Item = Result<Vec<f32>>>,
+    dims: u32,
+    (code_bytes, seed): (usize, u64),
+    spread: &dyn Spread,
+) -> Result<Box<dyn Codebook>> {
+    let vectors = collect(sample, dims)?;
+    let width = usize::try_from(dims).unwrap_or_default();
+    let m =
+        if code_bytes == 0 { usize::try_from(dims.checked_div(DIMS_PER_BYTE).unwrap_or_default().max(1)).unwrap_or(1) } else { code_bytes };
+    if m > width {
+        return Err(training(&format!("PQ codes of {m} bytes need at least {m} dimensions")));
+    }
+    let k = vectors.len().min(CENTROIDS);
+    let spans = spans(width, m);
+    let mut random = Random::new(seed);
+    let mut centroids = Vec::with_capacity(spans.len());
+    for span in &spans {
+        let points: Arc<Vec<f32>> = Arc::new(vectors.iter().flat_map(|v| part(v, *span).iter().copied()).collect());
+        centroids.push(k_means(&points, span.1, k, (&mut random, spread))?);
+    }
+    Ok(Box::new(ProductCodebook::new(dims, k, spans, centroids)))
+}
+
 impl Quantizer for ProductQuantizer {
     fn name(&self) -> &'static str {
         PQ
@@ -243,27 +276,17 @@ impl Quantizer for ProductQuantizer {
         code_bytes: usize,
         seed: u64,
     ) -> Result<Box<dyn Codebook>> {
-        let vectors = collect(sample, dims)?;
-        let width = usize::try_from(dims).unwrap_or_default();
-        let m = if code_bytes == 0 {
-            usize::try_from(dims.checked_div(DIMS_PER_BYTE).unwrap_or_default().max(1)).unwrap_or(1)
-        } else {
-            code_bytes
-        };
-        if m > width {
-            return Err(training(&format!("PQ codes of {m} bytes need at least {m} dimensions")));
-        }
-        let k = vectors.len().min(CENTROIDS);
-        let spans = spans(width, m);
-        let mut random = Random::new(seed);
-        let centroids = spans
-            .iter()
-            .map(|span| {
-                let points: Vec<&[f32]> = vectors.iter().map(|v| part(v, *span)).collect();
-                k_means(&points, span.1, k, &mut random)
-            })
-            .collect();
-        Ok(Box::new(ProductCodebook::new(dims, k, spans, centroids)))
+        trained(sample, dims, (code_bytes, seed), &Alone)
+    }
+
+    fn train_spread(
+        &self,
+        sample: &mut dyn Iterator<Item = Result<Vec<f32>>>,
+        dims: u32,
+        (code_bytes, seed): (usize, u64),
+        spread: &dyn Spread,
+    ) -> Result<Box<dyn Codebook>> {
+        trained(sample, dims, (code_bytes, seed), spread)
     }
 
     fn read(&self, bytes: &[u8]) -> Result<Box<dyn Codebook>> {

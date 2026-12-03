@@ -30,6 +30,7 @@ use turborel::value::Value;
 // Written once in `support/`, for the suites every log passes too.
 pub use crate::database::{
     LOCKING, LockingEngine, MemoryTable, after_crash, contents, count, crc32c, files, listed, number, os, rows, setup, small_pool, sorted,
+    sparse_vector,
 };
 pub use crate::logs::Watched;
 pub use altered::{alter_failed, committed_each, query, reopened_after_crash, schema_a};
@@ -469,7 +470,7 @@ pub fn failed(s: &Session, sql: &str) -> SqlError {
 /// The SQLCODE, the SQLSTATE and the rule of the error `sql` raises.
 pub fn refused(s: &Session, sql: &str) -> (i32, String, Option<String>) {
     let e = failed(s, sql);
-    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule)
+    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned))
 }
 
 /// `refused`, of a rule of ISO/IEC 9075-2:2023 `cited`.

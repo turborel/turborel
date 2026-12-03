@@ -50,6 +50,7 @@
 //! group loaded (27): as `record/groups.rs` says
 //! user limits (28): authorization identifier | each of its CONNECTION,
 //!              STATEMENT and WORKER LIMIT: set u8 | limit u32
+//! trained (29): index | the state its method trained, bytes
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -79,6 +80,7 @@ pub const RECORD_VERSION: u8 = 1;
 
 mod batch;
 mod definitions;
+mod fields;
 mod groups;
 mod images;
 mod kinds;
@@ -92,17 +94,19 @@ pub use batch::{
 };
 pub use definitions::DropTarget;
 use definitions::{
-    create_index, defined, dropped, options, put_altered, put_altered_index, put_create_index, put_creator, put_defined, put_dropped,
-    put_schema, put_sequence, put_user, schema, sequence, user, zone,
+    create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema,
+    put_sequence, put_user, schema, sequence, user,
 };
+use fields::put_row_change;
+pub(super) use fields::{now, put_now, put_table, table, zone};
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
 use lobs::{lob_change, put_lob_change};
 
 use kinds::{
     ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL, STALE,
-    STATEMENT_UNDONE, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN,
+    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
+    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN,
 };
 pub use kinds::{KINDS, REPLICATED};
 
@@ -435,6 +439,25 @@ pub enum Change {
     /// registered or not, by a procedure in a transaction
     /// (`geometry/procedures.rs`).
     Spatial(crate::catalog::SpatialChange),
+    /// \[DESIGN\] (RULES.md D1580) What an index trained, as its method
+    /// writes it, which every replica's copy takes in place of training.
+    Trained {
+        /// The index.
+        index: String,
+        /// Its trained state, opaque to the log.
+        state: Vec<u8>,
+    },
+    /// \[DESIGN\] (RULES.md D1584) Changes of an index's structure, as
+    /// its method writes them, numbered on from `first`, which every
+    /// replica's copy applies in place of making its own.
+    Linked {
+        /// The index.
+        index: String,
+        /// The number of the first change.
+        first: u64,
+        /// The changes, opaque to the log.
+        deltas: Vec<u8>,
+    },
 }
 
 /// A log record, which is a change and the transaction that made it.
@@ -487,7 +510,7 @@ impl Record {
             }
             Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
             Change::CreateIndex { .. } => put_create_index(out, &self.change),
-            Change::AlterIndex { name, options } => put_altered_index(out, name, options),
+            Change::AlterIndex { name, options } => definitions::put_index_options(out, name, options),
             Change::DropIndex { name } | Change::Owner { name } | Change::Reconfiguration { members: name } => out.put_str(name),
             Change::Drop { object, cascade } => put_dropped(out, object, *cascade),
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
@@ -503,6 +526,8 @@ impl Record {
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
+            Change::Trained { index, state } => definitions::put_trained(out, index, state),
+            Change::Linked { index, first, deltas } => definitions::put_linked(out, index, *first, deltas),
         }
     }
 
@@ -558,32 +583,13 @@ impl Record {
             USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
             RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
             SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
+            TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },
+            LINKED => Change::Linked { index: r.str()?, first: r.u64()?, deltas: r.bytes()?.to_vec() },
             other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
         };
         r.finish()?;
         Ok(Record { tx, change })
     }
-}
-
-/// Writes a row change's table, generation and row id, then its images.
-fn put_row_change(out: &mut Vec<u8>, (table, generation, row): (&QualifiedName, u32, RowId), images: &[&Row]) {
-    put_table(out, table);
-    out.put_u32(generation);
-    out.put_u64(row);
-    for image in images {
-        put_row(out, image);
-    }
-}
-
-/// Writes a table's name, its authorization identifier and then its identifier.
-pub(super) fn put_table(out: &mut Vec<u8>, table: &QualifiedName) {
-    out.put_str(&table.auth);
-    out.put_str(&table.ident);
-}
-
-/// The table's name `put_table` wrote.
-pub(super) fn table(r: &mut Reader<'_>) -> Result<QualifiedName> {
-    Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
 }
 
 // Unit tests of every kind of record read back as written, and of what is

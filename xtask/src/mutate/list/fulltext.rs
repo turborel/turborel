@@ -35,10 +35,10 @@ pub const FULLTEXT: [Mutation; 15] = [
     Mutation {
         name: "fulltext-docno-reused",
         package: Package::Core,
-        breaks: "every document takes the same number, so postings of different rows collide",
+        breaks: "every document takes the same number, not its row's, so postings of different rows collide",
         file: "src/index/fulltext/write.rs",
-        original: "Counts { next: found.next.saturating_add(1), ..found }",
-        replacement: "Counts { next: found.next, ..found }",
+        original: "Found::Fresh(docno) => docno,",
+        replacement: "Found::Fresh(_) => 0,",
         integration: &[
             "index_contracts::full_text_method_keeps_the_index_contract",
             "fulltext_index::a_temporary_table_has_a_full_text_index_of_its_own_rows",

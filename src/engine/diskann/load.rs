@@ -78,6 +78,17 @@ impl DiskAnn {
         if lock_builtin(&self.inner.alloc).next != 0 {
             return Err(SqlError::new(Code::Api, "[DESIGN] a DiskANN index is loaded only while it is empty"));
         }
+        // Its pages are written with no delta pushed. The index is logged
+        // whole once built (`link_to`, RULES.md D1584).
+        self.inner.loading.store(true, Ordering::Release);
+        let loaded = self.load_whole(entries, spread);
+        self.inner.loading.store(false, Ordering::Release);
+        let logged = self.log_pending();
+        loaded.and(logged)
+    }
+
+    /// `load_on`'s work, the index empty.
+    fn load_whole(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         let tuning = self.tuning()?;
         let mut loaded = Loaded {
             vectors: Some(Vec::new()),
@@ -108,7 +119,7 @@ impl DiskAnn {
         drop(loaded);
         self.note()?;
         let sample = self.sample(SAMPLE)?;
-        self.train(&sample)?;
+        self.train(&sample, spread)?;
         self.refresh_cache()
     }
 

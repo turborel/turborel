@@ -6,6 +6,8 @@
 //! the visible geometry and full spatial predicate (D85).
 
 mod clustered;
+mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod geometry;
 mod paired;
 mod probe;
@@ -205,11 +207,16 @@ impl RTreeIndex {
 
     /// The entries `probe` finds, grouped for their rows' reads if `reading`.
     fn matching(&self, probe: &Probe, reading: bool) -> Entries {
+        self.matching_in(&self.tree, probe, reading)
+    }
+
+    /// As `matching`, of `tree`, the index's own or it reading a stripe.
+    fn matching_in(&self, tree: &RTree, probe: &Probe, reading: bool) -> Entries {
         if let Some(srid) = self.srid {
-            return geometry::matching(&self.tree, probe, srid, reading.then_some(&self.budget));
+            return geometry::matching(tree, probe, srid, reading.then_some(&self.budget));
         }
         let window = probe::window(probe, self.width);
-        let (tree, width, probe) = (self.tree.clone(), self.width, probe.clone());
+        let (tree, width, probe) = (tree.clone(), self.width, probe.clone());
         let scan = window.map(|window| tree.scan(Some(window)));
         Box::new(scan.into_iter().flatten().filter_map(move |entry| {
             entry.map(|(bounds, row)| probe::answers(&probe, bounds, width).then(|| (probe::key(bounds, width), row))).transpose()
@@ -375,6 +382,14 @@ impl Index for RTreeIndex {
     }
     fn discard(&self) {
         self.discarded.store(true, Ordering::Release);
+    }
+    /// In stripes by the x of its entries' centres (`rtree/cut.rs`).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut(probe, most)
+    }
+    /// Each stripe read of the subtrees that may hold it (`rtree/cut.rs`).
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_at(probe, cuts)
     }
 }
 

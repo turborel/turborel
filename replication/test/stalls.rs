@@ -110,7 +110,11 @@ fn stepped(driver: &Arc<Driver>, first: u32, before: impl FnOnce() + Send + 'sta
 /// lease's margin, and a healthy primary refused its statements at once.
 #[test]
 fn a_statement_waits_a_while_for_its_lease_confirmed_again() {
-    let (confirm, stall) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    // Its reads are confirmed at each tick until it is seen serving. A
+    // lease given at its first tick alone lapsed before it was seen, and
+    // was never given again, when a loaded machine had the first turn
+    // take that tick and the two after it together.
+    let (confirm, stall) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
     let consensus: Box<dyn Consensus> = Box::new(Confirming { began: false, confirm: Arc::clone(&confirm), stall: Arc::clone(&stall) });
     let driver = Driver::new(Parts { ticker: Arc::new(Ticks::every(TICK)), ..parts(consensus, Arc::new(Stepping), Arc::new(Unwatched)) });
     let standby = Counted::default();
@@ -120,6 +124,7 @@ fn a_statement_waits_a_while_for_its_lease_confirmed_again() {
         driver.turn(&standby).unwrap();
         thread::sleep(TICK);
     }
+    confirm.store(false, Ordering::SeqCst);
     thread::sleep(TICK * 4_u32);
     assert!(!driver.confirms_reads(), "lapsed, no confirmation come");
 

@@ -45,7 +45,8 @@ fn each_index_recovers_and_reopens_d25() {
         let found = first(&s);
         assert_eq!(found.first().map(String::as_str), Some("7777"), "{method}: {found:?}");
         assert!(!found.contains(&nearest) && !found.contains(&"8888".to_owned()), "{method}: {found:?}");
-        assert!(recall(&s, "L2_DISTANCE", "") >= 0.9, "{method}");
+        let found = recall(&s, "L2_DISTANCE", "");
+        assert!(found >= 0.9, "{method}: recall@10 {found} once recovered");
         recovered.checkpoint().unwrap();
         drop((s, recovered, open));
         let reopened = on_files(&scratch);

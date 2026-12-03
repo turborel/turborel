@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use super::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, MANHATTAN, VectorMetric};
 use super::{Element, VectorRef, single};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 
 /// PQ, product quantization.
@@ -51,6 +52,24 @@ pub trait Quantizer: Send + Sync {
         code_bytes: usize,
         seed: u64,
     ) -> Result<Box<dyn Codebook>>;
+    /// \[DESIGN\] (RULES.md D1569) As `train`, the work of its passes cut
+    /// by the sample alone into pieces `spread` runs, so the codebook is the
+    /// one `train` gives at any degree. By default `train`, on the calling
+    /// thread, for a quantizer whose training is too short to cut.
+    ///
+    /// # Errors
+    ///
+    /// As `train`, and `Spread::each`'s.
+    fn train_spread(
+        &self,
+        sample: &mut dyn Iterator<Item = Result<Vec<f32>>>,
+        dims: u32,
+        (code_bytes, seed): (usize, u64),
+        spread: &dyn Spread,
+    ) -> Result<Box<dyn Codebook>> {
+        let _ = spread;
+        self.train(sample, dims, code_bytes, seed)
+    }
     /// The codebook `Codebook::write` wrote.
     ///
     /// # Errors

@@ -31,18 +31,45 @@ fn met(one: Offer, two: Offer) -> (Result<Capabilities, String>, Result<Capabili
         let (theirs, first) = offered(&mut second_end).await.unwrap();
         assert_eq!((theirs, first), (Some(one), None), "the offer read back");
         let took = answer(&mut second_end, two, (ReplicaId(1), theirs)).await;
-        (took, answered(&mut first_end, one, (ReplicaId(2), WAIT)).await.map(Option::unwrap))
+        (took, answered(&mut first_end, one, (ReplicaId(2), WAIT)).await.map(|a| a.unwrap().0))
     })
 }
 
 /// An offer of `offers` in group `group`.
 fn offer(offers: Capabilities, group: u64) -> Offer {
-    Offer { offers, group }
+    Offer { offers, group, threads: None }
+}
+
+/// Verifies: [EXTENSION] RULES.md D1518. An offer carries the threads its
+/// member states, read back as written. One cut short before them, as a
+/// build before them writes, states none, and so does one stating 0. One
+/// with bytes past them, as a later build may write, is still read, its
+/// threads among it. A member answering an offer has its threads read by
+/// the member that made the connection.
+#[test]
+fn an_offer_states_its_threads() {
+    let four = Offer { threads: Some(4), ..offer(Capabilities::built(), ONE_GROUP) };
+    let frame = four.frame();
+    assert_eq!(Offer::read(&frame), Some(four), "read back");
+    assert_eq!(Offer::read(&frame[..frame.len() - THREADS]), Some(Offer { threads: None, ..four }), "cut short before them");
+    let zero = Offer { threads: Some(0), ..four }.frame();
+    assert_eq!(Offer::read(&zero).map(|o| o.threads), Some(None), "0 states none");
+    let mut longer = frame.clone();
+    longer.extend_from_slice(&[7, 7, 7]);
+    assert_eq!(Offer::read(&longer), Some(four), "bytes past them");
+    let heard = runtime().block_on(async {
+        let (mut first_end, mut second_end) = tokio::io::duplex(1024);
+        let theirs = Some(offer(Capabilities::built(), ONE_GROUP));
+        answer(&mut second_end, four, (ReplicaId(1), theirs)).await.unwrap();
+        answered(&mut first_end, offer(Capabilities::built(), ONE_GROUP), (ReplicaId(2), WAIT)).await
+    });
+    assert_eq!(heard, Ok(Some((Capabilities::built(), Some(4)))), "the answer's threads");
 }
 
 /// Verifies: [DESIGN] RULES.md D1680. An offer is read back as written, a
 /// bit this build does not know kept, as the set both have drops it. A
-/// frame of another tag, or an offer cut short, is no offer.
+/// frame of another tag, or an offer cut short before its group, is no
+/// offer.
 #[test]
 fn an_offer_is_read_back_as_written() {
     let later = offer(Capabilities::from_bits(Capabilities::built().bits() | (1 << 50)), 3);
@@ -50,7 +77,7 @@ fn an_offer_is_read_back_as_written() {
     assert_eq!(later.agreed(ReplicaId(1), offer(Capabilities::built(), 3)), Ok(Capabilities::built()));
     assert_eq!(Offer::read(&[1, 0, 0]), None, "a PREPARE");
     let cut = later.frame();
-    assert_eq!(Offer::read(&cut[..cut.len() - 1]), None, "cut short");
+    assert_eq!(Offer::read(&cut[..cut.len() - THREADS - 1]), None, "cut short");
     assert_eq!(Offer::read(&[]), None, "a heartbeat");
 }
 

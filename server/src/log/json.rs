@@ -10,6 +10,7 @@ use turborel::db::Opened;
 use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange};
 use turborel::error::SqlError;
 use turborel::threads::ThreadChange;
+use turborel::value::Value;
 
 /// `event`, taken at `at`, as a line of JSON.
 pub fn line(at: SystemTime, event: &Event) -> String {
@@ -75,6 +76,17 @@ fn index_built(json: &mut Json, index: &str, took: &[(&str, u64)]) {
     json.text("index", index);
 }
 
+/// A setting's change's fields, its name and its value now, null if it
+/// was reset.
+fn setting_changed(json: &mut Json, name: &str, value: Option<&Value>) {
+    json.text("event", "setting_changed");
+    json.text("name", name);
+    match value {
+        Some(value) => json.text("value", &value.to_literal()),
+        None => json.raw("value", "null"),
+    }
+}
+
 /// That the user `name` was made or changed, or `dropped`, written to
 /// `json`.
 fn user_changed(json: &mut Json, name: &str, dropped: bool) {
@@ -89,14 +101,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::Opened(how) => opened(json, how),
         Event::Closed => json.text("event", "closed"),
         Event::CheckpointTaken { taken, took } => checkpoint_taken(json, *taken, took),
-        Event::SettingChanged { name, value } => {
-            json.text("event", "setting_changed");
-            json.text("name", name);
-            match value {
-                Some(value) => json.text("value", &value.to_literal()),
-                None => json.raw("value", "null"),
-            }
-        }
+        Event::SettingChanged { name, value } => setting_changed(json, name, value.as_ref()),
         Event::UserChanged { name, dropped } => user_changed(json, name, *dropped),
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
         Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
@@ -123,6 +128,10 @@ fn fields(json: &mut Json, event: &Event) {
             json.text("message", message);
         }
         Event::TlsFailed { peer, message } => json.texts(&[("event", "tls_failed"), ("peer", peer), ("message", message)]),
+        Event::IndexUnfollowed { index, at } => {
+            json.texts(&[("event", "index_unfollowed"), ("index", index)]);
+            json.number("at", *at);
+        }
         Event::TlsReloaded { certificate } => json.texts(&[("event", "tls_reloaded"), ("certificate", certificate)]),
         Event::TlsReloadFailed { message } => json.texts(&[("event", "tls_reload_failed"), ("message", message)]),
         Event::LoginFailed { user, peer, mechanism, message } => {

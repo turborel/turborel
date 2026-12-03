@@ -106,7 +106,7 @@ fn a_table_a_routine_reads_is_dropped_only_with_cascade() {
     for (table, cited) in [(true, "§11.31 SR7e"), (false, "§11.33 SR5d")] {
         let Err(e) = st.drop_routining(&[&read], (false, table)) else { panic!("{cited} refuses it") };
         assert_eq!(e.code, Code::SyntaxRule);
-        assert_eq!(e.rule.as_deref(), Some(format!("ISO/IEC 9075-2:2023 {cited}").as_str()));
+        assert_eq!(e.rule(), Some(format!("ISO/IEC 9075-2:2023 {cited}").as_str()));
     }
     for cascade in [false, true] {
         assert_eq!(st.drop_routining(&[&unread], (cascade, true)).unwrap().names, NONE);

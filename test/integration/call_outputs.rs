@@ -70,7 +70,7 @@ fn a_prepared_call_gives_back_its_outputs_20_7() {
     assert_eq!(shown(&a.execute_prepared_out(&named, &[]).unwrap().1), ["10"]);
     let expression = a.prepare("CALL FIND(?, ? + 1)").unwrap_err();
     assert_eq!(expression.code, Code::SyntaxRule, "§9.18 SR9h iii 1: an expression is no target");
-    assert_eq!(expression.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 1"), "{}", expression.msg);
+    assert_eq!(expression.rule(), Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 1"), "{}", expression.msg);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.13 GR6, GR10, §20.10, §20.14 GR3]

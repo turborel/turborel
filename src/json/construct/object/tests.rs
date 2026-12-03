@@ -86,7 +86,7 @@ fn the_key_uniqueness_constraint() {
     for on_null in [OnNull::Null, OnNull::Absent] {
         let e = object(&twice, &of(on_null, Keys::Unique)).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22030");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 2"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 2"));
     }
     let absent = [(&a, plain(&Value::Null)), (&a, plain(&one))];
     assert_eq!(object(&absent, &of(OnNull::Absent, Keys::Unique)).unwrap_err().sqlstate().as_str(), "22030");

@@ -199,7 +199,7 @@ mod tests {
         let prefix = "[ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.4.7 Description 2a] invalid GML representation";
         assert!(cited.msg.starts_with(prefix), "{}", cited.msg);
         let other = SqlError::new(crate::error::Code::Data, "[ISO/IEC 9075-2:2023 §9.2 GR3] another");
-        assert_eq!(of_function(other, LrKind::LrCurve).rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.2 GR3"));
+        assert_eq!(of_function(other, LrKind::LrCurve).rule(), Some("ISO/IEC 9075-2:2023 §9.2 GR3"));
         assert!(of_function(cited, LrKind::LrMeasure).msg.starts_with(prefix));
     }
 }

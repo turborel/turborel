@@ -142,6 +142,8 @@ impl Database {
             let replayed = Lsn(start.0.saturating_sub(1));
             tx.follow_from(Following { image: through, replayed, replicated: true, covered: covered.clone() });
             tx.hold(Some(Held::Following));
+            // [DESIGN] RULES.md D1580. Its indexes train nothing of their own.
+            self.follow_indexes(true)?;
             // A table no state transfer carries: it serves no change, and
             // follows nothing, until it is opened again.
             if let Err(refused) = self.snapshot()?.refuse_kept_elsewhere("opened to follow a group's log") {

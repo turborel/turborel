@@ -65,7 +65,7 @@ fn subquery_pure(s: &Subquery, depth: usize) -> bool {
 /// may do anything [ISO/IEC 9075-2:2023 §9.25], nor row pattern
 /// recognition, which unnesting leaves alone. Past `MAX_NESTING_DEPTH`
 /// subqueries deep it is taken as not (RULES.md R-CF-6).
-pub(super) fn plan_pure(plan: &LogicalPlan) -> bool {
+pub(crate) fn plan_pure(plan: &LogicalPlan) -> bool {
     plan_pure_at(plan, 0)
 }
 

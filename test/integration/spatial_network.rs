@@ -380,7 +380,7 @@ fn the_longest_network_name() {
 
 /// The rule the error of statement `sql` in `s` cites.
 fn cited(s: &Session, sql: &str) -> String {
-    s.run(sql).unwrap_err().rule.unwrap_or_default()
+    s.run(sql).unwrap_err().rule().unwrap_or_default().to_owned()
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7
@@ -404,6 +404,6 @@ fn no_network_cites_the_routine_called() {
     let db = database();
     let a = network(&db);
     assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").ends_with("§12.3.1 Description 2b"));
-    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").rule.unwrap_or_default();
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").rule().unwrap_or_default().to_owned();
     assert!(validate.ends_with("§12.3.17 Description 2b"));
 }

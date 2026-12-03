@@ -14,7 +14,7 @@ const LEARNS: &str = "asking::a_member_in_an_old_view_learns_the_view_from_anoth
 
 /// Each mechanism of the links and the asking taken away, which its tests
 /// must then fail.
-pub const LINKS: [Mutation; 10] = [
+pub const LINKS: [Mutation; 11] = [
     Mutation {
         name: "view-change-unasked",
         package: Package::Replication,
@@ -120,5 +120,15 @@ pub const LINKS: [Mutation; 10] = [
             "replication::net::sockets::tests::a_link_has_tcp_keepalive_after_a_view_timeout_of_quiet",
             "replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once",
         ],
+    },
+    Mutation {
+        name: "link-first-address-alone",
+        package: Package::Server,
+        breaks: "a link tries only the first address its member's name gives, so a name whose first address never answers is never reached",
+        file: "server/src/replication/net/sockets.rs",
+        original: "        tries.spawn(TcpStream::connect(address));\n",
+        replacement: "        tries.spawn(TcpStream::connect(address));\n        break;\n",
+        integration: &[],
+        unit: &["replication::net::sockets::tests::an_address_that_never_answers_does_not_keep_the_next_from_being_tried"],
     },
 ];

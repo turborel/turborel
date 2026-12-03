@@ -63,7 +63,7 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.DEGREE", at_least(0), count(0)),
             SESSION,
-            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. Its rows are the same either way. It bounds an index's build the same way, which makes the same index on any number of threads.",
+            "The most threads a statement's query runs on at once, its own among them. Zero, the default, means as many as the workers, and 1 means its own thread alone. With 1, members of its replica group may still read some of a part's morsels if EXECUTOR.SPREAD_MEMBERS asks them, so a statement reads serially at 1 only while that setting is 0. Its rows are the same either way. It bounds an index's build the same way, which makes an index of the same entries on any number of threads.",
         ),
         defined(
             ("EXECUTOR.MORSEL_ROWS", at_least(1), count(DEFAULT_MORSEL_ROWS)),
@@ -73,7 +73,7 @@ pub(super) fn definitions() -> [Definition; 6] {
         defined(
             ("EXECUTOR.PARALLEL_MIN_ROWS", at_least(0), count(DEFAULT_PARALLEL_MIN_ROWS)),
             SESSION,
-            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. An index's build of a table of fewer rows than this is made by one thread. 0 for any table.",
+            "The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. An index's build of a table of fewer rows than this is made by one thread. A nearest read an index searches in rounds is read on workers only where spreading it gains, whatever its table's rows. 0 for any table and any such read.",
         ),
         defined(
             ("EXECUTOR.KERNELS", Kind::Text { max: KERNELS_NAME_MAX }, text("")),

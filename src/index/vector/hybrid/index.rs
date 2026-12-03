@@ -20,19 +20,33 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::engine::ivf::{Rounded, Widened};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::Statistics;
 use crate::index::vector::column::entry_key;
-use crate::index::{Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter, RowIds};
+use crate::index::{
+    Approximation, Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NearestRounds, NeighbourEntries, Probe, RowFilter, RowIds,
+    Walk,
+};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
-use crate::storage::RowId;
+use crate::storage::{RowId, Tally};
 use crate::value::Value;
 
 /// The position in the key of the text column.
 pub(super) const TEXT: usize = 0;
 /// The position in the key of the vector column.
 pub(super) const VECTOR: usize = 1;
+
+/// \[DESIGN\] (RULES.md D1570, D1582) Whether a hybrid index cuts a probe
+/// of `probe`'s kind, a call of its text that its full-text part cuts. Its
+/// every entry is its two parts' rows, whose orders differ, so it stays
+/// whole. It is of the probe alone, as EXPLAIN shows the cut before the
+/// read (`index::scan_cut_order`).
+pub(in crate::index) fn cut_probe(probe: &Probe) -> bool {
+    let Probe::Predicate { predicate, .. } = probe else { return false };
+    predicate.column == TEXT && crate::index::fulltext::cut_probe(probe)
+}
 
 fn malformed() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a hybrid index's key is a text and a vector")
@@ -48,13 +62,13 @@ impl KeyProjection for Projection {
 }
 
 /// The values of the text and the vector of `key`.
-fn split(key: &Key) -> Result<(&Value, &Value)> {
+pub(super) fn split(key: &Key) -> Result<(&Value, &Value)> {
     let [text, vector] = key.0.as_slice() else { return Err(malformed()) };
     Ok((text, vector))
 }
 
 /// `value` as a part's key, unless it is null.
-fn single(value: &Value) -> Option<Key> {
+pub(super) fn single(value: &Value) -> Option<Key> {
     (!value.is_null()).then(|| Key(vec![value.clone()]))
 }
 
@@ -73,17 +87,58 @@ impl RowFilter for Rekeyed<'_> {
     }
 }
 
+/// \[DESIGN\] (RULES.md D1580) A hybrid index's search of its embedding in
+/// rounds, its vector part's, the filter asked and the candidates given of
+/// the projected key. Its text is searched in no rounds.
+struct PartRounds(Arc<dyn NearestRounds>);
+
+impl NearestRounds for PartRounds {
+    fn round_part(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>, part: (&[Vec<u8>], usize)) -> Result<Option<Rounded>> {
+        if query.column != VECTOR {
+            return Ok(None);
+        }
+        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
+        let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
+        self.0.round_part(&HybridIndex::of_part(query), asked, part)
+    }
+    fn widened(&self, query: &NearestQuery, tallies: &[Tally]) -> Result<Option<Widened>> {
+        if query.column != VECTOR {
+            return Ok(None);
+        }
+        self.0.widened(&HybridIndex::of_part(query), tallies)
+    }
+    fn entries(self: Arc<Self>, found: Vec<(f32, u64)>, budget: &Arc<MemoryBudget>) -> Option<NeighbourEntries> {
+        Arc::clone(&self.0).entries(found, budget).map(rekeyed)
+    }
+}
+
 /// \[EXTENSION\] An index of the hybrid method.
 pub(crate) struct HybridIndex {
     text: Arc<dyn Index>,
+    /// The text part as the index taking rows alone, made once, so it is
+    /// the same index each time it is asked for (`unlogged_part`).
+    rows: Arc<dyn Index>,
     vector: Arc<dyn Index>,
     projection: Arc<dyn KeyProjection>,
+}
+
+/// The rows of `found`, a part's entries, each once, of the projected key.
+fn once_each(found: Entries) -> Entries {
+    let mut given = HashSet::new();
+    let rows = found.map(|entry| entry.map(|(_, row)| row));
+    let once = rows.filter(move |row| match row {
+        Ok(row) => given.insert(*row),
+        Err(_) => true,
+    });
+    Box::new(once.map(|row| row.map(|row| (entry_key(), row))))
 }
 
 impl HybridIndex {
     /// The index of parts `text` and `vector`.
     pub(super) fn new(text: Box<dyn Index>, vector: Box<dyn Index>) -> HybridIndex {
-        HybridIndex { text: Arc::from(text), vector: Arc::from(vector), projection: Arc::new(Projection) }
+        let text: Arc<dyn Index> = Arc::from(text);
+        let rows = Arc::new(super::text_part::TextPart(Arc::clone(&text)));
+        HybridIndex { text, rows, vector: Arc::from(vector), projection: Arc::new(Projection) }
     }
 
     /// `query` as its part of `query.column` asks it, of that part's one
@@ -131,8 +186,50 @@ impl Index for HybridIndex {
         let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
         Ok(Arc::clone(part).approximate(&Self::of_part(query), budget, asked)?.map(rekeyed))
     }
+    /// \[DESIGN\] (RULES.md D1582) Cut as its part of the column asked
+    /// cuts its own search, so each part is that part's.
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        let part = if query.column == VECTOR { &self.vector } else { &self.text };
+        part.nearest_cuts(&Self::of_part(query), most)
+    }
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        filter: Option<&mut dyn RowFilter>,
+        cut: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        let part = if query.column == VECTOR { &self.vector } else { &self.text };
+        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
+        let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
+        Ok(Arc::clone(part).nearest_part(&Self::of_part(query), budget, asked, cut)?.map(rekeyed))
+    }
+    // Its vector part's whole walk, of its embedding (RULES.md D1584).
+    fn nearest_walk(&self, column: usize, approximation: &Approximation) -> Option<Walk> {
+        (column == VECTOR).then(|| self.vector.nearest_walk(0, approximation)).flatten()
+    }
+    fn nearest_holds(&self, column: usize, cuts: &[Vec<u8>]) -> bool {
+        let part = if column == VECTOR { &self.vector } else { &self.text };
+        part.nearest_holds(0, cuts)
+    }
+    // Its vector part's first round, of its embedding (RULES.md D1580).
+    fn nearest_round(&self, column: usize, approximation: &Approximation) -> Option<crate::index::Round> {
+        (column == VECTOR).then(|| self.vector.nearest_round(0, approximation)).flatten()
+    }
+    /// \[DESIGN\] (RULES.md D1580, D1582) Of its embedding, its vector
+    /// part's rounds, as that part searches them.
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn NearestRounds>> {
+        if query.column != VECTOR {
+            return None;
+        }
+        let part = Arc::clone(&self.vector).nearest_rounds(&Self::of_part(query))?;
+        Some(Arc::new(PartRounds(part)))
+    }
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         Arc::clone(&self.text).ranking_statistics()
+    }
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+        Arc::clone(&self.text).shipped_statistics(patterns)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         Some(Arc::clone(&self.projection))
@@ -240,6 +337,65 @@ impl Index for HybridIndex {
         let text = self.text.maintain()?;
         Ok(self.vector.maintain()? || text)
     }
+    // Its vector part's, which may train (RULES.md D1580, D1584).
+    fn fingerprint(&self) -> Option<u64> {
+        self.vector.fingerprint()
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        self.vector.structure_seq()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, by: u64) {
+        self.vector.skew_fingerprint(by);
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.vector.trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.vector.logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.vector.train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.vector.follow(following);
+    }
+    fn logs_structure(&self) -> bool {
+        self.vector.logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.vector.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.vector.apply_linked(first, deltas)
+    }
+    fn begin_run(&self) {
+        self.vector.begin_run();
+    }
+    fn await_whole(&self) {
+        self.vector.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.vector.awaits_whole()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.vector.whole_run()
+    }
+    // Its text part takes the rows replayed, its vector part the log.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        self.vector.logs_structure().then(|| Arc::clone(&self.rows))
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.vector.scramble_structure();
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.vector.carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.vector.listed()
+    }
     /// Every row once, of the projected key, for `Probe::All`. These are
     /// the rows of the text part, then those of the vector part not among
     /// them. A predicate of the text column, CONTAINS or TEXT_MATCHES,
@@ -264,13 +420,7 @@ impl Index for HybridIndex {
                 // recheck tells apart, so each row is given once (D85,
                 // D443). The text part gives them in no order of row, so the
                 // rows given are kept.
-                let mut given = HashSet::new();
-                let rows = Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| row));
-                let once = rows.filter(move |row| match row {
-                    Ok(row) => given.insert(*row),
-                    Err(_) => true,
-                });
-                return Box::new(once.map(|row| row.map(|row| (entry_key(), row))));
+                return once_each(Arc::clone(&self.text).search(probe, order));
             }
             Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => Err(refused()),
         };
@@ -278,6 +428,24 @@ impl Index for HybridIndex {
             Ok(rows) => Box::new(rows.into_iter().map(|row| Ok((entry_key(), row)))),
             Err(error) => Box::new(std::iter::once(Err(error))),
         }
+    }
+    /// \[DESIGN\] (RULES.md D1582) A predicate of its text cut as the
+    /// full-text part cuts it, at rows (RULES.md D1578), so all of a row's
+    /// entries fall in one range. Every entry is its part's rows and the
+    /// vector part's beside them, whose order no cut of one part keeps, so
+    /// it stays whole.
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        if !cut_probe(probe) {
+            return None;
+        }
+        self.text.cuts(probe, most)
+    }
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        if !cut_probe(probe) {
+            return None;
+        }
+        let ranges = Arc::clone(&self.text).ranges_at(probe, cuts)?;
+        Some(ranges.into_iter().map(once_each).collect())
     }
     fn locator(&self) -> Vec<u8> {
         super::options::locator(&self.text.locator(), &self.vector.locator())

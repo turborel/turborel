@@ -100,6 +100,13 @@ impl Hnsw {
         Ok(found)
     }
 
+    /// \[DESIGN\] (RULES.md D1584) The candidates `nearest` gives of the
+    /// `k` nearest, `RERANK_FACTOR` times as many of a quantized graph set
+    /// to re-rank.
+    pub fn given(&self, k: usize) -> usize {
+        if self.has_quantizer() && self.inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k }
+    }
+
     /// Every row within `radius` of `q` that `search.filter` takes, as far
     /// as the graph's expansion reaches (R9.1). It is approximate, as any
     /// search of the graph is.

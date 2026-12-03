@@ -249,7 +249,7 @@ fn refusals_10_14() {
     ];
     for (sql, refusal) in cases {
         assert_eq!(refused(&s, sql), refusal, "{sql}");
-        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule));
+        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned)));
         assert_eq!(prepared, Some(refusal), "{sql} is refused as it is prepared");
     }
 }
@@ -319,7 +319,7 @@ fn where_written_8_23() {
         ("CREATE TABLE C3 (J VARCHAR(9), N VARCHAR(9) GENERATED ALWAYS AS (JSON_QUERY(J, 'lax $.n')))", "h"),
     ] {
         let e = s.run(sql).unwrap_err();
-        assert_eq!((e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule), source(item), "{sql}");
+        assert_eq!((e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned)), source(item), "{sql}");
     }
     exec(
         &s,

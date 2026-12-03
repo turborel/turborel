@@ -6,7 +6,7 @@
 //! A part is a pipeline read as one stream. That is the reads of tables
 //! and the filters, projections, hash joins' probes, LEFT joins' probes on
 //! their keys alone (RULES.md D1076) and hashed semi joins' and antijoins'
-//! probes (RULES.md D1075) over them. A part may also be an operator that
+//! probes (RULES.md D1075) over them, and lateral steps (RULES.md D1605). A part may also be an operator that
 //! ends a pipeline, over one. Such an operator is a grouping whose set
 //! functions keep states that merge, DISTINCT, a sort, window functions of
 //! a partitioning, or UNION, EXCEPT and INTERSECT. A filter that cannot
@@ -19,7 +19,10 @@
 //!
 //! The degree is of the rows the part's tables held as it was planned. It
 //! is as many threads as morsels of EXECUTOR.MORSEL_ROWS they hold, up to
-//! EXECUTOR.DEGREE, or the workers, EXECUTOR.WORKERS. Some parts stay on
+//! EXECUTOR.DEGREE, or the workers, EXECUTOR.WORKERS. A node of one
+//! thread makes a part of degree 1 only to spread it over members of its
+//! replica group, who take the morsels its thread does not
+//! (`parallel/single.rs`, RULES.md D1511, D1518). Some parts stay on
 //! the statement's thread, their plan unchanged, so they cost nothing more
 //! than the walk that finds them.
 //!
@@ -38,20 +41,27 @@
 //! The operand a part's hash join builds is a part by its rows alone, of
 //! either store, as its morsels are gathered by batch (RULES.md D1051).
 
+mod degree;
 mod exchange;
 mod inputs;
+pub(crate) mod lateral;
+mod rounds;
 pub(super) mod sides;
+mod single;
 mod spread;
+mod threads;
 
 use std::sync::Arc;
 
 use super::{NodeCount, Plan, Seen, SemiMethod};
 use crate::db::State;
-use crate::index::Probe;
 use crate::logical::{AggCall, Cond, Expr, OuterJoin, SetOp};
-use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS, EXECUTOR_WORKERS};
+use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS};
 use crate::value::Value;
 use crate::value::collation::CollationRef;
+
+pub use self::spread::Spread;
+pub(crate) use self::threads::workers_of;
 
 /// \[DESIGN\] How deep a plan is walked for its parts (RULES.md R-CF-6). It
 /// is deeper than any plan the binder makes nests.
@@ -66,10 +76,9 @@ pub struct Parallel {
     pub degree: usize,
     /// The part.
     pub input: Plan,
-    /// \[EXTENSION\] The most other members of its replica group its
-    /// pipeline spreads to, 0 for none (`parallel/spread.rs`, RULES.md
-    /// D1518).
-    pub spread: usize,
+    /// \[EXTENSION\] How far its pipeline spreads over the other members
+    /// of its replica group (`parallel/spread.rs`, RULES.md D1518).
+    pub spread: Spread,
 }
 
 /// What the settings ask of a statement's parallel parts, and the
@@ -94,18 +103,6 @@ struct Asked<'a> {
     first: bool,
 }
 
-/// The threads the system runs at once, as EXECUTOR.WORKERS of 0 asks.
-/// \[DESIGN\] (RULES.md D405, D682, D2520) They are the processors the
-/// process may run on, asked as the database starts and again as its
-/// settings change (`threads/processors.rs`), never as a statement is
-/// planned, which would read files of the system's each time.
-pub(crate) fn workers_of(db: &State) -> usize {
-    match db.settings.count(EXECUTOR_WORKERS) {
-        0 => db.jobs.processors().get(),
-        n => n,
-    }
-}
-
 impl<'a> Asked<'a> {
     /// What `db`'s settings ask, of a statement that sees its tables'
     /// statistics as `seen`.
@@ -117,19 +114,6 @@ impl<'a> Asked<'a> {
         };
         let (morsel, least) = (db.settings.count(EXECUTOR_MORSEL_ROWS).max(1), db.settings.count(EXECUTOR_PARALLEL_MIN_ROWS));
         Asked { db, seen, most, morsel, least, first: false }
-    }
-
-    /// The degree of the part `plan` reading `rows` rows. It is 1 to run it
-    /// alone, as of one a serial scan by batch serves better. \[DESIGN\]
-    /// (RULES.md D1241) A sort asked for its first rows alone is a part
-    /// whatever it reads. Its morsels are read and sorted by batch, share
-    /// the bound of its first key and make only the rows they keep.
-    fn degree(self, plan: &Plan, rows: usize) -> usize {
-        let topped = self.first && matches!(plan, Plan::Sort { .. });
-        if crate::exec::batched(self.db) && !topped && by_batch(self.db, plan) {
-            return 1;
-        }
-        self.by_rows(rows)
     }
 
     /// It, as the inputs of `plan` are walked. They are asked for their
@@ -182,7 +166,9 @@ pub(super) fn runs_parallel(db: &State, seen: &Seen, plan: &Plan) -> bool {
 /// `plan` with each part worth running in parallel marked so.
 pub(crate) fn parallel(db: &State, seen: &Seen, mut plan: Plan) -> Plan {
     let asked = Asked::of(db, seen);
-    if asked.most > 1 {
+    // [EXTENSION] (RULES.md D1511, D1518) A node of one thread walks the
+    // plan too if members may take its parts' morsels.
+    if asked.most > 1 || spread::offered(db) {
         walk(asked, &mut plan, 0);
     }
     plan
@@ -224,32 +210,40 @@ fn walk(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
         return;
     }
     let degree = rooted.map_or(1, |rows| asked.degree(plan, rows));
+    let single = if degree < 2 { rooted.map_or(Spread::NONE, |rows| asked.single_part(plan, rows)) } else { Spread::NONE };
     let deeper = depth.saturating_add(1);
-    if degree < 2 {
-        // A limit of few rows over a stream reads too few for workers to
-        // share, unless a filter leaves out rows it would read.
-        if let Plan::Limit { input, .. } = plan
-            && stream_in(input, Some(asked.db)).is_some()
-            && !filtered(input)
-        {
-            return outside(asked.rest(), input, deeper);
-        }
-        if let Plan::SemiJoin(s) = plan
-            && s.method == SemiMethod::BuildLeft
-        {
-            // Its left is held as a hash join's built operand is
-            // (`exec/batch/joined/semi/marked.rs`), by batch whatever its
-            // store (RULES.md D1132).
-            built(asked.rest(), &mut s.left, deeper);
-            return built(asked.rest(), &mut s.right, deeper);
-        }
-        let below = asked.under(plan);
-        return plan.each_input(&mut |input| walk(below, input, deeper));
+    if degree < 2 && single.members == 0 {
+        return serial(asked, plan, deeper);
     }
     outside(asked.rest(), plan, deeper);
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    let spread = rooted.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree)));
+    let spread =
+        if single.members > 0 { single } else { rooted.map_or(Spread::NONE, |rows| spread::members(asked.db, &input, (rows, degree))) };
     *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
+}
+
+/// Marks the parts of the inputs of `plan`, `deeper` below the root, a
+/// plan read on the statement's thread alone.
+fn serial(asked: Asked<'_>, plan: &mut Plan, deeper: usize) {
+    // A limit of few rows over a stream reads too few for workers to
+    // share, unless a filter leaves out rows it would read.
+    if let Plan::Limit { input, .. } = plan
+        && stream_in(input, Some(asked.db)).is_some()
+        && !filtered(input)
+    {
+        return outside(asked.rest(), input, deeper);
+    }
+    if let Plan::SemiJoin(s) = plan
+        && s.method == SemiMethod::BuildLeft
+    {
+        // Its left is held as a hash join's built operand is
+        // (`exec/batch/joined/semi/marked.rs`), by batch whatever its
+        // store (RULES.md D1132).
+        built(asked.rest(), &mut s.left, deeper);
+        return built(asked.rest(), &mut s.right, deeper);
+    }
+    let below = asked.under(plan);
+    plan.each_input(&mut |input| walk(below, input, deeper));
 }
 
 /// Marks the parts of the inputs of `plan`, a part, but not its pipelines.
@@ -286,12 +280,14 @@ fn outside(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
 fn built(asked: Asked<'_>, plan: &mut Plan, depth: usize) {
     let rows = stream_in(plan, Some(asked.db)).filter(|_| depth < MAX_DEPTH);
     let degree = rows.map_or(1, |rows| asked.by_rows(rows));
-    if degree < 2 {
+    let single = if degree < 2 { rows.map_or(Spread::NONE, |rows| asked.single(plan, rows)) } else { Spread::NONE };
+    if degree < 2 && single.members == 0 {
         return walk(asked, plan, depth);
     }
     outside(asked, plan, depth.saturating_add(1));
     let input = std::mem::replace(plan, Plan::Values { rows: Vec::new(), detail: String::new() });
-    let spread = rows.map_or(0, |rows| spread::members(asked.db, &input, (rows, degree)));
+    let spread =
+        if single.members > 0 { single } else { rows.map_or(Spread::NONE, |rows| spread::members(asked.db, &input, (rows, degree))) };
     *plan = Plan::Parallel(Box::new(Parallel { degree, input, spread }));
 }
 
@@ -303,7 +299,7 @@ fn filtered(plan: &Plan) -> bool {
     if let Plan::Project { input, .. } | Plan::HashJoin { left: input, .. } = plan {
         return filtered(input);
     }
-    matches!(plan, Plan::Filter { .. } | Plan::SemiJoin(_))
+    matches!(plan, Plan::Filter { .. } | Plan::SemiJoin(_)) || lateral::filters(plan)
 }
 
 /// \[DESIGN\] (RULES.md D1113, D1133, D1184) The first grouping of
@@ -419,6 +415,16 @@ fn rooted(plan: &Plan, db: Option<&State>) -> Option<usize> {
     if let Plan::Distinct { input, streamed: false, .. } = plan {
         return stream_in(input, db);
     }
+    // [DESIGN] (RULES.md D1579) A nearest read its index cuts into parts,
+    // of the rows its table held, or a graph's of its walk's candidates (D1584).
+    if let Plan::Nearest(read) = plan {
+        let calm_read = calm(&read.measure) && read.condition.as_ref().is_none_or(calm_cond);
+        if !calm_read || read.located || read.cut.is_none() {
+            return None;
+        }
+        let walked = (read.cut == Some(crate::index::WALK_ORDER)).then(|| db.and_then(|db| spread::walk_of(db, read)));
+        return walked.map_or(Some(rows_of(read.rows)), |walk| walk.map(|walk| walk.given));
+    }
     // A HAVING condition over a grouping that is a part is judged of each
     // group by the part's threads, one that can raise too, as the order
     // it is judged in is implementation-dependent (RULES.md D1073, D15).
@@ -454,8 +460,13 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     if let Plan::SeqScan { order, located, rows, .. } = plan {
         return (order.is_empty() && !located).then_some(*rows);
     }
-    if let Plan::IndexScan { reverse: false, located: false, decided: None, probe, est, .. } = plan {
-        return (!matches!(probe, Probe::Xml(_) | Probe::Predicate { .. })).then(|| rows_of(*est));
+    // [DESIGN] (RULES.md D1570) Of a probe its index's method cuts, a
+    // function's call and an XML query among them, and a conjunct it
+    // decides of each entry (RULES.md D85). A probe the method never cuts,
+    // an XML query the index answers from its entries among them
+    // (`exec/answered.rs`), is read whole.
+    if let Plan::IndexScan { reverse: false, located: false, method, probe, est, .. } = plan {
+        return crate::index::scan_cut_order(method, probe).is_some().then(|| rows_of(*est));
     }
     if let Plan::Filter { cond, input, .. } = plan {
         let calm = calm_cond(cond) || db.is_some_and(|db| bound_calm(cond, db));
@@ -476,6 +487,9 @@ fn stream_in(plan: &Plan, db: Option<&State>) -> Option<usize> {
     // pipeline (RULES.md D1075).
     if let Plan::SemiJoin(s) = plan {
         return (s.method == SemiMethod::Hash && s.cond.as_ref().is_none_or(calm_cond)).then(|| stream_in(&s.left, db)).flatten();
+    }
+    if let Plan::Unnest(u) = plan {
+        return lateral::stream(u, db);
     }
     let Plan::Append { left, right, .. } = plan else { return None };
     Some(stream_in(left, db)?.saturating_add(stream_in(right, db)?))

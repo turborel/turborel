@@ -158,7 +158,7 @@ pub const BOUNDED_FETCH: [Mutation; 17] = [
         name: "top-of-column-store-serial",
         package: Package::Core,
         breaks: "a sort asked for its first rows over a column store table is no part (RULES.md D1241)",
-        file: "src/physical/parallel.rs",
+        file: "src/physical/parallel/degree.rs",
         original: "        let topped = self.first && matches!(plan, Plan::Sort { .. });",
         replacement: "        let topped = false;",
         integration: &[TOP_PART],

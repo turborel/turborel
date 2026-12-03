@@ -3,7 +3,9 @@
 //! of the replication link's protocol. Each is a kind, then its body.
 //! Integers are little-endian. Strings and bytes are a length u32, then
 //! them. Rows and values are as `value/codec.rs` writes them, each large
-//! object held whole in its row, as no member reads another's stores.
+//! object held whole in its row, as no member reads another's stores. A
+//! row's value of a kind beyond the standard is read among the gathering
+//! database's kinds (`Message::decode_with`, RULES.md D1608).
 //!
 //! ```text
 //! to the member:
@@ -16,19 +18,21 @@
 //!   declined (4): why
 //!   started (5):  morsel u32
 //!   rows (6):     morsel u32 | rows (count u32, each a row)
-//!   done (7):     morsel u32 | counts (count u32, each u64) | failed u8,
-//!                 1 then SQLCODE i32 as u32 | SQLSTATE, empty for its
-//!                 code's | rule, empty for none | message
+//!   done (7):     morsel u32 | counts (count u32, each u64) | tally u8,
+//!                 1 then held u64 | taken u64 | failed u8, 1 then
+//!                 SQLCODE i32 as u32 | SQLSTATE, empty for its code's |
+//!                 rule, empty for none | message
 //! ```
 //!
 //! A morsel's rows may take several rows messages, and end with its done
-//! message, which carries what its counted steps counted (RULES.md D378)
+//! message, which carries what its counted steps counted (RULES.md D378),
+//! the tally of a morsel of a nearest read in rounds (RULES.md D1580),
 //! and the error it ended with, if it failed. A member runs no morsel more
 //! than twice its threads past the ones the gathering node released.
 
 use crate::bytes::{Put, Reader, count_of};
 use crate::error::{Code, Result, SqlError, SqlState};
-use crate::storage::Row;
+use crate::storage::{Row, Tally};
 use crate::value::codec::{put_row, row};
 use crate::value::types::TypeRegistry;
 
@@ -89,8 +93,9 @@ pub enum Message {
     Started(u32),
     /// Rows of a morsel, in order.
     Rows(u32, Vec<Row>),
-    /// A morsel ended, with its counts and its error, if it failed.
-    Done(u32, Vec<u64>, Option<SqlError>),
+    /// A morsel ended, with its counts, its tally if it has one, and its
+    /// error, if it failed.
+    Done(u32, Vec<u64>, Option<Tally>, Option<SqlError>),
 }
 
 impl Message {
@@ -125,12 +130,13 @@ impl Message {
                     put_row(&mut out, r);
                 }
             }
-            Message::Done(m, counts, failed) => {
+            Message::Done(m, counts, tally, failed) => {
                 put_morsel(&mut out, DONE, *m);
                 out.put_u32(count_of(counts.len()));
                 for &c in counts {
                     out.put_u64(c);
                 }
+                put_tally(&mut out, tally.as_ref());
                 put_failure(&mut out, failed.as_ref());
             }
         }
@@ -174,7 +180,8 @@ impl Message {
                 let m = r.u32()?;
                 let count = r.u32()?;
                 let counts = (0..count).map(|_| r.u64()).collect::<Result<Vec<u64>>>()?;
-                Message::Done(m, counts, failure(&mut r)?)
+                let tally = tally(&mut r)?;
+                Message::Done(m, counts, tally, failure(&mut r)?)
             }
             other => return Err(r.corrupt(&format!("no message is of kind {other}"))),
         };
@@ -222,12 +229,29 @@ fn open(r: &mut Reader<'_>) -> Result<Open> {
 
 /// Writes `failed`: 0 for none, or 1 then its SQLCODE, SQLSTATE, rule and
 /// message.
+fn put_tally(out: &mut Vec<u8>, tally: Option<&Tally>) {
+    let Some(t) = tally else { return out.put_u8(0) };
+    out.put_u8(1);
+    out.put_u64(t.held);
+    out.put_u64(t.taken);
+}
+
+/// The tally `put_tally` wrote, if any.
+fn tally(r: &mut Reader<'_>) -> Result<Option<Tally>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(Tally { held: r.u64()?, taken: r.u64()? })),
+        other => Err(r.corrupt(&format!("a tally's flag is {other}"))),
+    }
+}
+
+/// Writes `failed`, 0 for none.
 fn put_failure(out: &mut Vec<u8>, failed: Option<&SqlError>) {
     let Some(e) = failed else { return out.put_u8(0) };
     out.put_u8(1);
     out.put_u32(u32::from_le_bytes(e.sqlcode().to_le_bytes()));
     out.put_str(e.state.as_ref().map_or("", SqlState::as_str));
-    out.put_str(e.rule.as_deref().unwrap_or_default());
+    out.put_str(e.rule().unwrap_or_default());
     out.put_str(&e.msg);
 }
 
@@ -242,9 +266,12 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
     let (state, rule, msg) = (r.str()?, r.str()?, r.str()?);
     let state = if state.is_empty() { None } else { Some(SqlState::parse(&state).ok_or_else(|| r.corrupt("a malformed SQLSTATE"))?) };
     let rule = Some(rule).filter(|t| !t.is_empty());
-    // A part reads, and a read fires no trigger, so its error is of no
-    // triggered action.
-    Ok(Some(SqlError { code, msg, rule, pos: None, state, subject: None, triggered: None }))
+    // A part only reads, and invokes no routine and no sequence, as its
+    // fragment refuses them (`spread/fragment/expr.rs`), so no trigger
+    // fires in it and its error names no triggered action.
+    let mut e = SqlError { code, msg, pos: None, state, more: None };
+    e.set_rule(rule);
+    Ok(Some(e))
 }
 
 /// The code of SQLCODE `sqlcode`, if one is.

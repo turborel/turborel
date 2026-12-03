@@ -189,10 +189,15 @@ as a query reading many rows is. The table's rows are cut into morsels
 of about EXECUTOR.MORSEL_ROWS rows, and each thread takes the next
 morsel left and makes the entries of its rows. Of a `btree`, `fulltext`,
 `json`, `inverted` or `adjacency` index each thread sorts its entries,
-and the sorted runs are merged. Of any other method the entries are
-added in the order the rows are read. A `fulltext` or `json` index reads
-each document into its terms on the threads, and adds them in that
-order. Either way the index is the one a build on one thread makes. The
+and the sorted runs are merged, or of a `btree` each loaded apart. A
+`fulltext` or `json` index reads each document into its terms on the
+threads, and a `fulltext` index writes its postings there in pieces too.
+An `hnsw`, `diskann` or `ivf` index has each thread insert the vectors it
+reads, and a load that takes every vector before it writes any, as
+recovery's is, runs its passes on the threads. Of any other method the
+entries are added in the order the rows are read. Either way the index
+holds the entries a build on one thread makes, and is that index but for
+the links of an approximate vector index's graph. The
 build takes at most EXECUTOR.DEGREE threads, as the session sets it, and
 a table of fewer rows than EXECUTOR.PARALLEL_MIN_ROWS is read by the
 session's thread alone. Its work area is MEMORY.WORK_BYTES, shared among
@@ -677,6 +682,62 @@ DROP INDEX STAFF_NAME_ID;
 OK
 OK
 OK
+OK
+OK
+```
+
+A query run on more threads than one reads a `hash` index's entries in
+parts, as it reads a table's rows. They are cut by their keys' hashes,
+the bits of each reversed, and then by their rows. A bucket of the
+table, however far the table has grown, is one run of that order, and
+every member of a replica group holds the same keys and rows, so a part
+a member reads of its copy is the part read here. The rows of one key
+share its hash and are cut by their rows. EXPLAIN names the cut on the
+part's line:
+
+```sql
+CREATE TABLE READINGS (ID INTEGER PRIMARY KEY, SENSOR INTEGER NOT NULL, READING INTEGER NOT NULL);
+INSERT INTO READINGS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 19999)
+    SELECT I, MOD(I, 100), MOD(I * 7, 101) FROM N;
+COMMIT;
+CREATE INDEX READINGS_SENSOR ON READINGS (SENSOR) USING HASH;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*), SUM(READING) FROM READINGS WHERE SENSOR = 3 AND READING < 50;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*), SUM(READINGS.READING)
+   Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+     Filter READINGS.SENSOR = 3 AND READINGS.READING < 50
+       Scan ANN.READINGS
+ -- physical:
+ Project COUNT(*), SUM(READINGS.READING)
+   Parallel  (degree=2, cut by hashes of READINGS_SENSOR)
+     Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
+       Filter READINGS.READING < 50  (est. rows=67)
+         IndexScan ANN.READINGS using READINGS_SENSOR [hash]: READINGS.SENSOR = 3  (est. rows=200, cost=1726.0)
+(17 rows)
 OK
 OK
 ```

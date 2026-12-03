@@ -90,7 +90,7 @@ fn a_context_item_that_is_no_json_text_is_an_exception() {
 fn the_context_item_is_a_character_string() {
     let e = error(&Value::Bool(true), "lax $", &[]);
     assert_eq!(e.sqlcode(), -103_i32);
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §10.14 SR1"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §10.14 SR1"));
     assert!(!is_exception(&e));
     let long = format!("\"{}\"", "a".repeat(CHUNK_OCTETS));
     for context in [Value::Binary(Binary::default()), Value::Lob(Lob::of_octets(b"{}")), Value::Lob(Lob::of_text(&long))] {
@@ -109,7 +109,7 @@ fn a_variable_no_argument_names_is_refused_first() {
     for context in [Value::Null, text("{"), text("1")] {
         let e = error(&context, "lax $x + $y", &[("x", text("1"), false)]);
         assert_eq!(e.sqlcode(), -103_i32);
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR4"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR4"));
         assert!(!is_exception(&e));
     }
 }
@@ -146,7 +146,7 @@ fn an_argument_is_parsed_of_a_json_context_item() {
 fn an_argument_format_json_is_a_string() {
     let e = error(&text("0"), "lax $x", &[("x", Value::Bool(true), true)]);
     assert_eq!(e.sqlcode(), -103_i32);
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §10.12 SR6"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §10.12 SR6"));
     assert_eq!(error(&text("0"), "lax $x", &[("x", Value::Binary(Binary::default()), true)]).sqlcode(), -900_i32);
     assert_eq!(error(&text("0"), "lax $x", &[("x", Value::Lob(Lob::of_octets(b"1")), true)]).sqlcode(), -900_i32);
 }

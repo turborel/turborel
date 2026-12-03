@@ -16,6 +16,7 @@
 use std::mem::take;
 
 use super::graph::Graph;
+use super::linked::{self, Pending};
 use super::measure::Metric;
 use super::scored::Gauge;
 use super::scratch::{Planned, Scored, Scratch};
@@ -186,7 +187,7 @@ impl Graph {
     /// entry if it is the first or tops the others.
     pub fn publish(&mut self, (row, hash, level): (u64, u64, u8), vector: &[f32], s: &mut Scratch) -> u32 {
         let id = self.push((row, hash, 1), level, vector);
-        self.link_new(id, None, s);
+        self.link_new(id, (None, None), s);
         if level > self.top() {
             self.set_entry(id, level);
         }
@@ -196,19 +197,27 @@ impl Graph {
     /// Links node `id`, just appended, by the lists planned in `s.plan`,
     /// and adds its back edges where they fit. Those that do not fit are
     /// left in `s.over`. Each list is written under its node's lock of
-    /// `stripes`, for a graph others share. It calls no plug-in.
-    pub fn link_new(&self, id: u32, stripes: Option<&Stripes>, s: &mut Scratch) {
+    /// `stripes`, for a graph others share, and its delta pushed to
+    /// `pending` under it (RULES.md D1584). It calls no plug-in.
+    pub fn link_new(&self, id: u32, (stripes, pending): (Option<&Stripes>, Option<&Pending>), s: &mut Scratch) {
         s.over.clear();
         {
             let _own = stripes.and_then(|l| l.of(id));
             for (at, ids, kept) in &s.plan {
                 self.set_links_kept(id, *at, ids, *kept);
+                if let Some(p) = pending {
+                    p.push(&linked::list(self, id, *at));
+                }
             }
         }
         for (at, ids, _) in &s.plan {
             for &e in ids {
                 let _theirs = stripes.and_then(|l| l.of(e));
-                if !self.push_link(e, *at, id) {
+                let pushed = self.push_link(e, *at, id);
+                if let (true, Some(p)) = (pushed, pending) {
+                    p.push(&linked::added((e, *at, id)));
+                }
+                if !pushed {
                     s.over.push((e, *at));
                 }
             }
@@ -223,8 +232,14 @@ impl Graph {
     /// incoming edge on layer 0. A node it must let go of all the same is
     /// linked from `new`. For a graph others share, `e`'s list is read and
     /// written under its lock of `stripes`, and `new`'s after it is let go,
-    /// so no writer holds two.
-    pub fn apply(&self, (e, level, new): (u32, u8, u32), stripes: Option<&Stripes>, s: &mut Scratch) -> bool {
+    /// so no writer holds two. Each list's delta is pushed to `pending`
+    /// under its lock (RULES.md D1584).
+    pub fn apply(
+        &self,
+        (e, level, new): (u32, u8, u32),
+        (stripes, pending): (Option<&Stripes>, Option<&Pending>),
+        s: &mut Scratch,
+    ) -> bool {
         let homeless = {
             let _theirs = stripes.and_then(|l| l.of(e));
             if !self.links(e, level).eq(s.before.iter().copied()) {
@@ -235,12 +250,18 @@ impl Graph {
             let mut spare = take(&mut s.spare);
             let (changed, homeless) = self.shelter((e, level, Some(new)), &s.before, false, &mut spare);
             self.set_links_kept(e, level, &spare, if changed { None } else { s.known });
+            if let Some(p) = pending {
+                p.push(&super::pruned::pruned(self, (e, level), &s.before));
+            }
             s.spare = spare;
             homeless
         };
         for x in homeless {
             let _own = stripes.and_then(|l| l.of(new));
             self.foster(new, x);
+            if let Some(p) = pending {
+                p.push(&linked::list(self, new, 0));
+            }
         }
         self.changed();
         true

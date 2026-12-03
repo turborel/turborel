@@ -1,7 +1,11 @@
 //! Unit tests of the quantizers. They cover training, codes, tables,
 //! bytes, and recall against exact distances.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
+use crate::engine::spread::{Piece, Spread};
+use crate::error::Result;
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, built_in_metrics, metric_named};
 use crate::vector::quantizer::{BQ, CodeDistance, Codebook, Decoding, PQ, Ranking, SQ8, built_in_quantizers, quantizer_named};
 
@@ -212,5 +216,41 @@ fn each_codebook_ranks_where_its_table_agrees_d2790() {
             book.encode(&into, &mut again);
             assert_eq!(again, code, "a BQ code decodes to the corner it codes");
         }
+    }
+}
+
+/// A spread of four threads that runs each pass's pieces last first, as
+/// threads may end them, and counts the pieces it ran.
+#[derive(Default)]
+struct Backwards(AtomicUsize);
+
+impl Spread for Backwards {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: Piece) -> Result<()> {
+        self.0.fetch_add(count, Ordering::Relaxed);
+        (0..count).rev().try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569. PQ trained with its k-means
+/// measured in pieces, run last first, writes byte for byte the codebook
+/// it trains on one thread, and so do SQ8 and BQ, which do not cut theirs.
+/// PQ's rounds run many pieces, and the others none.
+#[test]
+fn quantizers_train_alike_at_any_degree() {
+    let points = clustered(11);
+    for name in [PQ, SQ8, BQ] {
+        let q = quantizer_named(&built_in_quantizers(), name).unwrap();
+        let mut sample = points.iter().cloned().map(Ok);
+        let backwards = Backwards::default();
+        let spread = q.train_spread(&mut sample, u32::try_from(DIMS).unwrap(), (0, 7), &backwards).unwrap();
+        let (mut one, mut many) = (Vec::new(), Vec::new());
+        train(name, &points, 0, 7).write(&mut one);
+        spread.write(&mut many);
+        assert_eq!(one, many, "{name}");
+        let pieces = backwards.0.load(Ordering::Relaxed);
+        assert_eq!(pieces > 8, name == PQ, "{name}: {pieces} pieces");
     }
 }

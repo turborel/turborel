@@ -31,14 +31,14 @@ const POOLED: usize = 64;
 
 /// A row and its distance, ordered by distance, then row (R9.5).
 #[derive(Debug, Clone, Copy)]
-struct Near {
-    distance: f32,
-    row: u64,
+pub(super) struct Near {
+    pub(super) distance: f32,
+    pub(super) row: u64,
     /// The squared norm of its decoded vector.
-    norm: f32,
+    pub(super) norm: f32,
     /// Where a search that measures its pool again on decoded vectors
     /// (D2790) keeps its code, in codes of `Buffers::codes`.
-    slot: usize,
+    pub(super) slot: usize,
 }
 
 impl Ord for Near {
@@ -65,21 +65,21 @@ impl Eq for Near {}
 #[derive(Default)]
 pub struct Buffers {
     page: Vec<u8>,
-    vector: Vec<f32>,
-    order: Vec<(f32, usize)>,
+    pub(super) vector: Vec<f32>,
+    pub(super) order: Vec<(f32, usize)>,
     heap: BinaryHeap<Near>,
     /// The codes of a pool measured again on decoded vectors, by slot.
-    codes: Vec<u8>,
+    pub(super) codes: Vec<u8>,
 }
 
 impl Inner {
     /// A buffer set, kept or new.
-    fn buffers(&self) -> Buffers {
+    pub(super) fn buffers(&self) -> Buffers {
         lock_builtin(&self.buffers).pop().unwrap_or_default()
     }
 
     /// Gives `buffers` back.
-    fn give(&self, buffers: Buffers) {
+    pub(super) fn give(&self, buffers: Buffers) {
         let mut kept = lock_builtin(&self.buffers);
         if kept.len() < POOLED {
             kept.push(buffers);
@@ -88,14 +88,14 @@ impl Inner {
 
     /// The lists a search scans. It is the search's own count, else the
     /// index's, else one in eight, and at least one and at most all.
-    fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
+    pub(super) fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
         let set = asked.unwrap_or_else(|| self.tuning.probes.load(Relaxed));
         let probes = if set == 0 { lists.div_ceil(AUTO_PROBE_SHARE) } else { set };
         probes.clamp(1, lists.max(1))
     }
 
     /// Orders `state`'s lists by their centroids' distance from `q`.
-    fn order(&self, state: &Shape, q: &[f32], order: &mut Vec<(f32, usize)>) {
+    pub(super) fn order(&self, state: &Shape, q: &[f32], order: &mut Vec<(f32, usize)>) {
         order.clear();
         if state.centroids.is_empty() {
             order.push((0.0, 0));
@@ -109,7 +109,7 @@ impl Inner {
     /// distance from the query of `gauge`, row and norm, and its stored
     /// code or vector, of the rows `filter` takes; the live entries it
     /// held, and those taken.
-    fn scan(
+    pub(super) fn scan(
         &self,
         state: &Shape,
         (gauge, at): (Gauge<'_>, usize),
@@ -276,23 +276,25 @@ fn pooled(
 ) -> Vec<(f32, u64)> {
     let Some(codec) = codec else { return heap.drain().map(|n| (n.distance, n.row)).collect() };
     vector.resize(gauge.probe.0.len(), 0.0);
-    heap.drain()
-        .map(|n| {
-            let at = n.slot.saturating_mul(width);
-            codec.decode(kept.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
-            (gauge.metric.between(gauge.probe, (vector.as_slice(), n.norm)), n.row)
-        })
-        .collect()
+    heap.drain().map(|n| (settled(&n, (codec, gauge), (kept, width), vector), n.row)).collect()
+}
+
+/// The distance by `gauge` of the vector `codec` decodes into `vector` of
+/// the code `near` keeps in `kept`, of codes of `width` bytes (D2790).
+pub(super) fn settled(near: &Near, (codec, gauge): (&dyn Codec, Gauge<'_>), (kept, width): (&[u8], usize), vector: &mut [f32]) -> f32 {
+    let at = near.slot.saturating_mul(width);
+    codec.decode(kept.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
+    gauge.metric.between(gauge.probe, (&*vector, near.norm))
 }
 
 /// Codes kept by slot, of `width` bytes each, with the code of the entry
 /// at hand: (codes, code, width).
-type Slots<'a> = Option<(&'a mut [u8], &'a [u8], usize)>;
+pub(super) type Slots<'a> = Option<(&'a mut [u8], &'a [u8], usize)>;
 
 /// Keeps `near` among the `k` nearest of `heap`. Given `codes`, of codes
 /// of `width` bytes, its code goes in the slot of the entry it displaces,
 /// or the next slot free.
-fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Slots<'_>)) {
+pub(super) fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Slots<'_>)) {
     let full = heap.len() >= k;
     if full && heap.peek().is_none_or(|far| near >= *far) {
         return;

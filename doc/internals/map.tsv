@@ -34,7 +34,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
+01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
 01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
@@ -62,20 +62,20 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D55	1f02fdd3cdc4d082	
 02-invariants	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 02-invariants	decision	D590	f31a2ae8de695fdd	
-02-invariants	decision	D94	249b94b3a9c91c4c	
+02-invariants	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
 02-invariants	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 02-invariants	item	src/index/structure.rs#Index	ba3b649b2725d64f	
 02-invariants	item	src/log.rs#Log	c4c0f054503450a3	
 02-invariants	rule	R-CF-6	4607803e1e0d371f	
 02-invariants	rule	R-ERR-1	4504c7ff540e4fb2	
-02-invariants	rule	R-ERR-2	61a50df5f747e4b9	
+02-invariants	rule	R-ERR-2	9dc8cf38858be5cc	R-ERR-2 names the accessor of the rule an error keeps, and every failure is still an SQL error naming its rule
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	2faef3db61e8d1de	
+03-statements	chapter	-	6137951941ac5260	
 03-statements	decision	D105	dcc30fe3cc9567f8	
-03-statements	decision	D106	d1707cb32293678d	
+03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
 03-statements	decision	D1086	cec1ea4b7148384c	
 03-statements	decision	D1089	8a4942c9c2435253	
 03-statements	decision	D1092	7aef66f41bd65b2b	
@@ -87,11 +87,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D1241	1c270cbd75fe0229	
 03-statements	decision	D1305	460dc9a29cc1143a	
 03-statements	decision	D1306	1714e526734f4534	
+03-statements	decision	D137	b1175aada9e216d3	
 03-statements	decision	D144	b09ca948b2369889	
 03-statements	decision	D147	c3354b1f38226f26	
 03-statements	decision	D1473	fba01e1ecde1d237	D1473 now says why the limit is 16 and how the privileges memo is tested; views and routine bodies are still bounded together as the chapter says
 03-statements	decision	D15	8de599b9a4a0325a	
 03-statements	decision	D152	7e02c256688be81a	
+03-statements	decision	D1605	4d34b916b1d49a38	the fix changes how a part is sent, not how a statement is planned
 03-statements	decision	D18	9acd445dbd8aa2fe	
 03-statements	decision	D24	601314ecef598e47	
 03-statements	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -151,7 +153,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D752	25961418b09b5edb	
 03-statements	decision	D790	1f93367376579459	
 03-statements	decision	D84	8b744409ccf25d9d	D84 records that the CASE of a DEFAULT with a subquery evaluates the path twice, a fact of JSON_VALUE the chapter does not state
-03-statements	decision	D94	249b94b3a9c91c4c	
+03-statements	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 03-statements	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 03-statements	item	src/index/structure.rs#Index	ba3b649b2725d64f	
 03-statements	item	src/optimizer.rs#Rule	573bb2b08b097d89	
@@ -167,9 +169,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
 03-statements	tree	src/params	9cf579aca9c052d5	
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
-03-statements	tree	src/physical	e8969315f35a63a3	the plan identifier and the parallel workers that follow the processors are told in 10-runtime under D2545 and D2520, and planning is as it was
+03-statements	tree	src/physical	9c5868f80fb8a9bd	The plan identifier and the workers that follow the processors are told in 10-runtime under D2545 and D2520, the rounds of a nearest read in 04-execution and 12-replication, and planning is as this chapter says
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	f116ecb271ae7cdd	
+04-execution	chapter	-	b8c4976c82bb196e	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -180,14 +182,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D145	8b3e4201184352b3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1486	d7017b5f232dc232	
 04-execution	decision	D15	8de599b9a4a0325a	
-04-execution	decision	D1511	242105a21fa45628	
+04-execution	decision	D1511	a872bff614d35f58	
 04-execution	decision	D1514	bef1799c1589e00c	
+04-execution	decision	D1518	e15bd94d6f332fae	
 04-execution	decision	D1519	66c179d07d807994	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
-04-execution	decision	D1565	c3b46e491169b656	
+04-execution	decision	D1565	3ac8f26e4e90826d	
 04-execution	decision	D1567	fe92b11d8e225fed	D1567 now says a save holds the hashes as it writes an image and a fold as it marks the log, which this chapter does not tell
-04-execution	decision	D1569	aa99080617f3ff63	
+04-execution	decision	D1568	2b1b49db9240d4a6	
+04-execution	decision	D1569	511032699c7aabbf	
+04-execution	decision	D1605	4d34b916b1d49a38	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -240,7 +245,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	rule	R-SAFE-1	7b71b084a106f1d1	
 04-execution	rule	R-TEST-10	55dce9e135c4895e	
 04-execution	tree	simd/src	0b979bf5d0d9781e	
-04-execution	tree	src/exec	5a1e7ca3c9ad0373	
+04-execution	tree	src/exec	67031185976b0abb	
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
@@ -273,9 +278,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	2155bcd40217a0d6	
+06-tables	chapter	-	93a2caddd11d5107	
 06-tables	decision	D100	843615caa252f0ff	
-06-tables	decision	D106	d1707cb32293678d	
+06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
 06-tables	decision	D1142	693ac927069953cb	
 06-tables	decision	D1146	84d1268ade12aa87	
@@ -288,7 +293,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	f7be684825eb7e21	
+06-tables	decision	D1497	3d5a6d27617e2297	the decision of the open time now looks each entry up before it is taken back, holds the index's change of shape back while a batch is taken back, and names its price's paths, which the tables chapter does not describe, so it stays true
 06-tables	decision	D15	8de599b9a4a0325a	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -299,12 +304,25 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1525	8fea670a386b704e	
 06-tables	decision	D1526	cca973b856076a7c	
 06-tables	decision	D1527	cd3a31d53b3da613	
-06-tables	decision	D1528	400494879a9e5c70	
+06-tables	decision	D1528	4f6735e8fe9e5267	
 06-tables	decision	D1529	2f0ec15fdd90aae4	
-06-tables	decision	D1565	c3b46e491169b656	
+06-tables	decision	D1565	3ac8f26e4e90826d	
 06-tables	decision	D1566	a2966926f20f347d	
 06-tables	decision	D1567	fe92b11d8e225fed	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
-06-tables	decision	D1569	aa99080617f3ff63	
+06-tables	decision	D1568	2b1b49db9240d4a6	
+06-tables	decision	D1569	511032699c7aabbf	
+06-tables	decision	D1570	5bed9cc860906795	
+06-tables	decision	D1572	52cd4dd87bd3a188	
+06-tables	decision	D1573	a41a7420c0e9ce17	
+06-tables	decision	D1574	7e93cd247e2a8536	
+06-tables	decision	D1575	961a7931453dec4e	
+06-tables	decision	D1576	e1f4d5c08b22582b	
+06-tables	decision	D1577	f89536fabaa60069	
+06-tables	decision	D1578	4cdcd5bffe4e07ca	
+06-tables	decision	D1580	bb3528fa864ed8c0	
+06-tables	decision	D1581	0169f82b5c0cb0c3	
+06-tables	decision	D1582	e7d179ede1b84a11	
+06-tables	decision	D1584	2b096b8856f4d571	
 06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
 06-tables	decision	D224	1b05ab23ea317894	
@@ -315,7 +333,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2750	bf376f25a095579b	
 06-tables	decision	D2751	c3bd1f697c55d77a	
 06-tables	decision	D2752	7d1af319681616bc	
-06-tables	decision	D2753	4e660b76ed784253	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
+06-tables	decision	D2753	ba70904192bb087e	
 06-tables	decision	D2754	526fabcc986816e6	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -339,7 +357,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D87	a9afd6e49e7e0874	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D91	287ddcb56438958e	
 06-tables	decision	D93	364efdb50543ccc7	
-06-tables	decision	D94	249b94b3a9c91c4c	
+06-tables	decision	D94	bc8ab98715fd1536	D94 now also says the planner reads a nearest read through a select list naming the vector and its distance, which changes no contract this chapter states of approximate reads, their rechecks or their order.
 06-tables	decision	D95	114ca5621028bef3	
 06-tables	decision	D99	559c16deb81cfe67	
 06-tables	item	src/index.rs#IndexMethod	b8dce227456d5e88	
@@ -348,11 +366,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	item	src/storage/engine.rs#StorageEngine	2b71c5e6c4d854f0	
 06-tables	item	src/storage/table.rs#TableStorage	a2bff805298683d4	
 06-tables	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-06-tables	tree	src/engine	483dbe298f8ba83e	
+06-tables	tree	src/engine	819260b7eca783bb	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	b33b44ea5cfeb2dd	
+06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
+06-tables	tree	src/index	bf8468a3615adb63	
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -413,7 +431,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	ea0f60737b41cc67	
+08-log	chapter	-	0d915098ba086a66	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -422,7 +440,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	f7be684825eb7e21	
+08-log	decision	D1497	3d5a6d27617e2297	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
@@ -434,6 +452,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1542	7a598283aace6910	
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
+08-log	decision	D1565	3ac8f26e4e90826d	
+08-log	decision	D1580	bb3528fa864ed8c0	
+08-log	decision	D1584	2b096b8856f4d571	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
 08-log	decision	D1592	b337b074c9eef3c1	
@@ -456,7 +477,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
 08-log	decision	D2750	bf376f25a095579b	
-08-log	decision	D2753	4e660b76ed784253	
+08-log	decision	D2753	ba70904192bb087e	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -474,14 +495,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	aab3bd4927743cab	
+08-log	item	src/log/record.rs#Change	2dd0878dbc740353	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
 08-log	tree	src/db/backup	4aeb52a7c86156a5	the backup history's bytes folded for RETAINED_HISTORY are told in 09-storage under D2531, and the log and its backups are as they were
 08-log	tree	src/db/checkpoint	4c3f620b07bc96de	the checkpoint tree moved only by the work merged from the release line, which left the log, its checkpoints and its backups as told
-08-log	tree	src/db/recovery	c1689d6f9b002312	
+08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
 09-storage	chapter	-	bd5f99decabb7f92	
@@ -489,7 +510,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
-09-storage	decision	D1480	25e5a14fbbf8b6b3	
+09-storage	decision	D1480	75a65a3a9eb9e6f4	D1480 says the walk reads each length from the open file and why, which the chapter already describes as a walk of the files
 09-storage	decision	D1482	ea8eedfa73a91dd5	
 09-storage	decision	D1483	ab423bc8e712f5b8	
 09-storage	decision	D1487	05ad7fa232c57ca6	
@@ -675,7 +696,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	544b35d689252ed7	
+12-replication	chapter	-	5d4799e81a71f8a1	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -699,21 +720,27 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1506	0728f0f1f792a6c5	
 12-replication	decision	D1507	89d173ae6f1fdc74	
 12-replication	decision	D1508	1daafe0a9cd80007	
-12-replication	decision	D1509	c43e963b6b5dac08	
+12-replication	decision	D1509	9d753e055d27f656	
 12-replication	decision	D1510	3d969c83860cc4b2	
-12-replication	decision	D1511	242105a21fa45628	
+12-replication	decision	D1511	a872bff614d35f58	
 12-replication	decision	D1512	f39f7046e703848a	
 12-replication	decision	D1513	5f2e24784f3de854	
 12-replication	decision	D1514	bef1799c1589e00c	
 12-replication	decision	D1515	2c8407a4ee0bcb48	
 12-replication	decision	D1516	bf499199a1d312db	
 12-replication	decision	D1517	6565e33ecf8befaa	
-12-replication	decision	D1518	0ac847d57d53bf56	
+12-replication	decision	D1518	e15bd94d6f332fae	
 12-replication	decision	D1519	66c179d07d807994	
+12-replication	decision	D1570	5bed9cc860906795	
+12-replication	decision	D1571	4832b406d3a04250	
+12-replication	decision	D1579	ce39a16f94ff1f86	
+12-replication	decision	D1580	bb3528fa864ed8c0	
+12-replication	decision	D1584	2b096b8856f4d571	
 12-replication	decision	D1607	4050b8d142a673e6	
+12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
 12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
-12-replication	decision	D1621	2235675982f5b6f8	
+12-replication	decision	D1621	6217a09a0a92a91a	
 12-replication	decision	D1622	cfd2059d170f8b19	
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
@@ -721,7 +748,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1636	5344d0b197bf1ab5	
 12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1680	f8fb52ba80e51276	
+12-replication	decision	D1680	87007d9cc5145e17	
 12-replication	decision	D1681	10bae9b226e570dc	
 12-replication	decision	D1682	cc455bb168068ba7	
 12-replication	decision	D1683	eb1592cbf12e0bc9	
@@ -757,7 +784,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src/driver	3b4c6102551be379	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
-12-replication	tree	src/parts	128c3293d94ea397	
+12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	d1f5df1a91b29204	
 13-plugins	decision	D101	0aebf6c26c89d427	

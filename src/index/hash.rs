@@ -30,6 +30,9 @@
 //! `COUNTED_ENTRIES`. Past that it is not known cheaply, and the planner
 //! takes its own, of the keys counted (`index/stats.rs`).
 
+mod cut;
+pub(in crate::index) use cut::cut_probe;
+
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -380,6 +383,17 @@ impl Index for HashIndex {
         }
     }
 
+    /// Its table's shape, held.
+    fn hold_shape(&self) -> bool {
+        self.table.hold_shape();
+        true
+    }
+
+    /// Its buckets merged back on this thread, one after another.
+    fn reshape_held(&self, _threads: usize) -> Result<()> {
+        self.table.reshape_held()
+    }
+
     /// One look up of the bucket, then one seek of the key's tree.
     fn holds_one(&self) -> bool {
         true
@@ -388,6 +402,9 @@ impl Index for HashIndex {
     /// The key's entries in its bucket are compared with the row, no more
     /// than two pages of them, and the row is sought in the key's tree if
     /// it has one (RULES.md D2751). Nothing of them is gathered or spilled.
+    /// It keeps the default of `remove_every`, as a removal latches each
+    /// page of the chain it reads for writing, so a removal past the last
+    /// entry would have the whole chain written back (RULES.md D1497).
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         let (held, compared) = self.table.contains(&self.encoded(key)?, &row.to_be_bytes())?;
         visited(compared);
@@ -477,6 +494,16 @@ impl Index for HashIndex {
 
     fn discard(&self) {
         self.discarded.store(true, Ordering::Release);
+    }
+
+    /// By its keys' hashes reversed, then their rows (`hash/cut.rs`).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut(probe, most)
+    }
+
+    /// Each part a run of its buckets, or of a key's rows (`hash/cut.rs`).
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_at(probe, cuts)
     }
 }
 

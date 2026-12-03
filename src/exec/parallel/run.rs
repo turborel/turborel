@@ -85,7 +85,7 @@ impl<T> Lead<T> {
     /// reader would hold a moment later all the same, so nothing paces
     /// it. A run over an operator's partitions asks it, so that the
     /// threads do not wait behind one partition that takes long.
-    pub(in crate::exec) fn unmetered(wide: usize) -> Lead<T> {
+    pub(crate) fn unmetered(wide: usize) -> Lead<T> {
         Lead { wide, size: |_| 0, room: Box::new(|| usize::MAX) }
     }
 }

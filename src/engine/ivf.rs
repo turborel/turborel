@@ -21,20 +21,26 @@
 //! centroid nearest its stored vector, a code decoded for a quantized
 //! index, so the same vector always finds the same list.
 
+mod calibrate;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
 mod kmeans;
 mod lists;
+mod logged;
 mod open;
+mod parts;
 mod query;
+mod rounds;
 mod train;
 mod write;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use lists::{Layout, List};
+pub use parts::Wanted;
 pub(crate) use query::AUTO_PROBE_SHARE;
+pub use rounds::{Rounded, Widened};
 
 use crate::bytes::{Put, Reader};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -108,6 +114,12 @@ struct Shape {
     heads: Vec<PageId>,
     /// The pages to free when it is let go, once retired.
     retired: Mutex<Option<Retired>>,
+    /// The XXH3 of its trained state, once asked (`logged.rs`).
+    fingerprint: OnceLock<u64>,
+    /// The least probes that meet each accuracy from 1 to 100, as it
+    /// measured them when it trained; none until trained
+    /// (`calibrate.rs`).
+    probes: Vec<u32>,
 }
 
 /// A retired state's pages.
@@ -121,7 +133,7 @@ struct Retired {
 impl Shape {
     /// A shape of no lists yet.
     fn new(centroids: Vec<f32>, codec: Option<Arc<dyn Codec>>, layout: Layout) -> Shape {
-        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None) }
+        Shape { centroids, codec, layout, heads: Vec::new(), retired: Mutex::new(None), fingerprint: OnceLock::new(), probes: Vec::new() }
     }
 }
 
@@ -163,6 +175,9 @@ struct State {
     /// The count of its changes. Training works with no lock held, and puts
     /// its new state in place only if no change came meanwhile.
     changes: u64,
+    /// The count of the states put in place since it was made or opened,
+    /// each trained or taken from the log (RULES.md D1580).
+    generation: u64,
 }
 
 /// The settings a change of an index's options makes in place.
@@ -188,6 +203,12 @@ struct Inner {
     budget: Arc<MemoryBudget>,
     /// Buffers of searches done, for the next.
     buffers: Mutex<Vec<query::Buffers>>,
+    /// The generation of the state the log holds, logged or taken from it
+    /// (RULES.md D1580).
+    logged: AtomicU64,
+    /// Whether it follows a log another replica writes, and so trains
+    /// nothing of its own (RULES.md D1580).
+    following: AtomicBool,
 }
 
 impl Ivf {
@@ -251,6 +272,8 @@ impl Ivf {
                 memory: Mutex::new(p.memory),
                 budget: p.budget,
                 buffers: Mutex::new(Vec::new()),
+                logged: AtomicU64::new(0),
+                following: AtomicBool::new(false),
             }),
         }
     }
@@ -263,6 +286,11 @@ impl Ivf {
     /// Each vector's dimensions.
     pub fn dims(&self) -> usize {
         self.inner.dims
+    }
+
+    /// The name of the quantizer its lists' codes are of, if any.
+    pub fn quantizer_name(&self) -> Option<&str> {
+        self.inner.quantizer.as_ref().map(|q| q.name())
     }
 
     /// Changes the options that change in place. These are the lists
@@ -295,7 +323,7 @@ struct Parts {
 fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<PageId>)) -> Result<State> {
     let list = lists::new_list(pool, file)?;
     made.push(list.head);
-    let centres = write_centres(pool, file, &[], None)?;
+    let centres = write_centres(pool, file, (&[], None), &[])?;
     made.push(centres);
     let directory = lists::write_directory(pool, file, &layout, std::slice::from_ref(&list))?;
     made.extend_from_slice(&directory);
@@ -313,11 +341,13 @@ fn fresh(pool: &BufferPool, file: FileId, (layout, made): (Layout, &mut Vec<Page
         locate: Xxh3Map::default(),
         collided: Xxh3Set::default(),
         changes: 0,
+        generation: 0,
     })
 }
 
-/// Writes the centroids and codec to new pages, and gives their first page.
-fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Option<&Arc<dyn Codec>>) -> Result<PageId> {
+/// Writes the centroids, the codec and the least probes of each accuracy
+/// to new pages, and gives their first page.
+fn write_centres(pool: &BufferPool, file: FileId, (centroids, codec): (&[f32], Option<&Arc<dyn Codec>>), probes: &[u32]) -> Result<PageId> {
     let mut out = Vec::new();
     put_varint(&mut out, u64::try_from(centroids.len()).unwrap_or(u64::MAX));
     put_floats(&mut out, centroids);
@@ -331,6 +361,10 @@ fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Opti
         }
         None => out.push(0),
     }
+    put_varint(&mut out, u64::try_from(probes.len()).unwrap_or(u64::MAX));
+    for p in probes {
+        put_varint(&mut out, u64::from(*p));
+    }
     let mut w = ChainWriter::new(pool, file)?;
     if let Err(error) = w.put(&out) {
         // Unpublished; a failed free leaks pages only.
@@ -343,8 +377,13 @@ fn write_centres(pool: &BufferPool, file: FileId, centroids: &[f32], codec: Opti
 /// Centroids and the codec, if any.
 type Centres = (Vec<f32>, Option<Arc<dyn Codec>>);
 
-/// Reads the centroids and codec `write_centres` wrote at `head`.
-fn read_centres(pool: &BufferPool, file: FileId, head: PageId, (dims, quantizer): (usize, Option<&Arc<dyn Quantizer>>)) -> Result<Centres> {
+/// Reads the centroids, codec and probes `write_centres` wrote at `head`.
+fn read_centres(
+    pool: &BufferPool,
+    file: FileId,
+    head: PageId,
+    (dims, quantizer): (usize, Option<&Arc<dyn Quantizer>>),
+) -> Result<(Centres, Vec<u32>)> {
     let mut r = ChainReader::new(pool, file, head)?;
     let floats = usize::try_from(r.varint()?)
         .ok()
@@ -361,7 +400,10 @@ fn read_centres(pool: &BufferPool, file: FileId, head: PageId, (dims, quantizer)
         }
         (_, _) => return Err(corrupt("its codec is unknown or its quantizer is missing")),
     };
-    Ok((centroids, codec))
+    let count = usize::try_from(r.varint()?).ok().filter(|n| *n == 0 || *n == calibrate::ACCURACIES);
+    let count = count.ok_or_else(|| corrupt("its probes are malformed"))?;
+    let probes = (0..count).map(|_| r.varint().map(|p| u32::try_from(p).unwrap_or(u32::MAX))).collect::<Result<Vec<u32>>>()?;
+    Ok(((centroids, codec), probes))
 }
 
 /// The meta page. It holds the tag, version, dimensions and seed, the

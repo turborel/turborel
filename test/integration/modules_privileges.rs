@@ -65,10 +65,10 @@ fn execute_on_the_module_invokes_its_routines_8_1() {
     assert_eq!(rows(&b, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.MODULES"), ["0"]);
     assert_eq!(rows(&b, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.ROUTINES WHERE MODULE_NAME = 'SHOP'"), ["0"]);
     let e = a.run("GRANT EXECUTE ON PROCEDURE PLACE TO B").unwrap_err();
-    assert!(e.rule.as_deref().unwrap_or_default().contains("§11.60 GR1"), "{e:?}");
+    assert!(e.rule().unwrap_or_default().contains("§11.60 GR1"), "{e:?}");
     a.rollback().unwrap();
     let e = a.run("GRANT SELECT ON MODULE SHOP TO B").unwrap_err();
-    assert!(e.rule.as_deref().unwrap_or_default().contains("§10.2 SR1"), "{e:?}");
+    assert!(e.rule().unwrap_or_default().contains("§10.2 SR1"), "{e:?}");
     a.rollback().unwrap();
     a.run("GRANT EXECUTE ON MODULE SHOP TO B").unwrap();
     a.commit().unwrap();

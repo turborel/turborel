@@ -24,6 +24,7 @@ mod computed_keys;
 mod conditions;
 mod copy_columns;
 mod cost_model;
+mod cut_hash_rtree;
 mod explain_unrun;
 mod io_path;
 // The count's mutations, beside the areas as `list.rs` holds no more
@@ -64,6 +65,9 @@ mod followed_history;
 mod formats;
 mod found_tail;
 mod fragments;
+mod fulltext_cuts;
+mod graph_json_xml_cuts;
+mod graph_linked;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -73,7 +77,9 @@ mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
+mod index_cuts;
 mod insert_values;
+mod ivf_logged;
 mod join_build;
 mod join_estimates;
 mod join_table;
@@ -81,6 +87,7 @@ mod joins;
 mod kernels;
 mod lane_parse;
 mod late;
+mod lateral_steps;
 mod like_coded;
 mod like_entries;
 mod like_pieces;
@@ -120,6 +127,7 @@ mod retained;
 mod review_fixes;
 mod rewrites;
 mod row_path;
+mod scan_cuts;
 mod semi_joins;
 mod served_databases;
 mod server_lines;
@@ -128,6 +136,7 @@ mod shared_chunks;
 mod shared_lines;
 mod shared_work;
 mod similar;
+mod single_spread;
 mod skipping;
 mod sorts;
 mod spilled_joins;
@@ -142,6 +151,7 @@ mod subquery_plans;
 mod table_activity;
 mod text_lanes;
 mod tls_offer;
+mod trained_builds;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -150,6 +160,7 @@ mod unnesting;
 mod unread_texts;
 mod uuid;
 mod vetted;
+mod walk_shares;
 mod wide_parts;
 mod widths;
 mod windows_batched;
@@ -328,7 +339,7 @@ fn planner() -> [&'static [Mutation]; 18] {
 
 /// The areas run after the planner's, in order. JSON's, full text's and
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
-/// `last`, `closing` and `grouping`.
+/// `last`, `closing`, `grouping` and `newest`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
     let json: [&'static [Mutation]; 18] = [
         &super::projection::PROJECTION,
@@ -369,7 +380,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::xquery_modules::XQUERY_MODULES,
         &super::xml::XML,
     ];
-    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping())
+    json.into_iter().chain(xml).chain(plugins()).chain(last()).chain(closing()).chain(grouping()).chain(newest())
 }
 
 /// The areas run after `last`, in order, in a list of their own as `last`
@@ -424,7 +435,7 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newest areas, in order, in a list of their own as `closing` holds
+/// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
 fn grouping() -> [&'static [Mutation]; 41] {
     [
@@ -447,26 +458,44 @@ fn grouping() -> [&'static [Mutation]; 41] {
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
         &fragments::FRAGMENTS,
+        &index_cuts::INDEX_CUTS,
         &spread_parts::SPREAD_PARTS,
-        &open_time::OPEN_TIME,
         &mended_lookups::MENDED_LOOKUPS,
         &parallel_builds::PARALLEL_BUILDS,
+        &trained_builds::TRAINED_BUILDS,
+        &cut_hash_rtree::CUT_HASH_RTREE,
+        &open_time::OPEN_TIME,
         &super::counters::COUNTERS,
         &super::metering::METERING,
         &exact_waits::EXACT_WAITS,
         &served_databases::SERVED_DATABASES,
+        &ivf_logged::IVF_LOGGED,
+        &graph_linked::GRAPH_LINKED,
         &icons::ICONS,
+        &fulltext_cuts::FULLTEXT_CUTS,
+        &graph_json_xml_cuts::GRAPH_JSON_XML_CUTS,
+        &lateral_steps::LATERAL_STEPS,
+        &scan_cuts::SCAN_CUTS,
         &xml_runs::XML_RUNS,
         &histories::HISTORIES,
         &histories::CLUSTER,
         &stalls::STALLS,
+    ]
+}
+
+/// The newest areas, in order, in a list of their own as `grouping`
+/// holds no more.
+fn newest() -> [&'static [Mutation]; 11] {
+    [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,
         &long_values::LONG_VALUES,
+        &walk_shares::WALK_SHARES,
         &table_activity::TABLE_ACTIVITY,
+        &single_spread::SINGLE_SPREAD,
         &tls_offer::TLS_OFFER,
         &super::rtree_overflow::RTREE_OVERFLOW,
     ]

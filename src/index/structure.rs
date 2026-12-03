@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
-    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, xml,
+    Approximation, ConcurrentLoad, Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery,
+    NeighbourEntries, PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, SpreadLoad, Walk, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -138,44 +138,44 @@ pub trait Index: Send + Sync {
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn crate::fulltext::rank::Statistics>>> {
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D1578) The statistics a part sent to another
+    /// member carries for Rank of `patterns` by its column, a snapshot's
+    /// of the terms they expand to. None by default, as it ranks nothing,
+    /// and none if it cannot send them, which keeps the part home.
+    ///
+    /// # Errors
+    ///
+    /// As reading them.
+    fn shipped_statistics(self: Arc<Self>, _patterns: &[crate::value::Value]) -> Result<Option<crate::fulltext::shipped::Shipped>> {
+        Ok(None)
+    }
     /// A fixed projection of original keys, or none for exact keys.
     /// See [`KeyProjection`] for counts, candidate and recheck contracts.
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         None
     }
-    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134).
-    /// Every entry it returns has a key whose envelope, as the index keys
-    /// it, meets one of them. So a serializable read of its rows is of that
-    /// region alone. It is empty if the search returns none. By default,
-    /// none, and the read counts as of the whole table. It is asked with no
-    /// storage lock held, before the search.
+    /// \[DESIGN\] The envelopes a search for `probe` reads (RULES.md D134). Every entry it returns has a key whose envelope, as the
+    /// index keys it, meets one of them. So a serializable read of its rows is of that region alone. It is empty if the search returns
+    /// none. By default, none, and the read counts as of the whole table. It is asked with no storage lock held, before the search.
     fn read_region(&self, _probe: &Probe) -> Option<Vec<crate::spatial::Bounds>> {
         None
     }
-    /// \[DESIGN\] Its keys as a tree of envelopes, which a join descends
-    /// together with another index's (RULES.md D138). Its pairs, as a
-    /// search's entries, may include entries of versions a reader does
-    /// not see. None by default, and the join probes it instead.
+    /// \[DESIGN\] Its keys as a tree of envelopes, which a join descends together with another index's (RULES.md D138). Its pairs, as a
+    /// search's entries, may include entries of versions a reader does not see. None by default, and the join probes it instead.
     fn envelopes(&self) -> Option<Envelopes> {
         None
     }
-    /// Adds an entry of `row` under `key`. Keys containing a null are
-    /// inserted only into the index of a UNIQUE NULLS NOT DISTINCT
-    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`. A
-    /// comparison with null is never true [X3.135-1986 §5.11 GR2], so no
-    /// comparison probe matches them. `Probe::Predicate` may return them
-    /// as extra candidates (D34).
+    /// Adds an entry of `row` under `key`. Keys containing a null are inserted only into the index of a UNIQUE NULLS NOT DISTINCT
+    /// constraint [ISO/IEC 9075-2:2023 §11.7], to be found by `rows`. A comparison with null is never true [X3.135-1986 §5.11 GR2], so
+    /// no comparison probe matches them. `Probe::Predicate` may return them as extra candidates (D34).
     ///
     /// # Errors
     ///
     /// The index cannot hold the entry, or its storage fails.
     fn insert(&self, key: Key, row: RowId) -> Result<()>;
-    /// \[DESIGN\] As `insert`, and whether the index holds no entry of
-    /// another row under `key` once it is in. So a UNIQUE constraint need
-    /// not look for one at the statement's end (`db/assignment.rs`). If two
-    /// rows' entries are inserted at once, one of the two must say not, so
-    /// the index decides as it inserts or after. It says not when unsure.
-    /// By default, `insert`, then `rows` of `key`.
+    /// \[DESIGN\] As `insert`, and whether the index holds no entry of another row under `key` once it is in. So a UNIQUE constraint
+    /// need not look for one at the statement's end (`db/assignment.rs`). If two rows' entries are inserted at once, one of the two
+    /// must say not, so the index decides as it inserts or after. It says not when unsure. By default, `insert`, then `rows` of `key`.
     ///
     /// # Errors
     ///
@@ -207,11 +207,9 @@ pub trait Index: Send + Sync {
     fn insert_sorted(&self, entries: &[(Key, RowId)], alone: bool) -> Result<Vec<bool>> {
         entries.iter().map(|(key, row)| self.insert_from(key, *row, alone)).collect()
     }
-    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the empty
-    /// index, which nothing else reads or writes meanwhile. The default
-    /// inserts them one by one. A method may build it whole instead, sorting
-    /// the entries in a spill area of `work` as its `Area` asks
-    /// (`spill::sorted_records`).
+    /// \[DESIGN\] Adds every entry of `entries`, in any order, to the empty index, which nothing else reads or writes meanwhile. The
+    /// default inserts them one by one. A method may build it whole instead, sorting the entries in a spill area of `work` as its
+    /// `Area` asks (`spill::sorted_records`).
     ///
     /// # Errors
     ///
@@ -224,11 +222,9 @@ pub trait Index: Send + Sync {
         }
         Ok(())
     }
-    /// \[DESIGN\] Adds every entry of `entries`, in any order, as `load`
-    /// does, to an index that writers may change meanwhile. A CREATE INDEX
-    /// build uses it, and the writes keep the index up to date as it fills
-    /// (`db/indexes.rs`). By default, `insert`, one by one. A method may
-    /// build it whole beside the writers' entries and keep both (RULES.md D139).
+    /// \[DESIGN\] Adds every entry of `entries`, in any order, as `load` does, to an index that writers may change meanwhile. A CREATE
+    /// INDEX build uses it, and the writes keep the index up to date as it fills (`db/indexes.rs`). By default, `insert`, one by one. A
+    /// method may build it whole beside the writers' entries and keep both (RULES.md D139).
     ///
     /// # Errors
     ///
@@ -241,19 +237,15 @@ pub trait Index: Send + Sync {
         }
         Ok(())
     }
-    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if
-    /// it is loaded so, which a parallel fill makes and sorts the records
-    /// of on many threads (`db/fill.rs`). By default, none, and the fill
-    /// hands `load` or `load_beside_writers` the entries in the order one
-    /// thread reads them.
+    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if it is loaded so, which a parallel fill makes and sorts the
+    /// records of on many threads (`db/fill.rs`). By default, none, and the fill hands `load` or `load_beside_writers` the entries in
+    /// the order one thread reads them.
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
         let _ = kind;
         None
     }
-    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads
-    /// and the work that writes, if its load of `kind` adds each entry as a
-    /// writer adds one, which a parallel fill does the first part of on
-    /// many threads (`db/fill.rs`). By default, none.
+    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads and the work that writes, if its load of `kind` adds each
+    /// entry as a writer adds one, which a parallel fill does the first part of on many threads (`db/fill.rs`). By default, none.
     fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
         let _ = kind;
         None
@@ -265,10 +257,8 @@ pub trait Index: Send + Sync {
         let _ = kind;
         None
     }
-    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers
-    /// to run its passes on, if it takes every entry before it writes any,
-    /// which a parallel fill hands the entries in order (`db/fill.rs`). By
-    /// default, none.
+    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers to run its passes on, if it takes every entry before it
+    /// writes any, which a parallel fill hands the entries in order (`db/fill.rs`). By default, none.
     fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
         let _ = kind;
         None
@@ -286,13 +276,10 @@ pub trait Index: Send + Sync {
     ///
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
-    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
-    /// of each row it touched as it mends an index (RULES.md D1497). A
-    /// method that answers by a look up of the one entry, whose cost does
-    /// not grow with the rows that share the key nor with the entries the
-    /// index holds, says so by `holds_one`, and every built-in method does
-    /// (RULES.md D2750). By default, whether `rows` gives it, which reads
-    /// every row of the key.
+    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it of each row it touched as it mends an index (RULES.md
+    /// D1497). A method that answers by a look up of the one entry, whose cost does not grow with the rows that share the key nor with
+    /// the entries the index holds, says so by `holds_one`, and every built-in method does (RULES.md D2750). By default, whether `rows`
+    /// gives it, which reads every row of the key.
     ///
     /// # Errors
     ///
@@ -302,14 +289,39 @@ pub trait Index: Send + Sync {
         crate::index::visited(rows.len());
         Ok(rows.contains(&row))
     }
-    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry
-    /// asked of, at a cost that does not grow with the rows that share its
-    /// key. Recovery asks the entries of an index that does not one key at
-    /// a time, each key's rows read once for every row of a batch that
-    /// wants it (`db/recovery/mend.rs`). By default not, as the default
-    /// `holds` reads `rows`.
+    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry asked of, at a cost that does not grow with the rows that
+    /// share its key. Recovery asks the entries of an index that does not one key at a time, each key's rows read once for every row of
+    /// a batch that wants it (`db/recovery/mend.rs`). By default not, as the default `holds` reads `rows`.
     fn holds_one(&self) -> bool {
         false
+    }
+    /// \[DESIGN\] Takes back every entry of `row` under `key`, and gives whether it held any, or none if it cannot take them back so. A
+    /// method that can takes them back in one pass over where they are, not a look up before each removal and one after the last, as
+    /// recovery takes them back otherwise (RULES.md D1497). By default it cannot.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let _ = (key, row);
+        Ok(None)
+    }
+    /// \[DESIGN\] Holds back the change of shape its removals would make, as a B-link tree's taking out of leaves left sparse, until
+    /// `reshape_held`, and gives whether it does. Recovery then takes back its entries on many threads at once, as their removals
+    /// change only entries, so its pages, and those freed, do not hang on how the threads met (RULES.md D1497). By default it holds
+    /// nothing back, and one thread takes back its entries.
+    fn hold_shape(&self) -> bool {
+        false
+    }
+    /// Makes the change of shape held back since `hold_shape`, on up to `threads` threads, the caller's own among them, so the result
+    /// is the same however many, with no other operation on it under way.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        let _ = threads;
+        Ok(())
     }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them
@@ -403,6 +415,169 @@ pub trait Index: Send + Sync {
     /// as by default.
     fn ranges_at(self: Arc<Self>, _probe: &Probe, _cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
         None
+    }
+    /// \[DESIGN\] (RULES.md D1579) The keys, in an order of its entries every member of a replica group shares, that cut
+    /// the candidates `nearest` or `approximate` finds of `query` into up to `most` parts searched apart. Each part's
+    /// candidates come best first under the same contract as the whole search's, so the best rows of every part hold
+    /// the best rows of the whole. By default, none, the search uncut.
+    fn nearest_cuts(&self, _query: &NearestQuery, _most: usize) -> Option<Vec<Vec<u8>>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1579) The candidates of part `n` of the search of `query` cut at `cuts`, keys
+    /// `nearest_cuts` gave of this index or of its copy on another member, as `nearest` gives them of a query
+    /// asking nothing approximate and as `approximate` gives them of one that does, `filter` asked as it asks it.
+    /// Part n holds the candidates above cut n - 1 up to cut n, including it, the last those above the last cut. A
+    /// part is never searched wider on its own. None if it cannot cut them so, as by default.
+    ///
+    /// # Errors
+    ///
+    /// As `nearest` and `approximate`.
+    fn nearest_part(
+        self: Arc<Self>,
+        _query: &NearestQuery,
+        _budget: &Arc<crate::memory::MemoryBudget>,
+        _filter: Option<&mut dyn RowFilter>,
+        _part: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1584) Of an index whose nearest reads are cut into shares of one whole search (`index/shares.rs`), what
+    /// that search walks and gives of `approximation` of its key's column `column`. By default none, its parts searched apart.
+    fn nearest_walk(&self, _column: usize, _approximation: &Approximation) -> Option<Walk> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) Whether this copy may search the parts of a nearest read of its key's column `column` another copy
+    /// cut at `cuts`, asked once for all of a part's morsels. By default it may, each part checked as it is searched.
+    fn nearest_holds(&self, _column: usize, _cuts: &[Vec<u8>]) -> bool {
+        true
+    }
+    /// \[DESIGN\] (RULES.md D1580, D1518) Of an index that searches the k nearest in rounds, what the first round of `approximation` of
+    /// its key's column `column` reads, as the costing weighs its parts. By default none.
+    fn nearest_round(&self, _column: usize, _approximation: &Approximation) -> Option<super::Round> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds, if it searches `query` so (`index/rounds.rs`). By default
+    /// none.
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn super::NearestRounds>> {
+        let _ = query;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each part of its searches finds, beyond the rows the log gives
+    /// it. A copy on another member searches a part this index cut only if its fingerprint is this one's. By default, none, nothing
+    /// beyond its rows.
+    fn fingerprint(&self) -> Option<u64> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its structure it logged or applied, for an index whose structure
+    /// the log holds change by change. Two copies that applied the same changes in order give the same. By default, none.
+    fn structure_seq(&self) -> Option<u64> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the log does not hold yet, by its generation, as its method
+    /// writes it. By default, none.
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) The log holds the state of `generation` that `trained` gave. By default, nothing.
+    fn logged(&self, _generation: u64) {}
+    /// \[DESIGN\] (RULES.md D1580) Takes `state`, which its copy on the primary trained and logged, in place of training. By default,
+    /// it trains nothing, and is refused one.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if it takes none, or `state` is malformed. Its storage's.
+    fn train_as(&self, _state: &[u8]) -> Result<()> {
+        Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a trained state is logged of an index that trains none"))
+    }
+    /// \[DESIGN\] (RULES.md D1580) Whether its database follows a log another replica writes, so it trains nothing of its own. By
+    /// default, nothing.
+    fn follow(&self, _following: bool) {}
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure change by change, so a copy applies its changes and recomputes
+    /// none. A replay then neither builds it from its table's rows nor mends it. By default, no.
+    fn logs_structure(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes of its structure from now on, or none. If `whole`, the
+    /// sink's first run is the whole structure, which a copy takes in place of whatever it held, as an index just built is logged. By
+    /// default, nothing.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn link_to(&self, _sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, _whole: bool) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure `deltas`, numbered from `first`, that another copy logged. It
+    /// says whether it lost the stream of them, as a change of a part it never held, so it waits for a run of the whole structure. By
+    /// default refused.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -916 if its structure is not logged, or `deltas` are malformed. Its storage's.
+    fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
+    }
+    /// \[DESIGN\] (RULES.md D1584) Holds a run of its whole structure begun and not ended, as a copy that replayed its definition does
+    /// until the run that follows it ends. By default, nothing.
+    fn begin_run(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole structure, as an index built again of its rows in place of one
+    /// that lost the stream. By default, nothing.
+    fn await_whole(&self) {}
+    /// \[DESIGN\] (RULES.md D1584) The part of it that takes its entries from the rows a copy replays, though the log holds its
+    /// structure, as a hybrid index's text part. Recovery and a copy following mend or fill it alone. By default, none.
+    fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole structure from the log, else whether the last it began ended,
+    /// so a run a crash cut short is told from one applied whole. By default, none.
+    fn whole_run(&self) -> Option<bool> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole structure (`await_whole`). By default, never.
+    fn awaits_whole(&self) -> bool {
+        false
+    }
+    /// Empties the lists of its structure, as a copy whose pages were damaged holds lists its primary never held. By default, nothing.
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {}
+    /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an index rebuilt in its place takes (`train_as`). None for a
+    /// state not yet logged. By default, none.
+    fn carried(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1580) What it trained, as `trained` writes it, and the rows of each of its lists, ascending, for a test to
+    /// compare. By default, none.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<super::Listed>> {
+        Ok(None)
+    }
+    /// \[DESIGN\] (RULES.md D1584) Adds `by` to every fingerprint it gives from now on, so a test may make a copy differ from the
+    /// others. By default, nothing.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, _by: u64) {}
+    /// The vector of `key` as the index would keep it, read back of its code if it codes its vectors, for a test to compare with
+    /// what it holds (RULES.md D1584). By default, none, as it says nothing of it.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, _key: &Key) -> Result<Option<Vec<f32>>> {
+        Ok(None)
+    }
+    /// Each entry whose code, kept apart from its vector, is not its vector's under the index's codebook, for a test to check what
+    /// recovery left (RULES.md D1584). By default, none, as it keeps no code apart.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
     }
     /// What finds this index again when the database is opened
     /// (`IndexMethod::open`), kept in the catalog. By default, nothing.

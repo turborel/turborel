@@ -52,11 +52,11 @@ fn savepoint_statements_are_read_17_5() {
 #[test]
 fn and_chain_is_refused_17_8() {
     let both = refusal("ROLLBACK AND CHAIN TO SAVEPOINT S1");
-    assert_eq!((both.code, both.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §17.8 SR1")));
+    assert_eq!((both.code, both.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §17.8 SR1")));
     let rolled = refusal("ROLLBACK AND CHAIN");
-    assert_eq!((rolled.code, rolled.rule.as_deref()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §17.8 CR2")));
+    assert_eq!((rolled.code, rolled.rule()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §17.8 CR2")));
     let committed = refusal("COMMIT WORK AND CHAIN");
-    assert_eq!((committed.code, committed.rule.as_deref()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §17.7 CR1")));
+    assert_eq!((committed.code, committed.rule()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §17.7 CR1")));
     for text in ["COMMIT TO SAVEPOINT S1", "ROLLBACK TO S1", "ROLLBACK AND NO S1", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT 1"] {
         assert_eq!(refusal(text).code, Code::Syntax, "{text}");
     }

@@ -98,6 +98,9 @@ struct Replaying {
     definitions: Definitions,
     pending: HashMap<TxId, Vec<(Lsn, Change)>>,
     lobs: HashMap<TxId, Vec<(Lsn, Change)>>,
+    /// The stale entries of indexes whose structure the log holds, taken
+    /// back once every record is replayed (`recovery/stale.rs`).
+    deferred: Vec<(String, RowId, Key)>,
 }
 
 impl Replaying {
@@ -122,12 +125,20 @@ impl Replaying {
 /// The most entries of one row under one key mending takes back.
 const MOST_ENTRIES: usize = 1_024;
 
-/// Takes back every entry of `row` under `key` in `index`.
+/// Takes back every entry of `row` under `key` in `index`. It is looked up
+/// first, as most entries taken back are not held, and a removal latches
+/// its page for writing, which marks the page to be written back even when
+/// nothing in it changes. One held is taken back by the index's own taking
+/// back if it has one (`Index::remove_every`), else by a look up before
+/// each removal.
 ///
 /// # Errors
 ///
 /// The index's. SQLCODE -910 if it still holds the row at the bound.
 fn take_back(index: &dyn Index, key: &Key, row: RowId) -> Result<()> {
+    if !index.holds(key, row)? || index.remove_every(key, row)?.is_some() {
+        return Ok(());
+    }
     for _ in 0..MOST_ENTRIES {
         if !index.holds(key, row)? {
             return Ok(());
@@ -216,7 +227,7 @@ impl Database {
         let keeping = matches!(definitions, Definitions::Following(_));
         let mut analysis = Analysis::captured_at(captured);
         let mut changes = Changes::new(self.snapshot()?.list_space());
-        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new() };
+        let mut replaying = Replaying { definitions, pending: HashMap::new(), lobs: HashMap::new(), deferred: Vec::new() };
         for read in records {
             let (lsn, record) = read?;
             report.records = report.records.saturating_add(1);
@@ -225,6 +236,7 @@ impl Database {
                 changes.push(change, &mut encode_change)?;
             }
         }
+        self.take_back_deferred(std::mem::take(&mut replaying.deferred))?;
         // [EXTENSION] The groups of loads still open as a table was stored are
         // kept or dropped first (RULES.md D533).
         self.settle_loads(&analysis)?;
@@ -266,6 +278,45 @@ impl Database {
             Change::GroupLoaded(g) => Some(groups::change((lsn, tx), g)),
             Change::Update { table, generation, row, before, after } => change(table, generation, row, Some(before), Some(after)),
             Change::Delete { table, generation, row, before } => change(table, generation, row, Some(before), None),
+            other @ (Change::Schema { .. }
+            | Change::CreateIndex { .. }
+            | Change::DropIndex { .. }
+            | Change::AlterIndex { .. }
+            | Change::Setting { .. }
+            | Change::User { .. }
+            | Change::Owner { .. }
+            | Change::RoleCreator { .. }
+            | Change::UserLimits { .. }
+            | Change::UserRole { .. }
+            | Change::UserSignIn { .. }
+            | Change::Sequence { .. }
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. }
+            | Change::Drop { .. }
+            | Change::AlterTable { .. }
+            | Change::Defined { .. }
+            | Change::Spatial(_)
+            | Change::Commit { .. }
+            | Change::Abort { .. }
+            | Change::Stale { .. }
+            | Change::LobStale { .. }
+            | Change::LobPut { .. }
+            | Change::StatementUndone { .. }
+            | Change::Checkpoint
+            | Change::RestorePoint { .. }) => {
+                self.replay_other((lsn, tx), other, replaying, report)?;
+                None
+            }
+        }))
+    }
+
+    /// Replays the record `change` of no row change, logged at `lsn` by
+    /// `tx`. A definition is made or kept for its commit, a commit makes
+    /// what its transaction kept, an abort forgets it, and a statement
+    /// undone cancels its changes.
+    fn replay_other(&self, (lsn, tx): (Lsn, TxId), change: Change, replaying: &mut Replaying, report: &mut RecoveryReport) -> Result<()> {
+        match change {
             definition @ (Change::Schema { .. }
             | Change::CreateIndex { .. }
             | Change::DropIndex { .. }
@@ -278,33 +329,25 @@ impl Database {
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Sequence { .. }
-            | Change::Reconfiguration { .. }) => {
-                self.definition_at((lsn, tx), definition, replaying, report)?;
-                None
-            }
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
             definition @ (Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_)) => {
                 replaying.pending.entry(tx).or_default().push((lsn, definition));
-                None
             }
-            Change::Commit { .. } => {
-                self.committed((lsn, tx), replaying, report)?;
-                None
-            }
+            Change::Commit { .. } => self.committed((lsn, tx), replaying, report)?,
             Change::Abort { .. } => {
                 replaying.pending.remove(&tx);
                 replaying.lobs.remove(&tx);
-                None
             }
-            kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => {
-                self.kept_at((lsn, tx), kept, replaying)?;
-                None
+            kept @ (Change::Stale { .. } | Change::LobStale { .. } | Change::LobPut { .. }) => self.kept_at((lsn, tx), kept, replaying)?,
+            Change::StatementUndone { from } => replaying.cancel(tx, from),
+            Change::Checkpoint | Change::RestorePoint { .. } => {}
+            Change::Insert { .. } | Change::InsertRows { .. } | Change::GroupLoaded(_) | Change::Update { .. } | Change::Delete { .. } => {
+                return Err(SqlError::new(Code::Corrupt, "[DESIGN] a row change is replayed as one"));
             }
-            Change::StatementUndone { from } => {
-                replaying.cancel(tx, from);
-                None
-            }
-            Change::Checkpoint | Change::RestorePoint { .. } => None,
-        }))
+        }
+        Ok(())
     }
 
     /// [ISO/IEC 9075:1992 §20.1 GR6b ii] Makes the definitions `tx` made,
@@ -319,7 +362,7 @@ impl Database {
             }
         }
         for (at, kept) in replaying.lobs.remove(&tx).unwrap_or_default() {
-            self.replay_kept(at, kept, &replaying.definitions)?;
+            self.replay_kept(at, kept, replaying)?;
         }
         Ok(())
     }
@@ -338,7 +381,13 @@ impl Database {
         if tx != NO_TRANSACTION && matches!(definition, Change::Schema { .. }) {
             replaying.pending.entry(tx).or_default().push((lsn, definition));
         } else if replaying.replays(lsn) {
-            self.replay_definition(&definition)?;
+            // [DESIGN] RULES.md D1584. Applied from the state as it stands,
+            // as no definition changes.
+            if let Change::Linked { index, first, deltas } = &definition {
+                self.apply_linked(index, (*first, deltas), lsn)?;
+            } else {
+                self.replay_definition(&definition)?;
+            }
             report.definitions = report.definitions.saturating_add(1);
         }
         Ok(())
@@ -363,7 +412,7 @@ impl Database {
                         nulls: false,
                         expressions: expressions.clone(),
                     };
-                    st.create_index(&spec)?;
+                    st.replay_index(&spec)?;
                 }
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,
@@ -379,6 +428,12 @@ impl Database {
                 Change::UserSignIn { name, sign_in } => st.users.replay_sign_in(name, Some(*sign_in)),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
+                // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
+                Change::Trained { index, state } => st.train_index(index, state)?,
+                // [DESIGN] RULES.md D1584. Its structure changed as its
+                // primary's copy changed, whether it took the run or waits
+                // for the whole index.
+                Change::Linked { index, first, deltas } => st.index_of(index)?.apply_linked(*first, deltas).map(|_| ())?,
                 // [DESIGN] RULES.md D62. Its counter goes on from there.
                 Change::Sequence { name, epoch, resume } => st.sequences.replay(name, *epoch, *resume)?,
                 Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_) => {
@@ -427,7 +482,13 @@ impl State {
             // Made as CREATE INDEX made it, its options and its table's
             // read again (RULES.md D41).
             let index: Arc<dyn Index> = Arc::from(method.create_on(&types, (table, &ix))?);
+            // [DESIGN] RULES.md D1580. Following, it trains nothing, and what
+            // the log holds of it it keeps.
+            index.follow(self.holding());
             self.load_index(&index, &ix, Timestamp::MAX)?;
+            if let Some(state) = self.indexes.get(&ix.name).and_then(|old| old.carried()) {
+                index.train_as(&state)?;
+            }
             self.indexes.insert(ix.name.clone(), index);
         }
         Ok(())

@@ -21,6 +21,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::{Rng, exec, rows, set_all_rules};
 
+mod indexed;
 mod spread;
 
 /// The seed of a run when `SEED_VAR` gives none.

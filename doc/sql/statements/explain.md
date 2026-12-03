@@ -57,7 +57,9 @@ EXECUTOR.SPREAD_MEMBERS, a part worth it runs some of its morsels on the
 other members too, and its line adds the most it may spread over, as
 `Parallel  (degree=2, spread over up to 2 members)`. EXPLAIN ANALYZE
 notes of such a part `morsels on members`, the morsels the members gave,
-and `rerun here`, those placed on a member that read here in its place
+and `rerun here`, those placed on a member that read here in its place.
+A nearest read an IVF index searches in rounds notes `rounds`, how many
+it took
 ([Spreading Queries](../../operator/13-spreading.md)).
 
 A query that only counts a table's rows, `SELECT COUNT(*) FROM T` with

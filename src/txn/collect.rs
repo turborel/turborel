@@ -244,11 +244,11 @@ impl State {
         let found: OnceCell<Vec<Found<'_>>> = OnceCell::new();
         let indexes: OnceCell<Vec<(&dyn Index, &IndexDesc, Sharing)>> = OnceCell::new();
         let of_table = || {
-            self.catalog.indexes(table).into_iter().filter_map(|ix| Some((ix.name.as_str(), self.index_of(&ix.name).ok()?, ix))).collect()
+            self.catalog.indexes(table).into_iter().filter_map(|ix| Some((ix.name.as_str(), self.collected_part(&ix.name)?, ix))).collect()
         };
         // The entries owed go first. Then each version's entries go as it
         // is removed, and an entry not taken back is owed (`txn/owed.rs`).
-        lock.owed.retry(&|name, index| self.index_of(name).is_ok_and(|now| Arc::ptr_eq(now, index)));
+        lock.owed.retry(&|name, index| self.collected_part(name).is_some_and(|now| Arc::ptr_eq(&now, index)));
         // [EXTENSION] The global indexes over a partition's rows, whose
         // entries go with its versions. One not taken back is passed over
         // by every reader, which reads its row again (RULES.md D157).
@@ -260,7 +260,7 @@ impl State {
         // A version whose every entry its successor shares is not read
         // (RULES.md D750). This never holds in a partition with global
         // indexes, whose entries are each version's own.
-        let sharing = || found.get_or_init(of_table).iter().map(|&(_, index, ix)| (&**index, ix, Sharing::of(ix, lock))).collect();
+        let sharing = || found.get_or_init(of_table).iter().map(|(_, index, ix)| (&**index, *ix, Sharing::of(ix, lock))).collect();
         let needs = |kept: Kept| {
             needs_row(!globals.get_or_init(over).is_empty(), indexes.get_or_init(sharing).iter().map(|&(_, _, shared)| shared), kept)
         };
@@ -309,7 +309,7 @@ pub(crate) fn remove_entries(indexes: &[(&dyn Index, &IndexDesc, Sharing)], id: 
 type Resolved<'a> = (Option<&'a Arc<TableLock>>, Option<&'a Arc<dyn TableStorage>>);
 
 /// An index of a table collected, with its name and its description.
-type Found<'a> = (&'a str, &'a Arc<dyn Index>, &'a IndexDesc);
+type Found<'a> = (&'a str, Arc<dyn Index>, &'a IndexDesc);
 
 /// \[EXTENSION\] A global index over a partition's rows (RULES.md D157),
 /// its description, and the partition's id its entries carry.
@@ -332,7 +332,7 @@ fn unchanged(left: Option<bool>, noted: Option<bool>) -> bool {
 /// of its index in `found` and its key.
 fn owed_entries(found: &[Found<'_>], failed: Vec<(usize, Key)>) -> Vec<Entry> {
     let owed =
-        |(at, key)| found.get(at).map(|&(name, index, _): &Found<'_>| Entry { name: name.to_owned(), index: Arc::clone(index), key });
+        |(at, key)| found.get(at).map(|(name, index, _): &Found<'_>| Entry { name: (*name).to_owned(), index: Arc::clone(index), key });
     failed.into_iter().filter_map(owed).collect()
 }
 

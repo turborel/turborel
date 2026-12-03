@@ -1031,7 +1031,23 @@ as the core of its verification approach (§8).
 | D1565 | A method whose structure takes inserts at once is filled by its inserts on every worker of the fill |
 | D1566 | A b-tree filled beside writers has each worker load its own sorted run, nothing merged |
 | D1567 | An HNSW graph's nodes sit in arrays reserved ahead, read with no lock, each list written under its node's lock |
+| D1568 | A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers |
 | D1569 | A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone |
+| D1570 | Every method's index is cut in an order every member shares, and EXPLAIN names it |
+| D1571 | A part's fragment carries a call's probe and the conjunct its scan decides |
+| D1572 | A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them |
+| D1573 | An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe |
+| D1574 | A json index is cut by its documents, every entry by row and a call by hash and row |
+| D1575 | An XML index is cut by row, and its probe goes in a part |
+| D1576 | A label, reachability and adjacency index is cut at the keys of its tree |
+| D1577 | A full-text index numbers its documents by their rows |
+| D1578 | A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics |
+| D1579 | A nearest read is cut into parts its index gives, each its best rows, merged by distance and row |
+| D1580 | An IVF index's training is logged and taken by every copy, and its nearest reads are cut by the lists they probe |
+| D1581 | An inverted index's search is cut by row |
+| D1582 | A hybrid index is cut as its parts cut theirs |
+| D1583 | Each method's cut is tested alike, alone, in parts and spread |
+| D1584 | A vector index's fingerprint is its trained state or its graph in an order of its rows, a graph's nearest read is cut into shares of one whole walk by row, and a member searches a part only of its own |
 | D1585 | The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost |
 | D1590 | A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record |
 | D1591 | A target is met only once the backup's own records are all replayed, and a time before the backup began is refused |
@@ -1048,6 +1064,7 @@ as the core of its verification approach (§8).
 | D1602 | Each Windows build is checked to carry its icon, read back from the program as Windows reads it |
 | D1603 | The image is described by the labels of the OCI image specification, and shows the server's icon as its logo |
 | D1604 | Each program's installer icons are kept at fixed paths in `artwork/`, the same files as the program's own |
+| D1605 | A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members |
 | D1607 | A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names |
 | D1608 | A column of one width past a bound is kept with the columns of varying width, so a long vector or BINARY string goes out of line |
 | D1610 | A release's files are built on a runner of each platform from its tag, checked, and made a draft that a maintainer publishes, and a run by hand is a dry run |
@@ -1153,6 +1170,8 @@ as the core of its verification approach (§8).
 | D2757 | SERVER.TLS_KEY_EXCHANGE names the key exchange groups in order, rustls's hybrid order by default, for clients and links alike |
 | D2758 | The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise |
 | D2759 | A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3 |
+| D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
+| D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 
 ### The project
@@ -5669,6 +5688,13 @@ gate that the certified read has (`physical/nearest/safe.rs`).
   FLOAT64, and the metric must be built in, so an error is raised alike
   for every row.
 
+A select list that names the vector column and the distance beside the
+distance it orders by makes a projection of columns and that distance
+below the sort. The planner reads the nearest read through it, each
+column the one it projects and the distance the call, so the index is
+read and each row's vector is read by its row identifier, as of a list
+naming the key alone (`physical/nearest.rs`).
+
 Skipping a row then never hides an error. The read takes the whole
 table's serializable predicate first, as the certified read does, so a
 missed row is the request's allowance and never a phantom. Approximation
@@ -5823,8 +5849,9 @@ the medoid, are held in memory reserved from the budget (D38).
   dead share first.
 - The codebook is borrowed for each query (`Codes::table`), so a
   database quantizer's own table of distances serves.
-- A checkpoint writes the meta page, and recovery mends the index from
-  the rows redone (D25).
+- A checkpoint writes the meta page with its count of deltas, and
+  recovery applies the deltas the log holds past it (D1584), then mends
+  the index from the rows redone (D25).
 
 A search gives each node it expands, in the candidate list, the
 full-precision distance that its read brought, in place of its code's
@@ -5856,8 +5883,9 @@ build and FreshDiskANN's prunes measure vectors held in arrays, by
 
 The graph is held in memory reserved from the budget (R10.7, D38,
 `engine/hnsw.rs`). Each change is appended to a log in pages as it is
-made, and a checkpoint folds the log into a new image, so opening the
-index again needs no rebuild (R14.6). The metric, the codec and the
+made, as the run of deltas the database logs too (D1584), and a
+checkpoint folds the log into a new image, with its count of deltas, so
+opening the index again needs no rebuild (R14.6). The metric, the codec and the
 filter run outside the graph's locks (R-ERR-4).
 
 Maintenance repairs a copy of the graph with no lock held, and swaps it
@@ -6466,7 +6494,14 @@ The evaluation recurses as the plan nests and as functions call
 functions. So it counts each operation evaluated within another, each
 FLWOR clause and each call, and is SQLCODE -900 past `xquery::MAX_DEPTH`,
 256. The deepest evaluation of each shape that a test tries runs within
-half of a thread's default stack.
+half of a thread's default stack, 1 MiB. The deepest of them, a
+recursive function binding a FLWOR variable at each level, was measured
+in the tests' build on hosted runners of Linux, macOS and Windows. It
+needed at most 842,528 octets, on macOS, so a fifth of that 1 MiB is
+left. Each frame it recurs through holds results that may hold an
+error, so the error is kept small for it (D1585). An error of 88 octets
+once took it to 1,053,344 octets on macOS, past the 1 MiB. The threads
+that run statements have the stack of D1472, eight times as much.
 
 - A sequence holds at most `xml::MAX_NODES` items, and a string at most
   `xml::MAX_TEXT` octets.
@@ -8330,7 +8365,9 @@ index estimated them, the vertices, the clustering, its cost and the
 scan's. The filter's own estimate takes the same rows for its windowed
 spatial conjuncts, read by the probe or by a scan, and each other
 conjunct's own selectivity (`physical/access/filter.rs`), so the plan
-states one figure. Without a spatial probe priced, the conjunct keeps
+states one figure. A probe that decides its call of each entry (D85)
+takes the call from the filter, so the other conjuncts keep their share
+of the rows it finds (`physical/access/guarded.rs`). Without a spatial probe priced, the conjunct keeps
 the default guess. A spatial conjunct of a join is checked above it, not
 by the table's access, so a join's order does not see this estimate.
 
@@ -20869,7 +20906,8 @@ Nothing a debugger does may leave its target stuck.
   does when its connection drops. The target's next debugger may
   attach.
 - The target session's end tells its debugger (`Event::Ended`), whose
-  waits then return at once.
+  waits then return at once. It is detached, and its next Detach
+  succeeds all the same (D2765).
 - A paused statement canceled fails as canceled (SQLCODE -920), as a
   lock wait does. The pause looks at its Stop as a lock wait does,
   every 20 ms (`PAUSE_POLL`), and the debugger is told
@@ -31487,6 +31525,14 @@ the next open, and at its length if the manager opens it first. The side
 files and the catalog are also kept apart, as the reserve is derived of
 them. A database opened from no directory counts none.
 
+The walk opens each file and reads its length from the open file, as
+the manager does. A length read from the listing of a directory alone
+is the one the system last wrote to that listing. On Windows a file
+held open and growing is listed at an older length until it is closed,
+so such a walk was found short of the files, a log segment being
+written among them, by the bytes written since. The tests that compare
+the count with the files walk them the same way.
+
 #### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
 
 An operator needs to stop a database's changes for a while, for a
@@ -32129,17 +32175,80 @@ Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
-change's images are gathered as it is redone and looked up in batches on
-the workers. Those of every index are spread over every worker by the
-hash of their row. The few an index holds are then taken back on the
-thread mending, in the order the batch met them. A removal may take a
-leaf out of a B-link tree, whose page is freed once no operation on the
-tree may hold it (D814). Made on the workers beside each other's look
-ups, which pages were freed, and when, hung on how the threads met, so a
-database's free pages and the room it tells its group differed from one
-open to the next, and a simulated run was not made again from its seed
-(D57). On one thread after the look ups, they free what a taking back on
-one thread frees. A checkpoint captures its tables and indexes with the gate
+change's images are gathered as it is redone and taken back in batches
+on the workers, those of every index spread over every worker by the
+hash of their row. A removal may change an index's shape. One that
+leaves a B-link tree's leaf sparse takes the leaf out, and its page is
+freed once no operation on the tree may hold it (D814). One that empties
+a hash bucket's page merges buckets back. Made by several workers in one
+index at once, which leaves were taken out, which pages freed and when,
+and which buckets merged, hung on how the threads met. So a database's
+free pages and the room it tells its group differed from one open to the
+next, and a simulated run was not made again from its seed (D57). So an
+index that can holds its change of shape back while a batch is taken
+back (`Index::hold_shape`), and its removals change only entries, which
+are left the same whatever their order. A B-link tree notes each leaf a
+delete leaves empty or sparse, with the least key deleted from it, and
+takes none out. A hash table keeps its shape, as a scan of its buckets
+does. Once the batch is taken back, each index makes the change held
+back. The tree notes with each leaf the parent its delete's descent
+passed. A leaf is taken out under its parent alone, with its neighbours
+under that parent, so the leaves of each parent are taken out in the
+order of their pages by one worker, the parents spread over the workers,
+and the pages taken out are freed after in the order of their numbers
+(`engine/tree/held.rs`). The hash table merges its buckets back on the
+thread mending. No other operation is under way, so each makes what one
+thread would, however the removals ran. A batch taking back is bounded
+by MEMORY.WORK_BYTES alone, as every batch of entries is. Batches bounded by
+a share of the buffer pool's pages, so the pages a batch touched were
+still there when its changes of shape were made, read no fewer pages,
+and the cost each batch pays, its threads started and its pages freed,
+grew with their number, so the open after a crash of heavy deletes was
+slower. Taking the leaves out on the
+thread mending alone left the workers idle through a pass as long as the
+removals, and the open after a crash of heavy deletes was slower than
+before. Held as it is now, an open after a crash of heavy deletes into a
+database many times its buffer pool takes a few hundredths longer than
+when the removals changed the shape as they went, and its pages, those
+freed and the room it reports are the same on every open. The price is
+spread over the phases. Taking back pays about two fifths of it, as the
+pages taken out are freed only at a batch's end and the pool reuses
+none before. The replay's own work pays as much, and mending the
+indexes after the rest, though the entries mending adds and its
+workers' time on them are unchanged. Neither is in the look ups, which
+only taking back makes, nor in the pool, which reads and writes back
+the same pages either way. A profile of the whole open finds the
+threads' time a sixth more, on the same paths in near the same shares as
+before: the hashes that check a page read and seal a page written back
+when a frame is claimed, and those of the log's frames, the copying of
+pages in and out of the kernel, allocation, and threads waiting on
+locks, no function carrying a tenth of the rise. What moves is the
+thread. The thread replaying claims more of the frames, so it writes
+back and reads in more of the pages itself, two to three times its
+former share of the sealing, while the workers wait less. No path seals
+or reads a page that it did not before, so no one change was found to
+win it back.
+An open after a crash of a database grown past its checkpoint, with
+few deletes to take back, takes as long as before. An index
+that cannot hold its shape back has its entries only looked up on the
+workers, and those it holds taken back after, in the order the batch met
+them, by one worker of its own. Taking back every index's entries so
+made the open after a crash of heavy deletes far slower, as their entries
+lie in a few indexes of one table. Each entry is looked up first, and
+most are not held. One held is taken back by the B-tree in one descent
+(`Index::remove_every`), not a look up before each removal and one after
+the last. The hash index keeps the look up before each removal, as its
+removal latches each page of the chain it reads for writing, so a removal
+past the last entry had the whole chain written back. A removal latches its page
+for writing, and the latch marks the page to be written back before the
+change is known, as it takes the copy a capture is owed of the page
+then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not
+there wrote back a page that never changed. Removing every entry at
+once, unlooked, had a recovery of heavy deletes write back many pages it
+never changed, and take longer than the look up first. Marking a page only
+once its bytes change would move the owed copy's taking, which a
+capture's order rests on, so the look up first stays, and a removal that
+finds nothing still costs its page's write. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a
@@ -32446,12 +32555,31 @@ over a row's columns and constants.
   function `typed` gave goes with its arguments' types and the place of
   the first function of its name that gives one of those types, as the
   binder asks them in order, and the member asks its own function there
-  for the one of those types (`ScalarFunction::typed_by`). A function no
-  registry holds, made for a call alone as a regular expression's is,
-  keeps the part home.
+  for the one of those types (`ScalarFunction::typed_by`). A function
+  prepared of a call's constants that names the function it was prepared
+  from (`ScalarFunction::prepared_of`), as a geometry predicate's does,
+  goes as that one when it is the only function of its name, since a
+  preparation gives the same results of any arguments. The member runs
+  it unprepared. A function the binder made for one call goes as what
+  made it, and the member makes it again as the binder made it
+  (`spread/fragment/calls.rs`). A JSON query operator's call goes as its
+  path's text, the instant and displacement it was parsed in, its PASSING
+  names and its clauses. An XMLEXISTS or XMLQUERY goes as its query's
+  text, the namespaces and default namespace in scope, its variables'
+  names, the statement's current dateTime and implicit timezone, and its
+  passing and empty behaviours, and is compiled again of the database's
+  built-in functions and collations. A query statically typed, one that
+  validates or imports a schema or a module, and one compiled where a
+  function was registered beside the built-in ones keep the part home, as
+  their meaning reads what a part does not carry. A member that cannot
+  parse or compile what it reads declines the part (D1519). Any other
+  function no registry holds, made for a call alone as a regular
+  expression's is, keeps the part home.
 - A function not deterministic keeps the part home, as its value of a row
-  would differ by member. So does any function a plug-in registered, as a
-  member need not have it, nor have it the same (D53).
+  would differ by member. Rank, not deterministic as its index's
+  statistics move, goes with the statistics its statement read, which
+  fix it (D1578). Any function a plug-in registered keeps the part home,
+  as a member need not have it, nor have it the same (D53).
 - A collation goes by name only if it is built in. A domain goes by name,
   and the member makes its checks of its own catalog.
 - A statement's `?` goes as its value, cast to its type, if the cast
@@ -32460,13 +32588,18 @@ over a row's columns and constants.
 - A filter's quiet subquery goes as the constant it settles to (D1132).
   Any other subquery, an outer reference, NEXT VALUE FOR and an invoked
   routine keep the part home.
-- A value or type of a kind a plug-in made keeps the part home, and so
+- A value or type of a kind built in, a geometry, a vector, a full-text
+  pattern or a UUID among them, goes as the codec writes it, and a member
+  reads it among the kinds built in (`TypeRegistry::builtin`), which every
+  member holds alike. No plug-in registers a type of one of their names.
+  A value or type of a kind a plug-in made keeps the part home, and so
   does a large object, or an XML value, not held whole in the value, as it
   refers to a store of the asking node's.
 - A temporary table, and a table whose engine logs nothing, keep the part
   home, as the log gives a member none of their rows.
-- An index scan that decides a conjunct of its own (D85), and a probe of a
-  function's call or of an XML index, keep the part home.
+- An index scan's probe of a function's call goes as the function does,
+  and a conjunct the scan decides of its own (D85) goes with it (D1571).
+  An XML index's probe goes, its queries whole (D1575).
 
 A member's pipeline judges no runtime filter (D369, D389). A runtime
 filter drops only rows the probe it is made of drops, so the rows a morsel
@@ -32500,6 +32633,16 @@ reading the rows of its own copy at the statement's snapshot, and give
 the rows the morsel gives here. Nothing is resharded and no data moves
 but the rows a morsel gives. Writes stay with the primary, and a part
 of a statement on a backup spreads as one on the primary does.
+
+A node of one thread, as one whose EXECUTOR.DEGREE or EXECUTOR.WORKERS
+is 1 or whose processor gives it one, makes no part of its own threads,
+yet its members may take a part's morsels. So the planner marks a part
+of degree 1 there when members would take it (D1518), its one thread
+reading the morsels placed here and the members the rest. EXECUTOR.DEGREE
+of 1 thus reads serially only while EXECUTOR.SPREAD_MEMBERS is 0, its
+default, and a user who sets the one to read serially leaves the other
+at 0. A server test reads a part on one thread with two members and
+alone, and a unit test checks each condition of the choice.
 
 The core knows no network, as it knows no consensus. A server
 registers a `Spreader` (`Database::set_spreader`), which names the
@@ -32659,12 +32802,15 @@ read and stepped, and costs this node the decoding of the rows it gives
 back, where one run here costs this node the first. Decoding a row of
 the value codec does the work decoding a stored record does, so a row
 given back costs a row read, the cost model's unit (`ROW_RETURNED`).
-With d threads here and w on each member, a morsel costing c here and
-r to take back, this node takes what k members give while k·w/c ≤ d/r,
-so the most worth asking is ⌊d·c/(w·r)⌋. The planner takes c as the
+With d threads here and w_i on member i, a morsel costing c here and
+r to take back, this node takes what the first k members give while
+(w_1 + … + w_k)/c ≤ d/r, so their threads together are at most
+⌊d·c/r⌋. The planner takes c as the
 cost of the part's scans as it priced them, the zones and frozen chunks
 they pass by left out (D31), or the rows its tables hold where a scan
-is not a table's, the part's own estimate (D291). It takes r as the
+is not a table's, the part's own estimate (D291). A nearest read in
+rounds takes c as the measured work of its lists instead, and none where
+spreading would not gain on reading alone (D1580). It takes r as the
 rows its pipeline gives, as estimated, and for each morsel the round
 trips of its link that start, end and release it, as many rows read as
 EXECUTOR.SPREAD_MORSEL_COST says. A part's opening, its fragment sent
@@ -32678,11 +32824,52 @@ because the cost is the network's, and zero counts none, as of links in
 memory. A part whose morsels cost as much to take back as to read gains
 nothing and is not spread. Nor is one whose threads here each read no
 more than a part costs to open, nor one of no more morsels than its threads here,
-and no member is asked more threads than leave each a morsel. Every member holds every partition,
+and no member is asked more threads than leave each a morsel, the
+threads asked of members together at most the morsels less d. The
+lesser bound is the part's room, the threads its members are asked for
+in all. Members share it in the order of their numbers, as the part runs
+on them, member i asked for min(w_i, left) of the threads still left,
+until none are left or the members asked run out. So the last member
+taken may give a share of its threads, and a member stating more threads
+than are left is still taken and keeps out none after it. The plan
+carries the room and the members it allows, and the part, as it runs,
+makes the same walk over the members linked then, which decides each
+one's share, and deals morsels by those shares (D1514). The room is
+held only in the plan in memory, and a member is told only its share,
+as the threads its part's opening asks, so no format changes. With every w alike, ⌈room/w⌉ members are taken, no more
+than asked, and the threads asked come to min(room, asked·w), never past
+the room, so the worth bound holds. Where w divides the room that is
+⌊d·c/(w·r)⌋ members, as one w counted for all made it, and a unit test
+holds these counts.
+
+A member's w is EXECUTOR.SPREAD_WORKERS where it is not 0. At 0 it is
+the threads the member stated as its link opened, its EXECUTOR.WORKERS
+or the system's threads at 0, carried in the offer that begins the link
+(D1680). A member stating none, as one of a build whose offer ends
+before the count, or stating 0, counts as the threads here, and every
+count is at least one, so no bound divides by none. A member counted
+past those linked as the part is planned counts as the threads here
+too. A member's later change of EXECUTOR.WORKERS is stated on its next
+link, and a member never gives a part more threads than its own setting
+allows, whatever it stated or was asked. So a small node spreading to
+large members asks each its own threads, as the part asks each member
+for its w and the morsels are dealt by every node's share of all the
+threads (D1514). Unit tests check the count of each w, stated, not
+stated and set, and that members share the room in order, the last a
+share. Every member holds every partition,
 so a partitioned table's part reads there the partitions admitted here
 (D156). The bound is the plan's, and the members linked as it runs are
 taken up to it, so a plan kept while a member is down spreads once it
 is back. A unit test checks the bound of each case.
+
+A node of one thread counts the same bound with d of 1, as its one
+thread takes a share of the morsels, and each member's w as above, its
+stated threads at EXECUTOR.SPREAD_WORKERS of 0, so a one-thread node
+asks large members for all their threads. Its part reads at least
+EXECUTOR.PARALLEL_MIN_ROWS rows, as any part does, and one a serial scan
+by batch serves better stays serial. A part worth no member stays
+serial there, so a part that does not pay its links is not made one,
+and with no member asked none is (D1511).
 
 #### D1519. A member declining, failing a morsel, partitioned away or stopped has its morsels read here, so the statement gives the same rows and no error
 
@@ -32714,7 +32901,6 @@ made again from its seed. The random queries run the generator's
 queries, and queries of the shapes the costing spreads, alone, in parts
 and spread over members that are their database itself, failing as the
 simulator's do, and compare the outcomes.
-
 #### D1520. An index is filled from parts of its table's versions, the morsels its engine splits them into, read by the database's workers
 
 An index was filled by one thread reading every version of its table
@@ -32908,12 +33094,10 @@ sort holds its term's stem, each made by the thread reading the
 document. So the thread filling the index stems no term, beside writers
 or in a whole load.
 
-A full-text index's adds beside writers still run on that one thread, in
-the order one thread reads the entries. Each takes its document's number
-from the totals entry as it is added, and the blocks a term's postings are
-packed in are laid out by the order they come in. Adds at once would
-number the documents and lay out the blocks in whatever order they met,
-so the index would not be the one a fill on one thread makes.
+A full-text index's adds beside writers once all ran on that one thread,
+in the order one thread reads the entries. Its adds of a batch of them
+are now written in pieces on the fill's workers (D1568), so that the
+index is still the one a fill on one thread makes.
 
 #### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
 
@@ -32943,6 +33127,7 @@ threads and on one, and rebuilt by recovery on four and on one. An
 approximate index's recall is compared as well, the share of the rows a
 nearest query asked exactly gives that it gives, and may fall by one row
 of the 50 its queries ask for.
+
 #### D1530. A database's files may be kept in an object store, by a file system in its own process over a backup target
 
 `StoreFileSystem` (`disk/store.rs`) is a `FileSystem` whose files are
@@ -33451,7 +33636,36 @@ A whole load so made ends by writing its image, as its own load does.
 DiskANN gives it beside writers, as its inserts search and prune with no
 latch held and write a node's edges only if they are still as read
 (`engine/diskann/fresh.rs`). Its whole load is filled as D1527 says,
-its Vamana passes run in batches on the fill's workers (D1569).
+its Vamana passes run in batches on the fill's workers (D1569). IVF gives
+it beside writers, where its index is one untrained list while its adds
+come and each add an insert. A worker takes a part's entries as runs of 4,096, each placed
+with no lock held and written under one hold of the index's lock
+(`ConcurrentLoad::add_each`, `Engine::insert_run`), since a lock taken
+for each entry left four threads slower than one. A sweep of runs of
+256, 1,024 and 4,096 entries found the longest the fastest. Its whole
+load trains on every entry first, and is filled as D1569 says.
+
+A load beside writers then trains, before the index's definition is
+logged, what its method's maintenance would train once the index holds
+enough entries, its passes run on the fill's workers
+(`ConcurrentLoad::train`, `Engine::train_built`). Each takes its live
+entries in the order of their rows and then their vectors' hashes,
+whatever order the workers added them in, so a build trains one index at
+any degree. IVF, untrained and holding `MIN_LISTS` lists of
+`TRAIN_PER_LIST` entries, trains on them as a whole load of them in that
+order does, its k-means and its quantizer's codec on the workers, places
+each in the list of its nearest centroid on them, and writes its lists
+anew. An HNSW graph that keeps codes trains its quantizer once it holds
+HNSW.TRAIN_AT live nodes and codes every node in pieces of 64, each
+node's code its own, and a DiskANN index so once it holds
+DISKANN.TRAIN_AT. So an index built on a table that holds enough rows is logged
+trained, and every copy holds it trained, by one fingerprint, before any
+write reaches it (D1580, D1584). A database following a log trains
+nothing. A write beside the training lets its work go, as a maintenance
+swap lost to a writer does, and maintenance trains it later. A table
+empty or too small leaves the training to maintenance as it fills, and
+maintenance trains again as the index grows. Recovery's mend of a load
+beside writers trains nothing, as the log holds what was trained.
 
 The graph then depends on the order the inserts met in, as a graph that
 writers change does. Its rows and their vectors are those of the graph
@@ -33533,6 +33747,146 @@ that move to new ones, and inserts on four threads at once, and the
 integration tests of D1529 compare an index built on four threads with
 one built on one.
 
+#### D1568. A full-text index's adds beside writers, and a whole load cut at its sort, are written in pieces on the fill's workers
+
+A full-text index's fill beside writers added each document as a writer
+adds one, on the one thread filling it, in the order one thread reads
+them (D1528). Each add numbered its document, then wrote its postings,
+statistics and stems one by one. Those writes
+were nearly all of a CREATE INDEX build once the reading was shared, so
+the build took about as long on four threads as on one. A whole load cut
+at its sort (D1521) merged its runs and loaded its tree on that one
+thread too, which was most of a recovery's rebuild once the runs were
+sorted apart.
+
+The workers still read each document into its places and stems as they
+read its part, and the thread filling the index still takes the
+documents made ready in the order one thread reads them. It now takes
+them a batch at a time, each document once with as many versions as the
+batch holds of it, sorted by row and document hash, and hands the batch
+to `PreparedLoad::add_all`. The batch is written to the tree the writers
+change in passes, each cut into pieces that the fill's workers run at
+once (`fill/pieces.rs`). A piece is run through the fill's own reference
+to the index. The parts read meanwhile and the batch's pieces take
+threads of the one pool of workers, so the threads busy stay within the
+pool's. A load by one thread runs each piece in turn (`InTurn`).
+
+A batch ends where a row does, so the documents of a row read together
+are in one batch and numbered in their hashes' order, as a whole load
+numbers them. The batch is cut at rows' ends, so a row's documents of the
+batch are in one piece, in their hashes' order. Every document is numbered by its
+row, as a writer numbers one (D1577), and no number is taken from the
+totals entry. The first pass looks for each document with no lock,
+reading each row of a piece once. A document there is found with its
+entry. Any other takes its row and the least sequence the row's other
+documents leave free, those of the batch before it in the row counted
+first (`FullTextIndex::found_in_row`). The thread filling the index then
+counts every document of the batch, their entries written in key order a
+leaf at a time (`BLinkTree::update_sorted`) under every row stripe lock,
+taken in order, since no writer holds more than one. Written one by one
+on the workers, each under its own stripe, the entries met at the tree's
+right edge, where new rows' documents go, and waited on its latches. A
+row stripe's lock holds the count of documents writers numbered under
+it. A row of a stripe whose count is not the one read before the look is
+looked for again under the locks first, so a document a writer numbered
+in the row meanwhile holds its sequence, and the build's takes the next
+free. A document there, a writer's or one of an earlier batch, has the
+batch's versions added to its count and is written no more. Any other
+has its entry written of its number. The second pass then makes, with no
+lock and no write, the records of the hashed and number entries and of
+the terms of each document numbered, as the whole load makes them
+(D1521). Each numbering piece keeps its records apart for each piece of
+the third pass, so all of a run's records of the batch go to one piece.
+A posting goes by its term's lock stripe, so no two pieces put postings
+under one stripe, and a piece waits on that lock only for a writer. Any
+other record goes by its run's hash.
+
+A writer and the build that meet on one document, one row and one
+document hash, give it one number, and it ends as one document. A
+writer that counts it first, before the build takes the row stripe
+locks, writes its entry and the count of its stripe, so the build looks
+again, finds the entry, adds its versions to the count and writes
+nothing else. A build that counts it first writes its entry under the
+locks, and the writer then finds it under the same row stripe lock and
+adds its count. So the document has one entry, one number entry, one
+hashed entry and one posting of each of its terms, each term's
+statistics and stem count it once, and the totals count it once, with
+its count the versions both added. Neither adds a term's count for a
+document the other wrote. The number does not depend on which came
+first, as it is of the row, and of the sequence the row's other
+documents leave free as it is counted.
+
+Each piece of the third pass takes its records of each numbering piece
+in their order, so no one thread gathers them, sorts them in memory by
+their runs alone, each run's records kept in the order they came, and
+writes them. The batch is sorted by row, so a term's postings come in
+the order of their numbers, and are put in its blocks so under its
+stripe lock, as a writer puts its own, so a writer's postings and the
+build's meet in any order. A term's run of postings is put in its last
+block in memory while each is past that block's last document, and each
+block it fills is written once, as the blocks the postings put one by
+one leave. Any other posting is put as a writer puts one. A term's
+statistics and its stem counts take one change of their entry for each
+run of records of them, and the counts add to a writer's. A batch's
+writes run on the fill's workers while the thread filling the index
+reads the next batch (`Pieces::begin`), and end before that batch is
+looked for, so the batches are written one after another, and a term's
+postings are put in row order across them too. No record depends on
+which thread runs which piece or on how many pieces there are, and every
+document is numbered by its row, so with no writer the tree's records
+are those of a fill on one thread, byte for byte, a row's pending
+versions first as the fill reads them, whatever the morsels' order, and
+of a global index's partitions read one after another. They are also
+those of the documents added one by one in that order. A batch is held
+in memory, its text a thirty-second of the fill's work area, so it needs
+no spill area. A fill holds no grant, so its area is the floor (D298)
+and a batch some two thousand documents. A grant held beside the pages a
+CREATE INDEX writes left the pool no room, and a whole load given one
+sorted no faster than in the floor's runs.
+
+A document is counted before its terms are written. A writer taking back
+its last count meanwhile would take back terms that are not there yet,
+and its row's sequence would be free for another document while the
+build writes postings under it. So a remove from the index waits for a
+fill beside writers to end (`FullTextIndex::building`). A remove holds
+no lock the fill waits for, so neither waits on the other in a cycle.
+Adds go on beside the fill.
+
+A whole load cut at its sort may now be cut into ranges of its keys,
+four for each thread of the fill. A tree is loaded a range at a time on
+any thread into leaves of its own (`BLinkTree::load_range`), filled as
+one load fills them. The ranges are then joined (`BLinkTree::join`), each
+range's last leaf linked to the next range's first and parted from it by
+the shortest key between, and the levels above are made over all the
+leaves. One load is one range so joined. A b-tree's records are cut by
+their tree keys (`SortedLoad::cut`). The fill reads 16 entries of each
+of up to 256 parts spread over the table, and keys evenly spaced among
+theirs bound the ranges. Each run sorts each range's records apart, and
+each range's runs are merged and loaded on a worker of their own
+(`fill/ranged.rs`, `SortedLoad::load_ranges`). A range's runs are merged
+in passes in the whole of the thread's share of the work area, and only
+the last merge of each is left open in the range's own part of it, since
+merges as narrow as that part read took several passes more than one
+sort of all the records (`Sorting::sorted_in`). A full-text index's first
+records are sorted by document. The thread filling it reads them and
+cuts them into chunks of whole rows, counting the documents for the
+totals. A chunk of whole rows numbers its documents by their rows from
+nothing it is handed, each row's in their hashes' order from sequence 0,
+as writers adding them in that order number them, so the fill's workers
+number each chunk's documents and make their second records while that
+thread reads the next chunks. A second record is cut by the run of
+records it changes together with, a term's postings, statistics or
+stems. The second records of the first chunk bound the ranges, and each
+record goes to its range's sorting, which the worker that fills it
+writes as a run once it outgrows its share of the work area. Once all
+are made, each range is merged and loaded on a worker, in that worker's
+share of the work area (`fulltext/ranged.rs`). A record's bytes are its
+own whatever thread makes it, and each range is sorted by them. Every
+record alike in its cut falls in one range, in the order one merge of
+them all gives, so each range makes the entries one load makes of them.
+The tree holds the entries of one load whatever the bounds, the chunks or
+the degree. Only where the leaves end at a range's end may differ.
+
 #### D1569. A whole load that takes every entry before it writes any runs the pieces of its passes on the fill's workers, cut by its data alone
 
 An IVF index's whole load trains its centroids by k-means and then puts
@@ -33564,10 +33918,15 @@ A DiskANN index's whole load ran the paper's two Vamana passes, each
 point searched for and linked in turn. Its passes now insert their
 points in batches, as the published parallel builds do, in their
 deterministic form (Manohar and others, "ParlayANN", 2024). A pass's
-random order is cut into batches whose sizes double from 1 to a 50th of
-the points, the largest batch of that work. A batch's points do not see
-each other's edges, so the share bounds what a search misses, and the
-doubling keeps the first searches, over a graph still sparse, few
+random order is cut into batches whose sizes double from 1, the first
+searches, over a graph still sparse, few. A batch's points do not see
+each other's edges, and the doubling keeps each batch no larger than the
+points linked before it, plus one. That work caps a batch at a 50th of
+the points. A sweep of the cap from the whole to a 200th, on 200,000
+points built at one thread and eight, found recall at 10 the same at
+every cap, within a 20th of a percent, and the build fastest with the
+largest batches, as each batch has a cost of its own. A cap of half or
+more never cuts a batch the doubling makes, so a batch has no cap
 (`engine/diskann/batched.rs`). Each point of a batch is
 searched for, and its edges pruned, against the graph the batches before
 it left, the points cut into pieces of 32 that the fill's workers take.
@@ -33579,6 +33938,801 @@ which a search reads it under. No piece reads what another piece of its
 step writes, so the graph is the one a load on one thread builds, at any
 degree. The build past the build memory builds each cluster's graph so.
 
+An IVF index's whole load takes every vector, trains k-means on a sample
+of at most 100,000 of them, then puts each vector in the list of its
+nearest centroid. The distances are nearly all of it, each sampled
+point's to each centre in Lloyd's steps and to each seed k-means++
+chooses, and each vector's to each centroid at the end. Each pass is cut
+into runs of points of about 16,384 distances a piece, by the points and
+the centres alone, and run on the fill's workers (`engine/ivf/kmeans.rs`,
+`engine/spread.rs`).
+A point's distances depend on it and the centres alone, and the means and
+the seeds' weights are summed on the thread filling the index in point
+order, so the centroids are the same bit for bit at any degree. The lists
+are written on that thread in the order the entries came. A piece is
+about 0.2 ms at 16 dimensions, a hundred times what taking it costs, and
+a sweep of 4,096, 16,384 and 65,536 found the load's time within 1
+percent at each. Maintenance trains on its own job's thread.
+
+An index that keeps codes trains its quantizer on a sample of its
+vectors before it codes any, and a whole load hands the quantizer its
+spread (`Quantizer::train_spread`). PQ's k-means measures each round's
+assignments in pieces of about 16,384 distances, cut by the sample alone
+and gathered in point order (`engine/spread.rs`), and sums its means on
+the thread filling the index, so its codebook is the same at any degree
+(`vector/pq.rs`). A piece of a subspace of 4 dimensions is about 50
+microseconds, still ten times what taking it costs. SQ8 and BQ train by
+one pass over the sample, too short to cut, and a plug-in's quantizer
+trains on the thread that asks. A DiskANN load then codes every node in
+pieces of 64, each node's code its own, 64 PQ codes being about the
+distances of a piece of k-means. An IVF load keeps the code it made of
+each vector as it placed it on the workers, and writes that code. An
+HNSW index whose quantizer trains takes every entry before it links any,
+so its whole load is a spread load and not the inserts at once of D1565.
+On more than one thread it trains, puts the empty graph with its codec
+in place, inserts its entries in pieces of 32 beside one another as
+inserts beside writers run (D1567), and then writes its image. On one
+thread it links each entry into a graph built apart and puts that in
+place. Its graph is not the same at each degree, as no HNSW graph built
+beside other inserts is, and D1529 compares its entries and invariants.
+
+#### D1570. Every method's index is cut in an order every member shares, and EXPLAIN names it
+
+A part's index scan is cut into morsels by its method (`Index::cuts`,
+`Index::ranges_at`), and a member cuts its own copy where the asking
+node cut (D1508). The cut is in an order of the entries that is the same
+on every member of a replica group whatever shape its copy has. That is
+an order of the logged row ids, of the key's values, or of something
+made of them alone. It is never an order of pages, of a tree's shape,
+of the order rows came in, of a counter a member keeps, or of anything a
+member trained or sampled. Each method's own comment says why its order
+is shared.
+
+An index scan of any probe is a stream a part may read, a function's
+call and an XML query among them, and so is one deciding a conjunct of
+each entry (D85). A morsel decides that conjunct as the serial scan
+does (`exec/scan/decided.rs`). An XML query the index answers from its
+entries alone stays whole, as it reads no rows (`exec/answered.rs`).
+
+A part's line in EXPLAIN names each index it reads and the order it is
+cut in, `Parallel  (degree=4, cut by keys of IX)`, from the method's
+order (`index::scan_cut_order`, `index::nearest_cut_order`), as `cut by
+rows after the whole walk` of a graph's (D1584), so the cut a
+member makes is shown where the plan is. A method that does not cut is
+not named, and its scan is read whole.
+
+Many methods cut some kinds of probe and refuse others whatever their
+data, as a B-link refuses a function's call and `xml_value` a lookup
+compared with no value. So whether a scan is cut is decided before the
+read, by its method and the kind of its probe alone
+(`index::scan_cut_order`), and each method decides it by the one test
+its `Index::cuts` and `Index::ranges_at` make, so the two never differ.
+A scan of a probe its method never cuts is planned whole and is no part,
+and EXPLAIN names no cut of it. A cut refused by the data or by a value,
+as of a tree too small to cut or a comparison with NULL, is the run's,
+and that part gives way to the serial read. A plug-in's method cuts
+nothing.
+
+#### D1571. A part's fragment carries a call's probe and the conjunct its scan decides
+
+A probe of a function's call is written as an expression's call is,
+the function by its name and place, so a member's registry gives the
+same one (D1509). A function a plug-in registered, or one not
+deterministic, keeps the part home. The conjunct an index scan decides
+of each entry goes with the scan, its column after it. Both are
+written in place in fragment format 1 (`spread/fragment/plan.rs`,
+`plan/probe.rs`).
+
+#### D1572. A hash index is cut by its keys' hashes with the bits reversed, then rows, a bucket at any level one run of them
+
+A hash index's entries are cut into parts read apart (D297) and spread
+over members (D1508), so its parts must be the same entries on every
+member. A bucket's number is not. A linear hash table of 2^L + s buckets
+holds a key of hash h in bucket h mod 2^L, or h mod 2^(L+1) once the
+bucket below s is split, so where an entry lies depends on how far the
+table has grown, and that is each member's own.
+
+The hash of a key is of its encoded bytes alone, by a vetted hash the
+same on every platform, and a row id is logged. So the entries are
+ordered by their hash with its bits reversed, then by row, and that order
+is the same on every member. The bucket h mod 2^d is the run of reversed
+hashes whose top d bits are those of h mod 2^d reversed. So every bucket,
+whatever the table's level and split pointer, is one run of the order,
+and a part from one reversed hash to another reads only the buckets of
+its run and keeps of them the entries within it.
+
+A cut is the reversed hash and the row, each eight bytes, big-endian. A
+probe of every entry, or of comparisons checked against every entry, is
+cut at the ends of runs of the asking node's buckets, each cut's row the
+greatest, so each part there reads whole buckets. A key's entries share
+its hash, so an equality is cut at its rows, sampled evenly from a count
+of them, and each part reads the key's chain and keeps its own rows. A
+key no entry has, or a comparison with NULL, is one empty part. A
+function's call is not a hash index's probe and is not cut. Cuts not of
+sixteen bytes, or not ascending, give the part back.
+
+#### D1573. An R-tree is cut in stripes by the x of each entry's centre, a part reading the subtrees that may hold its stripe
+
+An R-tree's shape is each member's own. Splits depend on the order of
+inserts, a packed tree is laid out otherwise, and freed nodes are
+reclaimed as each member's maintenance runs, so no subtree, page or
+node order names the same entries on two members. An entry's bounds are
+its key, which every member holds alike. So the entries are cut in
+stripes by the x of the centre of their bounds, half the lower x added
+to half the upper, which IEEE arithmetic gives alike everywhere. A
+stripe holds the entries whose centres lie above its lower x and at or
+below its upper.
+
+A branch's bounds hold every entry under it, and a centre rises with
+either x. So no entry under a branch whose upper x, as a centre, is at
+or below the stripe's lower x, or whose lower x is past its upper, is of
+the stripe, and a part does not read it. Each part reads its probe's
+window as the search does, of a numeric key's comparisons, an
+intersection, a relation or a distance, with the decided conjuncts its
+scan carries (D85) decided of each part's entries as of the whole.
+
+The cuts are of the centres of the highest level of the asking node's
+tree holding a few for each part asked within the probe's window,
+sorted and spread evenly, each once. A node split meanwhile makes the
+parts less even, never wrong. Bounds are finite, so no centre is NaN or
+infinite. An empty geometry has no envelope and is projected to the
+origin, so its centre is 0. A cut is the x in eight bytes ordered as
+its number is, the sign bit set of a positive and every bit flipped of
+a negative, a negative zero a zero. Bytes of NaN or of another length,
+or cuts not ascending, give the part back. A function's call of a
+numeric index is not cut, as its search refuses it.
+#### D1574. A json index is cut by its documents, every entry by row and a call by hash and row
+
+A json index (D91) keeps a document's entries keyed by its row and
+then its hash, the entries finding a document's rows keyed by its hash
+and then its row, and each term's postings keyed by the term and then
+the hash and row of the document. A document's hash is of its value
+alone (XXH3-128), and a row's id is logged, so each of those keys is the
+same bytes on every member of a replica group, whatever its tree's
+shape (D1508).
+
+A read of every entry is cut at the tree's inner keys among the
+documents' entries, so a part is a range of rows. A call's search is cut
+in the order of hash and row, at the tree's inner keys among the
+entries by hash, less their tag. Each part reads, of each term its need
+reads, only the postings of its range of documents, and of the
+documents its call cannot read, only theirs in its range, and merges
+them as the whole search does. A call that needs every document reads
+the entries by hash in its range. An AND's rarest part drives and the
+rest are looked up of each document it gives, as alone. So a part reads
+its share of each posting list and no more, and the parts together read
+what the search reads once. No other probe is cut.
+
+#### D1575. An XML index is cut by row, and its probe goes in a part
+
+An XML index's entries are keyed by the ids its dictionary gives paths as
+values come (D106), and an `xml_value` index keys a value before its
+path. Another member numbers its paths in the order it meets them, so no
+order of its keys but the row's is the same on every member. So each of
+the four methods is cut by row. A cut is a row id's eight octets, taken
+from the rows of the marks at the tree's inner keys, which are in order
+of value and so a sample of the rows held. A part is the rows above one
+cut up to the next, including it.
+
+Path ids the same on every member were weighed, each a hash of its path
+with a flag when two collide that would make the index decline to cut.
+That changes every key of every XML index for a cut, and a collision,
+however rare, would leave a query uncut on a database that met one. Row
+cuts change no key. Their cost is counted. A part of `xml_property`,
+keyed by row first, and the rows of values that are not one document
+node, keyed by row, read only their part's keys. A part of `xml_path`,
+`xml_value` or `xml_primary` reads each lookup's entries whole and keeps
+the rows of its part, so d parts read the lookup's entries d times. They
+are read in parallel, so a part takes as long to read them as the whole
+search, and what each row then costs, fetched and checked by its query,
+is read once over the parts. That was measured. A lookup of `xml_path`
+reads the entries of its paths alone, few beside the rows it checks, and
+its parts took no longer than the search alone. A lookup of `xml_value`
+compared with no value reads every entry of the index, and its parts,
+each reading them again, took longer than the search alone. So an
+`xml_value` probe of such a lookup is not cut, and its read is planned
+whole, in no part (D1570). A probe the index answers of its entries
+alone stays serial (D1570), as its rows are not checked.
+
+A part reading through an XML index goes to members. Its probe is
+written whole, its queries' and lookups' patterns, names by prefix,
+namespace and local name, literals by kind, and rows asked, so the
+member's index looks them up in its own dictionary
+(`spread/fragment/plan/xml.rs`). A count past a probe's bounds, a
+pattern of no step and an unknown tag are refused as malformed, and a
+probe past its bounds is not written, so its part stays home.
+
+#### D1576. A label, reachability and adjacency index is cut at the keys of its tree
+
+A label index (D149) keys a row by its row id and its key, a
+reachability index (D150) an edge by its source, destination and row,
+and an adjacency index (D141) an edge by a direction's tag and its
+vertices, properties and row. Each key is made of an entry's values and
+logged row alone, so the tree's inner keys are cut points meaning the
+same entries on every member (D1508), whatever shape its tree has
+(`index/tree_cut.rs`).
+
+A read of every entry of a label or reachability index is cut at its
+tree's inner keys, and no other probe is. An adjacency read is cut
+within the range of keys its probe reads, a vertex's list in one
+direction, a prefix of the key, or the reverse entries of an equality of
+the destination. A search reads a vertex's list of the compacted
+adjacency and its delta when they hold it, and a part reads it of the
+tree, which holds the same entries in key order, so a part's entries are
+exactly those of the search in its range, compacted or not.
+
+#### D1577. A full-text index numbers its documents by their rows
+
+A full-text index numbered its documents from a counter in its totals
+entry, in the order it first counted them. Each member of a replica group
+counts them in the order its log replays and its aborted inserts left
+gaps, so one document had another number on each member, and a range of
+numbers meant other documents on each. A part of a search cut by numbers
+would not be the same rows everywhere (D1508).
+
+A document is now numbered by its row. Its number is its row id shifted
+left 16 bits, with its sequence in the low 16, eight bytes big-endian in
+a key as before (`fulltext/numbers.rs`). Rows from `from` up to `to` are
+the numbers from `from << 16` up to `to << 16`. A row has more than one
+document only while versions of it holding other documents are kept for
+older snapshots. A document's sequence is the least that none of its
+row's other documents holds, chosen under the row's stripe lock as it is
+first counted, by a writer and by a fill beside writers alike (D1568). A
+whole load numbers each row's documents in their hashes' order from 0,
+as writers adding them in that order do. A document's entry keeps its
+number's sequence alone, as its key holds the row. The totals entry
+holds the totals alone, and nothing numbers a document by a counter.
+
+The numbers sort as the rows do, so a term's postings, its blocks, a
+search's documents and Rank's equal ranks come in row order. Row ids are
+the log's, the same on every member. A row of an id of 2^48 or more is
+refused with SQLCODE -900, and so is a row's 65,537th document at once,
+which needs 65,536 versions of it kept for older snapshots (Appendix D).
+The last number of all, the last row's last sequence, is no document's,
+as it ends a search's streams. The refusal comes as the document is
+counted, before anything of it is written. In a block a number follows
+the one before it as their rows' difference shifted left one bit, the
+low bit set if a sequence other than 0 follows, and then that sequence,
+variable-length integers each. A document of sequence 0, nearly every
+one, costs its block what its rows' difference costs. The index's format
+stays version 1 (VERSIONING.md), as no index of the old numbers was
+released. A totals entry written with the old counter after its totals
+is still read, the counter read and left.
+
+#### D1578. A full-text index's searches and its Rank read are cut into parts by row, and a part carries its statement's statistics
+
+An index scan is a part of a parallel plan when its method cuts its
+probe (D297, D1508). A full-text index cut none, so a query through one
+read on one thread on one member.
+
+A cut is now a row id, eight bytes big-endian, and part n holds the
+documents of the rows above cut n-1 up to cut n, that row included. As
+documents are numbered by their rows (D1577), a part is the span of
+numbers from the first of its first row to the last of its last, and it
+holds the same documents on every member's copy of the index, whatever
+order the copy added them in and however its tree and blocks are
+shaped. Every document is a part's run of document entries. TEXT_MATCHES
+is its terms' cursors met within the span, each seeking past the blocks
+before it. CONTAINS is its plan's stream within the span. A search of
+the whole index is one part of every row (`fulltext/cut.rs`).
+
+The cuts are where the tree's inner nodes cut the entries the search
+reads most of. For every document they are the document entries'. For
+TEXT_MATCHES they are the blocks of its term of fewest documents, as
+every match is one of its postings. A rare term's blocks may share a
+leaf and cut it into fewer parts than the number entries do, and then it
+is cut at those. For CONTAINS and for words all stop words they are the
+number entries', one for each document. The document entries are keyed
+by row, and the others by number, where a cut names the row of the
+number it falls in, its bytes shifted right 16 bits. EXPLAIN names the
+cut as by rows (`CUT_ORDERS`).
+
+Rank's nearest read is cut by row too (D1579). Each part ranks its rows
+best first by MaxScore within its span, of the statistics the statement
+read, the query's snapshot, so a document's rank is the same in any part
+and on any copy, and equal ranks are in row order. The parts merged by
+rank and row are the whole read's candidates in its order, bit for bit.
+
+A member's own statistics are of its own copy, as far as it has applied
+the log, which may be past the statement's snapshot, so its totals and
+its terms' counts may differ. A part that calls Rank by an index, or
+reads its greatest through one, therefore carries that index's
+statistics as the asking node reads them for the statement, as each of
+its own parts reads them (`fulltext/shipped.rs`, `spread/fragment.rs`).
+They are the totals and the ranking's name and options, and the
+statistics of every term each call's pattern expands to in each language
+of the index, by stem, wildcard and fuzzy lists. The member runs the
+part with them in place of its own, for its calls and its read alike
+(`Db::as_shipped`). Its stop words, its terms' length and its language
+are its index's definition, the same on every member. A term not sent is
+of no document, as a document the statement sees holds only terms the
+asking node's index held. So the part ranks each row as on the asking
+node, bit for bit, whichever member reads it.
+
+The fragment is changed in place and stays version 1. A call whose
+pattern is neither a constant nor a `?` keeps its part home, as its
+terms are not known before its rows are read, and so does a part of more
+than 16,384 terms of one index, of more than 16 indexes, of an index
+whose ranking a plug-in registered, or of a partitioned table's index,
+whose partitions' statistics are summed as it is read. A member refuses
+bytes of more terms or indexes, of terms or indexes out of order, of a
+weight not finite or negative, of a ranking not built in, or of an index
+it does not hold, and so declines the part, which the asking node reads
+(D1519).
+
+#### D1579. A nearest read is cut into parts its index gives, each its best rows, merged by distance and row
+
+A nearest read of an index whose method cuts its search
+(`Index::nearest_cuts`, `Index::nearest_part`) is a part of its own. Its
+index cuts the candidates into parts in an order every member shares
+(D1570), and each part is a morsel read as the whole read is, by its
+own candidates, best first. A certified read keeps its own threshold of
+the rows asked, so each part gives its best rows and those tied with
+the last. An approximate read searches its part once as asked and gives
+its best rows by exact distance and then row, as many as asked or every
+one that qualifies if fewer. Each row carries its row's id to the top of
+the part, which puts all the morsels' rows in order by distance, the
+greatest first of a score, and then by row, and takes the id off. The
+sort above takes the first.
+
+So the best rows of all the parts are the best of the whole. A method
+whose candidates are exact in each part, as the inverted index's of
+FLOAT32 weights are, gives the rows the read alone gives. A method whose
+candidates are approximate gives each part at least the candidates the
+whole search would have given of it, so its recall is never lower. A
+graph's read is cut into shares of one whole walk, every part walking
+it whole, so its parts give exactly the read alone's rows (D1584).
+
+The read alone widens its search while fewer rows than asked qualify
+(vector_standard R9.3). Each part gives as many as asked unless fewer of
+it qualify, so the parts give fewer than asked only when fewer qualify
+in all. The read is then run alone, and widens exactly as it would. It
+is run alone too when a part declines, as when its index gives no
+candidates of it or its rows cannot be afforded, which a member's part
+says by an error of its own message (`exec/nearest/part.rs`). An index
+that searches the k nearest in rounds (D1580) is read round by round
+instead, each morsel giving its list's least candidates and its tally,
+and the read measures the candidates gathered at the serial stop as it
+would its index's. Only the
+last part reads the rows of a null distance, as the whole does once its
+candidates run out, and the sort takes them only if needed.
+
+A nearest read is a part only when its measure and condition are calm,
+and its degree and its spread are of the rows its table held as it was
+planned, or of a read in rounds the work of its lists (D1580), each morsel giving back at most the rows asked (D1518). It is
+sent in a fragment under tag 11, its measure and condition placed with
+the statement's values. A read of Rank's greatest carries the
+statistics its statement read of its index, which the member ranks by
+(D1578). Of a partitioned table each partition's read is its own part.
+
+#### D1580. An IVF index's training is logged and taken by every copy, and its nearest reads are cut by its lists, the k nearest in rounds
+
+An IVF index trains by seeded k-means on a sample of its live entries,
+and trains again as it grows fourfold, passes a fifth of tombstones or
+is set another count of lists. The k-means gives the same centroids bit
+for bit at any degree (D1569), but the sample does not. A load samples
+its entries in the order they reach it, and maintenance samples in the
+order the lists hold them, which follows the order the entries came in.
+The copies of one index on the members of a replica group take their
+entries in orders of their own, a build's workers among them (D1565),
+so they would train apart, and their lists would hold other rows.
+
+So only the copy of a database taking changes trains. What it trains,
+its centroids and its quantizer's codec if it has one, is logged as a
+record of its own (`Change::Trained`, kind 29), outside any transaction,
+in the index method's format, opaque to the log (`engine/ivf/logged.rs`).
+Maintenance logs it and syncs it under the gate, so no checkpoint holds
+the state before the log does. A build beside writers trains as its fill
+ends, on the fill's workers, before the index's own record is logged
+(D1565), and logs what it trained right after that record, so a copy
+holds the trained state before any write reaches it. A state not yet logged keeps its index's maintenance due.
+Logging it fails only where the database takes no change, and the state
+waits then, its table noted for maintenance. A database with no log
+counts it logged at once.
+
+Each time it trains, the index also measures the lists a search probes
+to meet each target accuracy (`engine/ivf/calibrate.rs`), since a share
+of the lists fixed ahead met a target on some data and missed it on
+other. Once its lists are written it takes as queries the 87 live
+entries of the least XXH3 of their row and vector hash, the same of any
+order of its entries. Its k-means and quantizer train on a sample that
+holds those entries out, so its centroids are not drawn toward them and
+they stand for queries it never saw, which a measure of entries it
+trained on would overstate. The entries held out are lost to training,
+which a small index feels. Of 1,000 rows of 64 dimensions, trained on
+913, an index found 0.975 of the ten nearest with SQ8 codes re-ranked
+and 0.945 not, against 0.995 and 0.990 trained on all, and 0.990 and
+0.735 with PQ codes against 0.995 and 0.785, over 20 queries of the
+recall test of codes, with the same probes and candidates kept. A larger index
+samples more, so the 87 weigh less in its sample, and a count of probes
+measured on entries trained on would promise an accuracy its searches
+miss, which a lower recall at the same count does not. It finds each query's ten true nearest among the
+other entries, never the query's own entry, and ranks the lists by
+their centroids' distance from the query as a search does. A neighbour
+is found by as many probes as its list's rank and one, and a query's
+recall at a count of probes is the share of its neighbours found. For
+each accuracy from 1 to 100 it keeps the least probes whose queries'
+mean recall, less 1.96 standard errors of it, reaches that accuracy.
+The trials are the queries, each query's recall one trial, since the
+ten neighbours of one query lie in the same few lists and are found
+together or missed together. Their spread is measured of the queries
+themselves, so that correlation widens the margin as much as it widens
+the recalls' spread. The margin is two-sided at 95%, so the true recall
+falls short of the accuracy about 2.5% of the time. The sample size
+comes from the binomial bound. A recall near 0.9 known within 0.02
+either way at 95% confidence asks n ≥ 1.96² × 0.9 × 0.1 / 0.02² = 865
+trials, and 87 queries of ten neighbours are the least that could give
+as many were the neighbours independent. So 87 is the least sample for
+that margin, and the margin kept is the one measured, two points or
+more. Every list probed finds every neighbour of every query, a recall
+of 1 with no spread, so no count passes the lists and no accuracy goes
+unmet. A search asked an accuracy, its own
+or the index's TARGET_ACCURACY, probes the count kept for it, and
+every list of an index that kept none. The counts are part of the
+trained state the record logs, so every copy probes alike. Maintenance
+keeps them until it trains anew, a build or a load trains them as it
+trains its lists, and a copy following takes the logged counts.
+
+A database following a log trains nothing of its own. Each index is told
+so as it is made, and every index whenever the database begins or stops
+following (`Index::follow`). A load of a copy following inserts each
+entry into its one untrained list, and its maintenance writes its lists
+again of the centroids it has, only past a fifth of tombstones, with
+nothing to log. The copy takes each trained record in log order
+(`Index::train_as`) and writes its lists anew of its live entries, each
+in the list of the logged centroid nearest its stored vector. An entry
+whose codec bytes are the copy's own keeps its code. That list is the
+one an insert chooses (`Shape::assign`). So whatever order a copy's rows
+came in, and whenever the record reaches it, the copy then holds in each
+list the rows its primary holds, and every later insert is placed alike.
+Recovery replays the record as a copy following does. An index rebuilt
+of its rows, as recovery rebuilds them, follows as its database does and
+takes the state the log held of the one it replaces (`Index::carried`).
+A database promoted trains again as its maintenance finds it due. The
+lists are not made byte for byte alike, and the order inside a list is
+the copy's own.
+
+A search's rows do not depend on the order inside a list. The candidates
+are kept by distance and then row in a bounded heap, and its widening
+counts whole lists. So two copies holding the same rows in each list,
+in any order, give the same rows at the same distances.
+
+A nearest read through an IVF index is cut by its lists
+(`Ivf::part_cuts`, `engine/ivf/parts.rs`), ordered by their centroids'
+distance from the query and then list number. Each cut is its run's
+start and bound in that order, where its part ends, the number of the
+part's last list, and the fingerprint of the copy that cut (D1584),
+five u64s big-endian. The cuts of a search share their run, so they
+ascend as their bytes do, as every method's must (D1570). A member
+holding the same centroids orders the lists alike, finds each cut's list
+where the cut ends, and reads the same lists.
+
+A search within a radius scans its NPROBE lists and no more, so it is
+cut into runs of them whatever its filter refuses, and its parts' rows
+merged by distance and then row are the serial search's.
+
+A search of the k nearest is searched in rounds (`engine/ivf/rounds.rs`,
+`index/rounds.rs`, `exec/parallel/rounds.rs`). The serial search scans
+its lists in order and, before each list past the first NPROBE, stops
+once its filter has taken the W its heap keeps and as many entries as
+those NPROBE lists held. W is k, or k times RERANK_FACTOR of a quantized
+index that re-ranks. In rounds each part is one list. It gives the W
+least entries its filter took of the list, by distance and then row, and
+its tally, the live entries the list held and those its filter took.
+The tally goes beside the part's rows, kept by its split
+(`Split::tally`), and from a member in the morsel's done message, not
+among its rows, so the counts EXPLAIN ANALYZE recounts are untouched
+(D378, D1515). The first round is the NPROBE lists. After each round the
+asker replays the serial stop list by list over the tallies, and while
+the serial search would scan past the lists read, the next round reads
+as many lists again. It so reads at most twice the lists the serial
+search scans. Between rounds it holds no more than the W least of the
+lists read, as they all come before the stop. At the stop the W least
+of the lists before it, by distance and then row, are the serial heap's,
+since each list's W least hold every entry of the heap from that list,
+ties alike. The lists read past the stop are dropped whole. The read
+then fetches, checks and measures those candidates as the whole read
+does its index's, so a quantized index's re-rank is the whole's too.
+Each round is a pipeline of its own, spread as any part is, so a round
+of no more morsels than this node's threads stays here (D1518).
+
+A read in rounds is priced by the work of its lists, not by its table's
+rows (`physical/parallel/rounds.rs`). Its first round's lists hold about
+the index's live entries times the lists probed over its lists. A filter
+asked as the index searches, keeping a share s of the rows, has the
+serial search scan about 1/s times those lists and entries, up to the
+index's, in 1 + ⌈log2(1/s)⌉ rounds. An entry of d dimensions costs to
+measure, in rows read, 0.437 + d/98 and at least 0.738 as a full vector
+up to 256 dimensions, and a 137th of a row more for each dimension past
+256. Where the index's vectors are more than the buffer pool holds, a
+scan of its lists lets each page go before it is read again, so each
+entry costs a 102nd of a row more for each byte of its vector. Of such a
+filter an entry costs 15.4 more for its row fetched and checked. A
+quantizer's code is priced as a full vector, as its search decodes each
+entry and measures the vector, until each code is measured by its own
+distance, whose prices then follow. Read on this
+node's threads alone the parts were slower than the read alone at every
+size measured, up to reads of a second, so a read in rounds is cut into
+parts only to spread. Spread over two members of two threads its work
+ran 2.02 and 2.08 times faster where it read every list, so it counts a
+speedup of two. The rounds of a filter short of every list read 1.26
+times the entries the serial search reads, as their last round reads
+past its stop. Each round is a pipeline of its own and costs 28,000 rows
+read to start, gather and fetch, besides its opening on the members, and
+each list a morsel's trips and the rows it gives back, at
+EXECUTOR.SPREAD_MORSEL_COST. With work W read again R times, speedup T,
+r rounds and n lists, the read spreads only where W·(1 − R/T) outweighs
+r·(28,000 + opening) + n·(trips + rows), and then shares W over the
+members D1518 counts, each list a morsel. Its rounds may widen to every
+list of the index where its filter refuses more than estimated, so its
+threads here and its room are bounded by the index's lists. Otherwise it shares nothing,
+is worth no member, and runs alone on one thread. So short reads,
+unfiltered of short lists or filtered over few, stay serial, and reads
+that scan many entries, filtered widely or of long lists, spread.
+
+The prices were measured over three members of two threads each, each
+read's median of seven runs, against a whole scan's time a row. An
+entry's cost is a sweep. Unfiltered reads probing every one of 50 lists
+of tables of 10,000, 20,000 and 40,000 rows, so of exactly that many
+entries, gave each entry's time as their slope, straight in the entries
+at every point, for full vectors of 8, 32, 64, 128 and 256 dimensions.
+A full vector cost the same at 8 and 32 dimensions and a line above,
+within 3% of every point. At 768 dimensions tables of 10,000 to 80,000
+rows were read again and again alone, and right after a table larger
+than the buffer pool. Those the pool held cost 377 ns an entry, below the
+line, so the price bends at 256 dimensions. Read past the pool every
+table cost 0.497 to 0.606 ns more a byte of its vectors, over seven reads
+at 768 and 256 dimensions, and tables of more vector bytes than the pool
+cost as much read again alone, within a tenth. The reads of the
+crossover were of indexes of 1,000 lists of 1,000 entries and 64 lists
+of 15,625 entries of 8 dimensions and 223 lists of 224 entries of 256
+dimensions. A filtered entry's cost is the slope of the filtered reads, the reading
+again the entries counted in parts over those alone, and a round's
+start the spread time of unfiltered reads of 6 to 48 lists less half
+their time alone and their links, the middle of six. With these prices
+the planner chose as the measurement did for all sixteen reads timed,
+serial below the crossover and spread above it. The pricing is only as
+good as the filter's estimated share, so a filter whose rows cluster
+among the vectors, scanning many times the entries its share says, is
+priced short, and the crossover holds for members of two threads over
+links in one host's memory, larger members or links between hosts
+moving it, though its links follow EXECUTOR.SPREAD_MORSEL_COST.
+EXECUTOR.PARALLEL_MIN_ROWS
+of 0 still makes every read in rounds a part, spread as its rows would
+be, so its parts can be tested. Unit tests hold the choice on each side
+of the measured crossover, each entry's cost against the sweep, the
+widening by a filter, and the gain past the rounds' starts and links.
+
+A part its copy cannot search declines, and the read runs alone, as it does
+when a tally is missing, the candidates' memory is refused, or fewer
+rows qualify than the read asks, which it then widens as it would.
+EXPLAIN shows the read cut by lists in rounds, and EXPLAIN ANALYZE its
+rounds.
+
+#### D1581. An inverted index's search is cut by row
+
+The inverted index keeps its postings by dimension and then row, and
+its rows are those the log names. A cut is a row id of 8 big-endian
+bytes, and a part is the rows above the cut before it up to its own.
+Its search is Block-Max WAND over the part's rows alone. Each cursor
+starts at the block of the greatest key at most the part's first row,
+found by one seek back, so no block before is read, and the search ends
+at the first pivot past the part's last row. The cuts share out the span
+of rows the query's dimensions hold, their first blocks' first rows and
+their last blocks' last, so they cost two seeks a dimension. A member
+cuts where it is told, so its own span does not matter.
+
+#### D1582. A hybrid index is cut as its parts cut theirs
+
+A hybrid index's nearest read of its embedding is cut as its vector
+part's method cuts its own, and of its text as its full-text part's
+does, each part's candidates of the projected key. A predicate of its
+text is cut as the full-text part cuts it, at rows (D1578), so all of a
+row's entries fall in one morsel, and each morsel gives each row once.
+Its every entry, the text part's rows and the vector part's beside
+them, has no order both parts keep, so it is read whole. The order a
+nearest read is cut in is its part's (`index::nearest_cut_of`), and a
+part whose method keeps its search whole keeps the hybrid's whole.
+
+#### D1583. Each method's cut is tested alike, alone, in parts and spread
+
+Each method's unit tests check its morsels hold what its search finds,
+each entry once, and that a copy filled in another order, its shape
+otherwise, cut at the first's cuts holds the same entries morsel by
+morsel (`index/cut_check.rs`). Each has a query through its index read
+spread over a group of three, on the primary and on a backup, and
+compared with the rows read alone (`server/test/spread/indexes/`). The
+random queries read a table with an index of each method, each query a
+random probe and a filter beyond it, alone, in parts and spread over
+members faulted at random, and compare the outcomes
+(`test/integration/random_queries/indexed.rs`, R-TEST-11).
+#### D1584. A vector index's fingerprint is its trained state or its graph in an order of its rows, a graph's nearest read is cut into shares of one whole walk by row, and a member searches a part only of its own
+
+A member cutting its copy of an index where another member cut finds
+the same rows only if what decides each part's rows, beyond the rows
+the log gives, is the same on both. `Index::fingerprint` is the XXH3 of
+it. An IVF index's is that of its trained state as the log holds it
+(D1580). An HNSW or DiskANN index's is that of its graph in an order of
+its nodes named by their rows and vector hashes, never by the ids its
+copy gave them. Each node's count, layer, vector or code, and its
+neighbours' names in order of names are written, then the entry or
+medoid and the codebook. A method of nothing beyond its rows has none.
+An IVF index's cuts carry it, each cut its list and the fingerprint of
+the copy that cut, so a member whose copy's differs, as one the log has
+not yet brought what its primary trained, declines the part, and the
+read runs alone (D1579).
+
+Graphs are the same on every member because the log holds their links.
+A node's links follow the nodes there when it was inserted, and the
+primary inserts as statements run, beside one another and a build's
+workers (D1565), so a copy inserting apart would link apart. So the
+copy taking changes logs each change an HNSW or DiskANN index makes of
+its structure, as deltas, and every other copy applies them and makes
+none of its own (`engine/linked.rs`, `db/linked.rs`). Its maintenance
+trains, repairs and consolidates nothing, and only writes its pages.
+
+- A delta states what its part of the graph now holds, never a step
+  from what it held. An HNSW delta is a node with its row, hash, count,
+  layer and vector or code, a count, a list whole with its kept count,
+  an id added to a list, the entry, the codec, or the graph compacted.
+  A DiskANN delta is a node's record, its links, flags, row and count,
+  a key of the row map put or taken, the meta page, or the codebook.
+  So a delta applied twice, or over pages written while it was made,
+  leaves what it would once. A list repaired or fostered is logged
+  whole for that reason.
+- A list pruned by a back edge, its kept ids in the order it held them,
+  is logged as what changed (`engine/hnsw/pruned.rs`). A bitmap names
+  the ids kept of the list before, and each id taken in comes with its
+  place. Checks of the list before and after, the low half of the XXH3
+  of each, say which list it applies to. A copy holding the list after
+  passes over it, one holding the list before applies it, and one
+  holding neither has lost the stream. A list whose kept ids changed
+  their order is logged whole. An image is written with the queue held
+  from the deltas it counts until it ends, so it holds at most the one
+  change of a list whose delta waits, the list after.
+- A copy that lost the stream, as damaged pages would leave it, is not
+  stopped. Recovery and a follower tell it as a warning naming the
+  index and the log position (`index_unfollowed`), build the index again
+  of its rows and go on. The index passes over every record until a run
+  of its whole graph, and its fingerprint is its graph's complement, so
+  members decline its parts. A follower's node asks the primary of the
+  view it knows for a run, in a frame of its own beside the consensus's
+  (`replication/wholes.rs`). Its first byte, 15, is no other frame's on
+  the links, where the consensus takes 1 to 14 and the driver 0xF0 to
+  0xF3, as the registry of the links' tags holds and its test checks
+  (D1680), and a frame is answered as an ask only if it reads back whole as
+  one, so a frame of another kind is never taken for one. The node asks
+  at once, as the primary changes, and again after a view timeout, each
+  wait doubling up to eight of it. The
+  primary logs a run as a build does, and takes an ask made before its
+  last run as answered, so repeated asks make one run. A database
+  recovered logs each index whole as it opens, which takes the place of
+  an ask.
+- Each delta is pushed onto the index's queue as its change is made,
+  under the lock of what it changed (D1567), so the deltas of a node
+  come in the order its changes were made. A node is appended with the
+  queue held, so no list naming it comes before it. An id is logged
+  where it was given, so ids given out of order by writers at degree 4,
+  and ids left unused, are placed as they were.
+- The queue is drained as a statement's change of the index ends, into
+  a record outside any transaction (`Change::Linked`), appended
+  unsynced. Its deltas are numbered on from the index's count of them,
+  which its image or meta page keeps. The commit that follows syncs
+  them with its own. A run of the whole index and what maintenance
+  changes of it have no commit after them, so they are synced as they
+  are logged (`State::sync_linked`), since a member of a group is sent
+  only what is synced and a part asked of it waits for the log through
+  its end. A record past a gap in the count is refused.
+- A row rolled back, or rolled back to a savepoint, is taken out of the
+  index as any row is, a count lowered, and that is logged too. A crash
+  after an insert's deltas were logged and before its commit leaves the
+  node, counted, in the primary's graph as recovery replays it and in a
+  follower's alike.
+- An index is logged whole once built, after its definition, as a run
+  that begins by emptying a copy, so a copy holds the primary's graph
+  whatever its own build made. A build beside writers has trained its
+  codebook by then, once the index held enough nodes (D1565), so the run
+  carries the codebook and every node's code. A database recovered logs each index
+  whole again, as what recovery mended was made before its log was set.
+  A follower, recovery and a restore apply the records in log order and
+  pass over the deltas an index's pages already hold. A follower mends
+  no such index from the rows it replays. The log holds no change undone
+  only as recovery undoes it, nor a collection the crash lost, so
+  recovery of a database not following takes those entries back from
+  the whole index and mends it as any other, once every record is
+  replayed, each change a delta its log then holds
+  (`State::recovered_part`).
+- A copy replaying such an index's definition builds no structure of
+  its rows, as the run of its whole that follows empties it first
+  (`State::replay_index`). Only a part the log does not hold, a hybrid
+  index's text part, is filled of its rows. The index then holds a run
+  begun and not ended, so the rules of a run cut cover a run that never
+  comes. Until the run ends every approximate search of the index
+  declines, so a read goes to the table or is refused as
+  VECTOR.APPROX_FALLBACK says, and a following checkpoint waits, as its
+  files would lose that the run was begun. A copy keeping a run cut is
+  read and checkpointed alike.
+- A run of the whole ends with a delta of its own, so a copy knows
+  whether it applied the last run it began to its end
+  (`engine/linked.rs` `WholeRun`). Recovery builds an index again of its
+  rows if a crash cut that run, its first records synced and its last
+  not, or if a replayed definition made it and the replay gave it no
+  such run. A copy that will follow keeps a run cut, as the stream
+  brings the rest. Promoted, it builds that index of its rows before it
+  serves and logs a run of its whole. Given a log that goes on past a
+  gap instead, another primary's or another timeline's, it has lost the
+  stream (`past_gap`). It builds the index of its rows and waits for a
+  run of the whole as a copy holding neither list does, DiskANN too,
+  and any other gap is refused. An entry of a version a follower
+  collects is taken back only from the part of an index the rows mend
+  (`State::collected_part`), as the primary's records take back the
+  rest, and so is a stale entry its checkpoint logged. Recovery takes
+  back a stale entry of such an index only once every record is
+  replayed, so its change is numbered after theirs and none of theirs is
+  passed over as held (`recovery/stale.rs`).
+- A hybrid index's vector part of either method is logged so, and its
+  fingerprint is that part's. Its text part takes its entries from the
+  rows, as no record holds them (`Index::unlogged_part`,
+  `hybrid/text_part.rs`). A follower and recovery mend that part alone
+  by the rows they replay, a key of both columns entered in it alone,
+  and recovery fills it from the rows of an index a replayed definition
+  made (`State::mended_part`, `fill_unlogged_parts`). So a hybrid
+  index's text searches, cut by row as its full-text part cuts them,
+  spread over every member.
+
+The decisions are `apply_linked`'s skip and gap, `link_to`'s whole run,
+a pruned list's three lists found, an ask's answer and wait, the part
+of an index mended, whether a run of the whole was cut, a gap after a
+cut run, and a definition replayed building none of a graph. So every copy's fingerprint is its primary's
+once it has applied the same records.
+
+A graph's beam walk has no part a member could walk alone and find the
+rows the whole walk finds, as where it goes next depends on all it
+found before. So an HNSW or DiskANN nearest read is cut into shares of
+one whole walk (`index/shares.rs`). Every part walks the graph whole,
+as the read alone does, with the read's filter, and keeps of the
+candidates the walk gives those of its share. A row's share is decided
+by the XXH3 of its row id, which the log gives every member alike, the
+hashes cut evenly, so the order is one every member shares (D1570). A
+cut is the greatest hash of its share, the sequence of the last change
+the cutting copy's graph logged or applied (`Index::structure_seq`) and
+that copy's fingerprint, each a u64 big-endian, so the cuts ascend as
+their bytes do. The parts are no more than the candidates the walk is
+expected to give (`Index::nearest_walk`), and the read's degree is of
+those candidates, not of its table's rows. Each node reading parts walks
+once, the first of its morsels to ask making the walk for all of them
+(`exec/nearest/walked.rs`), and each morsel fetches, measures and ranks
+its share as any part of the read does. The candidates of all the
+shares are the walk's, each once, so the parts merged by distance and
+then row give the rows, distances and order the read alone gives,
+filtered, within a radius or not. EXPLAIN names the cut `cut by rows
+after the whole walk`.
+
+A member told such cuts checks once for all of a part's morsels that its
+graph is the one cut (`Index::nearest_holds`). Its sequence must be the
+cut's, else it declines with nothing computed, and then its fingerprint
+must be the cut's, which guards against copies that drifted. A cut it
+cannot read, or a copy of no sequence or fingerprint, declines too. A
+node whose graph's sequence moved while it walked, as a writer beside
+it changed the graph, declines its parts, and the read runs alone. A
+fingerprint reads every node, so a vector index keeps it by the
+sequence it is of (`index/vector/index/print.rs`), made again only once
+the sequence moves, and kept only if the sequence did not move while it
+was made. A sequence of 0, of a graph no logged change has reached,
+keeps none.
+
+The spread's cost counts the walk once on each member (D1518,
+`physical/parallel/spread/walked.rs`). What the parts share is the
+fetching and measuring of the candidates, each a fetch of a row by its
+id. The walk expands its search list's nodes, each priced as a level of
+an index's descent (PLANNER.INDEX_DESCENT_COST), as the planner prices
+the walk, and it is a member's cost before its first morsel, as a
+part's opening is. The rows given back are no more than the candidates.
+So an HNSW read of no codec, whose walk gives the rows asked, shares
+little and is not spread by cost, while a read whose walk gives many
+candidates to re-rank, as DiskANN's of RERANK ON or HNSW's of a codec,
+may be, where its fetches cost more than its members' walks.
+
 #### D1585. The exception of triggered actions nested in one another is told once, naming their triggers and the condition that failed the innermost
 
 A triggered action that fails raises the triggered action exception,
@@ -33589,9 +34743,9 @@ nesting (D71) stops it fails each of its levels in turn. Told as each
 level wraps the message of the one within it, the trigger's name and
 the rule were repeated at every level, a message of the bound's depth.
 
-The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
-the triggers whose actions failed and the condition that failed the
-innermost. An action whose failure is such an exception adds its own
+The exception keeps, as its chain (`SqlError::chain`,
+`error/triggered.rs`), the triggers whose actions failed and the
+condition that failed the innermost. An action whose failure is such an exception adds its own
 trigger to that list and does not tell the inner message again. The
 message names the innermost trigger, then the triggers it was nested
 in, a run of one trigger by its name and a count, then the SQLSTATE and
@@ -33600,6 +34754,15 @@ condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
 gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
 own as it fails, so a chain of procedures tells its failure as it
 was raised, and function bodies nest only as they are bound (D1473).
+
+The chain is kept with the rule an error breaks and what it is about,
+behind one box (`SqlError::more`, `error/more.rs`). Kept as a field of
+its own, it grew every error from 80 octets to 88, and every `Result`
+that may hold one with it. The evaluation of a query holds such results
+in each frame it recurs through, so its deepest evaluation grew past
+the stack its test gives it on one platform (D106). An error is now its
+kind, SQLSTATE, message, position and that box, 56 octets on a target
+of 64-bit words, and a const assertion fails the build of a larger one.
 
 #### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
 
@@ -33920,6 +35083,75 @@ not move.
 
 The program's own copy stays in its package, as cargo packages a crate
 from its folder alone and a checkout on Windows may not make a link.
+
+#### D1605. A lateral derived table's query is planned once with slots and runs as a step of a part cut by its input's rows, on threads and members
+
+A lateral derived table ran its query on the statement's thread, planned
+again for each outer value (D675, D778). A query asking the nearest rows
+of many query vectors, one row before the lateral for each, then ran
+each search in turn, and spreading cut each search instead of the
+batch. Each search is better run whole on one thread or member, many at
+once, as each is a walk of its own.
+
+- The physical planner plans the lateral's query once, each outer
+  reference a slot of its row's value typed as the expression it stands
+  for, where the query is ungrouped COLLECT of its rows (D778), its
+  outer references read no slot of the statement's, it is pure by the
+  optimizer's own flags (`plan_pure`), and its plan is made of scans,
+  index scans, nearest reads, filters, projections, sorts, limits and
+  groupings of the standard set functions with no DISTINCT, filter or
+  inverse distribution. Every expression is calm, reading no subquery,
+  routine, sequence or domain and calling only deterministic functions.
+  Any other lateral runs as before. The step is `Unnest::lateral`. It
+  is planned as a prepared statement's plan is of its values (D45,
+  D610), each slot's stand-in a value of its type, so a comparison with
+  a slot probes an index and the slot is placed as each row runs. A
+  type with no such value, as a vector, stands in by a null, and a
+  nearest read fills its slot as it opens.
+- The step is a step of its input's pipeline (`Step::Lateral`). Each
+  worker runs the plan with its row's values (`Db::slotted`), in the
+  statement's snapshot, under its work areas and stop (D38, D44), and
+  gathers the rows by the subquery's own set function, so an overflow
+  raises what it raises. Morsels merge in their order, so the rows come
+  in the serial order, a limit over them stops the workers early, and
+  the error is that of the first failing row (D290).
+- A slot placed in an index's probe or a nearest read's measure cannot
+  hold a null as the replanned query's comparison does, so of such a
+  query (`Lateral::keyed`) a row with a null outer value runs the
+  serial path on its worker. A member declines its morsel, which is read
+  here (D1519). Of any other query a null slot is the null it stands
+  for. EXPLAIN says "rows of null keys run here" of a keyed step.
+- A part with the step is cut by its input's rows, and EXPLAIN says
+  "cut by outer rows". A VALUES list of constants is cut by its places
+  (`Listed`), so a batch of query vectors is a part. A morsel's size is
+  divided by what the steps cost a row, so a morsel of searches is not
+  a morsel of rows.
+- A run costs the inner plan's cost, so the parallel gate and the spread
+  gate (D1518) count the outer rows times that, and the rows given are
+  the outer rows times the rows of a run.
+- A fragment (D1509) carries the step, its slots' expressions, and the
+  inner plan with its own slots as row slots (tag 11), an index scan's
+  probe slots after it, and sorts, limits and groupings (tags 12 to
+  15), all within the format's version 1. A VALUES list it reads goes
+  as the values its expressions settle to on the asking node, a kept
+  plan's slots among them (D610, D1132), so a member needs neither. A
+  member reads it only as the
+  query of a lateral step, and declines a morsel it cannot run alone. A
+  member's step has no subquery, gathers the rows itself, and declines
+  a run past the most a multiset holds.
+
+A worker could instead fill the plan with each row's values and plan it
+anew, which costs the planner per row. Keeping the query's prepared
+plan (D675) per worker would share nothing with members. The slots keep
+one plan for every worker and member.
+
+Tests in `test/integration/parts/lateral_parts.rs` hold each shape, an
+index's probe, a nearest read, a batch of vectors, a LEFT lateral, a
+limit, a grouping, a failing query and a routine kept home, to its
+serial rows and error, and `server/test/spread/lateral.rs` holds them to
+the rows read on one node, spread over two members, on the primary and
+a backup. Unit tests hold the planning decision and the fragment to
+their cases (R-TEST-2).
 
 #### D1607. A store's life begins past the highest commit timestamp a version its files hold may carry, which each image names
 
@@ -34355,7 +35587,14 @@ the last byte read in the ticks its own watch runs, so a stall of the
 member counts as one tick, as D1423 has its consensus count one. The
 member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
-connection and the TLS handshake together. The bytes that arrived are
+connection and the TLS handshake together. Every address the name gives
+is tried at once and the first to connect is taken
+(`net/sockets.rs`). Tried in turn, an address that refused slowly spent
+the attempt's three ticks before the next was tried. On Windows the
+name `localhost` gives the loopback address of IPv6 first, which
+refuses only after about two seconds, so the links of members
+listening at 127.0.0.1 alone were never made, and a primary waited for
+its backups forever. The bytes that arrived are
 read before the silence is judged, so a member slow to run, or stalled
 with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
@@ -34865,6 +36104,13 @@ side then speaks only the set both have. A member of a build that lacks
 a capability is so spoken to without it, and never dropped for the
 lack, and a bit a later build offers is dropped by the earlier, which
 knows nothing of it.
+
+The offer ends with the threads the member runs a part another member
+asks on, a u32, its EXECUTOR.WORKERS or the system's threads as the
+link opens, which the costing of a spread part counts (D1518). An offer
+cut short before them, or stating 0, states none, and bytes past them
+are left unread, so the offer grows at version 1 as the capabilities
+do.
 
 A member of a build before offers, 0.1.0's first candidates among them,
 sends its hello and then its link's frames. The member that takes its
@@ -36691,12 +37937,16 @@ So a checkpoint has each index method fold what its open would rebuild
 (`IndexMethod::fold`), before the gate shuts, and a following database's
 checkpoint the same with replay held (`db/checkpoint`). An HNSW index,
 and a hybrid index's, folds its log into a new image if replaying the log
-would cost more than writing the image (`engine/hnsw/fold.rs`). Measured
-at the default M and efConstruction in a release build, a record's
-replay cost as much as writing 556, 790, 1,286 and 748 nodes of image at
-4, 32, 128 and 768 dimensions, and a save's own pages as much as 33
-nodes or fewer. So a log is folded once its records times 500 pass the
-nodes and 32, the least of each rounded down. Maintenance no longer folds
+would cost more than writing the image (`engine/hnsw/fold.rs`). Where a
+record is a run of deltas applied without search and the log counts
+deltas (D1584), measured at the default M and efConstruction in a
+release build, writing a node of image cost as much as applying 0.32,
+0.38, 0.63 and 4.0 deltas at 4, 32, 128 and 768 dimensions on one run and
+0.42, 0.52, 0.86 and 4.9 on another, and a save's own pages as much as 5
+nodes or more. So a log is folded once its deltas pass five times its
+nodes and five more, the most of the first rounded up and the least of
+the second rounded down, so a fold is never due before a replay would
+cost more. Maintenance no longer folds
 a log, as a database opened again replays only what its last checkpoint
 held, and a close saves.
 
@@ -36846,6 +38096,43 @@ its handshake with a server presenting one, whatever SERVER.TLS_LEAST_VERSION
 says. An ML-DSA signature uses no separate hash, so the certificate
 defines no `tls-server-end-point` [RFC 5929 §4.1], and SCRAM-SHA-256-PLUS
 binds by `tls-exporter` over TLS 1.3 (D43).
+
+#### D2765. A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first
+
+The target session's end detaches its debugger, which is told Ended
+(D1010), and a call it makes after is refused (TBD01, D1013). Detach
+was refused too. A debugger that detaches as its target's session ends
+cannot know which the server saw first, as Ended may be on its way as
+Detach is sent. So the same Detach succeeded or failed by the order of
+two connections. The User's Guide's chapter on the debugger failed so
+where its target's connection closed before the debugger detached.
+
+So a connection whose target's end detached it keeps that it was so
+(`Held::debug_ended`), and its next Detach succeeds and forgets it.
+Detach after that, or on a connection that never attached, is refused
+as before. A Detach sent while attached again forgets it all the same,
+and a session renewed forgets it with the rest (D189). The end lets go
+of the target as Detach does, so a Detach that comes after has nothing
+left to do but answer. The other calls stay refused, as they would act
+on a target that is gone.
+
+#### D2766. The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns
+
+SIGHUP has each database the server serves count its processors again
+(D2520), so `turboreld` keeps the server's databases where SIGHUP finds
+them (`Retaken::databases`). The databases hold the opener of those
+served beside the default (D1551), and the opener holds what SIGHUP
+takes again, to take their holds again (D2488). So the databases held
+themselves, and with them the default database. It was never dropped,
+nor its log's sink, whose writer kept the file open and wrote the last
+lines in its own time. A program that read its log as `run` returned
+could miss `stopping`, and a process that exited then could lose it.
+
+So once the server stops, `serve` takes the databases out. The default
+database goes as the runtime does, its sink with it. The sink's drop
+writes every line queued and joins its writer (D40), so the log holds
+every line told before `run` returns, and is closed. A SIGHUP after the
+server stops counts no processors again, as no database is served.
 
 #### D2790. A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere
 
@@ -37046,7 +38333,7 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule()`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
 | R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |

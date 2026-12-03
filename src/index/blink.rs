@@ -255,6 +255,9 @@ impl BLinkIndex {
     /// comparison with NULL, which is never true [X3.135-1986 §5.11 GR2],
     /// and for a probe no range of keys answers.
     fn range(&self, probe: &Probe) -> Option<Range> {
+        if !cut_probe(probe) {
+            return None;
+        }
         match probe {
             Probe::All => Some(Range::all(false)),
             Probe::Predicate { .. } | Probe::Xml(_) => None,
@@ -303,6 +306,17 @@ impl BLinkIndex {
             (CompOp::Ne, _) => return Some(within(prefix, true)),
         };
         Some(Range { lower, upper, checked: checked || !exact })
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1570) Whether a range of a B-link index's keys
+/// answers a probe of `probe`'s kind, so its index cuts it. A function's
+/// call and an XML query are no range of keys. It is of the kind alone, as
+/// EXPLAIN shows the cut before the read (`index::scan_cut_order`).
+pub(super) fn cut_probe(probe: &Probe) -> bool {
+    match probe {
+        Probe::All | Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } => true,
+        Probe::Predicate { .. } | Probe::Xml(_) => false,
     }
 }
 
@@ -394,6 +408,33 @@ impl Index for BLinkIndex {
         entry.extend_from_slice(&row.to_be_bytes());
         visited(1);
         Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())
+    }
+
+    /// Every count of the entry, taken in one descent. A key too long for
+    /// an entry has none, as `holds` finds.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        if entry.len() > self.tree.max_key() {
+            return Ok(Some(false));
+        }
+        let mut counted = 0_u32;
+        self.tree.update_alone_into(&entry, 0, |old, _| {
+            counted = old.map(count_of).transpose()?.map_or(0, |n| n.max(1));
+            Ok(if old.is_some() { Updated::Remove } else { Updated::Keep })
+        })?;
+        (0..counted).for_each(|_| self.keys.removed());
+        Ok(Some(counted > 0))
+    }
+
+    /// Its tree's taking out of leaves, held back.
+    fn hold_shape(&self) -> bool {
+        self.tree.hold_taking_out();
+        true
+    }
+
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        self.tree.take_out_held(threads)
     }
 
     /// The key's entries, adjacent in the tree, read a leaf at a time as

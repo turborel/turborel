@@ -450,7 +450,7 @@ mod tests {
             detail: String::new(),
             est: 0.0_f64,
         };
-        let operand = Plan::Parallel(Box::new(crate::physical::Parallel { degree: 2, input: join, spread: 0 }));
+        let operand = Plan::Parallel(Box::new(crate::physical::Parallel { degree: 2, input: join, spread: crate::physical::Spread::NONE }));
         let bytes = |n: i128| Value::Exact(Decimal::new(n, 0));
         db.set_setting("EXECUTOR.MORSEL_ROWS", &bytes(64)).unwrap();
         for batches in ["ON", "OFF"] {

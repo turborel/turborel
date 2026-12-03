@@ -217,6 +217,18 @@ database promoted ends every transaction it holds open, appending and
 syncing an abort record for each before it serves, and every replica
 following the new log ends them too (D57).
 
+A graph index whose run of its whole graph a crash cut, its first
+records replayed and its last not, is built of its rows as the database
+is promoted, and its whole graph logged, since no log it serves will
+bring the rest. A replica following a log that goes on past a gap after
+such a run builds the index of its rows too and asks the primary for a
+run of the whole (D1584). A replica that replayed such an index's
+definition and not yet the run after it holds the run begun alike, so
+promoted it builds that index of its rows too. Until the run ends no
+approximate search reads its graph. A member asked a part waits a bounded time to have applied the
+log through the part's position, then declines, and the node that
+asked reads the part itself (D1512).
+
 A database opened to follow, or opened again in place, recovers from its
 last checkpoint alone, because the records after it in its own log may
 not be committed and a view change may replace them. It then follows at
@@ -396,16 +408,18 @@ takes, and each end hears the other's heartbeats (D1621). Each end
 drops a link it has heard nothing on for a few of its own ticks,
 counted from the last byte read so that a stall of its own counts as
 one, and the member that made it makes it again, resolving
-the other's name at each attempt. A member restarted at a new address,
+the other's name at each attempt and trying every address it gives at
+once, so one that refuses slowly holds back none of the others. A member restarted at a new address,
 its old one silent, is so reached again within a view timeout, before
 its backup replicas would give it up, and TCP keepalive watches the
 link as well should the program stop and its system keep the
 connection (D1622).
 
 Each link begins with a hello and then an offer, a frame in which a
-member names the capabilities of its build and its group, and the member
-that takes it answers with its own, each side speaking the set both have
-(D1680). A member of a build before offers makes none, and is taken to
+member names the capabilities of its build, its group and the threads it
+gives a part (D1518), and the member that takes it answers with its own,
+each side speaking the set both have (D1680). An offer cut short before
+its threads states none. A member of a build before offers makes none, and is taken to
 offer nothing and to be of group 0. The link then carries a frame that needs
 a capability only if both its ends speak it, and a link without
 heartbeats is never dropped for its silence (D1681). The first bytes of
@@ -512,9 +526,24 @@ has given is past the snapshot, else it declines (D1505, D1512).
 The part travels as a fragment, the pipeline below the operator that
 ends it (D1507). The member cuts its copy where the asking node cut its
 own, at row ids and index keys, which the log makes the same everywhere
-(D1508). What a member cannot evaluate alone keeps the part home
-(D1509), and the operands a hash join builds go as the rows the asking
-node built, so every member numbers its matches alike (D1510).
+(D1508). An index of any method is cut in an order every member shares
+whatever shape its copy has, and a nearest read in the parts its index
+gives, each morsel's best rows merged by distance and row (D1570,
+D1579). A graph's nearest read is cut into shares of one whole walk,
+which each member makes of its own graph, and a member walks parts
+only of a graph whose sequence and fingerprint are those of the graph
+that cut (D1584). An IVF index's copies probe the same lists for an
+accuracy, as the counts its primary measured are logged with what it
+trained, and its search of the k nearest is read in rounds of a list a
+morsel, a member's morsel telling its list's tally in the message that
+ends it, beside its rows, from which the asking node decides where the
+serial search stops (D1580). What a member cannot evaluate alone keeps
+the part home (D1509). A value of a kind built in goes, as a geometry or a vector
+does, and so does a prepared call, as the function it is prepared
+from. The rows a member gives back are read among the asking
+database's own kinds (D1608). The probe of an index scan goes with the conjunct it decides (D1571), and
+the operands a hash join builds go as the rows the asking node built,
+so every member numbers its matches alike (D1510).
 
 The morsels are dealt to members by their threads, and each member is
 fed by a thread of the asking node's. A thread here takes a member's
@@ -531,15 +560,24 @@ statement's rows and errors are those it gives alone (D1519). The planner
 spreads a part only where the rows it reads, zones passed by left out,
 outweigh those sent back and each morsel's round trips, where its
 threads here read more than a part costs to open, and only as far as
-EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518), and
-EXPLAIN shows where its morsels ran (D1513).
+EXECUTOR.SPREAD_MEMBERS asks (D1517, D1518). A nearest read in rounds
+is weighed by the measured work of its lists instead of its table's
+rows, and spreads only where that work outweighs each round's start and
+its links, so a short one stays home on one thread (D1580), and
+EXPLAIN shows where its morsels ran (D1513). The count weighs each
+member by the threads it gives, EXECUTOR.SPREAD_WORKERS or else those it
+stated in the offer that began its link, members sharing the part's room
+of threads in order, the last a share (D1518). A node of one thread counts the same with its
+one thread here, and spreads a part of degree 1 that its members are
+worth (D1511, D1518).
 
 ## See also
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
-  D1490, D1491, D1492, D1493, D1500 to D1519, D1618, D1680 to D1683,
-  D1880 to D1889, D2755 and D2757 in RULES.md, and R-ERR-4.
+  D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
+  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755 and D2757 in
+  RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

@@ -6,7 +6,10 @@
 //! the heartbeats (`net/alive.rs`), should they stop with the program, the
 //! connection idle. A connection made resolves the member's name as it is
 //! made, keeping no address resolved before, so a member made again at a
-//! new address is reached at the address its name gives then.
+//! new address is reached at the address its name gives then. Every
+//! address the name gives is tried at once, the first to connect taken,
+//! so an address that refuses slowly or never answers does not spend the
+//! attempt's time before the one that answers is tried (RULES.md D1621).
 
 use std::future::Future;
 use std::io;
@@ -16,6 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
 use turborel_replication::vr::VIEW_TIMEOUT_TICKS;
 
 use crate::keepalive::Keepalive;
@@ -39,14 +43,22 @@ pub(super) fn system_names() -> Names {
 }
 
 /// A connection made to `host` at `port`, its name resolved by `names`
-/// now and each address it gives tried in turn, sending each write at once
-/// and kept alive for ticks of `tick`.
+/// now and every address it gives tried at once, the first to connect
+/// taken and the others given up, sending each write at once and kept
+/// alive for ticks of `tick`. Tried in turn, an address that refuses
+/// slowly, as the loopback address of the other family does on Windows
+/// in about two seconds, spent an attempt's few ticks before the address
+/// that answers was tried, and the link was never made (RULES.md D1621).
 pub(super) async fn connected(names: &Names, (host, port): (&str, u16), tick: Duration) -> io::Result<TcpStream> {
-    let mut failed = None;
+    let mut tries = JoinSet::new();
     for address in names(host.to_owned(), port).await? {
-        match TcpStream::connect(address).await {
-            Ok(stream) => return linked(stream, tick),
-            Err(e) => failed = Some(e),
+        tries.spawn(TcpStream::connect(address));
+    }
+    let mut failed = None;
+    while let Some(tried) = tries.join_next().await {
+        match tried.map_err(io::Error::from) {
+            Ok(Ok(stream)) => return linked(stream, tick),
+            Ok(Err(e)) | Err(e) => failed = Some(e),
         }
     }
     Err(failed.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{host} names no address"))))
@@ -107,6 +119,31 @@ mod tests {
             assert!(taken.nodelay().unwrap(), "the connection taken");
             assert!(socket2::SockRef::from(&made).keepalive().unwrap(), "the connection made");
             assert!(socket2::SockRef::from(&taken).keepalive().unwrap(), "the connection taken");
+        });
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1621. A member's name that gives first
+    /// an address that never answers, one of TEST-NET-1 (RFC 5737), and
+    /// then the address its member listens at, is reached within an
+    /// attempt's three ticks, every address tried at once. Tried in turn,
+    /// the first spent the attempt. Regression test (R-TEST-7). On Windows
+    /// the loopback address of the other family refuses only after about
+    /// two seconds, so the links of members named `localhost` and listening
+    /// at 127.0.0.1 were never made.
+    #[test]
+    fn an_address_that_never_answers_does_not_keep_the_next_from_being_tried() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let silent = SocketAddr::from(([192, 0, 2, 1], port));
+            let good = SocketAddr::from(([127, 0, 0, 1], port));
+            let names: Names = Arc::new(move |_, _| Box::pin(async move { Ok(vec![silent, good]) }));
+            let attempt = tokio::time::timeout(TICK.saturating_mul(3), connected(&names, ("member", port), TICK));
+            let taking = tokio::time::timeout(TICK.saturating_mul(3), accepted(&listener, TICK));
+            let (made, taken) = tokio::join!(attempt, taking);
+            assert!(made.is_ok_and(|m| m.is_ok()), "reached within an attempt");
+            assert!(taken.is_ok_and(|t| t.is_ok_and(|t| t.0.is_ok())), "taken");
         });
     }
 

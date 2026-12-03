@@ -1304,6 +1304,7 @@ for each row before it (RULES.md D778).
 | Its table | §7.6 SR10 | The table of its query, its columns named as the query names them, else by their place, renamed by a derived column list. An ORDER BY of the query says which rows OFFSET and FETCH keep. |
 | What it reads | §7.6 SR20a, §7.10 SR4 | Every table reference before it, a lateral one's columns too, after a comma or as the second operand of CROSS, INNER and LEFT joins. As the second operand of a RIGHT or FULL join it reads none of the first, and it reads no table reference after it (SQLCODE -103). A set function of its query over an outer reference to them is SQLCODE -103 [§6.9 SR7]. |
 | Its rows | §7.6 SR10, §7.10 GR1d | Its query's rows for each row before it, none of a row its query has none of. Of a LEFT join, a row its rows do not match is kept, its columns null. One that reads nothing before it is a derived table. |
+| Running it [EXTENSION] | | A query of scans, filters, projections, sorts, limits and plain set functions, calling no routine and no function whose result may change, is planned once and run for the rows before it on a part's threads and the members of its replica group, the rows, their order and the first error those of one thread (RULES.md D1605). |
 
 ### Grouping sets
 
@@ -4150,7 +4151,7 @@ has no row.
 | §10.1 | Yes, `hnsw`, `ivf`, `diskann`, `inverted` and `hybrid` |
 | §10.2 | Yes, desugared to CREATE INDEX ... USING with options. `DISTANCE schema.name` names a metric registered as `SCHEMA.NAME`. LOCAL and GLOBAL choose nothing, as no table is partitioned. ONLINE changes nothing, as every build leaves the table open to writers, and PARALLEL n changes nothing, as builds run on one thread |
 | §10.3 | Yes. MAXDOP and ONLINE change nothing |
-| §10.4 | Each method's defaults are in [Implementation-defined choices](#vectors-and-their-indexes). HNSW's M is 16, DiskANN's PQ codes half the dimensions, and a search list follows TARGET ACCURACY by a fixed formula, not one calibrated at build |
+| §10.4 | Each method's defaults are in [Implementation-defined choices](#vectors-and-their-indexes). HNSW's M is 16, DiskANN's PQ codes half the dimensions, a graph's search list follows TARGET ACCURACY by a fixed formula, and IVF's probes for each accuracy are measured on its own entries each time it trains (RULES.md D1580) |
 | §10.5 R10.6 | Yes |
 | §10.5 R10.7 | An index's memory is reserved of the database's budget (D38). Past it CREATE fails with SQLCODE -918 naming the bytes |
 | §10.5 R10.8 | ONLINE as above. Writes go to the index itself, with no delta store (R14.2) |
@@ -5445,7 +5446,7 @@ names defaults that Turborel tunes (RULES.md D93 to D104).
 | vector a CLOB argument whose octets are not UTF-8 | SQLCODE -910, as every reader of a large object's text gives, to EMBED and TO_VECTOR alike | `vector/kind.rs` |
 | vector R9.3 widening | The search asked again twice as wide, at most 4 times (`MOST_WIDENINGS`), then the table read exactly | `exec/nearest/approx.rs` |
 | vector R13.2 filter strategy thresholds | Pre-filter below 1% estimated selectivity, post-filter above 50%, in-filter between | `physical/nearest/approx.rs` |
-| vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a) and probes of lists × 100 / ((101 − a) × 80), capped | `index/vector/ask.rs`, `index/vector/options.rs` |
+| vector R9.4, R10.2 TARGET ACCURACY | 90 by default. Accuracy a asks a list of k × 100 / (101 − a), capped, and the least probes whose mean recall at 10 over 87 of IVF's entries, less 1.96 standard errors, reaches a, measured as it trained, every list if it measured none | `index/vector/ask.rs`, `index/vector/options.rs`, `engine/ivf/calibrate.rs` |
 | vector §10.4 HNSW | M 16, EF_CONSTRUCTION 200, EF_SEARCH 64, codes trained at 10,000 nodes | `index/hnsw/options.rs` |
 | vector §10.4 IVF | LISTS the square root of the rows, at least 16, PROBES an eighth of the lists, and 256 vectors sampled per list | `index/ivf/options.rs` |
 | vector §10.4 DiskANN | MAX_DEGREE 64, BUILD_LIST 100, ALPHA 1.2, 2 passes, SEARCH_LIST 100, BEAM_WIDTH 4, the nodes within 3 hops of the medoid cached, at most 1% of them, past BUILD_MEMORY (256 MiB) a build of 40 clusters, each point in its nearest 2, consolidation past 20% dead, codes trained at 4,096 nodes, PQ codes of half the dimensions | `engine/diskann.rs`, `index/diskann.rs` |

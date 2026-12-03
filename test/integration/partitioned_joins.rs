@@ -185,7 +185,7 @@ fn partitioned_joins_are_refused_7_10() {
     ] {
         let e = fetched(&a, refused).expect_err(refused);
         assert_eq!(e.code, Code::SyntaxRule, "{refused}");
-        let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+        let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
         assert!(cited.contains(&format!("§7.10 {rule}")), "{refused}: {cited}");
     }
     for syntax in ["SELECT * FROM T CROSS JOIN S PARTITION BY (P)", "SELECT * FROM T PARTITION BY (D)"] {

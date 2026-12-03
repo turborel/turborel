@@ -6,10 +6,11 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Verifies: [EXTENSION] RULES.md D1515. Every message of a part reads back
+/// Verifies: [EXTENSION] RULES.md D1515, D1580. Every message of a part reads back
 /// as it was written, an open with and without a role, rows of several
-/// values, and a done with counts and with an error, whose code, SQLSTATE,
-/// rule and message survive.
+/// values, and a done with counts, with a tally and with an error, whose
+/// code, SQLSTATE, rule and message survive. A tally's flag past 1 is
+/// refused.
 #[test]
 fn every_message_of_a_part_reads_back_as_written() {
     let open = Open {
@@ -31,17 +32,59 @@ fn every_message_of_a_part_reads_back_as_written() {
     assert_eq!((at, given.len()), (5, 2));
     assert_eq!(format!("{given:?}"), format!("{rows:?}"));
     let failed = SqlError::new(Code::Data, "[ISO/IEC 9075-2:2023 §6.29 GR4] division by zero").with_state(SqlState::DIVISION_BY_ZERO);
-    let Message::Done(done, counts, Some(e)) = Message::decode(&Message::Done(2, vec![10, 3], Some(failed.clone())).encode()).unwrap()
+    let Message::Done(done, counts, None, Some(e)) =
+        Message::decode(&Message::Done(2, vec![10, 3], None, Some(failed.clone())).encode()).unwrap()
     else {
         panic!("not a failed done")
     };
     assert_eq!((done, counts), (2, vec![10, 3]));
-    assert_eq!((e.code, e.msg, e.rule, e.state), (failed.code, failed.msg, failed.rule, failed.state));
-    for each in
-        [Message::Release(3), Message::Opened(4), Message::Started(8), Message::Declined("behind".into()), Message::Done(1, vec![], None)]
-    {
+    assert_eq!((e.code, e.msg.as_str(), e.rule(), e.state), (failed.code, failed.msg.as_str(), failed.rule(), failed.state));
+    for each in [
+        Message::Release(3),
+        Message::Opened(4),
+        Message::Started(8),
+        Message::Declined("behind".into()),
+        Message::Done(1, vec![], None, None),
+    ] {
         assert_eq!(format!("{:?}", Message::decode(&each.encode()).unwrap()), format!("{each:?}"));
     }
+    // [DESIGN] A morsel of a nearest read in rounds tells its tally beside
+    // its counts, which stay as they were (RULES.md D1580, D378).
+    let tally = Tally { held: u64::MAX, taken: 7 };
+    let Message::Done(tallied_at, tallied_counts, Some(told), None) =
+        Message::decode(&Message::Done(9, vec![4], Some(tally), None).encode()).unwrap()
+    else {
+        panic!("not a tallied done")
+    };
+    assert_eq!((tallied_at, tallied_counts, told), (9, vec![4], tally));
+    let mut flagged = Message::Done(9, vec![], Some(tally), None).encode();
+    // The tally's flag follows the kind, the morsel and the count of none.
+    if let Some(flag) = flagged.get_mut(9) {
+        *flag = 2;
+    }
+    assert_eq!(Message::decode(&flagged).unwrap_err().code, Code::Connection, "a tally's flag past 1 is refused");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1515, D1519. The error a read raises,
+/// as a member's morsel raises it, reads back from its done message whole,
+/// its code, message, rule, SQLSTATE and all, so the asking node fails
+/// with the error read alone.
+#[test]
+fn the_error_a_read_raises_reads_back_whole() {
+    let db = crate::db::Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL, V INTEGER)").unwrap();
+    let a = db.session("A");
+    a.run("INSERT INTO T VALUES (1, 0), (2, 1)").unwrap();
+    let raised = a.open_cursor("SELECT K / V FROM T").and_then(|mut c| {
+        while c.fetch()?.is_some() {}
+        Ok(())
+    });
+    let raised = raised.expect_err("division by zero");
+    let Message::Done(_, _, None, Some(back)) = Message::decode(&Message::Done(0, vec![], None, Some(raised.clone())).encode()).unwrap()
+    else {
+        panic!("not a failed done")
+    };
+    assert_eq!(format!("{back:?}"), format!("{raised:?}"));
 }
 
 /// Verifies: [DESIGN] RULES.md D1515. A message of no kind, cut short, with
@@ -52,7 +95,7 @@ fn a_malformed_message_of_a_part_is_refused() {
     let whole = Message::Rows(1, vec![vec![int(7)]]).encode();
     let mut longer = whole.clone();
     longer.push(0);
-    let mut unknown = Message::Done(1, vec![], Some(SqlError::new(Code::Api, "x"))).encode();
+    let mut unknown = Message::Done(1, vec![], None, Some(SqlError::new(Code::Api, "x"))).encode();
     let at = unknown.len() - 4 * 3 - 1 - 4;
     unknown[at..at + 4].copy_from_slice(&7u32.to_le_bytes());
     for bad in [vec![99], whole[..whole.len() - 1].to_vec(), longer, unknown, vec![]] {

@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use crate::engine::diskann::{self, CodeTable, Codes};
 use crate::engine::hnsw::{self, Codec};
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::kernels::{DistanceTerm, Kernels};
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, VectorMetric};
@@ -222,7 +223,10 @@ struct DiskQuantizer {
 
 impl diskann::Quantizer for DiskQuantizer {
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codes>> {
-        let book = trained(&*self.quantizer, sample, dims, (self.code_bytes, seed))?;
+        <Self as diskann::Quantizer>::train_spread(self, sample, dims, seed, &Alone)
+    }
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codes>> {
+        let book = trained(&*self.quantizer, (sample, dims), (self.code_bytes, seed), spread)?;
         Ok(Arc::new(DiskCodes { book, metric: Arc::clone(&self.metric) }))
     }
     fn read(&self, bytes: &[u8]) -> Result<Arc<dyn Codes>> {
@@ -231,11 +235,16 @@ impl diskann::Quantizer for DiskQuantizer {
 }
 
 /// A codebook trained by `quantizer` on `sample`, vectors of `dims` one
-/// after another.
-fn trained(quantizer: &dyn Quantizer, sample: &[f32], dims: usize, (code_bytes, seed): (usize, u64)) -> Result<Box<dyn Codebook>> {
+/// after another, its passes measured by `spread` (RULES.md D1569).
+fn trained(
+    quantizer: &dyn Quantizer,
+    (sample, dims): (&[f32], usize),
+    (code_bytes, seed): (usize, u64),
+    spread: &dyn Spread,
+) -> Result<Box<dyn Codebook>> {
     let mut vectors = sample.chunks_exact(dims.max(1)).map(|v| Ok(v.to_vec()));
     let dims = u32::try_from(dims).map_err(|_| SqlError::new(Code::Api, "[DESIGN] a vector index's dimensions exceed a u32"))?;
-    quantizer.train(&mut vectors, dims, code_bytes, seed)
+    quantizer.train_spread(&mut vectors, dims, (code_bytes, seed), spread)
 }
 
 /// A database codebook as DiskANN's codes.
@@ -298,7 +307,10 @@ impl hnsw::Quantizer for CodecQuantizer {
         self.quantizer.name()
     }
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>> {
-        let book = trained(&*self.quantizer, sample, dims, (self.code_bytes, seed))?;
+        <Self as hnsw::Quantizer>::train_spread(self, sample, dims, seed, &Alone)
+    }
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codec>> {
+        let book = trained(&*self.quantizer, (sample, dims), (self.code_bytes, seed), spread)?;
         Ok(Arc::new(BookCodec { book, metric: Arc::clone(&self.metric) }))
     }
     fn read(&self, bytes: &[u8], dims: usize) -> Result<Arc<dyn Codec>> {

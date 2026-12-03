@@ -58,7 +58,7 @@ pub use render::{column_name, render_cond, render_expr, render_groups, render_ke
 pub use sets::{IN_SET_LEAST, InSet, judged_by_sets};
 pub use sort_key::SortKey;
 pub use subquery::{Decorrelated, Subquery, bound_expr, cond_has_outer, expr_has_outer, map_plan_exprs, plan_has_outer};
-pub use unnest::Unnest;
+pub use unnest::{Lateral, Unnest};
 pub use window::{Bound, Exclusion, Frame, Marker, Nested, Offset, Pick, Units, Valued, Window, WindowCall, WindowKind};
 
 use crate::catalog::QualifiedName;

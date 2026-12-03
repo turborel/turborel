@@ -6,8 +6,8 @@
 //! deterministic form of them (Manohar et al., "ParlayANN: Scalable and
 //! Deterministic Parallel Graph-Based Approximate Nearest Neighbor Search
 //! Algorithms", PPoPP 2024) cuts the pass's random order into batches whose
-//! sizes double from 1, up to a 50th of the points, and runs each batch in
-//! three steps.
+//! sizes double from 1, there up to a 50th of the points and here with no
+//! cap (`batches`), and runs each batch in three steps.
 //!
 //! 1. Each point of the batch is searched for, GreedySearch(s, x, 1, L),
 //!    and its out-edges pruned, RobustPrune(x, V, α, R), against the graph
@@ -40,18 +40,12 @@ mod tests;
 
 /// \[DESIGN\] The points, or the groups of back edges, a piece takes. A
 /// piece of 32 searches is about a millisecond of work, a thousand times
-/// what taking a piece costs. The largest batch of a build of 200,000
-/// points, 4,000 of them, is then 125 pieces, so on four threads the last
-/// piece to end leaves the others idle for under a 30th of the batch. A
-/// batch of 32 points or fewer is one piece, run on one thread, and those
-/// are the first five batches alone.
+/// what taking a piece costs. A batch of 4,000 points is then 125 pieces,
+/// so on four threads the last piece to end leaves the others idle for
+/// under a 30th of the batch, and a larger batch for less. A batch of 32
+/// points or fewer is one piece, run on one thread, and those are the
+/// first six batches alone.
 const PIECE: usize = 32;
-/// \[DESIGN\] A batch is at most this share of a pass's points, a 50th, the
-/// largest batch of the deterministic build cited above (its 2 percent).
-/// A batch's points do not see each other's edges, so the share bounds
-/// how much of the graph a search misses, and the doubling from 1 keeps
-/// the first searches, over a graph still random, few.
-const BATCH_SHARE: usize = 50;
 
 /// What the pieces of a build share, the points' flat vectors, their
 /// metric, the graph, and the walks of the searches not running.
@@ -70,16 +64,25 @@ impl Points {
     }
 }
 
-/// The batches of a pass over `n` points, the start and end of each in its
-/// order, of sizes 1, 2, 4 and on, to a 50th of `n` at most.
+/// \[DESIGN\] The batches of a pass over `n` points, the start and end of
+/// each in its order, of sizes 1, 2, 4 and on, the last cut at `n`.
+///
+/// A batch's points do not see each other's edges. Doubling from 1, a
+/// batch is never larger than the points linked before it, plus one, so a
+/// search never misses more than about half the graph it would see. The
+/// deterministic build cited above caps a batch at a 50th of the points.
+/// A sweep of that cap from the whole to a 200th, on 200,000 points of 16
+/// dimensions at one thread and eight, found recall at 10 the same at
+/// every cap, within a 20th of a percent, and the build fastest with no
+/// cap, as each batch has a cost of its own (RULES.md D1569). A cap of half
+/// or more never cuts a batch the doubling makes, so there is none.
 pub(super) fn batches(n: usize) -> Vec<(usize, usize)> {
-    let most = n.div_ceil(BATCH_SHARE).max(1);
     let (mut at, mut size, mut out) = (0_usize, 1_usize, Vec::new());
     while at < n {
         let end = at.saturating_add(size).min(n);
         out.push((at, end));
         at = end;
-        size = size.saturating_mul(2).min(most);
+        size = size.saturating_mul(2);
     }
     out
 }

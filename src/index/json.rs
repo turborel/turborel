@@ -8,8 +8,9 @@
 //!
 //! What a document posts is in `terms.rs`; how it is read and hashed in
 //! `document.rs`; the tree's layout in `keys.rs`; its entries written and
-//! taken back in `write.rs`; read in `search.rs`; built whole in
-//! `load.rs`; its options and locator in `options.rs`.
+//! taken back in `write.rs`; read in `search.rs`; cut into parts read
+//! apart, locally and on other members, in `cut.rs` (RULES.md D1574);
+//! built whole in `load.rs`; its options and locator in `options.rs`.
 //!
 //! Its keys are projected (D85). An entry is counted under the hash of its
 //! document, so readers recheck each row's document by its hash, and
@@ -17,6 +18,8 @@
 //! document it cannot read is found by every probe, so that check raises
 //! of it where a scan would (D15).
 
+mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod document;
 mod keys;
 mod load;
@@ -273,6 +276,15 @@ impl Index for JsonIndex {
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         search::search(&self, probe)
+    }
+    /// \[DESIGN\] (RULES.md D1574) Of every entry, its documents' keys,
+    /// by row; of a call, documents by hash and row (`cut.rs`).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        cut::cuts(self, probe, most)
+    }
+    /// Its search cut at `cuts`, each part read apart (`cut.rs`).
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        cut::ranges_at(&self, probe, cuts)
     }
     /// The format, its tree's meta page and its shape.
     fn locator(&self) -> Vec<u8> {

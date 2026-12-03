@@ -40,8 +40,11 @@ pub(super) const INSERT_ROWS: u8 = 26;
 pub(super) const GROUP_LOADED: u8 = 27;
 /// \[EXTENSION\] A user's limits (RULES.md D1485).
 pub(super) const USER_LIMITS: u8 = 28;
-/// \[EXTENSION\] A user's default role (RULES.md D2602). Tags 29 and 30
-/// are those of the records of index structures.
+/// \[DESIGN\] What an index trained (RULES.md D1580).
+pub(super) const TRAINED: u8 = 29;
+/// \[DESIGN\] Changes of an index's structure (RULES.md D1584).
+pub(super) const LINKED: u8 = 30;
+/// \[EXTENSION\] A user's default role (RULES.md D2602).
 pub(super) const USER_ROLE: u8 = 31;
 /// \[EXTENSION\] How a user signs in (RULES.md D2730).
 pub(super) const USER_SIGN_IN: u8 = 32;
@@ -51,7 +54,7 @@ pub(super) const USER_SIGN_IN: u8 = 32;
 /// wildcard, so it does not compile until it has one. A test fails until
 /// its tag is listed here, because `Record::decode` then reads a tag this
 /// does not list.
-pub const KINDS: [u8; 30] = [
+pub const KINDS: [u8; 32] = [
     INSERT,
     UPDATE,
     DELETE,
@@ -80,6 +83,8 @@ pub const KINDS: [u8; 30] = [
     INSERT_ROWS,
     GROUP_LOADED,
     USER_LIMITS,
+    TRAINED,
+    LINKED,
     USER_ROLE,
     USER_SIGN_IN,
 ];
@@ -125,6 +130,8 @@ impl Change {
             Change::UserSignIn { .. } => USER_SIGN_IN,
             Change::Spatial(_) => SPATIAL,
             Change::RestorePoint { .. } => RESTORE_POINT,
+            Change::Trained { .. } => TRAINED,
+            Change::Linked { .. } => LINKED,
         }
     }
 }

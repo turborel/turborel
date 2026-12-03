@@ -47,7 +47,9 @@ pub(super) use sequence::ebv;
 /// -900 (D18). The value is not measured. It is past how deep the queries
 /// an application writes nest, and past a recursive function of a body a
 /// few levels deep called some hundred deep. The deepest evaluation runs
-/// within half of a thread's default stack, as a test checks.
+/// within half of a thread's default stack, as a test checks, and was
+/// measured on each platform to leave a fifth of that half (RULES.md
+/// D106).
 pub const MAX_DEPTH: usize = 256;
 
 /// A sequence as the evaluation holds it.

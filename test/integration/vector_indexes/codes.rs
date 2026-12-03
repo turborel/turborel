@@ -215,6 +215,8 @@ fn searches_measure_codes_without_decoding_them_d2790() {
 /// The recall each method found with each built-in quantizer, re-ranked
 /// and not, when its searches decoded every code, measured on the code
 /// this test was written against. A search by codes keeps at least it.
+/// IVF's are those decoding found once its training held the test's query
+/// entries out, as D1580's calibration does.
 const RECALLS_DECODING: [(&str, &str, &str, f64); 18] = [
     ("diskann", SQ8, "ON", 1.0),
     ("diskann", SQ8, "OFF", 1.0),
@@ -228,10 +230,10 @@ const RECALLS_DECODING: [(&str, &str, &str, f64); 18] = [
     ("hnsw", PQ, "OFF", 0.75),
     ("hnsw", BQ, "ON", 0.93),
     ("hnsw", BQ, "OFF", 0.44),
-    ("ivf", SQ8, "ON", 0.995),
-    ("ivf", SQ8, "OFF", 0.99),
-    ("ivf", PQ, "ON", 0.995),
-    ("ivf", PQ, "OFF", 0.785),
+    ("ivf", SQ8, "ON", 0.975),
+    ("ivf", SQ8, "OFF", 0.945),
+    ("ivf", PQ, "ON", 0.99),
+    ("ivf", PQ, "OFF", 0.735),
     ("ivf", BQ, "ON", 0.925),
     ("ivf", BQ, "OFF", 0.435),
 ];

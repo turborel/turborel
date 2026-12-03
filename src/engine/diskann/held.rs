@@ -12,7 +12,7 @@ use super::DiskAnn;
 use super::node::Node;
 use crate::engine::hnsw::Held;
 use crate::error::Result;
-use crate::sync::lock_builtin;
+use crate::sync::{lock_builtin, read};
 
 /// A node as the checks read it, its number, whether it is a free slot,
 /// and its edges.
@@ -45,6 +45,35 @@ impl DiskAnn {
             broken.push(format!("the medoid {medoid} is no node, of {} live", held.len()));
         }
         Ok((held, broken))
+    }
+
+    /// Each live node, by its row, whose code is not its vector's under
+    /// the codebook. None if the index has no codebook yet.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's, and SQLCODE -916 for a malformed record.
+    pub fn codes_apart(&self) -> Result<Vec<String>> {
+        let (codes, width, bytes) = {
+            let book = read(&self.inner.book)?;
+            let Some(codes) = book.codes.clone() else { return Ok(Vec::new()) };
+            (codes, book.width, book.bytes.clone())
+        };
+        let allocated = lock_builtin(&self.inner.alloc).next;
+        let (mut code, mut apart) = (vec![0_u8; codes.code_bytes()], Vec::new());
+        for id in 0..allocated {
+            let mut node = Node::default();
+            self.read_node(id, &mut node)?;
+            if !matches!((node.live(), node.count), (true, 1..)) {
+                continue;
+            }
+            codes.encode(&node.vector, &mut code);
+            let at = usize::try_from(id).unwrap_or(usize::MAX).saturating_mul(width);
+            if bytes.get(at..at.saturating_add(width)) != Some(code.as_slice()) {
+                apart.push(format!("{}: its code is not its vector's", node.row));
+            }
+        }
+        Ok(apart)
     }
 }
 

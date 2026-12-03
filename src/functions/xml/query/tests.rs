@@ -30,7 +30,7 @@ fn evaluation(text: &str, context: bool) -> Evaluation {
     };
     let query = Arc::new(Query::compile(text, &env).unwrap());
     let now = Moment::parse("2026-11-17T10:30:00Z", Shape::DateTime).unwrap().unwrap();
-    Evaluation { query, context, one_node: false, now, timezone: 0 }
+    Evaluation { query, context, one_node: false, now, timezone: 0, source: None }
 }
 
 /// An XML value of the integers `numbers`.

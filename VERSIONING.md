@@ -85,7 +85,9 @@ version, and comes with a major release (see
 | Page file (tables and indexes), its feature sets and each page's version in its trailer among it (RULES.md D1640, D1642) | 1 | the file's header | `disk/pager/format.rs`, `FORMAT_VERSION`; `disk/pager/version.rs` |
 | Catalog and checkpoint image, how its users sign in and then their default roles last, each of which an older image ends before, its feature sets, the database's id, each log stream's positions and the highest id and timestamp apart among it (RULES.md D1640, D1641, D1643, D1644, D2602, D2731) | 1 | the image's first byte | `db/image.rs`, `IMAGE_FORMAT`; `log/streams.rs` |
 | Partitioning descriptors, keys, bounds and index templates | 1 | the catalog image's, as part of it | `catalog/codec/partitions.rs` |
-| Log record | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
+| Log record, what an index trained among its kinds (kind 29, RULES.md D1580) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
+| Log record, the changes of an index's structure among its kinds (kind 30, RULES.md D1584) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
+| IVF trained state, its centroids and codec as a log record carries it | 1 | the record's version | `engine/ivf/logged.rs` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |
 | B-link tree | 1 | its meta page | `engine/tree.rs`, `TREE_FORMAT` |
@@ -94,12 +96,12 @@ version, and comes with a major release (see
 | `rtree` index locator, numeric or geometry | 1 | the locator's first byte | `index/rtree.rs`, `LOCATOR_VERSION` |
 | `labels` and `reachability` index locators | 1 | the locator's first byte | `index/counted.rs` |
 | `adjacency` index locator | 1 | the locator's first byte | `index/adjacency/options.rs` |
-| `fulltext` index locator | 1 | the locator's first byte | `index/fulltext/options.rs` |
+| `fulltext` index locator, and its tree's entries, documents numbered by row (RULES.md D1577) | 1 | the locator's first byte | `index/fulltext/options.rs`, `index/fulltext/keys.rs`, `index/fulltext/numbers.rs` |
 | `json` index locator | 1 | the locator's first byte | `index/json/options.rs` |
 | Vector index locators (`diskann`, `hnsw`, `ivf`) | 1 | the locator's first byte | `index/vector/index.rs` |
 | `sparse` and hybrid index locators | 1 | the locator's first byte | `index/sparse/options.rs`, `index/vector/hybrid/options.rs` |
-| DiskANN meta page | 1 | its meta page | `engine/diskann/meta.rs` |
-| HNSW meta page and chain | 1 | each page | `engine/hnsw.rs`, `engine/hnsw/chain.rs` |
+| DiskANN meta page, its count of deltas among its fields (RULES.md D1584) | 1 | its meta page | `engine/diskann/meta.rs` |
+| HNSW meta page and chain, the image's count of deltas and the chain's runs of deltas among them, a list pruned among their kinds (RULES.md D1584) | 1 | each page | `engine/hnsw.rs`, `engine/hnsw/chain.rs`, `engine/hnsw/linked.rs`, `engine/hnsw/pruned.rs` |
 | IVF meta page and lists | 1 | each page | `engine/ivf.rs`, `engine/ivf/lists.rs` |
 | Sparse index blocks and summaries | 1 | each block | `engine/sparse/block.rs`, `engine/sparse/keys.rs` |
 | VECTOR value and sparse vector image | 1 | the value's first byte | `vector.rs`, `VERSION`; `engine/sparse/vector.rs`, `IMAGE_VERSION` |
@@ -112,7 +114,8 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
-| Replication connection, its hello and the offer after it of capabilities and a group, and the first bytes of its frames (RULES.md D1680) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
+| Replication connection, its hello and the offer after it of capabilities, a group and the threads a member gives a part, an offer cut short stating no threads, and the first bytes of its frames (RULES.md D1680, D1518) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
+| Replication connection, an ask for a run of an index's whole structure among its frames (tag 13, RULES.md D1584) | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `server/src/replication/wholes.rs` |
 | Connection of a query's parts between members, and its messages (RULES.md D1515, D1680) | 1, a capability added without a new version | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |
 | Native protocol capabilities, and a message's tail of tagged fields | 1, the protocol's | Hello asks by name, Ready grants as bits | `protocol/src/capability.rs`, `protocol/src/tail.rs` |
 | Native compressed frame (`z`), a zlib stream | 1, the protocol's; RFC 1950 | the stream's header | `protocol/src/compress.rs`, `protocol/src/zlib.rs` |

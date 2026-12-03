@@ -61,7 +61,7 @@ fn a_failure_in_triggers_fired_in_turn_is_told_once() {
         "the triggered action of trigger A.INNER_T failed, nested in those of A.OUTER_T: SQLSTATE 22012: a divisor shall not be 0 \
          [X3.135-1986 §5.9 GR5] [ISO/IEC 9075-2:2023 §15.21 GR6m]"
     );
-    assert_eq!(e.subject.as_deref().and_then(|s| s.trigger.clone()), Some(("A".to_owned(), "OUTER_T".to_owned())));
+    assert_eq!(e.subject().and_then(|s| s.trigger.clone()), Some(("A".to_owned(), "OUTER_T".to_owned())));
 }
 
 /// Verifies: [DESIGN] RULES.md D71, D1585. Procedures each calling the one

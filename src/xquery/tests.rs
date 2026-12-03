@@ -33,7 +33,7 @@ pub(super) fn written(text: &str) -> String {
 pub(super) fn code_by(text: &str, version: Version) -> String {
     let error = parse(text, version).map(|m| m.to_string()).unwrap_err();
     assert_eq!(error.sqlstate(), SqlState::XQUERY_ERROR, "{text}: {error}");
-    assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-14:2006 draft §6.18 GR3"), "{text}: {error}");
+    assert_eq!(error.rule(), Some("ISO/IEC 9075-14:2006 draft §6.18 GR3"), "{text}: {error}");
     let after = error.msg.split_once("err:").unwrap_or_else(|| panic!("{text}: {error}")).1;
     after.chars().take(8).collect()
 }
