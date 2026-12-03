@@ -118,9 +118,6 @@ struct Mended {
     /// Whether its entries are spread over every worker, as they are of a
     /// concurrent or prepared load.
     spread: bool,
-    /// Whether its change of shape is held back while a batch taking back
-    /// is made, so the workers take back its entries.
-    held: bool,
     /// The entries added, and the nanoseconds spent looking up and adding.
     added: AtomicU64,
     spent: AtomicU64,
@@ -154,12 +151,15 @@ struct Batch {
     threads: usize,
     /// Whether its entries are taken back, not made.
     taking: bool,
+    /// By slot, whether each index holds its change of shape back while
+    /// the batch is taken back, so the workers take back its entries.
+    held: Vec<bool>,
 }
 
 impl Batch {
     /// A batch made on `threads` threads once it holds `most` bytes.
     fn new(threads: usize, most: usize) -> Batch {
-        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false }
+        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false, held: Vec::new() }
     }
 
     /// A batch whose entries are taken back, every entry of a row under a
@@ -177,8 +177,8 @@ impl Batch {
         let concurrent = !prepared && index.concurrent_load(LoadKind::BesideWriters).is_some();
         let (added, spent) = (AtomicU64::new(0), AtomicU64::new(0));
         let (name, method, index) = (ix.name.clone(), ix.method.clone(), Arc::clone(index));
-        let (spread, one) = (prepared || concurrent, index.holds_one());
-        self.indexes.push(Mended { name, method, index, concurrent, one, spread, held: false, added, spent });
+        let one = index.holds_one();
+        self.indexes.push(Mended { name, method, index, concurrent, one, spread: prepared || concurrent, added, spent });
         self.indexes.len().saturating_sub(1)
     }
 
@@ -214,7 +214,7 @@ impl Batch {
         let mended = self.mended(w.slot)?;
         let index = &mended.index;
         timed(&mended.spent, || {
-            if self.taking && mended.held {
+            if self.taking && self.held.get(w.slot).copied().unwrap_or(false) {
                 let gone = known == Some(false);
                 return if gone { Ok(None) } else { take_back(&**index, &w.key, w.row).map(|()| None) };
             }
@@ -295,7 +295,7 @@ impl Batch {
         let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| taking || seen.insert((w.slot, w.row))).collect();
         self.bytes = 0;
         if taking {
-            self.indexes.iter_mut().for_each(|m| m.held = m.index.hold_shape());
+            self.held = self.indexes.iter().map(|m| m.index.hold_shape()).collect();
         }
         let known = self.known(&wanted)?;
         let mut made = if self.threads <= 1 { self.part((&wanted, &known), 0)? } else { self.parts((&wanted, &known))? };
@@ -344,8 +344,7 @@ impl Batch {
     /// workers as its method can (`Index::reshape_held`).
     fn reshaped(&mut self) -> Result<()> {
         let threads = self.threads;
-        for mended in self.indexes.iter_mut().filter(|m| m.held) {
-            mended.held = false;
+        for (mended, _) in self.indexes.iter().zip(std::mem::take(&mut self.held)).filter(|(_, held)| *held) {
             timed(&mended.spent, || mended.index.reshape_held(threads))?;
         }
         Ok(())
