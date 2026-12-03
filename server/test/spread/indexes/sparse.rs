@@ -85,3 +85,26 @@ fn an_inverted_index_setup_a_view_change_cuts_short_is_made_again() {
         group.stop_all();
     }
 }
+
+/// Verifies: [EXTENSION] RULES.md D1508, D1579. A setup whose primary is
+/// cut off from the others partway, at each of a sweep of moments, is made
+/// whole on the member serving next, and every member then holds its rows.
+#[test]
+fn an_inverted_index_setup_cut_off_partway_is_made_again() {
+    for delay in (0..1_600_u64).step_by(100) {
+        let name = format!("spread-sparse-sweep-{delay}");
+        let case = case(&name, &[]);
+        let group = Group::new(&name, 3);
+        let at = group.primary();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                group.cut(at, true);
+                std::thread::sleep(std::time::Duration::from_millis(3_000));
+                group.cut(at, false);
+            });
+            made(&group, &case);
+        });
+        group.stop_all();
+    }
+}
