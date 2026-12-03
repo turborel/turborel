@@ -313,13 +313,9 @@ impl Activity {
     /// the plan counts.
     pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Arc<Watched>> {
         let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
-        // A plan the statement's meter did not sample is named here, as its
-        // progress is keyed by it whether sampled or not (RULES.md D2641).
-        let id = match self.plan.load(Ordering::Relaxed) {
-            0 => crate::physical::plan_id(plan),
-            noted => noted,
-        };
-        let watched = progress::watched(plan, id, began, Some(pace))?;
+        // A plan its meter did not hash is named by none, its progress
+        // shown all the same (RULES.md D2641).
+        let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
         self.watching(&watched);
         Some(watched)
     }

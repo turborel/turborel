@@ -19,6 +19,11 @@
 
 mod spread;
 
+// Unit tests of what a statement's progress shows (RULES.md R-TEST-1,
+// R-TEST-8).
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 
 use crate::physical::{Plan, Telling, Watch, Watching, inputs, parallel_rows};
