@@ -16,8 +16,10 @@
 //! of its work (`TableStorage::maintain`, `Index::maintain`). It goes round
 //! again at once while any did some. It looks again a second later at a
 //! table still due that did none, because a freeze may be waiting out
-//! COLUMNSTORE.FREEZE_DELAY. `Database::maintain` does every table's work
-//! now, until none does more. As the database opens, each table with
+//! COLUMNSTORE.FREEZE_DELAY. Until the job takes the tables noted, or
+//! while it waits out that second, no end asks for it again (RULES.md
+//! D2810). `Database::maintain` does every table's work now, until none
+//! does more. As the database opens, each table with
 //! maintenance due is noted (`State::note_due_maintenance`). The zones of
 //! a table opened are due to the job only once one is asked for, so a
 //! table nothing reads is not noted for them (RULES.md D1212).
@@ -80,7 +82,7 @@ impl Database {
         }
         // [DESIGN] A batch due asks for the job at once (RULES.md D925).
         let soon = st.tx.take_pass_soon();
-        if soon || st.tx.maintenance_due() {
+        if soon || st.tx.ask_maintenance() {
             self.request_maintenance();
         }
     }
@@ -119,6 +121,11 @@ pub(super) fn maintained(db: &Database) -> Result<Option<Duration>> {
     // Looked at again once the pass's second is up, or a second later for
     // a table still due, whichever comes first.
     let again = st.tx.maintenance_due().then_some(AGAIN);
+    // [DESIGN] RULES.md D2810. No table noted could do work now, so the
+    // job looks again a second later, and the ends meanwhile do not ask.
+    if again.is_some() && db.job_policy() == JobPolicy::Automatic {
+        st.tx.maintenance_looks_again();
+    }
     Ok([pass.filter(|due| !due.is_zero()), again].into_iter().flatten().min())
 }
 

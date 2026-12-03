@@ -526,6 +526,30 @@ fn maintenance_is_due_from_a_note_until_taken() {
     assert!(!shared.maintenance_due(), "taken");
 }
 
+/// Verifies: [DESIGN] RULES.md D2810. The job is asked for once a table
+/// is noted, then not again until it takes the tables noted, and not while
+/// it looks again itself.
+#[test]
+fn maintenance_is_asked_for_once_a_round() {
+    let shared = Transactions::default();
+    assert!(!shared.ask_maintenance(), "none noted");
+    let table = QualifiedName { auth: "A".into(), ident: "T".into() };
+    shared.note_maintenance(&table);
+    assert!(shared.ask_maintenance(), "noted");
+    shared.note_maintenance(&table);
+    assert!(!shared.ask_maintenance(), "asked already");
+    assert_eq!(shared.take_maintenance().len(), 1);
+    shared.note_maintenance(&table);
+    assert!(shared.ask_maintenance(), "noted after the take");
+    shared.take_maintenance();
+    shared.note_maintenance(&table);
+    shared.maintenance_looks_again();
+    assert!(!shared.ask_maintenance(), "the job looks again itself");
+    shared.take_maintenance();
+    shared.note_maintenance(&table);
+    assert!(shared.ask_maintenance(), "taken again");
+}
+
 /// Verifies: [DESIGN] RULES.md D441, R-ERR-2, R-TEST-7. A sync of the log
 /// that fails stops the database's changes. The failure kept says that the
 /// database takes no change until it is opened again, and gives the log's
