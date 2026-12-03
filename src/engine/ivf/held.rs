@@ -18,6 +18,18 @@ use crate::error::Result;
 type Listed = (usize, u64, u64, usize);
 
 impl Ivf {
+    /// `vector` as an insert now stores it, read back of its code under
+    /// the codebook if it has one (`Shape::payload`).
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    pub fn kept_vector(&self, vector: &[f32]) -> Result<Vec<f32>> {
+        let (mut payload, mut stored) = (Vec::new(), Vec::new());
+        self.snapshot()?.payload(vector, (&mut payload, &mut stored));
+        Ok(stored)
+    }
+
     /// Each live entry's row and stored vector, and each invariant of the
     /// lists found broken.
     ///

@@ -89,6 +89,13 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     /// structure found broken (RULES.md D1529).
     #[cfg(any(test, feature = "test-hooks"))]
     fn contents(&self) -> Result<crate::index::Contents>;
+    /// `vector` as it would keep it, read back of its code under its
+    /// codebook if it codes its vectors, for a test to compare with what
+    /// it holds (RULES.md D1584). None if it says nothing of it.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, _vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        Ok(None)
+    }
     /// The candidates of `ask` near `query`, (distance, row), nearest
     /// first, of the rows `filter` admits, if given.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>>;

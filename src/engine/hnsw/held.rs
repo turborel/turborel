@@ -14,6 +14,22 @@ use crate::sync::read;
 pub type Held = (Vec<(u64, Vec<f32>)>, Vec<String>);
 
 impl Hnsw {
+    /// `vector` as a node appended now keeps it, read back of its code
+    /// under the graph's codebook if it keeps codes.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    pub fn kept_vector(&self, vector: &[f32]) -> Result<Vec<f32>> {
+        let graph = read(&self.inner.graph)?;
+        let Some(codec) = graph.codec() else { return Ok(vector.to_vec()) };
+        let mut code = vec![0_u8; codec.code_bytes()];
+        codec.encode(vector, &mut code);
+        let mut kept = vec![0.0_f32; graph.dims];
+        codec.decode(&code, &mut kept);
+        Ok(kept)
+    }
+
     /// Each live node's row and vector, and each invariant of the graph
     /// found broken.
     ///

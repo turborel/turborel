@@ -327,6 +327,13 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
         self.engine().contents()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, key: &Key) -> Result<Option<Vec<f32>>> {
+        match self.floats(key)? {
+            Some(v) => self.engine().kept_vector(&v),
+            None => Ok(None),
+        }
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
             Probe::All => {

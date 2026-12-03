@@ -284,13 +284,10 @@ pub trait Index: Send + Sync {
     ///
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
-    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
-    /// of each row it touched as it mends an index (RULES.md D1497). A
-    /// method that answers by a look up of the one entry, whose cost does
-    /// not grow with the rows that share the key nor with the entries the
-    /// index holds, says so by `holds_one`, and every built-in method does
-    /// (RULES.md D2750). By default, whether `rows` gives it, which reads
-    /// every row of the key.
+    /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it of each row it touched as it mends an index (RULES.md
+    /// D1497). A method that answers by a look up of the one entry, whose cost does not grow with the rows that share the key nor with
+    /// the entries the index holds, says so by `holds_one`, and every built-in method does (RULES.md D2750). By default, whether `rows`
+    /// gives it, which reads every row of the key.
     ///
     /// # Errors
     ///
@@ -300,12 +297,9 @@ pub trait Index: Send + Sync {
         crate::index::visited(rows.len());
         Ok(rows.contains(&row))
     }
-    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry
-    /// asked of, at a cost that does not grow with the rows that share its
-    /// key. Recovery asks the entries of an index that does not one key at
-    /// a time, each key's rows read once for every row of a batch that
-    /// wants it (`db/recovery/mend.rs`). By default not, as the default
-    /// `holds` reads `rows`.
+    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry asked of, at a cost that does not grow with the rows that
+    /// share its key. Recovery asks the entries of an index that does not one key at a time, each key's rows read once for every row of
+    /// a batch that wants it (`db/recovery/mend.rs`). By default not, as the default `holds` reads `rows`.
     fn holds_one(&self) -> bool {
         false
     }
@@ -573,6 +567,16 @@ pub trait Index: Send + Sync {
     /// others. By default, nothing.
     #[cfg(any(test, feature = "test-hooks"))]
     fn skew_fingerprint(&self, _by: u64) {}
+    /// The vector of `key` as the index would keep it, read back of its code if it codes its vectors, for a test to compare with
+    /// what it holds (RULES.md D1584). By default, none, as it says nothing of it.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, _key: &Key) -> Result<Option<Vec<f32>>> {
+        Ok(None)
+    }
     /// What finds this index again when the database is opened
     /// (`IndexMethod::open`), kept in the catalog. By default, nothing.
     fn locator(&self) -> Vec<u8> {

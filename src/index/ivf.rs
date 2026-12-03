@@ -274,6 +274,10 @@ impl Engine for IvfEngine {
         let (held, broken) = self.ivf.held()?;
         Ok(crate::index::contents::of_vectors(held, broken))
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        self.ivf.kept_vector(vector).map(Some)
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
         match ask.radius {

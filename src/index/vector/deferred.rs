@@ -253,6 +253,10 @@ impl<E: Engine> Engine for Deferred<E> {
     fn contents(&self) -> Result<crate::index::Contents> {
         self.engine()?.contents()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        self.engine()?.kept_vector(vector)
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         self.engine()?.search(query, ask, filter)
     }

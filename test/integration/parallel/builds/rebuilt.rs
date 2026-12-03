@@ -126,6 +126,37 @@ fn unhinted(case: &Case, lines: Vec<String>) -> Vec<String> {
     lines.into_iter().map(unhint).collect()
 }
 
+/// Whether `case`'s index keeps its vectors as codes of a trained
+/// quantizer.
+fn coded(case: &Case) -> bool {
+    case.create.iter().any(|sql| sql.contains("QUANTIZER = PQ"))
+}
+
+/// The lines of what `case`'s index holds, `lines`, each vector's words
+/// taken out if it codes its vectors, its row kept. Recovery keeps the
+/// codebook its log holds (RULES.md D1584), and an index built anew trains
+/// one of the rows it is built of, so a vector's words read back of its
+/// code differ though the index holds the same rows. What each word should
+/// be under its own codebook is checked apart (`kept_alike`).
+fn uncoded(case: &Case, lines: Vec<String>) -> Vec<String> {
+    if !coded(case) {
+        return lines;
+    }
+    lines.iter().map(|line| line.splitn(3, ' ').take(2).collect::<Vec<_>>().join(" ")).collect()
+}
+
+/// Asserts that each entry of `case`'s indexes in `db`, if it codes its
+/// vectors, holds its row's vector now as its own codebook codes it.
+fn kept_alike(case: &Case, db: &Database, when: &str) {
+    if !coded(case) {
+        return;
+    }
+    for name in case.indexes {
+        let apart = db.index_kept_apart(name).unwrap_or_else(|e| panic!("{}: {name}: {e}", case.method));
+        assert_eq!(apart, Vec::<String>::new(), "{}: {name} {when} keeps each row's vector", case.method);
+    }
+}
+
 /// Whether `case`'s index numbers its documents in the order it is given
 /// them, as a full-text index and a hybrid one's text do (RULES.md D86).
 fn numbers(case: &Case) -> bool {
@@ -186,6 +217,7 @@ fn answers(case: &Case, db: &Database) -> Vec<String> {
 /// they hold what `mended` holds, and that a reader sees through them
 /// what it saw before.
 fn rebuilt_alike(case: &Case, db: &Database, mended: Vec<String>) {
+    kept_alike(case, db, "mended");
     let seen = answers(case, db);
     assert!(seen.is_empty() != numbers(case), "{}: a reader finds rows", case.method);
     let s = db.session("S");
@@ -194,7 +226,8 @@ fn rebuilt_alike(case: &Case, db: &Database, mended: Vec<String>) {
         s.commit().unwrap();
     }
     create(case, &s);
-    let entries = |lines| renumbered(case, unhinted(case, lines));
+    kept_alike(case, db, "built anew");
+    let entries = |lines| uncoded(case, renumbered(case, unhinted(case, lines)));
     alike(case, &entries(held(case, db)), &entries(mended));
     alike(case, &answers(case, db), &seen);
 }
@@ -222,7 +255,7 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1497, D2750. Each built-in method's index,
+/// Verifies: [DESIGN] RULES.md D1497, D2750, D1584. Each built-in method's index,
 /// reopened after a crash in the middle of a transaction that inserted,
 /// updated and deleted rows, its changes in a checkpoint's pages, and
 /// after a committed one that did the same, is mended to hold what the index dropped and
@@ -230,7 +263,9 @@ fn recovery_mends_each_index_of_one_key_to_what_a_rebuild_holds() {
 /// vector by row and vector, each structure sound. A full-text or hybrid
 /// index numbers its documents again, so it holds the same documents,
 /// lengths, term statistics and stems, and a reader finds the same rows
-/// of each term at the same rank. So mending keeps every
+/// of each term at the same rank. An index coding its vectors holds the
+/// rows the one built anew holds, each row's vector as its own codebook
+/// codes it. So mending keeps every
 /// entry it should and none of a change undone.
 #[test]
 fn recovery_mends_each_index_to_what_a_rebuild_holds() {

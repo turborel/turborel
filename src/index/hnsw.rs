@@ -232,6 +232,10 @@ impl Engine for HnswEngine {
         let (held, broken) = self.hnsw.held()?;
         Ok(crate::index::contents::of_vectors(held, broken))
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        self.hnsw.kept_vector(vector).map(Some)
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let ef = ask.list(self.ef.load(Ordering::Relaxed));
         let s = Search { ef: Some(ef), probes: None, filter, exact: None };
