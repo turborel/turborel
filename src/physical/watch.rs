@@ -249,7 +249,7 @@ mod tests {
     /// no more bytes for its progress.
     #[test]
     fn a_plan_is_no_larger_for_its_watches() {
-        let bytes = std::mem::size_of::<crate::physical::Plan>();
+        let bytes = size_of::<crate::physical::Plan>();
         assert!(bytes <= PLAN_BYTES, "a plan takes {bytes} bytes");
     }
 
