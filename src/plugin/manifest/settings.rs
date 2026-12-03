@@ -220,6 +220,7 @@ fn first_value(kind: &Kind) -> std::result::Result<Value, String> {
         | Kind::IndexMethod
         | Kind::HashFunction
         | Kind::Encodings
+        | Kind::Words(_)
         | Kind::Displacement
         | Kind::Columns { .. } => Err("it must write a DEFAULT".to_owned()),
     }

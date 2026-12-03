@@ -69,6 +69,13 @@ pub const USAGE: &str = "usage: turborel [options]
                          (default the host)
       --certificate FILE over TLS, present the certificate chain of the PEM file FILE
       --key FILE         and its private key, of the PEM file FILE
+      --tls-least-version VERSION
+                         over TLS, take TLS VERSION at least, 1.2 or 1.3
+                         (default 1.3)
+      --tls-key-exchange GROUPS
+                         over TLS, offer the key exchange groups GROUPS, by
+                         commas, in order (default X25519MLKEM768, X25519,
+                         SECP256R1, SECP384R1)
   -U, --user NAME        who connects (default the user of the environment)
   -d, --database NAME    the database of those the server serves (default its
                          own, or TURBOREL_DATABASE's)
@@ -269,8 +276,8 @@ fn targets(server: &Server) -> Result<Vec<Target>, String> {
             let Some(secured) = tls else { return Ok(addresses.map(Target::Tcp).collect()) };
             let store = tls::roots(secured.roots.as_deref(), secured.system).map_err(|e| e.to_string())?;
             let config = match &secured.identity {
-                Some((chain, key)) => tls::presenting_to(store, (chain, key)),
-                None => tls::config(store),
+                Some((chain, key)) => tls::presenting_offering(store, (chain, key), &secured.offer),
+                None => tls::offering(store, &secured.offer),
             }
             .map_err(|e| e.to_string())?;
             let name = secured.name.clone().unwrap_or_else(|| host.clone());
