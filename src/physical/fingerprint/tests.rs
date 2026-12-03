@@ -47,7 +47,7 @@ fn built(plan: &Plan) -> Vec<u8> {
 #[test]
 fn the_streamed_form_hashes_as_the_form_built_whole() {
     let input = Box::new(scan("T"));
-    let sorted = Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: Default::default(), input, most: None };
+    let sorted = Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::default(), input, most: None };
     for plan in [scan("T"), scan("a table of a longer name"), sorted] {
         assert_eq!(plan_id(&plan), xxh3_64(&built(&plan)));
     }
