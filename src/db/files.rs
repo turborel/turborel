@@ -449,8 +449,8 @@ impl Database {
     /// given before it opened, of those it reads as it does, are set again
     /// over its definitions', untold, as their change was told as they were
     /// given, and unlogged to follow, as its log is the group's (RULES.md
-    /// D57). STORAGE.POOL_BYTES is marked started and the budget
-    /// set as the settings say. Checkpoints come due (`db/background.rs`).
+    /// D57). The budget, pool and cache are set as the settings say
+    /// (`apply_settings`). Checkpoints come due (`db/background.rs`).
     fn opened(&self, given: &[(String, Value)], mode: Mode) -> Result<()> {
         self.change(|st| {
             st.created = true;
@@ -465,10 +465,6 @@ impl Database {
                 Mode::Follow => self.change(|st| st.define_unlogged(name, Some(value)))?,
             }
         }
-        // Its pool is made of it, so a change from now on waits for it to
-        // open again.
-        let st = self.snapshot()?;
-        st.settings.mark_started(crate::settings::POOL_BYTES, None);
         self.apply_settings()
     }
 

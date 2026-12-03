@@ -8,6 +8,11 @@ use turborel::error::Code;
 
 use crate::common::{exec, failure, rows};
 
+mod revoke;
+mod session;
+mod settle;
+mod views;
+
 /// Users OWNER, the database's owner, B and C; schema A with table T,
 /// holding 1; schemas B and C, empty.
 pub fn owned() -> Database {

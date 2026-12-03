@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::{Database, Session, State};
 
+mod live;
 mod options;
 mod own;
 use crate::ast::IsolationLevel;
@@ -76,6 +77,7 @@ impl State {
         if let Some(v) = &value {
             let given = settings::accepted(&canonical, &definition.kind, v)?;
             self.key_taken(key, &given)?;
+            self.room_taken(key, &given)?;
             let missing = match (&definition.kind, &given) {
                 (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
                 (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),
@@ -200,7 +202,8 @@ impl Database {
     /// the setting says. It is kept with the definitions, so it holds when
     /// the database is opened again. A node's setting (`Definition::node`)
     /// is kept nowhere, so its value lasts while the database runs
-    /// (RULES.md D57).
+    /// (RULES.md D57). A value it has already is set again untold, as a
+    /// replica's presented files are once it serves (D40).
     ///
     /// # Errors
     ///
@@ -210,8 +213,11 @@ impl Database {
     /// method, hash function or encodings not registered.
     pub fn set_setting(&self, name: &str, value: &Value) -> Result<()> {
         self.timeline_refused(name, Code::Api)?;
+        let before = self.setting(name).map(|v| v.to_literal()).ok();
         self.change(|st| st.define_setting(name, Some(value)))?;
-        self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: Some(value.clone()) });
+        if self.setting(name).map(|v| v.to_literal()).ok() != before {
+            self.emit(&Event::SettingChanged { name: name.to_ascii_uppercase(), value: Some(value.clone()) });
+        }
         self.apply_job_policy();
         self.apply_settings()
     }
@@ -232,10 +238,9 @@ impl Database {
     /// Gives the settings as they are now published to what reads them
     /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
     /// limits and the room's reserve's parts (RULES.md D1482), and the log
-    /// LOG.DURABILITY (`Log::set_durability`). The pages
-    /// of a database in memory take STORAGE.POOL_BYTES as their pool's
-    /// size, and once the pool is made, its size is recorded as the one
-    /// started with. Each extension and plug-in is told the database's
+    /// LOG.DURABILITY (`Log::set_durability`). The processors are counted
+    /// again, and the pools and a store's cache take their sizes
+    /// (`live.rs`). Each extension and plug-in is told the database's
     /// values (`configure_plugins`).
     ///
     /// # Errors
@@ -250,14 +255,7 @@ impl Database {
         st.files.set_room(bytes(settings::STORAGE_MAX_BYTES), pool, bytes(settings::LOG_SEGMENT_BYTES));
         self.tell_durability()?;
         self.tell_formats()?;
-        // A database in memory makes its pool so, if it has not yet.
-        st.pages.resize(settings::pool_bytes(st.settings.get(settings::POOL_BYTES)));
-        if let Some(made) = st.pages.made_bytes() {
-            st.settings.mark_started(
-                settings::POOL_BYTES,
-                Some(Value::Exact(crate::value::Decimal::new(i128::try_from(made).unwrap_or(i128::MAX), 0))),
-            );
-        }
+        self.apply_live(&st)?;
         self.tell_extensions()?;
         self.archive_settings_applied()?;
         self.configure_plugins()

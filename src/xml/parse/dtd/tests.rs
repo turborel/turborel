@@ -47,10 +47,10 @@ fn entity_constraints() {
 fn what_is_not_read_cannot_be_expanded() {
     assert!(bad("<!DOCTYPE a [<!ENTITY e SYSTEM 'e.xml'>]><a>&e;</a>", Syntax::Document).contains("[XQueryDM §3.2]"));
     let external = bad("<!DOCTYPE a SYSTEM 'a.dtd'><a>&e;</a>", Syntax::Document);
-    assert!(external.contains("not declared in what turborel reads"), "{external}");
+    assert!(external.contains("not declared in what Turborel reads"), "{external}");
     assert_eq!(doc("<!DOCTYPE a PUBLIC '-//x//y' 'a.dtd' [<!ENTITY e 'v'>]><a>&e;</a>"), "<a>v</>");
     let skipped = "<!DOCTYPE a [<!ENTITY % p SYSTEM 'p'> %p; <!ENTITY e 'v'><!ATTLIST a x CDATA 'd'>]><a>&e;</a>";
-    assert!(bad(skipped, Syntax::Document).contains("not declared in what turborel reads"));
+    assert!(bad(skipped, Syntax::Document).contains("not declared in what Turborel reads"));
     let processed = "<?xml version='1.0' standalone='yes'?><!DOCTYPE a [<!ENTITY % p SYSTEM 'p'> %p; <!ENTITY e 'v'><!ATTLIST a x CDATA 'd'>]><a>&e;</a>";
     assert_eq!(doc(processed), "<a x=\"d\">v</>");
     let in_parameter = "<?xml version='1.0' standalone='yes'?><!DOCTYPE a [<!ENTITY % p '<!ENTITY e \"v\">'> %p;]><a>&e;</a>";

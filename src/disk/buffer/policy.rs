@@ -25,6 +25,7 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::grown::Grown;
 use super::{Eviction, Key};
 
 /// The most ranges of a policy's table.
@@ -195,7 +196,8 @@ struct Slot {
 /// (`report`), off every read.
 #[derive(Debug)]
 pub struct Weighted {
-    slots: Vec<Slot>,
+    /// A slot for each frame, grown as the pool grows (`grown.rs`).
+    slots: Grown<Slot>,
     table: Arc<Table>,
     interval: AtomicU64,
     hand: AtomicUsize,
@@ -211,7 +213,7 @@ impl Weighted {
     /// The evictor of a pool of `frames` frames, reading `table`.
     pub fn new(frames: usize, table: Arc<Table>) -> Weighted {
         Weighted {
-            slots: (0..frames).map(|_| Slot::default()).collect(),
+            slots: Grown::new(frames, |_| Slot::default()),
             table,
             interval: AtomicU64::new(1),
             hand: AtomicUsize::new(0),
@@ -224,7 +226,7 @@ impl Weighted {
 
     /// Weighs every frame again by the table, as a policy was pushed.
     pub fn reweigh(&self) {
-        for slot in &self.slots {
+        for slot in self.slots.iter() {
             if let Some(file) = slot.file.load(Ordering::Relaxed).checked_sub(1) {
                 slot.weight.store(self.table.weight(file, slot.page.load(Ordering::Relaxed)), Ordering::Relaxed);
             }
@@ -341,6 +343,10 @@ impl Eviction for Arc<Weighted> {
             }
         }
         best.map(|(_, _, frame)| frame)
+    }
+
+    fn resized(&self, frames: usize) {
+        self.slots.grow_to(frames, |_| Slot::default());
     }
 }
 

@@ -85,6 +85,16 @@ pub trait BackupTarget: Send + Sync {
     ///
     /// SQLCODE -915 if it cannot be removed.
     fn remove(&self, name: &str) -> Result<()>;
+    /// The bytes object `name` holds (RULES.md D2532). The default reads
+    /// it whole, so a target that knows its objects' sizes, as the
+    /// built-in ones do, says so without reading.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such object, or -915 if it cannot be read.
+    fn size(&self, name: &str) -> Result<u64> {
+        Ok(u64::try_from(self.read(name, 0, u32::MAX)?.len()).unwrap_or(u64::MAX))
+    }
 }
 
 pub use BackupTarget as ArchiveTarget;
@@ -222,5 +232,10 @@ impl BackupTarget for MemoryTarget {
     fn remove(&self, name: &str) -> Result<()> {
         lock(&self.objects)?.remove(name);
         Ok(())
+    }
+
+    fn size(&self, name: &str) -> Result<u64> {
+        let objects = lock(&self.objects)?;
+        Ok(u64::try_from(objects.get(name).ok_or_else(|| no_object(name))?.len()).unwrap_or(u64::MAX))
     }
 }

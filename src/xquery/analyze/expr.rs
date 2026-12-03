@@ -174,7 +174,7 @@ impl Analysis<'_> {
         let Some(operand) = operand else {
             return Err(error(
                 ErrorCode::XQST0079,
-                "turborel recognizes no pragma, and the extension expression has no expression in braces [XQuery §3.14]",
+                "Turborel recognizes no pragma, and the extension expression has no expression in braces [XQuery §3.14]",
             ));
         };
         self.expr(operand)

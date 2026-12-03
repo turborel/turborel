@@ -80,10 +80,12 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
 
 User commands, on a database no server holds; a password is typed, or read from
 standard input or --password-file:
-  user add NAME [--owner]   a user, the database's owner if asked
+  user add NAME [--owner | --monitor]
+                            a user, the database's owner, or granted MONITOR, if asked
   user password NAME        a user's new password
   user drop NAME            drop a user
   user owner NAME           make a user the database's owner
+  user grant NAME ROLE      grant a user MONITOR or BACKUP, the owner making the role if missing
   user list                 every user, the owner marked
 
 A table's rows sealed again, through the encodings it names now, on a database no
@@ -432,8 +434,7 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     // So are the files a replica presents (RULES.md D57), set again after
     // with the others of their kind, over any value recorded.
     let (early, late): (Vec<_>, Vec<_>) = given.iter().partition(|g| read_as_opened(&db, &g.name));
-    let presented: Vec<&config_file::Given> =
-        given.iter().filter(|g| replication::read_before_open(&g.name) && !read_as_opened(&db, &g.name)).collect();
+    let presented: Vec<&config_file::Given> = given.iter().filter(|g| before_open(&g.name) && !read_as_opened(&db, &g.name)).collect();
     let set = |g: &&config_file::Given| g.set(&db);
     // A database kept in memory is created in no directory (RULES.md D36).
     let fixed = early.iter().find(|g| effect_of(&db, &g.name) == Some(Effect::Creation)).filter(|_| config.store == Store::Memory);
@@ -452,9 +453,8 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         Store::Dir(dir) => opened(&db, dir, hearing.map(|(runtime, _)| runtime), config.owner.is_some())?,
         Store::Memory => None,
     };
-    // Its node's TLS is taken again on SIGHUP, as the server's (RULES.md D1627).
-    if let (Some((_, retaken)), Some(node)) = (hearing, &node) {
-        retaken.members.lock().unwrap_or_else(PoisonError::into_inner).insert(String::new(), Arc::clone(node.transport()));
+    if let Some((_, retaken)) = hearing {
+        heard(retaken, &db, node.as_ref(), config);
     }
     let outcome = Server::new(db.clone()).map_err(|e| e.to_string()).and_then(|server| {
         settled(config, &db, (node.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
@@ -501,6 +501,25 @@ fn effect_of(db: &Database, name: &str) -> Option<Effect> {
     settings.iter().find(|l| l.definition.name.eq_ignore_ascii_case(name.trim())).map(|l| l.definition.effect)
 }
 
+/// Has SIGHUP take again what the default database `db` adds, its node's
+/// TLS, as the server's (RULES.md D1627), and on Unix its hold, from
+/// `config`'s `--config` but for what `--set` gave (RULES.md D2488).
+#[cfg_attr(not(unix), expect(unused_variables, reason = "off Unix no SIGHUP takes a hold again"))]
+fn heard(retaken: &Retaken, db: &Database, node: Option<&replication::Replication>, config: &Config) {
+    if let Some(node) = node {
+        retaken.members.lock().unwrap_or_else(PoisonError::into_inner).insert(String::new(), Arc::clone(node.transport()));
+    }
+    #[cfg(unix)]
+    retaken.hold(String::new(), held::Held::new(db.clone(), config.file.clone(), &config.settings));
+}
+
+/// Whether a replica sets the setting `name` before it opens as well as
+/// after, as it is read before (`replication::read_before_open`) or holds
+/// the replica's clients off while it serves as a backup (RULES.md D2486).
+pub(crate) fn before_open(name: &str) -> bool {
+    replication::read_before_open(name) || turborel::settings::is_hold(name)
+}
+
 /// Whether the setting `name` of `db` is read as a database is created or
 /// opened, and so set before it is.
 pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
@@ -512,8 +531,8 @@ pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
 }
 
 /// Serves `server` where its settings say, until `stop`, hurried at
-/// `hurry`. `ready` is told where it listens. Its TLS, if any, is put in
-/// `retaken`, for SIGHUP to take again.
+/// `hurry`. `ready` is told where it listens. Its TLS, if any, and its
+/// databases are put in `retaken`, for SIGHUP to take again.
 async fn serve(
     server: Server,
     ready: impl FnOnce(&[String]),
@@ -523,6 +542,7 @@ async fn serve(
     let native: Arc<dyn Protocol> = Arc::new(Native);
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
+    *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation
@@ -545,6 +565,9 @@ async fn serve(
 
 mod backup;
 pub mod config_file;
+// SIGHUP takes the hold again, and off Unix there is none (RULES.md D2488).
+#[cfg(any(unix, test))]
+mod held;
 mod hosted;
 mod opening;
 mod password_file;

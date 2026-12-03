@@ -243,14 +243,30 @@ TLS's certificate, key and client authorities again from their files, so
 a certificate renewed in place secures the connections after
 ([TLS](06-network.md#tls)), and those each replica presents to its group's
 other members ([Certificates of the members](09-replication.md#certificates-of-the-members)).
-It does not stop the server. Windows has no
-such signal. There the event log is rotated with the server stopped, and
-TLS's files are taken again as their settings change.
+It has each database served count again the processors the server may
+run on, by its affinity, as `taskset -p` sets it, and its control
+group's quota. The default of SERVER.WORKERS and the threads parallel
+statements use follow the count, so a container given more or fewer
+processors uses them without a restart
+([Limits on connections](06-network.md#limits-on-connections)).
+SIGHUP reads each database's
+configuration file again for its hold, DATABASE.HOLD and
+DATABASE.HOLD_MESSAGE, `--config` for the default and `turboreld.toml`
+for one served beside it, and sets it as the file now says, a value
+`--set` gave kept and one the file no longer names put back to its
+default ([A hold on a database](03-databases.md#a-hold-on-a-database)).
+A file that cannot be read, or a value refused, leaves the hold as it
+was and is told in the event log as a failure. It does not stop the
+server. Windows has no such signal. There the event log is rotated with
+the server stopped, TLS's files are taken again as their settings
+change, and a hold is changed by a restart.
 
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once
 ([Limits on connections](06-network.md#limits-on-connections)), and the
-thread that writes the event log is `turborel-server-log`. The
+thread that writes the event log is `turborel-server-log`. The server
+has one I/O thread for every two processors of the machine, made as it
+starts, and those the processors allowed do not reach wait idle. The
 database's own threads are told in
 [Background work](03-databases.md#background-work).
 

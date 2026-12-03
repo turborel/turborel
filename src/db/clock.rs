@@ -26,6 +26,12 @@ impl Database {
         let told = Arc::clone(&clock);
         self.change(|st| {
             st.declare_plugin(clock.name(), clock.configurable())?;
+            // [EXTENSION] Every count's time begins by it now (RULES.md D2550).
+            let now = clock.now();
+            st.ran.counts_since.set(now);
+            st.index_uses.values().for_each(|uses| uses.restamp(now));
+            st.locks.values().for_each(|lock| lock.activity.restamp(now));
+            st.ran.statements.clocked(Arc::clone(&clock));
             st.clock = clock;
             Ok(())
         })?;

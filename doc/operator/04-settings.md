@@ -15,7 +15,12 @@ what values it takes, and when a change takes effect.
 
 The database's value is set as the server starts, by `--set NAME=VALUE`
 or a [configuration file](02-turboreld.md#configuration-files). On a
-running server its owner sets it in SQL.
+running server its owner sets it in SQL. A node's hold is the exception.
+SQL never sets DATABASE.HOLD or DATABASE.HOLD_MESSAGE, and the program
+sets the message before the hold, as it starts and on SIGHUP, so no
+client is refused without it. A program that embeds the database and
+sets both does the same
+([A hold on a database](03-databases.md#a-hold-on-a-database)).
 
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
@@ -44,7 +49,7 @@ says the same in words.
 | STATEMENT | at once | for each statement that begins after the change | most |
 | TRANSACTION | from the next transaction | for each transaction that begins after the change | LOCKS.WAIT, TRANSACTION.ISOLATION, TRANSACTION.STRICT |
 | CONNECTION | from the next connection | for each connection the server takes after the change, and REPLICATION's for each link a member makes or takes after it | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_*, REPLICATION.CA, REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY |
-| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.POOL_BYTES, STORAGE.STORE, STORAGE.CACHE_BYTES, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER and those of the members' certificates ([Replication](09-replication.md)) |
+| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.STORE, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER and those of the members' certificates ([Replication](09-replication.md)) |
 | CREATION | only when the database is made | as the database is made in its directory; fixed after | STORAGE.PAGE_BYTES, STORAGE.CHECKSUM, LOG.SEGMENT_BYTES |
 
 ```sql
@@ -85,13 +90,11 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  SERVER.SOCKET                                                | START
  SERVER.TLS                                                   | START
  SERVER.TRUST_LOCAL                                           | START
- STORAGE.CACHE_BYTES                                          | START
- STORAGE.POOL_BYTES                                           | START
  STORAGE.STORE                                                | START
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(36 rows)
+(34 rows)
 ```
 
 A setting fixed when the database is made is refused after.
@@ -153,7 +156,8 @@ SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTING
 ```
 
 A change of the database's value is told in the event log,
-`setting_changed`.
+`setting_changed`. Each `--set` is told once as the server starts, and
+a setting set to the value it has already is not told.
 
 ## A session's own
 

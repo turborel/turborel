@@ -8,13 +8,18 @@
 //! table last committed, and when its engine's maintenance last did some
 //! work on it. The table's lock (`txn/locks.rs`) keeps both times since
 //! the database was opened. A partitioned table's row sums its partitions.
+//! COUNTING_SINCE is when the database's counts began, which the times
+//! are kept from (RULES.md D2550). A table made since has them from its
+//! making.
 //!
 //! INDEX_STATISTICS has a row for each index. It gives the method, and the
 //! searches made of the index and the entries they gave (`index/uses.rs`)
 //! since the database was opened or the index made. It also gives what the
 //! method knows of the entries, height and bytes (`Index::sizes`), and the
 //! distinct keys the index counts, as the planner reads them
-//! (`State::distinct_keys`, RULES.md D992).
+//! (`State::distinct_keys`, RULES.md D992). COUNTING_SINCE is when its
+//! counts of searches began, as it was made or the database was, and
+//! moved by a clock given (RULES.md D2550).
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
 //! created (`Seen::may_monitor`, RULES.md D520), see every table's and
@@ -117,6 +122,7 @@ impl SystemTable for TableStatistics {
         columns.push(text_column(("BYTES_ESTIMATED", YES_LENGTH), false));
         columns.push(time_column("LAST_CHANGED"));
         columns.push(time_column("LAST_COMPACTED"));
+        columns.push(time_column("COUNTING_SINCE"));
         columns
     }
 
@@ -130,6 +136,7 @@ impl SystemTable for TableStatistics {
             let mut row = named(seen, &t.name);
             row.extend([text(&t.engine), maybe(Some(live)), maybe(sizes.as_ref().map(|s| s.bytes))]);
             row.extend([sizes.map_or(Value::Null, |s| yes(s.estimated)), when(changed), when(compacted)]);
+            row.push(when(Some(seen.state.ran.counts_since.get())));
             rows.push(row);
         }
         Ok(rows)
@@ -146,6 +153,7 @@ impl SystemTable for IndexStatistics {
         columns.extend([identifier("INDEX_NAME", true), identifier("METHOD_NAME", true)]);
         let known = ["SEARCHES", "ENTRIES_READ", "ENTRY_COUNT", "HEIGHT", "BYTES", "DISTINCT_KEYS"];
         columns.extend(known.into_iter().map(|n| counted(n, false)));
+        columns.push(time_column("COUNTING_SINCE"));
         columns
     }
 
@@ -157,13 +165,15 @@ impl SystemTable for IndexStatistics {
             of.retain(|ix| !seen.state.building.contains(&ix.name));
             of.sort_by(|a, b| a.name.cmp(&b.name));
             for ix in of {
-                let (searches, entries) = seen.state.uses_of(&ix.name).map_or((0, 0), |uses| uses.totals());
+                let uses = seen.state.uses_of(&ix.name);
+                let (searches, entries) = uses.as_ref().map_or((0, 0), |uses| uses.totals());
                 let index = seen.state.index_of(&ix.name).ok();
                 let sizes = index.map(|index| index.sizes()).unwrap_or_default();
                 let keys = whole(index.and_then(|index| seen.state.distinct_keys(&t.name, &**index)));
                 let mut row = named(seen, &t.name);
                 row.extend([text(&ix.name), text(&ix.method), maybe(Some(searches)), maybe(Some(entries))]);
                 row.extend([maybe(sizes.entries), maybe(sizes.height), maybe(sizes.bytes), keys]);
+                row.push(when(uses.map(|uses| uses.since())));
                 rows.push(row);
             }
         }

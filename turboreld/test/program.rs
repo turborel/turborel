@@ -225,6 +225,48 @@ fn sighup_takes_tls_again() {
     assert!(std::fs::read_to_string(&log).unwrap().contains(r#""event":"tls_reloaded""#));
 }
 
+/// Verifies: [DESIGN] RULES.md D2520. On Linux, SIGHUP has the server
+/// count again the processors it may run on, so the default of
+/// SERVER.WORKERS follows an affinity narrowed to one processor while it
+/// runs, four workers, and widened again, the count before. It is set by
+/// `taskset` on the process, as an operator does. A machine of one
+/// processor, or without `taskset`, has no affinity to narrow, and the
+/// unit tests count simulated ones instead.
+#[cfg(target_os = "linux")]
+#[test]
+fn sighup_counts_the_processors_again() {
+    let pid = std::process::id().to_string();
+    let affinity =
+        |list: &str| std::process::Command::new("taskset").args(["-p", "-c", list, &pid]).output().is_ok_and(|o| o.status.success());
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let before = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_owned();
+    if before == "0" || !affinity(&before) {
+        return;
+    }
+    let line = ["--memory", "--set", "SERVER.PORT=0", "--set", "SERVER.TRUST_LOCAL=ON"];
+    let (at, stop, thread) = running(config(&line.map(str::to_owned)));
+    let mut c = connection::connect(at[0].parse::<SocketAddr>().unwrap(), "X", &mut Trust).unwrap();
+    let workers = "SELECT TRIM(DEFAULT_VALUE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME = 'SERVER.WORKERS'";
+    let mut default = || rows(&c.query(workers).unwrap()).concat();
+    let first = default();
+    let hup = || assert!(std::process::Command::new("kill").args(["-HUP", &pid]).status().unwrap().success());
+    let mut becomes = |want: &str| {
+        hup();
+        (0..10_000_u32).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            default() == want
+        })
+    };
+    assert!(affinity("0"));
+    let narrowed = becomes("4");
+    assert!(affinity(&before));
+    let widened = becomes(&first);
+    assert!(narrowed && widened, "four workers on one processor, then {first} again");
+    c.terminate().unwrap();
+    stop.send(()).unwrap();
+    thread.join().unwrap().unwrap();
+}
+
 /// Verifies: [DESIGN] RULES.md D36, D42. The program stops, saying why,
 /// when it cannot open its database, set a setting, listen at its address
 /// or at its socket, or open its log, or is set to listen nowhere. It
@@ -352,4 +394,38 @@ fn the_program_stops_cleanly_when_terminated() {
     assert!(killed.success());
     assert!(child.wait().unwrap().success());
     assert_eq!(state(&c.query("SELECT K FROM T").unwrap_err()).0, "08006", "cut off as it stopped");
+}
+
+/// How many `setting_changed` lines of `told` name each of `names`.
+fn told_changed(told: &str, names: &[&str]) -> Vec<usize> {
+    let count = |name: &&str| told.lines().filter(|l| l.contains(&format!(r#""event":"setting_changed","name":"{name}""#))).count();
+    names.iter().map(count).collect()
+}
+
+/// Verifies: [DESIGN] RULES.md D40, D36, D57. Each `--set` is told once as
+/// `setting_changed` as the program starts, whether the setting is read as
+/// the database opens, as SERVER.HOST and SERVER.PORT are, and set again
+/// over its definitions then, or set once it is open, as
+/// SERVER.IDLE_TIMEOUT_MS is. Started again with the same values, the one
+/// kept with the database is set to the value it has and not told, and
+/// those read as it opens are told once more, as changed from their
+/// defaults before it opened.
+///
+/// Regression test (R-TEST-7): a setting read as the database opens was
+/// told twice, as given and as set again when the database opened.
+#[test]
+fn each_setting_given_is_told_once_as_the_program_starts() {
+    let scratch = Scratch::new("program-told-once");
+    let (dir, log) = (scratch.path("db").display().to_string(), scratch.path("log"));
+    let given = ["SERVER.HOST=localhost", "SERVER.PORT=0", "SERVER.IDLE_TIMEOUT_MS=60000"];
+    let mut line = vec!["--dir".to_owned(), dir, "--log".into(), log.display().to_string()];
+    line.extend(given.iter().flat_map(|g| ["--set".to_owned(), (*g).to_owned()]));
+    let names = ["SERVER.HOST", "SERVER.PORT", "SERVER.IDLE_TIMEOUT_MS"];
+    for expected in [[1, 1, 1], [2, 2, 1]] {
+        let (_, stop, thread) = running(config(&line));
+        stop.send(()).unwrap();
+        thread.join().unwrap().unwrap();
+        let told = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(told_changed(&told, &names), expected, "{told}");
+    }
 }

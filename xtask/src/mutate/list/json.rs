@@ -15,7 +15,7 @@ pub const JSON: [Mutation; 39] = [
     Mutation {
         name: "json-on-error-catches-every-error",
         package: Package::Core,
-        breaks: "ON ERROR replaces any error, not a data exception alone, so a limit of turborel's, JSON text nested 200 deep, is null",
+        breaks: "ON ERROR replaces any error, not a data exception alone, so a limit of Turborel's, JSON text nested 200 deep, is null",
         file: "src/json/query.rs",
         original: "    error.sqlstate().class() == SqlState::DATA_EXCEPTION.class()",
         replacement: "    true",

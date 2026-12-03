@@ -159,13 +159,13 @@ fn parameter_refused(at: usize) -> SqlError {
 /// [ISO/IEC 9075-2:2023 §11.49 SR14a] The refusal of a statement that
 /// possibly modifies SQL-data in a BEFORE trigger.
 const MODIFIES_BEFORE: &str = "[ISO/IEC 9075-2:2023 §11.49 SR14a] the <triggered action> of a BEFORE trigger shall not contain an \
-                               SQL-statement that possibly modifies SQL-data, which turborel refuses (implementation-defined, IA047)";
+                               SQL-statement that possibly modifies SQL-data, which Turborel refuses (implementation-defined, IA047)";
 
 /// [ISO/IEC 9075-2:2023 §11.49 SR13] The refusal of `what`, a kind of
 /// statement no trigger may hold, at `at`.
 fn kind_refused(what: &str, at: usize) -> SqlError {
     let msg = format!(
-        "[ISO/IEC 9075-2:2023 §11.49 SR13] a <triggered SQL statement> shall not contain {what}, a check turborel makes as a Syntax \
+        "[ISO/IEC 9075-2:2023 §11.49 SR13] a <triggered SQL statement> shall not contain {what}, a check Turborel makes as a Syntax \
          Rule (implementation-defined, IA046)"
     );
     SqlError::at(Code::SyntaxRule, at, msg)

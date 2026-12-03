@@ -90,7 +90,7 @@ OK
             1 |        5.00
 (1 row)
 OK
-turborel: SQLCODE -900 (SQLSTATE 0A000): LANGUAGE C makes an external routine, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR9i] (at character 51)
+turborel: SQLCODE -900 (SQLSTATE 0A000): LANGUAGE C makes an external routine, which Turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR9i] (at character 51)
 ```
 
 ## The routine descriptor
@@ -414,7 +414,7 @@ COMMIT;
 
 ```
 OK
-turborel: SQLCODE -900 (SQLSTATE 0A000): a <rights clause> needs Feature T324, “Explicit security for SQL routines”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR24] (at character 41)
+turborel: SQLCODE -900 (SQLSTATE 0A000): a <rights clause> needs Feature T324, “Explicit security for SQL routines”, which Turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR24] (at character 41)
 OK
 
 ------------------------------------------
@@ -486,8 +486,8 @@ SELECT P.N, X.NAME FROM TABLE (NUMBERED (TABLE (ITEMS) AS X)) AS P ORDER BY P.N;
 ```
 
 ```
-turborel: SQLCODE -900 (SQLSTATE 0A000): DYNAMIC RESULT SETS above 0 needs Feature T471, “Result sets return value”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR1] (at character 42)
-turborel: SQLCODE -900 (SQLSTATE 0A000): a monomorphic table function needs Feature T326, “Table functions”, which turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR4b, CR25] (at character 70)
+turborel: SQLCODE -900 (SQLSTATE 0A000): DYNAMIC RESULT SETS above 0 needs Feature T471, “Result sets return value”, which Turborel does not support [ISO/IEC 9075-2:2023 §11.60 CR1] (at character 42)
+turborel: SQLCODE -900 (SQLSTATE 0A000): a monomorphic table function needs Feature T326, “Table functions”, which Turborel does not support [ISO/IEC 9075-2:2023 §11.60 SR4b, CR25] (at character 70)
 OK
 OK
 OK

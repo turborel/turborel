@@ -21,6 +21,7 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows, sorted};
 
 mod changes;
+mod monitored;
 mod notes;
 
 /// A join whose few outer rows each probe T's index.

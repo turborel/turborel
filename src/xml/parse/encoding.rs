@@ -97,7 +97,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
 
 /// The error of an encoding Turborel does not read.
 fn unread(name: &str) -> String {
-    format!("the binary string is in the encoding '{name}', which turborel does not read [XML §4.3.3]")
+    format!("the binary string is in the encoding '{name}', which Turborel does not read [XML §4.3.3]")
 }
 
 /// The encoding the declaration that begins `text` names, if it names

@@ -32,19 +32,21 @@ RESCAN BACKUP TARGET is made at once, apart from any transaction.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or holds the role BACKUP the owner created.
 3. A target provider is registered for the location's scheme.
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner's, or a user's granted the role BACKUP the owner
+created ([Backups and Recovery](../../operator/10-backups.md#the-role-backup)).
+A role of that name another user created gives nothing.
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of the owner's BACKUP |
 | TB910 | -910 | No provider has the scheme |
 | TBB01 | -916 | A manifest is damaged |
 | TB915 | -915 | The target cannot be read |

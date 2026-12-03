@@ -39,7 +39,9 @@
 //! waiting SERVER.IDLE_TIMEOUT_MS for a request or to take what it is sent.
 //! While its transaction is active, the wait for a request is
 //! SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS. A user's session ends at its next
-//! request once the user is dropped (RULES.md D43).
+//! request once the user is dropped (RULES.md D43), and any session but a
+//! BACKUP holder's once its node's operator holds the database REFUSED,
+//! told SQLSTATE 08T01 (D2486).
 //!
 //! A Hello may name the database the session is of, among those the server
 //! serves (RULES.md D1550). The connection is then served on that
@@ -318,6 +320,9 @@ async fn authenticate(
     // A database being opened again does not hold its users yet, so the
     // session is refused before its user is looked up (RULES.md D1413).
     session.check_service()?;
+    // [EXTENSION] Turned away, once it proved who it is, while the database
+    // is held REFUSED, told why as the operator wrote it (RULES.md D2486).
+    session.held_out().map_or(Ok(()), Err)?;
     // [EXTENSION] The role the Hello names is set as SET ROLE sets it, and
     // one not granted to the user refuses the login before Ready
     // (RULES.md D2605).
