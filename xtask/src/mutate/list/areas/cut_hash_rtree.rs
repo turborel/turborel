@@ -22,7 +22,7 @@ const RTREE_ALIKE: &str = "index::rtree::tests::cut::numeric_keys_are_cut_alike_
 const MORSELS: &str = "parts::cut_hash_rtree::hash_and_rtree_reads_in_morsels_give_the_rows_read_whole";
 
 /// Each mechanism of the two cuts taken away, which its test must then fail.
-pub const CUT_HASH_RTREE: [Mutation; 11] = [
+pub const CUT_HASH_RTREE: [Mutation; 12] = [
     Mutation {
         name: "hash-cut-unreversed",
         package: Package::Core,
@@ -132,5 +132,15 @@ pub const CUT_HASH_RTREE: [Mutation; 11] = [
         replacement: "    let ordered = if bits & SIGN == 0 { bits | SIGN } else { bits };",
         integration: &[],
         unit: &["index::rtree::cut::tests::cut_bytes_keep_the_order_of_their_numbers"],
+    },
+    Mutation {
+        name: "hash-part-reads-markers",
+        package: Package::Core,
+        breaks: "a hash table's part gives a key's marker as an entry, not the rows of the tree it names",
+        file: "src/engine/hash/cut.rs",
+        original: "                out.extend(self.expanded(vec![entry])?.into_iter().map(|(k, v)| (r, k, v)));",
+        replacement: "                out.extend(std::iter::once(entry).map(|(k, v)| (r, k, v)));",
+        integration: &[],
+        unit: &[HASH_ALIKE, HASH_BOUNDS],
     },
 ];

@@ -436,15 +436,15 @@ impl Hnsw {
     fn replay_into(&self, head: PageId, graph: &mut Graph) -> Result<()> {
         let inner = &*self.inner;
         let mut r = ChainReader::new(&inner.pool, inner.file, head)?;
-        let (mut mark, mut records, mut run) = (r.mark(), 0_u64, Vec::new());
+        let (mut mark, mut deltas, mut run) = (r.mark(), 0_u64, Vec::new());
         let cut = loop {
             if r.at_end()? {
                 break false;
             }
             match self.replay_one(&mut r, graph, &mut run) {
-                Ok(()) => {
+                Ok(n) => {
                     mark = r.mark();
-                    records = records.saturating_add(1);
+                    deltas = deltas.saturating_add(n);
                 }
                 Err(error) => {
                     if !r.ended() {
@@ -459,15 +459,15 @@ impl Hnsw {
         } else {
             Tail { head, last: r.pages.last().copied().unwrap_or(head) }
         };
-        *lock(&inner.log)? = (tail, records);
+        *lock(&inner.log)? = (tail, deltas);
         #[cfg(test)]
-        REPLAYED.with(|replayed| replayed.set(replayed.get().saturating_add(records)));
+        REPLAYED.with(|replayed| replayed.set(replayed.get().saturating_add(deltas)));
         Ok(())
     }
 
-    /// Applies the record `r` is at, a run of deltas (`linked.rs`), and
-    /// numbers them on.
-    fn replay_one(&self, r: &mut ChainReader<'_>, graph: &mut Graph, run: &mut Vec<u8>) -> Result<()> {
+    /// Applies the record `r` is at, a run of deltas (`linked.rs`),
+    /// numbers them on, and gives how many it held.
+    fn replay_one(&self, r: &mut ChainReader<'_>, graph: &mut Graph, run: &mut Vec<u8>) -> Result<u64> {
         let inner = &*self.inner;
         let n = r.varint()?;
         run.resize(usize::try_from(r.varint()?).map_err(|_| corrupt("a log record is too long"))?, 0);
@@ -481,7 +481,7 @@ impl Hnsw {
             return Err(corrupt("a log record's count is not its deltas'"));
         }
         inner.seq.fetch_add(n, std::sync::atomic::Ordering::AcqRel);
-        Ok(())
+        Ok(n)
     }
 }
 
@@ -493,7 +493,7 @@ pub(super) fn pages(hnsw: &Hnsw) -> (Arc<BufferPool>, FileId) {
 
 #[cfg(test)]
 thread_local! {
-    /// The log records opens on this thread replayed since a test set it,
+    /// The deltas of the log opens on this thread replayed since a test set it,
     /// for the tests of what a checkpoint's fold leaves to replay
     /// (RULES.md D2753).
     pub(super) static REPLAYED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };

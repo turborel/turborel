@@ -16,16 +16,18 @@ const GROUPED: &str = "db::recovery::mend::linear::mending_reads_a_keys_rows_onc
 /// The integration test of a plug-in's index mended by HOLDS.
 const HOLDS: &str = "plugin_kinds::indexes::an_index_of_a_method_that_supports_holds_is_mended_by_it";
 /// The unit test of an open after a checkpoint's fold.
-const FOLDED: &str = "engine::hnsw::tests::folded::an_open_after_a_checkpoint_replays_only_the_records_it_did_not_fold";
+const FOLDED: &str = "engine::hnsw::tests::folded::an_open_after_a_checkpoint_replays_only_the_deltas_it_did_not_fold";
 /// The unit test of a crash amid a fold.
 const AMID: &str = "engine::hnsw::tests::folded::a_crash_amid_a_fold_leaves_the_old_image_and_log";
 /// The unit test of a save amid a fold.
 const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up";
+/// The unit test of an open's count of its log, and a fold after it.
+const OPEN_COUNT: &str = "engine::hnsw::tests::folded::an_open_counts_its_log_in_deltas_and_a_fold_after_leaves_those_past_its_mark";
 /// The unit test of the counts a fold images.
 const COUNTED: &str = "engine::hnsw::tests::folded::a_fold_images_the_counts_of_its_mark";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MENDED_LOOKUPS: [Mutation; 14] = [
+pub const MENDED_LOOKUPS: [Mutation; 16] = [
     Mutation {
         name: "mend-holds-one-ignored",
         package: Package::Core,
@@ -131,8 +133,8 @@ pub const MENDED_LOOKUPS: [Mutation; 14] = [
         package: Package::Core,
         breaks: "no log is folded, whatever its replay would cost",
         file: "src/engine/hnsw/fold.rs",
-        original: "        records.saturating_mul(REPLAY_NODES) > nodes.saturating_add(SAVE_NODES)",
-        replacement: "        records.saturating_mul(REPLAY_NODES) > u64::MAX - nodes.saturating_add(SAVE_NODES)",
+        original: "        deltas > nodes.saturating_add(SAVE_NODES).saturating_mul(NODE_DELTAS)",
+        replacement: "        deltas > u64::MAX",
         integration: &[],
         unit: &[FOLDED, AMID],
     },
@@ -165,5 +167,25 @@ pub const MENDED_LOOKUPS: [Mutation; 14] = [
         replacement: "        if *image_head != over && over != over {",
         integration: &[],
         unit: &[SAVED],
+    },
+    Mutation {
+        name: "hnsw-open-counts-records",
+        package: Package::Core,
+        breaks: "an open counts the log's records, not their deltas, so a fold after it reckons in two units",
+        file: "src/engine/hnsw/log.rs",
+        original: "                    deltas = deltas.saturating_add(n);",
+        replacement: "                    deltas = deltas.saturating_add(1);",
+        integration: &[],
+        unit: &[OPEN_COUNT, FOLDED],
+    },
+    Mutation {
+        name: "hybrid-text-holds-by-rows",
+        package: Package::Core,
+        breaks: "a hybrid index's text part reads every row of a key for each row recovery mends",
+        file: "src/index/vector/hybrid/text_part.rs",
+        original: "        single(text).map_or(Ok(false), |t| self.0.holds(&t, row))",
+        replacement: "        single(text).map_or(Ok(false), |t| Ok(self.0.rows(&t)?.contains(&row)))",
+        integration: &[],
+        unit: &[LINEAR],
     },
 ];

@@ -139,7 +139,8 @@ struct Inner {
     quantizer: Option<Arc<dyn Quantizer>>,
     tuning: Tuning,
     graph: RwLock<Graph>,
-    /// The change log's end and its record count; taken after the graph.
+    /// The change log's end and the deltas it holds (RULES.md D1584);
+    /// taken after the graph.
     log: Mutex<(Tail, u64)>,
     /// The image's first page; taken after the log.
     image: Mutex<PageId>,

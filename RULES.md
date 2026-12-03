@@ -37820,12 +37820,16 @@ So a checkpoint has each index method fold what its open would rebuild
 (`IndexMethod::fold`), before the gate shuts, and a following database's
 checkpoint the same with replay held (`db/checkpoint`). An HNSW index,
 and a hybrid index's, folds its log into a new image if replaying the log
-would cost more than writing the image (`engine/hnsw/fold.rs`). Measured
-at the default M and efConstruction in a release build, a record's
-replay cost as much as writing 556, 790, 1,286 and 748 nodes of image at
-4, 32, 128 and 768 dimensions, and a save's own pages as much as 33
-nodes or fewer. So a log is folded once its records times 500 pass the
-nodes and 32, the least of each rounded down. Maintenance no longer folds
+would cost more than writing the image (`engine/hnsw/fold.rs`). Where a
+record is a run of deltas applied without search and the log counts
+deltas (D1584), measured at the default M and efConstruction in a
+release build, writing a node of image cost as much as applying 0.32,
+0.38, 0.63 and 4.0 deltas at 4, 32, 128 and 768 dimensions on one run and
+0.42, 0.52, 0.86 and 4.9 on another, and a save's own pages as much as 5
+nodes or more. So a log is folded once its deltas pass five times its
+nodes and five more, the most of the first rounded up and the least of
+the second rounded down, so a fold is never due before a replay would
+cost more. Maintenance no longer folds
 a log, as a database opened again replays only what its last checkpoint
 held, and a close saves.
 

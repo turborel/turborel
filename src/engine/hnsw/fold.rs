@@ -30,18 +30,19 @@ use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::sync::{lock, read};
 
-/// \[DESIGN\] The nodes of an image whose writing costs as much as one
-/// record's replay, which is an insert. Measured at the default M and
-/// efConstruction in a release build, a record's replay cost as much as
-/// writing 556, 790, 1,286 and 748 nodes of image at 4, 32, 128 and 768
-/// dimensions. The least is rounded down, so a fold is never due before
-/// a replay would cost more (RULES.md D2753).
-pub(super) const REPLAY_NODES: u64 = 500;
+/// \[DESIGN\] The deltas of the log, a node or a list each, applied
+/// without search (RULES.md D1584), whose replay costs as much as writing
+/// a node of image. Measured at the default M and efConstruction in a
+/// release build, a node of image cost as much as applying 0.32, 0.38,
+/// 0.63 and 4.0 deltas at 4, 32, 128 and 768 dimensions on one run and
+/// 0.42, 0.52, 0.86 and 4.9 on another. The most is rounded up, so a fold
+/// is never due before a replay would cost more (RULES.md D2753).
+pub(super) const NODE_DELTAS: u64 = 5;
 /// \[DESIGN\] The nodes of an image whose writing costs as much as a save
 /// apart from its nodes, its first pages and meta page. Measured as above,
-/// a save of one node cost as much as writing 33 nodes at the fewest
-/// dimensions, and fewer at more, rounded down (RULES.md D2753).
-pub(super) const SAVE_NODES: u64 = 32;
+/// a save's own pages cost as much as 5.7 nodes or more, rounded down
+/// (RULES.md D2753).
+pub(super) const SAVE_NODES: u64 = 5;
 
 /// An image written of the graph as of a mark in its log, which the meta page does not
 /// name yet.
@@ -54,8 +55,8 @@ pub(super) struct Folded {
     over: PageId,
     /// Where the log ended, the mark.
     mark: (PageId, usize),
-    /// The log's records at the mark.
-    records: u64,
+    /// The log's deltas at the mark.
+    deltas: u64,
     /// The pages of the old image, and of the old log up to the mark's.
     old: Vec<PageId>,
 }
@@ -65,9 +66,9 @@ impl Hnsw {
     /// writing its image now.
     pub fn fold_due(&self) -> bool {
         let inner = &*self.inner;
-        let records = lock(&inner.log).map_or(0, |log| log.1);
+        let deltas = lock(&inner.log).map_or(0, |log| log.1);
         let nodes = read(&inner.graph).map_or(0, |graph| u64::try_from(graph.len()).unwrap_or(u64::MAX));
-        records.saturating_mul(REPLAY_NODES) > nodes.saturating_add(SAVE_NODES)
+        deltas > nodes.saturating_add(SAVE_NODES).saturating_mul(NODE_DELTAS)
     }
 
     /// Folds its log into a new image if `fold_due`, writers going on.
@@ -89,7 +90,7 @@ impl Hnsw {
     pub(super) fn fold_written(&self) -> Result<Folded> {
         let inner = &*self.inner;
         let (graph, codec) = self.codec_bytes()?;
-        let (frozen, seq, over, (head, mark), records) = {
+        let (frozen, seq, over, (head, mark), deltas) = {
             let _appends = graph.hashes();
             let mut log = lock(&inner.log)?;
             // The deltas made are logged first, so the mark follows each of
@@ -115,8 +116,8 @@ impl Hnsw {
         // log past the mark changes. A save meanwhile may free them, so a
         // failed read then is no error, as the publish gives the fold up.
         match self.before(over, head, mark.0) {
-            Ok(old) => Ok(Folded { head: image_head, pages, over, mark, records, old }),
-            Err(_) if *lock(&inner.image)? != over => Ok(Folded { head: image_head, pages, over, mark, records, old: Vec::new() }),
+            Ok(old) => Ok(Folded { head: image_head, pages, over, mark, deltas, old }),
+            Err(_) if *lock(&inner.image)? != over => Ok(Folded { head: image_head, pages, over, mark, deltas, old: Vec::new() }),
             Err(error) => {
                 // As above.
                 let _ = free_pages(&inner.pool, inner.file, &pages);
@@ -129,7 +130,7 @@ impl Hnsw {
     /// records appended since its mark, and frees the old pages.
     pub(super) fn publish(&self, folded: Folded) -> Result<()> {
         let inner = &*self.inner;
-        let Folded { head, pages, over, mark, records, mut old } = folded;
+        let Folded { head, pages, over, mark, deltas, mut old } = folded;
         let graph = read(&inner.graph)?;
         let appends = graph.hashes();
         let mut log = lock(&inner.log)?;
@@ -159,7 +160,7 @@ impl Hnsw {
             return Err(error);
         }
         *image_head = head;
-        *log = (tail, log.1.saturating_sub(records));
+        *log = (tail, log.1.saturating_sub(deltas));
         // Named by nothing now, so freed with appends going on.
         drop((image_head, log, appends));
         drop(graph);

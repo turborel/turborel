@@ -336,7 +336,7 @@ with appends held, then writes a new image of the nodes counted while
 writers append to the old log, and then names the image and a new log of
 the records appended meanwhile. It folds only a log whose replay would
 cost more than the image, as measured. The capture then holds the new
-image, so an open after a crash replays only the records the fold left.
+image, so an open after a crash replays only the deltas the fold left.
 
 The image records the definitions, where each table and index is, L,
 the first record of the oldest transaction open at L, the covered
