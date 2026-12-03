@@ -229,6 +229,7 @@ impl Crc {
     }
 
     /// The register before any byte.
+    #[inline]
     pub fn start(&self) -> u64 {
         if self.params.reflected { reflect(self.params.init, self.params.width) } else { self.params.init << self.shift }
     }
@@ -258,6 +259,7 @@ impl Crc {
     /// The register after `data`, from `register`, one byte at a time. This
     /// is the reference method, slower than `update` but with the same
     /// result.
+    #[inline]
     pub fn update_bytewise(&self, register: u64, data: &[u8]) -> u64 {
         let [t0, ..] = &*self.tables;
         data.iter().fold(register, |r, &b| {
@@ -266,11 +268,13 @@ impl Crc {
     }
 
     /// The CRC of the bytes that brought the register to `register`.
+    #[inline]
     pub fn finish(&self, register: u64) -> u64 {
         (register >> self.shift) ^ self.params.xorout
     }
 
     /// The CRC of `data`.
+    #[inline]
     pub fn checksum(&self, data: &[u8]) -> u64 {
         self.finish(self.update(self.start(), data))
     }
@@ -348,22 +352,26 @@ fn at(table: &Table, b: u8) -> u64 {
 }
 
 /// The low 64 bits of `x`.
+#[inline]
 fn low_half(x: u128) -> u64 {
     u64::try_from(x & u128::from(u64::MAX)).unwrap_or_default()
 }
 
 /// The high 64 bits of `x`.
+#[inline]
 fn high_half(x: u128) -> u64 {
     u64::try_from(x >> u64::BITS).unwrap_or_default()
 }
 
 /// The least significant byte of `v`.
+#[inline]
 fn low_byte(v: u64) -> u8 {
     let [low, ..] = v.to_le_bytes();
     low
 }
 
 /// The most significant byte of `v`.
+#[inline]
 fn high_byte(v: u64) -> u8 {
     let [high, ..] = v.to_be_bytes();
     high

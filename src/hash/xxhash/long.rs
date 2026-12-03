@@ -276,6 +276,7 @@ pub(super) fn hash64_short_key(input: &[u8], seed: u64) -> u64 {
 /// `XXH3_64bits_internal`, XXH3-64 of `input`, `seed` and `secret`. The
 /// seed changes only inputs of up to 240 bytes, as in the reference. A
 /// long one's seed is in its secret.
+#[inline]
 pub(super) fn hash64<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, secret: &[u8]) -> u64 {
     let head = head(secret);
     match input.len() {
@@ -288,6 +289,7 @@ pub(super) fn hash64<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, 
 
 /// `XXH3_128bits_internal`, XXH3-128 of `input`, `seed` and `secret`, as
 /// `hash64` chooses.
+#[inline]
 pub(super) fn hash128<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64, secret: &[u8]) -> u128 {
     let head = head(secret);
     match input.len() {
