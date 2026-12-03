@@ -76,7 +76,9 @@ fn an_inverted_index_setup_a_view_change_cuts_short_is_made_again() {
         };
         begun().unwrap();
         let expected = rows(&db.session("Y"), case.counted).unwrap();
-        let held = |node: &Database| rows(&node.session("Y"), case.counted).as_ref() == Ok(&expected) && (step < 2 || node.index_stamp("TSV").is_ok());
+        let held = |node: &Database| {
+            rows(&node.session("Y"), case.counted).as_ref() == Ok(&expected) && (step < 2 || node.index_stamp("TSV").is_ok())
+        };
         assert!(group.nodes.iter().all(|n| eventually(|| held(&n.db))), "{name}: every member holds what the try made");
         group.stop(at);
         assert!(eventually(|| group.nodes.iter().enumerate().any(|(me, n)| me != at && n.serves())), "{name}: another member serves");

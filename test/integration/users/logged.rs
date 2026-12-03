@@ -52,7 +52,10 @@ fn the_first_user_owns_the_database_in_its_own_record() {
     let mark = log.end();
     db.create_user("BOB", b"b").unwrap();
     let second = records(&*log, mark);
-    assert!(matches!(&second[..], [(_, Record { change: Change::User { owns: false, .. }, .. })]), "one record, owning nothing: {second:?}");
+    assert!(
+        matches!(&second[..], [(_, Record { change: Change::User { owns: false, .. }, .. })]),
+        "one record, owning nothing: {second:?}"
+    );
     let cut = following(&first);
     assert_eq!((cut.users().unwrap(), cut.owner().unwrap().as_deref()), (vec!["ANN".to_owned()], Some("ANN")));
 }
