@@ -663,7 +663,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	6f0483c51bdc4e7b	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	34c08e6115602cbf	
+12-replication	chapter	-	dd4382e9981ea053	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -701,7 +701,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
-12-replication	decision	D1621	2235675982f5b6f8	
+12-replication	decision	D1621	6217a09a0a92a91a	
 12-replication	decision	D1622	cfd2059d170f8b19	
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
