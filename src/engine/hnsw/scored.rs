@@ -77,6 +77,7 @@ impl<'a> Gauge<'a> {
     }
 
     /// The gauge of decoded vectors, of the same metric and query.
+    #[must_use]
     pub fn decoded(&self) -> Gauge<'a> {
         Gauge::full(self.metric, self.probe)
     }

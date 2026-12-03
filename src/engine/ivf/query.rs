@@ -268,7 +268,7 @@ impl Ivf {
 /// vector by `decode`, if given, only once it is kept.
 fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, decode): (usize, Option<&mut dyn FnMut() -> f32>)) {
     let full = heap.len() >= k;
-    if full && !heap.peek().is_some_and(|far| near < *far) {
+    if full && heap.peek().is_none_or(|far| near >= *far) {
         return;
     }
     if let Some(decode) = decode {

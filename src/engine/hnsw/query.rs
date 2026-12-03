@@ -89,12 +89,8 @@ impl Hnsw {
                 wanted = if walked.codec().is_some() && (rerank || again) { pool } else { k };
                 knn(walked, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))?;
                 if again {
-                    // Not re-ranked, the rows asked are the pool's nearest
-                    // decoded, as a search decoding every code found them.
                     wanted = k;
-                    for c in &mut s.chosen {
-                        c.distance = walked.measure(c.id, gauge.decoded())?;
-                    }
+                    decoded(walked, gauge, s)?;
                 }
                 Ok(())
             })
@@ -229,6 +225,16 @@ fn gauged<'g>(src: &mut Shared<'g>, (metric, q, probe): (&Metric, &[f32], Probe<
     let codec = src.codec().cloned();
     let scorer = codec.as_deref().and_then(|c| c.scorer(q, metric));
     walk(src, Gauge::of(metric, probe, (scorer.as_ref(), bounded)))
+}
+
+/// Measures each node of `s.chosen` again on its decoded vector. Not
+/// re-ranked, the rows asked are a widened pool's nearest decoded, as a
+/// search decoding every code found them (D2790).
+fn decoded(walked: &mut Shared<'_>, gauge: Gauge<'_>, s: &mut Scratch) -> Step<()> {
+    for c in &mut s.chosen {
+        c.distance = walked.measure(c.id, gauge.decoded())?;
+    }
+    Ok(())
 }
 
 /// Whether a node of row `row`, given if it is live, may be a result. It
