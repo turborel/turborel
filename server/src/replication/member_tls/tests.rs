@@ -150,7 +150,7 @@ fn linked(acceptor: &TlsAcceptor, connector: &TlsConnector) -> (Option<ProtocolV
         let name = ServerName::try_from("localhost").unwrap();
         let (served, connected) = tokio::join!(acceptor.accept(far), connector.connect(name, near));
         let client = connected.ok();
-        let group = client.as_ref().and_then(|c| c.get_ref().1.negotiated_key_exchange_group()).map(|g| g.name());
+        let group = client.as_ref().and_then(|c| c.get_ref().1.negotiated_key_exchange_group()).map(rustls::crypto::SupportedKxGroup::name);
         (served.ok().and_then(|s| s.get_ref().1.protocol_version()), client.and_then(|c| c.get_ref().1.protocol_version()), group)
     })
 }

@@ -639,6 +639,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2733	b4cc3d06bc7989b7	
 11-server	decision	D2742	118a1bba4c342bd1	
 11-server	decision	D2746	e7f7ead4ba6f0664	
+11-server	decision	D2755		
+11-server	decision	D2756		
+11-server	decision	D2757		
+11-server	decision	D2758		
+11-server	decision	D2759		
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
@@ -726,6 +731,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D25	fb05accf539590b7	
 12-replication	decision	D270	991bd52a22e9645e	
 12-replication	decision	D273	4adb5a188d9d84e9	
+12-replication	decision	D2755		
+12-replication	decision	D2757		
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	

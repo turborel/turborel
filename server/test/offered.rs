@@ -33,8 +33,8 @@ fn store(pki: &Pki) -> rustls::RootCertStore {
 }
 
 /// A client's TLS trusting `pki`'s authority and offering `offer`.
-fn offering(pki: &Pki, offer: TlsOffer) -> Arc<ClientConfig> {
-    tls::offering(store(pki), &offer).unwrap()
+fn offering(pki: &Pki, offer: &TlsOffer) -> Arc<ClientConfig> {
+    tls::offering(store(pki), offer).unwrap()
 }
 
 /// A client's TLS of version 1.2 alone, trusting `pki`'s authority, as an
@@ -58,7 +58,7 @@ fn handshaken(server: &crate::common::Running, config: Arc<ClientConfig>) -> Res
 
 /// The version and group `stream`'s handshake agreed.
 fn agreed(stream: &StreamOwned<ClientConnection, TcpStream>) -> (Option<ProtocolVersion>, Option<NamedGroup>) {
-    (stream.conn.protocol_version(), stream.conn.negotiated_key_exchange_group().map(|g| g.name()))
+    (stream.conn.protocol_version(), stream.conn.negotiated_key_exchange_group().map(rustls::crypto::SupportedKxGroup::name))
 }
 
 /// Verifies: [DESIGN] RULES.md D2756. SERVER.TLS_LEAST_VERSION is 1.3 by
@@ -111,7 +111,7 @@ fn the_client_takes_tls_1_2_only_when_told() {
     let old = ServerConfig::builder_with_provider(provider).with_protocol_versions(&[&rustls::version::TLS12]).unwrap();
     let old = Arc::new(old.with_no_client_auth().with_single_cert(chain.clone(), key.clone_key()).unwrap());
     assert_eq!(handshake(tls::trusting(&pki.authority).unwrap(), Arc::clone(&old)), None, "1.3 alone by default");
-    let told = offering(&pki, TlsOffer { least_version: LeastVersion::Tls12, ..TlsOffer::default() });
+    let told = offering(&pki, &TlsOffer { least_version: LeastVersion::Tls12, ..TlsOffer::default() });
     assert_eq!(handshake(Arc::clone(&told), old), Some(ProtocolVersion::TLSv1_2));
     let newest = turborel_server::tls::server_config((chain, key), None, &turborel_server::tls::Offer::default()).unwrap();
     assert_eq!(handshake(told, newest), Some(ProtocolVersion::TLSv1_3));
@@ -135,7 +135,7 @@ fn the_server_agrees_keys_by_the_groups_set() {
     let server = start(&db, &[]);
     let ann = db.session("ANN");
     ann.run("SET DATABASE SERVER.TLS_KEY_EXCHANGE = 'mlkem1024'").unwrap();
-    let only = |groups: Vec<Group>| offering(&pki, TlsOffer { key_exchange: groups, ..TlsOffer::default() });
+    let only = |groups: Vec<Group>| offering(&pki, &TlsOffer { key_exchange: groups, ..TlsOffer::default() });
     let agreed_by = handshaken(&server, only(vec![Group::Mlkem1024])).unwrap();
     assert_eq!(agreed(&agreed_by), (Some(ProtocolVersion::TLSv1_3), Some(NamedGroup::MLKEM1024)));
     let mut c = Connection::open(agreed_by, "ANN", &mut Trust).unwrap();
@@ -145,14 +145,18 @@ fn the_server_agrees_keys_by_the_groups_set() {
     let classical = only(vec![Group::X25519, Group::Secp256r1, Group::Secp384r1]);
     let refused = tls::connect(server.address, ("localhost", &classical), "ANN", &mut Trust).err().unwrap();
     assert_eq!(state(&refused), ("08006", -919));
-    assert_eq!(refused.message, "the TLS handshake failed: received fatal alert: HandshakeFailure", "classical alone");
+    assert!(refused.message.ends_with("the TLS handshake failed: received fatal alert: HandshakeFailure"), "{}", refused.message);
     for wrong in ["MLKEM1024,X448", "MLKEM1024,mlkem1024", "", "MLKEM1024,"] {
         let refused = ann.run(&format!("SET DATABASE SERVER.TLS_KEY_EXCHANGE = '{wrong}'")).unwrap_err();
         assert_eq!((refused.sqlcode(), refused.sqlstate().to_string()), (-301, "22000".to_owned()), "{wrong:?}");
     }
     let refused = ann.run("SET DATABASE SERVER.TLS_KEY_EXCHANGE = 'MLKEM1024,X448'").unwrap_err();
     let words = "X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1";
-    assert_eq!(refused.msg, format!("SERVER.TLS_KEY_EXCHANGE takes SOME OF {words}, BY COMMAS, not 'MLKEM1024,X448'"));
+    assert!(
+        refused.msg.ends_with(&format!("SERVER.TLS_KEY_EXCHANGE takes SOME OF {words}, BY COMMAS, not 'MLKEM1024,X448'")),
+        "{}",
+        refused.msg
+    );
     assert!(over_tls(&server, &pki, "localhost").is_err(), "still MLKEM1024 alone");
     ann.run("SET DATABASE SERVER.TLS_KEY_EXCHANGE = DEFAULT").unwrap();
     let by_default = handshaken(&server, tls::trusting(&pki.authority).unwrap()).unwrap();

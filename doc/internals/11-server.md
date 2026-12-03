@@ -207,6 +207,20 @@ server, while each member's serves both ends of a link and is refused at
 once when it cannot (D1625, D1626). It is taken again as the server's is
 (D1627).
 
+What TLS offers is the database's to set, as its files are. A client's
+connection takes TLS 1.3 alone unless the operator lets an older client
+take TLS 1.2 too (D2756). The links between members take TLS 1.3 alone
+whatever that says, since both ends are always Turborel (D2755). Keys
+are agreed by the groups the operator names, in order, a hybrid of a
+curve and ML-KEM first by default, and ML-KEM-1024 alone where CNSA 2.0
+is asked for (D2757). The names live below the server and the client,
+so both ends spell them alike, and the client offers the same defaults
+unless told otherwise (D2758). A certificate of ML-DSA needs no code of
+the server's own, as rustls loads its key and verifies its chain, and
+it is carried by TLS 1.3 alone (D2759). Each is read with the files, so
+a change is taken by the next connection or link, never by one already
+up.
+
 ## 11.5 Every connection is bounded
 
 A server must survive slow clients, hostile ones and clients that
@@ -411,7 +425,8 @@ the shared listener for nothing a database needs.
 - Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
-  D1415, D1417, D1427, D1550, D1551, D1552 and D1619 in RULES.md.
+  D1415, D1417, D1427, D1550, D1551, D1552, D1619 and D2755 to D2759
+  in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the

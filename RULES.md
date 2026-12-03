@@ -1143,6 +1143,11 @@ as the core of its verification approach (§8).
 | D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
 | D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
 | D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
+| D2755 | A replica's links take TLS 1.3 alone, at both ends, whatever the clients' least version |
+| D2756 | SERVER.TLS_LEAST_VERSION is the least TLS a client's connection takes, 1.3 by default, read as each connection is secured |
+| D2757 | SERVER.TLS_KEY_EXCHANGE names the key exchange groups in order, rustls's hybrid order by default, for clients and links alike |
+| D2758 | The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise |
+| D2759 | A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3 |
 
 ### The project
 
@@ -3301,7 +3306,7 @@ first consensus (`replication/src/vr.rs`). The core's seam is `Standby`
 carries out what it asks of the database (D1425), and
 `turborel-replica-sync` makes its journal durable (D1635). The network is in the
 server (`server/src/replication.rs`, `server/src/replication/net.rs`),
-with mutual TLS.
+with mutual TLS of version 1.3 alone at both ends (D2755).
 
 The design departs from Viewstamped Replication Revisited [VRR] for
 durability. A record is durable before PREPAREOK, the view-number is
@@ -4127,8 +4132,10 @@ each connection a listener accepts is, and `server::Protocol`.
 TLS (D26) runs on one port with cleartext, and the first byte tells them
 apart (RFC 8446 §5.1). SERVER.TLS is OFF, ON or REQUIRED. Certificates
 reload without a restart (`Tls::reload`). SERVER.TLS_CLIENT_CA asks
-clients for a certificate. The native protocol is version 1 (D45), on
-port 7422.
+clients for a certificate. A client's connection takes TLS 1.3 alone
+unless SERVER.TLS_LEAST_VERSION is 1.2 (D2756), and agrees keys by the
+groups of SERVER.TLS_KEY_EXCHANGE, a hybrid with ML-KEM first by default
+(D2757). The native protocol is version 1 (D45), on port 7422.
 
 Each connection has one session, and each statement is a
 `<direct SQL statement>` [ISO/IEC 9075:1992 §20.1]. A terminated session
@@ -4175,7 +4182,8 @@ There are five mechanisms.
   SASLprep.
 - `scram-sha-256-plus` binds the exchange to its TLS connection, so a
   relay in the middle is refused. It uses `tls-exporter` (RFC 9266) over
-  TLS 1.3 and `tls-server-end-point` (RFC 5929) otherwise. `tls-unique` is
+  TLS 1.3 and `tls-server-end-point` (RFC 5929) over TLS 1.2, which the
+  server takes only with SERVER.TLS_LEAST_VERSION 1.2 (D2756). `tls-unique` is
   left out, since rustls exposes no Finished message. A client that
   claims `y` where the server has a binding is refused as a downgrade.
 - `certificate` takes a client whose verified certificate has exactly one
@@ -9832,6 +9840,10 @@ SCRAM unbound even over TLS, and `prefer` binds where the connection
 has a binding (D43). `require` refuses, before any connection, settings
 whose mechanism binds nothing or whose transport is not TLS, and SCRAM
 itself refuses to send its proof unbound (SQLSTATE 28000).
+
+Whatever the mode, the client takes TLS 1.3 alone and offers rustls's
+groups unless `tls_least_version` or `tls_key_exchange` says otherwise
+(D2758).
 
 #### D205. The SCRAM keys a password derives are cached by salt, iterations and a keyed tag of the password
 
@@ -36435,6 +36447,99 @@ users' privileges. What a holder cannot reach is the owner, its
 password, its sessions and the right to grant USER_ADMIN, and the other
 holders. A holder refused none of these escalates no further than the
 users it manages.
+
+#### D2755. A replica's links take TLS 1.3 alone, at both ends, whatever the clients' least version
+
+A member's link was secured by rustls's safe default versions, TLS 1.2
+and 1.3, at the listener (`mutual_config`) and at the end that connects
+(`presenting_config`). Both ends are always Turborel, so none needs TLS
+1.2, and taking it gave a peer in the middle a version to force down to.
+The advisory of the NSA on moving to post-quantum cryptography asks for
+TLS 1.3, and hybrid key exchange is TLS 1.3's alone.
+
+So both configurations take TLS 1.3 alone (`Offer::for_members`,
+`server/src/tls/offer.rs`), whatever SERVER.TLS_LEAST_VERSION lets
+clients take (D2756). A peer of TLS 1.2 alone fails its handshake at a
+member's listener, and a member connecting to a listener of TLS 1.2 alone
+fails its own. The version is fixed, not a setting, since a group whose
+members all run the same release has nothing to keep TLS 1.2 for. No
+format or protocol changes, as the links' frames ride TLS as before.
+
+#### D2756. SERVER.TLS_LEAST_VERSION is the least TLS a client's connection takes, 1.3 by default, read as each connection is secured
+
+The server took TLS 1.2 and 1.3. SERVER.TLS_LEAST_VERSION is 1.3, the
+default, or 1.2 (`server/src/settings/offered.rs`). TLS 1.3 is the
+default because Turborel's own client has it, and a deployment that
+must serve an older client says so. It is read with the TLS's files, as
+each connection is secured, and taken for the connections after a
+change, as a change of the files is (D42, `Tls::reload`). So it needs no
+restart, though SERVER.TLS itself does. A value but 1.2 or 1.3 is
+refused as a choice is (SQLCODE -301, SQLSTATE 22000).
+
+Over TLS 1.2 SCRAM-SHA-256-PLUS binds by `tls-server-end-point`, as D43
+says, and its tests run with the setting at 1.2. The links between
+members never take TLS 1.2 (D2755).
+
+#### D2757. SERVER.TLS_KEY_EXCHANGE names the key exchange groups in order, rustls's hybrid order by default, for clients and links alike
+
+TLS 1.3 agrees its keys by a group the client offers and the server
+takes [RFC 8446 §4.2.7]. rustls with aws-lc-rs and its feature
+`prefer-post-quantum` offers X25519MLKEM768, then X25519, SECP256R1 and
+SECP384R1. CNSA 2.0 asks for ML-KEM-1024, which rustls has but does not
+offer by default. So SERVER.TLS_KEY_EXCHANGE lists the groups the
+server takes, by commas, in the order it prefers them, of
+X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519,
+SECP256R1 and SECP384R1. Its default is rustls's own order, which a test
+holds it to (`the_default_groups_are_rustls_own`), so a release of
+rustls that changes its order changes Turborel's only with that test.
+
+The value is of a kind of its own, `Kind::Words`, some of a setting's
+words by commas, in order, at least one and none twice. A list of none,
+of a name not listed or of one twice is refused as SET DATABASE refuses
+any value not of its kind (SQLCODE -301, SQLSTATE 22000), so no server
+is left offering no group. The names are kept below the server and the
+client, in `turborel_protocol::tls`, so both ends write them alike, and
+each maps them to aws-lc-rs's groups.
+
+The setting is read with the TLS's files and taken from the next
+connection (D2756). A replica's links take it too, with their files as
+each link is made or taken (D1627), and a replica reads it before its
+database is opened (`read_before_open`). It is the database's setting,
+logged from the primary, so the members offer the same groups. A server
+of MLKEM1024 alone refuses a client offering only classical groups, its
+handshake failing, and asks one that offers it after another for its key
+of it, by a second hello.
+
+#### D2758. The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise
+
+The client took rustls's safe default versions. It now takes TLS 1.3
+alone, and offers rustls's groups in rustls's order, unless told
+(`client/src/tls/offer.rs`). What it offers is `TlsOffer`, in the files
+its TLS is made of (`TlsFiles::offer`). The connection settings
+`tls_least_version`, 1.2 or 1.3, and `tls_key_exchange`, the groups by
+commas in order, set it from a URI, a service file or the program, and
+`turborel` takes `--tls-least-version` and `--tls-key-exchange` (D46). A
+value of neither version, or a list of no group, an unknown one or one
+twice, is refused before any connection (SQLSTATE 08001).
+`tls::offering` and `tls::presenting_offering` make a configuration of
+an offer, and the calls before keep their signatures and the defaults.
+
+#### D2759. A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3
+
+rustls 0.23.46 loads a PKCS #8 key of ML-DSA-44, 65 or 87 by aws-lc-rs's
+signing keys (`any_supported_type`), as it loads one of RSA, ECDSA or
+Ed25519, and its WebPKI verifier verifies a chain of ML-DSA. So the
+server presents a certificate of ML-DSA-87, as CNSA 2.0 asks, through
+SERVER.TLS_CERTIFICATE and SERVER.TLS_KEY with no code of its own, and
+a member presents one to the others. The client verifies one as it
+verifies any other. The tests make such certificates with rcgen's
+aws-lc-rs feature, which D26 lists already, so no dependency is added.
+
+Signatures of ML-DSA are TLS 1.3's alone, so a client of TLS 1.2 fails
+its handshake with a server presenting one, whatever SERVER.TLS_LEAST_VERSION
+says. An ML-DSA signature uses no separate hash, so the certificate
+defines no `tls-server-end-point` [RFC 5929 §4.1], and SCRAM-SHA-256-PLUS
+binds by `tls-exporter` over TLS 1.3 (D43).
 
 ## 2. Project layout
 

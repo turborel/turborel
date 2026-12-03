@@ -214,11 +214,14 @@ where the connection has it.
 | `tls-exporter` | TLS 1.3; the client's choice there | 32 bytes exported of the connection's own keys |
 | `tls-server-end-point` | TLS 1.2 and 1.3; the client's choice over TLS 1.2 | the hash of the certificate the server presented |
 
+The server takes TLS 1.2 only when SERVER.TLS_LEAST_VERSION is 1.2, and
+the client only when told
+([Versions and key exchange](06-network.md#versions-and-key-exchange)).
 Over TLS 1.2 there is no `tls-exporter`. Each connection is bound to the
 certificate its handshake presented, a certificate taken again included
 ([Certificates renewed](06-network.md#certificates-renewed)). A
-certificate whose signature uses no hash, as Ed25519's, or two, defines
-no `tls-server-end-point`. Over TLS 1.2 the client then asks for
+certificate whose signature uses no hash, as Ed25519's and ML-DSA's, or
+two, defines no `tls-server-end-point`. Over TLS 1.2 the client then asks for
 `scram-sha-256`, saying it could bind, and the server takes it. A client
 saying so where the server does offer a binding is refused, since a
 server in the middle that hid the binding would make the client say so.
