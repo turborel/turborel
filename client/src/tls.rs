@@ -6,10 +6,15 @@
 //! `TlsMode` says (`modes`, RULES.md D204). The handshake is done before
 //! Hello, so a server it does not trust is a connection failure (SQLSTATE
 //! 08006) that says why. A client's certificate and key may be files or
-//! held in memory (`identity`, RULES.md D2560).
+//! held in memory (`identity`, RULES.md D2560). It takes TLS 1.3 alone
+//! unless told to take TLS 1.2 too, and offers rustls's key exchange
+//! groups unless given others (`offer.rs`, RULES.md D2758). A server's
+//! certificate may be signed by ML-DSA, which it verifies over TLS 1.3
+//! (RULES.md D2759).
 
 pub mod identity;
 pub mod modes;
+mod offer;
 
 /// What a certificate says of whom it names and when it holds, and its
 /// times (RULES.md D2561).
@@ -26,6 +31,7 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL};
 
 use crate::Failure;
 use crate::connection::{Connection, Mechanism, Result, TlsChannel, failed};
+use crate::settings::TlsOffer;
 use crate::target::Target;
 use crate::timeouts::{Bound, Patient, Timeouts, limit, tcp_to};
 
@@ -74,10 +80,21 @@ pub fn presenting(roots: &Path, identity: (&Path, &Path)) -> Result<Arc<ClientCo
 ///
 /// As `presenting`'s.
 pub fn presenting_to(store: RootCertStore, (chain, key): (&Path, &Path)) -> Result<Arc<ClientConfig>> {
+    presenting_offering(store, (chain, key), &TlsOffer::default())
+}
+
+/// A client's TLS that trusts the certificates of `store`, presents those
+/// of the PEM files `chain` and `key`, as `presenting_to` does, and offers
+/// what `offer` says (RULES.md D2758).
+///
+/// # Errors
+///
+/// As `presenting`'s, and if `offer` names no group.
+pub fn presenting_offering(store: RootCertStore, (chain, key): (&Path, &Path), offer: &TlsOffer) -> Result<Arc<ClientConfig>> {
     let certificates = CertificateDer::pem_file_iter(chain).map_err(unreadable(chain))?;
     let certificates = certificates.collect::<std::result::Result<Vec<_>, _>>().map_err(unreadable(chain))?;
     let private = PrivateKeyDer::from_pem_file(key).map_err(unreadable(key))?;
-    let presented = builder()?.with_root_certificates(store).with_client_auth_cert(certificates, private);
+    let presented = offer::builder(offer)?.with_root_certificates(store).with_client_auth_cert(certificates, private);
     Ok(Arc::new(presented.map_err(|e| failed(&format!("[DESIGN] cannot present {}: {e}", chain.display())))?))
 }
 
@@ -89,7 +106,7 @@ pub fn presenting_to(store: RootCertStore, (chain, key): (&Path, &Path)) -> Resu
 ///
 /// A connection failure if rustls cannot make it.
 pub fn presenting_identity(store: RootCertStore, identity: &identity::Identity) -> Result<Arc<ClientConfig>> {
-    let presented = builder()?.with_root_certificates(store);
+    let presented = offer::builder(&TlsOffer::default())?.with_root_certificates(store);
     Ok(Arc::new(presented.with_client_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(identity.certified())))))
 }
 
@@ -163,20 +180,25 @@ fn platform_authorities(_: &mut RootCertStore) -> Result<()> {
     Err(failed("[DESIGN] the platform's certificate authorities are trusted only with the feature `system-roots`"))
 }
 
-/// A client's TLS, its protocol versions chosen and its trust not yet.
-fn builder() -> Result<rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier>> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let versions = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions();
-    versions.map_err(|e| failed(&format!("[DESIGN] cannot make TLS: {e}")))
-}
-
-/// A client's TLS that trusts the certificates of `store`.
+/// A client's TLS that trusts the certificates of `store`, offering TLS
+/// 1.3 alone and rustls's groups.
 ///
 /// # Errors
 ///
 /// A connection failure if rustls cannot make it.
 pub fn config(store: RootCertStore) -> Result<Arc<ClientConfig>> {
-    Ok(Arc::new(builder()?.with_root_certificates(store).with_no_client_auth()))
+    offering(store, &TlsOffer::default())
+}
+
+/// A client's TLS that trusts the certificates of `store`, offering what
+/// `offer` says (RULES.md D2758).
+///
+/// # Errors
+///
+/// A connection failure if `offer` names no group, or rustls cannot make
+/// it.
+pub fn offering(store: RootCertStore, offer: &TlsOffer) -> Result<Arc<ClientConfig>> {
+    Ok(Arc::new(offer::builder(offer)?.with_root_certificates(store).with_no_client_auth()))
 }
 
 /// Connects over TLS, by `config`, to the server named `name` at

@@ -4,8 +4,8 @@
 //! wrong, tampered with or replayed are refused, and the client refuses a
 //! server that does not prove itself. Over TLS, SCRAM-SHA-256-PLUS binds
 //! the exchange to the connection, over TLS 1.3 by `tls-exporter` and over
-//! TLS 1.2 by the certificate the server presented. An exchange relayed or
-//! downgraded is refused.
+//! TLS 1.2, where SERVER.TLS_LEAST_VERSION takes it, by the certificate the
+//! server presented. An exchange relayed or downgraded is refused.
 
 use std::net::TcpStream;
 use std::path::Path;
@@ -25,7 +25,7 @@ use turborel_protocol::{Reply, Request};
 use turborel_server::auth::{Authenticator, Exchange, Peer, Step};
 use turborel_server::password::{Pbkdf2, Verifier};
 use turborel_server::scram::{MECHANISM, MECHANISM_PLUS, Scram as Scrammed};
-use turborel_server::settings::{SCRAM_WITHOUT_TLS, TLS_CERTIFICATE, TLS_KEY};
+use turborel_server::settings::{SCRAM_WITHOUT_TLS, TLS_CERTIFICATE, TLS_KEY, TLS_LEAST_VERSION};
 use turborel_test_support::server::Raw;
 
 use crate::common::{FEW_ITERATIONS, Kept, Pki, Running, ed25519_certificate, pki, secured, start_with, state};
@@ -324,15 +324,17 @@ fn over_tls_1_3_scram_is_bound_by_the_exporter() {
     assert_eq!(over_tls(&server, &pki, ("ann", "ann's")).unwrap(), "ANN", "tls::connect binds by tls-exporter");
 }
 
-/// Verifies: [DESIGN] RULES.md D43; RFC 9266 §2; RFC 5929 §4; RFC 5802
-/// §6. Over TLS 1.2 the connection has no `tls-exporter`, so the client
-/// binds by `tls-server-end-point`, through `tls::connect` too. One bound
-/// to another certificate is refused, as is one naming `tls-exporter`
-/// there, a binding type the connection does not offer (SQLSTATE 28000).
+/// Verifies: [DESIGN] RULES.md D43, D2756; RFC 9266 §2; RFC 5929 §4; RFC
+/// 5802 §6. With SERVER.TLS_LEAST_VERSION 1.2, so that a client of TLS 1.2
+/// is taken, the connection has no `tls-exporter`, so the client binds by
+/// `tls-server-end-point`, through `tls::connect` too. One bound to
+/// another certificate is refused, as is one naming `tls-exporter` there,
+/// a binding type the connection does not offer (SQLSTATE 28000).
 #[test]
 fn over_tls_1_2_scram_is_bound_by_the_certificate() {
     let (pki, other) = (pki("scram-tls12"), pki("scram-tls12-other"));
-    let (_db, server) = served_by(&pki, true);
+    let (db, server) = served_by(&pki, true);
+    db.set_setting(TLS_LEAST_VERSION, &Value::Char("1.2".into())).unwrap();
     let config = tls12(&pki);
     let stream = handshaken_by(&server, Arc::clone(&config));
     let own = tls::channel(&stream);

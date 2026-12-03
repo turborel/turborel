@@ -12,6 +12,7 @@ use turborel::db::Database;
 use turborel_cli::{Completion, Credentials, Dialer, Io, Lines, Outcome, Server, Terminal, Tls};
 use turborel_client::agent::Agent;
 use turborel_client::connection::Password;
+use turborel_client::settings::TlsOffer;
 
 use crate::common::{Running, Scratch, Seat, Typed, command, options, pki, session, start};
 use crate::sessions::with_passwords;
@@ -157,7 +158,13 @@ fn as_ann(server: &Running, pki: &crate::common::Pki, text: &str, secret: Option
     let mut given = options(server, vec![turborel_cli::Input::Standard]);
     given.user = "ann".into();
     given.credentials = Credentials::Given(Password("ann's".into()));
-    let tls = Tls { roots: Some(pki.authority.clone()), system: false, name: Some("localhost".into()), identity: None };
+    let tls = Tls {
+        roots: Some(pki.authority.clone()),
+        system: false,
+        name: Some("localhost".into()),
+        identity: None,
+        offer: TlsOffer::default(),
+    };
     given.server = Server::Tcp { host: "127.0.0.1".into(), port: server.address.port(), tls: Some(tls) };
     let connection = turborel_cli::connect(&given, || panic!("not typed")).unwrap();
     let mut agent = Agent::connected(Dialer::new(given.clone(), Box::new(|| Ok(String::new()))), connection);
@@ -206,7 +213,13 @@ fn password_is_typed_twice_and_set() {
     let mut given = options(&server, vec![command("VALUES 1")]);
     given.user = "ann".into();
     given.credentials = Credentials::Given(Password("ann's".into()));
-    let tls = Tls { roots: Some(pki.authority.clone()), system: false, name: Some("localhost".into()), identity: None };
+    let tls = Tls {
+        roots: Some(pki.authority.clone()),
+        system: false,
+        name: Some("localhost".into()),
+        identity: None,
+        offer: TlsOffer::default(),
+    };
     given.server = Server::Tcp { host: "127.0.0.1".into(), port, tls: Some(tls) };
     assert!(turborel_cli::connect(&given, || panic!("not typed")).is_err(), "the old password no longer proves ANN");
 }

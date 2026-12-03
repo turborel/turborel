@@ -62,6 +62,29 @@ fn a_malformed_uri_or_setting_is_refused() {
     }
 }
 
+/// Verifies: [DESIGN] RULES.md D202, D2758. A connection takes TLS 1.3
+/// alone and offers rustls's groups unless its settings say otherwise.
+/// `tls_least_version` 1.2 takes TLS 1.2 too, and `tls_key_exchange` names
+/// the groups offered, by commas, in any case, in order. A version of
+/// neither, or a list of no group, an unknown one or one twice, is refused
+/// (SQLSTATE 08001), saying why.
+#[test]
+fn the_tls_offered_is_a_setting() {
+    let offer = |query: &str| {
+        let options = Options::from_uri(&format!("turborel://ann@db/?{query}")).unwrap();
+        Settings::resolve_in(&options, environment(&[])).map(|s| s.tls.offer)
+    };
+    assert_eq!(offer("tls_mode=require").unwrap(), TlsOffer::default());
+    assert_eq!(TlsOffer::default().least_version, LeastVersion::Tls13);
+    let named = offer("tls_least_version=1.2&tls_key_exchange=mlkem1024,SECP384R1").unwrap();
+    assert_eq!((named.least_version, named.key_exchange), (LeastVersion::Tls12, vec![Group::Mlkem1024, Group::Secp384r1]));
+    let refused = offer("tls_least_version=1.1").unwrap_err();
+    assert_eq!((refused.sqlstate.as_str(), refused.message.as_str()), ("08001", "tls_least_version is 1.1, not one of 1.2, 1.3"));
+    for wrong in ["tls_key_exchange=", "tls_key_exchange=X448", "tls_key_exchange=X25519,x25519"] {
+        assert_eq!(offer(wrong).unwrap_err().sqlstate, "08001", "{wrong}");
+    }
+}
+
 /// Verifies: [DESIGN] RULES.md D202. A setting the program gives prevails
 /// over the service's, which prevails over the environment's, which
 /// prevails over the default. The environment names the service and its

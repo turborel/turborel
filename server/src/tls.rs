@@ -10,8 +10,13 @@
 //! it, the worker answering a request reads and writes the session itself,
 //! as it does a socket in the clear (`tls/direct.rs`, RULES.md D230).
 //!
-//! It takes TLS 1.2 and 1.3, rustls's safe defaults. With
-//! SERVER.TLS_CLIENT_CA, a client may present a certificate, verified
+//! It takes TLS 1.3 alone, or TLS 1.2 too, as SERVER.TLS_LEAST_VERSION
+//! says, and agrees keys by the groups of SERVER.TLS_KEY_EXCHANGE, in their
+//! order, a hybrid of X25519 and ML-KEM first by default (`tls/offer.rs`).
+//! A replica's links take TLS 1.3 alone (RULES.md D2755 to D2757). Its
+//! certificate may be signed by RSA, ECDSA, Ed25519 or ML-DSA, each key
+//! loaded by aws-lc-rs's signing keys, one of ML-DSA served over TLS 1.3
+//! alone (RULES.md D2759). With SERVER.TLS_CLIENT_CA, a client may present a certificate, verified
 //! against those authorities (rustls's `WebPkiClientVerifier`). Its
 //! subject's common name is then known to the authenticators
 //! (`Peer::certificate`, `certificate.rs`). One presenting none is served
@@ -30,14 +35,15 @@
 //! only with the extended master secret, which rustls does not report.
 //! rustls never renegotiates, which RFC 9266 §4.2 forbids of it.
 //!
-//! Its files are taken again without a restart (`Tls::reload`). That is
-//! done when the settings naming them change, as the next connection is
+//! Its files are taken again without a restart (`Tls::reload`), with what
+//! it offers. That is done when the settings naming them change, as the next connection is
 //! secured, and when the program asks, as `turboreld` does on SIGHUP. The
 //! connections after are secured by the new ones, and those secured go on
 //! as they are. A reload that fails keeps the files it had, and is told
 //! (`Event::TlsReloadFailed`).
 
 mod direct;
+mod offer;
 mod usage;
 
 use std::io;
@@ -61,6 +67,7 @@ use turborel_protocol::scram::{EXPORTER_BYTES, EXPORTER_LABEL, end_point};
 use crate::settings::{self, TLS_CERTIFICATE, TLS_CLIENT_CA, TLS_KEY};
 use crate::transport::{Direct, Transport};
 
+pub use offer::Offer;
 /// The one common name of a certificate's subject, as the protocol's DER
 /// reading finds it (RULES.md D43).
 pub use turborel_protocol::der::common_name;
@@ -102,7 +109,8 @@ fn exporter(connection: &rustls::ServerConnection) -> Option<Vec<u8>> {
     connection.export_keying_material(vec![0_u8; EXPORTER_BYTES], EXPORTER_LABEL, Some(&[])).ok()
 }
 
-/// The files TLS is taken from, as the settings name them.
+/// The files TLS is taken from, and what it offers, as the settings name
+/// them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Files {
     /// The PEM file of the server's certificate chain, its own first.
@@ -112,16 +120,19 @@ pub struct Files {
     /// The PEM file of the authorities a client's certificate is verified
     /// against, or empty if none is asked for.
     pub authorities: String,
+    /// The versions and key exchange groups it offers.
+    pub offer: Offer,
 }
 
 impl Files {
     /// The files `db`'s settings name, SERVER.TLS_CERTIFICATE,
-    /// SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA.
+    /// SERVER.TLS_KEY and SERVER.TLS_CLIENT_CA, and what they offer.
     pub fn of(db: &Database) -> Files {
         Files {
             chain: settings::text(db, TLS_CERTIFICATE),
             key: settings::text(db, TLS_KEY),
             authorities: settings::text(db, TLS_CLIENT_CA),
+            offer: Offer::of(db),
         }
     }
 
@@ -170,21 +181,22 @@ fn whole<T>(locked: std::sync::LockResult<T>) -> T {
 }
 
 /// The configuration of a server whose certificate chain is `chain`, the
-/// first its own, and whose private key is `key`. It asks a client for a
-/// certificate of `authorities`, if given, and serves one that presents
-/// none.
+/// first its own, and whose private key is `key`, offering what `offer`
+/// says. It asks a client for a certificate of `authorities`, if given,
+/// and serves one that presents none.
 ///
 /// # Errors
 ///
 /// rustls's, if the key does not fit the certificate or its kind is not
-/// one aws-lc-rs signs with, or the authorities cannot verify.
+/// one aws-lc-rs signs with, the authorities cannot verify, or `offer`
+/// names no version or no group.
 pub fn server_config(
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
+    (chain, key): (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>),
     authorities: Option<RootCertStore>,
+    offer: &Offer,
 ) -> Result<Arc<ServerConfig>, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let versions = ServerConfig::builder_with_provider(Arc::clone(&provider)).with_safe_default_protocol_versions()?;
+    let provider = offer.provider()?;
+    let versions = ServerConfig::builder_with_provider(Arc::clone(&provider)).with_protocol_versions(offer.versions()?)?;
     let config = match authorities {
         None => versions.with_no_client_auth(),
         Some(roots) => {
@@ -198,17 +210,20 @@ pub fn server_config(
 /// \[EXTENSION\] The configuration of a replica's listener (RULES.md D57).
 /// It presents `chain` and `key`, and takes only a peer presenting a
 /// certificate `authorities` verify, so every frame comes from a member.
+/// It takes TLS 1.3 alone, whatever `offer`'s least version, and agrees
+/// keys by `offer`'s groups (RULES.md D2755).
 ///
 /// # Errors
 ///
 /// rustls's, as `server_config`'s.
 pub fn mutual_config(
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
+    (chain, key): (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>),
     authorities: RootCertStore,
+    offer: &Offer,
 ) -> Result<Arc<ServerConfig>, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let versions = ServerConfig::builder_with_provider(Arc::clone(&provider)).with_safe_default_protocol_versions()?;
+    let members = offer.for_members();
+    let provider = members.provider()?;
+    let versions = ServerConfig::builder_with_provider(Arc::clone(&provider)).with_protocol_versions(members.versions()?)?;
     let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(authorities), provider).build();
     let config = versions.with_client_cert_verifier(verifier.map_err(|e| rustls::Error::General(e.to_string()))?);
     Ok(Arc::new(config.with_single_cert(chain, key)?))
@@ -216,19 +231,20 @@ pub fn mutual_config(
 
 /// \[EXTENSION\] The configuration a replica connects to another with
 /// (RULES.md D57). It trusts `authorities`, and presents `chain` and `key`,
-/// so the other takes it as a member.
+/// so the other takes it as a member. It offers TLS 1.3 alone, whatever
+/// `offer`'s least version, and `offer`'s groups (RULES.md D2755).
 ///
 /// # Errors
 ///
 /// rustls's, if the key does not fit the certificate or its kind is not
-/// one aws-lc-rs signs with.
+/// one aws-lc-rs signs with, or `offer` names no group.
 pub fn presenting_config(
     authorities: RootCertStore,
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
+    (chain, key): (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>),
+    offer: &Offer,
 ) -> Result<Arc<ClientConfig>, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let versions = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()?;
+    let members = offer.for_members();
+    let versions = ClientConfig::builder_with_provider(members.provider()?).with_protocol_versions(members.versions()?)?;
     Ok(Arc::new(versions.with_root_certificates(authorities).with_client_auth_cert(chain, key)?))
 }
 
@@ -295,7 +311,7 @@ fn load(files: &Files) -> io::Result<Arc<Offered>> {
     let chain = certificates(&files.chain)?;
     let own = chain.first().cloned().ok_or_else(|| invalid(&files.chain, "no certificate"))?;
     let private = PrivateKeyDer::from_pem_file(Path::new(&files.key)).map_err(|e| invalid(&files.key, e))?;
-    let config = server_config(chain, private, authorities(&files.authorities)?).map_err(|e| invalid(&files.chain, e))?;
+    let config = server_config((chain, private), authorities(&files.authorities)?, &files.offer).map_err(|e| invalid(&files.chain, e))?;
     Ok(Offered::of(config, &own))
 }
 

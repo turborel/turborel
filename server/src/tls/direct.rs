@@ -210,7 +210,7 @@ mod tests {
     fn secured(test: &str) -> (tokio::runtime::Runtime, Encrypted, StreamOwned<ClientConnection, std::net::TcpStream>) {
         let pki = turborel_test_support::tls::pki(test);
         let (chain, key) = super::super::identity(&pki.chain.display().to_string(), &pki.key.display().to_string()).unwrap();
-        let config = super::super::server_config(chain, key, None).unwrap();
+        let config = super::super::server_config((chain, key), None, &super::super::Offer::default()).unwrap();
         let client = turborel_client::tls::trusting(&pki.authority).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();

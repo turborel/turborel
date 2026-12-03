@@ -48,7 +48,7 @@ says the same in words.
 |---|---|---|---|
 | STATEMENT | at once | for each statement that begins after the change | most |
 | TRANSACTION | from the next transaction | for each transaction that begins after the change | LOCKS.WAIT, TRANSACTION.ISOLATION, TRANSACTION.STRICT |
-| CONNECTION | from the next connection | for each connection the server takes after the change, and REPLICATION's for each link a member makes or takes after it | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_*, REPLICATION.CA, REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY |
+| CONNECTION | from the next connection | for each connection the server takes after the change, and REPLICATION's and SERVER.TLS_KEY_EXCHANGE's for each link a member makes or takes after it | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.TLS_LEAST_VERSION, SERVER.TLS_KEY_EXCHANGE, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_*, REPLICATION.CA, REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY |
 | START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.STORE, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER and those of the members' certificates ([Replication](09-replication.md)) |
 | CREATION | only when the database is made | as the database is made in its directory; fixed after | STORAGE.PAGE_BYTES, STORAGE.CHECKSUM, LOG.SEGMENT_BYTES |
 
@@ -72,6 +72,8 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  SERVER.TLS_CERTIFICATE                                       | CONNECTION
  SERVER.TLS_CLIENT_CA                                         | CONNECTION
  SERVER.TLS_KEY                                               | CONNECTION
+ SERVER.TLS_KEY_EXCHANGE                                      | CONNECTION
+ SERVER.TLS_LEAST_VERSION                                     | CONNECTION
  LOG.SEGMENT_BYTES                                            | CREATION
  STORAGE.CHECKSUM                                             | CREATION
  STORAGE.PAGE_BYTES                                           | CREATION
@@ -94,7 +96,7 @@ SELECT SETTING_NAME, TAKES_EFFECT FROM INFORMATION_SCHEMA.SETTINGS
  LOCKS.WAIT                                                   | TRANSACTION
  TRANSACTION.ISOLATION                                        | TRANSACTION
  TRANSACTION.STRICT                                           | TRANSACTION
-(34 rows)
+(36 rows)
 ```
 
 A setting fixed when the database is made is refused after.
@@ -132,6 +134,27 @@ OK
 (1 row)
 OK
 OK
+```
+
+A setting of several words, as SERVER.TLS_KEY_EXCHANGE, takes some of
+the words it lists, by commas, in the order given, each once and in any
+case ([TLS](06-network.md#versions-and-key-exchange)).
+
+```sql
+SET DATABASE SERVER.TLS_KEY_EXCHANGE = 'mlkem1024, x25519mlkem768';
+SET DATABASE SERVER.TLS_KEY_EXCHANGE = DEFAULT;
+```
+
+```
+OK
+OK
+```
+
+A list of no word, of a word the setting does not list, or of a word
+twice is refused, and the setting keeps its value.
+
+```
+turborel: SQLCODE -301 (SQLSTATE 22000): SERVER.TLS_KEY_EXCHANGE takes SOME OF X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1, BY COMMAS, not 'MLKEM1024,X448'
 ```
 
 ## Reading settings

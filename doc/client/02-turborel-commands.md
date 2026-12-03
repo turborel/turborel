@@ -561,13 +561,15 @@ Schema, and what it changes goes through the operator's statements.
 
 ```
 $ turborel admin -U ann variables server.tls*
- SETTING_NAME           | SETTING_VALUE
-------------------------+---------------
- SERVER.TLS             | OFF
- SERVER.TLS_CERTIFICATE |
- SERVER.TLS_CLIENT_CA   |
- SERVER.TLS_KEY         |
-(4 rows)
+ SETTING_NAME             | SETTING_VALUE
+--------------------------+-------------------------------------------
+ SERVER.TLS               | OFF
+ SERVER.TLS_CERTIFICATE   |
+ SERVER.TLS_CLIENT_CA     |
+ SERVER.TLS_KEY           |
+ SERVER.TLS_KEY_EXCHANGE  | X25519MLKEM768,X25519,SECP256R1,SECP384R1
+ SERVER.TLS_LEAST_VERSION | 1.3
+(6 rows)
 ```
 
 The files `tls` names are taken for later connections. Files changed

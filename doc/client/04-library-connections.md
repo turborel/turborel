@@ -64,6 +64,8 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `tls_system_roots` | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate`, `tls_key` | PEM files of the client's certificate chain and key, to present, unless one is held in memory ([A certificate held in memory](#a-certificate-held-in-memory)) | none |
 | `server_name` | The name the server's certificate is checked against | the host's |
+| `tls_least_version` | `1.2` or `1.3`, the least version of TLS taken ([Versions and key exchange](#versions-and-key-exchange)) | `1.3` |
+| `tls_key_exchange` | The key exchange groups offered, by commas, in order | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | The database, of those the server serves, an `<identifier>` as SQL writes one *(extension)* | none, the server's default |
 | `role` | The role the session sets as it signs in, as SET ROLE of it would, over the user's default role *(extension)* | none, the user's default role |
 
@@ -274,6 +276,24 @@ a binding, and `disable` binds nothing. `require` refuses, before any
 connection, settings whose mechanism binds nothing, a connection not
 over TLS, or a password not proved by SCRAM (SQLSTATE 28000).
 `Scram::channel_binding` sets the same of a mechanism the program makes.
+
+## Versions and key exchange
+
+Whatever its mode, a connection over TLS takes TLS 1.3 alone, unless
+`tls_least_version` is `1.2`, for a server that has no TLS 1.3. It
+offers the key exchange groups of `tls_key_exchange`, in its order, the
+hybrid X25519MLKEM768 first by default and the curves alone after it.
+The names are those of SERVER.TLS_KEY_EXCHANGE, written in any case
+([Versions and key exchange](../operator/06-network.md#versions-and-key-exchange)).
+A client told `MLKEM1024` alone agrees its keys by ML-KEM-1024, as CNSA
+2.0 asks, and fails its handshake with a server that does not take it.
+A version not `1.2` or `1.3`, or a list of no group, of a name no group
+has, or of a group twice, is refused before any connection (SQLSTATE
+08001). `tls::offering` makes a rustls configuration of a `TlsOffer`,
+and `tls::presenting_offering` one that presents a certificate too.
+Over TLS 1.2 SCRAM binds by the server's certificate, and over TLS 1.3
+by the connection's own keys. The client verifies a server's certificate
+of ML-DSA, which TLS 1.3 alone carries, as any other.
 
 ## A certificate held in memory
 
