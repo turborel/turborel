@@ -1,7 +1,8 @@
 use super::*;
 use crate::catalog::QualifiedName;
 use crate::hash::xxhash::xxh3_64;
-use crate::physical::Watch;
+use crate::logical::Expr;
+use crate::physical::{JoinProbe, NearestRead, Preserved, Watch};
 
 /// The scan of table `t` of schema A.
 fn scan(t: &str) -> Plan {
@@ -43,6 +44,50 @@ fn indexed(table: QualifiedName, index: &str, covering: bool) -> Plan {
     }
 }
 
+/// An index join of the scan of A.L with `table` by index `index`.
+fn joined(table: QualifiedName, index: &str) -> Plan {
+    Plan::IndexJoin {
+        watch: Watch::default(),
+        outer: Preserved::Inner,
+        spatial: None,
+        left: Box::new(scan("L")),
+        table,
+        index: index.into(),
+        method: crate::index::BTREE_METHOD.into(),
+        probe: JoinProbe::Prefix(vec![0].into_boxed_slice()),
+        cond: None,
+        width: 1,
+        columns: vec![0].into_boxed_slice(),
+        detail: "".into(),
+        est: 1.0_f64,
+        cost: 1.0_f64,
+        located: false,
+    }
+}
+
+/// A read of `table` nearest first by index `index`.
+fn nearest(table: QualifiedName, index: &str) -> Plan {
+    Plan::Nearest(Box::new(NearestRead {
+        table,
+        index: index.into(),
+        position: 0,
+        method: String::new(),
+        columns: vec![0],
+        located: false,
+        width: 1,
+        measure: Expr::Column(0),
+        descending: false,
+        condition: None,
+        first: 1,
+        detail: String::new(),
+        cost: 0.0_f64,
+        rows: 0.0_f64,
+        cut: None,
+        approximate: None,
+        scale: None,
+    }))
+}
+
 /// The form of `plan` built whole, each table and index by its `Display`
 /// text, as the identifier was first made.
 fn built(plan: &Plan) -> Vec<u8> {
@@ -50,12 +95,14 @@ fn built(plan: &Plan) -> Vec<u8> {
     let mut stack = vec![(plan, ())];
     while let Some((node, ())) = stack.pop() {
         let inputs = pushed(node, &mut stack, ());
-        // The tests' plans are scans, index scans and sorts alone.
+        // The tests' plans are scans, index reads and sorts alone.
         let (name, objects) = match node {
             Plan::SeqScan { table, .. } => ("SeqScan", vec![table.to_string()]),
             Plan::IndexScan { table, index, covering, .. } => {
                 (if *covering { "IndexOnlyScan" } else { "IndexScan" }, vec![table.to_string(), index.to_string()])
             }
+            Plan::IndexJoin { table, index, .. } => ("IndexJoin", vec![table.to_string(), index.to_string()]),
+            Plan::Nearest(read) => ("Nearest", vec![read.table.to_string(), read.index.to_string()]),
             _ => ("Sort", Vec::new()),
         };
         form.extend_from_slice(name.as_bytes());
@@ -73,9 +120,11 @@ fn built(plan: &Plan) -> Vec<u8> {
 /// the hash as its nodes are walked, its tables' and indexes' names put in
 /// as bytes, is the XXH3-64 of the form built whole by their `Display`, so
 /// the identifiers a database showed before stay as they were. It holds of
-/// scans, index scans and index only scans under a sort, of names plain,
-/// delimited, of a schema alone and longer than the hash's buffer, and two
-/// plans of different tables or indexes differ.
+/// each node whose names go in so, scans, index scans, index only scans,
+/// index joins and nearest reads, alone and under a sort, of tables named
+/// plainly, delimited, by a schema alone and longer than the hash's
+/// buffer, by indexes named so too, and two plans of different tables or
+/// indexes differ.
 #[test]
 fn the_streamed_form_hashes_as_the_form_built_whole() {
     let name = |auth: &str, ident: &str| QualifiedName { auth: auth.into(), ident: ident.into() };
@@ -84,8 +133,9 @@ fn the_streamed_form_hashes_as_the_form_built_whole() {
     let sorted = |input: Plan| Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::default(), input: Box::new(input), most: None };
     for table in names {
         let mut plans = vec![scanned(table.clone())];
-        for (index, covering) in [("I", false), ("\"an index\"", true), (long.as_str(), false)] {
-            plans.push(indexed(table.clone(), index, covering));
+        for index in ["I", "\"an index\"", long.as_str()] {
+            plans.extend([indexed(table.clone(), index, false), indexed(table.clone(), index, true)]);
+            plans.extend([joined(table.clone(), index), nearest(table.clone(), index)]);
         }
         for plan in plans {
             assert_eq!(plan_id(&plan), xxh3_64(&built(&plan)), "{table}");
