@@ -183,8 +183,11 @@ stopped node. REPLICAS shows each link as IS_CONNECTED and LAST_HEARD_MS
 ([Serving](#serving)).
 
 Each link begins with a hello and an offer in which its node says what
-its release can carry, such as asked view changes and heartbeats, and
-names its group, and the other node answers with its own. The link then
+its release can carry, such as asked view changes and heartbeats, names
+its group, and says how many threads it gives a query's part, its
+EXECUTOR.WORKERS as the link opens, and the other node answers with its
+own. A release that says no threads is asked for as many as the asking
+node's part has ([Spreading queries](13-spreading.md)). The link then
 carries only what both have, so nodes of two releases run in one group,
 as while the group is upgraded one node at a time. A node of a release
 that makes no offer is taken to have none of these and to be of group 0.

@@ -1,20 +1,24 @@
 //! \[DESIGN\] (RULES.md D1507) An index scan's probe in a part's bytes, as
 //! its statement's values placed it. Each comparison is an operator u8 (0
 //! =, 1 <>, 2 <, 3 >, 4 <=, 5 >=) and a value. A probe of a function's
-//! call or of an XML index keeps its part home, as it calls a plug-in or
-//! an index's own query.
+//! call names its function as an expression's call does (`named.rs`), so
+//! the member's registry gives the same one, and a function a plug-in
+//! registered or one not deterministic keeps the part home (RULES.md
+//! D1571). An XML index's queries go whole (`xml.rs`, RULES.md D1575).
 //!
 //! ```text
 //! probe: 0 every entry | 1 columns (count u32, each: position u32, a
 //!        comparison) | 2 compare (a comparison) | 3 prefix (values (count
 //!        u32, each a value), then 0, or 1 and a comparison) | 4 range
-//!        (values, low comparison, high comparison)
+//!        (values, low comparison, high comparison) | 5 call (function,
+//!        column u32, argument (0 none, or 1 and u32), value) | 6 XML
+//!        (`xml.rs`)
 //! ```
 
-use super::{Writer, flag, position};
+use super::{Reading, Writer, flag, position};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
-use crate::index::{ColumnComparison, Probe};
+use crate::index::{ColumnComparison, Predicate, Probe};
 use crate::value::codec::value;
 use crate::value::{CompOp, Value};
 
@@ -23,6 +27,8 @@ const COLUMNS: u8 = 1;
 const COMPARE: u8 = 2;
 const PREFIX: u8 = 3;
 const RANGE: u8 = 4;
+const CALL: u8 = 5;
+const XML: u8 = 6;
 
 impl Writer<'_> {
     /// Writes `probe`. None if a member cannot probe so alone.
@@ -55,7 +61,20 @@ impl Writer<'_> {
                 self.comparison(low.0, &low.1)?;
                 self.comparison(high.0, &high.1)?;
             }
-            Probe::Predicate { .. } | Probe::Xml(_) => return None,
+            Probe::Predicate { predicate, value } => {
+                self.out.put_u8(CALL);
+                self.function(&predicate.function)?;
+                self.position(predicate.column)?;
+                self.flag(predicate.argument.is_some());
+                if let Some(argument) = predicate.argument {
+                    self.position(argument)?;
+                }
+                self.value(value)?;
+            }
+            Probe::Xml(asked) => {
+                self.out.put_u8(XML);
+                super::xml::put_xml(self.out, asked)?;
+            }
         }
         Some(())
     }
@@ -98,8 +117,9 @@ pub(in crate::spread::fragment) fn op(r: &mut Reader<'_>) -> Result<CompOp> {
     })
 }
 
-/// The probe `r` holds next, as `Writer::probe` wrote it.
-pub(super) fn probe(r: &mut Reader<'_>) -> Result<Probe> {
+/// The probe `r` holds next, as `Writer::probe` wrote it, its function,
+/// if any, as `reading`'s registry holds it.
+pub(super) fn probe(reading: &Reading<'_>, r: &mut Reader<'_>) -> Result<Probe> {
     Ok(match r.u8()? {
         ALL => Probe::All,
         COLUMNS => {
@@ -125,6 +145,13 @@ pub(super) fn probe(r: &mut Reader<'_>) -> Result<Probe> {
             let (low, high) = (Box::new(comparison(r)?), Box::new(comparison(r)?));
             Probe::Range { equal, low, high }
         }
+        CALL => {
+            let function = reading.function(r)?;
+            let column = position(r)?;
+            let argument = if flag(r)? { Some(position(r)?) } else { None };
+            Probe::Predicate { predicate: Box::new(Predicate { function, column, argument }), value: value(r)? }
+        }
+        XML => Probe::Xml(Box::new(super::xml::xml(r)?)),
         tag => return Err(r.corrupt(&format!("no probe has tag {tag}"))),
     })
 }

@@ -151,3 +151,7 @@ fn indexes_reopened_hold_only_changes_before_their_capture() {
     assert!(later.may_hold(Lsn(150)), "a later capture is before its record");
     assert!(!later.may_hold(Lsn(151)));
 }
+
+// Stale entries of an index whose structure the log holds (RULES.md
+// D1584).
+mod stale;

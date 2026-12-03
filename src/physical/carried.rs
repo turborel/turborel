@@ -45,13 +45,15 @@ impl Plan {
                 })
             }
             Plan::MergeAppend { inputs, .. } => inputs.iter().map(Plan::est).sum(),
+            // [DESIGN] (RULES.md D1605) A lateral step gives its query's
+            // rows of each row of its input.
+            Plan::Unnest(u) => Some(u.input.est()? * u.lateral.as_ref()?.rows),
             Plan::Values { rows, .. } => Some(cost_of(rows.len())),
             Plan::Nearest(_)
             | Plan::System { .. }
             | Plan::Recursive { .. }
             | Plan::WorkTable { .. }
             | Plan::Transition { .. }
-            | Plan::Unnest(_)
             | Plan::Recognize { .. }
             | Plan::Polymorphic(_) => None,
         }

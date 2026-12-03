@@ -9,10 +9,15 @@
 //! the progress members tell in `spread/progressed.rs`. On
 //! the settings' defaults no part spreads.
 
+mod behind;
 mod faults;
 pub(crate) mod group;
+pub(crate) mod indexes;
+mod lateral;
 mod padded;
 mod progressed;
+mod single;
+mod stated;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;
@@ -28,14 +33,29 @@ const ROWS: usize = 3_000;
 /// The rows of L, each a large object of 6,000 characters.
 const LOBS: usize = 300;
 
+/// Whether `sql`, read as Y on `db`, comes to give the one row `want`.
+/// Each try takes a session of its own, since a database opened again in
+/// place refuses every session begun before (RULES.md D1413).
+pub(crate) fn caught_up(db: &Database, sql: &str, want: &str) -> bool {
+    eventually(|| rows(&db.session("Y"), sql) == Ok(vec![want.to_owned()]))
+}
+
+/// What `sql` gives read as Y on `db` now, for a failure's message.
+pub(crate) fn now(db: &Database, sql: &str) -> Result<Vec<String>, Code> {
+    rows(&db.session("Y"), sql)
+}
+
 /// What a session reading in parts of few morsels sets, so even a small
 /// table is read in many morsels on two threads, its links counted as
-/// costing nothing, so its parts spread.
-pub(crate) const PARTS: [&str; 4] = [
+/// costing nothing, so its parts spread. Each member is asked for two
+/// threads, so what spreads does not turn on the threads a member's
+/// machine has, which it states as its link opens (RULES.md D1518).
+pub(crate) const PARTS: [&str; 5] = [
     "SET EXECUTOR.MORSEL_ROWS = 64",
     "SET EXECUTOR.PARALLEL_MIN_ROWS = 0",
     "SET EXECUTOR.DEGREE = 2",
     "SET EXECUTOR.SPREAD_MORSEL_COST = 0",
+    "SET EXECUTOR.SPREAD_WORKERS = 2",
 ];
 
 /// The queries compared, one of each kind of part.
@@ -95,8 +115,8 @@ fn made(group: &Group) {
     });
     let count = format!("{ROWS}");
     for node in &group.nodes {
-        let s = node.db.session("Y");
-        assert!(eventually(|| rows(&s, "SELECT COUNT(*) FROM C") == Ok(vec![count.clone()])), "{:?}", node.kept.all());
+        let sql = "SELECT COUNT(*) FROM C";
+        assert!(caught_up(&node.db, sql, &count), "{:?}\n{:?}", now(&node.db, sql), node.kept.all());
     }
 }
 
@@ -107,7 +127,7 @@ fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
 }
 
 /// The lines the EXPLAIN `explain` gives in `s`, run as a direct statement.
-fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
+pub(crate) fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
     let text = match s.direct(explain).map_err(|e| e.code)? {
         Direct::Rows(mut c) => {
             let mut lines = Vec::new();
@@ -125,7 +145,7 @@ fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
 /// The rows of `sql` in `s`, sorted, as a query with no ORDER BY gives
 /// them in any order. A large object is shown by its text, whether it is
 /// held whole, as one a member sent is, or read from its table.
-fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
+pub(crate) fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
     let shown = |v: &Value| match v {
         Value::Lob(l) => String::from_utf8(l.bounded(u64::MAX).unwrap().unwrap()).unwrap(),
         other => other.to_string(),
@@ -163,10 +183,11 @@ fn actual(s: &turborel::db::Session, sql: &str) -> Vec<String> {
 /// two other members, on the primary and on a backup. Its EXPLAIN shows
 /// over how many members it spreads, and EXPLAIN ANALYZE that members
 /// gave morsels, and the rows each step gave as read alone. A query whose
-/// rows divide by zero fails spread as it fails alone. A part reading too
-/// few rows to be worth it is not spread. A window part computed by batch
-/// read its stream whole here and spread nothing though EXPLAIN said it
-/// spread, which the window query fails without its fix.
+/// rows divide by zero fails spread with the whole error it fails with
+/// alone. A part reading too few rows to be worth it is not spread. A
+/// window part computed by batch read its stream whole here and spread
+/// nothing though EXPLAIN said it spread, which the window query fails
+/// without its fix.
 #[test]
 fn a_spread_part_gives_the_rows_read_on_one_node() {
     let group = Group::new("spread-rows", 3);
@@ -185,6 +206,9 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         assert_eq!(actual(&spread_out, QUERIES[1]), actual(&alone, QUERIES[1]), "node {at} counts each step's rows alike");
         let failing = "SELECT K / (V - 17) FROM R WHERE V < 900 ORDER BY K";
         assert_eq!(rows(&spread_out, failing).err(), rows(&alone, failing).err(), "node {at} fails as alone");
+        let (spread_error, alone_error) = (failed(&spread_out, failing), failed(&alone, failing));
+        assert!(!spread_error.is_empty(), "node {at} fails spread");
+        assert_eq!(spread_error, alone_error, "node {at} fails with the error read alone, whole");
         drop((alone.rollback(), spread_out.rollback()));
         let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[1])).unwrap();
         assert!(plan.contains("spread over up to 2 members"), "{plan}");
@@ -193,6 +217,16 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         drop(spread_out.rollback());
     }
     group.stop_all();
+}
+
+/// The whole error `sql` fails with in `s`, its code, message, rule,
+/// SQLSTATE and triggered actions, as it is written out, or none.
+fn failed(s: &turborel::db::Session, sql: &str) -> String {
+    let fetched = s.open_cursor(sql).and_then(|mut c| {
+        while c.fetch()?.is_some() {}
+        Ok(())
+    });
+    fetched.err().map(|e| format!("{e:?}")).unwrap_or_default()
 }
 
 /// Verifies: [EXTENSION] RULES.md D1516. A user granted SELECT on a view

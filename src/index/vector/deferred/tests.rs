@@ -14,6 +14,11 @@ struct Counts {
     opens: AtomicUsize,
     flushes: AtomicUsize,
     retunes: AtomicUsize,
+    follows: AtomicUsize,
+    links: AtomicUsize,
+    runs: AtomicUsize,
+    loads: AtomicUsize,
+    trains: AtomicUsize,
     refuse: AtomicBool,
 }
 
@@ -23,10 +28,16 @@ struct Counting(Arc<Counts>);
 impl Engine for Counting {
     const METHOD: &'static str = "counting";
     const LIST_OPTION: &'static str = "COUNTING.LIST";
+    const LINKED: bool = true;
+    const WALKS: bool = true;
     fn meta(&self) -> PageId {
         PageId(7)
     }
     fn insert(&self, _vector: &[f32], _row: u64) -> Result<()> {
+        Ok(())
+    }
+    fn insert_run(&self, _run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.0.runs.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
     fn remove(&self, _vector: &[f32], _row: u64) -> Result<()> {
@@ -38,7 +49,22 @@ impl Engine for Counting {
     fn holds(&self, _vector: &[f32], row: u64) -> Result<bool> {
         Ok(row == 1)
     }
-    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, _spread: &dyn Spread) -> Result<()> {
+    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
+        self.0.loads.fetch_add(spread.degree(), Ordering::SeqCst);
+        Ok(())
+    }
+    fn spreads(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::Whole
+    }
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        kind == LoadKind::BesideWriters
+    }
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.0.trains.fetch_add(spread.degree(), Ordering::SeqCst);
+        Ok(true)
+    }
+    fn loaded(&self, _kind: LoadKind) -> Result<()> {
+        self.0.flushes.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
@@ -68,6 +94,22 @@ impl Engine for Counting {
     }
     fn retune(&self, _desc: &IndexDesc) {
         self.0.retunes.fetch_add(1, Ordering::SeqCst);
+    }
+    fn follow(&self, _following: bool) {
+        self.0.follows.fetch_add(1, Ordering::SeqCst);
+    }
+    fn logs_structure(&self) -> bool {
+        false
+    }
+    fn link_to(&self, _sink: Option<Arc<dyn LinkSink>>, _whole: bool) -> Result<()> {
+        self.0.links.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        Some(5)
+    }
+    fn walk(&self, ask: &Ask) -> Option<crate::index::Walk> {
+        Some(crate::index::Walk { expanded: 3, given: ask.wanted })
     }
 }
 
@@ -189,4 +231,75 @@ fn an_engine_given_now_is_open_from_the_first() {
     assert!(!engine.maintenance_due());
     engine.flush().unwrap();
     assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1495, D1584. A deferred engine told it
+/// follows a log and given the sink of its structure's changes as the
+/// database opens is not opened by them, and says its method logs its
+/// structure. Its first use opens it and gives the engine both, once.
+/// Opened, it is told at once, and its count and whether it logs its
+/// structure are the engine's. A whole run's sink opens it.
+#[test]
+fn a_deferred_engine_keeps_what_it_is_told_until_it_opens() {
+    let (engine, counts) = deferred();
+    engine.follow(true);
+    engine.link_to(None, false).unwrap();
+    assert!(engine.logs_structure(), "its method's, unopened");
+    assert!(!engine.awaits_whole());
+    let told = |c: &Counts| (c.opens.load(Ordering::SeqCst), c.follows.load(Ordering::SeqCst), c.links.load(Ordering::SeqCst));
+    assert_eq!(told(&counts), (0, 0, 0));
+    assert_eq!(engine.search(&[0.0], &ask(), None).unwrap(), vec![(0.0, 1)]);
+    assert_eq!(told(&counts), (1, 1, 1), "given once as it opened");
+    engine.follow(false);
+    assert_eq!(told(&counts), (1, 2, 1), "told at once, opened");
+    assert!(!engine.logs_structure(), "the engine's own, opened");
+    assert_eq!(engine.structure_seq(), Some(5));
+    let (whole, more) = deferred();
+    whole.link_to(None, true).unwrap();
+    assert_eq!(told(&more), (1, 0, 1), "a whole run opens it");
+}
+
+/// A spread of four threads that runs its pieces on the calling thread.
+struct Four;
+
+impl Spread for Four {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: crate::engine::spread::Piece) -> Result<()> {
+        (0..count).try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1495, D1565, D1569. An engine deferred
+/// answers each method of the trait whose body is a default as its engine
+/// does, opening it to ask: a whole load is spread, a load beside writers
+/// is inserts at once, a run of inserts reaches the engine as one run, a
+/// load is handed the spread of four threads, a concurrent load's end
+/// reaches it too, and so does a build's training, handed the same spread.
+#[test]
+fn a_deferred_engine_answers_every_default_as_its_engine() {
+    let (engine, counts) = deferred();
+    assert!(engine.spreads(LoadKind::Whole) && !engine.spreads(LoadKind::BesideWriters));
+    assert!(engine.concurrent(LoadKind::BesideWriters) && !engine.concurrent(LoadKind::Whole));
+    engine.insert_run(&[(vec![0.0], 1), (vec![1.0], 2)]).unwrap();
+    assert_eq!(counts.runs.load(Ordering::SeqCst), 1);
+    engine.load(&mut std::iter::empty(), &Four).unwrap();
+    assert_eq!(counts.loads.load(Ordering::SeqCst), 4);
+    engine.loaded(LoadKind::Whole).unwrap();
+    assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+    assert!(engine.train_built(&Four).unwrap());
+    assert_eq!(counts.trains.load(Ordering::SeqCst), 4);
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1584, D1495. A deferred engine cuts its
+/// reads into shares of a whole walk as its engine does, and its walk is
+/// its engine's, opened to give it.
+#[test]
+fn a_deferred_engine_walks_as_its_engine_does() {
+    const { assert!(<Deferred<Counting> as Engine>::WALKS) };
+    let (engine, counts) = deferred();
+    assert_eq!(engine.walk(&ask()), Some(crate::index::Walk { expanded: 3, given: 1 }));
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1, "opened to walk");
 }

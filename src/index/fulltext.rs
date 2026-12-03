@@ -11,8 +11,9 @@
 //! object, so readers recheck each row's document by its hash. The tree's
 //! layout is in `keys.rs` and a document's postings in `postings.rs`.
 //! Entries are written and taken back in `write.rs`, read in `search.rs`,
-//! and built whole in `load.rs`. Its options and locator are in
-//! `options.rs`.
+//! and built whole in `load.rs`. Documents are numbered by their rows
+//! (`numbers.rs`), and its searches cut into parts by row (`cut.rs`). Its
+//! options and locator are in `options.rs`.
 //!
 //! A document's entries are written once, by the insert that finds no
 //! entry of its row and hash, and taken back by the remove that takes its
@@ -20,24 +21,29 @@
 //! (`BLinkTree::update`), so threads changing entries at once never lose
 //! a count, of a document or of a term.
 
+mod beside;
 mod block;
 mod cursor;
+mod cut;
+pub(in crate::index) use cut::cut_probe;
 mod document;
 mod keys;
 mod languages;
 mod load;
 mod matcher;
 mod near;
+mod numbers;
 pub(super) mod options;
 mod plan;
 mod postings;
+mod ranged;
 mod rank;
 mod search;
 mod topk;
 mod write;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(crate) use document::{DocChars, chars_of};
 pub use keys::{TermStatistics, Totals};
@@ -63,6 +69,7 @@ use crate::fulltext::Language;
 use crate::fulltext::matches::TEXT_MATCHES;
 use crate::fulltext::pattern::{CONTAINS, RANK};
 use crate::fulltext::rank::{Bm25, Ranking, Rankings, Statistics, built_in, named};
+use crate::fulltext::shipped::Shipped;
 use crate::fulltext::text::StopWords;
 use crate::fulltext::value::FULLTEXT;
 use crate::hash::xxhash::xxh3_64_with_seed;
@@ -70,7 +77,7 @@ use crate::memory::{Host, MemoryBudget};
 use crate::spill::{Area, DEFAULT_SPILL_BATCH, WORK_FLOOR, WorkAreas};
 use crate::storage::{RowId, TableOption};
 use crate::sync::lock_builtin;
-use crate::value::{CompOp, DataType};
+use crate::value::{CompOp, DataType, Value};
 use document::Reading;
 use options::{Options, located, options, options_of, ranking_named};
 
@@ -322,11 +329,17 @@ pub struct FullTextIndex {
     /// back with it change under its stripe's lock. So an insert of a
     /// row's document never meets the remove of its last count half done.
     /// Garbage collection's remove holds no row lock, so it may be met half
-    /// done.
-    rows: Vec<Mutex<()>>,
+    /// done. Each holds the count of documents writers numbered under it,
+    /// so a fill beside them sees whether one came since it looked
+    /// (`beside.rs`).
+    rows: Vec<Mutex<u64>>,
     /// Its term-lock stripes. A term's blocks are rewritten under its
     /// stripe's lock, taken after a row's (`write.rs`).
     terms: Vec<Mutex<()>>,
+    /// Held by a fill beside writers over its whole load, and taken to
+    /// remove an entry, so no remove meets a document counted before its
+    /// terms are written (`beside.rs`, RULES.md D1568).
+    building: RwLock<()>,
     discarded: AtomicBool,
     /// The ranking its Rank uses (FULLTEXT.RANKING), changed in place.
     ranking: Mutex<Arc<dyn Ranking>>,
@@ -353,8 +366,9 @@ impl FullTextIndex {
             languages: AtomicU64::new(0),
             most_term,
             spill,
-            rows: (0..ROW_LOCKS).map(|_| Mutex::new(())).collect(),
+            rows: (0..ROW_LOCKS).map(|_| Mutex::new(0)).collect(),
             terms: (0..TERM_LOCKS).map(|_| Mutex::new(())).collect(),
+            building: RwLock::new(()),
             ranking: Mutex::new(Arc::new(Bm25)),
             rankings: built_in(),
             discarded: AtomicBool::new(false),
@@ -390,9 +404,8 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
-    fn row_lock(&self, row: RowId) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let stripe = usize::try_from(row.checked_rem(ROW_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.rows.get(stripe).ok_or_else(keys::corrupt)?;
+    fn row_lock(&self, row: RowId) -> Result<std::sync::MutexGuard<'_, u64>> {
+        let lock = self.rows.get(row_stripe(row)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
 
@@ -402,11 +415,20 @@ impl FullTextIndex {
     ///
     /// SQLCODE -916 if the stripe is missing, which it never is.
     fn term_lock(&self, term: &[u8]) -> Result<std::sync::MutexGuard<'_, ()>> {
-        let hash = xxh3_64_with_seed(term, TERM_SEED);
-        let stripe = usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default();
-        let lock = self.terms.get(stripe).ok_or_else(keys::corrupt)?;
+        let lock = self.terms.get(term_stripe(term)).ok_or_else(keys::corrupt)?;
         Ok(lock_builtin(lock))
     }
+}
+
+/// The stripe of `row`'s lock.
+fn row_stripe(row: RowId) -> usize {
+    usize::try_from(row.checked_rem(ROW_LOCKS).unwrap_or_default()).unwrap_or_default()
+}
+
+/// The stripe of `term`'s lock.
+fn term_stripe(term: &[u8]) -> usize {
+    let hash = xxh3_64_with_seed(term, TERM_SEED);
+    usize::try_from(hash.checked_rem(TERM_LOCKS).unwrap_or_default()).unwrap_or_default()
 }
 
 /// A dropped index's pages are freed when the last reference to it goes,
@@ -433,9 +455,36 @@ impl Index for FullTextIndex {
         let Some(found) = self.ranked(&query.value, query.statistics.clone(), budget)? else { return Ok(None) };
         Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
     }
+    /// Rows its documents are cut at for Rank, as for every document
+    /// (`cut.rs`, RULES.md D1578).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        (query.function.0.name() == RANK && self_answers(query)).then(|| self.cut_rows(&Probe::All, most))?
+    }
+    /// Part `n`'s documents ranked best first as `nearest` ranks the
+    /// whole, by the query's statistics, the statement's. It asks no
+    /// filter, as `nearest` asks none.
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        _filter: Option<&mut dyn super::RowFilter>,
+        (cuts, n): (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        if query.function.0.name() != RANK || !self_answers(query) {
+            return Ok(None);
+        }
+        let Some(part) = cut::spans(cuts).and_then(|spans| spans.into_iter().nth(n)) else { return Ok(None) };
+        let Some(span) = part else { return Ok(Some(Box::new(std::iter::empty()))) };
+        let Some(found) = self.ranked_within(&query.value, query.statistics.clone(), budget, span)? else { return Ok(None) };
+        Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
+    }
     /// A snapshot of its statistics (`snapshot`).
     fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
         self.snapshot().map(Some)
+    }
+    /// The statistics of `patterns`' terms a part carries (`shipped`).
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
+        self.shipped(patterns)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         let projection: Arc<dyn KeyProjection> = Arc::<document::Projection>::clone(&self.projection);
@@ -456,11 +505,12 @@ impl Index for FullTextIndex {
     }
     /// Of a whole load only, as its tree is loaded in order only while it
     /// is empty (`BLinkTree::load`). Beside writers each document is added
-    /// as a writer adds one (`fulltext/write.rs`).
+    /// as a writer adds one (`fulltext/beside.rs`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
         whole_only(kind, self)
     }
-    /// Beside writers, each document read ahead of its add (RULES.md D1528).
+    /// Beside writers, each document read ahead of its add (RULES.md D1528),
+    /// and the adds written in pieces on the fill's workers (RULES.md D1568).
     fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
         beside_only(kind, self)
     }
@@ -494,6 +544,22 @@ impl Index for FullTextIndex {
     }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         search::search(&self, probe)
+    }
+    /// Rows its probe's documents are cut at (`cut.rs`, RULES.md D1578).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut_rows(probe, most)
+    }
+    /// Each part's documents, those of its rows, searched as `search`
+    /// searches them.
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_range(probe)?;
+        let parts = cut::spans(cuts)?.into_iter().map(|span| -> Entries {
+            match span {
+                Some(span) => search::search_within(&self, probe, span),
+                None => Box::new(std::iter::empty()),
+            }
+        });
+        Some(parts.collect())
     }
     /// The format, its tree's meta page, its language and stop words.
     fn locator(&self) -> Vec<u8> {

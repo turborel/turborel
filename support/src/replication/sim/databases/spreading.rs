@@ -84,8 +84,8 @@ impl PartLink for End {
             return Err(lost());
         }
         let message = match Message::decode(&message) {
-            Ok(Message::Done(m, counts, None)) if self.fail.swap(false, Ordering::AcqRel) => {
-                Message::Done(m, counts, Some(SqlError::new(Code::Io, "[TOOL] a simulated member failed a morsel"))).encode()
+            Ok(Message::Done(m, counts, tally, None)) if self.fail.swap(false, Ordering::AcqRel) => {
+                Message::Done(m, counts, tally, Some(SqlError::new(Code::Io, "[TOOL] a simulated member failed a morsel"))).encode()
             }
             _ => message,
         };
@@ -117,6 +117,13 @@ pub(super) struct Sim {
 }
 
 impl Sim {
+    /// The threads member `id` states as its link opens, drawn from the
+    /// read's seed and its number, none among them (RULES.md D1518).
+    fn stated(&self, id: u32) -> Option<u32> {
+        let mut rng = super::Rng::new(self.seed.load(Ordering::Acquire) ^ u64::from(id).wrapping_mul(0xC2B2_AE3D_27D4_EB4F));
+        [None, Some(1), Some(2), Some(4)].get(usize::try_from(rng.below(4)).unwrap_or(0)).copied().flatten()
+    }
+
     /// The database of member `member`, if it is up.
     fn database(&self, member: Member) -> Option<Database> {
         let kept = self.kept.upgrade()?;
@@ -131,7 +138,7 @@ impl Spreader for Sim {
         let kept = kept.lock().unwrap();
         (0..kept.databases.len())
             .filter(|&i| i != self.me && kept.databases[i].is_some())
-            .filter_map(|i| u32::try_from(i).ok().map(|id| Member { id }))
+            .filter_map(|i| u32::try_from(i).ok().map(|id| Member { id, threads: self.stated(id) }))
             .collect()
     }
 

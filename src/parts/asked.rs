@@ -13,8 +13,10 @@ use crate::catalog::{Who, applicable};
 use crate::db::{Database, State};
 use crate::error::Result;
 use crate::exec::Db;
-use crate::parts::PartLink;
+#[cfg(feature = "test-hooks")]
+use crate::parts::behind::holds;
 use crate::parts::wire::{Message, Open};
+use crate::parts::{Member, PartLink};
 use crate::physical::Count;
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
@@ -28,14 +30,37 @@ pub(crate) struct Asking {
     pub(crate) open: Open,
 }
 
-/// The threads a member is asked to give a part of `db` run on `degree`
-/// threads here. They are EXECUTOR.SPREAD_WORKERS, or as many as here.
-pub(crate) fn workers(db: &Db, degree: usize) -> usize {
-    match db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS) {
-        0 => degree,
-        n => n,
+/// The threads `member` is asked to give a part of `db` run on `degree`
+/// threads here, as `threads` counts them.
+pub(crate) fn workers(db: &Db, degree: usize, member: Member) -> usize {
+    threads(db.settings.count(crate::settings::EXECUTOR_SPREAD_WORKERS), member.threads, degree)
+}
+
+/// \[EXTENSION\] (RULES.md D1518) The threads each member is asked for of
+/// a part's `room`, the members giving the threads `each` in turn. Each
+/// is asked for as many as it gives while any are left, the last a share,
+/// and the members past the room are asked for none and left out.
+pub(crate) fn shares(room: usize, each: impl IntoIterator<Item = usize>) -> Vec<usize> {
+    let mut left = room;
+    each.into_iter()
+        .map_while(|w| {
+            let share = w.min(left);
+            left = left.saturating_sub(share);
+            (share > 0).then_some(share)
+        })
+        .collect()
+}
+
+/// \[EXTENSION\] (RULES.md D1518) The threads a member gives a part run
+/// on `degree` threads here. They are `set`, EXECUTOR.SPREAD_WORKERS, if it
+/// is not 0, else those the member `stated` as its link opened, else as
+/// many as here. A member stating 0 states none, and a count is at least
+/// one, so no bound divides by none.
+pub(crate) fn threads(set: usize, stated: Option<u32>, degree: usize) -> usize {
+    if set > 0 {
+        return set;
     }
-    .max(1)
+    stated.filter(|&n| n > 0).map_or(degree, |n| usize::try_from(n).unwrap_or(usize::MAX)).max(1)
 }
 
 /// What opens the part whose fragment is `fragment`, of the statement of
@@ -58,7 +83,7 @@ pub(crate) fn asking(fragment: Vec<u8>, (db, tx): (&Db, TxId)) -> Option<Asking>
 pub(crate) fn serve(db: &Database, link: &Arc<dyn PartLink>, catch_up: Duration) -> Result<()> {
     let Some(open) = opened(link) else { return Ok(()) };
     let st = db.snapshot()?;
-    let ready = caught_up(db, open.position, catch_up)?;
+    let ready = caught_up(db, awaited(&st, &open), catch_up)?;
     let begun = ready.then(|| begun(&st, &open)).flatten();
     let Some((txn, stop, (part, read), workers)) = begun else {
         drop(link.send(Message::Declined("[EXTENSION] it cannot read the part as asked".to_owned()).encode()));
@@ -84,6 +109,20 @@ fn opened(link: &Arc<dyn PartLink>) -> Option<Open> {
             Err(_) => return None,
         }
     }
+}
+
+/// The position a member waits to have applied before it serves `open`,
+/// a part asked of `st`. It is the part's own, or one never reached while
+/// a test holds the members behind on a table the part reads.
+fn awaited(st: &State, open: &Open) -> u64 {
+    if holds(st, open) { u64::MAX } else { open.position }
+}
+
+/// Whether a test holds the members behind on a table `open` reads. Only
+/// the test hooks hold any (`parts/behind.rs`).
+#[cfg(not(feature = "test-hooks"))]
+const fn holds(_: &State, _: &Open) -> bool {
+    false
 }
 
 /// Whether `db` has applied its group's log through `position`, waiting
@@ -127,7 +166,7 @@ fn begun(st: &Arc<State>, open: &Open) -> Option<Begun> {
         if let Some(watch) = crate::exec::part_source(&f.plan) {
             watch.give(read.clone());
         }
-        crate::exec::CutPart::of(&f.plan, (&Db::of(st), txn.id), &f.cuts).ok().flatten()
+        crate::exec::CutPart::of(&f.plan, (&f.db(st), txn.id), &f.cuts).ok().flatten()
     });
     let Some(cut) = cut else {
         drop(st.rollback(&txn));
@@ -154,7 +193,37 @@ fn locked(st: &State, txn: &Txn, part: &Fragment) -> bool {
 // Unit tests of a member's look at a part's position (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use super::looked;
+    use super::{looked, shares, threads};
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). Members share a
+    /// part's room in turn. Of twelve threads, members giving four and
+    /// eight are asked for both, and of eleven the second for seven, its
+    /// share. Of four the second is left out, as none are left, and of
+    /// none every member is.
+    #[test]
+    fn members_are_asked_for_their_share_of_the_room() {
+        assert_eq!(shares(12, [4, 8]), [4, 8], "both whole");
+        assert_eq!(shares(11, [4, 8]), [4, 7], "the second a share");
+        assert_eq!(shares(4, [4, 8]), [4], "none left for the second");
+        assert_eq!(shares(0, [4, 8]), [0_usize; 0], "no room");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1518 (MC/DC). A member of a part on
+    /// one thread here gives the four threads it stated with
+    /// EXECUTOR.SPREAD_WORKERS at 0, so its statement decides. Stating none
+    /// it gives the one here, and stating 0 it gives the two here of a part
+    /// on two, as stating none. The setting at
+    /// 3 gives 3 whatever it stated, so the setting decides. The threads
+    /// here at 0 are still one.
+    #[test]
+    fn a_member_gives_the_threads_set_else_stated_else_those_here() {
+        assert_eq!(threads(0, Some(4), 1), 4, "stated");
+        assert_eq!(threads(0, None, 1), 1, "none stated");
+        assert_eq!(threads(0, Some(0), 2), 2, "0 stated, as none");
+        assert_eq!(threads(3, Some(4), 1), 3, "the setting over what it stated");
+        assert_eq!(threads(3, None, 1), 3, "the setting over none stated");
+        assert_eq!(threads(0, None, 0), 1, "at least one");
+    }
 
     /// Verifies: [EXTENSION] RULES.md D1512 (MC/DC). A member serves a part
     /// once it applied the log through the part's position, declines it

@@ -24,6 +24,8 @@ impl Record {
                 rows.iter().try_for_each(|(_, row)| sized(row))
             }
             Change::Setting { value, .. } => value.as_ref().map_or(Ok(()), |v| sized(std::slice::from_ref(v))),
+            Change::Trained { state, .. } => fits(state.len(), "an index's trained state"),
+            Change::Linked { deltas, .. } => fits(deltas.len(), "an index's changes of structure"),
             Change::GroupLoaded(_)
             | Change::Commit { .. }
             | Change::RestorePoint { .. }

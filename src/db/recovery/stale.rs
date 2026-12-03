@@ -23,7 +23,7 @@ impl Database {
             replaying.lobs.entry(tx).or_default().push((lsn, kept));
             return Ok(());
         }
-        self.replay_kept(lsn, kept, &replaying.definitions)
+        self.replay_kept(lsn, kept, replaying)
     }
 
     /// Replays `change`, logged at `lsn`. It may be a stale index entry or
@@ -31,10 +31,13 @@ impl Database {
     /// `definitions` says. An earlier checkpoint, or one not recorded, saw
     /// garbage the tables need not have now. Or it may be an object of a
     /// large object.
-    pub(super) fn replay_kept(&self, lsn: Lsn, change: Change, definitions: &Definitions) -> Result<()> {
-        let from_checkpoint = |through: Lsn| of_image(*definitions, through);
+    pub(super) fn replay_kept(&self, lsn: Lsn, change: Change, replaying: &mut Replaying) -> Result<()> {
+        let definitions = replaying.definitions;
+        let from_checkpoint = |through: Lsn| of_image(definitions, through);
         match change {
-            Change::Stale { through, index, row, key } => self.stale_entry(*definitions, through, (&index, row, &Key(key))),
+            Change::Stale { through, index, row, key } => {
+                self.stale_entry((definitions, through), (&index, row, &Key(key)), &mut replaying.deferred)
+            }
             Change::LobStale { through, table, ids } => {
                 if from_checkpoint(through) {
                     let st = self.snapshot()?;
@@ -72,19 +75,27 @@ impl Database {
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Spatial(_)
-            | Change::Reconfiguration { .. } => Ok(()),
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. } => Ok(()),
         }
     }
 
     /// The entry of `row` under `key` in index `name`, of a version the
     /// checkpoint holding every record before `through` saw awaiting
     /// collection. Recovery from that checkpoint takes it back. A database
-    /// following from it mends it. Any other reading leaves it.
-    fn stale_entry(&self, definitions: Definitions, through: Lsn, (name, row, key): (&str, RowId, &Key)) -> Result<()> {
+    /// following from it mends it. Any other reading leaves it. One whose
+    /// index's structure the log holds is put in `deferred`.
+    fn stale_entry(
+        &self,
+        (definitions, through): (Definitions, Lsn),
+        (name, row, key): (&str, RowId, &Key),
+        deferred: &mut Vec<(String, RowId, Key)>,
+    ) -> Result<()> {
         match definitions {
             Definitions::From(at) => {
                 if at == through {
-                    self.take_back_stale(name, row, key)
+                    self.take_back_stale((name, row, key), deferred)
                 } else {
                     Ok(())
                 }
@@ -107,10 +118,13 @@ impl Database {
     /// entries under `key` in index `name` are mended as that does. Every
     /// one is taken back, then the row's entry now is made again if its key
     /// is `key`.
+    /// \[DESIGN\] (RULES.md D1584) Of an index whose structure the log
+    /// holds, only the part taking the rows is mended, as the primary's
+    /// records give the rest.
     fn mend_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
         let st = self.snapshot()?;
-        let (Some(ix), Ok(index)) = (st.catalog.index(name), st.index_of(name)) else { return Ok(()) };
-        take_back(&**index, key, row)?;
+        let (Some(ix), Ok(Some(index))) = (st.catalog.index(name), st.mended_part(name)) else { return Ok(()) };
+        take_back(&*index, key, row)?;
         st.restore_entry((&ix.table, row), &|d: &IndexDesc| d.name == name)
     }
 
@@ -119,11 +133,36 @@ impl Database {
     /// collection, a collection the crash lost. It runs before
     /// `mend_indexes`, which then sets right the rows recovery touched. An
     /// index to be built anew is built whatever it held.
-    fn take_back_stale(&self, name: &str, row: RowId, key: &Key) -> Result<()> {
+    ///
+    /// \[DESIGN\] (RULES.md D1584) An index whose structure the log holds
+    /// numbers each change of it on from the last it applied, and the
+    /// records after this one carry the changes made after the checkpoint,
+    /// numbered so. A change made of it now would take their numbers, and
+    /// they would then be passed over as held. So its entry is put in
+    /// `deferred`, and taken back once every record is replayed
+    /// (`take_back_deferred`).
+    fn take_back_stale(&self, (name, row, key): (&str, RowId, &Key), deferred: &mut Vec<(String, RowId, Key)>) -> Result<()> {
         let st = self.snapshot()?;
         let Ok(index) = st.index_of(name) else { return Ok(()) };
+        if index.logs_structure() {
+            deferred.push((name.to_owned(), row, key.clone()));
+            return Ok(());
+        }
         if index.holds(key, row)? {
             index.remove(key, row)?;
+        }
+        Ok(())
+    }
+
+    /// Takes back each stale entry of `deferred`, as `take_back_stale`,
+    /// every record replayed. An index dropped since has none.
+    pub(super) fn take_back_deferred(&self, deferred: Vec<(String, RowId, Key)>) -> Result<()> {
+        let st = self.snapshot()?;
+        for (name, row, key) in deferred {
+            let Ok(index) = st.index_of(&name) else { continue };
+            if index.holds(&key, row)? {
+                index.remove(&key, row)?;
+            }
         }
         Ok(())
     }

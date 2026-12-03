@@ -19,7 +19,8 @@ use std::sync::Arc;
 
 use super::FullTextIndex;
 use super::block::frequencies;
-use super::keys::{DOCNO_BYTES, NUMBER, block_docno, block_key, block_range, corrupt, number_key};
+use super::keys::{DocNo, NUMBER, block_docno, block_key, block_range, corrupt, number_key};
+use super::numbers::{docno_from, row_of};
 use super::search::Held;
 use crate::engine::tree::{Direction, Scan, scan_of};
 use crate::error::Result;
@@ -27,8 +28,9 @@ use crate::error::Result;
 /// \[DESIGN\] The blocks a cursor skips by their keys before it descends
 /// again to the one it wants.
 const SKIPS_BEFORE_SEEK: usize = 4;
-/// \[DESIGN\] The number entries `Every` reads past before it descends
-/// again to the one it wants.
+/// \[DESIGN\] The rows `Every` reads past before it descends again to the
+/// one it wants. A row has one document but while versions of it holding
+/// others are kept, so it reads about as many number entries.
 const NUMBERS_BEFORE_SEEK: u64 = 64;
 
 /// An entry of the tree, its key and value.
@@ -42,7 +44,7 @@ pub(super) trait Docs: Send {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if an entry is malformed.
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>>;
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>>;
 }
 
 /// The document numbers of one term, rising, with its frequency in each.
@@ -54,7 +56,7 @@ pub(super) struct Cursor {
     pending: Option<Entry>,
     /// The decoded block's numbers and frequencies, and where in them it
     /// is.
-    docs: Vec<u64>,
+    docs: Vec<DocNo>,
     frequencies: Vec<u32>,
     at: usize,
 }
@@ -73,7 +75,7 @@ impl Cursor {
     }
 
     /// The number it is at, if it has found one.
-    pub fn head(&self) -> Option<u64> {
+    pub fn head(&self) -> Option<DocNo> {
         self.docs.get(self.at).copied()
     }
 
@@ -91,7 +93,7 @@ impl Cursor {
     }
 
     /// Reads on from the last block keyed at most `docno`, by a descent.
-    fn seek(&mut self, docno: u64) -> Result<()> {
+    fn seek(&mut self, docno: DocNo) -> Result<()> {
         let (lower, upper) = block_range(&self.term);
         let bound = block_key(&self.term, docno);
         let tree = &self.index.tree;
@@ -104,7 +106,7 @@ impl Cursor {
 
     /// Decodes the next block that may hold `docno` or a later number. The
     /// blocks before it are skipped by their keys. False past the last.
-    fn next_block(&mut self, docno: u64) -> Result<bool> {
+    fn next_block(&mut self, docno: DocNo) -> Result<bool> {
         let mut skipped = 0_usize;
         loop {
             let Some((key, value)) = self.entry()? else { return Ok(false) };
@@ -132,13 +134,13 @@ impl Cursor {
 
 /// A stream boxed is read as itself.
 impl Docs for Box<dyn Docs> {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         (**self).advance_to(docno)
     }
 }
 
 impl Docs for Cursor {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         loop {
             let rest = self.docs.get(self.at..).unwrap_or_default();
             self.at = self.at.saturating_add(rest.partition_point(|&d| d < docno));
@@ -165,7 +167,7 @@ impl Meet {
 }
 
 impl Docs for Meet {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         let mut target = docno;
         'round: loop {
             for stream in &mut self.streams {
@@ -182,17 +184,17 @@ impl Docs for Meet {
 
 /// The least head of streams, which are advanced to a target lazily. A
 /// stream whose head is at or past the target is not asked again.
-fn least<S: Docs>(heads: &mut [Option<u64>], streams: &mut [S], docno: u64) -> Result<Option<u64>> {
-    let mut least: Option<u64> = None;
+fn least<S: Docs>(heads: &mut [Option<DocNo>], streams: &mut [S], docno: DocNo) -> Result<Option<DocNo>> {
+    let mut least: Option<DocNo> = None;
     for (head, stream) in heads.iter_mut().zip(streams.iter_mut()) {
         if head.is_none_or(|at| at < docno) {
             *head = stream.advance_to(docno)?.map(|at| at.max(docno));
             if head.is_none() {
-                *head = Some(u64::MAX);
+                *head = Some(DocNo::MAX);
                 continue;
             }
         }
-        let found = head.filter(|at| *at != u64::MAX);
+        let found = head.filter(|at| *at != DocNo::MAX);
         least = match (least, found) {
             (Some(l), Some(f)) => Some(l.min(f)),
             (Some(l), None) => Some(l),
@@ -205,8 +207,8 @@ fn least<S: Docs>(heads: &mut [Option<u64>], streams: &mut [S], docno: u64) -> R
 /// The numbers any stream holds.
 pub(super) struct Union {
     streams: Vec<Box<dyn Docs>>,
-    /// Each stream's head, `u64::MAX` once it ends.
-    heads: Vec<Option<u64>>,
+    /// Each stream's head, `DocNo::MAX` once it ends.
+    heads: Vec<Option<DocNo>>,
 }
 
 impl Union {
@@ -217,7 +219,7 @@ impl Union {
 }
 
 impl Docs for Union {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         least(&mut self.heads, &mut self.streams, docno)
     }
 }
@@ -226,7 +228,7 @@ impl Docs for Union {
 /// terms the number it is at holds.
 pub(super) struct Terms {
     cursors: Vec<Cursor>,
-    heads: Vec<Option<u64>>,
+    heads: Vec<Option<DocNo>>,
 }
 
 impl Terms {
@@ -237,13 +239,13 @@ impl Terms {
     }
 
     /// The cursors at `docno`, once it is the number found.
-    pub fn at(&self, docno: u64) -> impl Iterator<Item = &Cursor> {
+    pub fn at(&self, docno: DocNo) -> impl Iterator<Item = &Cursor> {
         self.cursors.iter().filter(move |cursor| cursor.head() == Some(docno))
     }
 }
 
 impl Docs for Terms {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         least(&mut self.heads, &mut self.cursors, docno)
     }
 }
@@ -253,7 +255,7 @@ pub(super) struct Every {
     index: Arc<FullTextIndex>,
     scan: Scan<Held>,
     /// The number read last, not yet passed.
-    head: Option<u64>,
+    head: Option<DocNo>,
     done: bool,
 }
 
@@ -264,7 +266,7 @@ impl Every {
     }
 
     /// The number entries of `index` from `docno` on.
-    fn scan(index: &Arc<FullTextIndex>, docno: u64) -> Scan<Held> {
+    fn scan(index: &Arc<FullTextIndex>, docno: DocNo) -> Scan<Held> {
         let lower = number_key(docno);
         let upper = [NUMBER.saturating_add(1)];
         scan_of(Held(Arc::clone(index)), Bound::Included(&lower), Bound::Excluded(&upper[..]), Direction::Forward)
@@ -272,8 +274,9 @@ impl Every {
 }
 
 impl Docs for Every {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
-        if self.head.is_some_and(|head| head.saturating_add(NUMBERS_BEFORE_SEEK) < docno) {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
+        let far = self.head.map_or(docno > 0, |head| row_of(head).saturating_add(NUMBERS_BEFORE_SEEK) < row_of(docno));
+        if far && !self.done {
             self.scan = Every::scan(&self.index, docno);
         }
         loop {
@@ -287,9 +290,7 @@ impl Docs for Every {
                 self.done = true;
                 return Ok(None);
             };
-            let bytes = key.get(1..).ok_or_else(corrupt)?;
-            let number: [u8; DOCNO_BYTES] = bytes.try_into().map_err(|_| corrupt())?;
-            self.head = Some(u64::from_be_bytes(number));
+            self.head = Some(docno_from(key.get(1..).ok_or_else(corrupt)?)?);
         }
     }
 }
@@ -298,34 +299,39 @@ impl Docs for Every {
 pub(super) struct Nothing;
 
 impl Docs for Nothing {
-    fn advance_to(&mut self, _docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, _docno: DocNo) -> Result<Option<DocNo>> {
         Ok(None)
     }
 }
 
-/// The numbers of a stream, each once, rising.
+/// The numbers of a stream, each once, rising, up to a last.
 pub(super) struct Numbers {
     docs: Box<dyn Docs>,
-    /// The least number not yet given.
-    target: u64,
+    /// The least number not yet given, and the last that may be.
+    target: DocNo,
+    last: DocNo,
     done: bool,
 }
 
 impl Numbers {
-    /// The numbers of `docs`.
-    pub fn new(docs: Box<dyn Docs>) -> Numbers {
-        Numbers { docs, target: 0, done: false }
+    /// The numbers of `docs` from `first` to `last`, both included.
+    pub fn between(docs: Box<dyn Docs>, (first, last): (DocNo, DocNo)) -> Numbers {
+        Numbers { docs, target: first, last, done: false }
     }
 }
 
 impl Iterator for Numbers {
-    type Item = Result<u64>;
+    type Item = Result<DocNo>;
 
-    fn next(&mut self) -> Option<Result<u64>> {
+    fn next(&mut self) -> Option<Result<DocNo>> {
         if self.done {
             return None;
         }
         match self.docs.advance_to(self.target) {
+            Ok(Some(docno)) if docno > self.last => {
+                self.done = true;
+                None
+            }
             Ok(Some(docno)) => {
                 match docno.checked_add(1) {
                     Some(next) => self.target = next,
@@ -345,8 +351,9 @@ impl Iterator for Numbers {
     }
 }
 
-/// The numbers every cursor of `cursors` holds, each once, rising.
-pub(super) fn intersect(cursors: Vec<Cursor>) -> Numbers {
+/// The numbers every cursor of `cursors` holds from `first` to `last`,
+/// each once, rising. Each cursor seeks to `first` as it is first asked.
+pub(super) fn intersect(cursors: Vec<Cursor>, range: (DocNo, DocNo)) -> Numbers {
     let streams: Vec<Box<dyn Docs>> = cursors.into_iter().map(|cursor| -> Box<dyn Docs> { Box::new(cursor) }).collect();
-    Numbers::new(Box::new(Meet::new(streams)))
+    Numbers::between(Box::new(Meet::new(streams)), range)
 }

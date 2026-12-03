@@ -26,7 +26,7 @@ use super::vector::{
     Ask, Column, Deferred, Engine, Held, Measured, Place, VectorIndex, approximate_support, column_of, default_desc, disk_metric,
     disk_quantizer, located, plain, serves,
 };
-use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Walk};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
@@ -244,6 +244,7 @@ impl DiskEngine {
 impl Engine for DiskEngine {
     const METHOD: &'static str = DISKANN_METHOD;
     const LIST_OPTION: &'static str = options::SEARCH_LIST;
+    const LINKED: bool = true;
     fn meta(&self) -> PageId {
         self.ann.meta()
     }
@@ -274,6 +275,11 @@ impl Engine for DiskEngine {
     fn spreads(&self, kind: LoadKind) -> bool {
         kind == LoadKind::Whole
     }
+    // Its codebook trained as a build ends, on the fill's workers, once it
+    // holds DISKANN.TRAIN_AT nodes (RULES.md D1565, D1584).
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.ann.train_built(spread)
+    }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()
     }
@@ -281,6 +287,15 @@ impl Engine for DiskEngine {
     fn contents(&self) -> Result<crate::index::Contents> {
         let (held, broken) = self.ann.held()?;
         Ok(crate::index::contents::of_vectors(held, broken))
+    }
+    // A node keeps its whole vector, its code apart (`codes_apart`).
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        Ok(Some(vector.to_vec()))
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        self.ann.codes_apart()
     }
     // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
     // `Search`, so the trait's filter is kept dyn.
@@ -327,6 +342,53 @@ impl Engine for DiskEngine {
             // old tuning, which still searches correctly.
             let _ = self.ann.retune(o.tuning);
         }
+    }
+    // Its graph's, alike on every copy, as the log holds its links
+    // (RULES.md D1584).
+    fn fingerprint(&self) -> Option<u64> {
+        self.ann.fingerprint().ok()
+    }
+    // The sequence of its graph's last change logged or applied (D1584).
+    fn structure_seq(&self) -> Option<u64> {
+        Some(self.ann.structure_seq())
+    }
+    // [DESIGN] (RULES.md D1584) A beam walk has no part a member walks
+    // alone, so each part walks it whole and keeps its share.
+    const WALKS: bool = true;
+    // Its list expanded, and the list whole if it re-ranks, else the rows
+    // wanted, as `search` gives them; of a radius, the list.
+    fn walk(&self, ask: &Ask) -> Option<Walk> {
+        let list = ask.list(usize::try_from(self.ann.tuning().ok()?.search_list).unwrap_or(1));
+        let given = match (ask.radius, self.rerank.load(Ordering::Relaxed)) {
+            (Some(_), _) | (None, true) => list.max(ask.wanted),
+            (None, false) => ask.wanted,
+        };
+        Some(Walk { expanded: list, given })
+    }
+    // The log holds its graph change by change (RULES.md D1584).
+    fn logs_structure(&self) -> bool {
+        true
+    }
+    fn follow(&self, following: bool) {
+        self.ann.follow(following);
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.ann.link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.ann.apply_linked(first, deltas)
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.ann.whole_run()
+    }
+    fn begin_run(&self) {
+        self.ann.begin_run();
+    }
+    fn await_whole(&self) {
+        self.ann.await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.ann.awaits_whole()
     }
 }
 

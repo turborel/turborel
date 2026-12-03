@@ -30,6 +30,9 @@
 //! `COUNTED_ENTRIES`. Past that it is not known cheaply, and the planner
 //! takes its own, of the keys counted (`index/stats.rs`).
 
+mod cut;
+pub(in crate::index) use cut::cut_probe;
+
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -491,6 +494,16 @@ impl Index for HashIndex {
 
     fn discard(&self) {
         self.discarded.store(true, Ordering::Release);
+    }
+
+    /// By its keys' hashes reversed, then their rows (`hash/cut.rs`).
+    fn cuts(&self, probe: &Probe, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.cut(probe, most)
+    }
+
+    /// Each part a run of its buckets, or of a key's rows (`hash/cut.rs`).
+    fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
+        self.cut_at(probe, cuts)
     }
 }
 

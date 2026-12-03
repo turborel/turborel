@@ -19,19 +19,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use self::options::options_of;
 use super::vector::{
-    Ask, Deferred, Engine, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain, serves,
+    Ask, Deferred, Engine, EngineRounds, Held, Named, Place, VectorIndex, approximate_support, column_of, default_desc, located, plain,
+    serves,
 };
-use super::{Index, IndexMethod, NearestQuery, NearestSupport};
+use super::{Index, IndexMethod, LoadKind, NearestQuery, NearestSupport, Round};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::MemoryPages;
 use crate::engine::hnsw::Search;
-use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf};
+use crate::engine::ivf::{AUTO_PROBE_SHARE, Ivf, Rounded, Wanted, Widened};
 use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::Host;
-use crate::storage::TableOption;
+use crate::storage::{TableOption, Tally};
 use crate::value::{CompOp, DataType};
 use crate::vector::metric::Metrics;
 use crate::vector::quantizer::Quantizers;
@@ -170,6 +171,52 @@ impl IvfEngine {
         }
         Ok(IvfEngine { ivf, probes: AtomicUsize::new(probes), dims })
     }
+
+    /// The lists a search of `ask` probes, its own count, else the least
+    /// the index measured for its accuracy (RULES.md D1580), else the
+    /// index's NPROBE, else one in eight.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    fn probed(&self, ask: &Ask) -> Result<usize> {
+        let (lists, _) = self.ivf.shape()?;
+        let own = match self.probes.load(Ordering::Relaxed) {
+            0 => lists.div_ceil(AUTO_PROBE_SHARE),
+            set => set,
+        };
+        Ok(ask.probes(lists, own, &|accuracy| self.ivf.probes_for(accuracy)))
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1580) A search of the k nearest in rounds, a list
+/// a part (`engine/ivf/rounds.rs`). One within a radius is not.
+impl EngineRounds for IvfEngine {
+    fn round_part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Rounded>> {
+        if ask.radius.is_some() {
+            return Ok(None);
+        }
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
+        self.ivf.round_part(query, ask.wanted, s, part)
+    }
+    fn widened(&self, query: &[f32], ask: &Ask, tallies: &[Tally]) -> Result<Option<Widened>> {
+        if ask.radius.is_some() {
+            return Ok(None);
+        }
+        self.ivf.widened(query, (ask.wanted, Some(self.probed(ask)?)), tallies).map(Some)
+    }
+}
+
+/// What a search of `ask` finds, every row within its radius or its rows
+/// wanted nearest.
+fn wanted(ask: &Ask) -> Wanted {
+    ask.radius.map_or(Wanted::Nearest(ask.wanted), |radius| Wanted::Within(single(radius)))
 }
 
 impl Engine for IvfEngine {
@@ -181,6 +228,9 @@ impl Engine for IvfEngine {
     fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.insert(vector, row)
     }
+    fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        self.ivf.insert_run(run)
+    }
     fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         self.ivf.remove(vector, row)
     }
@@ -191,9 +241,30 @@ impl Engine for IvfEngine {
         self.ivf.holds(vector, row)
     }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
-        // Its load is cut into no pieces yet (RULES.md D1569).
-        let _ = spread;
-        self.ivf.load(entries)
+        self.ivf.load(entries, spread)
+    }
+    // Beside writers it inserts each entry as a writer does, into its one
+    // untrained list, so the fill's workers insert at once, each placing
+    // its entry with no lock held (RULES.md D1565). A whole load trains
+    // first, so it takes every entry before it writes any.
+    fn concurrent(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::BesideWriters => true,
+            LoadKind::Whole => false,
+        }
+    }
+    // A whole load's distances are measured on the fill's workers (RULES.md
+    // D1569).
+    fn spreads(&self, kind: LoadKind) -> bool {
+        match kind {
+            LoadKind::Whole => true,
+            LoadKind::BesideWriters => false,
+        }
+    }
+    // Its centroids and codec trained as a build ends, on the fill's
+    // workers, once it holds enough entries (RULES.md D1565, D1580).
+    fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        self.ivf.train_built(spread)
     }
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ivf.entries()
@@ -203,17 +274,70 @@ impl Engine for IvfEngine {
         let (held, broken) = self.ivf.held()?;
         Ok(crate::index::contents::of_vectors(held, broken))
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        self.ivf.kept_vector(vector).map(Some)
+    }
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
-        let (lists, _) = self.ivf.shape()?;
-        let own = match self.probes.load(Ordering::Relaxed) {
-            0 => lists.div_ceil(AUTO_PROBE_SHARE),
-            set => set,
-        };
-        let s = Search { ef: None, probes: Some(ask.probes(lists, own)), filter, exact: None };
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
         match ask.radius {
             Some(radius) => self.ivf.range(query, single(radius), s),
             None => self.ivf.nearest(query, ask.wanted, s),
         }
+    }
+    // The lists it probes, cut among parts (RULES.md D1580).
+    fn part_cuts(&self, query: &[f32], ask: &Ask, most: usize) -> Option<Vec<Vec<u8>>> {
+        self.ivf.part_cuts(query, (wanted(ask), Some(self.probed(ask).ok()?)), most).ok().flatten()
+    }
+    // Of a search within a radius; one of the k nearest is in rounds.
+    fn part(
+        &self,
+        query: &[f32],
+        ask: &Ask,
+        filter: Option<&mut dyn FnMut(u64) -> bool>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<Vec<(f32, u64)>>> {
+        let Some(radius) = ask.radius else { return Ok(None) };
+        let s = Search { ef: None, probes: Some(self.probed(ask)?), filter, exact: None };
+        self.ivf.part(query, single(radius), s, part)
+    }
+    fn rounds(&self) -> Option<&dyn EngineRounds> {
+        Some(self)
+    }
+    // The lists probed and their live entries, about as many in each, of a
+    // search of the k nearest of a trained index (RULES.md D1580, D1518).
+    fn round(&self, ask: &Ask) -> Option<Round> {
+        let (lists, _) = self.ivf.shape().ok()?;
+        if ask.radius.is_some() || lists < 2 {
+            return None;
+        }
+        let probed = self.probed(ask).ok()?;
+        let live = usize::try_from(self.ivf.counts().ok()?.0).ok()?;
+        let entries = live.saturating_mul(probed).div_euclid(lists);
+        let coded = super::Coded::of(self.ivf.quantizer_name());
+        Some(Round { lists: probed, entries, all: lists, live, dims: self.dims, coded })
+    }
+    fn fingerprint(&self) -> Option<u64> {
+        self.ivf.fingerprint().ok()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.ivf.trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.ivf.logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.ivf.train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.ivf.follow(following);
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.ivf.carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.ivf.listed().map(Some)
     }
     fn live(&self) -> Option<u64> {
         self.ivf.counts().ok().map(|(live, _)| live)

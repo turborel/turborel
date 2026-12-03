@@ -18,10 +18,11 @@ use std::sync::Arc;
 
 use crate::engine::diskann::{self, CodeTable, Codes};
 use crate::engine::hnsw::{self, Codec};
+use crate::engine::spread::{Alone, Spread};
 use crate::error::{Code, Result, SqlError};
 use crate::kernels::{DistanceTerm, Kernels};
 use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, VectorMetric};
-use crate::vector::quantizer::{CodeDistance, Codebook, Quantizer};
+use crate::vector::quantizer::{CodeDistance, Codebook, Quantizer, Ranking};
 use crate::vector::{Element, VectorRef, half_bits, single};
 
 use super::Column;
@@ -222,7 +223,10 @@ struct DiskQuantizer {
 
 impl diskann::Quantizer for DiskQuantizer {
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codes>> {
-        let book = trained(&*self.quantizer, sample, dims, (self.code_bytes, seed))?;
+        <Self as diskann::Quantizer>::train_spread(self, sample, dims, seed, &Alone)
+    }
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codes>> {
+        let book = trained(&*self.quantizer, (sample, dims), (self.code_bytes, seed), spread)?;
         Ok(Arc::new(DiskCodes { book, metric: Arc::clone(&self.metric) }))
     }
     fn read(&self, bytes: &[u8]) -> Result<Arc<dyn Codes>> {
@@ -231,11 +235,16 @@ impl diskann::Quantizer for DiskQuantizer {
 }
 
 /// A codebook trained by `quantizer` on `sample`, vectors of `dims` one
-/// after another.
-fn trained(quantizer: &dyn Quantizer, sample: &[f32], dims: usize, (code_bytes, seed): (usize, u64)) -> Result<Box<dyn Codebook>> {
+/// after another, its passes measured by `spread` (RULES.md D1569).
+fn trained(
+    quantizer: &dyn Quantizer,
+    (sample, dims): (&[f32], usize),
+    (code_bytes, seed): (usize, u64),
+    spread: &dyn Spread,
+) -> Result<Box<dyn Codebook>> {
     let mut vectors = sample.chunks_exact(dims.max(1)).map(|v| Ok(v.to_vec()));
     let dims = u32::try_from(dims).map_err(|_| SqlError::new(Code::Api, "[DESIGN] a vector index's dimensions exceed a u32"))?;
-    quantizer.train(&mut vectors, dims, code_bytes, seed)
+    quantizer.train_spread(&mut vectors, dims, (code_bytes, seed), spread)
 }
 
 /// A database codebook as DiskANN's codes.
@@ -276,50 +285,84 @@ impl CodeTable for Table<'_> {
 
 /// The quantizer HNSW and IVF keep codes of, by name. It is their own SQ8,
 /// or a database quantizer's codebooks with codes of `code_bytes` (PQ_BYTES, 0
-/// for the quantizer's default).
-pub(crate) fn codec_quantizer(quantizer: Arc<dyn Quantizer>, code_bytes: usize) -> Arc<dyn hnsw::Quantizer> {
+/// for the quantizer's default), which measure codes by `metric`, the
+/// index's.
+pub(crate) fn codec_quantizer(quantizer: Arc<dyn Quantizer>, metric: Arc<dyn VectorMetric>, code_bytes: usize) -> Arc<dyn hnsw::Quantizer> {
     if quantizer.name() == hnsw::SQ8 {
         return Arc::new(hnsw::Sq8);
     }
-    Arc::new(CodecQuantizer(quantizer, code_bytes))
+    Arc::new(CodecQuantizer { quantizer, metric, code_bytes })
 }
 
-/// A database quantizer as HNSW's and IVF's, and its codes' bytes.
-struct CodecQuantizer(Arc<dyn Quantizer>, usize);
+/// A database quantizer as HNSW's and IVF's, the index's metric, and its
+/// codes' bytes.
+struct CodecQuantizer {
+    quantizer: Arc<dyn Quantizer>,
+    metric: Arc<dyn VectorMetric>,
+    code_bytes: usize,
+}
 
 impl hnsw::Quantizer for CodecQuantizer {
     fn name(&self) -> &str {
-        self.0.name()
+        self.quantizer.name()
     }
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>> {
-        Ok(Arc::new(BookCodec(trained(&*self.0, sample, dims, (self.1, seed))?)))
+        <Self as hnsw::Quantizer>::train_spread(self, sample, dims, seed, &Alone)
+    }
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codec>> {
+        let book = trained(&*self.quantizer, (sample, dims), (self.code_bytes, seed), spread)?;
+        Ok(Arc::new(BookCodec { book, metric: Arc::clone(&self.metric) }))
     }
     fn read(&self, bytes: &[u8], dims: usize) -> Result<Arc<dyn Codec>> {
-        let book = self.0.read(bytes)?;
+        let book = self.quantizer.read(bytes)?;
         if usize::try_from(book.dims()).ok() != Some(dims) {
             return Err(SqlError::new(Code::Corrupt, "[DESIGN] a vector index's codebook is of other dimensions"));
         }
-        Ok(Arc::new(BookCodec(book)))
+        Ok(Arc::new(BookCodec { book, metric: Arc::clone(&self.metric) }))
     }
 }
 
-/// A database codebook as a codec.
-struct BookCodec(Box<dyn Codebook>);
+/// A database codebook as a codec, and the index's metric it measures
+/// codes by.
+struct BookCodec {
+    book: Box<dyn Codebook>,
+    metric: Arc<dyn VectorMetric>,
+}
 
 impl Codec for BookCodec {
     fn code_bytes(&self) -> usize {
-        self.0.code_bytes()
+        self.book.code_bytes()
     }
     fn encode(&self, vector: &[f32], out: &mut [u8]) {
-        self.0.encode(vector, out);
+        self.book.encode(vector, out);
     }
     fn decode(&self, code: &[u8], out: &mut [f32]) {
-        let mut values = Vec::with_capacity(out.len());
-        self.0.decode(code, &mut values);
-        out.iter_mut().zip(values).for_each(|(o, v)| *o = v);
+        self.book.decode_into(code, out);
     }
     fn write(&self, out: &mut Vec<u8>) {
-        self.0.write(out);
+        self.book.write(out);
+    }
+    /// \[DESIGN\] (RULES.md D2790) The codebook's own measure of codes, its
+    /// table, where it ranks as the metric does. Where the table would
+    /// only decode each code and ask the metric, the search decodes into
+    /// its own buffer instead, which allocates nothing.
+    fn scorer<'a>(&'a self, q: &[f32], _metric: &hnsw::Metric) -> Option<hnsw::Scorer<'a>> {
+        let units = match self.book.ranks(&*self.metric) {
+            Ranking::Metric => true,
+            Ranking::Order => false,
+            Ranking::Decoded => return None,
+        };
+        Some(hnsw::Scorer { score: Box::new(BookScore(self.book.table(q, &*self.metric))), units })
+    }
+}
+
+/// A codebook's measure of one query's codes, as HNSW's and IVF's.
+struct BookScore<'a>(Box<dyn CodeDistance + 'a>);
+
+impl hnsw::CodeScore for BookScore<'_> {
+    fn distance(&self, code: &[u8], _norm: f32) -> f32 {
+        let d = self.0.distance(code);
+        if d.is_finite() { d } else { f32::INFINITY }
     }
 }
 

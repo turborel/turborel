@@ -1,9 +1,13 @@
 //! Unit tests of the quantizers. They cover training, codes, tables,
 //! bytes, and recall against exact distances.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
-use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, HAMMING, MANHATTAN, built_in_metrics, metric_named};
-use crate::vector::quantizer::{BQ, Codebook, PQ, SQ8, built_in_quantizers, quantizer_named};
+use crate::engine::spread::{Piece, Spread};
+use crate::error::Result;
+use crate::vector::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, HAMMING, JACCARD, MANHATTAN, built_in_metrics, metric_named};
+use crate::vector::quantizer::{BQ, CodeDistance, Codebook, Decoding, PQ, Ranking, SQ8, built_in_quantizers, quantizer_named};
 
 const DIMS: usize = 32;
 const CLUSTERS: usize = 20;
@@ -67,7 +71,7 @@ fn product_quantization_recalls_neighbours() {
     assert_eq!(book.code_bytes(), 8);
     let r = recall(book.as_ref(), EUCLIDEAN, &points, &queries, 40);
     assert!(r >= 0.9_f64, "PQ recall {r}");
-    let m = metric_named(&built_in_metrics(), metric::EUCLIDEAN_SQUARED).unwrap();
+    let m = metric_named(&built_in_metrics(), EUCLIDEAN_SQUARED).unwrap();
     let mut code = vec![0; 8];
     book.encode(&points[3], &mut code);
     let mut decoded = Vec::new();
@@ -173,5 +177,80 @@ fn product_cosine_tables_use_the_centroid_norms() {
             let gap = (f64::from(table.distance(&code)) - cosine(&points[3], &decoded)).abs();
             assert!(gap < 1e-4_f64, "{gap}");
         }
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2790. PQ's and SQ8's tables rank as each
+/// metric of nearness in space does, in its units, and BQ's Hamming
+/// distance ranks for those and HAMMING but is in no metric's units. Of
+/// JACCARD each decodes. Where a table ranks in a metric's units, it
+/// measures a code as the metric measures its decoded vector. Each
+/// decodes into the caller's buffer the vector it decodes into a vector
+/// of its own, and BQ's decoded vector codes as the code it came of.
+#[test]
+fn each_codebook_ranks_where_its_table_agrees_d2790() {
+    let points = clustered(5);
+    let near = [EUCLIDEAN_SQUARED, EUCLIDEAN, MANHATTAN, DOT, COSINE];
+    for (name, ranked) in [(PQ, Ranking::Metric), (SQ8, Ranking::Metric), (BQ, Ranking::Order)] {
+        let book = train(name, &points, 0, 3);
+        for metric in near.iter().chain(&[HAMMING, JACCARD]) {
+            let m = metric_named(&built_in_metrics(), metric).unwrap();
+            let want = if near.contains(metric) || (name == BQ && *metric == HAMMING) { ranked } else { Ranking::Decoded };
+            assert_eq!(book.ranks(m.as_ref()), want, "{name} {metric}");
+            if want == Ranking::Metric {
+                let mut code = vec![0; book.code_bytes()];
+                book.encode(&points[3], &mut code);
+                let table = book.table(&points[9], m.as_ref()).distance(&code);
+                let decoded = Decoding::new(book.as_ref(), &points[9], m.as_ref()).distance(&code);
+                assert!((table - decoded).abs() <= 1e-4 * decoded.abs().max(1.0), "{name} {metric}: {table} against {decoded}");
+            }
+        }
+        let mut code = vec![0; book.code_bytes()];
+        book.encode(&points[7], &mut code);
+        let (mut own, mut into) = (Vec::new(), vec![0.0_f32; DIMS]);
+        book.decode(&code, &mut own);
+        book.decode_into(&code, &mut into);
+        assert_eq!(own, into, "{name}");
+        if name == BQ {
+            let mut again = vec![0; book.code_bytes()];
+            book.encode(&into, &mut again);
+            assert_eq!(again, code, "a BQ code decodes to the corner it codes");
+        }
+    }
+}
+
+/// A spread of four threads that runs each pass's pieces last first, as
+/// threads may end them, and counts the pieces it ran.
+#[derive(Default)]
+struct Backwards(AtomicUsize);
+
+impl Spread for Backwards {
+    fn degree(&self) -> usize {
+        4
+    }
+    fn each(&self, count: usize, work: Piece) -> Result<()> {
+        self.0.fetch_add(count, Ordering::Relaxed);
+        (0..count).rev().try_for_each(|n| work(n))
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569. PQ trained with its k-means
+/// measured in pieces, run last first, writes byte for byte the codebook
+/// it trains on one thread, and so do SQ8 and BQ, which do not cut theirs.
+/// PQ's rounds run many pieces, and the others none.
+#[test]
+fn quantizers_train_alike_at_any_degree() {
+    let points = clustered(11);
+    for name in [PQ, SQ8, BQ] {
+        let q = quantizer_named(&built_in_quantizers(), name).unwrap();
+        let mut sample = points.iter().cloned().map(Ok);
+        let backwards = Backwards::default();
+        let spread = q.train_spread(&mut sample, u32::try_from(DIMS).unwrap(), (0, 7), &backwards).unwrap();
+        let (mut one, mut many) = (Vec::new(), Vec::new());
+        train(name, &points, 0, 7).write(&mut one);
+        spread.write(&mut many);
+        assert_eq!(one, many, "{name}");
+        let pieces = backwards.0.load(Ordering::Relaxed);
+        assert_eq!(pieces > 8, name == PQ, "{name}: {pieces} pieces");
     }
 }

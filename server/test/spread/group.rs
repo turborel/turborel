@@ -4,7 +4,10 @@
 //! through a relay of its own, a TCP forwarder between the two ports,
 //! which TLS passes through untouched. A member is cut off by closing
 //! every relay to and from it, each connection through it ended and each
-//! new one closed as it is taken, until it is joined again.
+//! new one closed as it is taken, until it is joined again. A member is
+//! silenced by holding what it sends over each connection open through a
+//! relay, every one kept open, as a half open connection is, while new
+//! ones pass.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -24,12 +27,20 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Pki, Scratch, secured};
 use crate::replication::{eventually, ports};
 
+/// The tries `Group::on_primary` gives its work, each cut short by a view
+/// change at most.
+const TRIES: usize = 8;
+
 /// How often a relay's threads look whether it was closed.
 const LOOK: Duration = Duration::from_millis(20);
 
 /// A relay from a port to another, which may be closed and opened again.
 struct Relay {
     closed: Arc<AtomicBool>,
+    /// Of each connection through it, whether what goes each way is held,
+    /// from the member reaching through it first and from the one reached
+    /// second.
+    held: Held,
     /// The connections through it, each its two ends.
     open: Arc<Mutex<Vec<TcpStream>>>,
 }
@@ -38,7 +49,8 @@ impl Relay {
     /// A relay listening at `from`, held by `listener`, forwarding to `to`.
     fn start(listener: TcpListener, to: u16) -> Relay {
         let (closed, open) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
-        let (closed_for, open_for) = (Arc::clone(&closed), Arc::clone(&open));
+        let held = Held::default();
+        let (closed_for, open_for, held_for) = (Arc::clone(&closed), Arc::clone(&open), Arc::clone(&held));
         std::thread::spawn(move || {
             for taken in listener.incoming() {
                 let Ok(near) = taken else { continue };
@@ -47,10 +59,10 @@ impl Relay {
                     continue;
                 }
                 let Ok(far) = TcpStream::connect(("localhost", to)) else { continue };
-                relayed(&near, &far, (&open_for, &closed_for));
+                relayed(&near, &far, (&open_for, &closed_for), &held_for);
             }
         });
-        Relay { closed, open }
+        Relay { closed, held, open }
     }
 
     /// Ends every connection through it, and closes each new one, or
@@ -65,27 +77,39 @@ impl Relay {
     }
 }
 
+/// Whether what goes each way over each connection through a relay is held.
+type Held = Arc<Mutex<Vec<[Arc<AtomicBool>; 2]>>>;
+
 /// Pumps `near` and `far` into each other, the two kept in `open` so a
-/// cut ends them, each pump ending as `closed` is set.
-fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStream>>, &Arc<AtomicBool>)) {
+/// cut ends them, each pump ending as `closed` is set, and each way held
+/// as `held` comes to say.
+fn relayed(near: &TcpStream, far: &TcpStream, (open, closed): (&Mutex<Vec<TcpStream>>, &Arc<AtomicBool>), held: &Held) {
     if let [Ok(a), Ok(b)] = [near.try_clone(), far.try_clone()] {
         open.lock().unwrap().extend([a, b]);
     }
-    for (from, into) in [(near.try_clone(), far.try_clone()), (far.try_clone(), near.try_clone())] {
+    let ways = [Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))];
+    held.lock().unwrap().push(ways.clone());
+    let ways = [(near.try_clone(), far.try_clone(), &ways[0]), (far.try_clone(), near.try_clone(), &ways[1])];
+    for (from, into, held) in ways {
         if let (Ok(from), Ok(into)) = (from, into) {
-            let closed = Arc::clone(closed);
-            std::thread::spawn(move || pump(from, into, &closed));
+            let (closed, held) = (Arc::clone(closed), Arc::clone(held));
+            std::thread::spawn(move || pump(from, into, (&closed, &held)));
         }
     }
 }
 
 /// Copies what `from` gives to `into` until either ends or the relay is
 /// closed. A read cut short, as one is when its process is stopped and
-/// continued, is made again.
-fn pump(mut from: TcpStream, mut into: TcpStream, closed: &AtomicBool) {
+/// continued, is made again. While `held` is set it reads nothing, so
+/// nothing passes and both stay open.
+fn pump(mut from: TcpStream, mut into: TcpStream, (closed, held): (&AtomicBool, &AtomicBool)) {
     drop(from.set_read_timeout(Some(LOOK)));
     let mut buffer = [0_u8; 16 * 1024];
     while !closed.load(Ordering::SeqCst) {
+        if held.load(Ordering::SeqCst) {
+            std::thread::sleep(LOOK);
+            continue;
+        }
         match from.read(&mut buffer) {
             Ok(0) => break,
             Ok(n) => {
@@ -175,14 +199,15 @@ impl Group {
         }
         let mut group = Group { scratch, pki, runtime, own, relays, lists, disks, nodes: Vec::new() };
         for me in 0..count {
-            let node = group.started(me, true);
+            let node = group.started(me, (true, &[]));
             group.nodes.push(node);
         }
         group
     }
 
-    /// Member `me`, started, told the group is new if `new_group`.
-    fn started(&self, me: usize, new_group: bool) -> Node {
+    /// Member `me`, started, told the group is new if `new_group`, with
+    /// each of `set` set before it follows the group.
+    fn started(&self, me: usize, (new_group, set): (bool, &[(&str, Value)])) -> Node {
         let db = Database::new();
         let kept = Kept::default();
         db.set_diagnostics(Box::new(kept.clone())).unwrap();
@@ -194,6 +219,9 @@ impl Group {
         db.set_setting(REPLICA, &number(me + 1)).unwrap();
         db.set_setting(MEMBERS, &text(&self.lists[me])).unwrap();
         db.set_setting(TICK_MS, &number(50)).unwrap();
+        for (name, value) in set {
+            db.set_setting(name, value).unwrap();
+        }
         let dir = self.scratch.path(&format!("node{}", me + 1));
         let prepared = replication::prepare(&db, &dir, new_group).unwrap().unwrap();
         let fs = Arc::clone(&self.disks[me]);
@@ -208,6 +236,26 @@ impl Group {
         for (from, to, relay) in &self.relays {
             if *from == me || *to == me {
                 relay.cut(cut);
+            }
+        }
+    }
+
+    /// Holds what member `me` sends over every connection open to another
+    /// now, each kept open, as a half open connection is, while new ones
+    /// pass. Not `silent`, it lets every connection held go again.
+    pub(crate) fn silence(&self, me: usize, silent: bool) {
+        for (from, to, relay) in &self.relays {
+            let way = match (*from == me, *to == me) {
+                (true, _) => 0,
+                (_, true) => 1,
+                _ => continue,
+            };
+            let mut held = relay.held.lock().unwrap();
+            for ways in held.iter() {
+                ways[way].store(silent, Ordering::SeqCst);
+            }
+            if !silent {
+                held.clear();
             }
         }
     }
@@ -230,10 +278,16 @@ impl Group {
 
     /// Starts member `me` again from its files.
     pub(crate) fn restart(&mut self, me: usize) {
+        self.restart_with(me, &[]);
+    }
+
+    /// Starts member `me` again from its files, with each of `set` set
+    /// before it follows the group, as a member's own settings are.
+    pub(crate) fn restart_with(&mut self, me: usize, set: &[(&str, Value)]) {
         if self.nodes[me].runs() {
             return;
         }
-        self.nodes[me] = self.started(me, false);
+        self.nodes[me] = self.started(me, (false, set));
     }
 
     /// The place of the member serving as primary, once one serves.
@@ -251,16 +305,24 @@ impl Group {
     }
 
     /// Does `work` on the member serving as primary until it is done, on
-    /// the one serving next if a view change deposed it meanwhile.
+    /// the one serving next if a view change deposed it meanwhile. Each try
+    /// waits up to `PATIENCE` for a member to serve, so a setup of many
+    /// seconds that a view change cuts short is tried again whole, up to
+    /// `TRIES` times, and not cut off by one wait over all its tries.
     pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
-        assert!(eventually(|| {
-            let Some(node) = self.nodes.iter().find(|n| n.serves()) else { return false };
-            match work(&node.db) {
-                Ok(()) => true,
-                Err(Code::TransactionState | Code::Conflict | Code::Connection) => false,
-                Err(e) => panic!("{e:?}"),
+        let (began, mut tries) = (std::time::Instant::now(), Vec::new());
+        for _ in 0..TRIES {
+            let at = self.primary();
+            let outcome = work(&self.nodes[at].db);
+            tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
+            match outcome {
+                Ok(()) => return,
+                Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
+                Err(e) => panic!("{e:?} after {tries:?}"),
             }
-        }));
+        }
+        let changes: Vec<Vec<String>> = self.nodes.iter().map(|n| n.kept.of("Replica")).collect();
+        panic!("the work is not done on a primary: tries {tries:?}, changes {changes:?}");
     }
 
     /// Drops schema Y on `db` when an earlier try of a setup left it, in

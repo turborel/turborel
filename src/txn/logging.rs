@@ -111,7 +111,7 @@ impl Transactions {
     /// dropped before its end that could not be rolled back (RULES.md
     /// D1259). The first failure is the one kept, and no commit is durable
     /// from then on (RULES.md D441).
-    pub(super) fn stop_changes(&self, e: &SqlError) {
+    pub(crate) fn stop_changes(&self, e: &SqlError) {
         lock_builtin(&self.stopped).get_or_insert_with(|| e.clone());
         self.stopping.store(true, Ordering::Release);
         self.clock.halt();

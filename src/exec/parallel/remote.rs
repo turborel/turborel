@@ -43,7 +43,7 @@ use crate::noted::{Noted, Notes};
 use crate::parts::wire::{Message, Open};
 use crate::parts::{PartLink, asked};
 use crate::physical::Plan;
-use crate::storage::Row;
+use crate::storage::{Row, Tally};
 use crate::txn::{Stop, TxId};
 use crate::value::types::TypeRegistry;
 
@@ -61,8 +61,8 @@ enum Slot {
     /// Begun by the member, with the rows it gave so far.
     Started(usize, Vec<Row>),
     /// Given whole by the member of this place, with what its counted
-    /// steps counted.
-    Landed(usize, Vec<Row>, Vec<u64>),
+    /// steps counted and its tally, if it told one (RULES.md D1580).
+    Landed(usize, Vec<Row>, Vec<u64>, Option<Tally>),
     /// Placed on a member that declined it, failed it or was lost, so read
     /// here.
     Lost,
@@ -70,9 +70,10 @@ enum Slot {
     Taken,
 }
 
-/// The rows of a morsel a member gave, what its counted steps counted and
-/// then its part's rows read, and the member's number.
-type Landed = (Vec<Row>, Vec<u64>, u32);
+/// What a member gave of a morsel, its rows, what its counted steps
+/// counted and then its part's rows read, its tally, if it told one, and
+/// the member's number.
+type Landed = (Vec<Row>, Vec<u64>, Option<Tally>, u32);
 
 /// A member a part's morsels are placed on, and its link while it is fed.
 struct Fed {
@@ -123,14 +124,16 @@ impl Remote {
             return None;
         }
         let spreader = db.jobs.spreading().get()?;
-        let members: Vec<_> = spreader.members().into_iter().take(db.spread()).collect();
+        let spread = db.spread();
+        let mut members: Vec<_> = spreader.members().into_iter().take(spread.members).collect();
+        // Each member asked for its share of the part's room (RULES.md D1518).
+        let each = asked::shares(spread.room, members.iter().map(|&member| asked::workers(db, degree, member)));
+        members.truncate(each.len());
         if members.is_empty() {
             return None;
         }
         let fragment = pipeline.fragment(plan, (db, tx))?;
         let asking = asked::asking(fragment, (db, tx))?;
-        let workers = asked::workers(db, degree);
-        let each = vec![workers; members.len()];
         let places = placed::placed(count, degree, &each);
         let slots = places.iter().map(|p| p.map_or(Slot::Here, Slot::Asked)).collect();
         let fed = members.iter().map(|&member| Fed { member, link: Mutex::new(None), answer: AtomicU8::new(ASKING) }).collect();
@@ -147,6 +150,7 @@ impl Remote {
         for (i, member) in members.into_iter().enumerate() {
             // A morsel placed on a member is one a u32 numbers (`placed.rs`).
             let morsels = places.iter().enumerate().filter(|(_, p)| **p == Some(i)).filter_map(|(m, _)| u32::try_from(m).ok()).collect();
+            let workers = each.get(i).copied().unwrap_or(1);
             let open = Open { workers: u32::try_from(workers).unwrap_or(u32::MAX), morsels, ..asking.open.clone() };
             let (shared_for, spreader_for) = (Arc::clone(&shared), Arc::clone(&spreader));
             let started = crate::threads::part_thread(&member.id.to_string(), move || feed::feed(&shared_for, i, &*spreader_for, open));
@@ -161,8 +165,8 @@ impl Remote {
         Some(Remote { shared, watch: source(plan).cloned().unwrap_or_default() })
     }
 
-    /// The rows morsel `n` gave on a member and what its counted steps
-    /// counted, waiting for them if the member began it. None if it is to
+    /// The rows morsel `n` gave on a member, what its counted steps
+    /// counted and its tally, waiting for them if the member began it. None if it is to
     /// be read here, as it was placed here, the member has not begun it,
     /// or it was lost.
     ///
@@ -195,12 +199,12 @@ impl Remote {
                     return Ok(None);
                 }
                 Slot::Landed(..) => {
-                    let Slot::Landed(i, rows, counts) = std::mem::replace(slot, Slot::Taken) else { return Ok(None) };
+                    let Slot::Landed(i, rows, counts, tally) = std::mem::replace(slot, Slot::Taken) else { return Ok(None) };
                     drop(slots);
                     shared.release(i, n);
                     crate::noted::add(shared.notes.as_deref(), Noted::Members, 1);
                     let member = shared.fed.get(i).map_or(0, |f| f.member.id);
-                    return Ok(Some((rows, counts, member)));
+                    return Ok(Some((rows, counts, tally, member)));
                 }
                 Slot::Started(..) => {
                     if let Some(stop) = &shared.stop {
@@ -287,21 +291,25 @@ impl Pipeline {
     /// A pipeline over a hash join built in passes is not spread, as its
     /// passes' morsels are its own (RULES.md D1240).
     pub(super) fn spread(mut self, plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Pipeline {
-        if db.spread() > 0 && self.passes.is_none() && self.remote.is_none() {
+        if db.spread().members > 0 && self.passes.is_none() && self.remote.is_none() {
             self.remote = Remote::start(plan, &self, (db, tx), degree).map(Arc::new);
         }
         self
     }
 
     /// \[EXTENSION\] The rows of morsel `n` a member gave, if it was read
-    /// on one, its counted steps counted of it as they are taken.
+    /// on one, its counted steps counted of it as they are taken, and its
+    /// tally kept as its split's (RULES.md D1580).
     ///
     /// # Errors
     ///
     /// SQLCODE -920 if the statement is canceled while it waits for them.
     pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
         let Some(remote) = &self.remote else { return Ok(None) };
-        let Some((rows, counts, member)) = remote.take(n)? else { return Ok(None) };
+        let Some((rows, counts, tally, member)) = remote.take(n)? else { return Ok(None) };
+        if let Some(tally) = tally {
+            self.tallied(n, tally);
+        }
         // A member counts the counted steps of every branch, in order, and
         // only those of the morsel's branch count any row.
         let counted =

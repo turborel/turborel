@@ -24,49 +24,113 @@ const RECORD_BYTES: usize = 24;
 /// The records' own, and the spill area's, which include SQLCODE -918 if
 /// the budget cannot grant it.
 pub fn sorted_records(areas: &WorkAreas, area: Area, records: &mut dyn Iterator<Item = Result<Vec<u8>>>) -> Result<Records> {
-    let (mut held, mut bytes, mut runs) = (Vec::new(), 0_usize, Vec::new());
-    let mut spill: Option<Box<dyn SpillArea>> = None;
+    let mut sorting = Sorting::default();
     for record in records {
-        let record = record?;
-        bytes = bytes.saturating_add(record.len()).saturating_add(RECORD_BYTES);
-        held.push(record);
-        if bytes > area.bytes {
-            let made = match spill.take() {
-                Some(made) => made,
-                None => areas.area(area)?,
-            };
-            runs.push(written(&*made, std::mem::take(&mut held))?);
-            spill = Some(made);
-            bytes = 0;
+        let sorted_bytes = sorting.push(record?);
+        if sorted_bytes > area.bytes {
+            sorting.spill(areas, area)?;
         }
     }
-    let Some(spill) = spill else {
-        held.sort();
-        return Ok(Box::new(held.into_iter().map(Ok)));
-    };
-    if !held.is_empty() {
-        runs.push(written(&*spill, held)?);
+    sorting.sorted(area)
+}
+
+/// \[DESIGN\] (RULES.md D38, D1568) Records being sorted bytewise, those
+/// held in memory and the sorted runs written of them, which a caller
+/// writes when they outgrow its area. A load cuts its records by ranges of
+/// their keys so, a sorting for each, and writes each one's on any thread.
+#[derive(Default)]
+pub struct Sorting {
+    held: Vec<Vec<u8>>,
+    bytes: usize,
+    runs: Vec<Box<dyn SpillRun>>,
+    spill: Option<Box<dyn SpillArea>>,
+}
+
+impl Sorting {
+    /// Holds `record`, giving the bytes now held.
+    pub fn push(&mut self, record: Vec<u8>) -> usize {
+        self.bytes = self.bytes.saturating_add(record.len()).saturating_add(RECORD_BYTES);
+        self.held.push(record);
+        self.bytes
     }
-    // Each run read or written holds a batch, and as much again of its
-    // records. So the area reads as many runs at once as it holds two
-    // batches.
-    let width = area.bytes.checked_div(area.batch.saturating_mul(2)).unwrap_or_default().max(2);
-    while runs.len() > width {
-        let (mut merged, mut rest) = (Vec::new(), runs.into_iter());
-        loop {
-            let group: Vec<Box<dyn SpillRun>> = rest.by_ref().take(width).collect();
-            if group.is_empty() {
-                break;
-            }
-            let mut run = spill.run()?;
-            for record in merge(group, None)? {
-                run.push(&record?)?;
-            }
-            merged.push(run);
+
+    /// The bytes held in memory.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Writes the records held, sorted, as a run of its spill area, made
+    /// in `areas` as `area` asks the first time.
+    ///
+    /// # Errors
+    ///
+    /// The spill area's, which include SQLCODE -918 if the budget cannot
+    /// grant it.
+    pub fn spill(&mut self, areas: &WorkAreas, area: Area) -> Result<()> {
+        if self.held.is_empty() {
+            return Ok(());
         }
-        runs = merged;
+        let made = match self.spill.take() {
+            Some(made) => made,
+            None => areas.area(area)?,
+        };
+        let run = written(&*made, std::mem::take(&mut self.held));
+        self.spill = Some(made);
+        self.bytes = 0;
+        self.runs.push(run?);
+        Ok(())
     }
-    Ok(Box::new(merge(runs, Some(spill))?))
+
+    /// Every record pushed, sorted, the runs merged as many at once as
+    /// `area` reads, in passes until one is left.
+    ///
+    /// # Errors
+    ///
+    /// The spill area's.
+    pub fn sorted(self, area: Area) -> Result<Records> {
+        self.sorted_in(area, area)
+    }
+
+    /// As `sorted`, the runs merged in passes as many at once as `area`
+    /// reads until no more are left than `open` reads, which the merge
+    /// given then reads. A sorting of many kept apart, as a fill's ranges
+    /// are, merges each in the whole area while the merges given are left
+    /// open together in their shares of it.
+    ///
+    /// # Errors
+    ///
+    /// The spill area's.
+    pub fn sorted_in(self, area: Area, open: Area) -> Result<Records> {
+        let Sorting { mut held, mut runs, spill, .. } = self;
+        let Some(spill) = spill else {
+            held.sort();
+            return Ok(Box::new(held.into_iter().map(Ok)));
+        };
+        if !held.is_empty() {
+            runs.push(written(&*spill, held)?);
+        }
+        // Each run read or written holds a batch, and as much again of its
+        // records. So the area reads as many runs at once as it holds two
+        // batches.
+        let width = area.bytes.checked_div(area.batch.saturating_mul(2)).unwrap_or_default().max(2);
+        let last = open.bytes.checked_div(open.batch.saturating_mul(2)).unwrap_or_default().max(2);
+        while runs.len() > last.min(width) {
+            let (mut merged, mut rest) = (Vec::new(), runs.into_iter());
+            loop {
+                let group: Vec<Box<dyn SpillRun>> = rest.by_ref().take(width).collect();
+                if group.is_empty() {
+                    break;
+                }
+                let mut run = spill.run()?;
+                for record in merge(group, None)? {
+                    run.push(&record?)?;
+                }
+                merged.push(run);
+            }
+            runs = merged;
+        }
+        Ok(Box::new(merge(runs, Some(spill))?))
+    }
 }
 
 /// \[DESIGN\] (RULES.md D1522) The records of `runs`, each sorted
@@ -168,5 +232,23 @@ mod tests {
         let areas = areas(None, 1 << 20);
         let mut failing = [Ok(vec![1]), Err(crate::error::SqlError::new(crate::error::Code::Io, "no"))].into_iter();
         assert!(sorted_records(&areas, Area::new(1 << 20, 4096), &mut failing).is_err());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1568. Runs merged in passes in one
+    /// area and left open in a narrower one sort as one area sorts them.
+    #[test]
+    fn runs_merged_wide_and_left_open_narrow_sort_alike() {
+        let mut expected = shuffled();
+        expected.sort();
+        let areas = areas(Some(std::sync::Arc::new(Held { broken: false })), 1 << 20);
+        let (mut sorting, small) = (Sorting::default(), Area::new(512, 64));
+        for record in shuffled() {
+            let sorted_bytes = sorting.push(record);
+            if sorted_bytes > small.bytes {
+                sorting.spill(&areas, small).unwrap();
+            }
+        }
+        let got: Vec<Vec<u8>> = sorting.sorted_in(small, Area::new(512, 1024)).unwrap().collect::<Result<_>>().unwrap();
+        assert_eq!(got, expected);
     }
 }

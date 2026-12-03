@@ -7,7 +7,10 @@
 //! (vector_standard R9.3). A query may set its own probes, the
 //! document's NEIGHBOR PARTITION PROBES (§9.2). A quantized index measures
 //! codes and gives RERANK_FACTOR times k candidates, re-scored exactly by
-//! the caller's `exact` (R7.1).
+//! the caller's `exact` (R7.1). It scores each code by its codec's measure
+//! of codes from the query, prepared once a search, where the codec has
+//! one, and a range search only by one in the metric's units. Otherwise it
+//! decodes each code into the search's buffer (RULES.md D2790).
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -17,7 +20,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use super::write::floats_of;
 use super::{Inner, Ivf, Shape, lists};
 use crate::disk::pager::PageId;
-use crate::engine::hnsw::{Filter, Probe, RERANK_FACTOR, Search, finish};
+use crate::engine::hnsw::{Codec, Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
@@ -28,9 +31,14 @@ const POOLED: usize = 64;
 
 /// A row and its distance, ordered by distance, then row (R9.5).
 #[derive(Debug, Clone, Copy)]
-struct Near {
-    distance: f32,
-    row: u64,
+pub(super) struct Near {
+    pub(super) distance: f32,
+    pub(super) row: u64,
+    /// The squared norm of its decoded vector.
+    pub(super) norm: f32,
+    /// Where a search that measures its pool again on decoded vectors
+    /// (D2790) keeps its code, in codes of `Buffers::codes`.
+    pub(super) slot: usize,
 }
 
 impl Ord for Near {
@@ -57,19 +65,21 @@ impl Eq for Near {}
 #[derive(Default)]
 pub struct Buffers {
     page: Vec<u8>,
-    vector: Vec<f32>,
-    order: Vec<(f32, usize)>,
+    pub(super) vector: Vec<f32>,
+    pub(super) order: Vec<(f32, usize)>,
     heap: BinaryHeap<Near>,
+    /// The codes of a pool measured again on decoded vectors, by slot.
+    pub(super) codes: Vec<u8>,
 }
 
 impl Inner {
     /// A buffer set, kept or new.
-    fn buffers(&self) -> Buffers {
+    pub(super) fn buffers(&self) -> Buffers {
         lock_builtin(&self.buffers).pop().unwrap_or_default()
     }
 
     /// Gives `buffers` back.
-    fn give(&self, buffers: Buffers) {
+    pub(super) fn give(&self, buffers: Buffers) {
         let mut kept = lock_builtin(&self.buffers);
         if kept.len() < POOLED {
             kept.push(buffers);
@@ -78,14 +88,14 @@ impl Inner {
 
     /// The lists a search scans. It is the search's own count, else the
     /// index's, else one in eight, and at least one and at most all.
-    fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
+    pub(super) fn probes(&self, asked: Option<usize>, lists: usize) -> usize {
         let set = asked.unwrap_or_else(|| self.tuning.probes.load(Relaxed));
         let probes = if set == 0 { lists.div_ceil(AUTO_PROBE_SHARE) } else { set };
         probes.clamp(1, lists.max(1))
     }
 
     /// Orders `state`'s lists by their centroids' distance from `q`.
-    fn order(&self, state: &Shape, q: &[f32], order: &mut Vec<(f32, usize)>) {
+    pub(super) fn order(&self, state: &Shape, q: &[f32], order: &mut Vec<(f32, usize)>) {
         order.clear();
         if state.centroids.is_empty() {
             order.push((0.0, 0));
@@ -96,14 +106,15 @@ impl Inner {
     }
 
     /// Scans list `at` of `state`, giving `sink` each live entry's
-    /// distance from `q` and row, of the rows `filter` takes; the live
-    /// entries it held, and those taken.
-    fn scan(
+    /// distance from the query of `gauge`, row and norm, and its stored
+    /// code or vector, of the rows `filter` takes; the live entries it
+    /// held, and those taken.
+    pub(super) fn scan(
         &self,
         state: &Shape,
-        (q, at): (Probe<'_>, usize),
+        (gauge, at): (Gauge<'_>, usize),
         b: &mut Buffers,
-        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near)),
+        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near, &[u8])),
     ) -> Result<(u64, u64)> {
         let Buffers { page, vector, .. } = b;
         vector.resize(self.dims, 0.0);
@@ -118,12 +129,19 @@ impl Inner {
                     continue;
                 }
                 taken = taken.saturating_add(1);
-                let stored = e.get(lists::ENTRY_HEAD..).unwrap_or_default();
-                match &state.codec {
-                    Some(codec) => codec.decode(stored, vector),
-                    None => floats_of(stored, vector),
-                }
-                sink(Near { distance: self.metric.between(q, (vector, lists::norm(e))), row });
+                let (stored, norm) = (e.get(lists::ENTRY_HEAD..).unwrap_or_default(), lists::norm(e));
+                let distance = match (&state.codec, gauge.codes) {
+                    (Some(_), Some(codes)) => codes.distance(stored, norm),
+                    (Some(codec), None) => {
+                        codec.decode(stored, vector);
+                        gauge.metric.between(gauge.probe, (vector, norm))
+                    }
+                    (None, _) => {
+                        floats_of(stored, vector);
+                        gauge.metric.between(gauge.probe, (vector, norm))
+                    }
+                };
+                sink(Near { distance, row, norm, slot: 0 }, stored);
             }
         }
         Ok((held, taken))
@@ -146,24 +164,36 @@ impl Ivf {
         // The shape is taken under the lock, and its lists read after
         // (R-ERR-4), so the filter, codec and metric run with no lock held.
         let state = self.snapshot()?;
-        let wanted = if state.codec.is_some() && inner.tuning.rerank.load(Relaxed) { k.saturating_mul(RERANK_FACTOR) } else { k };
         let probes = inner.probes(probes, state.heads.len());
         let mut b = inner.buffers();
         inner.order(&state, q, &mut b.order);
         let mut heap = std::mem::take(&mut b.heap);
         heap.clear();
+        let mut codes = std::mem::take(&mut b.codes);
         let order = std::mem::take(&mut b.order);
         let mut scanned = Ok(());
         // The entries the first `probes` lists held, and those the filter
         // has taken. Past those lists, scanning goes on until it has taken
         // as many as an unfiltered search measures.
         let (mut quota, mut taken) = (0_u64, 0_u64);
-        let probe = inner.metric.probe(q);
+        let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
+        let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
+        let (pool, rerank) = (k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening()), inner.tuning.rerank.load(Relaxed));
+        let again = state.codec.is_some() && gauge.decodes_pool(rerank);
+        let wanted = if state.codec.is_some() && (rerank || again) { pool } else { k };
+        let width = state.codec.as_deref().map_or(0, Codec::code_bytes);
+        codes.clear();
+        codes.resize(if again { wanted.saturating_mul(width) } else { 0 }, 0);
         for (n, (_, at)) in order.iter().enumerate() {
             if n >= probes && heap.len() >= wanted && taken >= quota {
                 break;
             }
-            match inner.scan(&state, (probe, *at), &mut b, (&mut filter, &mut |near| keep(&mut heap, near, wanted))) {
+            match inner.scan(
+                &state,
+                (gauge, *at),
+                &mut b,
+                (&mut filter, &mut |near, code| keep(&mut heap, near, (wanted, again.then_some((codes.as_mut_slice(), code, width))))),
+            ) {
                 Ok((held, took)) => {
                     quota = if n < probes { quota.saturating_add(held) } else { quota };
                     taken = taken.saturating_add(took);
@@ -174,12 +204,13 @@ impl Ivf {
                 }
             }
         }
+        let mut found = pooled(&mut heap, (state.codec.as_deref().filter(|_| again), gauge), (&codes, width), &mut b.vector);
+        drop(scorer);
         drop(state);
-        let mut found: Vec<(f32, u64)> = heap.drain().map(|n| (n.distance, n.row)).collect();
-        (b.heap, b.order) = (heap, order);
+        (b.heap, b.order, b.codes) = (heap, order, codes);
         inner.give(b);
         scanned?;
-        let kept = if exact.is_some() { k } else { wanted };
+        let kept = if exact.is_some() || again { k } else { wanted };
         finish(&mut found, exact, kept);
         Ok(found)
     }
@@ -202,20 +233,22 @@ impl Ivf {
         let order = std::mem::take(&mut b.order);
         let mut found = Vec::new();
         let mut scanned = Ok(());
-        let probe = inner.metric.probe(q);
+        let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
+        let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), true));
         for (_, at) in order.iter().take(probes) {
             scanned = inner
                 .scan(
                     &state,
-                    (probe, *at),
+                    (gauge, *at),
                     &mut b,
-                    (&mut filter, &mut |near| found.extend((near.distance <= radius).then_some((near.distance, near.row)))),
+                    (&mut filter, &mut |near, _| found.extend((near.distance <= radius).then_some((near.distance, near.row)))),
                 )
                 .map(|_| ());
             if scanned.is_err() {
                 break;
             }
         }
+        drop(scorer);
         drop(state);
         b.order = order;
         inner.give(b);
@@ -229,14 +262,52 @@ impl Ivf {
     }
 }
 
-/// Keeps `near` among the `k` nearest of `heap`.
-fn keep(heap: &mut BinaryHeap<Near>, near: Near, k: usize) {
-    if heap.len() < k {
-        heap.push(near);
-    } else if heap.peek().is_some_and(|far| near < *far) {
-        heap.pop();
-        heap.push(near);
+/// The (distance, row) of each of `heap`'s entries, which it empties.
+/// Given a codec, a search not re-ranked whose pool is measured again on
+/// decoded vectors (D2790), each entry's code in `kept` is decoded
+/// into `vector` and measured by `gauge`, so the rows asked are the pool's
+/// nearest decoded, as a search decoding every code found them. Only the
+/// pool's codes are decoded, once the scan is done.
+fn pooled(
+    heap: &mut BinaryHeap<Near>,
+    (codec, gauge): (Option<&dyn Codec>, Gauge<'_>),
+    (kept, width): (&[u8], usize),
+    vector: &mut Vec<f32>,
+) -> Vec<(f32, u64)> {
+    let Some(codec) = codec else { return heap.drain().map(|n| (n.distance, n.row)).collect() };
+    vector.resize(gauge.probe.0.len(), 0.0);
+    heap.drain().map(|n| (settled(&n, (codec, gauge), (kept, width), vector), n.row)).collect()
+}
+
+/// The distance by `gauge` of the vector `codec` decodes into `vector` of
+/// the code `near` keeps in `kept`, of codes of `width` bytes (D2790).
+pub(super) fn settled(near: &Near, (codec, gauge): (&dyn Codec, Gauge<'_>), (kept, width): (&[u8], usize), vector: &mut [f32]) -> f32 {
+    let at = near.slot.saturating_mul(width);
+    codec.decode(kept.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
+    gauge.metric.between(gauge.probe, (&*vector, near.norm))
+}
+
+/// Codes kept by slot, of `width` bytes each, with the code of the entry
+/// at hand: (codes, code, width).
+pub(super) type Slots<'a> = Option<(&'a mut [u8], &'a [u8], usize)>;
+
+/// Keeps `near` among the `k` nearest of `heap`. Given `codes`, of codes
+/// of `width` bytes, its code goes in the slot of the entry it displaces,
+/// or the next slot free.
+pub(super) fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, codes): (usize, Slots<'_>)) {
+    let full = heap.len() >= k;
+    if full && heap.peek().is_none_or(|far| near >= *far) {
+        return;
     }
+    near.slot = if full { heap.pop().map_or(0, |far| far.slot) } else { heap.len() };
+    if let Some((codes, code, width)) = codes {
+        let at = near.slot.saturating_mul(width);
+        let (slot, kept) = (codes.get_mut(at..at.saturating_add(width)), code.get(..width));
+        if let (Some(slot), Some(kept)) = (slot, kept) {
+            slot.copy_from_slice(kept);
+        }
+    }
+    heap.push(near);
 }
 
 impl Ivf {

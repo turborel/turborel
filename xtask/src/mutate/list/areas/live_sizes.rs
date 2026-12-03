@@ -57,7 +57,7 @@ pub const LIVE_SIZES: [Mutation; 15] = [
         name: "workers-of-none-fixed",
         package: Package::Core,
         breaks: "EXECUTOR.WORKERS of 0 plans by the processors counted (RULES.md D2520, D682)",
-        file: "src/physical/parallel.rs",
+        file: "src/physical/parallel/threads.rs",
         original: "        0 => db.jobs.processors().get(),",
         replacement: "        0 => 1,",
         integration: &[],

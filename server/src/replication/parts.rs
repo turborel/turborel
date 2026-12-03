@@ -156,7 +156,7 @@ impl Parts {
 impl Spreader for Parts {
     fn members(&self) -> Vec<Member> {
         let me = self.transport.me();
-        self.links.up_members().into_iter().filter(|m| *m != me).map(|m| Member { id: m.0 }).collect()
+        self.links.up_members().into_iter().filter(|m| *m != me).map(|m| Member { id: m.0, threads: self.transport.stated(m) }).collect()
     }
 
     fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {
@@ -306,9 +306,14 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(
 // Unit tests of a part's timing (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
-    use super::Timing;
+    use turborel::error::{Code, SqlError};
+    use turborel::parts::PartLink;
+
+    use super::super::net::write_frame;
+    use super::{Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
     /// heartbeat and a tick to have applied through a part's position, and
@@ -323,5 +328,55 @@ mod tests {
         assert_eq!((of.beat, of.catch_up, of.lost()), (ms(100), ms(150), ms(500)));
         assert_eq!(Timing::ticking(ms(50), (4, 10)).catch_up, ms(250), "the heartbeat counts");
         assert_eq!(Timing::ticking(ms(20), (2, 10)).catch_up, ms(60), "the tick counts");
+    }
+
+    /// How `wire` is given up, reading until it is. A frame heard comes
+    /// back as its own end, and None if it goes on past a bound that only
+    /// turns a hang into a failure (R-TEST-5).
+    fn given_up(wire: &Wire) -> Option<Result<Vec<u8>, SqlError>> {
+        let began = Instant::now();
+        loop {
+            match wire.recv(Duration::from_millis(10)) {
+                Ok(None) => {}
+                Ok(Some(heard)) => return Some(Ok(heard)),
+                Err(e) => return Some(Err(e)),
+            }
+            if began.elapsed() > Duration::from_secs(5) {
+                return None;
+            }
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D1515, D1519. A part's link whose
+    /// other side stops sending while its connection stays open, as a
+    /// half open connection or a stalled member does, is given up as lost
+    /// a view timeout after the last frame heard, with SQLCODE -919. A side
+    /// that sends only its heartbeats is kept while it sends them, so it is
+    /// given up only once the side beating has written its last.
+    #[test]
+    fn a_link_silent_but_open_is_lost_after_a_view_timeout() {
+        let runtime = crate::runtime::runtime(Some(1)).unwrap();
+        let timing = Timing::ticking(Duration::from_millis(20), (2, 10));
+        let (silent_end, held_open) = tokio::io::duplex(1_usize << 16);
+        let silent = Wire::over(silent_end, (runtime.handle(), timing), Arc::new(Serving::default()));
+        let why = given_up(&silent).unwrap().unwrap_err();
+        assert_eq!(why.code, Code::Connection, "{why:?}");
+        assert!(why.msg.contains("nothing heard"), "{why:?}");
+        drop(held_open);
+        let (beaten_end, mut beating_end) = tokio::io::duplex(1_usize << 16);
+        let beaten = Wire::over(beaten_end, (runtime.handle(), timing), Arc::new(Serving::default()));
+        let beating = runtime.spawn(async move {
+            for _ in 0_u32..15 {
+                tokio::time::sleep(timing.beat).await;
+                if write_frame(&mut beating_end, &[]).await.is_err() {
+                    return None;
+                }
+            }
+            Some(beating_end)
+        });
+        let then = given_up(&beaten);
+        assert!(beating.is_finished(), "heartbeats keep it until the last: {then:?}");
+        let held = runtime.block_on(beating).unwrap();
+        assert!(held.is_some(), "the beating side wrote every heartbeat");
     }
 }

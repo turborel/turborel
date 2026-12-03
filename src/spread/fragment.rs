@@ -10,7 +10,9 @@
 //! ```text
 //! part:   tables (count u32, each: name | generation u32 | degree u32) |
 //!         plan | cuts (count u32, each: kind u8, 1 row ids (count u32,
-//!         each u64) | 2 keys (count u32, each bytes))
+//!         each u64) | 2 keys (count u32, each bytes)) | ranked (count
+//!         u32, each: index (str), statistics), the indexes ascending
+//! statistics: as `fulltext/shipped.rs` writes them
 //! name:   auth (str), ident (str)
 //! plan:   tag u8, then by tag (fragment/plan.rs)
 //! expr:   tag u8, then by tag (fragment/expr.rs)
@@ -28,19 +30,33 @@
 //! else, an outer reference, a subquery not settled, NEXT VALUE FOR, an
 //! invoked routine, a function not deterministic or a plug-in's, a type
 //! or value a plug-in made, or a large object held elsewhere, keeps the
-//! part home, and `encode` gives none.
+//! part home, and `encode` gives none. A value or type of a kind built in
+//! goes.
 //!
 //! A table is named with its generation and degree. A member whose
 //! catalog holds it otherwise refuses the part, as it reads another table.
+//!
+//! A part calling Rank by an index, or reading its greatest through one,
+//! carries the statistics its statement read of that index, its totals
+//! and those of every term the calls' patterns expand to (RULES.md
+//! D1578). The member weighs by them, not by its own, which are of its own
+//! copy as far as it applied the log. A part whose statistics the index
+//! cannot send, or more than `MOST_RANKED` indexes', stays home. A member
+//! refuses bytes of more, of an index it does not hold, or of statistics
+//! malformed (`Shipped::read`), and the asking node reads the part
+//! (RULES.md D1519).
 
 mod built;
+mod calls;
 mod cond;
 mod expr;
 mod named;
 mod plan;
 
 pub use built::{broadcast, built, settled};
+use named::built_in_kinds;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::bytes::{Put, Reader};
@@ -48,9 +64,11 @@ use crate::catalog::QualifiedName;
 use crate::catalog::codec::{put_name, qualified};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
-use crate::exec::Db;
+use crate::exec::{Db, Shipments};
+use crate::fulltext::shipped::Shipped;
 use crate::physical::{NodeCount, Plan};
 use crate::storage::Cuts;
+use crate::value::Value;
 
 /// \[DESIGN\] The deepest a plan, an expression or a condition of a part
 /// nests (RULES.md R-CF-6). One deeper keeps its part home.
@@ -64,6 +82,10 @@ const KEY_CUTS: u8 = 2;
 /// What a fragment's bytes are, for messages.
 const WHAT: &str = "fragment of a query";
 
+/// \[DESIGN\] The most indexes a part carries ranking statistics of. A
+/// statement ranks by the few indexes its Rank calls name.
+const MOST_RANKED: usize = 16;
+
 /// \[DESIGN\] (RULES.md D1507) A part received, as a member runs it.
 pub struct Fragment {
     /// The tables it reads, each once, as the member's catalog holds them.
@@ -75,6 +97,17 @@ pub struct Fragment {
     /// The counts of its counted operators, made anew, in the order they
     /// are written, each operator before its inputs.
     pub counts: Vec<Arc<NodeCount>>,
+    /// The ranking statistics its statement read, of each index it ranks
+    /// by (RULES.md D1578).
+    pub shipped: Shipments,
+}
+
+impl Fragment {
+    /// \[DESIGN\] (RULES.md D1578) What a member runs it in, its state
+    /// `st`, Rank weighing there by the statistics its statement read.
+    pub fn db(&self, st: &Arc<State>) -> Db {
+        Db::of(st).shipping(Arc::clone(&self.shipped))
+    }
 }
 
 /// A table a part reads, its generation and its degree.
@@ -102,12 +135,38 @@ pub fn encode(plan: &Plan, db: &Db, cuts: &[Cuts]) -> Option<Vec<u8>> {
         out.put_u32(read.generation);
         out.put_u32(read.degree);
     }
-    plan::Writer::new(db, &mut out).plan(plan, 0)?;
+    let ranked = {
+        let mut writer = plan::Writer::new(db, &mut out);
+        writer.plan(plan, 0)?;
+        writer.ranked
+    };
     out.put_u32(u32::try_from(cuts.len()).ok()?);
     for cut in cuts {
         put_cuts(&mut out, cut)?;
     }
+    put_shipped(&mut out, db, ranked)?;
     Some(out)
+}
+
+/// \[DESIGN\] (RULES.md D1578) The bytes of the statistics of each index
+/// `ranked` names, of the terms of its patterns there, as `db` reads them.
+/// None if an index cannot send them, or they are of more than
+/// `MOST_RANKED` indexes.
+fn put_shipped(out: &mut Vec<u8>, db: &Db, ranked: Vec<(String, Value)>) -> Option<()> {
+    let mut patterns: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for (index, pattern) in ranked {
+        patterns.entry(index).or_default().push(pattern);
+    }
+    if patterns.len() > MOST_RANKED {
+        return None;
+    }
+    out.put_u32(u32::try_from(patterns.len()).ok()?);
+    for (index, asked) in patterns {
+        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&asked).ok()??;
+        out.put_str(&index);
+        shipped.put(out);
+    }
+    Some(())
 }
 
 /// The bytes of a branch's cuts.
@@ -141,7 +200,7 @@ fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
 /// degree, or if the part names a table, index, function, collation or
 /// domain `db` does not hold.
 pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
-    let mut r = Reader::received(bytes, WHAT);
+    let mut r = Reader::received(bytes, WHAT).with_types(built_in_kinds());
     let mut tables = Vec::new();
     for _ in 0..r.u32()? {
         let read = Read { name: qualified(&mut r)?, generation: r.u32()?, degree: r.u32()? };
@@ -155,8 +214,36 @@ pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
     for _ in 0..r.u32()? {
         cuts.push(read_cuts(&mut r)?);
     }
+    let shipped = read_shipped(&mut r, db)?;
     r.finish()?;
-    Ok(Fragment { tables, plan, cuts, counts })
+    Ok(Fragment { tables, plan, cuts, counts, shipped })
+}
+
+/// The ranking statistics of each index, as `put_shipped` wrote them.
+///
+/// # Errors
+///
+/// As `decode`, of more than `MOST_RANKED` indexes, indexes not ascending,
+/// or statistics malformed (`Shipped::read`); SQLCODE -910 if `db` holds
+/// no index of a name.
+fn read_shipped(r: &mut Reader<'_>, db: &State) -> Result<Shipments> {
+    let count = usize::try_from(r.u32()?).unwrap_or(usize::MAX);
+    if count > MOST_RANKED {
+        return Err(r.corrupt(&format!("a part ranks by {count} indexes, more than {MOST_RANKED}")));
+    }
+    let mut shipped = BTreeMap::new();
+    for _ in 0..count {
+        let index = r.str()?;
+        if shipped.last_key_value().is_some_and(|(last, _)| *last >= index) {
+            return Err(r.corrupt("a part's ranked indexes are not ascending"));
+        }
+        if db.catalog.index(&index).is_none() {
+            return Err(missing(&format!("index {index}")));
+        }
+        let statistics = Arc::new(Shipped::read(r)?);
+        shipped.insert(index, statistics);
+    }
+    Ok(Arc::new(shipped))
 }
 
 /// A branch's cuts, as `put_cuts` wrote them.

@@ -3,14 +3,17 @@
 //! against FETCH EXACT, DML and rollback, recovery, options, memory and
 //! what each refuses. The fixture is `vector_indexes/fixture.rs`;
 //! recovery and refusals are `vector_indexes/durable.rs`; the built-in
-//! distances they serve, `vector_indexes/served.rs`.
+//! distances they serve, `vector_indexes/served.rs`; the measure of their
+//! codes and each quantizer's recall, `vector_indexes/codes.rs`.
 
+mod codes;
 mod durable;
 mod fixture;
 mod quantized;
+mod rounds;
 mod served;
 
-use fixture::{METHODS, database, literal, nearest_sql, plan, query_of, recall, vector_of};
+use fixture::{K, METHODS, database, literal, nearest_sql, plan, query_of, recall, vector_of};
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 
@@ -74,6 +77,22 @@ fn create_vector_index_makes_each_method_10_2() {
     }
 }
 
+/// Sets T_V's IVF.PROBES in place to its trained lists, read from the
+/// index, and asserts every search then answers the exact rows.
+fn every_list_probed(db: &turborel::db::Database, s: &turborel::db::Session) {
+    let lists = db.index_lists("T_V").unwrap().unwrap().1.len();
+    assert!(lists > 1, "trained in its build");
+    s.commit().unwrap();
+    s.run(&format!("ALTER INDEX T_V SET (IVF.PROBES = {lists})")).unwrap();
+    s.commit().unwrap();
+    for n in 0..fixture::QUERIES as u64 {
+        let exact = rows(s, &nearest_sql("L2_DISTANCE", n, ("EXACT", ""))).unwrap();
+        assert_eq!(rows(s, &nearest_sql("L2_DISTANCE", n, ("APPROX", ""))).unwrap(), exact, "{lists} probes of query {n}");
+    }
+    let found = recall(s, "L2_DISTANCE", "");
+    assert!((found - 1.0).abs() < f64::EPSILON, "every list probed: recall@10 {found}");
+}
+
 /// Verifies: [EXTENSION] vector_standard §10.5, RULES.md D29, D94.
 /// An index follows DML; a deleted row is never answered, an updated one
 /// is found at its new vector, a null vector is not indexed, and a rolled
@@ -109,7 +128,8 @@ fn dml_and_rollback_are_followed_10_5() {
 /// INFORMATION_SCHEMA.INDEX_OPTIONS; ALTER INDEX ... SET of an option that
 /// changes in place (efSearch, a search list, NPROBE) keeps the index, and
 /// of one that rebuilds it (M, R, the list count) rebuilds it; each still
-/// answers.
+/// answers. An IVF index's NPROBE set in place reaches its searches, so
+/// set to every list it answers the exact rows.
 #[test]
 fn options_are_shown_and_altered_d41() {
     for (method, in_place, rebuilt) in [
@@ -135,6 +155,12 @@ fn options_are_shown_and_altered_d41() {
             s.run(&format!("ALTER INDEX T_V SET ({set})")).unwrap();
             s.commit().unwrap();
             assert!(options(&s).contains(&set.replace(" = ", "=")), "{method}: {set}");
+            if set == "IVF.PROBES = 6" {
+                // An explicit probe count overrides the accuracy target, so
+                // recall at 6 lists depends on the training (RULES.md D1580).
+                every_list_probed(&db, &s);
+                continue;
+            }
             let found = recall(&s, "L2_DISTANCE", "");
             assert!(found >= LEAST_RECALL, "{method} after {set}: recall@10 {found}");
         }
@@ -193,5 +219,38 @@ fn a_budget_too_small_is_refused_or_read_around_d38() {
         let approx = rows(&s, &nearest_sql("L2_DISTANCE", 0, ("APPROX", ""))).unwrap();
         let exact = rows(&s, &nearest_sql("L2_DISTANCE", 0, ("EXACT", ""))).unwrap();
         assert!(refused || approx.iter().filter(|r| exact.contains(r)).count() >= 8, "{method}");
+    }
+}
+
+/// Verifies: [EXTENSION] vector_standard §13 R13.1, RULES.md D94. FETCH
+/// APPROX of a select list naming the vector column and its distance,
+/// beside the distance it orders by, reads an index of each method, as one
+/// naming the row's key alone does, and gives the same rows, each with its
+/// vector read by its row.
+///
+/// Regression (RULES.md R-TEST-7). Such a list made a projection of the
+/// column and the distance below the sort, and the planner read the whole
+/// table instead.
+#[test]
+fn a_select_list_of_the_vector_and_its_distance_reads_the_index_d94() {
+    let db = database(ROWS);
+    let s = db.session("S");
+    let query = literal(&query_of(0));
+    let keys =
+        |sql: &str| -> Vec<String> { rows(&s, sql).unwrap().iter().map(|r| r.split(',').next().unwrap_or_default().to_owned()).collect() };
+    for method in METHODS {
+        s.run(&create(method, "EUCLIDEAN")).unwrap();
+        s.commit().unwrap();
+        let alone = keys(&nearest_sql("L2_DISTANCE", 0, ("APPROX", "")));
+        for list in ["ID, V, L2_DISTANCE(V, {q})", "ID, V", "T.*, L2_DISTANCE(V, {q})"] {
+            let list = list.replace("{q}", &query);
+            let sql = format!("SELECT {list} FROM T ORDER BY L2_DISTANCE(V, {query}) FETCH APPROX FIRST {K} ROWS ONLY");
+            let shown = plan(&s, &sql);
+            assert!(shown.contains(&format!("NearestScan S.T using T_V [{method}]")), "{method}, {list}: {shown}");
+            assert_eq!(keys(&sql), alone, "{method}, {list}");
+        }
+        s.commit().unwrap();
+        s.run("DROP INDEX T_V").unwrap();
+        s.commit().unwrap();
     }
 }

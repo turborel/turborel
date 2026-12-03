@@ -65,7 +65,8 @@ definitions       a schema, a statement that defined or dropped,
                   a spatial reference system or geometry column
 outside any txn   a setting, a user, an owner, a user's leave to create
                   roles, a user's limits, how a user signs in,
-                  a user's default role, a sequence's resume point
+                  a user's default role, a sequence's resume point,
+                  what an index trained
 ends and marks    commit, abort, a statement undone
 checkpoints       a checkpoint, an index entry gone stale
 targets, groups   a restore point, a replica group's new members
@@ -87,7 +88,65 @@ as it likes and change that layout, and the log does not notice.
 
 The log holds no index entries. Its index records are definitions only,
 and after a crash the indexes are mended or rebuilt from the rows (8.9).
-The one exception is a checkpoint's list of stale entries (8.8).
+The exceptions are a checkpoint's list of stale entries (8.8), what an
+index trains, and a graph's links, below.
+
+What an index trains is logged too, as an IVF index's centroids, its
+quantizer's codec and the probes it measured to meet each target
+accuracy (D1580). Training samples the entries in the order
+they reached the index, so the copies of one index on the members of a
+replica group would train apart. The primary logs what its copy trained,
+outside any transaction, under the gate maintenance holds, and after the
+index's own record when a build trains it. A build beside writers trains
+as its fill ends, before that record (D1565), so a copy takes the
+trained state before any write reaches it. A database following the log
+trains nothing of its own. Its copy takes each such record in log
+order and writes its lists anew of its live entries, each in the list
+of the nearest logged centroid, which is the list an insert chooses. So
+every copy holds the same rows in each list, and recovery replays the
+record alike. An index recovery rebuilds of its rows takes the state the
+log held of the one it replaces. The state is the index method's, opaque to the log.
+
+The links of an HNSW or DiskANN graph are logged as well (D1584). A
+node's links follow the nodes there as it is inserted, and writers
+insert beside one another, so a copy inserting apart would link apart.
+Each change the primary's copy makes of its graph is pushed as a delta
+onto the index's queue, under the lock of what it changed, and the
+queue is drained into a LINKED record outside any transaction as the
+change ends. The record is appended unsynced, and the commit after it
+syncs it. A run of the whole graph and what maintenance changes of it
+have no commit after them, so they are synced as they are logged.
+Each delta states what its part of the graph holds after it, so a
+delta applied twice, or over pages written while it is made, leaves
+what it would once. A list a back edge pruned in its order is logged
+as the ids it kept and those it took in, with checks of the list before
+and after. A copy holding the list after passes over it, and one
+holding neither has lost the stream. That copy warns, builds the index
+again of its rows, and waits for a run of the whole graph, which a
+follower's node asks the primary for. The deltas are numbered, the
+index's pages keep the number of the last, and a copy passes over
+those it holds and refuses a gap. So recovery takes back the stale
+entries such an index's checkpoint logged only once it has replayed
+every record, as a change made before would take the numbers of the
+changes after. A row rolled back is taken out of the index, and that is logged
+too. A built index is logged whole after its definition, as a run that
+empties a copy first and carries the codebook its build trained, and so is each index of a database recovered,
+since recovery mended it before its log is set. The run ends with a
+delta of its own, so recovery tells a run a crash cut from one applied
+whole, and builds an index whose run a crash cut again of its rows. A
+follower keeps a cut run, as its stream brings the rest, but builds the
+index of its rows when it is promoted, or when the log it follows goes
+on past a gap after the run, and then waits for a run of the whole. A
+copy replaying the index's definition builds no graph of its rows, as
+the run after it empties the copy first. It holds a run begun until
+that run ends, and meanwhile every approximate search of the index
+declines and a follower takes no checkpoint. A follower, recovery and
+a restore apply the records in log order, and a follower mends no such
+index from its rows. Recovery does, once every record is replayed, as
+the log holds no change undone only by recovery nor a collection the
+crash lost. A hybrid index's vector part is logged so, and
+its text part, which the log does not hold, is mended from the rows
+replayed, or filled from them if a replayed definition made it.
 
 A record of a table with encodings, compression or encryption, is
 sealed whole through them, as the table's pages are (D48). Replay
@@ -275,13 +334,14 @@ L, and recovery from that checkpoint takes it back.
 
 Before the gate shuts, each index method folds what its open would
 otherwise rebuild (D2753). An HNSW index keeps its graph as an image
-and a log of the changes since, and an open replays that log, an insert
-a record. Its fold marks where the log ends and reads each node's count
+and a log of the changes since, and an open applies that log, a run of
+deltas a record (D1584). Its fold logs the deltas queued, marks where
+the log ends and reads the last delta's sequence and each node's count
 with appends held, then writes a new image of the nodes counted while
 writers append to the old log, and then names the image and a new log of
 the records appended meanwhile. It folds only a log whose replay would
 cost more than the image, as measured. The capture then holds the new
-image, so an open after a crash replays only the records the fold left.
+image, so an open after a crash replays only the deltas the fold left.
 
 The image records the definitions, where each table and index is, L,
 the first record of the oldest transaction open at L, the covered

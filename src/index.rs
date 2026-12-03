@@ -20,8 +20,11 @@ pub(crate) use visited::VISITED;
 pub(crate) use visited::visited;
 mod visited;
 pub use key::Key;
-pub use names::{BTREE_METHOD, HASH_METHOD, RTREE_METHOD};
+pub use names::{BTREE_METHOD, HASH_METHOD, ROUNDS_CUT, RTREE_METHOD, WALK_ORDER, nearest_cut_of, nearest_cut_order, scan_cut_order};
+pub use rounds::{Coded, NearestRounds, Round};
 mod counted;
+#[cfg(test)]
+pub(crate) mod cut_check;
 mod entries;
 #[cfg(test)]
 pub(crate) use entries::searched;
@@ -39,13 +42,16 @@ mod prepared_load;
 mod probe;
 mod projection;
 pub mod reachability;
+mod rounds;
 mod rtree;
+mod shares;
 mod sorted_load;
 mod sparse;
 mod spread_load;
 mod stats;
 mod structure;
 mod temporary;
+mod tree_cut;
 mod uses;
 pub(crate) mod vector;
 pub mod xml;
@@ -55,6 +61,11 @@ pub use blink::BTreeMethod;
 pub use concurrent_load::ConcurrentLoad;
 #[cfg(any(test, feature = "test-hooks"))]
 pub use contents::Contents;
+
+/// \[DESIGN\] (RULES.md D1580) What an index trained, as its method writes
+/// it, and the rows of each of its lists, ascending, for a test to compare.
+#[cfg(any(test, feature = "test-hooks"))]
+pub type Listed = (Vec<u8>, Vec<Vec<u64>>);
 pub use diskann::{DISKANN_METHOD, DiskAnnMethod};
 pub use fulltext::{FULLTEXT_METHOD, FullTextMethod};
 pub use hash::HashMethod;
@@ -63,12 +74,13 @@ pub use ivf::{IVF_METHOD, IvfMethod};
 pub use json::{JSON_METHOD, JsonMethod};
 pub use labels::{LABELS_METHOD, LabelsMethod};
 pub use nearest::{Approximation, FilterHint, NearestQuery, NearestSupport, NeighbourEntries, RowFilter, same_metric};
-pub use prepared_load::{Prepared, PreparedLoad, beside_only};
+pub use prepared_load::{Begun, InTurn, Job, Pieces, Prepared, PreparedLoad, beside_only};
 pub use probe::{ColumnComparison, KeyOrder, Predicate, Probe};
 pub use projection::KeyProjection;
 pub use reachability::{REACHABILITY_METHOD, ReachabilityMethod};
 pub use rtree::{Envelopes, KeyPairs, RTreeMethod};
-pub use sorted_load::{LoadKind, SortedLoad, load_by_one, whole_only};
+pub use shares::{Shares, Stamp, Walk, share_cuts, walks_alike};
+pub use sorted_load::{Cut, LoadKind, RangeJob, SortedLoad, bounds_of, load_by_one, range_of, whole_only};
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
 pub use spread_load::SpreadLoad;
 pub use structure::Index;

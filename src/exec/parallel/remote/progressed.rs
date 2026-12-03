@@ -78,20 +78,21 @@ mod tests {
     use crate::parts::wire::Message;
     use crate::physical::Count;
 
-    /// The counts of `bytes`, a done message of morsel 3 with no error,
-    /// none if it is not one.
+    /// The counts of `bytes`, a done message of morsel 3 with no tally and
+    /// no error, none if it is not one.
     fn counts_of(bytes: &[u8]) -> Option<Vec<u64>> {
-        if let Ok(Message::Done(3, counts, None)) = Message::decode(bytes) { Some(counts) } else { None }
+        if let Ok(Message::Done(3, counts, None, None)) = Message::decode(bytes) { Some(counts) } else { None }
     }
 
-    /// A done message of morsel 3, its counts `counts`, with no error.
+    /// A done message of morsel 3, its counts `counts`, with no tally and
+    /// no error.
     fn done(counts: &[u64]) -> Vec<u8> {
         let mut bytes = vec![7, 3, 0, 0, 0];
         bytes.extend(u32::try_from(counts.len()).unwrap().to_le_bytes());
         for c in counts {
             bytes.extend(c.to_le_bytes());
         }
-        bytes.push(0);
+        bytes.extend([0, 0]);
         bytes
     }
 
@@ -104,8 +105,8 @@ mod tests {
     /// back, and the member's rows are noted as not known, not as none.
     #[test]
     fn a_members_rows_read_ride_its_done_counts_either_way() {
-        let newer = Message::Done(3, vec![7, 900], None).encode();
-        assert_eq!(newer, [7, 3, 0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 132, 3, 0, 0, 0, 0, 0, 0, 0]);
+        let newer = Message::Done(3, vec![7, 900], None, None).encode();
+        assert_eq!(newer, [7, 3, 0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 132, 3, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(newer, done(&[7, 900]));
         let counts = counts_of(&newer).unwrap();
         let stepped: Vec<u64> = [0_u64].iter().zip(&counts).map(|(_, c)| *c).collect();

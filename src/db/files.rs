@@ -202,6 +202,10 @@ pub(super) struct Reopening {
     indexes: HashMap<(String, u32), Vec<u8>>,
     made: Vec<QualifiedName>,
     unbuilt: Vec<String>,
+    /// \[DESIGN\] (RULES.md D1584) The indexes a definition replayed made
+    /// or made again, whose records of their structure, a run of the whole
+    /// first, the replay applied after.
+    replayed: Vec<String>,
 }
 
 /// How a database's files are opened. It holds the options, the lock of
@@ -402,7 +406,7 @@ impl Database {
         let imaging = std::time::Instant::now();
         running::begun((fs, dir), (&*catalog, self.snapshot()?.compact_after()), (opened, &image))?;
         let opened = opened.timed(catalog_read, imaging.elapsed());
-        self.set_log(log)?;
+        self.set_log_opened(log, matches!((opened, mode), (Opened::Recovered(_), Mode::Serve)))?;
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
         self.follow_if(mode, (image.through, image.start), &image.covered)?;

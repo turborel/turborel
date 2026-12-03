@@ -11,9 +11,10 @@
 use super::super::PhysicalPlanner;
 use crate::catalog::{IndexDesc, QualifiedName};
 use crate::index::{Approximation, FilterHint, NearestQuery};
-use crate::logical::{Cond, Hints, Search, SearchTarget, Strategy};
+use crate::logical::{Cond, Expr, Hints, Search, SearchTarget, Strategy, render_expr};
 use crate::settings::{VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_SEARCH_LIST};
 use crate::storage::cost_of;
+use crate::value::CompOp;
 
 /// [R13.2] Below this estimated share of the rows, the condition is
 /// applied first, by the ordinary plan. This is a pre-filter.
@@ -65,6 +66,46 @@ impl ApproximateRead {
         };
         Approximation { widen, radius, filter, ..probe(self.target, first) }
     }
+}
+
+impl super::NearestRead {
+    /// \[EXTENSION\] Of a range search (§9.4, R9.1), the distance the
+    /// condition keeps rows below or at, from a conjunct comparing the
+    /// measure with a number, either side.
+    pub(crate) fn radius(&self) -> Option<f64> {
+        let measure = render_expr(&self.measure, &[]);
+        let mut found = None;
+        for conjunct in self.condition.iter().flat_map(conjuncts) {
+            let Cond::Compare(a, op, b) = conjunct else { continue };
+            let bound = match (op, a, b) {
+                (CompOp::Lt | CompOp::Le, e, Expr::Const(v)) | (CompOp::Gt | CompOp::Ge, Expr::Const(v), e) => {
+                    (render_expr(e, &[]) == measure).then(|| v.as_f64()).flatten()
+                }
+                (_, _, _) => None,
+            };
+            if let Some(r) = bound {
+                found = Some(found.map_or(r, |f: f64| f.min(r)));
+            }
+        }
+        found
+    }
+
+    /// \[DESIGN\] (RULES.md D1579) What each part of it asks its index,
+    /// and what its index is asked to cut, of its approximation if it has
+    /// one, not widened.
+    pub(crate) fn cut_approximation(&self) -> Option<Approximation> {
+        self.approximate.as_ref().map(|plan| plan.approximation(self.first, 1, self.radius()))
+    }
+}
+
+/// The conjuncts of `c`.
+fn conjuncts(c: &Cond) -> Vec<&Cond> {
+    if let Cond::And(a, b) = c {
+        let mut all = conjuncts(a);
+        all.extend(conjuncts(b));
+        return all;
+    }
+    vec![c]
 }
 
 /// The request `target` makes of a search of `first` rows, as the

@@ -80,6 +80,8 @@ pub(crate) use partial::{MERGED, Merged, PART_TYPE, PARTIAL, Partial, Split, par
 mod periods;
 pub use octet_like::OctetLike;
 pub use periods::PeriodTest;
+mod per_call;
+pub use per_call::PerCall;
 pub mod lobs;
 pub use listagg::{LISTAGG, Listagg, ListaggSpec, MAX_LISTAGG_LENGTH, Truncation};
 mod json;
@@ -132,7 +134,7 @@ pub use xml::{
     XmlCopy, XmlDocument, XmlElement, XmlForest, XmlIs, XmlParse, XmlPi, XmlSerialize, XmlText, xml_lexical, xml_mapped,
     xml_schema_restriction, xml_schema_type, xml_text,
 };
-pub use xml::{Evaluation, RegularColumn, TableColumn, XmlExistsOf, XmlFilter, XmlQueryOf, XmlRowsOf, XmlTableOf};
+pub use xml::{Evaluation, RegularColumn, TableColumn, XmlExistsOf, XmlFilter, XmlQueryOf, XmlRowsOf, XmlSource, XmlTableOf};
 pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDENTIFIER};
 
 /// \[EXTENSION\] A function callable with the opt-in call syntax.
@@ -182,16 +184,19 @@ pub trait ScalarFunction: Send + Sync {
     fn typed_by(&self) -> Option<Vec<DataType>> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1509) Of a function `specialize` gave, the one it was prepared from, so another member of a replica group
+    /// finds that one in its own registry. It gives the same results of any arguments. None by default.
+    fn prepared_of(&self) -> Option<ScalarRef> {
+        None
+    }
     /// Called once per row. Arguments may be null.
     ///
     /// # Errors
     ///
     /// The value cannot be computed, and the statement fails with this error.
     fn call(&self, args: &[Value]) -> Result<Value>;
-    /// \[DESIGN\] As `call`, given where the database keeps temporary
-    /// large objects (RULES.md D79), for a function making a large object
-    /// longer than a chunk. The store is none where no database runs it.
-    /// By default `call`.
+    /// \[DESIGN\] As `call`, given where the database keeps temporary large objects (RULES.md D79), for a function making a large
+    /// object longer than a chunk. The store is none where no database runs it. By default `call`.
     ///
     /// # Errors
     ///
@@ -216,10 +221,8 @@ pub trait ScalarFunction: Send + Sync {
             _ => self.call_with(&args.iter().map(|value| (*value).clone()).collect::<Vec<_>>(), temp),
         }
     }
-    /// \[DESIGN\] Whether a call of it may run long, so the statement
-    /// running it passes itself, to be canceled as the call goes
-    /// (`call_in_statement`, RULES.md D44). An XQuery evaluation is one.
-    /// No by default.
+    /// \[DESIGN\] Whether a call of it may run long, so the statement running it passes itself, to be canceled as the call goes
+    /// (`call_in_statement`, RULES.md D44). An XQuery evaluation is one. No by default.
     fn in_statement(&self) -> bool {
         false
     }
@@ -246,44 +249,38 @@ pub trait ScalarFunction: Send + Sync {
     fn call_warned(&self, args: &[Value], temp: Option<&dyn crate::value::lob::TempLobs>) -> Result<Warned> {
         self.call_with(args, temp).map(|value| (value, None))
     }
-    /// \[DESIGN\] Whether a call may raise a warning, so that it is made
-    /// by `call_warned` and not by the calls that borrow their arguments
-    /// (`exec/eval.rs`). No by default.
+    /// \[DESIGN\] Whether a call may raise a warning, so that it is made by `call_warned` and not by the calls that borrow their
+    /// arguments (`exec/eval.rs`). No by default.
     fn warns(&self) -> bool {
         false
     }
-    /// \[EXTENSION\] Whether an index may find rows for this function in
-    /// a WHERE filter, such as `f(column, ?)` (RULES.md D34).
-    /// True promises that every call accepted by the function's type
-    /// checks returns Boolean or null without an error or side effect.
-    /// Equal inputs give equal answers; a null argument gives null.
-    /// `deterministic` must also return true. These promises hold for the
-    /// function's life. Argument expressions are checked separately, and
-    /// an expression that can raise still requires full evaluation (D15).
-    /// False by default, so a function opts in only by saying so.
+    /// \[EXTENSION\] Whether an index may find rows for this function in a WHERE filter, such as `f(column, ?)` (RULES.md D34).
+    /// True promises that every call accepted by the function's type checks returns Boolean or null without an error or side effect.
+    /// Equal inputs give equal answers; a null argument gives null. `deterministic` must also return true. These promises hold for the
+    /// function's life. Argument expressions are checked separately, and an expression that can raise still requires full evaluation
+    /// (D15). False by default, so a function opts in only by saying so.
     fn index_predicate(&self) -> bool {
         false
     }
-    /// \[EXTENSION\] (RULES.md D106) What this function's value says of
-    /// whether a query's value is empty, if it does, so an XML index may
-    /// find the rows it keeps (`xml::XmlFilter`). XMLEXISTS, XMLQUERY NULL
-    /// ON EMPTY, XMLTABLE's row pattern and a function null exactly when
-    /// its argument is say so. None by default.
+    /// \[EXTENSION\] (RULES.md D106) What this function's value says of whether a query's value is empty, if it does, so an XML index
+    /// may find the rows it keeps (`xml::XmlFilter`). XMLEXISTS, XMLQUERY NULL ON EMPTY, XMLTABLE's row pattern and a function null
+    /// exactly when its argument is say so. None by default.
     fn xml_filter(&self) -> Option<XmlFilter> {
         None
     }
-    /// \[DESIGN\] Whether no call of it raises an error, of any arguments
-    /// its type checks accept, but the statement's cancellation, so a
-    /// conjunct of it need not see every row (RULES.md D15). XMLEXISTS
-    /// of a query that raises none is one (`xquery::Reduction::raise_free`).
-    /// No by default.
+    /// \[DESIGN\] Whether no call of it raises an error, of any arguments its type checks accept, but the statement's cancellation, so
+    /// a conjunct of it need not see every row (RULES.md D15). XMLEXISTS of a query that raises none is one
+    /// (`xquery::Reduction::raise_free`). No by default.
     fn raise_free(&self) -> bool {
         false
     }
-    /// \[EXTENSION\] Whether a call of `args` may be part of an index's key
-    /// (`index/expression.rs`, RULES.md D92). True promises that
-    /// it raises no exception condition for any values of their types,
-    /// those constant being these, and gives one value of equal ones,
+    /// \[DESIGN\] (RULES.md D1509) Of a function the binder made for one call, what made it, so another member of a replica group
+    /// makes it again (`PerCall`). None by default, as of a function a registry holds by its name.
+    fn per_call(&self) -> Option<PerCall<'_>> {
+        None
+    }
+    /// \[EXTENSION\] Whether a call of `args` may be part of an index's key (`index/expression.rs`, RULES.md D92). True promises that
+    /// it raises no exception condition for any values of their types, those constant being these, and gives one value of equal ones,
     /// whatever its session. False by default.
     fn index_safe(&self, _args: &[crate::index::expression::KeyArgument<'_>]) -> bool {
         false

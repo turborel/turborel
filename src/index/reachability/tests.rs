@@ -192,3 +192,45 @@ fn refused_labels_and_layouts_answer_nothing() {
     assert_eq!(method.create(&[int(), wide]).err().unwrap().code, Code::Unsupported);
     assert_eq!(method.create(&[int()]).err().unwrap().code, Code::Unsupported);
 }
+
+/// Verifies: [DESIGN] RULES.md D1576, D1508. A read of every edge is cut
+/// into up to 1, 4 and 16 parts holding its entries each once, and a copy
+/// filled in the reverse order, with edges written and taken back between,
+/// cut where the first was holds the same entries part by part. An empty
+/// index is one empty part, and no other probe is cut.
+#[test]
+fn a_read_of_every_edge_is_cut_into_the_same_parts_on_either_copy() {
+    let method = ReachabilityMethod::in_memory();
+    let (first, second) = (index(&method), index(&method));
+    let (cuts, parts) = crate::index::cut_check::covering(&first, &Probe::All, 4);
+    assert!(cuts.is_empty() && parts == vec![Vec::new()]);
+    let edges = random_edges(5, 300, 4_000);
+    for (row, (s, t)) in edges.iter().enumerate() {
+        first.insert(Key(vec![n(*s), n(*t)]), u64::try_from(row).unwrap()).unwrap();
+    }
+    for (row, (s, t)) in edges.iter().enumerate().rev() {
+        second.insert(Key(vec![n(*s), n(*t)]), u64::try_from(row).unwrap()).unwrap();
+        if row % 5 == 0 {
+            second.insert(Key(vec![n(1), n(2)]), 90_000).unwrap();
+            second.remove(&Key(vec![n(1), n(2)]), 90_000).unwrap();
+        }
+    }
+    for most in [1, 4, 16] {
+        crate::index::cut_check::alike(&first, &second, &Probe::All, most);
+    }
+    assert!(crate::index::cut_check::alike(&first, &second, &Probe::All, 16) > 4, "many parts");
+    assert!(first.cuts(&Probe::Compare { op: CompOp::Eq, value: n(1) }, 4).is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1570, D1576. A populated reachability
+/// index cuts a probe of each kind exactly when its method says before the
+/// read that it does, which is every edge alone.
+#[test]
+fn a_reachability_index_cuts_each_kind_of_probe_as_its_method_says() {
+    let ix = index(&ReachabilityMethod::in_memory());
+    for (row, (s, t)) in random_edges(9, 200, 2_000).iter().enumerate() {
+        ix.insert(Key(vec![n(*s), n(*t)]), u64::try_from(row).unwrap()).unwrap();
+    }
+    let probes = crate::index::cut_check::every_kind(&n(5), vec![crate::index::cut_check::any_call()]);
+    assert_eq!(crate::index::cut_check::agrees(&ix, REACHABILITY_METHOD, &probes), 1, "every edge alone");
+}

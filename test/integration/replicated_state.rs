@@ -19,7 +19,6 @@ use turborel::log::{FileLog, FileLogOptions, Log, Lsn};
 use turborel::params::Load;
 use turborel::value::Value;
 use turborel::value::lob::Lob;
-use turborel::value::types::TypeRegistry;
 
 use crate::common::{Scratch, after_crash, contents, exec, number, os, rows};
 use crate::file_manager::keeping;
@@ -71,7 +70,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 29] = [
+const WRITERS: [Writer; 31] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -196,6 +195,8 @@ const WRITERS: [Writer; 29] = [
             db.set_user_limits("D", UserLimits { connections: Some(2), statements: Some(0), workers: None }).unwrap();
         },
     },
+    Writer { kind: 29, run: trained },
+    Writer { kind: 30, run: linked },
     Writer {
         kind: 31,
         run: |db| {
@@ -213,6 +214,34 @@ const WRITERS: [Writer; 29] = [
         },
     },
 ];
+
+/// An IVF index built of enough rows to train, so what it trained is
+/// logged (RULES.md D1580).
+fn trained(db: &Database) {
+    committed(db, &["CREATE TABLE VT (K INTEGER, V VECTOR(4, FLOAT32))"]);
+    let s = db.session("APP");
+    for start in (0..700).step_by(100) {
+        let values: Vec<String> = (start..start + 100)
+            .map(|k| format!("({k}, TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32'))", k % 7, k % 11, k % 13, k % 17))
+            .collect();
+        s.run(&format!("INSERT INTO VT VALUES {}", values.join(", "))).unwrap();
+    }
+    s.commit().unwrap();
+    committed(db, &["CREATE INDEX VT_V ON VT (V) USING ivf WITH (IVF.METRIC = EUCLIDEAN)"]);
+}
+
+/// An HNSW index whose links are logged as rows are inserted, one
+/// rolled back (RULES.md D1584).
+fn linked(db: &Database) {
+    committed(db, &["CREATE TABLE HT (K INTEGER, V VECTOR(4, FLOAT32))", "CREATE INDEX HT_V ON HT (V) USING hnsw"]);
+    let s = db.session("APP");
+    for k in 0..60 {
+        s.run(&format!("INSERT INTO HT VALUES ({k}, TO_VECTOR('[{},{},{},{}]', 4, 'FLOAT32'))", k % 7, k % 11, k % 13, k % 17)).unwrap();
+    }
+    s.commit().unwrap();
+    s.run("INSERT INTO HT VALUES (99, TO_VECTOR('[9,9,9,9]', 4, 'FLOAT32'))").unwrap();
+    s.rollback().unwrap();
+}
 
 /// Runs `sql` as `auth` and commits it.
 fn committed_as(db: &Database, auth: &str, sql: &str) {
@@ -265,8 +294,10 @@ fn state(db: &Database) -> Vec<String> {
 fn kinds_logged(dir: &Path) -> Vec<u8> {
     let (fs, held) = crate::database::files_at(dir);
     let (log, _) = FileLog::open(fs, &dir.join("log"), &turborel::hash::builtin(), &[], FileLogOptions::default()).unwrap();
-    let kinds: Vec<u8> =
-        log.read_from(Lsn(0)).map(|read| Record::decode(&read.unwrap().1, &TypeRegistry::default()).unwrap().change.kind()).collect();
+    let kinds: Vec<u8> = log
+        .read_from(Lsn(0))
+        .map(|read| Record::decode(&read.unwrap().1, &Database::new().types().unwrap()).unwrap().change.kind())
+        .collect();
     drop((log, held));
     kinds
 }

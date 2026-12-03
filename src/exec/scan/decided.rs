@@ -21,7 +21,7 @@ use crate::txn::TxId;
 use crate::value::{CompOp, Value};
 
 /// A scan's decision of its entries.
-pub(super) struct Deciding {
+pub(in crate::exec) struct Deciding {
     cond: Cond,
     /// The call a point's coordinates decide, if the conjunct is one.
     point: Option<Call>,
@@ -47,7 +47,7 @@ impl Deciding {
     /// The decision of the conjunct `decided` of a scan of `table`
     /// reading no column if `unread`, each row followed by its id if
     /// `located`.
-    pub(super) fn new(decided: Decided, db: &Db, tx: TxId, table: &QualifiedName, (unread, located): (bool, bool)) -> Deciding {
+    pub(in crate::exec) fn new(decided: Decided, db: &Db, tx: TxId, table: &QualifiedName, (unread, located): (bool, bool)) -> Deciding {
         let desc = db.catalog.table(table);
         let width = desc.map(|t| if located { t.columns.len() } else { 0 });
         let srid = desc.and_then(|t| t.columns.get(decided.column)).and_then(|c| fixed_srid(&c.data_type));
@@ -59,7 +59,7 @@ impl Deciding {
     /// `reading`, if the conjunct holds of it. The row of a point entry
     /// decided true is read only if a column is, or a reader may not see
     /// the row. The row of any other entry is read and judged.
-    pub(super) fn row(
+    pub(in crate::exec) fn row(
         &self,
         (storage, ix): (&dyn TableStorage, &KeyShape),
         reading: &mut Reading,

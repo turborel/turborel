@@ -273,6 +273,69 @@ impl Database {
         Arc::clone(self.snapshot()?.index_of(name)?).contents()
     }
 
+    /// \[DESIGN\] Each entry of index `name` whose vector is not its row's
+    /// vector now as the index would keep it, read back of its code under
+    /// the index's own codebook, for a test to check what recovery left
+    /// (RULES.md D1584). Each names the row, what the index holds, and what
+    /// it would keep. None if every entry agrees, or if the index says
+    /// nothing of how it keeps a vector.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index; the index's and its table's
+    /// errors.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_kept_apart(&self, name: &str) -> Result<Vec<String>> {
+        let st = self.snapshot()?;
+        let index = Arc::clone(st.index_of(name)?);
+        let ix = st.catalog.index(name).ok_or_else(|| api("[DESIGN] an index has no definition"))?;
+        let (storage, mut near) = (st.storage_of(&ix.table)?, crate::storage::Near::default());
+        let mut apart = Vec::new();
+        for line in Arc::clone(&index).contents()?.entries {
+            let Some((row, held)) = line.split_once(' ') else { continue };
+            let id = row.parse::<u64>().map_err(|_| api("[DESIGN] a vector entry names no row"))?;
+            let Some(now) = storage.get_near(NO_TRANSACTION, id, None, &mut near)? else {
+                apart.push(format!("{id}: held {held}, of no row"));
+                continue;
+            };
+            let Some(key) = ix.entry_of(&now) else { continue };
+            let Some(kept) = index.kept_vector(&key)? else { return Ok(Vec::new()) };
+            let words: Vec<String> = kept.iter().map(|x| format!("{:08x}", x.to_bits())).collect();
+            let words = words.join(" ");
+            if words != held {
+                apart.push(format!("{id}: held {held}, kept {words}"));
+            }
+        }
+        apart.extend(index.codes_apart()?);
+        Ok(apart)
+    }
+
+    /// \[DESIGN\] The sequence and fingerprint that stamp index `name`'s
+    /// graph, for a test to compare among the members of a group (RULES.md
+    /// D1584).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    #[cfg(feature = "test-hooks")]
+    pub fn index_stamp(&self, name: &str) -> Result<(Option<u64>, Option<u64>)> {
+        let index = Arc::clone(self.snapshot()?.index_of(name)?);
+        Ok((index.structure_seq(), index.fingerprint()))
+    }
+
+    /// \[DESIGN\] Makes index `name`'s fingerprint differ by `by` from
+    /// now on, for a test of a member whose copy is not the one that cut
+    /// (RULES.md D1584).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    #[cfg(feature = "test-hooks")]
+    pub fn skew_index_fingerprint(&self, name: &str, by: u64) -> Result<()> {
+        self.snapshot()?.index_of(name)?.skew_fingerprint(by);
+        Ok(())
+    }
+
     /// \[EXTENSION\] A diagnostic, as `index_entries` is (RULES.md D106). It
     /// gives the rows that index `name`, an XML index, gives for `lookup`,
     /// each once, as its table holds them now of the transactions
@@ -318,7 +381,12 @@ impl Database {
         if self.snapshot()?.catalog.partitioning().is_partitioned(&spec.table) {
             return self.make_template(spec);
         }
-        self.build_index(spec, &|st, tx| st.log_definition(Some(tx), spec.change()))
+        self.build_index(spec, &|st, tx| {
+            st.log_definition(Some(tx), spec.change())?;
+            st.log_built(&spec.table);
+            // [DESIGN] RULES.md D1584. Its structure is logged after it.
+            st.link_built(&spec.name)
+        })
     }
 
     /// Builds the index `spec` describes, as the module's documentation
@@ -477,7 +545,9 @@ impl Database {
             let spec = IndexSpec { name: built.clone(), table: ix.table.clone(), columns, method, options, nulls: ix.nulls, expressions };
             return self.build_index(&spec, &|st, tx| {
                 st.swap_index((&built, name))?;
-                st.log_definition(Some(tx), change.clone())
+                st.log_definition(Some(tx), change.clone())?;
+                st.log_built(&ix.table);
+                st.link_built(name)
             });
         }
         let tx = current.begin();

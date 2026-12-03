@@ -124,6 +124,8 @@ fn branch_steps(branch: &Branch) -> Option<(Vec<Shaped>, Vec<usize>, usize)> {
                 let places = keep.left.iter().map(|c| layout.iter().position(|l| l == c)).collect::<Option<Vec<usize>>>()?;
                 shaped.push(Shaped::Kept(Arc::new(Placed { keep: Arc::clone(keep), places })));
             }
+            // A lateral step runs its query for each row (RULES.md D1605).
+            Step::Lateral(_) => return None,
         }
     }
     Some((shaped, layout, width))
@@ -147,6 +149,7 @@ fn deferred_of(branch: &Branch, above: Deferred) -> Deferred {
         wide = match step {
             Step::Project(exprs) => exprs.len(),
             Step::Probe(table) | Step::Outer(table) => table.shared.joined_layout((&[], wide)).1,
+            Step::Lateral(u) => wide.saturating_add(u.width()),
             Step::Filter(_) | Step::Semi(..) | Step::Runtime(_) | Step::Count(_) | Step::Kept(_) => wide,
         };
     }
@@ -156,7 +159,7 @@ fn deferred_of(branch: &Branch, above: Deferred) -> Deferred {
             Step::Filter(cond) => deferred.filtered(cond),
             Step::Project(exprs) => deferred.projected(exprs),
             Step::Probe(table) => deferred.left_of(table.keys(), left),
-            Step::Outer(_) | Step::Semi(..) => Deferred::default(),
+            Step::Outer(_) | Step::Semi(..) | Step::Lateral(_) => Deferred::default(),
             Step::Runtime(told) => deferred.judged(&told.iter().map(|t| t.column).collect::<Vec<_>>()),
             Step::Count(_) => deferred,
             Step::Kept(keep) => deferred.judged(&keep.left),

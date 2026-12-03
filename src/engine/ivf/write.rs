@@ -217,6 +217,35 @@ impl Ivf {
         Err(contended())
     }
 
+    /// \[DESIGN\] (RULES.md D1565) Adds an entry of each row of `run`
+    /// under its vector, in order. Each is placed with no lock held, as by
+    /// `insert`, and the run is written under one hold of the lock, so a
+    /// fill's workers inserting at once take it once a run.
+    ///
+    /// # Errors
+    ///
+    /// As `insert`. The entries added before the error stay added.
+    pub fn insert_run(&self, run: &[(Vec<f32>, u64)]) -> Result<()> {
+        let inner = &*self.inner;
+        let mut placed = Vec::with_capacity(run.len());
+        for (vector, row) in run {
+            inner.metric.check(vector, inner.dims)?;
+            placed.push((*row, vector_hash(vector), Placed::default()));
+        }
+        for _ in 0..TRIES {
+            let shape = self.snapshot()?;
+            for ((vector, _), (_, _, p)) in run.iter().zip(placed.iter_mut()) {
+                self.place(&shape, vector, p);
+            }
+            let mut state = write(&inner.state)?;
+            if !Arc::ptr_eq(&state.shape, &shape) {
+                continue;
+            }
+            return placed.iter_mut().try_for_each(|(row, hash, p)| self.insert_placed(&mut state, (*row, *hash), p));
+        }
+        Err(contended())
+    }
+
     /// Adds an entry of `row` and `hash`, placed as `p`, to `state`.
     fn insert_placed(&self, state: &mut State, (row, hash): (u64, u64), p: &mut Placed) -> Result<()> {
         let inner = &*self.inner;

@@ -32,7 +32,7 @@ fn rescored_top_k_equals_brute_force() {
             for k in [1, 7, 50, 3_000] {
                 let query = vector(&mut random, signed);
                 let mut rescore = |row: u64| Ok(exact(&data, &query, row));
-                let found = index.top_k(&query, k, Ask { filter: None, rescore: Some(&mut rescore) }, &files.budget).unwrap();
+                let found = index.top_k(&query, k, Ask { filter: None, rescore: Some(&mut rescore), rows: None }, &files.budget).unwrap();
                 let expected = brute(&data, &query, k, &|_| true);
                 if found.complete {
                     assert_eq!(scored(&found), expected, "{layout:?} k={k} signed={signed}");
@@ -95,7 +95,7 @@ fn filtered_top_k_equals_brute_force_over_rows_kept() {
         let query = vector(&mut random, false);
         let mut rescore = |row: u64| Ok(exact(&data, &query, row).filter(|_| row != every.wrapping_add(1).wrapping_mul(3)));
         let mut filter = |row: u64| Ok(keep(row));
-        let ask = Ask { filter: Some(&mut filter), rescore: Some(&mut rescore) };
+        let ask = Ask { filter: Some(&mut filter), rescore: Some(&mut rescore), rows: None };
         let found = index.top_k(&query, 10, ask, &files.budget).unwrap();
         let mut expected = brute(&data, &query, 10, &|row| keep(row) && row != every.wrapping_add(1).wrapping_mul(3));
         if !found.complete {
@@ -119,7 +119,7 @@ fn range_search_equals_brute_force() {
         let query = vector(&mut Random(67), false);
         for least in [8.0_f64, 3.0_f64, 0.5_f64] {
             let mut rescore = |row: u64| Ok(exact(&data, &query, row));
-            let found = index.within(&query, least, Ask { filter: None, rescore: Some(&mut rescore) }, &files.budget).unwrap();
+            let found = index.within(&query, least, Ask { filter: None, rescore: Some(&mut rescore), rows: None }, &files.budget).unwrap();
             let expected: Vec<_> = brute(&data, &query, usize::MAX, &|_| true).into_iter().filter(|(_, s)| *s >= least).collect();
             assert!(found.complete);
             assert_eq!(scored(&found), expected, "{layout:?} {least}");
@@ -173,7 +173,7 @@ fn concurrent_writers_leave_every_posting() {
     for _ in 0_u32..10 {
         let query = vector(&mut random, false);
         let mut rescore = |row: u64| Ok(exact(&left, &query, row));
-        let found = index.top_k(&query, 25, Ask { filter: None, rescore: Some(&mut rescore) }, &files.budget).unwrap();
+        let found = index.top_k(&query, 25, Ask { filter: None, rescore: Some(&mut rescore), rows: None }, &files.budget).unwrap();
         assert_eq!(scored(&found), brute(&left, &query, 25, &|_| true));
     }
 }

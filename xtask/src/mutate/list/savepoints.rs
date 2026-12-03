@@ -97,8 +97,8 @@ pub const SAVEPOINTS: [Mutation; 9] = [
         package: Package::Core,
         breaks: "recovery and a standby make the definitions a rollback to a savepoint canceled",
         file: "src/db/recovery.rs",
-        original: "replaying.cancel(tx, from);",
-        replacement: "let _ = (tx, from);",
+        original: "Change::StatementUndone { from } => replaying.cancel(tx, from),",
+        replacement: "Change::StatementUndone { from } => {\n                let _ = (tx, from);\n            }",
         integration: &[
             "savepoints::durability::recovery_leaves_out_definitions_cancelled_by_a_savepoint",
             "savepoints::durability::a_standby_leaves_out_definitions_cancelled_by_a_savepoint",

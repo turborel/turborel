@@ -110,7 +110,9 @@ impl Analysis {
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }
             | Change::Stale { .. }
-            | Change::LobStale { .. } => {}
+            | Change::LobStale { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. } => {}
         }
     }
 

@@ -39,8 +39,10 @@ have one name.
 
 A large table's index is built on several threads at once, the
 database's workers, as a query reading many rows is read. The index is
-the same on any number of threads. EXECUTOR.DEGREE, as the session sets
-it, bounds the threads, and 1 builds it on the session's thread alone.
+the same on any number of threads, but for the links of an approximate
+vector index's graph, whose inserts may meet in another order.
+EXECUTOR.DEGREE, as the session sets it, bounds the threads, and 1 builds
+it on the session's thread alone.
 
 ```sql
 COMMIT;

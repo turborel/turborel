@@ -44,17 +44,17 @@ fn lists(graph: &Graph) -> Vec<Vec<u32>> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1569. A pass's batches cover its order in
-/// turn, their sizes doubling from 1 to a 50th of the points, and none of
-/// no points.
+/// turn, their sizes doubling from 1, each no larger than the points
+/// before it plus one, and none of no points.
 #[test]
-fn batches_double_from_one_to_a_fiftieth() {
+fn batches_double_from_one() {
     assert_eq!(batches(0), Vec::<(usize, usize)>::new());
-    assert_eq!(batches(3), vec![(0, 1), (1, 2), (2, 3)], "a 50th of 3 is one point");
+    assert_eq!(batches(3), vec![(0, 1), (1, 3)]);
     let all = batches(1000);
     let sizes: Vec<usize> = all.iter().map(|(lo, hi)| hi - lo).collect();
-    assert_eq!(&sizes[..6], [1, 2, 4, 8, 16, 20]);
-    assert!(sizes.iter().all(|&s| s <= 20));
+    assert_eq!(sizes, [1, 2, 4, 8, 16, 32, 64, 128, 256, 489]);
     assert!(all.windows(2).all(|w| w[0].1 == w[1].0), "each starts where the last ended");
+    assert!(all.iter().all(|&(lo, hi)| hi - lo <= lo + 1), "no batch outgrows the points before it");
     assert_eq!((all.first().unwrap().0, all.last().unwrap().1), (0, 1000));
 }
 

@@ -15,8 +15,15 @@ use crate::common::{Scratch, after_crash, rows};
 pub const DIMS: usize = 16;
 /// The rows asked of a nearest query.
 pub const K: usize = 10;
-/// The query vectors a recall is measured over.
-pub const QUERIES: usize = 20;
+/// The query vectors a recall is measured over, each query's recall one
+/// trial as RULES.md D1580 counts them. An IVF index at default options
+/// reached a recall at 10 of 0.913 at least over 200 queries, its
+/// queries' recalls spread by a standard deviation of 0.1005 at most. A
+/// measure clears 0.9 at 95% confidence on one side when 1.645 × 0.1005 /
+/// √n ≤ 0.913 − 0.9, so n ≥ (1.645 × 0.1005 / 0.013)² = 161.7, and 162 is
+/// the least. The rows, the queries and every index's seed are fixed, so
+/// each run measures the same recall.
+pub const QUERIES: usize = 162;
 /// The methods tested, each of its own metric option group.
 pub const METHODS: [&str; 3] = ["diskann", "hnsw", "ivf"];
 

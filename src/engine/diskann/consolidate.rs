@@ -14,6 +14,8 @@
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
+use crate::engine::hnsw::random::vector_hash;
+use crate::engine::spread::{Alone, Spread};
 use crate::error::Result;
 use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
@@ -39,12 +41,18 @@ impl DiskAnn {
     }
 
     fn consolidation_due(&self) -> bool {
+        if self.following() {
+            return false;
+        }
         let (live, dead) = (self.inner.live.load(Ordering::Acquire), self.inner.dead.load(Ordering::Acquire));
         let percent = self.tuning().map_or(0, |t| u64::from(t.consolidate_percent));
         dead > 0 && dead.saturating_mul(PERCENT) > live.saturating_add(dead).saturating_mul(percent)
     }
 
     fn training_due(&self) -> bool {
+        if self.following() {
+            return false;
+        }
         let trained = read(&self.inner.book).map_or(true, |b| b.codes.is_some());
         let at = self.tuning().map_or(u64::MAX, |t| u64::from(t.train_at));
         self.inner.plugins.quantizer.is_some() && !trained && self.inner.live.load(Ordering::Acquire) >= at
@@ -57,9 +65,18 @@ impl DiskAnn {
     /// The quantizer's or metric's, and the buffer pool's. A failed pass
     /// leaves the graph searchable and is tried again later.
     pub fn maintain(&self) -> Result<bool> {
+        let done = self.maintain_once();
+        let logged = self.log_pending();
+        done.and_then(|done| logged.map(|()| done))
+    }
+
+    /// `maintain`'s work, its deltas pushed and not yet logged. A copy
+    /// following another's deltas consolidates and trains nothing of its
+    /// own (RULES.md D1584).
+    fn maintain_once(&self) -> Result<bool> {
         if self.training_due() {
             let sample = self.sample(SAMPLE)?;
-            self.train(&sample)?;
+            self.train(&sample, &Alone)?;
             self.refresh_cache()?;
             return Ok(true);
         }
@@ -72,6 +89,45 @@ impl DiskAnn {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// \[DESIGN\] (RULES.md D1565, D1584) Trains its codes as a build
+    /// beside writers ends, if training is due, the codebook's passes and
+    /// the encoding run by `spread`, the fill's workers, and makes its
+    /// hot-node cache again. It samples the live nodes in the order of
+    /// their rows, whatever order the workers inserted them in, so a build
+    /// trains one codebook at any degree. Whether it trained. The
+    /// codebook's delta is pushed, and a build logs the index whole after
+    /// its definition, its codebook with it.
+    ///
+    /// # Errors
+    ///
+    /// As `train` and `refresh_cache`.
+    pub fn train_built(&self, spread: &dyn Spread) -> Result<bool> {
+        if !self.training_due() {
+            return Ok(false);
+        }
+        let sample = self.sample_by_row(SAMPLE)?;
+        self.train(&sample, spread)?;
+        self.refresh_cache()?;
+        Ok(true)
+    }
+
+    /// Up to `most` live vectors, evenly spread over the live nodes taken
+    /// in the order of their rows and then their vectors' hashes.
+    fn sample_by_row(&self, most: usize) -> Result<Vec<f32>> {
+        let next = lock_builtin(&self.inner.alloc).next;
+        let mut found = Vec::new();
+        let mut node = Node::default();
+        for id in 0..next {
+            self.read_node(id, &mut node)?;
+            if node.live() {
+                found.push((node.row, vector_hash(&node.vector), std::mem::take(&mut node.vector)));
+            }
+        }
+        found.sort_unstable_by_key(|(row, hash, _)| (*row, *hash));
+        let step = found.len().checked_div(most.max(1)).unwrap_or(0).max(1);
+        Ok(found.iter().step_by(step).flat_map(|(_, _, v)| v.iter().copied()).collect())
     }
 
     /// Up to `most` live vectors, evenly spread over the nodes.

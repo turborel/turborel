@@ -13,10 +13,12 @@
 //! * No method calls back into a `Database` or holds a lock across a
 //!   call (RULES.md R-ERR-4).
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use super::metric::{COSINE, DOT, EUCLIDEAN, EUCLIDEAN_SQUARED, MANHATTAN, VectorMetric};
 use super::{Element, VectorRef, single};
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 
 /// PQ, product quantization.
@@ -50,6 +52,24 @@ pub trait Quantizer: Send + Sync {
         code_bytes: usize,
         seed: u64,
     ) -> Result<Box<dyn Codebook>>;
+    /// \[DESIGN\] (RULES.md D1569) As `train`, the work of its passes cut
+    /// by the sample alone into pieces `spread` runs, so the codebook is the
+    /// one `train` gives at any degree. By default `train`, on the calling
+    /// thread, for a quantizer whose training is too short to cut.
+    ///
+    /// # Errors
+    ///
+    /// As `train`, and `Spread::each`'s.
+    fn train_spread(
+        &self,
+        sample: &mut dyn Iterator<Item = Result<Vec<f32>>>,
+        dims: u32,
+        (code_bytes, seed): (usize, u64),
+        spread: &dyn Spread,
+    ) -> Result<Box<dyn Codebook>> {
+        let _ = spread;
+        self.train(sample, dims, code_bytes, seed)
+    }
     /// The codebook `Codebook::write` wrote.
     ///
     /// # Errors
@@ -68,10 +88,43 @@ pub trait Codebook: Send + Sync {
     fn encode(&self, v: &[f32], out: &mut [u8]);
     /// The vector `code` stands for, into `out` (cleared first).
     fn decode(&self, code: &[u8], out: &mut Vec<f32>);
+    /// The vector `code` stands for, into `out`, which holds `dims`
+    /// elements, so a search that decodes many codes allocates nothing.
+    /// By default it decodes by `decode` and copies.
+    fn decode_into(&self, code: &[u8], out: &mut [f32]) {
+        let mut values = Vec::with_capacity(out.len());
+        self.decode(code, &mut values);
+        out.iter_mut().zip(values).for_each(|(o, v)| *o = v);
+    }
     /// A measure of codes from `query` by `metric`.
     fn table<'a>(&'a self, query: &[f32], metric: &'a dyn VectorMetric) -> Box<dyn CodeDistance + 'a>;
+    /// \[DESIGN\] (RULES.md D2790) How `table` measures codes by `metric`.
+    /// By default it gives the metric's distance to the vector a code
+    /// stands for.
+    fn ranks(&self, metric: &dyn VectorMetric) -> Ranking {
+        let _ = metric;
+        Ranking::Metric
+    }
     /// Appends its bytes to `out`, for `Quantizer::read`.
     fn write(&self, out: &mut Vec<u8>);
+}
+
+/// \[DESIGN\] (RULES.md D2790) How a codebook's measure of codes from a
+/// query stands to a metric, so an index knows whether to measure codes by
+/// it or to decode them itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ranking {
+    /// It is the metric's distance to the vector a code stands for, near
+    /// enough, so it ranks codes as the metric does and a radius compares
+    /// to it.
+    Metric,
+    /// It ranks codes as the metric would rank the vectors they stand
+    /// for, near enough, but in units of its own, so no radius compares
+    /// to it.
+    Order,
+    /// It decodes each code and asks the metric, which an index can do
+    /// itself without its allocations.
+    Decoded,
 }
 
 /// The approximate distance from one query to codes.
@@ -172,14 +225,24 @@ pub(crate) fn finish(m: Measure, sum: f64, squares: f64, query_norm: f64) -> f32
 }
 
 /// A measure of codes by decoding each and asking the metric. It serves a
-/// metric a codebook does not tabulate, such as a user-defined one.
+/// metric a codebook does not tabulate, such as a user-defined one. Its
+/// buffers are kept between codes, so measuring one allocates nothing.
 pub(crate) struct Decoding<'a, B: Codebook + ?Sized> {
     /// The codebook.
-    pub(crate) book: &'a B,
+    book: &'a B,
     /// The query's FLOAT32 elements.
-    pub(crate) query: Vec<u8>,
+    query: Vec<u8>,
     /// The metric.
-    pub(crate) metric: &'a dyn VectorMetric,
+    metric: &'a dyn VectorMetric,
+    /// A code's decoded elements, and then their FLOAT32 bytes.
+    scratch: RefCell<(Vec<f32>, Vec<u8>)>,
+}
+
+impl<'a, B: Codebook + ?Sized> Decoding<'a, B> {
+    /// The measure of `book`'s codes from `query` by `metric`.
+    pub(crate) fn new(book: &'a B, query: &[f32], metric: &'a dyn VectorMetric) -> Decoding<'a, B> {
+        Decoding { book, query: packed(query), metric, scratch: RefCell::new((Vec::new(), Vec::new())) }
+    }
 }
 
 /// `v` as packed FLOAT32 elements.
@@ -189,9 +252,13 @@ pub(crate) fn packed(v: &[f32]) -> Vec<u8> {
 
 impl<B: Codebook + ?Sized> CodeDistance for Decoding<'_, B> {
     fn distance(&self, code: &[u8]) -> f32 {
-        let mut values = Vec::new();
-        self.book.decode(code, &mut values);
-        let bytes = packed(&values);
+        // A code distance is asked by one search at a time, never again
+        // from within the metric, so the borrow is never taken twice.
+        let Ok(mut scratch) = self.scratch.try_borrow_mut() else { return UNMEASURED };
+        let (values, bytes) = &mut *scratch;
+        self.book.decode(code, values);
+        bytes.clear();
+        bytes.extend(values.iter().flat_map(|x| x.to_le_bytes()));
         let view = |packed_bytes| VectorRef {
             element: Element::Float32,
             dims: self.book.dims(),
@@ -200,7 +267,7 @@ impl<B: Codebook + ?Sized> CodeDistance for Decoding<'_, B> {
             bytes: packed_bytes,
             indices: None,
         };
-        match super::metric::distance(self.metric, view(&self.query), view(&bytes)) {
+        match super::metric::distance(self.metric, view(&self.query), view(bytes)) {
             Ok(Some(d)) => {
                 let d = single(d);
                 if d.is_finite() { d } else { UNMEASURED }

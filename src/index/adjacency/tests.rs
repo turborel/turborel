@@ -10,6 +10,7 @@ use crate::value::{Decimal, Spelled, Value};
 
 mod batch;
 mod compacted;
+mod cut;
 mod reads;
 
 /// An INTEGER column.

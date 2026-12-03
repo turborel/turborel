@@ -574,3 +574,6 @@ mod pages;
 
 // Keys written in key order, a leaf's run at a time (RULES.md D1235).
 mod sorted;
+
+// Ranges of keys loaded apart and joined (RULES.md D1568).
+mod ranges;

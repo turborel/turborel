@@ -70,13 +70,13 @@ impl Graph {
     pub fn compacted(&self) -> Graph {
         let mut out = Graph::new(self.dims, (self.m, self.m0), self.codec().cloned());
         let mut renumbered = vec![NONE; self.len()];
-        let mut buf = vec![0.0_f32; self.dims];
+        let (mut buf, mut code) = (vec![0.0_f32; self.dims], Vec::new());
         for (old, new) in (0..u32::try_from(self.len()).unwrap_or(NONE)).filter(|id| self.is_live(*id)).zip(0..NONE) {
             let row = (self.row(old), self.hash(old), self.count_of(old));
             let level = self.level(old).unwrap_or(0);
             match self.code(old) {
-                Some(code) => out.push_code(row, level, &code),
-                None => out.push(row, level, self.vector(old, &mut buf)),
+                Some(kept) => out.push_code(row, level, &kept, &mut buf),
+                None => out.push(row, level, self.vector(old, (&mut code, &mut buf))),
             };
             if let Some(mark) = renumbered.get_mut(slot(old)) {
                 *mark = new;

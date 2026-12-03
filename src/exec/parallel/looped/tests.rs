@@ -10,7 +10,7 @@ use crate::value::{CompOp, DataType, Spelled};
 
 /// A part run in parallel of `degree`, of no rows.
 fn part(degree: usize) -> Plan {
-    Plan::Parallel(Box::new(Parallel { degree, input: values("part"), spread: 0 }))
+    Plan::Parallel(Box::new(Parallel { degree, input: values("part"), spread: crate::physical::Spread::NONE }))
 }
 
 /// No rows, named `detail`.

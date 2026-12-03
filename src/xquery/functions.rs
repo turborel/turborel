@@ -177,6 +177,10 @@ pub struct Library {
     /// The functions by namespace URI, the empty string of none, then by
     /// local name. A lookup by a name borrowed makes no key.
     functions: HashMap<Box<str>, Locals>,
+    /// \[DESIGN\] How many functions were registered beside the built-in
+    /// ones, so a query of a library of them alone compiles alike on every
+    /// member of a replica group (RULES.md D1509).
+    registered: usize,
 }
 
 impl Default for Library {
@@ -196,7 +200,7 @@ impl Library {
     /// The built-in functions alone.
     #[must_use]
     pub fn builtin() -> Library {
-        let mut library = Library { functions: HashMap::new() };
+        let mut library = Library { functions: HashMap::new(), registered: 0 };
         for f in builtin::all() {
             library.push(f);
         }
@@ -223,7 +227,15 @@ impl Library {
             return Err(SqlError::new(Code::Api, why));
         }
         self.push(f);
+        self.registered = self.registered.saturating_add(1);
         Ok(())
+    }
+
+    /// \[DESIGN\] Whether it holds the built-in functions alone, none
+    /// registered beside them (RULES.md D1509).
+    #[must_use]
+    pub fn built_in_alone(&self) -> bool {
+        self.registered == 0
     }
 
     /// \[EXTENSION\] `f` taken away, as an extension that brought it goes
@@ -232,7 +244,9 @@ impl Library {
         let name = f.name();
         let all = self.functions.get_mut(name.uri.as_deref().unwrap_or_default()).and_then(|locals| locals.get_mut(&*name.local));
         if let Some(all) = all {
+            let before = all.len();
             all.retain(|g| !Arc::ptr_eq(g, f));
+            self.registered = self.registered.saturating_sub(before.saturating_sub(all.len()));
         }
     }
 

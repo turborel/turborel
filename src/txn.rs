@@ -108,6 +108,7 @@ pub(crate) use locks::{TableCounts, TableLock, Wrote, counted_stripes};
 pub(crate) use logging::Held;
 pub(crate) use marks::Mark;
 pub use modes::{LockMode, LockWait, SessionEnd};
+pub(crate) use pending::HELD_BYTES;
 use pending::{First, LogPos, Pending};
 pub use reading::{ReadMode, Reading};
 use stop::Stops;

@@ -8,7 +8,7 @@ use super::Column;
 use super::index::located;
 use crate::error::{Code, Result};
 use crate::index::{
-    Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, NearestQuery, Probe, RowFilter,
+    Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, LoadKind, NearestQuery, Probe, RowFilter,
 };
 use crate::memory::MemoryBudget;
 use crate::storage::RowId;
@@ -230,6 +230,14 @@ fn diskann_rerank_gives_the_whole_list_or_the_rows_asked() {
     let q = query("COSINE", 3, None);
     let on = found(&index, &q, None).unwrap().unwrap();
     assert!(on.len() > K, "the list of 64: {}", on.len());
+    let (table, off) = described("diskann", &[("DISKANN.RERANK", "OFF")]);
+    index.reconfigure((&table, &off));
+    assert_eq!(found(&index, &q, None).unwrap().unwrap().len(), K);
+}
+
+/// A table T and an index T_V of `method` on its column 0, of the
+/// options `options`.
+fn described(method: &str, options: &[(&str, &str)]) -> (crate::catalog::TableDesc, crate::catalog::IndexDesc) {
     let name = crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() };
     let table = crate::catalog::TableDesc {
         periods: Vec::new(),
@@ -242,19 +250,18 @@ fn diskann_rerank_gives_the_whole_list_or_the_rows_asked() {
         generation: 0,
         temporary: None,
     };
-    let off = crate::catalog::IndexDesc {
+    let index = crate::catalog::IndexDesc {
         name: "T_V".into(),
         table: name,
         columns: vec![0],
-        method: "diskann".into(),
+        method: method.into(),
         unique: false,
-        options: vec![("DISKANN.RERANK".into(), Value::Char("OFF".into()))],
+        options: options.iter().map(|(k, v)| ((*k).into(), Value::Char((*v).into()))).collect(),
         collations: Vec::new(),
         nulls: false,
         expressions: Vec::new(),
     };
-    index.reconfigure((&table, &off));
-    assert_eq!(found(&index, &q, None).unwrap().unwrap().len(), K);
+    (table, index)
 }
 
 /// COSINE of `a` and `b` summed by three separate folds, the reference the
@@ -340,4 +347,94 @@ fn every_method_answers_counts_and_refuses_comparisons() {
         index.discard();
         drop(index);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1569, D1565. An IVF index's whole load,
+/// which trains on every entry before it writes any, runs its passes on a
+/// fill's workers. Its load beside writers, an insert of each entry, is
+/// inserts on every worker at once instead.
+#[test]
+fn an_ivf_whole_load_runs_on_a_fills_workers() {
+    let index: Arc<dyn Index> = Arc::from(IvfMethod::in_memory().create(&[column()]).unwrap());
+    assert!(index.spread_load(LoadKind::Whole).is_some());
+    assert!(index.spread_load(LoadKind::BesideWriters).is_none());
+    assert!(index.concurrent_load(LoadKind::BesideWriters).is_some());
+    assert!(index.concurrent_load(LoadKind::Whole).is_none());
+}
+
+/// Verifies: [DESIGN] RULES.md D1569, D1565. An HNSW index that keeps
+/// codes trains its quantizer on every entry of a whole load before it
+/// links any, so that load runs its pieces on a fill's workers. Without a
+/// quantizer its whole load is inserts at once, and beside writers it is
+/// so either way.
+#[test]
+fn a_quantized_hnsw_whole_load_runs_on_a_fills_workers() {
+    let (table, desc) = described("hnsw", &[("HNSW.QUANTIZER", "SQ8")]);
+    let quantized: Arc<dyn Index> = Arc::from(HnswMethod::in_memory().create_on(&[column()], (&table, &desc)).unwrap());
+    assert!(quantized.spread_load(LoadKind::Whole).is_some());
+    assert!(quantized.concurrent_load(LoadKind::Whole).is_none());
+    assert!(quantized.concurrent_load(LoadKind::BesideWriters).is_some());
+    let plain: Arc<dyn Index> = Arc::from(HnswMethod::in_memory().create(&[column()]).unwrap());
+    assert!(plain.spread_load(LoadKind::Whole).is_none());
+    assert!(plain.concurrent_load(LoadKind::Whole).is_some());
+}
+
+/// Verifies: [DESIGN] RULES.md D1495, D1565, D1569. An index opened by
+/// its locator, its engine deferred to its first use, offers the loads the
+/// index made does. IVF's and DiskANN's whole loads spread, and an HNSW
+/// index's does once it keeps codes, and each method's load beside writers
+/// is inserts at once.
+#[test]
+fn an_index_reopened_offers_the_parallel_loads() {
+    for method in methods() {
+        let made = method.create(&[column()]).unwrap();
+        let reopened: Arc<dyn Index> = Arc::from(method.open(&[column()], &made.locator()).unwrap().unwrap());
+        assert!(reopened.concurrent_load(LoadKind::BesideWriters).is_some(), "{}", method.name());
+        assert_eq!(reopened.spread_load(LoadKind::Whole).is_some(), method.name() != "hnsw", "{}", method.name());
+    }
+    let (table, desc) = described("hnsw", &[("HNSW.QUANTIZER", "SQ8")]);
+    let method = HnswMethod::in_memory();
+    let made = method.create_on(&[column()], (&table, &desc)).unwrap();
+    let reopened: Arc<dyn Index> = Arc::from(method.open_on(&[column()], &made.locator(), (&table, &desc)).unwrap().unwrap());
+    assert!(reopened.spread_load(LoadKind::Whole).is_some());
+}
+
+/// Adds `n` entries of rows from 0, then a null, to an empty index of
+/// `method` built beside writers, as one part, and gives the index and the
+/// entries it counted.
+fn added_in_runs(method: &dyn IndexMethod, n: u64) -> (Arc<dyn Index>, u64) {
+    let index: Arc<dyn Index> = Arc::from(method.create(&[column()]).unwrap());
+    let mut entries = (0..n).map(|r| Ok((key(r), r))).chain(std::iter::once(Ok((Key(vec![Value::Null]), n))));
+    let mut added = 0_u64;
+    index.concurrent_load(LoadKind::BesideWriters).unwrap().add_each(&mut entries, &mut added).unwrap();
+    (index, added)
+}
+
+/// Verifies: [DESIGN] RULES.md D1565. A part's entries added beside
+/// writers as runs of inserts are each found under its vector and
+/// counted, a null among them added as nothing, of each method. Of an IVF
+/// index, past two runs' length, each found on both sides of each run's
+/// end. An error ends the adds, and the runs written before it stay
+/// counted.
+#[test]
+fn a_parts_entries_are_inserted_in_runs() {
+    for method in methods() {
+        let (index, added) = added_in_runs(&*method, 300);
+        assert_eq!(added, 301, "{}", method.name());
+        for r in [0, 150, 299] {
+            assert_eq!(index.rows(&key(r)).unwrap(), [r], "{}: row {r}", method.name());
+        }
+    }
+    let (index, added) = added_in_runs(&IvfMethod::in_memory(), 9_000);
+    assert_eq!(added, 9_001);
+    for r in [0, 4_095, 4_096, 8_191, 8_192, 8_999] {
+        assert_eq!(index.rows(&key(r)).unwrap(), [r], "row {r}");
+    }
+    let failing: Arc<dyn Index> = Arc::from(IvfMethod::in_memory().create(&[column()]).unwrap());
+    let mut broken =
+        (0..5_000).map(|r| Ok((key(r), r))).chain(std::iter::once(Err(crate::error::SqlError::new(Code::Io, "[DESIGN] read"))));
+    let mut counted = 0_u64;
+    let error = failing.concurrent_load(LoadKind::BesideWriters).unwrap().add_each(&mut broken, &mut counted);
+    assert_eq!(error.unwrap_err().code, Code::Io);
+    assert_eq!(counted, 4_096, "the one run written");
 }

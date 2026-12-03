@@ -2,14 +2,13 @@
 //! key begins with a tag byte naming what it records, so the kinds of
 //! entry share one B-link tree and each kind's entries are adjacent.
 //!
-//! * `C` holds the documents indexed, their lengths summed, and the next
-//!   document number to give.
+//! * `C` holds the documents indexed and their lengths summed.
 //! * `L` language name holds nothing. It records a language of a document
 //!   indexed other than the index's, kept once one is (`languages.rs`).
 //! * `D` row, document hash holds the versions of the row holding the
 //!   document, its number, and its length in words that are not stop words.
 //! * `H` document hash, row holds nothing. It finds the rows of a document.
-//! * `N` document number holds the row and document hash it numbers, and
+//! * `N` document number, its row and sequence (`numbers.rs`), holds the row and document hash it numbers, and
 //!   the document's length, so ranking reads one entry.
 //! * `P` term, 0, document number holds a block of the term's postings in
 //!   up to `MOST_BLOCK_DOCUMENTS` documents from that number on
@@ -29,6 +28,8 @@
 //! row big-endian too. Other numbers in values are little-endian, as
 //! `crate::bytes` writes them, or variable-length.
 
+pub(super) use super::numbers::{DOCNO_BYTES, DocNo};
+use super::numbers::{docno_bytes, docno_from, numbered, sequence_of};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
@@ -65,8 +66,6 @@ pub(super) const HASH_BYTES: usize = 16;
 const ROW_BYTES: usize = 8;
 /// Bytes of a chunk's number in a key.
 const CHUNK_BYTES: usize = 2;
-/// Bytes of a document number.
-pub(super) const DOCNO_BYTES: usize = 8;
 /// Bytes of a block key besides its term, the tag, the 0 ending the term
 /// and the first document number.
 pub(super) const BLOCK_OVERHEAD: usize = 2 + DOCNO_BYTES;
@@ -106,9 +105,9 @@ fn term_prefix(tag: u8, term: &[u8], more: usize) -> Vec<u8> {
 }
 
 /// The key of `term`'s block from document number `docno` on.
-pub(super) fn block_key(term: &[u8], docno: u64) -> Vec<u8> {
+pub(super) fn block_key(term: &[u8], docno: DocNo) -> Vec<u8> {
     let mut key = term_prefix(POSTING, term, DOCNO_BYTES);
-    key.extend_from_slice(&docno.to_be_bytes());
+    key.extend_from_slice(&docno_bytes(docno));
     key
 }
 
@@ -128,24 +127,23 @@ pub(super) fn block_range(term: &[u8]) -> (Vec<u8>, Vec<u8>) {
 /// # Errors
 ///
 /// SQLCODE -916 if `key` is not one.
-pub(super) fn block_docno(key: &[u8], term: &[u8]) -> Result<u64> {
-    let number = key.get(term.len().saturating_add(2)..).ok_or_else(corrupt)?;
-    Ok(u64::from_be_bytes(number.try_into().map_err(|_| corrupt())?))
+pub(super) fn block_docno(key: &[u8], term: &[u8]) -> Result<DocNo> {
+    docno_from(key.get(term.len().saturating_add(2)..).ok_or_else(corrupt)?)
 }
 
 /// The key of chunk `chunk` of `term`'s places past its block in the
 /// document numbered `docno`.
-pub(super) fn overflow_key(term: &[u8], docno: u64, chunk: u16) -> Vec<u8> {
+pub(super) fn overflow_key(term: &[u8], docno: DocNo, chunk: u16) -> Vec<u8> {
     let mut key = term_prefix(OVERFLOW, term, DOCNO_BYTES.saturating_add(CHUNK_BYTES));
-    key.extend_from_slice(&docno.to_be_bytes());
+    key.extend_from_slice(&docno_bytes(docno));
     key.extend_from_slice(&chunk.to_be_bytes());
     key
 }
 
 /// The key of the document numbered `docno`.
-pub(super) fn number_key(docno: u64) -> Vec<u8> {
+pub(super) fn number_key(docno: DocNo) -> Vec<u8> {
     let mut key = vec![NUMBER];
-    key.extend_from_slice(&docno.to_be_bytes());
+    key.extend_from_slice(&docno_bytes(docno));
     key
 }
 
@@ -182,6 +180,18 @@ pub(super) fn document_key(doc: Doc) -> Vec<u8> {
     key.extend_from_slice(&doc.row.to_be_bytes());
     key.extend_from_slice(&doc.hash);
     key
+}
+
+/// The bounds of the document keys of `row`. They run from the tag and
+/// row to the tag and row followed by one more 0xFF byte than a hash has,
+/// which is past every document of the row.
+pub(super) fn row_range(row: RowId) -> (Vec<u8>, Vec<u8>) {
+    let mut lower = vec![DOCUMENT];
+    lower.extend_from_slice(&row.to_be_bytes());
+    let mut upper = lower.clone();
+    upper.extend_from_slice(&[u8::MAX; HASH_BYTES]);
+    upper.push(u8::MAX);
+    (lower, upper)
 }
 
 /// The document a document key names.
@@ -252,15 +262,15 @@ pub(super) fn tag_range(tag: u8) -> (Vec<u8>, Vec<u8>) {
     (vec![tag], vec![tag.saturating_add(1)])
 }
 
-/// A document entry's value, the versions holding it, its number, and
-/// its length in words that are not stop words, a variable-length
-/// integer each.
+/// A document entry's value, the versions holding it, its number's
+/// sequence, and its length in words that are not stop words, a
+/// variable-length integer each. The number's row is the entry key's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct DocumentValue {
     /// The versions of the row holding the document (`Index`'s counts).
     pub count: u32,
     /// Its document number.
-    pub docno: u64,
+    pub docno: DocNo,
     /// Its words that are not stop words.
     pub length: u32,
 }
@@ -270,19 +280,20 @@ impl DocumentValue {
     pub fn encode(self) -> Vec<u8> {
         let mut out = Vec::with_capacity(VARINT_MOST);
         put_varint(&mut out, u64::from(self.count));
-        put_varint(&mut out, self.docno);
+        put_varint(&mut out, sequence_of(self.docno));
         put_varint(&mut out, u64::from(self.length));
         out
     }
 
-    /// The value `bytes` hold.
+    /// The value `bytes` hold, of the entry of a document of `row`.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if they are not one.
-    pub fn decode(bytes: &[u8]) -> Result<DocumentValue> {
+    pub fn decode(bytes: &[u8], row: RowId) -> Result<DocumentValue> {
         let (count, rest) = take_varint(bytes)?;
-        let (docno, rest) = take_varint(rest)?;
+        let (sequence, rest) = take_varint(rest)?;
+        let docno = numbered(row, sequence).map_err(|_| corrupt())?;
         let (length, rest) = take_varint(rest)?;
         if !rest.is_empty() {
             return Err(corrupt());
@@ -335,14 +346,12 @@ pub struct Totals {
     pub length: u64,
 }
 
-/// The totals entry's value, the totals and the next document number to
-/// give. A number is never given again, so the entry stays once made.
+/// The totals entry's value, the totals. The entry stays once made,
+/// though they come back to 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Counts {
     /// The totals.
     pub totals: Totals,
-    /// The next document number.
-    pub next: u64,
 }
 
 impl Counts {
@@ -351,7 +360,6 @@ impl Counts {
         let mut out = Vec::new();
         out.put_u64(self.totals.documents);
         out.put_u64(self.totals.length);
-        out.put_u64(self.next);
         out
     }
 
@@ -359,11 +367,18 @@ impl Counts {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not some.
+    /// SQLCODE -916 if they are not some, the totals alone or the
+    /// totals and an old counter.
     pub(super) fn decode(bytes: &[u8]) -> Result<Counts> {
         let mut reader = Reader::new(bytes, "full-text totals");
         let totals = Totals { documents: reader.u64()?, length: reader.u64()? };
-        let value = Counts { totals, next: reader.u64()? };
+        let value = Counts { totals };
+        // An entry made before documents were numbered by row ends in
+        // the counter that numbered them. Its number is read and left,
+        // since no document is numbered from it now (D1577).
+        if !reader.at_end() {
+            reader.u64()?;
+        }
         reader.finish()?;
         Ok(value)
     }
@@ -394,7 +409,7 @@ pub(super) fn put_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// The bits a varint byte carries.
-const VARINT_SHIFT: u32 = 7;
+pub(super) const VARINT_SHIFT: u32 = 7;
 /// The flag of a varint byte with more after it.
 const VARINT_MORE: u8 = 0x80;
 /// The bits of a varint byte's value.

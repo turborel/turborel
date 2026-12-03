@@ -28,7 +28,7 @@ use super::{Held, Limit};
 use crate::db::State;
 use crate::error::Result;
 use crate::exec::{Db, RowIter, Runner};
-use crate::physical::{NodeCount, Plan};
+use crate::physical::{NearestRead, NodeCount, Plan};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::{Conjunction, Cuts, Row, Split, TableStorage};
 use crate::txn::TxId;
@@ -72,10 +72,40 @@ impl<'c> Cutting<'c> {
     /// # Errors
     ///
     /// As finding the index, or recording the read, fails.
-    pub(super) fn index(&self, db: &State, tx: TxId, scanned: &Scanned<'_>, (est, n): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
+    pub(super) fn index(&self, db: &Db, tx: TxId, scanned: &Scanned<'_>, (est, n): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
         let Some(cuts) = self.cuts else { return indexed::split(db, tx, scanned, (est, self.rows)) };
         let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
         indexed::split_at(db, tx, scanned, keys.clone())
+    }
+
+    /// \[DESIGN\] (RULES.md D1605) The split of `rows`, rows of constants,
+    /// as branch `n`, into morsels of `rows` rows of the cutting, or at the
+    /// places it was told. None if a row holds anything but a constant.
+    pub(super) fn values(&self, rows: &[Vec<crate::logical::Expr>], n: usize) -> Option<Arc<dyn Split>> {
+        let cuts = match self.cuts.map(|cuts| cuts.get(n)) {
+            None => None,
+            Some(Some(Cuts::Rows(ids))) => Some(ids.as_slice()),
+            Some(Some(Cuts::Keys(_)) | None) => return None,
+        };
+        let listed: Arc<dyn Split> = Arc::new(super::listed::Listed::of(rows, self.rows, cuts)?);
+        Some(listed)
+    }
+
+    /// \[DESIGN\] (RULES.md D1579, D1584) The split of the nearest read
+    /// `read` for `tx` as branch `n`, into parts of about `rows` rows of the
+    /// rows its table held if it is not cut where told. Cut where told, it
+    /// is none if this copy of its index is not the one that cut.
+    ///
+    /// # Errors
+    ///
+    /// As finding the index.
+    pub(super) fn nearest(&self, db: &Db, tx: TxId, read: &NearestRead, n: usize) -> Result<Option<Arc<dyn Split>>> {
+        let Some(cuts) = self.cuts else {
+            let most = crate::physical::parallel_rows(read.rows).div_ceil(self.rows.max(1));
+            return super::nearest::split(db, tx, read, most);
+        };
+        let Some(Cuts::Keys(keys)) = cuts.get(n) else { return Ok(None) };
+        super::nearest::split_told(db, tx, read, keys.clone())
     }
 }
 
@@ -128,6 +158,12 @@ impl CutPart {
             crate::spread::fragment::encode(&sent, db, &cuts)
         });
         Ok(Some((CutPart { pipeline: Arc::new(pipeline), db: db.clone(), tx, limit }, bytes)))
+    }
+
+    /// \[DESIGN\] (RULES.md D1580) The tally of its morsel `n`, once read,
+    /// which its member tells beside the morsel's rows.
+    pub fn tally(&self, n: usize) -> Option<crate::storage::Tally> {
+        self.pipeline.tally(n)
     }
 
     /// \[DESIGN\] (RULES.md D1508) Where each branch of its pipeline is

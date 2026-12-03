@@ -6,6 +6,8 @@
 //! `MAX_NESTING_DEPTH` is planned within half the default stack (RULES.md
 //! R-CF-6).
 
+mod lateral;
+
 use std::sync::Arc;
 
 use super::streamed::Grouping;
@@ -120,7 +122,7 @@ impl PhysicalPlanner<'_> {
     pub(super) fn unnest(&self, u: &Unnest<LogicalPlan>) -> Built {
         let filtered = implied_filter(u);
         let input = self.plan(filtered.as_deref().unwrap_or(&u.input));
-        Built::unordered(Plan::Unnest(Box::new(u.with_input(|_| input))))
+        self.laterally(u, input)
     }
 
     /// The set operation `op` of the plans `left`, whose order is kept,

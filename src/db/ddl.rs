@@ -191,7 +191,9 @@ impl State {
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
             | Change::Sequence { .. }
-            | Change::Reconfiguration { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
+            | Change::Reconfiguration { .. }
+            | Change::Trained { .. }
+            | Change::Linked { .. } => Err(api(format!("[DESIGN] {change:?} is not a change a transaction makes"))),
         }
     }
 }
@@ -239,6 +241,8 @@ impl State {
                 | Change::UserSignIn { .. }
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
+                | Change::Trained { .. }
+                | Change::Linked { .. }
                 | Change::Reconfiguration { .. } => Vec::new(),
             };
             for table in renewed {

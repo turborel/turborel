@@ -9,7 +9,8 @@
 //! Vectors are their floats or codes.
 //!
 //! The stream starts with whether a codec is kept, and its bytes. Then come
-//! the node count, the entry plus one (0 for none), and the top layer. Then
+//! the sequence of the last delta the image holds (RULES.md D1584), the
+//! node count, the entry plus one (0 for none), and the top layer. Then
 //! each node gives its row, count, top layer, vector hash, vector or code,
 //! and a list per layer. A list is its length, the count the heuristic
 //! kept plus one (0 if not known), and its steps.
@@ -22,15 +23,16 @@ use super::measure::Quantizer;
 use super::random::MAX_LEVEL;
 use crate::error::Result;
 
-/// Writes the image of `graph` as `frozen` holds it to `w`. Its codec's
-/// bytes are `bytes`, written by the codec before, as no plug-in is called
-/// under the graph's lock.
+/// Writes the image of `graph` as `frozen` holds it to `w`, holding the
+/// deltas through `seq` (RULES.md D1584). Its codec's bytes are `bytes`,
+/// written by the codec before, as no plug-in is called under the graph's
+/// lock.
 ///
 /// # Errors
 ///
 /// The buffer pool's.
-pub fn write(graph: &Graph, bytes: &[u8], frozen: &Frozen, w: &mut Writer<'_>) -> Result<()> {
-    w.put(&header(graph, bytes, frozen))?;
+pub fn write(graph: &Graph, (bytes, seq): (&[u8], u64), frozen: &Frozen, w: &mut Writer<'_>) -> Result<()> {
+    w.put(&header(graph, (bytes, seq), frozen))?;
     let mut buf = vec![0.0_f32; graph.dims];
     let (mut out, mut list) = (Vec::new(), Vec::new());
     for id in 0..u32::try_from(frozen.n).unwrap_or(NONE) {
@@ -72,9 +74,10 @@ impl Frozen {
     }
 }
 
-/// The image's first bytes, of the codec's `bytes`, the node count, the
-/// entry and the top layer of `frozen`.
-fn header(graph: &Graph, bytes: &[u8], frozen: &Frozen) -> Vec<u8> {
+/// The image's first bytes, of the codec's `bytes`, the sequence `seq`
+/// of the last delta it holds, and the node count, the entry and the top
+/// layer of `frozen`.
+fn header(graph: &Graph, (bytes, seq): (&[u8], u64), frozen: &Frozen) -> Vec<u8> {
     let mut out = Vec::new();
     if graph.codec().is_some() {
         out.push(1);
@@ -83,6 +86,7 @@ fn header(graph: &Graph, bytes: &[u8], frozen: &Frozen) -> Vec<u8> {
     } else {
         out.push(0);
     }
+    put_varint(&mut out, seq);
     put_varint(&mut out, u64::try_from(frozen.n).unwrap_or(u64::MAX));
     put_varint(&mut out, if frozen.entry == NONE { 0 } else { u64::from(frozen.entry).saturating_add(1) });
     out.push(frozen.top);
@@ -102,7 +106,7 @@ fn node(graph: &Graph, (id, frozen): (u32, &Frozen), (out, buf): (&mut Vec<u8>, 
     out.extend_from_slice(&graph.hash(id).to_le_bytes());
     match graph.code(id) {
         Some(code) => out.extend_from_slice(&code),
-        None => put_floats(out, graph.vector(id, buf)),
+        None => put_floats(out, graph.vector(id, (&mut Vec::new(), buf))),
     }
     for l in 0..=level {
         list.clear();
@@ -143,13 +147,13 @@ pub struct Shape<'a> {
     pub quantizer: Option<&'a Arc<dyn Quantizer>>,
 }
 
-/// The graph whose image `r` reads, each node's bytes reserved by
-/// `reserve` as it is read.
+/// The graph whose image `r` reads, and the sequence of its last delta,
+/// each node's bytes reserved by `reserve` as it is read.
 ///
 /// # Errors
 ///
 /// The buffer pool's, SQLCODE -916 for a malformed image, and `reserve`'s.
-pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize) -> Result<()>) -> Result<Graph> {
+pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize) -> Result<()>) -> Result<(Graph, u64)> {
     let codec = match (r.u8()?, shape.quantizer) {
         (0, _) => None,
         (1, Some(quantizer)) => {
@@ -160,6 +164,7 @@ pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize
         (_, _) => return Err(corrupt("its codec is unknown or its quantizer is missing")),
     };
     let mut graph = Graph::new(shape.dims, shape.m, codec);
+    let seq = r.varint()?;
     let n = u32::try_from(r.varint()?).ok().filter(|n| *n < NONE).ok_or_else(|| corrupt("it holds too many nodes"))?;
     let entry = r.varint()?;
     let top = r.u8()?;
@@ -176,7 +181,7 @@ pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize
     }
     graph.set_entry(entry, top);
     graph.recount();
-    Ok(graph)
+    Ok((graph, seq))
 }
 
 /// Reads one node into `graph`, of `n`, its lists read into `list`. Gives
@@ -196,7 +201,7 @@ fn read_node(
     let hash = r.u64()?;
     let id = if graph.code_bytes().is_some() {
         r.bytes(code)?;
-        graph.push_code((row, hash, count), level, code)
+        graph.push_code((row, hash, count), level, code, floats)
     } else {
         r.floats(floats)?;
         graph.push((row, hash, count), level, floats)

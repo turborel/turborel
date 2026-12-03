@@ -6,7 +6,9 @@
 //! back to be read here are dropped. A link lost, a member declining the
 //! part, a message malformed or a morsel the member failed has its
 //! morsels read here, so a member's failure costs time and never a row
-//! (RULES.md D1519).
+//! (RULES.md D1519). A morsel failed is released to the member as it is
+//! heard, so the member's run, which leads only so far past the morsels
+//! released, goes on past it (RULES.md D1514).
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
@@ -88,15 +90,22 @@ impl Shared {
                     kept.extend(rows);
                 }
             }
-            Message::Done(m, counts, failed) => {
+            Message::Done(m, counts, tally, failed) => {
                 if let Some(slot) = slots.get_mut(at(m))
                     && matches!(slot, Slot::Started(p, _) if *p == i)
                 {
                     let Slot::Started(_, rows) = std::mem::replace(slot, Slot::Lost) else { return true };
+                    let lost = failed.is_some();
                     if failed.is_none() {
-                        *slot = Slot::Landed(i, rows, counts);
+                        *slot = Slot::Landed(i, rows, counts, tally);
                     }
                     drop(slots);
+                    // A morsel failed is to be read here, so it is released
+                    // now and the member's run goes on past it (RULES.md
+                    // D1514). A whole one is released as it is taken.
+                    if lost {
+                        self.release(i, at(m));
+                    }
                     self.landed.notify_all();
                 }
             }

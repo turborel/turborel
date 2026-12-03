@@ -71,6 +71,7 @@ impl Binder<'_> {
             input: LogicalPlan::Values { rows: vec![Vec::new()], types: Vec::new() },
             json: None,
             graph: None,
+            lateral: None,
         };
         let one = DataType::row(vec![Field { name: anonymous(0), data_type: element, unnamed: true }]);
         let arg = Expr::Call(ScalarRef(Arc::new(RowOf(one))), vec![value]);

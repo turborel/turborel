@@ -408,6 +408,41 @@ Every built-in method keeps its pages in the same data file as the
 tables, through the same buffer pool (D30). So a checkpoint is one
 commit of tables and indexes together.
 
+An index read in parts, here or on other members of a replica group, is
+cut by its method in an order every member shares, never by its pages
+or its tree's shape (D1570). A B-link tree is cut by its keys. A hash
+index is cut by its keys' hashes with the bits reversed and then rows,
+so a bucket is one run of that order however far its table has grown
+(D1572). An R-tree is cut in stripes by the x of each entry's centre,
+each part reading only the subtrees that may hold its stripe (D1573).
+A json index is cut by its documents, a read of every entry by row and
+a call's search by hash and row, each part reading only its range of
+each posting list (D1574). An XML index is cut by row, since its paths
+are numbered on each member as it meets them, and its probe goes in
+the part (D1575). A label, reachability or adjacency index is cut at
+the keys of its tree, made of values and rows alone (D1576). A
+full-text index numbers its documents by their rows, so it is cut by
+row, and its Rank read carries its statement's statistics to each part
+(D1577, D1578). An IVF index's nearest read is cut by its lists, which
+hold the same rows on every member as its training is logged (D1580).
+The count it probes for a target accuracy is the least it measured to
+meet that accuracy on its own entries each time it trained, logged with
+its centroids. A search of the k nearest goes in rounds of a list a
+part, each part telling its list's tally beside its rows, until the
+asker finds the serial search's stop (D1580). Such a read is priced by
+its lists' entries, measured, and is cut only to spread, where that
+work outweighs its rounds' starts and links, so a short one stays
+serial. An HNSW or DiskANN index's
+nearest read is cut into shares of one whole walk, every part walking
+the graph, which the log makes the same on every member, and keeping the
+candidates whose rows' hashes fall in its share (D1584). An inverted
+index of sparse vectors is cut by row (D1581), and a hybrid index as its
+parts cut theirs (D1582).
+Whether a method cuts a read is decided before the read by the kind of
+its probe, by the same test the method's cuts make, so a read of a probe
+its method never cuts is planned whole and EXPLAIN names no cut of it
+(D1570).
+
 ## 6.12 Indexes over row and column storage
 
 The two contracts meet the row and column storage at a few places, and
@@ -443,23 +478,46 @@ morsels in turn (D1524). Workers make the entries, and most methods are
 written by many threads at once. A method whose load sorts its records
 gives the sort as the cut, and each worker sorts the records of the
 morsels it takes into a run of its own, the runs merged into the one
-order the method builds from (D1521, D1522). A b-tree beside writers has
-each worker load its own run instead, nothing merged, as batches of
-sorted inserts that add their counts (D1566). A method
+order the method builds from (D1521, D1522). A whole load may cut its
+records into ranges of their keys instead, bounded by a sample, each
+range sorted, merged and loaded into leaves of its own on a worker and
+the ranges joined (D1568). A b-tree beside writers has each worker load
+its own run instead, nothing merged, as batches of sorted inserts that
+add their counts (D1566). A full-text index beside writers takes its
+documents a batch at a time in the order one thread reads them, read on
+the workers. Each document is numbered by its row, as a writer numbers
+it (D1577). The workers look for each batch's documents and number them
+in pieces, the batch is counted a leaf at a time under every row lock,
+and the workers write it in pieces while the next batch is read, each
+term's records in one piece, its postings put in row order (D1568). A
+whole load numbers its documents in chunks of whole rows on the workers
+too. A method
 whose structure takes inserts at once has each worker insert the
 entries it makes, beside the others. An HNSW graph so built keeps its
 nodes in arrays reserved ahead, read with no lock, each list written
-under its node's lock, and a DiskANN graph does so beside writers
-(D1565, D1567). Any other method is handed its entries in the order one
+under its node's lock. A DiskANN graph does so beside writers, and an
+IVF index beside writers takes each part's entries as runs of inserts,
+each run written under one hold of its lock (D1565, D1567). Such a
+load beside writers ends by training what its method's maintenance
+would train once the index holds enough entries, on the same workers
+and before the index's definition is logged. IVF trains its centroids
+and places each entry, and an HNSW or DiskANN graph that keeps codes
+trains its codebook and codes its nodes in pieces. So an index built on
+a filled table is logged trained, and every copy holds it so before any
+write (D1565). Any other method is handed its entries in the order one
 thread reads them, each morsel's made by a worker and held until its
 turn, and a method whose add first reads its document has that reading
 done there too (D1527, D1528). One that takes every entry before it
 writes any, as IVF trains its centroids and DiskANN links its graph by
 Vamana's passes, runs the pieces of its passes on the workers, cut by
-its data and never by the threads (D1569). The index is the one a fill
-on one thread makes, whatever the degree, or for a graph whose shape
-depends on the order its inserts meet in, one holding the same rows and
-vectors. Tests show it by a read built for them alone of everything each
+its data and never by the threads (D1569). A quantizer that trains
+does so there too, PQ's k-means cut by its sample alone, and an HNSW
+index whose quantizer trains takes every entry before it links any, so
+its whole load is such a load and not inserts at once, then on more than
+one thread links them in pieces beside one another (D1569). The index is
+the one a fill on one thread makes, whatever the degree, or for a graph
+whose shape depends on the order its inserts meet in, one holding the
+same rows and vectors. Tests show it by a read built for them alone of everything each
 index holds, an approximate one's rows and vectors and its structure's
 invariants (D1529). The fill is bounded by the statement's degree and
 cancel and by its work area (D1523, D1525), and each is told as an
@@ -475,7 +533,8 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235, D1520
-  to D1529, D1565 to D1567 and D1569 in RULES.md, and rule R-ERR-4.
+  to D1529, D1565 to D1570, D1572 to D1578 and D1580 to D1582 in RULES.md,
+  and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
 - The modules `src/storage`, `src/engine`, `src/engine/rows`,

@@ -458,6 +458,66 @@ OK
 (12 rows)
 ```
 
+A query run on more threads than one reads an XML index in parts, as it
+reads a table's rows. They are ranges of rows. An index numbers each
+path as it first meets it, so another member of a replica group, whose
+copy met its paths in another order, numbers them otherwise, but a
+row's id is the same on every member. A part of XML_PROPERTY, keyed by
+row first, reads only its rows' entries. A part of another method reads
+the query's entries and keeps the rows of its range, so the rows
+fetched and checked, which cost the most, are shared among the parts.
+A query the index answers alone is read on one thread, and so is a path
+compared with no value through XML_VALUE, which reads every entry. Such
+a read is planned whole, in no part, and EXPLAIN names no cut of it.
+EXPLAIN names the cut of a read in parts on the part's line.
+
+```sql
+CREATE TABLE ORDERS (ID INTEGER PRIMARY KEY, DOC XML(DOCUMENT));
+INSERT INTO ORDERS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 2999)
+    SELECT I, XMLPARSE(DOCUMENT '<order><item><name>n' || CAST(MOD(I, 4) AS VARCHAR(1)) || '</name></item></order>' STRIP WHITESPACE) FROM N;
+COMMIT;
+CREATE INDEX ORDER_PATHS ON ORDERS (DOC) USING XML_PATH;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*) FROM ORDERS WHERE XMLEXISTS('//item[name = "n1"]' PASSING BY REF DOC) AND ID > 30;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter XMLEXISTS(ORDERS.DOC) AND ORDERS.ID > 30
+       Scan ANN.ORDERS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter XMLEXISTS(ORDERS.DOC) AND ORDERS.ID > 30
+       Scan ANN.ORDERS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by rows of ORDER_PATHS)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter ORDERS.ID > 30 AND XMLEXISTS(ORDERS.DOC)  (est. rows=144)
+         IndexScan ANN.ORDERS using ORDER_PATHS [xml_path]: ORDERS.DOC has //item/name = 'n1'  (est. rows=750, cost=6519.3)
+(17 rows)
+OK
+OK
+```
+
 The [reference](../sql/19-xml.md) gives each function's rules and
 errors, XQuery whole, and the keys of each XML index method.
 

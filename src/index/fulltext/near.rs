@@ -25,7 +25,7 @@ use std::sync::Arc;
 use super::FullTextIndex;
 use super::block::Places;
 use super::cursor::{Cursor, Docs, Every, Meet, Nothing, Terms, Union};
-use super::keys::overflow_key;
+use super::keys::{DocNo, overflow_key};
 use super::plan::{Check, Near, Plan};
 use super::postings::{Position, positions_in};
 use crate::engine::tree::Direction;
@@ -68,7 +68,7 @@ impl NearDocs {
     }
 
     /// The first number at or past `docno` every slot and plan holds.
-    fn meet(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn meet(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         let mut target = docno;
         'round: loop {
             let streams = self.slots.iter_mut().map(|slot| -> &mut dyn Docs { slot }).chain(self.rest.iter_mut().map(|rest| &mut **rest));
@@ -84,7 +84,7 @@ impl NearDocs {
     }
 
     /// Each slot's places in document `docno`, which every slot holds.
-    fn places(&self, docno: u64) -> Result<Vec<Vec<Position>>> {
+    fn places(&self, docno: DocNo) -> Result<Vec<Vec<Position>>> {
         let mut out = Vec::with_capacity(self.slots.len());
         for slot in &self.slots {
             let mut places = Vec::new();
@@ -99,7 +99,7 @@ impl NearDocs {
 }
 
 impl Docs for NearDocs {
-    fn advance_to(&mut self, docno: u64) -> Result<Option<u64>> {
+    fn advance_to(&mut self, docno: DocNo) -> Result<Option<DocNo>> {
         let mut target = docno;
         loop {
             let Some(found) = self.meet(target)? else { return Ok(None) };
@@ -188,7 +188,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// The tree's; SQLCODE -916 if a posting is malformed.
-    pub(super) fn places(&self, term: &[u8], docno: u64) -> Result<Vec<Position>> {
+    pub(super) fn places(&self, term: &[u8], docno: DocNo) -> Result<Vec<Position>> {
         let Some(posting) = self.posting(term, docno)? else { return Ok(Vec::new()) };
         match posting.places {
             Places::Inline(bytes) => positions_in(&bytes),

@@ -58,6 +58,14 @@ impl DiskAnn {
     /// SQLCODE -900 if too many vectors of one row share a hash, or past
     /// 2^32 - 2 nodes. The buffer pool's. A failed call adds no reference.
     pub fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
+        let inserted = self.insert_once(vector, row);
+        // Each change made is logged, though a later one failed.
+        let logged = self.log_pending();
+        inserted.and(logged)
+    }
+
+    /// `insert`'s work, its deltas pushed and not yet logged.
+    fn insert_once(&self, vector: &[f32], row: u64) -> Result<()> {
         self.check_dims(vector)?;
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);
@@ -248,6 +256,13 @@ impl DiskAnn {
     /// SQLCODE -910 for other dimensions, and the buffer pool's. A failed
     /// call takes back nothing.
     pub fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
+        let removed = self.remove_once(vector, row);
+        let logged = self.log_pending();
+        removed.and(logged)
+    }
+
+    /// `remove`'s work, its deltas pushed and not yet logged.
+    fn remove_once(&self, vector: &[f32], row: u64) -> Result<()> {
         self.check_dims(vector)?;
         let mut stored = Vec::new();
         self.inner.shape.vector_bytes(vector, &mut stored);

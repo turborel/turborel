@@ -57,7 +57,7 @@ fn grouping(input: Plan, est: f64) -> Plan {
 }
 
 fn part(input: Plan) -> Plan {
-    Plan::Parallel(Box::new(Parallel { degree: 4, input, spread: 0 }))
+    Plan::Parallel(Box::new(Parallel { degree: 4, input, spread: crate::physical::Spread::NONE }))
 }
 
 fn values(of: &[i128]) -> Plan {

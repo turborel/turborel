@@ -470,7 +470,9 @@ mod tests {
         assert!(in_order(&Plan::Append { left: values(), right: scan(), est: 0.0_f64 }));
         assert!(!in_order(&Plan::Append { left: scan(), right: scan(), est: 0.0_f64 }));
         // A pipeline run in parallel keeps its morsels' order (RULES.md D389).
-        let parallel = |input: Box<Plan>| Plan::Parallel(Box::new(crate::physical::Parallel { degree: 4, input: *input, spread: 0 }));
+        let parallel = |input: Box<Plan>| {
+            Plan::Parallel(Box::new(crate::physical::Parallel { degree: 4, input: *input, spread: crate::physical::Spread::NONE }))
+        };
         assert!(!in_order(&parallel(scan())));
         assert!(in_order(&parallel(values())));
     }

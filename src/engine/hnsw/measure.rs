@@ -7,11 +7,14 @@
 //!
 //! The built-in codec is SQ8, the per-dimension scalar quantization of the
 //! vector_standard §7.2. It keeps each dimension's minimum and step,
-//! and codes a byte a dimension, four times smaller than FLOAT32.
+//! and codes a byte a dimension, four times smaller than FLOAT32. A codec
+//! may measure its codes from a query without decoding them (`scored.rs`).
 
 use std::sync::Arc;
 
+use super::scored::{self, Scorer};
 use crate::bytes::Reader;
+use crate::engine::spread::Spread;
 use crate::error::{Code, Result, SqlError};
 use crate::vector::kernels::squared_norm;
 
@@ -114,9 +117,19 @@ pub trait Codec: Send + Sync {
     /// Writes the code of `vector` to `out`, `code_bytes` long.
     fn encode(&self, vector: &[f32], out: &mut [u8]);
     /// Writes the vector `code` stands for to `out`, as long as a vector.
+    /// It allocates nothing, as a search may decode a code at every step.
     fn decode(&self, code: &[u8], out: &mut [f32]);
     /// Its trained state, as `Quantizer::read` reads it.
     fn write(&self, out: &mut Vec<u8>);
+    /// \[DESIGN\] (RULES.md D2790) The measure of codes from `q` by
+    /// `metric`, prepared once for a search, if the codec has one that
+    /// ranks codes as `metric` ranks the vectors they stand for. With none,
+    /// a search decodes each code and measures it by `metric`, which is
+    /// the default.
+    fn scorer<'a>(&'a self, q: &[f32], metric: &Metric) -> Option<Scorer<'a>> {
+        let _ = (q, metric);
+        None
+    }
 }
 
 /// \[DESIGN\] A kind of codec, by name, trained on a sample.
@@ -129,6 +142,17 @@ pub trait Quantizer: Send + Sync {
     ///
     /// The sample cannot train one.
     fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>>;
+    /// \[DESIGN\] (RULES.md D1569) As `train`, its passes measured in
+    /// pieces `spread` runs, the same codebook at any degree. By default
+    /// `train`, on the calling thread.
+    ///
+    /// # Errors
+    ///
+    /// As `train`, and `Spread::each`'s.
+    fn train_spread(&self, sample: &[f32], dims: usize, seed: u64, spread: &dyn Spread) -> Result<Arc<dyn Codec>> {
+        let _ = spread;
+        self.train(sample, dims, seed)
+    }
     /// The codec `Codec::write` wrote.
     ///
     /// # Errors
@@ -204,6 +228,9 @@ impl Codec for Sq8Codec {
         for x in self.low.iter().chain(&self.step) {
             out.extend_from_slice(&x.to_bits().to_le_bytes());
         }
+    }
+    fn scorer<'a>(&'a self, q: &[f32], metric: &Metric) -> Option<Scorer<'a>> {
+        scored::sq8(q, metric, (&self.low, &self.step))
     }
 }
 

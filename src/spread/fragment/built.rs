@@ -8,7 +8,8 @@
 //! the pipeline down, a join's before those of its probing side, and an
 //! append's left operand's before its right's. A filter's quiet subqueries
 //! are made the constants they settle to before the part is written
-//! (`settled`), as the pipeline makes them (RULES.md D1132).
+//! (`settled`), as the pipeline makes them (RULES.md D1132), and so is a
+//! lateral step's list of rows of constant expressions (RULES.md D1605).
 
 use std::sync::Arc;
 
@@ -98,7 +99,7 @@ fn walked(plan: &Plan, (db, tx): (&Db, TxId), depth: usize) -> Result<Plan> {
         return Ok(Plan::Filter { cond, detail: detail.clone(), est: *est, of_read: *of_read, input });
     }
     if let Some(input) = step_input(plan) {
-        return Ok(with_input(plan, walked(input, (db, tx), deeper)?));
+        return Ok(with_input(plan, stepped(plan, input, (db, tx), deeper)?));
     }
     if let Some((left, right)) = joined(plan) {
         return Ok(with_operands(plan, walked(left, (db, tx), deeper)?, right.clone()));
@@ -110,11 +111,37 @@ fn walked(plan: &Plan, (db, tx): (&Db, TxId), depth: usize) -> Result<Plan> {
     Ok(plan.clone())
 }
 
+/// \[DESIGN\] (RULES.md D1605) `input`, the input of the step `plan`,
+/// settled. Of a lateral step, a list of rows of constant expressions, as
+/// a batch of query vectors is, is made of their values (`listed`), and
+/// so is one counted under it, as EXPLAIN ANALYZE counts it.
+fn stepped(plan: &Plan, input: &Plan, (db, tx): (&Db, TxId), deeper: usize) -> Result<Plan> {
+    let Plan::Unnest(_) = plan else { return walked(input, (db, tx), deeper) };
+    if let Plan::Counted(c) = input {
+        return Ok(Plan::Counted(Box::new(Counted { count: Arc::clone(&c.count), input: listed(&c.input, (db, tx), deeper)? })));
+    }
+    listed(input, (db, tx), deeper)
+}
+
+/// \[DESIGN\] (RULES.md D1605) `input`, a lateral step's input, settled.
+/// A list of rows of constant expressions is made of their values, each
+/// evaluated once here as the part's own split evaluates them
+/// (`exec/parallel/pipeline.rs`), so a member needs no function of
+/// theirs and no slot of the statement's kept plan.
+fn listed(input: &Plan, (db, tx): (&Db, TxId), deeper: usize) -> Result<Plan> {
+    let Plan::Values { rows, detail } = input else { return walked(input, (db, tx), deeper) };
+    Ok(Plan::Values { rows: crate::exec::constants(rows, (db, tx))?, detail: detail.clone() })
+}
+
 /// The input of `plan` if it is a step of a pipeline over one input, a
-/// filter, a projection or a counted operator.
+/// filter, a projection, a counted operator or a lateral step.
 fn step_input(plan: &Plan) -> Option<&Plan> {
     if let Plan::Filter { input, .. } | Plan::Project { input, .. } = plan {
         return Some(input);
+    }
+    // A lateral step, as a filter is (RULES.md D1605).
+    if let Plan::Unnest(u) = plan {
+        return u.lateral.as_ref().map(|_| &u.input);
     }
     if let Plan::Counted(c) = plan { Some(&c.input) } else { None }
 }
@@ -129,6 +156,9 @@ fn with_input(plan: &Plan, input: Plan) -> Plan {
     }
     if let Plan::Counted(c) = plan {
         return Plan::Counted(Box::new(Counted { count: Arc::clone(&c.count), input }));
+    }
+    if let Plan::Unnest(u) = plan {
+        return Plan::Unnest(Box::new(u.with_input(|_| input)));
     }
     plan.clone()
 }

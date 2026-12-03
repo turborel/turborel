@@ -15,6 +15,8 @@ mod error;
 mod features;
 mod file_length;
 mod files;
+#[cfg(test)]
+mod forwards;
 mod internals;
 mod json;
 mod lint_audit;

@@ -63,8 +63,11 @@ impl PhysicalPlanner<'_> {
                 let (named, keyed) = (predicate::named(&probed.probes), Keyed::of_read(self.db, read));
                 let answered = probed.answered(&mut conds);
                 // A function lookup is priced as of every row; an XML lookup by
-                // its index's count.
-                let function = named && !matches!(probed.probes.first(), Some(Probe::Xml(_)));
+                // its index's count. A lookup that decides its call of each
+                // entry has taken the call from the filter (RULES.md D85), so
+                // what the filter keeps is a share of the rows it finds.
+                let decided = probed.decided.as_ref().is_some_and(|d| d.cond.is_some());
+                let function = named && !decided && !matches!(probed.probes.first(), Some(Probe::Xml(_)));
                 let found = if function { cost_of(rows) } else { best.est };
                 (scans::index_scans(keyed.read(read), probed, answered, (best.est, best.cost, best.reverse)), (found, best.est))
             }

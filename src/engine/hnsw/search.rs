@@ -7,13 +7,16 @@
 //! (R9.1).
 //!
 //! The graph is read through a `Source`, so the metric and the filter run
-//! with no lock of the index held (`view`).
+//! with no lock of the index held (`view`). A walk measures what it
+//! reaches by a `Gauge`, which scores a code by the query's measure of
+//! codes where the index keeps codes and its codec has one (RULES.md
+//! D2790), so no node is decoded.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use super::graph::NONE;
-use super::measure::{Metric, Probe};
+use super::scored::Gauge;
 use super::scratch::{Scored, Scratch, Visited, keep};
 use super::view::{Source, Step};
 
@@ -24,12 +27,12 @@ pub type Accept<'a> = dyn FnMut(u32, Option<u64>) -> bool + 'a;
 /// is strictly nearer, so the walk ends. A node measured before is not
 /// measured again. It was no nearer than the best then, and the best only
 /// nears.
-fn closest<S: Source>(src: &mut S, (metric, q): (&Metric, Probe<'_>), from: Scored, (level, visited): (u8, &mut Visited)) -> Step<Scored> {
+fn closest<S: Source>(src: &mut S, gauge: Gauge<'_>, from: Scored, (level, visited): (u8, &mut Visited)) -> Step<Scored> {
     let mut best = from;
     loop {
         let at = best;
-        src.hop((at.id, level), visited, &mut |e, _, v| {
-            let near = Scored { distance: metric.between(q, v), id: e };
+        src.hop((at.id, level), visited, gauge, &mut |e, _, distance| {
+            let near = Scored { distance, id: e };
             if near < best {
                 best = near;
             }
@@ -46,22 +49,16 @@ fn closest<S: Source>(src: &mut S, (metric, q): (&Metric, Probe<'_>), from: Scor
 /// # Errors
 ///
 /// The source's.
-pub fn descend<S: Source>(
-    src: &mut S,
-    (metric, q): (&Metric, Probe<'_>),
-    (entry, top, level): (u32, u8, u8),
-    s: &mut Scratch,
-) -> Step<Option<Scored>> {
+pub fn descend<S: Source>(src: &mut S, gauge: Gauge<'_>, (entry, top, level): (u32, u8, u8), s: &mut Scratch) -> Step<Option<Scored>> {
     if entry == NONE {
         return Ok(None);
     }
-    src.node(entry, &mut s.a)?;
-    let mut best = Scored { distance: metric.distance(q.0, &s.a), id: entry };
+    let mut best = Scored { distance: src.measure(entry, gauge)?, id: entry };
     s.visited.begin(0);
     s.visited.first(entry);
     let mut at = top;
     while at > level {
-        best = closest(src, (metric, q), best, (at, &mut s.visited))?;
+        best = closest(src, gauge, best, (at, &mut s.visited))?;
         at = at.saturating_sub(1);
     }
     Ok(Some(best))
@@ -76,7 +73,7 @@ pub fn descend<S: Source>(
 /// The source's.
 pub fn search_layer<S: Source>(
     src: &mut S,
-    (metric, q): (&Metric, Probe<'_>),
+    gauge: Gauge<'_>,
     (entries, ef, level): (&[Scored], usize, u8),
     s: &mut Scratch,
     accept: &mut Accept<'_>,
@@ -96,8 +93,8 @@ pub fn search_layer<S: Source>(
         if results.len() >= ef && results.peek().is_some_and(|far| c > *far) {
             break;
         }
-        src.hop((c.id, level), visited, &mut |e, row, v| {
-            let near = Scored { distance: metric.between(q, v), id: e };
+        src.hop((c.id, level), visited, gauge, &mut |e, row, distance| {
+            let near = Scored { distance, id: e };
             if results.len() >= ef && results.peek().is_some_and(|far| near >= *far) {
                 return;
             }
@@ -116,18 +113,12 @@ pub fn search_layer<S: Source>(
 /// # Errors
 ///
 /// The source's.
-pub fn knn<S: Source>(
-    src: &mut S,
-    (metric, q): (&Metric, Probe<'_>),
-    (k, ef): (usize, usize),
-    s: &mut Scratch,
-    accept: &mut Accept<'_>,
-) -> Step<()> {
+pub fn knn<S: Source>(src: &mut S, gauge: Gauge<'_>, (k, ef): (usize, usize), s: &mut Scratch, accept: &mut Accept<'_>) -> Step<()> {
     s.chosen.clear();
     let (entry, top) = src.entry()?;
-    let Some(start) = descend(src, (metric, q), (entry, top, 0), s)? else { return Ok(()) };
+    let Some(start) = descend(src, gauge, (entry, top, 0), s)? else { return Ok(()) };
     s.visited.begin(0);
-    search_layer(src, (metric, q), (&[start], ef.max(k), 0), s, accept)?;
+    search_layer(src, gauge, (&[start], ef.max(k), 0), s, accept)?;
     s.chosen.extend(s.results.drain());
     s.chosen.sort_unstable();
     s.chosen.truncate(k);
@@ -143,16 +134,10 @@ pub fn knn<S: Source>(
 /// # Errors
 ///
 /// The source's.
-pub fn range<S: Source>(
-    src: &mut S,
-    (metric, q): (&Metric, Probe<'_>),
-    (radius, ef): (f32, usize),
-    s: &mut Scratch,
-    accept: &mut Accept<'_>,
-) -> Step<()> {
+pub fn range<S: Source>(src: &mut S, gauge: Gauge<'_>, (radius, ef): (f32, usize), s: &mut Scratch, accept: &mut Accept<'_>) -> Step<()> {
     s.chosen.clear();
     let (entry, top) = src.entry()?;
-    let Some(start) = descend(src, (metric, q), (entry, top, 0), s)? else { return Ok(()) };
+    let Some(start) = descend(src, gauge, (entry, top, 0), s)? else { return Ok(()) };
     let Scratch { visited, chosen, .. } = s;
     visited.begin(0);
     visited.first(start.id);
@@ -167,7 +152,7 @@ pub fn range<S: Source>(
         if c.distance <= radius && accept(c.id, row) {
             chosen.push(c);
         }
-        src.hop((c.id, 0), visited, &mut |e, live, v| candidates.push(Reverse((Scored { distance: metric.between(q, v), id: e }, live))))?;
+        src.hop((c.id, 0), visited, gauge, &mut |e, live, distance| candidates.push(Reverse((Scored { distance, id: e }, live))))?;
     }
     chosen.sort_unstable();
     Ok(())

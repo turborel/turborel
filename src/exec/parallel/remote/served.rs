@@ -119,7 +119,9 @@ fn run(
                 morsel((&part, Vec::new()), m, &link)
             };
             counts.push(read.rows());
-            drop(link.send(Message::Done(m, counts, failed).encode()));
+            // [DESIGN] A tally goes beside the rows, not among them (RULES.md D1580).
+            let tally = usize::try_from(m).ok().and_then(|n| part.tally(n));
+            drop(link.send(Message::Done(m, counts, tally, failed).encode()));
             Ok(())
         })
     };

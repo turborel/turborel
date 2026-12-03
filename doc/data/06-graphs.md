@@ -187,6 +187,62 @@ SELECT A.OWNER, G.TO_OWNER
 (6 rows)
 ```
 
+A query run on more threads than one reads an adjacency index in parts,
+as it reads a table's rows
+([CREATE ADJACENCY INDEX](../sql/statements/create-adjacency-index.md)).
+They are ranges of its keys, an edge's vertices, properties and row,
+which every member of a replica group holds the same, so a part a
+member reads of its copy is the part read here. A part of a vertex's
+edges reads them of the index's tree, which holds the same edges as its
+compacted lists. EXPLAIN names the cut on the part's line:
+
+```sql
+CREATE TABLE HOPS (ID INTEGER PRIMARY KEY, SRC INTEGER NOT NULL, DST INTEGER NOT NULL);
+INSERT INTO HOPS
+    WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 5999)
+    SELECT I, MOD(I, 5), MOD(I * 7, 997) FROM N;
+COMMIT;
+CREATE INDEX HOPS_ADJ ON HOPS (SRC, DST) USING ADJACENCY;
+SET EXECUTOR.DEGREE = 2;
+SET EXECUTOR.MORSEL_ROWS = 32;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
+EXPLAIN SELECT COUNT(*) FROM HOPS WHERE SRC = 3 AND ID > 1000;
+SET EXECUTOR.MORSEL_ROWS = 16384;
+SET EXECUTOR.PARALLEL_MIN_ROWS = 65536;
+```
+
+```
+OK
+OK
+OK
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter HOPS.SRC = 3 AND HOPS.ID > 1000
+       Scan ANN.HOPS
+ -- rules: none
+ -- optimized:
+ Project COUNT(*)
+   Aggregate group by [] computing [COUNT(*)]
+     Filter HOPS.SRC = 3 AND HOPS.ID > 1000
+       Scan ANN.HOPS
+ -- physical:
+ Project COUNT(*)
+   Parallel  (degree=2, cut by keys of HOPS_ADJ)
+     Aggregate group by [] computing [COUNT(*)]
+       Filter HOPS.ID > 1000  (est. rows=20)
+         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=60, cost=528.0)
+(17 rows)
+OK
+OK
+```
+
 The [reference](../sql/21-property-graphs.md) gives every pattern and
 path rule. [Graph Algorithms](../sql/22-graph-algorithms.md) runs
 algorithms such as ranking and community detection over a table of

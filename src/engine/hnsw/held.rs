@@ -14,6 +14,22 @@ use crate::sync::read;
 pub type Held = (Vec<(u64, Vec<f32>)>, Vec<String>);
 
 impl Hnsw {
+    /// `vector` as a node appended now keeps it, read back of its code
+    /// under the graph's codebook if it keeps codes.
+    ///
+    /// # Errors
+    ///
+    /// A poisoned lock.
+    pub fn kept_vector(&self, vector: &[f32]) -> Result<Vec<f32>> {
+        let graph = read(&self.inner.graph)?;
+        let Some(codec) = graph.codec() else { return Ok(vector.to_vec()) };
+        let mut code = vec![0_u8; codec.code_bytes()];
+        codec.encode(vector, &mut code);
+        let mut kept = vec![0.0_f32; graph.dims];
+        codec.decode(&code, &mut kept);
+        Ok(kept)
+    }
+
     /// Each live node's row and vector, and each invariant of the graph
     /// found broken.
     ///
@@ -23,9 +39,9 @@ impl Hnsw {
     pub fn held(&self) -> Result<Held> {
         let graph = read(&self.inner.graph)?;
         let mut held = Vec::new();
-        let mut buf = vec![0.0_f32; graph.dims];
+        let (mut buf, mut code) = (vec![0.0_f32; graph.dims], Vec::new());
         for id in (0..u32::try_from(graph.len()).unwrap_or(NONE)).filter(|id| graph.is_live(*id)) {
-            held.push((graph.row(id), graph.vector(id, &mut buf).to_vec()));
+            held.push((graph.row(id), graph.vector(id, (&mut code, &mut buf)).to_vec()));
         }
         Ok((held, broken(&graph)))
     }

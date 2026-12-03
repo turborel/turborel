@@ -3,15 +3,19 @@
 //! the group's link (TBREPL) and one carrying a part (TBPART) begin alike.
 //! The member that makes it writes the protocol's name and version and its
 //! number, as every build has, and then, as its first frame, an offer of
-//! the capabilities its build has and the group it is a member of.
+//! the capabilities its build has, the group it is a member of, and the
+//! threads it runs a part another member asks on (RULES.md D1518).
 //!
 //! ```text
 //! hello:  name [8] | member u32
-//! offer:  OFFER u8 | capabilities u64 | group u64      (a frame)
+//! offer:  OFFER u8 | capabilities u64 | group u64 | threads u32      (a frame)
 //! ```
 //!
 //! The member that takes it answers with an offer of its own, and each
-//! side then speaks the set both have. Integers are little-endian.
+//! side then speaks the set both have. Integers are little-endian. An
+//! offer cut short before its threads, as a build before them sends, or
+//! one of 0 threads, states none, and bytes past its threads are left
+//! unread, so a later build may add more.
 //!
 //! A member of a build before offers sends no offer, its first frame being
 //! one of its link's, and is taken to offer nothing and to be of the one
@@ -44,6 +48,8 @@ const NAME: usize = 8;
 const MEMBER: usize = size_of::<u32>();
 /// The bytes of a set of capabilities, and of a group.
 const WORD: usize = size_of::<u64>();
+/// The bytes of a count of threads.
+const THREADS: usize = size_of::<u32>();
 /// The bytes of a hello.
 pub(in crate::replication) const LEN: usize = NAME + MEMBER;
 
@@ -54,28 +60,35 @@ pub(in crate::replication) struct Offer {
     pub offers: Capabilities,
     /// The group it is a member of.
     pub group: u64,
+    /// \[EXTENSION\] (RULES.md D1518) The threads it runs a part another
+    /// member asks on, its EXECUTOR.WORKERS as the link opened, None if it
+    /// states none.
+    pub threads: Option<u32>,
 }
 
 impl Offer {
     /// \[DESIGN\] What a member of a build before offers is taken to offer,
     /// nothing, as a member of the one group (RULES.md D1683).
-    pub(in crate::replication) const ELDER: Offer = Offer { offers: Capabilities::NONE, group: ONE_GROUP };
+    pub(in crate::replication) const ELDER: Offer = Offer { offers: Capabilities::NONE, group: ONE_GROUP, threads: None };
 
     /// The offer as a frame.
     pub(in crate::replication) fn frame(self) -> Vec<u8> {
         let mut out = vec![OFFER];
         out.extend_from_slice(&self.offers.bits().to_le_bytes());
         out.extend_from_slice(&self.group.to_le_bytes());
+        out.extend_from_slice(&self.threads.unwrap_or(0).to_le_bytes());
         out
     }
 
     /// The offer `frame` is, if it is one. A frame of another tag, or one
-    /// cut short, is none.
+    /// cut short before its group, is none. One cut short before its
+    /// threads, or stating 0, states none (RULES.md D1518).
     pub(in crate::replication) fn read(frame: &[u8]) -> Option<Offer> {
         let rest = frame.strip_prefix(&[OFFER])?;
         let (offers, rest) = rest.split_first_chunk::<WORD>()?;
-        let (group, _) = rest.split_first_chunk::<WORD>()?;
-        Some(Offer { offers: Capabilities::from_bits(u64::from_le_bytes(*offers)), group: u64::from_le_bytes(*group) })
+        let (group, rest) = rest.split_first_chunk::<WORD>()?;
+        let threads = rest.first_chunk::<THREADS>().map(|t| u32::from_le_bytes(*t)).filter(|&t| t > 0);
+        Some(Offer { offers: Capabilities::from_bits(u64::from_le_bytes(*offers)), group: u64::from_le_bytes(*group), threads })
     }
 
     /// The set both this member and member `from`, offering `other`, have,
@@ -144,7 +157,8 @@ pub(in crate::replication) async fn answer<S: AsyncWrite + Unpin>(
 
 /// \[DESIGN\] Reads, for up to `wait`, the answer to the offer this member,
 /// `ours`, wrote on a connection to `to` it made, and gives the set both
-/// have (RULES.md D1680), or none if no offer came back within the wait.
+/// have (RULES.md D1680) and the threads `to` stated (RULES.md D1518), or
+/// none if no offer came back within the wait.
 /// A member of a build before offers never answers, and nor does one not
 /// yet listening behind an address that takes connections, so the caller
 /// tells them apart.
@@ -157,13 +171,13 @@ pub(in crate::replication) async fn answered<S: AsyncRead + Unpin>(
     stream: &mut S,
     ours: Offer,
     (to, wait): (ReplicaId, Duration),
-) -> Result<Option<Capabilities>, String> {
+) -> Result<Option<(Capabilities, Option<u32>)>, String> {
     let theirs = match tokio::time::timeout(wait, read_frame(stream)).await {
         Ok(Ok(frame)) => Offer::read(&frame),
         Ok(Err(e)) => return Err(format!("no answer to the offer: {e}")),
         Err(_) => None,
     };
-    theirs.map(|theirs| ours.agreed(to, theirs)).transpose()
+    theirs.map(|theirs| ours.agreed(to, theirs).map(|spoken| (spoken, theirs.threads))).transpose()
 }
 
 #[cfg(test)]

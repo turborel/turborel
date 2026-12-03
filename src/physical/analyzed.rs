@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn each_operator_is_counted_but_a_parallel_mark() {
         let distinct = Plan::Distinct { input: Box::new(values()), est: 1.0_f64, streamed: false };
-        let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: distinct, spread: 0 }));
+        let part = Plan::Parallel(Box::new(Parallel { degree: 2, input: distinct, spread: crate::physical::Spread::NONE }));
         let plan = Plan::Sort {
             watch: crate::physical::Watch::default(),
             keys: Vec::new(),

@@ -213,17 +213,43 @@ from several threads would need undo, locks, constraint checks and
 triggers to take one statement's work from many threads, for a gain only
 on bulk changes.
 
-An index's build reads its table by morsels on the same pool, its
-workers making the entries and, for most methods, writing them too
-(D1520, D1565 to D1567, D1569, 6.12). A load that takes every entry before it
-writes any runs the pieces of its passes on the pool, cut by its data
-alone, so it builds the same index at any degree (D1569).
-
 On a member of a replica group a part may spread past its own node,
 some of its morsels read on other members at the statement's snapshot,
 their rows taken here as a morsel's own, so whoever reads the pipeline
 reads them unchanged (D1511, D1514). A morsel a member does not give
-back whole is read here (D1519).
+back whole is read here (D1519). A node of one thread makes a part of
+degree 1 only for its members, its one thread reading a share, when they
+are worth their links by the same count with that one thread here, each
+member weighed by the threads it stated as its link opened and the
+members sharing the threads worth asking in order, the last a share
+(D1511, D1518). So EXECUTOR.DEGREE of 1 reads serially only while no
+member is asked. A nearest read its index searches in rounds is weighed
+by the measured work of its lists, not its table's rows, and takes
+threads here only as it spreads, as its parts measured slower than the
+read alone on this node's threads (D1518).
+
+A lateral derived table's query of no subquery and no routine is
+planned once with a slot for each outer reference, and becomes a step
+of its input's pipeline (D1605). Each worker runs it for each row of
+its morsels with that row's values, under the statement's work areas
+and stop, and the rows merge in morsel order as any step's do. Its part
+is cut by its input's rows, a list of constants by their places, so a
+member runs the same plan for the rows of the morsels it is given. The
+list goes to members as the values it settles to here, a kept plan's
+slots among them. A row whose probed value is null runs the subquery as
+the serial plan does, here, as a null placed in a probe says nothing of
+what the query's own comparison finds, and a member declines its morsel.
+
+An index's build reads its table by morsels on the same pool, its
+workers making the entries and, for most methods, writing them too
+(D1520, D1565 to D1569, 6.12). A load that takes every entry before it
+writes any runs the pieces of its passes on the pool, cut by its data
+alone, so it builds the same index at any degree, but for an HNSW graph,
+whose entries it links beside one another once its quantizer is trained
+(D1569). A whole load cut at its sort loads ranges of its keys on the
+pool, and a full-text index's adds beside writers are written a batch at
+a time in pieces on it, so they too build the same index at any degree
+(D1568).
 
 Graph algorithms and path searches cut their work into morsels too.
 They run them on threads of their own, scoped to the statement and
@@ -340,8 +366,8 @@ statement that ends takes its progress with it.
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1486, D1520, D1565, D1569, D2545 and D2640 to D2645,
-  and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 to D1569, D2545 and D2640 to
+  D2645, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.

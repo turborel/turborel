@@ -39,6 +39,8 @@
 mod concurrent;
 mod ordered;
 mod parts;
+mod pieces;
+mod ranged;
 mod sorted;
 mod spread;
 

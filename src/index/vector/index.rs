@@ -16,28 +16,39 @@
 //! memory reserved of the budget. If it or the engine's search memory
 //! cannot be had, the search declines and the executor reads the table.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::ask::Ask;
 use super::column::{Column, entry_key, projection, refused};
-use super::options::{Shared, serves, shared_of, unit_radius};
+use super::options::{Shared, shared_of, unit_radius};
 use super::place::Measured;
 use crate::bytes::{Put, Reader};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::pager::PageId;
-use crate::engine::spread::{Alone, Spread};
+use crate::engine::spread::Alone;
 use crate::error::{Code, Result, SqlError};
 use crate::index::{
-    ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe, RowFilter,
-    SpreadLoad,
+    Approximation, ConcurrentLoad, Entries, Index, IndexSizes, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NeighbourEntries,
+    Probe, RowFilter, SpreadLoad, Walk,
 };
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::sync::lock;
 use crate::value::Value;
-use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric, spot_check};
+use crate::vector::metric::{EUCLIDEAN_SQUARED, L2_SQUARED, VectorMetric};
+
+mod engine;
+mod held;
+mod loads;
+mod parts;
+mod print;
+mod rounds;
+
+pub(crate) use self::held::Held;
+pub(crate) use self::rounds::EngineRounds;
+pub(crate) use engine::Engine;
+
+use self::loads::kept;
 
 /// The version of a vector index's locator.
 const LOCATOR_VERSION: u8 = 1;
@@ -46,116 +57,6 @@ const CANDIDATES: &str = "an approximate search's candidates";
 /// Bytes a candidate costs, near enough, for its distance, key and row.
 /// The sparse inverted index's candidates cost as much.
 pub(crate) const CANDIDATE_BYTES: usize = 64;
-
-/// \[EXTENSION\] What a vector index method's engine does, in the terms
-/// of `Index`, for `VectorIndex`.
-pub(crate) trait Engine: Send + Sync + Sized + 'static {
-    /// The method's name.
-    const METHOD: &'static str;
-    /// The option of its own search list or probes, which once set
-    /// searches in place of its TARGET_ACCURACY (`options.rs`).
-    const LIST_OPTION: &'static str;
-    /// Its meta page, which reopens it.
-    fn meta(&self) -> PageId;
-    /// Adds one entry of `row` under `vector`.
-    fn insert(&self, vector: &[f32], row: u64) -> Result<()>;
-    /// Takes back one entry of `row` under `vector`, if there is one.
-    fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
-    /// The rows with an entry under `vector`, each once.
-    fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
-    /// \[DESIGN\] (RULES.md D2753) Whether `row` has an entry under
-    /// `vector`, as `rows` would give it, by a look up of the row's entry
-    /// whose cost does not grow with the rows that share the vector, nor
-    /// with the entries the engine holds.
-    fn holds(&self, vector: &[f32], row: u64) -> Result<bool>;
-    /// Builds it, empty, of `entries` (`Index::load`), the pieces of its
-    /// passes run by `spread` (RULES.md D1569). An engine that cuts its
-    /// load into no pieces runs it on the calling thread.
-    fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()>;
-    /// \[DESIGN\] (RULES.md D1569) Whether its load of `kind` runs pieces on
-    /// a fill's workers. By default not.
-    fn spreads(&self, kind: LoadKind) -> bool {
-        let _ = kind;
-        false
-    }
-    /// \[DESIGN\] (RULES.md D1565) Whether its load of `kind` may be its
-    /// inserts run at once, each beside others (`insert`). By default not.
-    fn concurrent(&self, kind: LoadKind) -> bool {
-        let _ = kind;
-        false
-    }
-    /// Ends a load of `kind` made of inserts at once, as its own load of
-    /// that kind ends.
-    ///
-    /// # Errors
-    ///
-    /// Its storage's.
-    fn loaded(&self, kind: LoadKind) -> Result<()> {
-        let _ = kind;
-        Ok(())
-    }
-    /// The row of every entry, once each, read as taken.
-    fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send>;
-    /// Each row and the vector it holds, and each invariant of its
-    /// structure found broken (RULES.md D1529).
-    #[cfg(any(test, feature = "test-hooks"))]
-    fn contents(&self) -> Result<crate::index::Contents>;
-    /// The candidates of `ask` near `query`, (distance, row), nearest
-    /// first, of the rows `filter` admits, if given.
-    fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>>;
-    /// Its live entries, if known.
-    fn live(&self) -> Option<u64>;
-    /// Whether maintenance is due.
-    fn maintenance_due(&self) -> bool;
-    /// Does the maintenance due, and whether it did any.
-    fn maintain(&self) -> Result<bool>;
-    /// Writes what it keeps in memory to its pages, for a checkpoint.
-    fn flush(&self) -> Result<()>;
-    /// Writes anew, as a checkpoint begins, what an open would otherwise
-    /// rebuild at more cost, with writers going on (RULES.md D2753). By
-    /// default, nothing, for an engine whose open rebuilds nothing.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's. What its pages held then stands.
-    fn fold(&self) -> Result<()> {
-        Ok(())
-    }
-    /// Frees its pages, because it is dropped and nothing reads it again.
-    fn free(&self) -> Result<()>;
-    /// Takes the options of `desc` that change in place.
-    fn retune(&self, desc: &IndexDesc);
-}
-
-/// An engine and whether its index was dropped. When the last reference
-/// is let go, a dropped one frees its pages.
-pub(crate) struct Held<E: Engine> {
-    /// The engine.
-    pub(crate) engine: E,
-    discarded: AtomicBool,
-}
-
-impl<E: Engine> Held<E> {
-    /// `engine`, not dropped.
-    pub(crate) fn new(engine: E) -> Arc<Held<E>> {
-        Arc::new(Held { engine, discarded: AtomicBool::new(false) })
-    }
-
-    /// Whether its index was dropped.
-    pub(crate) fn discarded(&self) -> bool {
-        self.discarded.load(Ordering::Acquire)
-    }
-}
-
-impl<E: Engine> Drop for Held<E> {
-    fn drop(&mut self) {
-        if self.discarded() {
-            // The last reader has let it go. A failure leaks pages only,
-            // and Drop cannot report it.
-            let _ = self.engine.free();
-        }
-    }
-}
 
 /// \[EXTENSION\] An index of a vector index method.
 pub(crate) struct VectorIndex<E: Engine> {
@@ -178,6 +79,8 @@ pub(crate) struct VectorIndex<E: Engine> {
     /// The vectors a load of inserts at once keeps to spot-check its
     /// metric on, as they come (`ConcurrentLoad`).
     sample: Mutex<Vec<Value>>,
+    /// Its graph's fingerprint, kept by its sequence (RULES.md D1584).
+    print: print::KeptPrint,
 }
 
 impl<E: Engine> VectorIndex<E> {
@@ -196,26 +99,12 @@ impl<E: Engine> VectorIndex<E> {
             accuracy: AtomicU8::new(shared.accuracy.unwrap_or(0)),
             projection: projection(),
             sample: Mutex::new(Vec::new()),
+            print: print::KeptPrint::default(),
         }
     }
 
     fn engine(&self) -> &E {
         &self.held.engine
-    }
-
-    /// The declared properties of a metric not built in checked on
-    /// `sample`, the first vectors the index is built of (R8.3). The
-    /// built-in metrics' properties are their tests'.
-    ///
-    /// # Errors
-    ///
-    /// VEC-0021, SQLCODE -910, if one fails.
-    fn spot_checked(&self, sample: &[Value]) -> Result<()> {
-        if crate::vector::is_built_in(self.measuring.name()) {
-            return Ok(());
-        }
-        let views = sample.iter().map(crate::vector::vector).collect::<Result<Vec<_>>>()?;
-        spot_check(&*self.measuring, &views)
     }
 
     /// The vector of `key`, or none for a null.
@@ -254,52 +143,6 @@ impl<E: Engine> VectorIndex<E> {
             (true, true) | (false, false) => radius,
         }
     }
-
-    /// The candidates of an approximate search, or none to decline.
-    fn candidates(&self, query: &NearestQuery, filter: Option<&mut dyn RowFilter>) -> Result<Option<Vec<(f32, u64)>>> {
-        let (Some(approximation), Some(call)) = (query.approximate.as_ref(), query.metric.as_deref()) else { return Ok(None) };
-        let Some(q) = self.column.query(&query.value).filter(|_| serves(&self.metric, self.normalized, call)) else { return Ok(None) };
-        let accuracy = Some(self.accuracy.load(Ordering::Relaxed)).filter(|a| *a > 0);
-        let mut ask = Ask::of(approximation).of_index(accuracy);
-        ask.radius = ask.radius.map(|r| self.radius(call, r, &q));
-        let mut failed = None;
-        let found = match filter {
-            Some(f) => {
-                let key = entry_key();
-                // After its first error the filter is asked nothing more,
-                // and the search, admitting nothing, ends.
-                let mut admits = |row: u64| {
-                    if failed.is_some() {
-                        return false;
-                    }
-                    match f.admits(&key, row) {
-                        Ok(admitted) => admitted,
-                        Err(error) => {
-                            failed = Some(error);
-                            false
-                        }
-                    }
-                };
-                self.engine().search(&q, &ask, Some(&mut admits))
-            }
-            None => self.engine().search(&q, &ask, None),
-        };
-        if let Some(error) = failed {
-            return Err(error);
-        }
-        match found {
-            Ok(found) => Ok(Some(found)),
-            // Its memory refused, the scan, budgeted as it is, reads the
-            // table instead (D38).
-            Err(error) => {
-                if error.code == Code::Resources {
-                    Ok(None)
-                } else {
-                    Err(error)
-                }
-            }
-        }
-    }
 }
 
 impl<E: Engine> Index for VectorIndex<E> {
@@ -309,15 +152,94 @@ impl<E: Engine> Index for VectorIndex<E> {
         budget: &Arc<MemoryBudget>,
         filter: Option<&mut dyn RowFilter>,
     ) -> Result<Option<NeighbourEntries>> {
-        let Some(mut found) = self.candidates(query, filter)? else { return Ok(None) };
-        let mut seen = std::collections::HashSet::with_capacity(found.len());
-        found.retain(|(_, row)| seen.insert(*row));
-        let Ok(reservation) = budget.reserve(found.len().saturating_mul(CANDIDATE_BYTES), CANDIDATES) else { return Ok(None) };
-        let key = entry_key();
-        Ok(Some(Box::new(found.into_iter().map(move |(distance, row)| {
-            let _held = (&self, &reservation);
-            Ok((f64::from(distance), key.clone(), row))
-        }))))
+        let Some(found) = self.candidates(query, filter)? else { return Ok(None) };
+        Ok(self.streamed(found, budget))
+    }
+    // The lists it probes, of an engine that cuts them (RULES.md D1580),
+    // or shares of its whole walk, of one that walks (D1584).
+    fn nearest_cuts(&self, query: &NearestQuery, most: usize) -> Option<Vec<Vec<u8>>> {
+        if E::WALKS {
+            return self.share_cuts(query, most);
+        }
+        self.part_cuts(query, most)
+    }
+    fn nearest_part(
+        self: Arc<Self>,
+        query: &NearestQuery,
+        budget: &Arc<MemoryBudget>,
+        filter: Option<&mut dyn RowFilter>,
+        part: (&[Vec<u8>], usize),
+    ) -> Result<Option<NeighbourEntries>> {
+        let found = if E::WALKS { self.share(query, filter, part)? } else { self.part(query, filter, part)? };
+        let Some(found) = found else { return Ok(None) };
+        Ok(self.streamed(found, budget))
+    }
+    fn nearest_walk(&self, column: usize, approximation: &Approximation) -> Option<Walk> {
+        (column == 0).then(|| self.walk_of(approximation)).flatten()
+    }
+    fn nearest_holds(&self, column: usize, cuts: &[Vec<u8>]) -> bool {
+        !E::WALKS || column != 0 || self.holds(cuts)
+    }
+    fn nearest_round(&self, column: usize, approximation: &Approximation) -> Option<crate::index::Round> {
+        (column == 0).then(|| self.round_of(approximation)).flatten()
+    }
+    fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn crate::index::NearestRounds>> {
+        self.rounded(query)
+    }
+    // Kept by its sequence, as making it reads every node (RULES.md D1584).
+    fn fingerprint(&self) -> Option<u64> {
+        self.print.of(&|| self.engine().structure_seq(), &|| self.engine().fingerprint())
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn skew_fingerprint(&self, by: u64) {
+        self.print.skew(by);
+    }
+    fn structure_seq(&self) -> Option<u64> {
+        self.engine().structure_seq()
+    }
+    fn trained(&self) -> Option<(u64, Vec<u8>)> {
+        self.engine().trained()
+    }
+    fn logged(&self, generation: u64) {
+        self.engine().logged(generation);
+    }
+    fn train_as(&self, state: &[u8]) -> Result<()> {
+        self.engine().train_as(state)
+    }
+    fn follow(&self, following: bool) {
+        self.engine().follow(following);
+    }
+    fn logs_structure(&self) -> bool {
+        self.engine().logs_structure()
+    }
+    fn link_to(&self, sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, whole: bool) -> Result<()> {
+        self.engine().link_to(sink, whole)
+    }
+    fn apply_linked(&self, first: u64, deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
+        self.engine().apply_linked(first, deltas)
+    }
+    fn begin_run(&self) {
+        self.engine().begin_run();
+    }
+    fn await_whole(&self) {
+        self.engine().await_whole();
+    }
+    fn awaits_whole(&self) -> bool {
+        self.engine().awaits_whole()
+    }
+    fn whole_run(&self) -> Option<bool> {
+        self.engine().whole_run()
+    }
+    #[cfg(feature = "test-hooks")]
+    fn scramble_structure(&self) {
+        self.engine().scramble_structure();
+    }
+    fn carried(&self) -> Option<Vec<u8>> {
+        self.engine().carried()
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn listed(&self) -> Result<Option<crate::index::Listed>> {
+        self.engine().listed()
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         Some(Arc::clone(&self.projection))
@@ -405,6 +327,17 @@ impl<E: Engine> Index for VectorIndex<E> {
     fn contents(self: Arc<Self>) -> Result<crate::index::Contents> {
         self.engine().contents()
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, key: &Key) -> Result<Option<Vec<f32>>> {
+        match self.floats(key)? {
+            Some(v) => self.engine().kept_vector(&v),
+            None => Ok(None),
+        }
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        self.engine().codes_apart()
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
             Probe::All => {
@@ -444,79 +377,6 @@ impl<E: Engine> Index for VectorIndex<E> {
         let group = E::METHOD.to_ascii_uppercase();
         self.accuracy.store(shared_of(on.1, &group, E::LIST_OPTION).accuracy.unwrap_or(0), Ordering::Relaxed);
         self.engine().retune(on.1);
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1565) A load of its engine's inserts at once,
-/// each entry inserted as `load_beside_writers` inserts it, its metric
-/// spot-checked on the first vectors to come.
-impl<E: Engine> ConcurrentLoad for VectorIndex<E> {
-    fn add(&self, (key, row): (Key, RowId)) -> Result<()> {
-        kept(&key, &mut *lock(&self.sample)?);
-        self.insert(key, row)
-    }
-    fn finish(&self, kind: LoadKind) -> Result<()> {
-        self.engine().loaded(kind)?;
-        let sample = std::mem::take(&mut *lock(&self.sample)?);
-        self.spot_checked(&sample)
-    }
-}
-
-/// \[DESIGN\] (RULES.md D1569) A whole load whose engine's passes run on a
-/// fill's workers, the entries taken as `Index::load` takes them.
-impl<E: Engine> SpreadLoad for VectorIndex<E> {
-    fn load_spread(
-        &self,
-        kind: LoadKind,
-        entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>,
-        work: (&WorkAreas, Area),
-        spread: &dyn Spread,
-    ) -> Result<()> {
-        match kind {
-            LoadKind::Whole => self.whole(entries, spread),
-            LoadKind::BesideWriters => self.load_beside_writers(entries, work),
-        }
-    }
-}
-
-impl<E: Engine> VectorIndex<E> {
-    /// Builds it, empty, of `entries`, the vector of each kept to spot-check
-    /// its metric on (R8.3), its engine's pieces run by `spread`.
-    ///
-    /// # Errors
-    ///
-    /// The entries', the engine's load's and the spot check's.
-    fn whole(&self, entries: &mut dyn Iterator<Item = Result<(Key, RowId)>>, spread: &dyn Spread) -> Result<()> {
-        let mut sample: Vec<Value> = Vec::new();
-        {
-            let mut vectors = entries.filter_map(|entry| {
-                let read = entry.and_then(|(key, row)| {
-                    kept(&key, &mut sample);
-                    Ok((self.floats(&key)?, row))
-                });
-                match read {
-                    Ok((Some(v), row)) => Some(Ok((v, row))),
-                    Ok((None, _)) => None,
-                    Err(error) => Some(Err(error)),
-                }
-            });
-            self.engine().load(&mut vectors, spread)?;
-        }
-        self.spot_checked(&sample)
-    }
-}
-
-/// \[DESIGN\] How many vectors a build keeps to spot-check its metric on
-/// (R8.3). The check measures every triple, so it stays small.
-const SPOT_SAMPLE: usize = 8;
-
-/// Keeps the vector of `key` in `sample`, while it holds fewer than
-/// `SPOT_SAMPLE`.
-fn kept(key: &Key, sample: &mut Vec<Value>) {
-    if sample.len() < SPOT_SAMPLE
-        && let Some(value) = key.0.first().filter(|v| !v.is_null())
-    {
-        sample.push(value.clone());
     }
 }
 

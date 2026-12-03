@@ -150,7 +150,8 @@ fn morsels_read_by_batch_give_the_rows_alone_gives() {
         let plan = a.physical_plan(&sql, &Params::new()).unwrap();
         assert!(alone.as_ref().is_ok_and(|r| !r.is_empty()), "{sql}: {alone:?}");
         if table == "R" {
-            assert!(plan.contains("Parallel  (degree=4)"), "{sql}: {plan}");
+            // A part over an index scan names its cut after the degree (RULES.md D1570).
+            assert!(plan.contains("Parallel  (degree=4"), "{sql}: {plan}");
             assert_eq!(alone, rows(&a, &sql), "{sql}");
         } else {
             // Kept serial, by batch, its rows in no order (RULES.md D31).

@@ -55,6 +55,13 @@ pub struct NearestRead {
     pub detail: String,
     /// The estimated access cost.
     pub cost: f64,
+    /// \[DESIGN\] (RULES.md D1579) The rows its table held as it was
+    /// planned, which the degree of a read in parts is of.
+    pub rows: f64,
+    /// \[DESIGN\] (RULES.md D1579, D1582) The order its index cuts its
+    /// search in, as EXPLAIN names it (`index::nearest_cut_of`), none if
+    /// the search stays whole. A member, told where to cut, needs none.
+    pub cut: Option<&'static str>,
     /// \[EXTENSION\] Of an approximate index's read, what it asks of it;
     /// none of a certified one (D94).
     pub approximate: Option<ApproximateRead>,
@@ -130,12 +137,16 @@ pub(crate) fn vector_measure(expr: &Expr) -> Option<(String, usize)> {
     (function.0.deterministic() && others).then(|| (metric.to_ascii_uppercase(), at))
 }
 
-/// `exprs` over `source`, through a projection of columns alone below
-/// it, as a select list naming every column it needs makes. Each column
-/// becomes the one it projects.
+/// `exprs` over `source`, through a projection below it of columns and
+/// distance calls (`distance_call`) alone, as a select list naming every
+/// column it needs makes, or one naming the vector column and the
+/// distance it orders by (RULES.md D94). Each column becomes what it
+/// projects. A distance call is deterministic and raises alike for every
+/// row of a value, so reading it where the column was read changes no row
+/// and no error, and `safe::projection` judges the calls so moved.
 fn flattened<'p>(exprs: &[Expr], source: &'p LogicalPlan) -> (Vec<Expr>, &'p LogicalPlan) {
     let LogicalPlan::Project { exprs: inner, input } = source else { return (exprs.to_vec(), source) };
-    if !inner.iter().all(|e| matches!(e, Expr::Column(_))) {
+    if !inner.iter().all(|e| matches!(e, Expr::Column(_)) || distance_call(e).is_some()) {
         return (exprs.to_vec(), source);
     }
     (exprs.iter().map(|e| through(e.clone(), inner)).collect(), input)
@@ -196,6 +207,13 @@ impl NearestRead {
             approximate: None,
         })
     }
+
+    /// \[DESIGN\] (RULES.md D1580) Whether its index searches it in rounds,
+    /// an approximate read of the k nearest cut in the order of a method
+    /// that searches so (`index::ROUNDS_CUT`).
+    pub(crate) fn in_rounds(&self) -> bool {
+        self.cut == Some(crate::index::ROUNDS_CUT) && self.approximate.is_some() && self.radius().is_none()
+    }
 }
 
 /// What `nearest` reads. That is the table scanned, its columns needed,
@@ -250,6 +268,8 @@ impl PhysicalPlanner<'_> {
             first,
             detail,
             cost: 0.0,
+            rows: self.table_rows(table).unwrap_or_default(),
+            cut: None,
             approximate: None,
             scale,
         };
