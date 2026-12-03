@@ -64,6 +64,8 @@ impl Database {
             (None, Touched::default())
         };
         let replay = replaying.elapsed();
+        #[cfg(feature = "test-hooks")]
+        OPENED_STAMPED.with(|s| s.set(Some(stamped)));
         let mut mended = report.unwrap_or_default();
         let (mend, rebuild, methods) = self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
@@ -216,5 +218,35 @@ mod tests {
         assert!(!built_of_rows(Some(true), true, Mode::Serve), "ended");
         assert!(built_of_rows(None, true, Mode::Serve), "no run, replayed");
         assert!(!built_of_rows(None, false, Mode::Serve), "no run, reopened");
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// The highest commit timestamp the last open from an image on this
+    /// thread found its files hold or its recovery wrote (RULES.md D1607).
+    static OPENED_STAMPED: std::cell::Cell<Option<Timestamp>> = const { std::cell::Cell::new(None) };
+}
+
+/// \[DESIGN\] (RULES.md D1607) The highest commit timestamp a version may
+/// carry that the last open of a database from its image on this thread
+/// found its files hold or its recovery wrote, the first commit timestamp
+/// of its undo store's life less one, for a test. None if no database
+/// opened so since it was last asked.
+#[cfg(feature = "test-hooks")]
+pub fn opened_stamped() -> Option<Timestamp> {
+    OPENED_STAMPED.with(std::cell::Cell::take)
+}
+
+#[cfg(feature = "test-hooks")]
+impl Database {
+    /// \[DESIGN\] The latest commit timestamp its clock has given or moved
+    /// past, for a test (RULES.md D1607).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn latest_commit_timestamp(&self) -> Result<Timestamp> {
+        Ok(self.snapshot()?.tx.stamped())
     }
 }
