@@ -32138,7 +32138,17 @@ grew with their number, so the open after a crash of heavy deletes was
 slower. Taking the leaves out on the
 thread mending alone left the workers idle through a pass as long as the
 removals, and the open after a crash of heavy deletes was slower than
-before. An index
+before. Held as it is now, an open after a crash of heavy deletes into a
+database many times its buffer pool takes a few hundredths longer than
+when the removals changed the shape as they went, and its pages, those
+freed and the room it reports are the same on every open. The price is
+spread over the phases. Taking back pays about two fifths of it, as the
+pages taken out are freed only at a batch's end and the pool reuses
+none before. The replay's own work pays as much, and mending the
+indexes after the rest, though the entries mending adds and its
+workers' time on them are unchanged. Neither is in the look ups, which
+only taking back makes, so both are taken to be the pool left by the
+held frees, the pages it holds and those it must write back. An index
 that cannot hold its shape back has its entries only looked up on the
 workers, and those it holds taken back after, in the order the batch met
 them, by one worker of its own. Taking back every index's entries so
