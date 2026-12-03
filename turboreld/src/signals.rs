@@ -43,7 +43,7 @@ pub(crate) struct Retaken {
     /// (RULES.md D2488).
     #[cfg(unix)]
     pub(crate) holds: Holds,
-    /// The server's databases, once it serves.
+    /// The server's databases, while it serves (RULES.md D2766).
     pub(crate) databases: Arc<Mutex<Option<Databases>>>,
 }
 

@@ -173,6 +173,10 @@ pub(super) struct Held {
     /// \[EXTENSION\] The debugger it is attached as, if it is (RULES.md
     /// D1030).
     pub(super) debugging: Option<Box<Debugging>>,
+    /// \[EXTENSION\] Whether the session it debugged ended, so it was
+    /// detached, and it has not sent Detach since. Its Detach then
+    /// succeeds (RULES.md D2765).
+    pub(super) debug_ended: bool,
 }
 
 /// Why rows stopped before their end.
@@ -225,8 +229,8 @@ impl Held {
         // is sent (`Lent::answer`, RULES.md D450).
         session.collect_after_reply(true);
         let (statements, cursors, status) = (HashMap::new(), HashMap::new(), Status::default());
-        let carried = Timing::default();
-        Held { session, statements, cursors, copy: None, granted, status, serves, arrived: None, clock: None, carried, debugging: None }
+        let (copy, arrived, clock, carried, debugging, debug_ended) = (None, None, None, Timing::default(), None, false);
+        Held { session, statements, cursors, copy, granted, status, serves, arrived, clock, carried, debugging, debug_ended }
     }
 
     /// Abandons the copy under way, if one is, with everything it did
@@ -245,7 +249,8 @@ impl Held {
     pub(super) fn renew(&mut self, session: Session) -> Session {
         self.cursors.clear();
         self.statements.clear();
-        (self.copy, self.status, self.carried, self.debugging) = (None, Status::default(), Timing::default(), None);
+        (self.copy, self.status, self.carried) = (None, Status::default(), Timing::default());
+        (self.debugging, self.debug_ended) = (None, false);
         session.collect_after_reply(true);
         mem::replace(&mut self.session, session)
     }

@@ -67,7 +67,8 @@ pub(super) enum Heard {
 /// event of its target's first, or one already told as the request comes,
 /// which goes first. The event is sent to the client, and the read is
 /// dropped, as nothing of it was taken. The debugger goes once its target
-/// ends or its wait fails, and the client is told Ended.
+/// ends or its wait fails, and the client is told Ended. Its Detach then
+/// succeeds all the same (D2765).
 ///
 /// # Errors
 ///
@@ -88,7 +89,7 @@ pub(super) async fn heard(
     let event = match event {
         Ok(Some(event @ (Event::Paused(_) | Event::TimedOut | Event::Cancelled))) => event,
         Ok(Some(Event::Ended)) | Ok(None) | Err(_) => {
-            held.debugging = None;
+            (held.debugging, held.debug_ended) = (None, true);
             Event::Ended
         }
     };
