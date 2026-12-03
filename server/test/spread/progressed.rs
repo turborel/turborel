@@ -12,9 +12,11 @@ use crate::replication::eventually;
 /// Verifies: [EXTENSION] RULES.md D2645. A grouping's part spread over
 /// the two other members of its group shows, at the end of each batch
 /// read here and as each member tells, rows done by each member that ran
-/// morsels of it, under the scan's node, beside the node's own. Each
-/// member's rows never fall, at most two members count, and the statement
-/// ended leaves no progress.
+/// morsels of it, under the scan's node, beside the node's own. Every
+/// member's count is known and some member tells rows it read, which a
+/// count given to a copy of the scan's watch never does. Each member's
+/// rows never fall, at most two members count, and the statement ended
+/// leaves no progress.
 #[test]
 fn a_spread_part_shows_each_members_rows() {
     let group = Group::new("spread-progress", 3);
@@ -36,7 +38,11 @@ fn a_spread_part_shows_each_members_rows() {
     let seen = seen.lock().unwrap().clone();
     let told: Vec<_> = seen.iter().flatten().filter(|p| p.member.is_some()).collect();
     assert!(!told.is_empty(), "members told: {seen:?}");
-    assert!(told.iter().all(|p| p.kind == "SeqScan" && p.rows.is_some_and(|r| r > 0)), "{told:?}");
+    // A member's first morsels may hold no row its scan keeps, so it tells
+    // none read, truly, until one does. Every count is known, and some
+    // member tells rows it read.
+    assert!(told.iter().all(|p| p.kind == "SeqScan" && p.rows.is_some()), "{told:?}");
+    assert!(told.iter().any(|p| p.rows.is_some_and(|r| r > 0)), "members read rows: {told:?}");
     let members: BTreeSet<_> = told.iter().filter_map(|p| p.member).collect();
     assert!(members.len() <= 2, "{members:?}");
     for member in members {
