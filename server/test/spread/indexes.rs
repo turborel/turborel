@@ -52,7 +52,9 @@ pub(crate) struct Case<'a> {
     pub(crate) tables: &'a str,
     /// The statements filling them and making their indexes.
     pub(crate) filled: Vec<String>,
-    /// A query every member must answer as the primary does first.
+    /// A query every member must answer as the primary does first. It
+    /// changes with each statement of `filled` that changes rows, so a
+    /// member answering it so holds every row as the primary does.
     pub(crate) counted: &'a str,
     /// The queries compared, each reading through the method's index.
     pub(crate) queries: &'a [&'a str],

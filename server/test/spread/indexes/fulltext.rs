@@ -44,7 +44,10 @@ fn case<'a>(name: &'a str, queries: &'a [&'a str]) -> Case<'a> {
         name,
         tables: "CREATE SCHEMA AUTHORIZATION Y CREATE TABLE F (K INTEGER NOT NULL PRIMARY KEY, G INTEGER, B VARCHAR(200))",
         filled,
-        counted: "SELECT COUNT(*), SUM(G) FROM F",
+        // The rows changed last are counted too, so a member answering as
+        // the primary does has applied the whole fill, and its ranks are
+        // of the same documents.
+        counted: "SELECT COUNT(*), SUM(G), COUNT(CASE WHEN B = 'changed amber' THEN 1 END) FROM F",
         queries,
         cut: "cut by rows of FB",
     }
