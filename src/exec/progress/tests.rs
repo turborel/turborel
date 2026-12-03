@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::QualifiedName;
 
 /// The scan of table T of schema A, estimated at `rows` rows.
-fn scan(rows: u64) -> Plan {
+fn scan(rows: usize) -> Plan {
     let table = QualifiedName { auth: "A".into(), ident: "T".into() };
     Plan::SeqScan {
         watch: Watch::default(),
