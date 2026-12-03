@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
-use turborel::error::Code;
+use turborel::error::{Code, SqlError};
 use turborel::value::{Decimal, Value};
 use turborel_server::replication::{self, Replication};
 use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, TICK_MS};
@@ -309,13 +309,16 @@ impl Group {
     /// waits up to `PATIENCE` for a member to serve, so a setup of many
     /// seconds that a view change cuts short is tried again whole, up to
     /// `TRIES` times, and not cut off by one wait over all its tries.
-    pub(crate) fn on_primary(&self, work: impl Fn(&Database) -> Result<(), Code>) {
+    ///
+    /// A refusal tells all it holds, so work that keeps the error whole
+    /// names the statement refused.
+    pub(crate) fn on_primary<E: Refused>(&self, work: impl Fn(&Database) -> Result<(), E>) {
         let (began, mut tries) = (std::time::Instant::now(), Vec::new());
         for _ in 0..TRIES {
             let at = self.primary();
             let outcome = work(&self.nodes[at].db);
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
-            match outcome {
+            match outcome.map_err(|e| e.code()) {
                 Ok(()) => return,
                 Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
                 Err(e) => panic!("{e:?} after {tries:?}"),
@@ -350,6 +353,25 @@ impl Group {
         for me in 0..self.nodes.len() {
             self.stop(me);
         }
+    }
+}
+
+/// What work `Group::on_primary` does may fail with, a code alone or an
+/// error whole, its message naming the statement refused.
+pub(crate) trait Refused: std::fmt::Debug {
+    /// The code of the refusal.
+    fn code(&self) -> Code;
+}
+
+impl Refused for Code {
+    fn code(&self) -> Code {
+        *self
+    }
+}
+
+impl Refused for SqlError {
+    fn code(&self) -> Code {
+        self.code
     }
 }
 
