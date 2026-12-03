@@ -94,6 +94,7 @@ impl OnePass {
     /// Of `text`'s octets, whether a match begins at `from`, the only
     /// place one may, its slots set in `slots`, those of groups it does
     /// not take none.
+    #[inline]
     pub(super) fn search(&self, text: &[u8], from: usize, slots: &mut [Option<usize>]) -> bool {
         slots.fill(None);
         from == 0 && self.from(0, (text, 0), slots)
@@ -160,6 +161,7 @@ impl OnePass {
 }
 
 /// Sets slot `slot` of `slots` to `at`.
+#[inline]
 fn set(slots: &mut [Option<usize>], slot: usize, at: Option<usize>) {
     if let Some(kept) = slots.get_mut(slot) {
         *kept = at;
@@ -167,12 +169,14 @@ fn set(slots: &mut [Option<usize>], slot: usize, at: Option<usize>) {
 }
 
 /// Where `octets` end in `text` if they are there at `at`.
+#[inline]
 fn taken(octets: &[u8], text: &[u8], at: usize) -> Option<usize> {
     let end = at.checked_add(octets.len())?;
     (text.get(at..end)? == octets).then_some(end)
 }
 
 /// Where in `text` the first of `stops` is.
+#[inline]
 fn run(stops: &[u8], text: &[u8]) -> Option<usize> {
     match stops {
         [one] => crate::kernels::portable::find::find_bytes(text, std::slice::from_ref(one)),

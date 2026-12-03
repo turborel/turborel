@@ -78,6 +78,7 @@ pub struct Ascii<'t>(&'t str);
 
 impl<'t> Ascii<'t> {
     /// `text`, if every character of it is ASCII's.
+    #[inline]
     pub fn of(text: &'t str) -> Option<Ascii<'t>> {
         all_ascii(text.as_bytes()).then_some(Ascii(text))
     }
@@ -85,6 +86,7 @@ impl<'t> Ascii<'t> {
     /// \[DESIGN\] (RULES.md D1347) `text`, every octet of which the
     /// caller found to be one of ASCII (`first_past_ascii`); of any other,
     /// none, as `of` gives.
+    #[inline]
     pub fn of_known(text: &'t str, ascii: bool) -> Option<Ascii<'t>> {
         ascii.then_some(Ascii(text))
     }

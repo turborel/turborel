@@ -42,11 +42,13 @@ pub fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// Whether `haystack` holds `needle` at `place`.
+#[inline]
 pub fn holds(haystack: &[u8], place: usize, needle: &[u8]) -> bool {
     haystack.get(place..place.saturating_add(needle.len())) == Some(needle)
 }
 
 /// The eight bytes of `bytes` from `at`, as a word, if it has them.
+#[inline]
 fn word(bytes: &[u8], at: usize) -> Option<u64> {
     let eight: [u8; 8] = bytes.get(at..at.checked_add(8)?)?.try_into().ok()?;
     Some(u64::from_le_bytes(eight))
@@ -54,6 +56,7 @@ fn word(bytes: &[u8], at: usize) -> Option<u64> {
 
 /// Each zero byte of `x` with its high bit set, and at times a byte above
 /// one, but no other.
+#[inline]
 fn zeros(x: u64) -> u64 {
     x.wrapping_sub(ONES) & !x & HIGHS
 }

@@ -135,6 +135,7 @@ impl Found {
     /// Counts a search that found a match, or `none`, and at the end of a
     /// window decides whether the next asks the automaton first. It does if
     /// at least half found none.
+    #[inline]
     fn count(&mut self, none: bool) {
         self.searches = self.searches.saturating_add(1);
         self.none = self.none.saturating_add(u32::from(none));
@@ -162,6 +163,7 @@ impl Searcher<'_> {
     /// # Errors
     ///
     /// As `Regex::is_match`.
+    #[inline]
     pub fn is_match(&mut self, text: &str) -> Result<bool> {
         if let Some(ascii) = Ascii::of(text) {
             return self.is_match_in(&ascii);
@@ -174,6 +176,7 @@ impl Searcher<'_> {
     /// # Errors
     ///
     /// As `Regex::is_match_in`.
+    #[inline]
     pub fn is_match_in<T: Text + ?Sized>(&mut self, text: &T) -> Result<bool> {
         self.search(text, 0, false)
     }
@@ -212,6 +215,7 @@ impl Searcher<'_> {
     /// # Errors
     ///
     /// As `Regex::find_in`.
+    #[inline]
     pub fn find<T: Text + ?Sized>(&mut self, text: &T, from: usize) -> Result<bool> {
         self.search(text, from, true)
     }
@@ -308,6 +312,7 @@ impl Searcher<'_> {
     /// Keeps `slots`, what a matcher that gives its match's slots found,
     /// where the matcher that marks leaves its own, and gives whether
     /// there is a match.
+    #[inline]
     fn kept_of(&mut self, slots: Option<pike::Slots>) -> bool {
         let found = slots.is_some();
         self.kept.put(slots.unwrap_or_default());
