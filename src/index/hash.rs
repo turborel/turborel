@@ -373,21 +373,6 @@ impl Index for HashIndex {
         }
     }
 
-    /// The key's entries are read in its bucket's chain until the row's,
-    /// as a chain is kept in no order of row id that one look up could
-    /// find it by. Nothing of them is gathered or spilled.
-    /// Each entry of the row in the key's chain, removed until none is
-    /// left, each removal reading the chain once.
-    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
-        let (encoded, row) = (self.encoded(key)?, row.to_be_bytes());
-        let mut any = false;
-        while self.table.remove(&encoded, &row)? {
-            self.keys.removed();
-            any = true;
-        }
-        Ok(Some(any))
-    }
-
     /// Its table's shape, held.
     fn hold_shape(&self) -> bool {
         self.table.hold_shape();
@@ -399,6 +384,12 @@ impl Index for HashIndex {
         self.table.reshape_held()
     }
 
+    /// The key's entries are read in its bucket's chain until the row's,
+    /// as a chain is kept in no order of row id that one look up could
+    /// find it by. Nothing of them is gathered or spilled. It keeps the
+    /// default of `remove_every`, as a removal latches each page of the
+    /// chain it reads for writing, so a removal past the last entry would
+    /// have the whole chain written back (RULES.md D1497).
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         for value in self.table.values(&self.encoded(key)?) {
             if row_of(&value?)? == row {

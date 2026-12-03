@@ -32129,17 +32129,13 @@ order of their pages by one worker, the parents spread over the workers,
 and the pages taken out are freed after in the order of their numbers
 (`engine/tree/held.rs`). The hash table merges its buckets back on the
 thread mending. No other operation is under way, so each makes what one
-thread would, however the removals ran. A batch taking back is made once
-it holds as many entries as half the buffer pool's pages, STORAGE.POOL_BYTES
-over STORAGE.PAGE_BYTES, divided by the four pages an entry touches at
-most: its leaf, and when its leaf is taken out, the leaf's two neighbours
-and its parent. So those pages are still in the pool when the change of
-shape is made, and none is read again or written twice. The other half is
-left to the replay's own reads and the trees' upper levels. A batch of
-MEMORY.WORK_BYTES alone was made after its first pages had left a pool
-far smaller than the database, and making the changes of shape after it
-read them again. The bound comes from settings, never from the threads,
-so the batches are the same however they ran. Taking the leaves out on the
+thread would, however the removals ran. A batch taking back is bounded
+by MEMORY.WORK_BYTES alone, as every batch of entries is. Batches bounded by
+a share of the buffer pool's pages, so the pages a batch touched were
+still there when its changes of shape were made, read no fewer pages,
+and the cost each batch pays, its threads started and its pages freed,
+grew with their number, so the open after a crash of heavy deletes was
+slower. Taking the leaves out on the
 thread mending alone left the workers idle through a pass as long as the
 removals, and the open after a crash of heavy deletes was slower than
 before. An index
@@ -32148,9 +32144,11 @@ workers, and those it holds taken back after, in the order the batch met
 them, by one worker of its own. Taking back every index's entries so
 made the open after a crash of heavy deletes far slower, as their entries
 lie in a few indexes of one table. Each entry is looked up first, and
-most are not held. One held is taken back by the B-tree and hash indexes
-in one pass over where it lies (`Index::remove_every`), not a look up
-before each removal and one after the last. A removal latches its page
+most are not held. One held is taken back by the B-tree in one descent
+(`Index::remove_every`), not a look up before each removal and one after
+the last. The hash index keeps the look up before each removal, as its
+removal latches each page of the chain it reads for writing, so a removal
+past the last entry had the whole chain written back. A removal latches its page
 for writing, and the latch marks the page to be written back before the
 change is known, as it takes the copy a capture is owed of the page
 then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not

@@ -80,7 +80,7 @@ fn noted(held: &HashSet<RowId>, shaped: bool) -> Arc<Noted> {
 /// rows of 0..400 but each third, given every row's entry in each, from
 /// the last row to the first, then made.
 fn taken_back(indexes: &[Arc<Noted>]) {
-    let mut batch = Batch::taking(4, usize::MAX, usize::MAX);
+    let mut batch = Batch::taking(4, usize::MAX);
     let slots: Vec<usize> = indexes
         .iter()
         .zip(["T_V", "T_W"])
