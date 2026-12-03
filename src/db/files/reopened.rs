@@ -52,29 +52,16 @@ impl Database {
         let mut stamped =
             if served { image.stamped } else { self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })? };
         let replaying = Instant::now();
-        let (report, mut touched) = if !replayed {
-            self.settle_closed_loads(mode)?;
-            (None, Touched::default())
-        } else {
+        let (report, mut touched) = if replayed {
             let (report, touched) = match mode {
-                Mode::Serve if served => {
-                    let (encodings, types) = self.openers()?;
-                    let mut opened = log.read_from(from).map(|read| {
-                        let (position, bytes) = read?;
-                        let record = sealed::open(&bytes, &encodings, &types)?;
-                        if let Change::Commit { at, .. } = record.change
-                            && position >= image.through
-                        {
-                            stamped = stamped.max(at);
-                        }
-                        Ok((position, record))
-                    });
-                    self.replay_records(&mut opened, Definitions::From(image.through))?
-                }
+                Mode::Serve if served => self.replay_stamping(log, (from, image), &mut stamped)?,
                 Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
                 Mode::Follow => self.replay_to_image(log, from, image.through)?,
             };
             (Some(report), touched)
+        } else {
+            self.settle_closed_loads(mode)?;
+            (None, Touched::default())
         };
         let replay = replaying.elapsed();
         let mut mended = report.unwrap_or_default();
@@ -92,6 +79,22 @@ impl Database {
         })?;
         self.mended_now(methods);
         Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
+    }
+
+    /// Replays `log` from `from`, as `replay` does, raising `stamped` to the
+    /// commit timestamp of each commit it reads past `image`, as `stamped`
+    /// would find them (RULES.md D1607).
+    fn replay_stamping(&self, log: &dyn Log, (from, image): (Lsn, &Image), stamped: &mut Timestamp) -> Result<(RecoveryReport, Touched)> {
+        let (encodings, types) = self.openers()?;
+        let mut opened = log.read_from(from).map(|read| {
+            let (position, bytes) = read?;
+            let record = sealed::open(&bytes, &encodings, &types)?;
+            if let (Change::Commit { at, .. }, true) = (&record.change, position >= image.through) {
+                *stamped = (*stamped).max(*at);
+            }
+            Ok((position, record))
+        });
+        self.replay_records(&mut opened, Definitions::From(image.through))
     }
 
     /// \[DESIGN\] The highest commit timestamp a version its files hold, or
