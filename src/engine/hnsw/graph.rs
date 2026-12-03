@@ -104,6 +104,15 @@ impl Clone for Graph {
     /// part, so a copy for maintenance takes the count of changes first
     /// (`changes`), which that change moves on once it is done.
     fn clone(&self) -> Graph {
+        self.copied_with(&self.hashes())
+    }
+}
+
+impl Graph {
+    /// A copy of every node and list, as `clone` makes, with `hashes`, the
+    /// graph's, already held. So a caller that holds them keeps any node
+    /// from being appended as it copies.
+    pub fn copied_with(&self, hashes: &Hashes) -> Graph {
         let nodes = self.nodes.copied(self.nodes.capacity(), self.code_bytes().unwrap_or(0));
         Graph {
             dims: self.dims,
@@ -111,7 +120,7 @@ impl Clone for Graph {
             m0: self.m0,
             codec: self.codec.clone(),
             nodes: Arc::new(nodes),
-            by_hash: Mutex::new(self.hashes().clone()),
+            by_hash: Mutex::new(hashes.clone()),
             entry: AtomicU32::new(self.entry()),
             top: AtomicU8::new(self.top()),
             live: AtomicUsize::new(self.live()),
@@ -120,9 +129,7 @@ impl Clone for Graph {
             changes: AtomicU64::new(self.changes()),
         }
     }
-}
 
-impl Graph {
     /// An empty graph of vectors of `dims`, M `m`, M0 `m0`, coded by
     /// `codec` if given.
     pub fn new(dims: usize, (m, m0): (usize, usize), codec: Option<Arc<dyn Codec>>) -> Graph {

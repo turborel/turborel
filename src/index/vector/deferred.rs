@@ -200,6 +200,10 @@ impl<E: Engine> Engine for Deferred<E> {
     fn flush(&self) -> Result<()> {
         self.opened().map_or(Ok(()), Engine::flush)
     }
+    /// Of an engine not yet opened, nothing, as nothing changed it.
+    fn fold(&self) -> Result<()> {
+        self.opened().map_or(Ok(()), Engine::fold)
+    }
     fn free(&self) -> Result<()> {
         self.engine()?.free()
     }

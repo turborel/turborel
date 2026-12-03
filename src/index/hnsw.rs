@@ -146,6 +146,9 @@ impl IndexMethod for HnswMethod {
     fn checkpoint(&self) -> Result<()> {
         self.place.checkpoint()
     }
+    fn fold(&self) -> Result<()> {
+        self.place.fold()
+    }
 }
 
 /// An HNSW graph as a vector index's engine, with its efSearch.
@@ -237,6 +240,9 @@ impl Engine for HnswEngine {
     }
     fn flush(&self) -> Result<()> {
         self.hnsw.save()
+    }
+    fn fold(&self) -> Result<()> {
+        self.hnsw.fold()
     }
     fn free(&self) -> Result<()> {
         self.hnsw.free()

@@ -260,6 +260,18 @@ pub trait IndexMethod: Send + Sync {
     fn checkpoint(&self) -> Result<()> {
         Ok(())
     }
+    /// \[DESIGN\] As a database checkpoint begins, with writers going on,
+    /// writes anew what an index keeps in memory where reading its pages
+    /// back would rebuild it at more cost (RULES.md D2753). By default,
+    /// nothing, for a method whose open rebuilds nothing.
+    ///
+    /// # Errors
+    ///
+    /// The method cannot write its files; the checkpoint is then not
+    /// taken.
+    fn fold(&self) -> Result<()> {
+        Ok(())
+    }
     /// \[EXTENSION\] That its indexes may key `columns`, of an index `what`
     /// names. By default, as SQL keys values, each column's values compared
     /// [ISO/IEC 9075-2:2023 §9.12 SR3]; an XML method's, one XML column

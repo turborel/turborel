@@ -175,6 +175,18 @@ impl<E: Engine> Place<E> {
         made.push(Arc::downgrade(held));
     }
 
+    /// Has each index it made fold what its open would rebuild, as a
+    /// checkpoint begins (`Engine::fold`).
+    ///
+    /// # Errors
+    ///
+    /// An engine's.
+    pub(crate) fn fold(&self) -> Result<()> {
+        // Taken out of the lock first, as for a checkpoint below.
+        let held: Vec<Arc<Held<E>>> = lock_builtin(&self.made).iter().filter_map(Weak::upgrade).collect();
+        held.iter().filter(|h| !h.discarded()).try_for_each(|h| h.engine.fold())
+    }
+
     /// Writes what each index it made keeps in memory, then syncs the file.
     ///
     /// # Errors

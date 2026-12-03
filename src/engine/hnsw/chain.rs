@@ -242,6 +242,23 @@ impl<'p> Reader<'p> {
         (self.id, self.at)
     }
 
+    /// Every byte of the stream from `mark`, as `mark` or a page's length
+    /// gave it, to the stream's end.
+    ///
+    /// # Errors
+    ///
+    /// As `new`.
+    pub fn rest(pool: &'p BufferPool, file: FileId, (page, at): (PageId, usize)) -> Result<Vec<u8>> {
+        let mut r = Reader::new(pool, file, page)?;
+        r.at = at.max(HEADER);
+        let mut out = Vec::new();
+        while !r.at_end()? {
+            out.extend_from_slice(r.page.get(r.at..).unwrap_or_default());
+            r.at = r.page.len();
+        }
+        Ok(out)
+    }
+
     /// Fills `out` with the next bytes.
     ///
     /// # Errors

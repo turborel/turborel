@@ -111,6 +111,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn maintain(&self) -> Result<bool>;
     /// Writes what it keeps in memory to its pages, for a checkpoint.
     fn flush(&self) -> Result<()>;
+    /// Writes anew, as a checkpoint begins, what an open would otherwise
+    /// rebuild at more cost, with writers going on (RULES.md D2753). By
+    /// default, nothing, for an engine whose open rebuilds nothing.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's. What its pages held then stands.
+    fn fold(&self) -> Result<()> {
+        Ok(())
+    }
     /// Frees its pages, because it is dropped and nothing reads it again.
     fn free(&self) -> Result<()>;
     /// Takes the options of `desc` that change in place.
