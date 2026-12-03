@@ -35712,7 +35712,9 @@ or a DDL statement, has none, the null value. A kept plan makes its
 identifier once, so an execution of a prepared statement notes it for
 a load. A plan not kept is hashed only for a statement that reads the
 CPU clock (D2546), so no other statement hashes its plan for its
-tally, and PLAN_ID of such a statement is that of its last run read. An identifier of 0
+tally, and PLAN_ID of such a statement is that of its last run read.
+A statement whose plan runs nodes that count their progress hashes it
+for that progress (D2641). An identifier of 0
 is taken as 1, since 0 means none.
 
 #### D2546. The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate
@@ -36050,12 +36052,12 @@ its rows done (`physical/watch.rs`). A plan made holds none. The
 statement about to run it walks it in the preorder that numbers its
 nodes for the plan's identifier (D2545) and gives each of those nodes a
 count of its own, with the rows the planner estimated it does
-(`exec/progress.rs`). A plan its meter did not hash (D2545) is not
-hashed for its progress either, as a hash at each run cost a short
-query a measured share of its time. Its PLAN_ID is null, and its rows
-are shown all the same, since a statement's progress is listed by its
-connection and the time it began, the plan's identifier only naming
-it. So, where its statement was sampled, the plan's identifier and the node's number
+(`exec/progress.rs`). A plan its meter did not hash (D2545) is hashed
+here, so PLAN_ID names every statement's plan. The hash streams the
+plan's form into its state as it walks the nodes, with nothing built or
+allocated, so a short query pays little for it. A statement's progress
+is listed by its connection and the time it began, the plan's
+identifier naming it. So the plan's identifier and the node's number
 name one step of one plan on every run of it, and a plan kept for a
 prepared statement counts each execution apart. A sort's estimate is
 its input's rows, which it takes all of before it gives one. A part

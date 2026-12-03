@@ -17,10 +17,11 @@ fn scan(rows: u64) -> Plan {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D2641, D2545. A statement whose plan
-/// its meter did not hash, identifier 0, still shows its scan's progress,
-/// its rows done as they are told and an estimate, with no plan named.
-/// One whose plan was hashed shows the identifier beside the same rows.
+/// Verifies: [EXTENSION] RULES.md D2641, D2545. A list of progress made
+/// with no identifier still shows its scan's rows done as they are told
+/// and an estimate, the plan named by none, so a plan's identifier names
+/// a statement's progress and never hides it. One made with an identifier
+/// shows it beside the same rows.
 #[test]
 fn a_plan_not_hashed_shows_its_progress_with_no_identifier() {
     let plan = scan(100);

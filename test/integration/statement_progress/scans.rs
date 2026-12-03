@@ -72,7 +72,8 @@ fn a_held_scan_shows_its_rows_rising() {
 /// Verifies: [EXTENSION] RULES.md D2641. A sort counts the rows it takes
 /// in, rising to all its input's, against its input's estimate, and the
 /// scan under it counts its own, numbered after the sort as the plan's
-/// nodes are in preorder.
+/// nodes are in preorder. Every run names its plan by the same identifier,
+/// whether its statement was sampled for the CPU clock or not (D2545).
 #[test]
 fn a_sort_counts_the_rows_it_takes() {
     let db = filled();
@@ -86,6 +87,12 @@ fn a_sort_counts_the_rows_it_takes() {
     let last = seen.last().unwrap();
     let id = |kind: &str| last.iter().find(|p| p.kind == kind).map(|p| p.node);
     assert!(id("Sort") < id("SeqScan"), "{last:?}");
+    // Runs past a session's first two are mostly not sampled for the CPU
+    // clock, so their plans are not hashed for their tallies, and each
+    // still names its plan, the same on every run.
+    let plans: Vec<Option<u64>> =
+        (0..4).flat_map(|_| recorded(&db, &s, "SELECT K FROM T ORDER BY K DESC")).flatten().map(|p| p.plan).collect();
+    assert!(plans.iter().all(|p| p.is_some() && *p == plans[0]), "{plans:?}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2644. A load counts the rows it writes
