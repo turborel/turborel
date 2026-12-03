@@ -263,14 +263,14 @@ impl RTree {
     /// Storage errors; SQLCODE -910 if its reference count would overflow.
     /// A failed call adds no reference. Structural splits may remain.
     pub fn insert(&self, bounds: Bounds, row: RowId) -> Result<()> {
-        let _stripe = self.stripe(bounds)?;
+        let _writers = self.writers(bounds)?;
         let _pin = self.pin();
         self.insert_counted(bounds, row, 1)
     }
 
     /// The lock of writers of `bounds`, by the XXH3 of its coordinates'
     /// bits (RULES.md D460).
-    fn stripe(&self, bounds: Bounds) -> Result<std::sync::MutexGuard<'_, ()>> {
+    fn writers(&self, bounds: Bounds) -> Result<std::sync::MutexGuard<'_, ()>> {
         let ([min_x, min_y], [max_x, max_y]) = (bounds.lower().map(f64::to_bits), bounds.upper().map(f64::to_bits));
         let hash = crate::hash::xxhash::xxh3_64_words(&[min_x, min_y, max_x, max_y], 0);
         let stripe = usize::try_from(hash % STRIPES).unwrap_or_default();
@@ -286,7 +286,7 @@ impl RTree {
     ///
     /// Storage errors. A failed call removes no reference.
     pub fn remove(&self, bounds: Bounds, row: RowId) -> Result<()> {
-        let stripe = self.stripe(bounds)?;
+        let writers = self.writers(bounds)?;
         let pin = self.pin();
         if let Some(leaf) = self.remove_counted(bounds, row)? {
             // Reclamation only gives space back. The reference is already
@@ -294,7 +294,7 @@ impl RTree {
             let _ = self.reclaim(leaf, bounds);
         }
         drop(pin);
-        drop(stripe);
+        drop(writers);
         // Freeing retired pages only gives space back, and a page it fails
         // to free stays allocated.
         let _ = self.release();
