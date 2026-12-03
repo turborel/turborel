@@ -15,7 +15,7 @@ use crate::error::Result;
 use crate::exec::Db;
 use crate::parts::PartLink;
 use crate::parts::wire::{Message, Open};
-use crate::physical::Watching;
+use crate::physical::Count;
 use crate::spread::fragment::{self, Fragment};
 use crate::txn::{Stop, TxId, Txn};
 
@@ -112,7 +112,7 @@ fn looked(applied: Option<u64>, position: u64, over: bool) -> Option<bool> {
 
 /// A part begun on a member, its transaction, the stop canceling it, the
 /// part with the count of its scan's rows, and the threads it is given.
-type Begun = (Txn, Arc<Stop>, (crate::exec::CutPart, Arc<Watching>), usize);
+type Begun = (Txn, Arc<Stop>, (crate::exec::CutPart, Count), usize);
 
 /// The part `open` asks of `st`, begun at its snapshot, as `Begun` holds
 /// it. None if it cannot be read as asked.
@@ -121,10 +121,10 @@ fn begun(st: &Arc<State>, open: &Open) -> Option<Begun> {
     let txn = st.begin_at(open.snapshot, (st.lock_wait(), crate::txn::Reading::Snapshot, Arc::clone(&stop)))?;
     let workers = usize::try_from(open.workers).unwrap_or(usize::MAX).clamp(1, crate::physical::parallel::workers_of(st).max(1));
     // [EXTENSION] Its scan counts the rows it reads here, told with each morsel (RULES.md D2645).
-    let read = Arc::new(Watching::new(workers));
+    let read = Count::alone(workers);
     let part = fragment::decode(&open.fragment, st).ok().filter(|f| allowed(st, open, f) && locked(st, &txn, f));
     let cut = part.and_then(|f| {
-        crate::exec::part_source(&f.plan).give(&read);
+        crate::exec::part_source(&f.plan).give(read.clone());
         crate::exec::CutPart::of(&f.plan, (&Db::of(st), txn.id), &f.cuts).ok().flatten()
     });
     let Some(cut) = cut else {

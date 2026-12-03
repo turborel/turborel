@@ -73,11 +73,9 @@ fn told(watch: &Watch, member: u32, (counts, steps): (&[u64], usize)) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
     use crate::parts::wire::Message;
-    use crate::physical::Watching;
+    use crate::physical::Count;
 
     /// The counts of `bytes`, a done message of morsel 3 with no error,
     /// none if it is not one.
@@ -111,8 +109,8 @@ mod tests {
         let counts = counts_of(&newer).unwrap();
         let stepped: Vec<u64> = [0_u64].iter().zip(&counts).map(|(_, c)| *c).collect();
         assert_eq!(stepped, [7], "an older node takes its step's count");
-        let (watch, rows) = (Watch::default(), Arc::new(Watching::new(1)));
-        watch.give(&rows);
+        let (watch, rows) = (Watch::default(), Count::alone(1));
+        watch.give(rows.clone());
         told(&watch, 2, (&counts, 1));
         assert_eq!(rows.members(), [(2, Some(900))]);
         let older = done(&[7]);

@@ -313,14 +313,10 @@ impl Activity {
     /// the plan counts.
     pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Arc<Watched>> {
         let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
-        // A plan its meter did not hash is hashed here, as its progress is
-        // named by it whether its statement was sampled or not (RULES.md
-        // D2641).
-        let id = match self.plan.load(Ordering::Relaxed) {
-            0 => crate::physical::plan_id(plan),
-            noted => noted,
-        };
-        let watched = progress::watched(plan, id, began, Some(pace))?;
+        // A plan its meter did not hash is hashed in the walk that gives its
+        // nodes their counts, as its progress is named by it whether its
+        // statement was sampled or not (RULES.md D2641).
+        let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
         self.watching(&watched);
         Some(watched)
     }

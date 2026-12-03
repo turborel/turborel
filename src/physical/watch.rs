@@ -7,12 +7,14 @@
 //!
 //! The rows are counted by the threads doing the work, on a `Summed` of
 //! as many stripes as threads run the node, and only at the end of a
-//! batch (`txn::counted`), never a row at a time.
+//! batch (`txn::counted`), never a row at a time. Each count is held in
+//! its statement's one list of them (`Watched`), so a node given one
+//! allocates nothing of its own.
 
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use crate::exec::progress::Members;
+use crate::exec::progress::{Members, Watched};
 use crate::sync::Summed;
 
 /// \[EXTENSION\] What runs at the end of each batch a node counts, under the
@@ -82,24 +84,77 @@ impl Watching {
     }
 }
 
+/// \[EXTENSION\] A node's count of its rows done, the one at its place in
+/// its statement's list of them. A clone is the same count.
+#[derive(Clone)]
+pub(crate) struct Count {
+    /// The statement's counts.
+    of: Arc<Watched>,
+    /// The place of this one among them.
+    at: usize,
+}
+
+impl Count {
+    /// The count at place `at` of `of`.
+    pub(crate) fn new(of: Arc<Watched>, at: usize) -> Count {
+        Count { of, at }
+    }
+
+    /// A count of a node of no statement's list, that `stripes` threads may
+    /// add to at once, as a member counts the rows it reads of a part.
+    pub(crate) fn alone(stripes: usize) -> Count {
+        Count { of: Arc::new(Watched::alone(stripes)), at: 0 }
+    }
+
+    /// The count itself.
+    fn watching(&self) -> Option<&Watching> {
+        self.of.watching(self.at)
+    }
+
+    /// `rows` more rows done, at the end of a batch.
+    pub(crate) fn add(&self, rows: u64) {
+        if let Some(watching) = self.watching() {
+            watching.add(rows);
+        }
+    }
+
+    /// The rows done now.
+    pub(crate) fn rows(&self) -> u64 {
+        self.watching().map_or(0, Watching::rows)
+    }
+
+    /// Notes that `member` told it has done `rows` rows so far, none if it
+    /// told no count.
+    pub(crate) fn member_counted(&self, member: u64, rows: Option<u64>) {
+        if let Some(watching) = self.watching() {
+            watching.member_counted(member, rows);
+        }
+    }
+
+    /// What each member told it did, by member, in the order first told.
+    pub(crate) fn members(&self) -> Vec<(u64, Option<u64>)> {
+        self.watching().map(Watching::members).unwrap_or_default()
+    }
+}
+
 /// \[EXTENSION\] A node's count of its rows done, once its statement gives
 /// it one. It is given once, as the plan is about to run, through a shared
 /// reference, by a walk in the order that numbers the plan's nodes
 /// (`fingerprint.rs`). A clone holds the same count, as a part run in
 /// parallel clones its plan for each thread and each counts as the node.
 #[derive(Clone, Default)]
-pub struct Watch(OnceLock<Arc<Watching>>);
+pub struct Watch(OnceLock<Count>);
 
 impl Watch {
-    /// Gives it the count `watching`, unless it has one.
-    pub(crate) fn give(&self, watching: &Arc<Watching>) {
+    /// Gives it the count `count`, unless it has one.
+    pub(crate) fn give(&self, count: Count) {
         // A plan is given its counts once, right before it runs and is
         // consumed, so one it has already is its statement's.
-        let _ = self.0.set(Arc::clone(watching));
+        let _ = self.0.set(count);
     }
 
     /// Its count, if it has one.
-    pub(crate) fn counted(&self) -> Option<&Arc<Watching>> {
+    pub(crate) fn counted(&self) -> Option<&Count> {
         self.0.get()
     }
 }
@@ -121,7 +176,7 @@ pub(crate) const TOLD_EVERY: u64 = 2_048;
 /// add on the thread's stripe.
 pub(crate) struct Telling {
     /// The node's count, if it counts.
-    watch: Option<Arc<Watching>>,
+    watch: Option<Count>,
     /// The rows done and not yet told.
     pending: u64,
 }
@@ -133,7 +188,7 @@ impl Telling {
     }
 
     /// What a thread tells `watch`, if any.
-    pub(crate) fn to(watch: Option<Arc<Watching>>) -> Telling {
+    pub(crate) fn to(watch: Option<Count>) -> Telling {
         Telling { watch, pending: 0 }
     }
 
@@ -189,8 +244,8 @@ mod tests {
     #[test]
     fn progress_is_told_by_batch() {
         assert_eq!(usize::try_from(TOLD_EVERY), Ok(crate::storage::BATCH_ROWS));
-        let watching = Arc::new(Watching::new(1));
-        let mut telling = Telling::to(Some(Arc::clone(&watching)));
+        let watching = Count::alone(1);
+        let mut telling = Telling::to(Some(watching.clone()));
         telling.add(TOLD_EVERY - 1);
         assert_eq!(watching.rows(), 0, "below a batch");
         telling.add(2);
@@ -198,7 +253,7 @@ mod tests {
         telling.add(5);
         drop(telling);
         assert_eq!(watching.rows(), TOLD_EVERY + 6, "the rest as it is dropped");
-        let mut batched = Telling::to(Some(Arc::clone(&watching)));
+        let mut batched = Telling::to(Some(watching.clone()));
         batched.batch(10);
         assert_eq!(watching.rows(), TOLD_EVERY + 16, "a batch told at once");
         Telling::of(&Watch::default()).add(TOLD_EVERY);

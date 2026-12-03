@@ -22,7 +22,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::parallel::{CutPart, Recounts};
 use crate::parts::PartLink;
 use crate::parts::wire::Message;
-use crate::physical::Watching;
+use crate::physical::Count;
 use crate::storage::BATCH_ROWS;
 use crate::storage::Row;
 use crate::txn::{Stop, TxId};
@@ -31,7 +31,7 @@ use crate::value::lob::{Lob, Part};
 
 /// \[EXTENSION\] The count of the rows the part's scan reads on this
 /// member, given it as the part began (RULES.md D2645).
-type Read = Arc<Watching>;
+type Read = Count;
 
 /// What the link's thread and the run share.
 #[derive(Default)]
@@ -104,7 +104,7 @@ fn run(
     let counting = part.recounted().1.iter().flatten().any(Option::is_some);
     let work = {
         let (part, link, told, asked) = (Arc::clone(part), Arc::clone(link), Arc::clone(told), Arc::clone(&asked));
-        let read = Arc::clone(read);
+        let read = read.clone();
         Box::new(move |k: usize| -> Result<()> {
             let Some(&m) = asked.get(k) else { return Ok(()) };
             if told.skipped.lock().unwrap_or_else(PoisonError::into_inner).contains(&m) {

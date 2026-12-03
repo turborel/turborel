@@ -46,7 +46,7 @@ use crate::exec::batch::{Told, runtime_taken as taken, wanted};
 use crate::exec::{Runner, broken, eval};
 use crate::logical::{Cond, Expr, pushed_conjuncts};
 use crate::physical::cost::spill::passes_of;
-use crate::physical::{JoinKey, NodeCount, Plan, Watch, Watching};
+use crate::physical::{Count, JoinKey, NodeCount, Plan, Watch};
 use crate::settings::EXECUTOR_MORSEL_ROWS;
 use crate::storage::{Conjunct, Conjunction, Row, Split};
 use crate::txn::TxId;
@@ -106,7 +106,7 @@ pub(super) struct Branch {
     /// \[EXTENSION\] The count of the scan it reads, if its statement's
     /// progress is watched, which each morsel adds the rows it reads to
     /// (RULES.md D2642).
-    pub(super) read: Option<Arc<Watching>>,
+    pub(super) read: Option<Count>,
 }
 
 impl Branch {

@@ -24,21 +24,20 @@ const END: u8 = 0;
 /// streamed into the hash as it is walked, each name written by its own
 /// `Display` straight into the state, so no part of it is built or
 /// allocated. A statement whose plan is not kept hashes it at each run,
+/// in the one walk that gives its nodes their counts (`exec/progress.rs`),
 /// so this is on the path of every such statement.
 pub fn plan_id(plan: &Plan) -> u64 {
-    let mut form = Form(Xxh3::new());
-    let mut stack = vec![plan];
-    while let Some(node) = stack.pop() {
-        let inputs = inputs(node);
-        described(node, &mut form);
-        form.0.update(&u64::try_from(inputs.len()).unwrap_or(u64::MAX).to_le_bytes());
-        stack.extend(inputs.into_iter().rev());
+    let mut form = Form::new();
+    let mut stack = vec![(plan, ())];
+    while let Some((node, ())) = stack.pop() {
+        let inputs = pushed(node, &mut stack, ());
+        form.node(node, inputs);
     }
-    form.0.digest64()
+    form.digest()
 }
 
 /// The canonical form of a plan, as it is hashed.
-struct Form<'a>(Xxh3<'a>);
+pub(crate) struct Form<'a>(Xxh3<'a>);
 
 impl fmt::Write for Form<'_> {
     fn write_str(&mut self, s: &str) -> fmt::Result {
@@ -48,6 +47,22 @@ impl fmt::Write for Form<'_> {
 }
 
 impl Form<'_> {
+    /// The form of no node yet.
+    pub(crate) fn new() -> Self {
+        Form(Xxh3::new())
+    }
+
+    /// Adds `node`, of `inputs` inputs, the next node in preorder.
+    pub(crate) fn node(&mut self, node: &Plan, inputs: usize) {
+        described(node, self);
+        self.0.update(&u64::try_from(inputs).unwrap_or(u64::MAX).to_le_bytes());
+    }
+
+    /// The identifier of the nodes added.
+    pub(crate) fn digest(&self) -> u64 {
+        self.0.digest64()
+    }
+
     /// Adds `name` and each of `objects`, each ended by `END`.
     fn parts(&mut self, name: &str, objects: &[&dyn Display]) {
         self.0.update(name.as_bytes());
@@ -102,46 +117,71 @@ fn described(node: &Plan, form: &mut Form<'_>) {
     }
 }
 
-/// The inputs of `node`, in the order EXPLAIN shows them.
-pub(crate) fn inputs(node: &Plan) -> Vec<&Plan> {
-    match node {
-        Plan::SeqScan { .. }
-        | Plan::Nearest(_)
-        | Plan::IndexScan { .. }
-        | Plan::Values { .. }
-        | Plan::System { .. }
-        | Plan::WorkTable { .. }
-        | Plan::Transition { .. } => Vec::new(),
-        Plan::Shared(s) => vec![&s.input],
-        Plan::Counted(c) => vec![&c.input],
-        Plan::Recursive { fixpoint, .. } => {
-            let (first, second, rest) = fixpoint.plans();
-            first.into_iter().chain(second).chain(rest).collect()
+/// Pushes on `stack` each input of `node`, each with `with`, in the
+/// reverse of the order EXPLAIN shows them, so they are popped in it, and
+/// how many it pushed. Nothing is allocated but the stack's own growth.
+pub(crate) fn pushed<'a, T: Copy>(node: &'a Plan, stack: &mut Vec<(&'a Plan, T)>, with: T) -> usize {
+    let at = stack.len();
+    {
+        let mut push = |input: &'a Plan| stack.push((input, with));
+        match node {
+            Plan::SeqScan { .. }
+            | Plan::Nearest(_)
+            | Plan::IndexScan { .. }
+            | Plan::Values { .. }
+            | Plan::System { .. }
+            | Plan::WorkTable { .. }
+            | Plan::Transition { .. } => {}
+            Plan::Shared(s) => push(&s.input),
+            Plan::Counted(c) => push(&c.input),
+            Plan::Recursive { fixpoint, .. } => {
+                let (first, second, rest) = fixpoint.plans();
+                first.into_iter().chain(second).chain(rest).for_each(push);
+            }
+            Plan::Product { left, right, .. }
+            | Plan::HashJoin { left, right, .. }
+            | Plan::OuterJoin { left, right, .. }
+            | Plan::Append { left, right, .. }
+            | Plan::SetOp { left, right, .. } => {
+                push(left);
+                push(right);
+            }
+            Plan::Parallel(p) => push(&p.input),
+            Plan::Transfer(t) => t.input().into_iter().for_each(push),
+            Plan::Filter { input, .. }
+            | Plan::Aggregate { input, .. }
+            | Plan::Project { input, .. }
+            | Plan::Distinct { input, .. }
+            | Plan::Sort { input, .. }
+            | Plan::Limit { input, .. }
+            | Plan::IndexJoin { left: input, .. } => push(input),
+            Plan::Unnest(u) => push(&u.input),
+            Plan::Window { window, .. } => push(&window.input),
+            Plan::Recognize { recognize, .. } => push(&recognize.input),
+            Plan::Polymorphic(p) => p.inputs.iter().for_each(push),
+            Plan::MergeAppend { inputs, .. } => inputs.iter().for_each(push),
+            Plan::MergeJoin(m) => {
+                push(&m.left);
+                push(&m.right);
+            }
+            Plan::RangeJoin(r) => {
+                push(&r.left);
+                push(&r.right);
+            }
+            Plan::SemiJoin(s) => {
+                push(&s.left);
+                push(&s.right);
+            }
+            Plan::MarkJoin(m) => {
+                push(&m.left);
+                push(&m.right);
+            }
         }
-        Plan::Product { left, right, .. }
-        | Plan::HashJoin { left, right, .. }
-        | Plan::OuterJoin { left, right, .. }
-        | Plan::Append { left, right, .. }
-        | Plan::SetOp { left, right, .. } => vec![left, right],
-        Plan::Parallel(p) => vec![&p.input],
-        Plan::Transfer(t) => t.input().into_iter().collect(),
-        Plan::Filter { input, .. }
-        | Plan::Aggregate { input, .. }
-        | Plan::Project { input, .. }
-        | Plan::Distinct { input, .. }
-        | Plan::Sort { input, .. }
-        | Plan::Limit { input, .. }
-        | Plan::IndexJoin { left: input, .. } => vec![input],
-        Plan::Unnest(u) => vec![&u.input],
-        Plan::Window { window, .. } => vec![&window.input],
-        Plan::Recognize { recognize, .. } => vec![&recognize.input],
-        Plan::Polymorphic(p) => p.inputs.iter().collect(),
-        Plan::MergeAppend { inputs, .. } => inputs.iter().collect(),
-        Plan::MergeJoin(m) => vec![&m.left, &m.right],
-        Plan::RangeJoin(r) => vec![&r.left, &r.right],
-        Plan::SemiJoin(s) => vec![&s.left, &s.right],
-        Plan::MarkJoin(m) => vec![&m.left, &m.right],
     }
+    if let Some(inputs) = stack.get_mut(at..) {
+        inputs.reverse();
+    }
+    stack.len().saturating_sub(at)
 }
 
 // Unit tests that the streamed form hashes as the form built whole did

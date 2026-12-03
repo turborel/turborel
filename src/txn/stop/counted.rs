@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::Stop;
 use crate::error::{Result, SqlError};
-use crate::physical::{TOLD_EVERY, Watching};
+use crate::physical::{Count, TOLD_EVERY};
 
 /// `rows`, each read only while `stop`, if any, is not canceled, and
 /// taken only if it was not canceled as the row was read. From a cancel
@@ -38,7 +38,7 @@ pub(crate) fn counted<T>(
 where
     T: Send + 'static,
 {
-    counted_for(rows, (stop, None), weigh)
+    Checked { rows, stop, weigh, read: 0, cut: None, told: (), table: None }
 }
 
 /// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
@@ -55,22 +55,29 @@ pub(crate) fn counted_scan<T>(
 where
     T: Send + 'static,
 {
-    watched_scan(rows, (stop, None), weigh, table)
+    Checked { rows, stop, weigh, read: 0, cut: None, told: (), table }
 }
 
 /// \[EXTENSION\] `counted_scan`, the weights told also to `watch` as
-/// `counted_for` tells them (RULES.md D2642, D2681).
+/// `counted_for` tells them (RULES.md D2642, D2681). Rows of no count to
+/// tell are read by the loop that tells none, so a statement watched by
+/// no one pays nothing for it.
 pub(crate) fn watched_scan<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
-    (stop, watch): (Option<Arc<Stop>>, Option<Arc<Watching>>),
+    (stop, watch): (Option<Arc<Stop>>, Option<Count>),
     weigh: fn(&T) -> u64,
     table: Option<(Arc<crate::txn::TableLock>, u64)>,
 ) -> impl Iterator<Item = Result<T>> + Send + 'static
 where
     T: Send + 'static,
 {
-    let next = if watch.is_some() { TOLD_EVERY } else { u64::MAX };
-    Checked { rows, stop, weigh, read: 0, cut: None, watch, told: 0, next, table }
+    match watch {
+        None => Either::Plain(Checked { rows, stop, weigh, read: 0, cut: None, told: (), table }),
+        Some(watch) => {
+            let told = Told { watch, told: 0, next: TOLD_EVERY };
+            Either::Told(Checked { rows, stop, weigh, read: 0, cut: None, told, table })
+        }
+    }
 }
 
 /// \[EXTENSION\] `counted`, the weights told also to `watch`, the count of
@@ -81,7 +88,7 @@ where
 /// thread's stripe.
 pub(crate) fn counted_for<T>(
     rows: impl Iterator<Item = Result<T>> + Send + 'static,
-    (stop, watch): (Option<Arc<Stop>>, Option<Arc<Watching>>),
+    (stop, watch): (Option<Arc<Stop>>, Option<Count>),
     weigh: fn(&T) -> u64,
 ) -> impl Iterator<Item = Result<T>> + Send + 'static
 where
@@ -90,8 +97,82 @@ where
     watched_scan(rows, (stop, watch), weigh, None)
 }
 
-/// The rows of `counted`.
-struct Checked<I, T> {
+/// The rows of `watched_scan`, of no count to tell or of one.
+enum Either<I, T> {
+    /// Rows that tell no node's count.
+    Plain(Checked<I, T, ()>),
+    /// Rows that tell their node's count.
+    Told(Checked<I, T, Told>),
+}
+
+impl<I: Iterator<Item = Result<T>>, T> Iterator for Either<I, T> {
+    type Item = Result<T>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Result<T>> {
+        match self {
+            Either::Plain(rows) => rows.next(),
+            Either::Told(rows) => rows.next(),
+        }
+    }
+}
+
+/// What rows tell of their weights read to a node's count, if anything.
+trait Tells {
+    /// Notes the weights read so far, `read`, the last of weight `weight`.
+    fn read(&mut self, read: u64, weight: u64);
+
+    /// Tells all of `read`, the weights read so far, and begins again.
+    fn flush(&mut self, read: u64);
+}
+
+impl Tells for () {
+    #[inline]
+    fn read(&mut self, _: u64, _: u64) {}
+
+    #[inline]
+    fn flush(&mut self, _: u64) {}
+}
+
+/// What rows tell their node's count.
+struct Told {
+    /// The count of the node reading them.
+    watch: Count,
+    /// Of the weights read, those told to `watch`.
+    told: u64,
+    /// The weight read at which `watch` is told next.
+    next: u64,
+}
+
+impl Told {
+    /// Tells the count the weights read since it was last told, `read` in
+    /// all.
+    fn tell(&mut self, read: u64) {
+        self.watch.add(read.saturating_sub(self.told));
+        self.told = read;
+        self.next = read.saturating_add(TOLD_EVERY);
+    }
+}
+
+impl Tells for Told {
+    #[inline]
+    fn read(&mut self, read: u64, weight: u64) {
+        // A batch tells at once, a row once a batch gathers.
+        if weight > 1 || read >= self.next {
+            self.tell(read);
+        }
+    }
+
+    fn flush(&mut self, read: u64) {
+        if read > self.told {
+            self.tell(read);
+        }
+        (self.told, self.next) = (0, TOLD_EVERY);
+    }
+}
+
+/// The rows of `counted`, telling `told` of them.
+struct Checked<I, T, W: Tells> {
     /// The rows.
     rows: I,
     /// What cancels them, if anything.
@@ -102,18 +183,14 @@ struct Checked<I, T> {
     read: u64,
     /// The error that cut them short, if one did.
     cut: Option<SqlError>,
-    /// The count of the node reading them, if it counts.
-    watch: Option<Arc<Watching>>,
-    /// Of `read`, the weights told to `watch`.
-    told: u64,
-    /// The weight read at which `watch` is told next, never with none.
-    next: u64,
+    /// What they tell the count of the node reading them, if it counts.
+    told: W,
     /// The lock of the table whose own rows they are, if they are, and the
     /// scans begun not yet given to its counts.
     table: Option<(Arc<crate::txn::TableLock>, u64)>,
 }
 
-impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
+impl<I: Iterator<Item = Result<T>>, T, W: Tells> Iterator for Checked<I, T, W> {
     type Item = Result<T>;
 
     fn next(&mut self) -> Option<Result<T>> {
@@ -131,10 +208,7 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
                     Some(Ok(row)) => {
                         let weight = (self.weigh)(row);
                         self.read = self.read.saturating_add(weight);
-                        // A batch tells at once, a row once a batch gathers.
-                        if weight > 1 || self.read >= self.next {
-                            self.tell();
-                        }
+                        self.told.read(self.read, weight);
                     }
                     Some(Err(_)) => {}
                     // The last read is counted now, not once the rows are
@@ -151,24 +225,11 @@ impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
     }
 }
 
-impl<I, T> Checked<I, T> {
-    /// Tells the node's count the weights read since it was last told.
-    fn tell(&mut self) {
-        if let Some(watch) = &self.watch {
-            watch.add(self.read.saturating_sub(self.told));
-            self.told = self.read;
-            self.next = self.read.saturating_add(TOLD_EVERY);
-        }
-    }
-
+impl<I, T, W: Tells> Checked<I, T, W> {
     /// Gives the weights read to the counts.
     fn flush(&mut self) {
-        if self.read > self.told {
-            self.tell();
-        }
+        self.told.flush(self.read);
         let read = std::mem::take(&mut self.read);
-        self.told = 0;
-        self.next = if self.watch.is_some() { TOLD_EVERY } else { u64::MAX };
         if let Some((lock, scans)) = self.table.as_mut() {
             lock.activity.scanned(std::mem::take(scans), read);
         }
@@ -178,7 +239,7 @@ impl<I, T> Checked<I, T> {
     }
 }
 
-impl<I, T> Drop for Checked<I, T> {
+impl<I, T, W: Tells> Drop for Checked<I, T, W> {
     fn drop(&mut self) {
         self.flush();
     }

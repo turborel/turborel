@@ -22,9 +22,9 @@ fn scan(t: &str) -> Plan {
 /// identifier was first made.
 fn built(plan: &Plan) -> Vec<u8> {
     let mut form = Vec::new();
-    let mut stack = vec![plan];
-    while let Some(node) = stack.pop() {
-        let inputs = inputs(node);
+    let mut stack = vec![(plan, ())];
+    while let Some((node, ())) = stack.pop() {
+        let inputs = pushed(node, &mut stack, ());
         // The tests' plans are scans and sorts alone.
         let (name, objects) =
             if let Plan::SeqScan { table, .. } = node { ("SeqScan", vec![table.to_string()]) } else { ("Sort", Vec::new()) };
@@ -34,8 +34,7 @@ fn built(plan: &Plan) -> Vec<u8> {
             form.extend_from_slice(object.as_bytes());
             form.push(END);
         }
-        form.extend_from_slice(&u64::try_from(inputs.len()).unwrap().to_le_bytes());
-        stack.extend(inputs.into_iter().rev());
+        form.extend_from_slice(&u64::try_from(inputs).unwrap().to_le_bytes());
     }
     form
 }

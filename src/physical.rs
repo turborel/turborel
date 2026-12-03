@@ -79,14 +79,14 @@ mod watch;
 #[cfg(feature = "test-hooks")]
 pub use watch::Pace;
 pub use watch::Watch;
-pub(crate) use watch::{TOLD_EVERY, Telling, Watching};
+pub(crate) use watch::{Count, TOLD_EVERY, Telling, Watching};
 
 pub use cardinality::Injected;
 pub use cost::{CostModel, DEFAULT_EQUAL, DEFAULT_ESTIMATE_MARGIN, DEFAULT_INDEX_DESCENT, DEFAULT_NULL, DEFAULT_RANGE};
 pub use cost::{DEFAULT_REORDER_GAIN, DEFAULT_SORT_COMPARE, MOST_ESTIMATE_MARGIN, parallel::Degrees};
 pub use enumerate::{ADAPTIVE, DEFAULT_DP_BUDGET, DEFAULT_LINEARIZED, ENUMERATIONS, GREEDY};
-pub(crate) use fingerprint::inputs;
 pub use fingerprint::plan_id;
+pub(crate) use fingerprint::{Form, pushed};
 pub(crate) use kept::{Kept, filled_plan_as_is, keepable, placed, prepared_plan, same_shape};
 pub use kept::{Place, ProbeSlot};
 

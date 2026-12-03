@@ -18,21 +18,25 @@ fn scan(rows: usize) -> Plan {
 }
 
 /// Verifies: [EXTENSION] RULES.md D2641, D2545. A list of progress made
-/// with no identifier still shows its scan's rows done as they are told
-/// and an estimate, the plan named by none, so a plan's identifier names
-/// a statement's progress and never hides it. One made with an identifier
-/// shows it beside the same rows.
+/// with no identifier noted names its plan by the identifier the walk
+/// that gives its nodes their counts makes, the plan's own, so every
+/// statement's progress is named. Each node that counts is given its own
+/// count, numbered in the identifier's order, and shows its rows done as
+/// they are told and an estimate. One made with an identifier noted shows
+/// it beside the same rows.
 #[test]
-fn a_plan_not_hashed_shows_its_progress_with_no_identifier() {
-    let plan = scan(100);
+fn a_plan_not_hashed_is_named_by_the_walk_that_counts_it() {
+    let plan = Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::new(), input: Box::new(scan(100)), most: None };
     let unnamed = watched(&plan, 0, 7, None).unwrap();
-    let Plan::SeqScan { watch, .. } = &plan else { panic!("a scan") };
+    let Plan::Sort { input, watch: sorting, .. } = &plan else { panic!("a sort") };
+    let Plan::SeqScan { watch, .. } = &**input else { panic!("a scan") };
     watch.counted().unwrap().add(40);
+    sorting.counted().unwrap().add(3);
     let shown = unnamed.progress();
-    assert_eq!(shown.len(), 1);
-    let first = &shown[0];
-    assert_eq!((first.plan, first.began, first.kind, first.rows), (None, 7, "SeqScan", Some(40)));
-    assert!(first.estimated.is_some_and(|e| e > 0), "{first:?}");
+    let id = crate::physical::plan_id(&plan);
+    let rows: Vec<_> = shown.iter().map(|p| (p.plan, p.began, p.node, p.kind, p.rows)).collect();
+    assert_eq!(rows, [(Some(id), 7, 0, "Sort", Some(3)), (Some(id), 7, 1, "SeqScan", Some(40))]);
+    assert!(shown.iter().all(|p| p.estimated.is_some_and(|e| e > 0)), "{shown:?}");
     let named = watched(&scan(100), 9, 7, None).unwrap();
     assert_eq!(named.progress()[0].plan, Some(9));
 }

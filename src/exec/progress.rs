@@ -26,7 +26,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use crate::physical::{Plan, Telling, Watch, Watching, inputs, parallel_rows};
+use crate::physical::{Count, Form, Plan, Telling, Watch, Watching, parallel_rows, pushed};
 
 pub use spread::Members;
 
@@ -109,8 +109,9 @@ struct Node {
     kind: &'static str,
     /// Its estimate.
     estimated: Option<u64>,
-    /// Its rows done.
-    rows: Arc<Watching>,
+    /// Its rows done, held here so that its count is no allocation of its
+    /// own.
+    rows: Watching,
 }
 
 /// \[EXTENSION\] What a statement counts of its progress.
@@ -197,40 +198,65 @@ fn estimated(est: Option<f64>) -> Option<u64> {
     est.filter(|e| e.is_finite()).map(|e| u64::try_from(parallel_rows(e.max(0.0_f64))).unwrap_or(u64::MAX))
 }
 
-/// What a statement about to run `plan`, of identifier `id` (0 for none
-/// noted), begun at `began`, counts, each node that counts given its
-/// count. None if no node counts.
+/// What a statement about to run `plan`, of identifier `id`, begun at
+/// `began`, counts, each node that counts given its count. An `id` of 0,
+/// none noted, is made in the same walk, which numbers the nodes in the
+/// order the identifier takes them (`physical/fingerprint.rs`). None if no
+/// node counts. The nodes' counts are held in the one list, and given to
+/// their nodes once it is made, so the nodes allocate none of their own.
 pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) -> Option<Arc<Watched>> {
+    let mut form = (id == 0).then(Form::new);
     let mut nodes = Vec::new();
+    // The watches to give, in the order of `nodes`, the first apart as most
+    // plans count one node alone.
+    let (mut first, mut rest): (Option<&Watch>, Vec<&Watch>) = (None, Vec::new());
     let mut number = 0_u32;
     let mut stack = vec![(plan, 1_usize)];
     while let Some((node, threads)) = stack.pop() {
         if let Some((kind, est, watch)) = counts(node) {
-            let rows = Arc::new(made(threads, pace));
-            watch.give(&rows);
-            nodes.push(Node { id: number, kind, estimated: estimated(est), rows });
+            nodes.push(Node { id: number, kind, estimated: estimated(est), rows: made(threads, pace) });
+            if first.is_none() { first = Some(watch) } else { rest.push(watch) }
         }
         number = number.saturating_add(1);
         let threads = if let Plan::Parallel(p) = node { p.degree.max(threads) } else { threads };
-        stack.extend(inputs(node).into_iter().rev().map(|input| (input, threads)));
+        let inputs = pushed(node, &mut stack, threads);
+        if let Some(form) = form.as_mut() {
+            form.node(node, inputs);
+        }
     }
-    let named = (id != 0).then_some(id);
-    (!nodes.is_empty()).then(|| Arc::new(Watched { plan: named, began, nodes }))
+    let first = first?;
+    let named = form.map_or(id, |f| f.digest());
+    let watched = Arc::new(Watched { plan: Some(named), began, nodes });
+    for (at, watch) in std::iter::once(first).chain(rest).enumerate() {
+        watch.give(Count::new(Arc::clone(&watched), at));
+    }
+    Some(watched)
 }
 
 /// What an index's build or a load, `kind`, begun at `began`, counts, its
 /// rows estimated at `estimated`, added to by up to `threads` threads at
 /// once, and its count.
 pub(crate) fn single(kind: &'static str, (estimated, began): (Option<u64>, i64), threads: usize, pace: Option<&Paced>) -> Arc<Watched> {
-    let rows = Arc::new(made(threads, pace));
-    let nodes = vec![Node { id: 0, kind, estimated, rows }];
+    let nodes = vec![Node { id: 0, kind, estimated, rows: made(threads, pace) }];
     Arc::new(Watched { plan: None, began, nodes })
 }
 
 impl Watched {
     /// The count of its first node, an index's build's or a load's.
-    pub(crate) fn first(&self) -> Option<&Arc<Watching>> {
-        self.nodes.first().map(|n| &n.rows)
+    pub(crate) fn first(self: &Arc<Self>) -> Option<Count> {
+        (!self.nodes.is_empty()).then(|| Count::new(Arc::clone(self), 0))
+    }
+
+    /// The counts of one node of no statement, that `stripes` threads may
+    /// add to at once, never listed.
+    pub(crate) fn alone(stripes: usize) -> Watched {
+        let nodes = vec![Node { id: 0, kind: "", estimated: None, rows: Watching::new(stripes) }];
+        Watched { plan: None, began: 0, nodes }
+    }
+
+    /// The count of its node at place `at`.
+    pub(crate) fn watching(&self, at: usize) -> Option<&Watching> {
+        self.nodes.get(at).map(|n| &n.rows)
     }
 }
 
@@ -260,7 +286,7 @@ pub(crate) fn told_rows(rows: super::RowIter, watch: &Watch) -> super::RowIter {
 /// \[EXTENSION\] `batches`, the rows each keeps counted as done of the node
 /// `watching` counts, if one (RULES.md D2642), as a sort takes its input's
 /// rows or a morsel of a parallel scan reads its table's.
-pub(crate) fn told_batches(batches: super::batch::Batches, watching: Option<&Arc<Watching>>) -> super::batch::Batches {
+pub(crate) fn told_batches(batches: super::batch::Batches, watching: Option<&Count>) -> super::batch::Batches {
     if watching.is_none() {
         return batches;
     }
@@ -275,7 +301,7 @@ pub(crate) fn told_batches(batches: super::batch::Batches, watching: Option<&Arc
 
 /// \[EXTENSION\] `rows`, a morsel of a parallel scan read row by row, each
 /// counted as read of the scan `watching` counts, if one (RULES.md D2642).
-pub(crate) fn told_read(rows: crate::storage::Rows, watching: Option<&Arc<Watching>>) -> crate::storage::Rows {
+pub(crate) fn told_read(rows: crate::storage::Rows, watching: Option<&Count>) -> crate::storage::Rows {
     if watching.is_none() {
         return rows;
     }
