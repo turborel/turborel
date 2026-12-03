@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of the read-only path, in the order they run.
-pub const READERS: [Mutation; 21] = [
+pub const READERS: [Mutation; 24] = [
     Mutation {
         name: "pass-collects-nothing",
         package: Package::Core,
