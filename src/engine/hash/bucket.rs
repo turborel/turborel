@@ -227,9 +227,10 @@ pub(super) fn append(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), (f, capac
 }
 
 /// Removes from `page` the first entry of `key` and `value`, of fragment
-/// `f`, and returns whether there was one. The first is the one lowest in
+/// `f`, and returns whether there was one, and the entries of its fragment
+/// compared, as `find_counted` counts them. The first is the one lowest in
 /// the heap, as the heap is in the order added.
-pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -> Result<bool> {
+pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -> Result<(bool, usize)> {
     let shape @ (count, slots) = layout(page)?;
     let (from, to) = range(page, shape, f)?;
     let mut found = None;
@@ -240,7 +241,8 @@ pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -
             found = Some((n, offset, v.1));
         }
     }
-    let Some((n, offset, end)) = found else { return Ok(false) };
+    let compared = to.saturating_sub(from);
+    let Some((n, offset, end)) = found else { return Ok((false, compared)) };
     let gone = end.saturating_sub(offset);
     let at = slots.saturating_add(n.saturating_mul(SLOT));
     page.drain(at..at.saturating_add(SLOT));
@@ -258,5 +260,5 @@ pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -
     }
     let count = u16::try_from(count.saturating_sub(1)).unwrap_or(0);
     page.get_mut(..2).ok_or_else(|| corrupt("it has no header"))?.copy_from_slice(&count.to_le_bytes());
-    Ok(true)
+    Ok((true, compared))
 }

@@ -37831,6 +37831,12 @@ entries.
 A spill area's table (D38) is not one of rows. Its values are any bytes
 up to a page, which a tree could not hold, and a hash join reads a key's
 values in the order added, so it keeps a key's entries in its chain.
+Having no tree to find and no count of a key's entries to keep, its
+remove holds each page of the chain once, for writing, and stops at the
+entry, as before this decision. Reading each page first, as a table of
+rows does, held the page of the entry twice and compared its entries
+twice for each remove, and a unit test holds that a remove holds one
+page of a bucket of one.
 Formats stay 1. A chain of a key written before this moves to its tree
 at the next page added to its bucket. Unit tests move a key to its tree
 and back, scan it, count its keys, split and merge around it, reopen
