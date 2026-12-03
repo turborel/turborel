@@ -4,8 +4,8 @@
 use turborel::exec::progress::INDEX_BUILD;
 
 use super::{done, recorded, rising};
-use crate::parallel_builds::cases::{ROWS, cases};
-use crate::parallel_builds::filled;
+use crate::parallel::builds::cases::{ROWS, cases};
+use crate::parallel::builds::filled;
 
 /// Verifies: [EXTENSION] RULES.md D2643. The build of an index of each
 /// built-in method counts the rows it reads, on one thread and on four,
