@@ -570,7 +570,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	22e485e9070d7992	
+10-runtime	chapter	-	bf28c80677a729bc	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -584,7 +584,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
-10-runtime	decision	D2542	25fb085d7a181b04	
+10-runtime	decision	D2542	83640b09fedc28fd	
 10-runtime	decision	D2543	2d3105aa1344e436	
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	ae5335682080bcea	
