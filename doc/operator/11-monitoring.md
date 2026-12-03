@@ -139,8 +139,8 @@ SELECT NODE_ID, NODE_KIND, ROWS_DONE FROM INFORMATION_SCHEMA.STATEMENT_PROGRESS;
 ```
 
 ```
-              NODE_ID | NODE_KIND |             ROWS_DONE
-----------------------+-----------+----------------------
+              NODE_ID | NODE_KIND                        |            ROWS_DONE
+----------------------+----------------------------------+----------------------
 (0 rows)
 ```
 
