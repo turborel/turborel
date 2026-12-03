@@ -162,8 +162,9 @@ fn across(q: &[f32], (column, k): (&[f32], usize), out: &mut Vec<f32>, f: impl F
             *sum += f(*p, *x);
         }
     }
+    // As a kernel adds its lanes of 0 first, so a sum of -0 is 0 here too.
     for sum in sums {
-        *sum = 0.0_f32 + *sum;
+        *sum += 0.0_f32;
     }
 }
 
