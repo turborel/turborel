@@ -21,7 +21,7 @@ const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 13] = [
+pub const METERING: [Mutation; 14] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
