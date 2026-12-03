@@ -22,13 +22,59 @@ use super::measure::Quantizer;
 use super::random::MAX_LEVEL;
 use crate::error::Result;
 
-/// Writes `graph`'s image to `w`. Its codec's bytes are `bytes`, written
-/// by the codec before, as no plug-in is called under the graph's lock.
+/// Writes the image of `graph` as `frozen` holds it to `w`. Its codec's
+/// bytes are `bytes`, written by the codec before, as no plug-in is called
+/// under the graph's lock.
 ///
 /// # Errors
 ///
 /// The buffer pool's.
-pub fn write(graph: &Graph, bytes: &[u8], w: &mut Writer<'_>) -> Result<()> {
+pub fn write(graph: &Graph, bytes: &[u8], frozen: &Frozen, w: &mut Writer<'_>) -> Result<()> {
+    w.put(&header(graph, bytes, frozen))?;
+    let mut buf = vec![0.0_f32; graph.dims];
+    let (mut out, mut list) = (Vec::new(), Vec::new());
+    for id in 0..u32::try_from(frozen.n).unwrap_or(NONE) {
+        out.clear();
+        node(graph, (id, frozen), (&mut out, &mut buf), &mut list);
+        w.put(&out)?;
+    }
+    Ok(())
+}
+
+/// What an image holds of a graph as of one moment. Its vector, row,
+/// hash and level are a node's for good, so the rest of a node, its lists,
+/// is read as some writer left it.
+pub struct Frozen {
+    /// The nodes written. The count is read once, so the nodes written are
+    /// those it counts though a list beside it names one appended since.
+    n: usize,
+    /// The entry.
+    entry: u32,
+    /// The top layer.
+    top: u8,
+    /// Each node's count then, or none to read each as it is written.
+    counts: Option<Vec<u32>>,
+}
+
+impl Frozen {
+    /// What `graph` holds now, each count read as it is written, for a
+    /// caller that holds its vector hashes as it writes, so none changes.
+    pub fn held(graph: &Graph) -> Frozen {
+        Frozen { n: graph.len(), entry: graph.entry(), top: graph.top(), counts: None }
+    }
+
+    /// What `graph` holds now, its counts among it, for a caller that
+    /// holds its vector hashes only as this reads them (`fold.rs`).
+    pub fn copied(graph: &Graph) -> Frozen {
+        let n = graph.len();
+        let counts = (0..u32::try_from(n).unwrap_or(NONE)).map(|id| graph.count_of(id)).collect();
+        Frozen { n, entry: graph.entry(), top: graph.top(), counts: Some(counts) }
+    }
+}
+
+/// The image's first bytes, of the codec's `bytes`, the node count, the
+/// entry and the top layer of `frozen`.
+fn header(graph: &Graph, bytes: &[u8], frozen: &Frozen) -> Vec<u8> {
     let mut out = Vec::new();
     if graph.codec().is_some() {
         out.push(1);
@@ -37,30 +83,20 @@ pub fn write(graph: &Graph, bytes: &[u8], w: &mut Writer<'_>) -> Result<()> {
     } else {
         out.push(0);
     }
-    // The count is read once, so the nodes written are those it counts
-    // though a list beside it names one appended since.
-    let n = graph.len();
-    let entry = graph.entry();
-    put_varint(&mut out, u64::try_from(n).unwrap_or(u64::MAX));
-    put_varint(&mut out, if entry == NONE { 0 } else { u64::from(entry).saturating_add(1) });
-    out.push(graph.top());
-    w.put(&out)?;
-    let mut buf = vec![0.0_f32; graph.dims];
-    let mut list = Vec::new();
-    for id in 0..u32::try_from(n).unwrap_or(NONE) {
-        out.clear();
-        node(graph, (id, n), (&mut out, &mut buf), &mut list);
-        w.put(&out)?;
-    }
-    Ok(())
+    put_varint(&mut out, u64::try_from(frozen.n).unwrap_or(u64::MAX));
+    put_varint(&mut out, if frozen.entry == NONE { 0 } else { u64::from(frozen.entry).saturating_add(1) });
+    out.push(frozen.top);
+    out
 }
 
-/// Node `id`'s part of the image, of `n` nodes, appended to `out`. A list
+/// Node `id`'s part of the image of `frozen`, appended to `out`. A list
 /// is read into `list` once, so its length and ids agree though a writer
 /// changes it beside, and an id of a node past the `n` written is left out.
-fn node(graph: &Graph, (id, n): (u32, usize), (out, buf): (&mut Vec<u8>, &mut [f32]), list: &mut Vec<u32>) {
+fn node(graph: &Graph, (id, frozen): (u32, &Frozen), (out, buf): (&mut Vec<u8>, &mut [f32]), list: &mut Vec<u32>) {
+    let n = frozen.n;
     put_varint(out, graph.row(id));
-    put_varint(out, u64::from(graph.count_of(id)));
+    let count = frozen.counts.as_ref().and_then(|counts| counts.get(slot(id)).copied()).unwrap_or_else(|| graph.count_of(id));
+    put_varint(out, u64::from(count));
     let level = graph.level(id).unwrap_or(0);
     out.push(level);
     out.extend_from_slice(&graph.hash(id).to_le_bytes());

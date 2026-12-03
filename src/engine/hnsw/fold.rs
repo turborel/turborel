@@ -6,11 +6,16 @@
 //! held. So each checkpoint folds a log whose replay would cost more than
 //! writing the image anew.
 //!
-//! No node is appended while the graph is copied, as the copy holds the
-//! vector hashes, and where the log ended is marked. The image is written
-//! from the copy with no lock held, and writers append to the log meanwhile.
-//! Then, the hashes held again, the records after the mark are copied to a
-//! new log, and the meta page names the new image and log, written last.
+//! The fold marks where the log ends with the vector hashes held, so no
+//! node is appended nor count changed meanwhile, and reads the node count,
+//! the entry and each count then (`image::Frozen`). That is all it holds
+//! the hashes for, so writers wait only as long as reading a word a node
+//! takes. The image is written after, as writers append to the log, of the
+//! nodes counted at the mark, with their counts then, each list as some
+//! writer left it, so the records after the mark replay over it as over an
+//! image written at the mark. Then, the hashes held again, the records after
+//! the mark are copied to a new log, and the meta page names the new image
+//! and log, written last.
 //! The old pages are freed after. Until then the meta page names the old
 //! image and log, which hold every change, so a crash at any step leaves
 //! the index as the old pages hold it, and the new pages, which nothing
@@ -37,18 +42,18 @@ pub(super) const REPLAY_NODES: u64 = 500;
 /// dimensions, and fewer at more, rounded down (RULES.md D2753).
 pub(super) const SAVE_NODES: u64 = 32;
 
-/// An image written of a copy of the graph, which the meta page does not
+/// An image written of the graph as of a mark in its log, which the meta page does not
 /// name yet.
 pub(super) struct Folded {
     /// The new image's first page.
     head: PageId,
     /// Every page of the new image.
     pages: Vec<PageId>,
-    /// The image the copy was taken over.
+    /// The image the mark was taken over.
     over: PageId,
-    /// Where the log ended as the copy was taken.
+    /// Where the log ended, the mark.
     mark: (PageId, usize),
-    /// The log's records then.
+    /// The log's records at the mark.
     records: u64,
 }
 
@@ -72,40 +77,35 @@ impl Hnsw {
         if !self.fold_due() {
             return Ok(());
         }
-        match self.fold_written()? {
-            Some(folded) => self.publish(folded),
-            None => Ok(()),
-        }
+        let folded = self.fold_written()?;
+        self.publish(folded)
     }
 
-    /// The image of a copy of the graph, written to new pages. Gives none
-    /// if the budget refuses the copy, so the log stays to be replayed.
-    pub(super) fn fold_written(&self) -> Result<Option<Folded>> {
+    /// The image of the graph, written to new pages, its nodes, counts and
+    /// entry as of the mark (`image::Frozen`).
+    pub(super) fn fold_written(&self) -> Result<Folded> {
         let inner = &*self.inner;
-        let used = lock(&inner.memory)?.1;
-        let Ok(reserved) = inner.budget.reserve(used, "an HNSW index's copy for its image") else { return Ok(None) };
         let (graph, codec) = self.codec_bytes()?;
-        let (copy, over, mark, records) = {
-            let hashes = graph.hashes();
+        let (frozen, over, mark, records) = {
+            let _appends = graph.hashes();
             let log = lock(&inner.log)?;
             let over = *lock(&inner.image)?;
             let end = inner.pool.read(inner.file, log.0.last.0)?.len();
-            (graph.copied_with(&hashes), over, (log.0.last, end), log.1)
+            (image::Frozen::copied(&graph), over, (log.0.last, end), log.1)
         };
-        drop(graph);
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
-        if let Err(error) = image::write(&copy, &codec, &mut w) {
+        if let Err(error) = image::write(&graph, &codec, &frozen, &mut w) {
             // Unpublished pages, so a failed free leaks pages only.
             let _ = w.abandon();
             return Err(error);
         }
-        drop((copy, reserved));
+        drop(graph);
         let (head, pages) = w.finish()?;
-        Ok(Some(Folded { head, pages, over, mark, records }))
+        Ok(Folded { head, pages, over, mark, records })
     }
 
     /// Names `folded`'s image in the meta page, with a new log of the
-    /// records appended since its copy, and frees the old pages.
+    /// records appended since its mark, and frees the old pages.
     pub(super) fn publish(&self, folded: Folded) -> Result<()> {
         let inner = &*self.inner;
         let Folded { head, pages, over, mark, records } = folded;

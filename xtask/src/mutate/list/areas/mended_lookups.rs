@@ -21,6 +21,8 @@ const FOLDED: &str = "engine::hnsw::tests::folded::an_open_after_a_checkpoint_re
 const AMID: &str = "engine::hnsw::tests::folded::a_crash_amid_a_fold_leaves_the_old_image_and_log";
 /// The unit test of a save amid a fold.
 const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up";
+/// The unit test of the counts a fold images.
+const COUNTED: &str = "engine::hnsw::tests::folded::a_fold_images_the_counts_of_its_mark";
 
 /// Each mechanism taken away, which its test must then fail.
 pub const MENDED_LOOKUPS: [Mutation; 13] = [
@@ -143,6 +145,16 @@ pub const MENDED_LOOKUPS: [Mutation; 13] = [
         replacement: "self.new_log((log.0.head, 0)).map(|tail| (old, tail))",
         integration: &[],
         unit: &[AMID],
+    },
+    Mutation {
+        name: "hnsw-fold-counts-live",
+        package: Package::Core,
+        breaks: "a fold's image takes each count as it is written, so a remove after the mark is replayed over a count it already holds",
+        file: "src/engine/hnsw/image.rs",
+        original: "top: graph.top(), counts: Some(counts) }",
+        replacement: "top: graph.top(), counts: { drop(counts); None } }",
+        integration: &[],
+        unit: &[COUNTED],
     },
     Mutation {
         name: "hnsw-fold-over-a-save",

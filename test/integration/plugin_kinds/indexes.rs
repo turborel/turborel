@@ -117,8 +117,8 @@ fn an_index_method_serves_the_nearest() {
 /// A database of KINDS, its objects `objects`, with T of 40 rows and an
 /// index of SORTED, checkpointed, then rows inserted and deleted, fewer
 /// than a BATCH so the program is told none of them, committed, and the
-/// database opened again as after a crash. It asserts the index answers
-/// for the rows the table holds.
+/// database opened again as after a crash. It asserts the index is
+/// searched and answers for the rows the table holds.
 fn reopened_after_a_crash(test: &str, objects: &str) {
     let scratch = Scratch::new(test);
     let root = scratch.path("plugins");
@@ -146,8 +146,10 @@ fn reopened_after_a_crash(test: &str, objects: &str) {
     drop(db);
     let db = open();
     let s = db.session("U");
-    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K BETWEEN 0 AND 1000").unwrap(), ["32"]);
+    let before = calls(&s);
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 101").unwrap(), ["after"]);
+    assert!(calls(&s) > before, "the index was searched");
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K BETWEEN 0 AND 1000").unwrap(), ["32"]);
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE K = 5").unwrap(), ["0"]);
 }
 

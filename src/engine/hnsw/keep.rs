@@ -52,7 +52,7 @@ impl Hnsw {
             ChainReader::new(&inner.pool, inner.file, log.0.head)?.pages()?,
         ];
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
-        if let Err(error) = image::write(&graph, &codec, &mut w) {
+        if let Err(error) = image::write(&graph, &codec, &image::Frozen::held(&graph), &mut w) {
             // Unpublished pages, so a failed free leaks pages only.
             let _ = w.abandon();
             return Err(error);

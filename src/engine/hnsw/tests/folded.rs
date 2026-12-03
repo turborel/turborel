@@ -2,11 +2,14 @@
 //! D2753). An open after it replays only what came after, a crash amid it
 //! leaves the old image and log whole, and a save meanwhile gives it up.
 
+use super::super::chain::{Reader as ChainReader, Writer as ChainWriter};
 use super::super::fold::{REPLAY_NODES, SAVE_NODES};
+use super::super::image;
 use super::super::log::REPLAYED;
 use super::*;
 use crate::db::{Database, OpenOptions, Opened};
 use crate::disk::io::FileSystem;
+use crate::sync::read;
 use crate::threads::JobPolicy;
 use crate::value::{Decimal, Value};
 
@@ -19,12 +22,12 @@ fn reopened(hnsw: &Hnsw, budget: &Arc<MemoryBudget>) -> (Hnsw, u64) {
     (again, REPLAYED.with(std::cell::Cell::get))
 }
 
-/// Verifies: [DESIGN] D2753. A fold writes its image of a copy and names
-/// it only once published. Inserts and a remove made after the copy go to
+/// Verifies: [DESIGN] D2753. A fold writes its image as of its mark and
+/// names it only once published. Inserts and a remove made after it go to
 /// the old log, so opened before the publish, as after a crash amid the
 /// fold, the index replays the old log whole and answers as the live one.
 /// Opened after the publish, it replays only the records made after the
-/// copy, and answers the same.
+/// mark, and answers the same.
 #[test]
 fn a_crash_amid_a_fold_leaves_the_old_image_and_log() {
     let dims = 8;
@@ -36,7 +39,7 @@ fn a_crash_amid_a_fold_leaves_the_old_image_and_log() {
         hnsw.insert(v, row(i)).unwrap();
     }
     assert!(hnsw.fold_due(), "300 records over 300 nodes");
-    let folded = hnsw.fold_written().unwrap().unwrap();
+    let folded = hnsw.fold_written().unwrap();
     for (i, v) in flat.chunks_exact(dims).enumerate().skip(300) {
         hnsw.insert(v, row(i)).unwrap();
     }
@@ -47,12 +50,32 @@ fn a_crash_amid_a_fold_leaves_the_old_image_and_log() {
     drop(crashed);
     hnsw.publish(folded).unwrap();
     let (again, after) = reopened(&hnsw, &budget);
-    assert_eq!(after, 101, "the records after the copy alone");
+    assert_eq!(after, 101, "the records after the mark alone");
     assert_eq!(again.counts().unwrap(), (399, 1));
     assert_eq!(answers(&again, dims), answers(&hnsw, dims));
 }
 
-/// Verifies: [DESIGN] D2753. A save between a fold's copy and its publish
+/// Verifies: [DESIGN] D2753. A fold's image holds each count as of its
+/// mark though a remove changes it as the image is written, so the
+/// remove, which the log holds after the mark, is replayed over it once.
+#[test]
+fn a_fold_images_the_counts_of_its_mark() {
+    let dims = 8;
+    let flat = clustered(50, dims, 5, 37);
+    let (hnsw, _budget) = built(&flat, dims, None);
+    let (pool, file) = log::pages(&hnsw);
+    let graph = read(&hnsw.inner.graph).unwrap();
+    let frozen = image::Frozen::copied(&graph);
+    hnsw.remove(&flat[..dims], 0).unwrap();
+    let mut w = ChainWriter::new(&pool, file).unwrap();
+    image::write(&graph, &[], &frozen, &mut w).unwrap();
+    let (head, _) = w.finish().unwrap();
+    let shape = image::Shape { dims, m: (graph.m, graph.m0), quantizer: None };
+    let imaged = image::read(&mut ChainReader::new(&pool, file, head).unwrap(), &shape, &mut |_| Ok(())).unwrap();
+    assert_eq!((graph.count_of(0), imaged.count_of(0)), (0, 1));
+}
+
+/// Verifies: [DESIGN] D2753. A save between a fold's mark and its publish
 /// frees the log the fold marked, so the fold is given up, and the save's
 /// image and empty log stand.
 #[test]
@@ -60,7 +83,7 @@ fn a_save_amid_a_fold_gives_it_up() {
     let dims = 8;
     let flat = clustered(200, dims, 5, 31);
     let (hnsw, budget) = built(&flat, dims, None);
-    let folded = hnsw.fold_written().unwrap().unwrap();
+    let folded = hnsw.fold_written().unwrap();
     hnsw.insert(&flat[..dims], 1_000).unwrap();
     hnsw.save().unwrap();
     hnsw.publish(folded).unwrap();
