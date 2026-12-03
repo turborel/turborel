@@ -27,7 +27,7 @@ fn scan(rows: usize) -> Plan {
 #[test]
 fn a_plan_not_hashed_is_named_by_the_walk_that_counts_it() {
     let plan = Plan::Sort { watch: Watch::default(), keys: Vec::new(), detail: String::new(), input: Box::new(scan(100)), most: None };
-    let unnamed = watched(&plan, 0, 7, None).unwrap();
+    let unnamed = watched(&plan, 0, || 7, None).unwrap();
     let Plan::Sort { input, watch: sorting, .. } = &plan else { panic!("a sort") };
     let Plan::SeqScan { watch, .. } = &**input else { panic!("a scan") };
     watch.counted().unwrap().add(40);
@@ -37,6 +37,6 @@ fn a_plan_not_hashed_is_named_by_the_walk_that_counts_it() {
     let rows: Vec<_> = shown.iter().map(|p| (p.plan, p.began, p.node, p.kind, p.rows)).collect();
     assert_eq!(rows, [(Some(id), 7, 0, "Sort", Some(3)), (Some(id), 7, 1, "SeqScan", Some(40))]);
     assert!(shown.iter().all(|p| p.estimated.is_some_and(|e| e > 0)), "{shown:?}");
-    let named = watched(&scan(100), 9, 7, None).unwrap();
+    let named = watched(&scan(100), 9, || 7, None).unwrap();
     assert_eq!(named.progress()[0].plan, Some(9));
 }

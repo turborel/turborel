@@ -198,13 +198,14 @@ fn estimated(est: Option<f64>) -> Option<u64> {
     est.filter(|e| e.is_finite()).map(|e| u64::try_from(parallel_rows(e.max(0.0_f64))).unwrap_or(u64::MAX))
 }
 
-/// What a statement about to run `plan`, of identifier `id`, begun at
-/// `began`, counts, each node that counts given its count. An `id` of 0,
+/// What a statement about to run `plan`, of identifier `id`, begun when
+/// `began` says, counts, each node that counts given its count. An `id` of 0,
 /// none noted, is made in the same walk, which numbers the nodes in the
 /// order the identifier takes them (`physical/fingerprint.rs`). None if no
-/// node counts. The nodes' counts are held in the one list, and given to
-/// their nodes once it is made, so the nodes allocate none of their own.
-pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) -> Option<Arc<Watched>> {
+/// node counts, and then `began` is not asked. The nodes' counts are held
+/// in the one list, and given to their nodes once it is made, so the nodes
+/// allocate none of their own.
+pub(crate) fn watched(plan: &Plan, id: u64, began: impl FnOnce() -> i64, pace: Option<&Paced>) -> Option<Arc<Watched>> {
     let mut form = (id == 0).then(Form::new);
     let mut nodes = Vec::new();
     // The watches to give, in the order of `nodes`, the first apart as most
@@ -226,7 +227,7 @@ pub(crate) fn watched(plan: &Plan, id: u64, began: i64, pace: Option<&Paced>) ->
     }
     let first = first?;
     let named = form.map_or(id, |f| f.digest());
-    let watched = Arc::new(Watched { plan: Some(named), began, nodes });
+    let watched = Arc::new(Watched { plan: Some(named), began: began(), nodes });
     for (at, watch) in std::iter::once(first).chain(rest).enumerate() {
         watch.give(Count::new(Arc::clone(&watched), at));
     }
