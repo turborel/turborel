@@ -34328,9 +34328,16 @@ rows (`physical/parallel/rounds.rs`). Its first round's lists hold about
 the index's live entries times the lists probed over its lists. A filter
 asked as the index searches, keeping a share s of the rows, has the
 serial search scan about 1/s times those lists and entries, up to the
-index's, in 1 + ⌈log2(1/s)⌉ rounds. Each entry costs 0.69 rows read and
-a 141st of a row for each dimension of its vector to measure, and of
-such a filter 15.4 more for its row fetched and checked. Read on this
+index's, in 1 + ⌈log2(1/s)⌉ rounds. An entry of d dimensions costs to
+measure, in rows read, 0.437 + d/98 and at least 0.738 as a full vector
+up to 256 dimensions, and a 137th of a row more for each dimension past
+256. Where the index's vectors are more than the buffer pool holds, a
+scan of its lists lets each page go before it is read again, so each
+entry costs a 102nd of a row more for each byte of its vector. Of such a
+filter an entry costs 15.4 more for its row fetched and checked. A
+quantizer's code is priced as a full vector, as its search decodes each
+entry and measures the vector, until each code is measured by its own
+distance, whose prices then follow. Read on this
 node's threads alone the parts were slower than the read alone at every
 size measured, up to reads of a second, so a read in rounds is cut into
 parts only to spread. Spread over two members of two threads its work
@@ -34350,21 +34357,38 @@ is worth no member, and runs alone on one thread. So short reads,
 unfiltered of short lists or filtered over few, stay serial, and reads
 that scan many entries, filtered widely or of long lists, spread.
 
-The prices were measured over three members of two threads each, on
-indexes of 1,000 lists of 1,000 entries and 64 lists of 15,625 entries
-of 8 dimensions and 223 lists of 224 entries of 256 dimensions, each
+The prices were measured over three members of two threads each, each
 read's median of seven runs, against a whole scan's time a row. An
-entry's cost is the slope of the unfiltered reads' times over their
-entries, a filtered entry's that of the filtered reads, the reading
+entry's cost is a sweep. Unfiltered reads probing every one of 50 lists
+of tables of 10,000, 20,000 and 40,000 rows, so of exactly that many
+entries, gave each entry's time as their slope, straight in the entries
+at every point, for full vectors of 8, 32, 64, 128 and 256 dimensions.
+A full vector cost the same at 8 and 32 dimensions and a line above,
+within 3% of every point. At 768 dimensions tables of 10,000 to 80,000
+rows were read again and again alone, and right after a table larger
+than the buffer pool. Those the pool held cost 377 ns an entry, below the
+line, so the price bends at 256 dimensions. Read past the pool every
+table cost 0.497 to 0.606 ns more a byte of its vectors, over seven reads
+at 768 and 256 dimensions, and tables of more vector bytes than the pool
+cost as much read again alone, within a tenth. The reads of the
+crossover were of indexes of 1,000 lists of 1,000 entries and 64 lists
+of 15,625 entries of 8 dimensions and 223 lists of 224 entries of 256
+dimensions. A filtered entry's cost is the slope of the filtered reads, the reading
 again the entries counted in parts over those alone, and a round's
 start the spread time of unfiltered reads of 6 to 48 lists less half
 their time alone and their links, the middle of six. With these prices
 the planner chose as the measurement did for all sixteen reads timed,
-serial below the crossover and spread above it. EXECUTOR.PARALLEL_MIN_ROWS
+serial below the crossover and spread above it. The pricing is only as
+good as the filter's estimated share, so a filter whose rows cluster
+among the vectors, scanning many times the entries its share says, is
+priced short, and the crossover holds for members of two threads over
+links in one host's memory, larger members or links between hosts
+moving it, though its links follow EXECUTOR.SPREAD_MORSEL_COST.
+EXECUTOR.PARALLEL_MIN_ROWS
 of 0 still makes every read in rounds a part, spread as its rows would
 be, so its parts can be tested. Unit tests hold the choice on each side
-of the measured crossover, the widening by a filter, and the gain past
-the rounds' starts and links.
+of the measured crossover, each entry's cost against the sweep, the
+widening by a filter, and the gain past the rounds' starts and links.
 
 A part its copy cannot search declines, and the read runs alone, as it does
 when a tally is missing, the candidates' memory is refused, or fewer
