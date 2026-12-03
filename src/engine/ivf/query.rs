@@ -178,8 +178,7 @@ impl Ivf {
         let (mut quota, mut taken) = (0_u64, 0_u64);
         let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
-        let pool = k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening());
-        let rerank = inner.tuning.rerank.load(Relaxed);
+        let (pool, rerank) = (k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening()), inner.tuning.rerank.load(Relaxed));
         let again = state.codec.is_some() && gauge.decodes_pool(rerank);
         let wanted = if state.codec.is_some() && (rerank || again) { pool } else { k };
         let width = state.codec.as_deref().map_or(0, Codec::code_bytes);
@@ -265,14 +264,14 @@ impl Ivf {
 
 /// The (distance, row) of each of `heap`'s entries, which it empties.
 /// Given a codec, a search not re-ranked whose pool is measured again on
-/// decoded vectors (D2790), each entry's code kept in `codes` is decoded
+/// decoded vectors (D2790), each entry's code in `kept` is decoded
 /// into `vector` and measured by `gauge`, so the rows asked are the pool's
 /// nearest decoded, as a search decoding every code found them. Only the
 /// pool's codes are decoded, once the scan is done.
 fn pooled(
     heap: &mut BinaryHeap<Near>,
     (codec, gauge): (Option<&dyn Codec>, Gauge<'_>),
-    (codes, width): (&[u8], usize),
+    (kept, width): (&[u8], usize),
     vector: &mut Vec<f32>,
 ) -> Vec<(f32, u64)> {
     let Some(codec) = codec else { return heap.drain().map(|n| (n.distance, n.row)).collect() };
@@ -280,7 +279,7 @@ fn pooled(
     heap.drain()
         .map(|n| {
             let at = n.slot.saturating_mul(width);
-            codec.decode(codes.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
+            codec.decode(kept.get(at..at.saturating_add(width)).unwrap_or_default(), vector);
             (gauge.metric.between(gauge.probe, (vector.as_slice(), n.norm)), n.row)
         })
         .collect()
