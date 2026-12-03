@@ -108,7 +108,7 @@ impl Diagnostics {
     /// `severity`, from what its subject names.
     pub fn of(e: &SqlError, severity: &str) -> Diagnostics {
         let mut d = Diagnostics { severity: Some(severity.to_owned()), ..Diagnostics::default() };
-        let Some(subject) = e.subject.as_deref() else { return d };
+        let Some(subject) = e.subject() else { return d };
         let Subject { constraint, table, column, routine, trigger, .. } = subject;
         if let Some((schema, name)) = table {
             (d.schema, d.table) = (Some(schema.clone()), Some(name.clone()));

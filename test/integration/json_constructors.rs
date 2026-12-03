@@ -203,7 +203,7 @@ fn constructor_refusals_10_12() {
     ];
     for (sql, refusal) in cases {
         assert_eq!(refused(&s, sql), refusal, "{sql}");
-        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule));
+        let prepared = s.prepare(sql).err().map(|e| (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned)));
         assert_eq!(prepared, Some(refusal), "{sql} is refused as it is prepared");
     }
 }

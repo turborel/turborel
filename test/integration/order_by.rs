@@ -180,7 +180,7 @@ fn a_key_breaking_a_rule_is_refused_7_17() {
     }
     for sql in ["SELECT DEPT FROM STAFF GROUP BY DEPT ORDER BY ID", "SELECT DEPT FROM STAFF GROUP BY DEPT ORDER BY CHAR_LENGTH(NAME)"] {
         let e = a.open_cursor(sql).err().unwrap();
-        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §7.17 SR26 d i 9 B I")), "{sql}");
+        assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §7.17 SR26 d i 9 B I")), "{sql}");
         assert!(e.msg.contains("functionally dependent"), "{sql}: {}", e.msg);
     }
 }

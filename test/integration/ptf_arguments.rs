@@ -39,7 +39,7 @@ fn defined() -> Database {
 /// The SQLCODE class and rule of `query`'s refusal as it opens.
 fn refused(s: &Session, query: &str) -> (Code, Option<String>) {
     let Err(e) = s.open_cursor(query) else { panic!("{query} opened") };
-    (e.code, e.rule)
+    (e.code, e.rule().map(str::to_owned))
 }
 
 /// The rows of SCALED of T by the argument `f`, in order.

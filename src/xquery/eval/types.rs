@@ -30,7 +30,7 @@ pub(super) fn cast_atomic(a: &Atomic, to: AtomicType) -> Result<Atomic> {
 /// `e`, of an XQuery error, as the evaluation of a query raises it.
 fn within_query(mut e: SqlError) -> SqlError {
     if e.state == Some(SqlState::XQUERY_ERROR) {
-        e.rule = Some(QUERY_RULE.to_owned());
+        e.set_rule(Some(QUERY_RULE.to_owned()));
     }
     e
 }

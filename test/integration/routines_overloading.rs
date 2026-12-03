@@ -175,9 +175,9 @@ fn invocations_without_one_subject_are_refused_9_18() {
     let mut c = a.open_prepared(&p, &[int(41)]).unwrap();
     assert_eq!(c.fetch().unwrap().unwrap().first().map(ToString::to_string).as_deref(), Some("42"));
     let arity = a.open_cursor("SELECT F(1, 2) FROM T").err().expect("no F of two");
-    assert_eq!((arity.code, arity.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10a")));
+    assert_eq!((arity.code, arity.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10a")));
     let fit = a.open_cursor("SELECT F(DATE '2020-01-01') FROM T").err().expect("no F of a date");
-    assert_eq!((fit.code, fit.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10d")));
+    assert_eq!((fit.code, fit.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR10d")));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR20a, §9.18 SR9, §16.1]

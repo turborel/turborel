@@ -26,12 +26,15 @@ fn origins(s: &Session) -> (String, String) {
 }
 
 /// The bytes of every file under `dir`, walked by the operating system.
+/// Each length is read from the file itself, not from the listing of its
+/// directory, which on Windows gives a file held open and growing the
+/// length it had before (RULES.md D1480).
 fn walked(dir: &Path) -> u64 {
     let mut total = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let meta = entry.metadata().unwrap();
-        total += if meta.is_dir() { walked(&entry.path()) } else { meta.len() };
+        let path = entry.unwrap().path();
+        let meta = std::fs::metadata(&path).unwrap();
+        total += if meta.is_dir() { walked(&path) } else { meta.len() };
     }
     total
 }
@@ -167,10 +170,11 @@ fn a_long_transaction_is_refused_as_its_records_pass_the_limit() {
     drop((s, db));
 }
 
-/// The bytes of the files under `dir` whose names begin with `prefix`.
+/// The bytes of the files under `dir` whose names begin with `prefix`,
+/// each read from the file itself, as `walked` reads them.
 fn walked_named(dir: &Path, prefix: &str) -> u64 {
     let named = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(prefix);
-    std::fs::read_dir(dir).unwrap().map(Result::unwrap).filter(named).map(|e| e.metadata().unwrap().len()).sum()
+    std::fs::read_dir(dir).unwrap().map(Result::unwrap).filter(named).map(|e| std::fs::metadata(e.path()).unwrap().len()).sum()
 }
 
 /// The reserve of the database in `dir`, opened by `open`, as D1482

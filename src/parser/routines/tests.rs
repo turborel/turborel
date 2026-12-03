@@ -46,7 +46,7 @@ fn refusal(text: &str) -> SqlError {
 fn refused_with(text: &str, code: Code, rule: &str) {
     let e = refusal(text);
     assert_eq!(e.code, code, "{text}: {e:?}");
-    assert_eq!(e.rule.as_deref(), Some(rule), "{text}: {e:?}");
+    assert_eq!(e.rule(), Some(rule), "{text}: {e:?}");
 }
 
 /// Asserts that `text` is refused under `rule` as a Syntax Rule, SQLCODE
@@ -328,7 +328,7 @@ fn default_holds_no_parameter_11_60() {
     refused_by("CREATE PROCEDURE P (X INT DEFAULT :H) CONTAINS SQL DELETE FROM T", rule);
     let text = "CREATE PROCEDURE P (X INT DEFAULT ? + 1) CONTAINS SQL DELETE FROM T";
     let e = parsed_by(Parser::for_prepare(text, false), text).unwrap_err();
-    assert_eq!(e.rule.as_deref(), Some(rule));
+    assert_eq!(e.rule(), Some(rule));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR19] an `<SQL-invoked routine>`
@@ -342,7 +342,7 @@ fn body_holds_no_parameter_11_60() {
     refused_by("CREATE PROCEDURE P () READS SQL DATA SELECT A INTO ? FROM T", rule);
     let text = "CREATE FUNCTION F () RETURNS INT CONTAINS SQL RETURN ?";
     let e = parsed_by(Parser::for_prepare(text, false), text).unwrap_err();
-    assert_eq!(e.rule.as_deref(), Some(rule));
+    assert_eq!(e.rule(), Some(rule));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR23g, §14.4 SR1, §14.5 SR3,
@@ -441,12 +441,12 @@ fn call_features_are_not_supported_10_4() {
     let Ok(SqlStatement::Call(named)) = statement("CALL P (B => 2, A => 1)") else { panic!("no CALL") };
     assert_eq!(named.names, [Some("B".to_owned()), Some("A".to_owned())]);
     let twice = statement("CALL P (A => 1, A => 2)").unwrap_err();
-    assert_eq!((twice.code, twice.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR4")));
+    assert_eq!((twice.code, twice.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR4")));
     let refused = statement("CALL P (1 AS T)").unwrap_err();
-    assert_eq!((refused.code, refused.rule.as_deref()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §10.4 CR1")));
+    assert_eq!((refused.code, refused.rule()), (Code::Unsupported, Some("ISO/IEC 9075-2:2023 §10.4 CR1")));
     for text in ["CALL P (TABLE (T))", "CALL P (1 COPARTITION (A, B))", "CALL P (DESCRIPTOR (A))"] {
         let e = statement(text).unwrap_err();
-        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR9a")), "{text}");
+        assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §9.18 SR9a")), "{text}");
     }
     for text in ["CALL P", "CALL P (1", "CALL P (A => )", "CALL P (1,)"] {
         assert_eq!(statement(text).unwrap_err().code, Code::Syntax, "{text}");
@@ -460,7 +460,7 @@ fn call_features_are_not_supported_10_4() {
 fn return_is_in_a_function_alone_16_2() {
     let rule = "ISO/IEC 9075-2:2023 §16.2 SR1";
     let e = statement("RETURN 1").unwrap_err();
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)));
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some(rule)));
     refused_by("CREATE PROCEDURE P () CONTAINS SQL RETURN 1", rule);
 }
 
@@ -508,7 +508,7 @@ fn designator_in_grant_is_read_12_3() {
 #[test]
 fn designator_refusals_10_6() {
     let e = statement("DROP FUNCTION F FOR T CASCADE").unwrap_err();
-    assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §10.6 SR3a")));
+    assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §10.6 SR3a")));
     assert_eq!(statement("DROP SPECIFIC FUNCTION F (INT) CASCADE").unwrap_err().code, Code::Syntax);
     assert_eq!(statement("DROP SPECIFIC F CASCADE").unwrap_err().code, Code::Syntax);
 }

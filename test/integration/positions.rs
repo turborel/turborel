@@ -199,7 +199,7 @@ fn a_check_or_a_foreign_key_is_placed_in_the_statement() {
     let key = "CREATE TABLE T8 (A INTEGER REFERENCES NOPE)";
     let error = s.execute(key, &mut Params::new()).unwrap_err();
     assert_eq!(
-        (error.pos, error.msg.as_str(), error.rule.as_deref()),
+        (error.pos, error.msg.as_str(), error.rule()),
         (offset(key, "NOPE", 0), "APP.NOPE is not defined", Some("ISO/IEC 9075:1992 §11.8 SR2"))
     );
 }

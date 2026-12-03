@@ -122,11 +122,11 @@ fn element_targets_are_checked_6_4() {
     ];
     for (sql, cited) in &refused {
         let e = a.run(sql).unwrap_err();
-        assert_eq!((e.code, e.rule), (Code::SyntaxRule, Some(format!("ISO/IEC 9075-2:2023 {cited}"))), "{sql}");
+        assert_eq!((e.code, e.rule()), (Code::SyntaxRule, Some(format!("ISO/IEC 9075-2:2023 {cited}").as_str())), "{sql}");
     }
     let mut p = holding(array(&[Some(1)]));
     let host = a.execute("SELECT 1 INTO R[1] FROM H", &mut p).unwrap_err();
-    assert_eq!((host.code, host.rule.as_deref()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §6.4")), "a host parameter");
+    assert_eq!((host.code, host.rule()), (Code::SyntaxRule, Some("ISO/IEC 9075-2:2023 §6.4")), "a host parameter");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.4 GR10b ii 1, §9.18

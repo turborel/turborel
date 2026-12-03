@@ -121,7 +121,7 @@ fn a_length_past_the_range_cites_the_geometry() {
     a.run("INSERT INTO ROADS VALUES (7, ST_GEOMFROMTEXT('LINESTRING (-1e308 0, 1e308 0)'), 1, ST_POINT(0, 0))").unwrap();
     let e = failed(&a, "SELECT * FROM TABLE(ST_SHORTESTUNDPATH('ROADS', 'ID', 'GEOM', ST_POINT(0, 0), ST_POINT(10, 10))) AS P");
     assert_eq!(e.sqlstate().as_str(), "2FF02");
-    assert!(e.rule.as_deref().is_some_and(|r| r.ends_with("§13.1.1 Description 3c")), "{e:?}");
+    assert!(e.rule().is_some_and(|r| r.ends_with("§13.1.1 Description 3c")), "{e:?}");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.1.3, §13.1.1]

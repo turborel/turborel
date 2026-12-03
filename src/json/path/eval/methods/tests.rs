@@ -64,7 +64,7 @@ fn size_counts_an_arrays_elements() {
     gives("strict $.size()", "[1, 2]", "[2]");
     assert_eq!(state("strict $.size()", "7"), "22039");
     assert_eq!(state("strict $[*].size()", "[[1], {}]"), "22039");
-    assert_eq!(error("strict $.size()", "null").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C II 1"));
+    assert_eq!(error("strict $.size()", "null").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C II 1"));
     assert!(matches!(value("lax $.size()", "[1, 2]"), Value::Exact(d) if d.units == 2 && d.scale == 0));
 }
 
@@ -91,7 +91,7 @@ fn double_of_what_is_no_number_or_string_is_an_error() {
         assert_eq!(state("lax $.double()", context), "22036", "{context}");
     }
     let e = error("lax $.double()", "false");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C III 1 a"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C III 1 a"));
     let date = Datetime { moment: Moment::Date, utc: 0, zone: 0, zoned: false, precision: 0 };
     let variables = vec![("d".to_owned(), vec![Item::Scalar(Scalar::new(Value::Datetime(date)).unwrap())])];
     let refused = parse_path("lax $d.double()", Clocked::default()).unwrap().evaluate(&json("0"), &variables).unwrap_err();
@@ -121,6 +121,6 @@ fn numeric_methods_of_what_is_no_number_are_errors() {
         assert_eq!(state(&format!("lax {path}"), "[1, null]"), "22036", "{path}");
         let e = error(&format!("strict {path}"), "[1]");
         assert_eq!(e.sqlstate().as_str(), "22036", "{path}");
-        assert_eq!(e.rule.as_deref(), Some(format!("ISO/IEC 9075-2:2023 §9.46 {rule}").as_str()));
+        assert_eq!(e.rule(), Some(format!("ISO/IEC 9075-2:2023 §9.46 {rule}").as_str()));
     }
 }

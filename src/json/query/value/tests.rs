@@ -100,7 +100,7 @@ fn what_cannot_be_cast_is_an_exception() {
     assert_eq!(state(context, "lax $.x", &DataType::Date), "2203G");
     assert_eq!(state(context, "lax $.s", &integer()), "22018");
     let e = strict(context, "lax $.b", &integer()).unwrap_err();
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.48 GR4b iii 1"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.48 GR4b iii 1"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28 SR4, §9.48 GR4c] no
@@ -115,7 +115,7 @@ fn no_item_is_as_on_empty_says() {
     equal(&empty(&ValueBehavior::Default(text(" 5 ")), &ValueBehavior::Error).unwrap().0, &typed("5", &integer()));
     let e = empty(&ValueBehavior::Error, &ValueBehavior::Error).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22035");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.48 GR4c i"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.48 GR4c i"));
     assert!(empty(&ValueBehavior::Error, &ValueBehavior::Null).unwrap().0.is_null());
     let bad = ValueBehavior::Default(text("x"));
     assert_eq!(empty(&bad, &ValueBehavior::Error).unwrap_err().sqlstate().as_str(), "22018");
@@ -162,7 +162,7 @@ fn the_returned_type_is_one_json_value_returns() {
     for to in [DataType::Binary { length: 1 }, DataType::VarBinary { length: 1 }, blob] {
         let e = value_of(&Value::Null, "lax $", &to, &ValueBehavior::Null, &ValueBehavior::Null).unwrap_err();
         assert_eq!(e.sqlcode(), -103_i32, "{to}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.28 SR2"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.28 SR2"));
         assert_eq!(cast_sequence(Ok(Vec::new()), &ValueBehavior::Null, &ValueBehavior::Null, &to).unwrap_err().sqlcode(), -103_i32);
     }
 }

@@ -28,7 +28,7 @@ fn a_sign_of_what_is_no_number_is_an_error() {
     {
         assert_eq!(state(path, context), "2203B", "{path} of {context}");
     }
-    assert_eq!(error("strict -$", "{}").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11h ii"));
+    assert_eq!(error("strict -$", "{}").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11h ii"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11i iii 2] `*`, `/`
@@ -62,7 +62,7 @@ fn multiplicative_operands_are_singleton_numbers() {
     ] {
         assert_eq!(state(path, context), "22038", "{path} of {context}");
     }
-    assert_eq!(error("lax $ * 2", "[]").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11i iii 1"));
+    assert_eq!(error("lax $ * 2", "[]").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11i iii 1"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 GR11i iii 2] an
@@ -91,6 +91,6 @@ fn additive_operators_do_not_unwrap() {
     {
         assert_eq!(state(path, context), "22038", "{path} of {context}");
     }
-    assert_eq!(error("lax $ + 1", "[1]").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 GR11j ii 1"));
+    assert_eq!(error("lax $ + 1", "[1]").rule(), Some("ISO/IEC 9075-2:2023 §9.46 GR11j ii 1"));
     assert_eq!(state("lax 1e308 + 1e308", "0"), "22003");
 }

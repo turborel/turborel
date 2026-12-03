@@ -6462,7 +6462,14 @@ The evaluation recurses as the plan nests and as functions call
 functions. So it counts each operation evaluated within another, each
 FLWOR clause and each call, and is SQLCODE -900 past `xquery::MAX_DEPTH`,
 256. The deepest evaluation of each shape that a test tries runs within
-half of a thread's default stack.
+half of a thread's default stack, 1 MiB. The deepest of them, a
+recursive function binding a FLWOR variable at each level, was measured
+in the tests' build on hosted runners of Linux, macOS and Windows. It
+needed at most 842,528 octets, on macOS, so a fifth of that 1 MiB is
+left. Each frame it recurs through holds results that may hold an
+error, so the error is kept small for it (D1585). An error of 88 octets
+once took it to 1,053,344 octets on macOS, past the 1 MiB. The threads
+that run statements have the stack of D1472, eight times as much.
 
 - A sequence holds at most `xml::MAX_NODES` items, and a string at most
   `xml::MAX_TEXT` octets.
@@ -31483,6 +31490,14 @@ the next open, and at its length if the manager opens it first. The side
 files and the catalog are also kept apart, as the reserve is derived of
 them. A database opened from no directory counts none.
 
+The walk opens each file and reads its length from the open file, as
+the manager does. A length read from the listing of a directory alone
+is the one the system last wrote to that listing. On Windows a file
+held open and growing is listed at an older length until it is closed,
+so such a walk was found short of the files, a log segment being
+written among them, by the bytes written since. The tests that compare
+the count with the files walk them the same way.
+
 #### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
 
 An operator needs to stop a database's changes for a while, for a
@@ -33585,9 +33600,9 @@ nesting (D71) stops it fails each of its levels in turn. Told as each
 level wraps the message of the one within it, the trigger's name and
 the rule were repeated at every level, a message of the bound's depth.
 
-The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
-the triggers whose actions failed and the condition that failed the
-innermost. An action whose failure is such an exception adds its own
+The exception keeps, as its chain (`SqlError::chain`,
+`error/triggered.rs`), the triggers whose actions failed and the
+condition that failed the innermost. An action whose failure is such an exception adds its own
 trigger to that list and does not tell the inner message again. The
 message names the innermost trigger, then the triggers it was nested
 in, a run of one trigger by its name and a count, then the SQLSTATE and
@@ -33596,6 +33611,15 @@ condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
 gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
 own as it fails, so a chain of procedures tells its failure as it
 was raised, and function bodies nest only as they are bound (D1473).
+
+The chain is kept with the rule an error breaks and what it is about,
+behind one box (`SqlError::more`, `error/more.rs`). Kept as a field of
+its own, it grew every error from 80 octets to 88, and every `Result`
+that may hold one with it. The evaluation of a query holds such results
+in each frame it recurs through, so its deepest evaluation grew past
+the stack its test gives it on one platform (D106). An error is now its
+kind, SQLSTATE, message, position and that box, 56 octets on a target
+of 64-bit words, and a const assertion fails the build of a larger one.
 
 #### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
 
@@ -34351,7 +34375,14 @@ the last byte read in the ticks its own watch runs, so a stall of the
 member counts as one tick, as D1423 has its consensus count one. The
 member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
-connection and the TLS handshake together. The bytes that arrived are
+connection and the TLS handshake together. Every address the name gives
+is tried at once and the first to connect is taken
+(`net/sockets.rs`). Tried in turn, an address that refused slowly spent
+the attempt's three ticks before the next was tried. On Windows the
+name `localhost` gives the loopback address of IPv6 first, which
+refuses only after about two seconds, so the links of members
+listening at 127.0.0.1 alone were never made, and a primary waited for
+its backups forever. The bytes that arrived are
 read before the silence is judged, so a member slow to run, or stalled
 with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
@@ -36968,7 +36999,7 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule()`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
 | R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |
