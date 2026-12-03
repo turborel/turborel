@@ -13,7 +13,7 @@ use turborel::error::Result;
 use turborel::vector::metric::VectorMetric;
 use turborel::vector::quantizer::{BQ, CodeDistance, Codebook, PQ, Quantizer, SQ8, built_in_quantizers, quantizer_named};
 
-use super::fixture::{METHODS, register, unit};
+use super::fixture::{METHODS, plan, register, unit};
 use crate::common::rows;
 
 /// The dimensions of T's vectors.
@@ -69,10 +69,26 @@ fn create(method: &str, quantizer: &str, rerank: &str) -> String {
     )
 }
 
-/// The `K` rows nearest query `n`, as `fetch` asks (APPROX, EXACT).
-fn nearest(s: &Session, n: u64, fetch: &str) -> Vec<String> {
+/// The query for the `K` rows nearest query vector `n`, as `fetch` asks
+/// (APPROX, EXACT).
+fn query(n: u64, fetch: &str) -> String {
     let q = literal(&vector_of(n * 7_919 + 1_000_003));
-    rows(s, &format!("SELECT ID FROM T ORDER BY L2_DISTANCE(V, {q}) FETCH {fetch} FIRST {K} ROWS ONLY")).unwrap()
+    format!("SELECT ID FROM T ORDER BY L2_DISTANCE(V, {q}) FETCH {fetch} FIRST {K} ROWS ONLY")
+}
+
+/// The `K` rows nearest query vector `n`, as `fetch` asks.
+fn nearest(s: &Session, n: u64, fetch: &str) -> Vec<String> {
+    rows(s, &query(n, fetch)).unwrap()
+}
+
+/// Makes T's index of `method`, has maintenance train its codes, and
+/// asks that it serve the approximate query.
+fn made(db: &Database, s: &Session, (method, quantizer, rerank): (&str, &str, &str)) {
+    s.run(&create(method, quantizer, rerank)).unwrap();
+    s.commit().unwrap();
+    db.maintain().unwrap();
+    let shown = plan(s, &query(0, "APPROX"));
+    assert!(shown.contains("NearestScan"), "{method} {quantizer}: {shown}");
 }
 
 /// The share of the exact `K` nearest rows the approximate search finds,
@@ -180,8 +196,7 @@ fn searches_measure_codes_without_decoding_them_d2790() {
     let s = db.session("S");
     for method in METHODS {
         for quantizer in QUANTIZERS {
-            s.run(&create(method, &format!("COUNTED_{quantizer}"), "ON")).unwrap();
-            s.commit().unwrap();
+            made(&db, &s, (method, &format!("COUNTED_{quantizer}"), "ON"));
             asked.decodes.store(0, Relaxed);
             asked.tables.store(0, Relaxed);
             for n in 0..QUERIES {
@@ -209,8 +224,7 @@ fn each_quantizer_keeps_its_recall_with_each_method_7_1() {
     for method in METHODS {
         for quantizer in QUANTIZERS {
             for rerank in ["ON", "OFF"] {
-                s.run(&create(method, quantizer, rerank)).unwrap();
-                s.commit().unwrap();
+                made(&db, &s, (method, quantizer, rerank));
                 let found = recall(&s);
                 table.push(format!("{method} {quantizer} RERANK {rerank}: {found:.3}"));
                 s.commit().unwrap();
