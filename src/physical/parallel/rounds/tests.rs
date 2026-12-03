@@ -92,10 +92,11 @@ fn a_read_in_rounds_weighs_its_lists_work_against_its_links() {
     assert_eq!(costs(1.0_f64, (0, 3), 0.0_f64).1, 1.0_f64, "at least one row given back");
 }
 
-/// Verifies: [DESIGN] RULES.md D1580. An entry of a full vector costs to
-/// measure what the sweep over dimensions measured of it, within a tenth,
-/// in rows read of a whole scan's 55.4 ns, at 8, 32, 64, 128, 256 and 768
-/// dimensions, and each quantizer's code is priced as a full vector.
+/// Verifies: [DESIGN] RULES.md D1580, D2790. An entry of a full vector
+/// costs to measure what the sweep over dimensions measured of it, within
+/// a tenth, in rows read of a whole scan's 55.4 ns, at 8, 32, 64, 128, 256
+/// and 768 dimensions, and an entry of each quantizer's code what the
+/// sweep measured of it at 64, 256 and 768, within a tenth.
 #[test]
 fn an_entry_costs_as_its_code_and_dimensions_measured() {
     let measured: [(usize, f64); 6] = [(8, 40.4), (32, 41.4), (64, 62.2), (128, 95.5), (256, 169.3), (768, 377.0)];
@@ -103,8 +104,13 @@ fn an_entry_costs_as_its_code_and_dimensions_measured() {
         let rows = ns / 55.4_f64;
         let priced = entry_cost(Coded::Full, dims);
         assert!((priced / rows - 1.0_f64).abs() < 0.1_f64, "{dims}: {priced} against {rows}");
-        for coded in [Coded::Scalar, Coded::Product, Coded::Binary] {
-            assert_eq!(entry_cost(coded, dims), priced, "{coded:?} of {dims}");
+    }
+    let coded: [(Coded, [f64; 3]); 3] =
+        [(Coded::Scalar, [28.2, 77.8, 230.4]), (Coded::Product, [31.3, 82.9, 272.8]), (Coded::Binary, [12.8, 15.0, 21.0])];
+    for (coding, each) in coded {
+        for (dims, ns) in [64, 256, 768].into_iter().zip(each) {
+            let (rows, priced) = (ns / 55.4_f64, entry_cost(coding, dims));
+            assert!((priced / rows - 1.0_f64).abs() < 0.1_f64, "{coding:?} of {dims}: {priced} against {rows}");
         }
     }
 }

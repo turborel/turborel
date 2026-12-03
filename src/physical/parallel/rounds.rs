@@ -69,19 +69,24 @@ pub(in crate::physical) const PAST_KNEE: f64 = 0.007_32;
 pub(in crate::physical) const COLD_BYTE: f64 = 0.009_82;
 
 /// \[DESIGN\] What an entry of SQ8's code costs to measure, as
-/// `FULL_ENTRY` says. A quantized index's search measures each entry
-/// through its code's own distance once that is built, so its codes are
-/// priced as full vectors until then, and their prices follow that
-/// change.
-pub(in crate::physical) const SCALAR_ENTRY: (f64, f64, f64) = FULL_ENTRY;
+/// `FULL_ENTRY` says. A quantized index's search measures each entry by its
+/// code's own distance (D2790). Reads swept as `FULL_ENTRY`'s were, at 64,
+/// 256 and 768 dimensions, each twice, gave SQ8's codes 28.2, 77.8 and
+/// 230.4 ns an entry, PQ's 31.3, 82.9 and 272.8 and BQ's 12.8, 15.0 and
+/// 21.0, where a whole scan took about the same 55 ns a row. Each line is the
+/// one nearest every point by its share of the point, within 3.4% of
+/// SQ8's, 8.0% of PQ's and 0.1% of BQ's. A code is small enough that the
+/// buffer pool's knee past 256 dimensions is in its line, so it adds no
+/// `PAST_KNEE`, and its least is its base.
+pub(in crate::physical) const SCALAR_ENTRY: (f64, f64, f64) = (0.172, 0.005_01, 0.172);
 
 /// \[DESIGN\] What an entry of PQ's code costs to measure, as
 /// `SCALAR_ENTRY` says.
-pub(in crate::physical) const PRODUCT_ENTRY: (f64, f64, f64) = FULL_ENTRY;
+pub(in crate::physical) const PRODUCT_ENTRY: (f64, f64, f64) = (0.156, 0.005_70, 0.156);
 
 /// \[DESIGN\] What an entry of BQ's code costs to measure, as
 /// `SCALAR_ENTRY` says.
-pub(in crate::physical) const BINARY_ENTRY: (f64, f64, f64) = FULL_ENTRY;
+pub(in crate::physical) const BINARY_ENTRY: (f64, f64, f64) = (0.217, 0.000_211, 0.217);
 
 /// \[DESIGN\] What an entry of a list costs besides of a filter asked as
 /// the index searches, its row fetched and the condition evaluated, in
@@ -126,7 +131,7 @@ fn kept(read: &NearestRead) -> Option<f64> {
 }
 
 /// What an entry of `dims` dimensions, held as `coded`, costs to measure,
-/// as `FULL_ENTRY` and `PAST_KNEE` say.
+/// as `FULL_ENTRY`, `PAST_KNEE` and `SCALAR_ENTRY` say.
 fn entry_cost(coded: Coded, dims: usize) -> f64 {
     let (base, each, least) = match coded {
         Coded::Full => FULL_ENTRY,
@@ -134,6 +139,9 @@ fn entry_cost(coded: Coded, dims: usize) -> f64 {
         Coded::Product => PRODUCT_ENTRY,
         Coded::Binary => BINARY_ENTRY,
     };
+    if coded != Coded::Full {
+        return (base + cost_of(dims) * each).max(least);
+    }
     let past = cost_of(dims.saturating_sub(KNEE_DIMS)) * PAST_KNEE;
     (base + cost_of(dims.min(KNEE_DIMS)) * each).max(least) + past
 }

@@ -3,12 +3,13 @@
 //! codes, which measures serve nearest and range searches, which metrics
 //! each built-in codebook's table ranks for, the engines' SQ8 measure,
 //! PQ's table of short spans, SQ8's table of the cosine, BQ's decoding
-//! a byte at once, and BQ's widened re-rank pool.
+//! a byte at once, BQ's widened re-rank pool, its rounds' pool settled
+//! decoded, and the codes' prices.
 
 use super::super::{Mutation, Package};
 
 /// Independent mechanisms whose removal must fail D2790's requirements.
-pub const VECTOR_CODES: [Mutation; 13] = [
+pub const VECTOR_CODES: [Mutation; 15] = [
     Mutation {
         name: "vector-codes-ivf-scan",
         package: Package::Core,
@@ -141,5 +142,25 @@ pub const VECTOR_CODES: [Mutation; 13] = [
         replacement: "u32::from(byte & (HIGH_BIT >> bit) != 0) << SIGN_SHIFT",
         integration: &[],
         unit: &["vector::tests::quantizers::each_codebook_ranks_where_its_table_agrees_d2790"],
+    },
+    Mutation {
+        name: "vector-codes-rounds-settle",
+        package: Package::Core,
+        breaks: "a search in rounds of BQ not re-ranked gives its whole pool by Hamming distance, not the k nearest decoded",
+        file: "src/exec/parallel/rounds.rs",
+        original: "        if kept >= self.candidates.len() {",
+        replacement: "        if kept < usize::MAX {",
+        integration: &[],
+        unit: &["exec::parallel::rounds::tests::a_pool_settles_to_the_least_decoded"],
+    },
+    Mutation {
+        name: "vector-codes-coded-knee",
+        package: Package::Core,
+        breaks: "a code's price adds the full vector's knee past 256 dimensions, which its sweep's line holds already",
+        file: "src/physical/parallel/rounds.rs",
+        original: "    if coded != Coded::Full {",
+        replacement: "    if coded != Coded::Full && dims == 0 {",
+        integration: &[],
+        unit: &["physical::parallel::rounds::tests::an_entry_costs_as_its_code_and_dimensions_measured"],
     },
 ];

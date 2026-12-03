@@ -34416,7 +34416,9 @@ A search of the k nearest is searched in rounds (`engine/ivf/rounds.rs`,
 its lists in order and, before each list past the first NPROBE, stops
 once its filter has taken the W its heap keeps and as many entries as
 those NPROBE lists held. W is k, or k times RERANK_FACTOR of a quantized
-index that re-ranks. In rounds each part is one list. It gives the W
+index that re-ranks, and ORDER_WIDENING times that where its codes'
+measure only ranks, BQ's, so that of one not re-ranked too (D2790). In
+rounds each part is one list. It gives the W
 least entries its filter took of the list, by distance and then row, and
 its tally, the live entries the list held and those its filter took.
 The tally goes beside the part's rows, kept by its split
@@ -34430,7 +34432,12 @@ search scans. Between rounds it holds no more than the W least of the
 lists read, as they all come before the stop. At the stop the W least
 of the lists before it, by distance and then row, are the serial heap's,
 since each list's W least hold every entry of the heap from that list,
-ties alike. The lists read past the stop are dropped whole. The read
+ties alike. The lists read past the stop are dropped whole. Where the
+serial search measures its W again decoded and gives the k of them
+nearest so, BQ's not re-ranked, each part gives each of its W's decoded
+distance beside it, and at the stop the asker keeps the k of the W least
+by those, ties by row, at those distances, as the serial search gives
+them (`Gathered::settle`). The read
 then fetches, checks and measures those candidates as the whole read
 does its index's, so a quantized index's re-rank is the whole's too.
 Each round is a pipeline of its own, spread as any part is, so a round
@@ -34448,9 +34455,12 @@ up to 256 dimensions, and a 137th of a row more for each dimension past
 scan of its lists lets each page go before it is read again, so each
 entry costs a 102nd of a row more for each byte of its vector. Of such a
 filter an entry costs 15.4 more for its row fetched and checked. A
-quantizer's code is priced as a full vector, as its search decodes each
-entry and measures the vector, until each code is measured by its own
-distance, whose prices then follow. Read on this
+quantizer's code is measured by its own distance (D2790), and the same
+sweep at 64, 256 and 768 dimensions priced an entry of SQ8's code at
+0.172 + d/200 rows, of PQ's at 0.156 + d/175 and of BQ's at
+0.217 + d/4,740, each the line nearest its three points by their shares,
+within 3.4%, 8.0% and 0.1%. A code is small, so the knee past 256
+dimensions is in its line and adds nothing more. Read on this
 node's threads alone the parts were slower than the read alone at every
 size measured, up to reads of a second, so a read in rounds is cut into
 parts only to spread. Spread over two members of two threads its work
@@ -38205,7 +38215,10 @@ had, so the engine takes the widened pool by Hamming distance, measures
 only those codes again decoded, and gives the rows asked nearest by that
 (`Gauge::decodes_pool`). IVF keeps the pool's codes as it scans and
 decodes them once the scan is done, as decoding each code the pool took
-on the way cost more than the scan. The tests hold each method's recall with each
+on the way cost more than the scan. IVF's search in rounds widens and
+settles its pool alike, each part of a list keeping its pool by Hamming
+distance and giving its decoded distances, so its rows are the serial
+search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
 
 ## 2. Project layout
