@@ -133,11 +133,15 @@ impl Codebook for BinaryCodebook {
         self.decode_into(code, out);
     }
 
+    /// Eight dimensions a code byte, highest bit first, so a search
+    /// decoding the pool it keeps (D2790) tests no index a dimension.
     fn decode_into(&self, code: &[u8], out: &mut [f32]) {
-        for (d, (o, (m, s))) in out.iter_mut().zip(self.mean.iter().zip(&self.spread)).enumerate() {
-            let bit = u32::try_from(d & 7).unwrap_or_default();
-            let set = code.get(d >> 3_u32).is_some_and(|b| b & (HIGH_BIT >> bit) != 0);
-            *o = if set { m + s } else { m - s };
+        let bytes = code.iter().copied().chain(std::iter::repeat(0));
+        let dims = out.chunks_mut(8).zip(self.mean.chunks(8).zip(self.spread.chunks(8)));
+        for (byte, (o8, (m8, s8))) in bytes.zip(dims) {
+            for (bit, (o, (m, s))) in (0_u32..).zip(o8.iter_mut().zip(m8.iter().zip(s8))) {
+                *o = if byte & (HIGH_BIT >> bit) != 0 { m + s } else { m - s };
+            }
         }
     }
 
