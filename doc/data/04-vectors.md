@@ -121,6 +121,22 @@ search after a start may take longer than the next, and finds the same
 rows. A search by words and by vector at once is
 [Hybrid Search](../sql/15-hybrid-search.md).
 
+An index may keep its vectors smaller, as codes of a quantizer, by
+QUANTIZATION SQ8, PQ or BQ. A search then measures the codes directly
+from the query, never turning a code back into a vector, so a smaller
+code is also a faster search, and the rows it finds are measured again
+exactly before they are returned. SQ8 keeps a byte of each element and
+finds nearly all the rows the full vectors find. PQ keeps fewer bytes,
+searches at about SQ8's cost, and finds fewer of the nearest. BQ keeps
+a bit of each element and is the cheapest by far, as its cost hardly
+grows with the vectors' length. It ranks the rows only roughly, so the
+search takes twice as many candidates to measure exactly, and its
+recall is the lowest of the three. A metric a quantizer cannot measure
+its codes by, such as JACCARD or one the site defines, makes the search
+turn each code back into a vector, which can cost more than reading
+the full vectors. [CREATE VECTOR
+INDEX](../sql/statements/create-vector-index.md) has the options.
+
 A large table's vector index is built on several threads, the
 database's workers, which read its rows and take their vectors. The
 graph is built of them in the order one thread reads them, so the index
