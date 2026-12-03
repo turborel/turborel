@@ -36889,6 +36889,15 @@ vectors they decode to. Which do is fixed by `Codebook::ranks`.
   the kernels' lanes is summed a dimension across every centroid at
   once, each centroid's sum in the order every kernel sums so short a
   span (D571), so the table is the same bit for bit.
+- A database SQ8 table, DiskANN's guide, chose its measure inside the
+  loop over dimensions and asked for each code value through a call, and
+  measured slower once the codebook decoded into a buffer as well. Each
+  measure now has a loop of its own, summing the values' squares only for
+  the cosine, in the same order, so the distance is the same bit for bit.
+- BQ decodes a code byte's eight dimensions at once, a clear bit
+  flipping the sign bit of its spread, which subtracts it exactly. A bit
+  tested and a value chosen a dimension cost most of what a pool's
+  decoding took with RERANK OFF.
 
 With RERANK ON, the default, the engine gives `RERANK_FACTOR` (4) times
 the rows asked, and the executor measures each exactly (D94). PQ's and
