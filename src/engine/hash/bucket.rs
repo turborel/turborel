@@ -52,17 +52,24 @@ pub(super) fn fragment(h: u64) -> u32 {
     u32::try_from(h >> 32_u32).unwrap_or(u32::MAX)
 }
 
+/// The u16 at `at` of `bytes`. It and the readers of a slot and an entry
+/// below are inlined, as a search of a page calls them for each slot it
+/// reads, and a call each would cost more than the read.
+#[inline]
 fn u16_at(bytes: &[u8], at: usize) -> Result<usize> {
     let field: [u8; 2] = bytes.get(at..at.saturating_add(2)).and_then(|b| b.try_into().ok()).ok_or_else(|| corrupt("it is cut short"))?;
     Ok(usize::from(u16::from_le_bytes(field)))
 }
 
+/// The u32 at `at` of `bytes`.
+#[inline]
 fn u32_at(bytes: &[u8], at: usize) -> Result<u32> {
     let field: [u8; 4] = bytes.get(at..at.saturating_add(4)).and_then(|b| b.try_into().ok()).ok_or_else(|| corrupt("it is cut short"))?;
     Ok(u32::from_le_bytes(field))
 }
 
 /// The number of entries of `page`, and where its slots begin.
+#[inline]
 fn layout(page: &[u8]) -> Result<(usize, usize)> {
     let count = u16_at(page, 0)?;
     let slots =
@@ -72,12 +79,14 @@ fn layout(page: &[u8]) -> Result<(usize, usize)> {
 
 /// The fragment and heap offset of slot `n` of a page whose slots begin at
 /// `slots`.
+#[inline]
 fn slot(page: &[u8], slots: usize, n: usize) -> Result<(u32, usize)> {
     let at = slots.saturating_add(n.saturating_mul(SLOT));
     Ok((u32_at(page, at)?, u16_at(page, at.saturating_add(4))?))
 }
 
 /// The key and value of the entry at heap offset `at`, as where they are.
+#[inline]
 fn entry_at(page: &[u8], at: usize, slots: usize) -> Result<((usize, usize), (usize, usize))> {
     let k = u16_at(page, at)?;
     let key = (at.saturating_add(2), at.saturating_add(2).saturating_add(k));

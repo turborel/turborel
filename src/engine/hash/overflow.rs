@@ -191,7 +191,9 @@ impl HashTable {
     /// Takes the entry of `key` and `value`, of hash `h`, from the chain
     /// that begins at `head`, the first there, under its stripe's lock.
     /// The walk of a table of rows goes on to the end, for the key's marker
-    /// and the entries it keeps.
+    /// and the entries it keeps. It is inlined into its one caller, a
+    /// remove, as it only chooses the walk.
+    #[inline]
     pub(super) fn take_out(&self, (key, value): (&[u8], &[u8]), h: u64, head: PageId) -> Result<Taken> {
         if !self.rows {
             return self.take_first((key, value), h, head);
