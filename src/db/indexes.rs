@@ -306,6 +306,7 @@ impl Database {
                 apart.push(format!("{id}: held {held}, kept {words}"));
             }
         }
+        apart.extend(index.codes_apart()?);
         Ok(apart)
     }
 

@@ -334,6 +334,10 @@ impl<E: Engine> Index for VectorIndex<E> {
             None => Ok(None),
         }
     }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        self.engine().codes_apart()
+    }
     fn search(self: Arc<Self>, probe: &Probe, _order: KeyOrder) -> Entries {
         match probe {
             Probe::All => {

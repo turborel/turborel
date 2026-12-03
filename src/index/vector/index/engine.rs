@@ -96,6 +96,13 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn kept_vector(&self, _vector: &[f32]) -> Result<Option<Vec<f32>>> {
         Ok(None)
     }
+    /// Each entry whose code, kept apart from its vector, is not its
+    /// vector's under its codebook (RULES.md D1584). None if it keeps no
+    /// code apart.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
     /// The candidates of `ask` near `query`, (distance, row), nearest
     /// first, of the rows `filter` admits, if given.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>>;

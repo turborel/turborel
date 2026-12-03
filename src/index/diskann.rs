@@ -288,6 +288,15 @@ impl Engine for DiskEngine {
         let (held, broken) = self.ann.held()?;
         Ok(crate::index::contents::of_vectors(held, broken))
     }
+    // A node keeps its whole vector, its code apart (`codes_apart`).
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn kept_vector(&self, vector: &[f32]) -> Result<Option<Vec<f32>>> {
+        Ok(Some(vector.to_vec()))
+    }
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        self.ann.codes_apart()
+    }
     // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
     // `Search`, so the trait's filter is kept dyn.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {

@@ -222,11 +222,9 @@ pub trait Index: Send + Sync {
         }
         Ok(())
     }
-    /// \[DESIGN\] Adds every entry of `entries`, in any order, as `load`
-    /// does, to an index that writers may change meanwhile. A CREATE INDEX
-    /// build uses it, and the writes keep the index up to date as it fills
-    /// (`db/indexes.rs`). By default, `insert`, one by one. A method may
-    /// build it whole beside the writers' entries and keep both (RULES.md D139).
+    /// \[DESIGN\] Adds every entry of `entries`, in any order, as `load` does, to an index that writers may change meanwhile. A CREATE
+    /// INDEX build uses it, and the writes keep the index up to date as it fills (`db/indexes.rs`). By default, `insert`, one by one. A
+    /// method may build it whole beside the writers' entries and keep both (RULES.md D139).
     ///
     /// # Errors
     ///
@@ -239,19 +237,15 @@ pub trait Index: Send + Sync {
         }
         Ok(())
     }
-    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if
-    /// it is loaded so, which a parallel fill makes and sorts the records
-    /// of on many threads (`db/fill.rs`). By default, none, and the fill
-    /// hands `load` or `load_beside_writers` the entries in the order one
-    /// thread reads them.
+    /// \[DESIGN\] (RULES.md D1521) Its load of `kind` cut at its sort, if it is loaded so, which a parallel fill makes and sorts the
+    /// records of on many threads (`db/fill.rs`). By default, none, and the fill hands `load` or `load_beside_writers` the entries in
+    /// the order one thread reads them.
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
         let _ = kind;
         None
     }
-    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads
-    /// and the work that writes, if its load of `kind` adds each entry as a
-    /// writer adds one, which a parallel fill does the first part of on
-    /// many threads (`db/fill.rs`). By default, none.
+    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads and the work that writes, if its load of `kind` adds each
+    /// entry as a writer adds one, which a parallel fill does the first part of on many threads (`db/fill.rs`). By default, none.
     fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
         let _ = kind;
         None
@@ -263,10 +257,8 @@ pub trait Index: Send + Sync {
         let _ = kind;
         None
     }
-    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers
-    /// to run its passes on, if it takes every entry before it writes any,
-    /// which a parallel fill hands the entries in order (`db/fill.rs`). By
-    /// default, none.
+    /// \[DESIGN\] (RULES.md D1569) Its load of `kind` with a fill's workers to run its passes on, if it takes every entry before it
+    /// writes any, which a parallel fill hands the entries in order (`db/fill.rs`). By default, none.
     fn spread_load(&self, kind: LoadKind) -> Option<&dyn SpreadLoad> {
         let _ = kind;
         None
@@ -576,6 +568,16 @@ pub trait Index: Send + Sync {
     #[cfg(any(test, feature = "test-hooks"))]
     fn kept_vector(&self, _key: &Key) -> Result<Option<Vec<f32>>> {
         Ok(None)
+    }
+    /// Each entry whose code, kept apart from its vector, is not its vector's under the index's codebook, for a test to check what
+    /// recovery left (RULES.md D1584). By default, none, as it keeps no code apart.
+    ///
+    /// # Errors
+    ///
+    /// Its storage's.
+    #[cfg(any(test, feature = "test-hooks"))]
+    fn codes_apart(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
     }
     /// What finds this index again when the database is opened
     /// (`IndexMethod::open`), kept in the catalog. By default, nothing.
