@@ -34253,7 +34253,15 @@ entries of the least XXH3 of their row and vector hash, the same of any
 order of its entries. Its k-means and quantizer train on a sample that
 holds those entries out, so its centroids are not drawn toward them and
 they stand for queries it never saw, which a measure of entries it
-trained on would overstate. It finds each query's ten true nearest among the
+trained on would overstate. The entries held out are lost to training,
+which a small index feels. Of 1,000 rows of 64 dimensions, trained on
+913, an index found 0.975 of the ten nearest with SQ8 codes re-ranked
+and 0.945 not, against 0.995 and 0.990 trained on all, and 0.990 and
+0.735 with PQ codes against 0.995 and 0.785, over 20 queries of the
+recall test of codes, with the same probes and candidates kept. A larger index
+samples more, so the 87 weigh less in its sample, and a count of probes
+measured on entries trained on would promise an accuracy its searches
+miss, which a lower recall at the same count does not. It finds each query's ten true nearest among the
 other entries, never the query's own entry, and ranks the lists by
 their centroids' distance from the query as a search does. A neighbour
 is found by as many probes as its list's rank and one, and a query's
