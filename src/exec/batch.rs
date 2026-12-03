@@ -506,6 +506,7 @@ mod tests {
             label: "COUNT(*)".into(),
         };
         let scan = || Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: table.clone(),
             columns: vec![],
             rows: 0,

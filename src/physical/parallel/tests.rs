@@ -27,7 +27,10 @@ fn a_plan_reads_whole_first_under_a_grouping_a_distinct_or_a_sort() {
     assert!(!whole_first(&distinct(true), 0), "streamed, it gives rows as it reads them");
     assert!(whole_first(&aggregate(false), 0));
     assert!(!whole_first(&aggregate(true), 0), "streamed, it gives groups as it reads them");
-    assert!(whole_first(&Plan::Sort { keys: Vec::new(), detail: String::new(), input: values(), most: None }, 0));
+    assert!(whole_first(
+        &Plan::Sort { watch: crate::physical::Watch::default(), keys: Vec::new(), detail: String::new(), input: values(), most: None },
+        0
+    ));
     assert!(whole_first(&project(filter(distinct(false))), 0), "under a projection and a filter");
     assert!(!whole_first(&project(*values()), 0), "a projection of rows as they come");
     assert!(!whole_first(&project(distinct(false)), MAX_DEPTH), "past the depth walked, none is found");
@@ -255,6 +258,7 @@ fn a_scan_is_a_stream_only_of_a_probe_its_method_cuts() {
     use crate::index::Probe;
     use crate::index::xml::{PathPattern, Target, XmlLookup, XmlProbe};
     let scan = |method: &str, probe: Probe| Plan::IndexScan {
+        watch: crate::physical::Watch::default(),
         table: crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() },
         index: "IX".into(),
         method: method.into(),

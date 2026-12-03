@@ -115,7 +115,7 @@ impl Writer<'_> {
 
     /// Writes `plan`, a sort or a limit of a lateral step's query.
     pub(super) fn ordered(&mut self, plan: &Plan, deeper: usize) -> Option<()> {
-        if let Plan::Sort { keys, detail, input, most } = plan {
+        if let Plan::Sort { keys, detail, input, most, .. } = plan {
             self.out.put_u8(SORT);
             self.sort_keys(keys)?;
             self.out.put_str(detail);
@@ -263,7 +263,7 @@ impl Reading<'_> {
         }
         let (keys, detail) = (sort_keys(r)?, r.str()?);
         let most = if flag(r)? { Some(Most { rows: row_count(r)?, ties: flag(r)? }) } else { None };
-        Ok(Plan::Sort { keys, detail, input: Box::new(self.plan(r, deeper)?), most })
+        Ok(Plan::Sort { watch: crate::physical::Watch::default(), keys, detail, input: Box::new(self.plan(r, deeper)?), most })
     }
 
     /// A limit, as `Writer::ordered` wrote it.

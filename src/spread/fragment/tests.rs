@@ -12,7 +12,7 @@ use crate::error::SqlState;
 use crate::functions::{ScalarFunction, ScalarRef};
 use crate::index::{ColumnComparison, Probe};
 use crate::logical::{Cond, Expr, InSet, OuterJoin, Slot, Truth};
-use crate::physical::{Counted, JoinKey, PhysicalPlanner, SemiJoin, SemiMethod};
+use crate::physical::{Counted, JoinKey, PhysicalPlanner, SemiJoin, SemiMethod, Watch};
 use crate::value::lob::Lob;
 use crate::value::types::Structured;
 use crate::value::types::structured::UdtName;
@@ -57,14 +57,15 @@ fn name(t: &str) -> QualifiedName {
 
 /// The scan of every column of table `t` of schema A of `degree` columns.
 fn scan(t: &str, degree: usize) -> Plan {
-    let columns = (0..degree).collect();
-    Plan::SeqScan { table: name(t), columns, rows: 7, cost: 1.5_f64, order: vec![1], backward: true, most: Some(3), located: true }
+    let (columns, watch) = ((0..degree).collect(), Watch::default());
+    Plan::SeqScan { table: name(t), columns, rows: 7, cost: 1.5_f64, order: vec![1], backward: true, most: Some(3), located: true, watch }
 }
 
 /// An index scan of U by its index, of `probe`.
 fn index_scan(db: &Db, probe: Probe) -> Plan {
     let ix = crate::catalog::Catalog::indexes(&*db.catalog, &name("U")).into_iter().next().expect("U's index").clone();
     Plan::IndexScan {
+        watch: Watch::default(),
         table: name("U"),
         index: ix.name,
         method: ix.method,
@@ -425,7 +426,7 @@ fn what_a_member_cannot_run_alone_keeps_the_part_home() {
     home(projected(vec![Expr::SortKey(Box::new(Expr::Column(2)), crate::value::collation::unpadded_scalar())]));
     let checks = crate::logical::DomainChecks { domain: name("NONE"), checks: Vec::new() };
     home(projected(vec![Expr::Domain(Box::new(Expr::Column(0)), Arc::new(checks))]));
-    home(Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(scan("T", 3)), most: None });
+    home(Plan::Sort { keys: Vec::new(), detail: String::new(), input: Box::new(scan("T", 3)), most: None, watch: Watch::default() });
     home(filtered_over(Plan::Distinct { input: Box::new(scan("T", 3)), est: 1.0_f64, streamed: false }));
     home(scan("NONE", 1));
     home(scan("G", 1));

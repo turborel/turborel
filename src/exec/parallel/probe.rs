@@ -358,6 +358,7 @@ mod tests {
     /// The rows of table U of schema A whose K is at least 100.
     fn filtered_scan() -> Plan {
         let scan = Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: crate::catalog::QualifiedName { auth: "A".into(), ident: "U".into() },
             columns: vec![0, 1],
             rows: 0,
@@ -414,6 +415,7 @@ mod tests {
     /// The scan of column K of table `t` of schema A.
     fn scan_of(t: &str) -> Box<Plan> {
         Box::new(Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: crate::catalog::QualifiedName { auth: "A".into(), ident: t.into() },
             columns: vec![0],
             rows: 0,

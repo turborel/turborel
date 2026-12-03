@@ -18,7 +18,13 @@ impl PhysicalPlanner<'_> {
             b.plan
         } else {
             let sorting = self.described(&r.input, |names| render_keys(&keys, names));
-            Plan::Sort { keys: keys.clone(), detail: sorting, input: Box::new(b.plan), most: None }
+            Plan::Sort {
+                watch: crate::physical::Watch::default(),
+                keys: keys.clone(),
+                detail: sorting,
+                input: Box::new(b.plan),
+                most: None,
+            }
         };
         Built::unordered(Plan::Recognize { recognize: Box::new(r.with_input(|_| ()).over(input)), detail })
     }

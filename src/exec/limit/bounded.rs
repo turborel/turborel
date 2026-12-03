@@ -20,10 +20,10 @@ pub(super) fn bounded(plan: Plan, most: Most, db: &State) -> Plan {
         // [ISO/IEC 9075-2:2023 §7.17 GR5a] Any of its groups (RULES.md
         // D1215), and none of WITH TIES, whose peers are of an order.
         grouping @ Plan::Aggregate { .. } => asked(grouping, most, db),
-        Plan::Sort { keys, detail, input, .. } => Plan::Sort { keys, detail, input, most: Some(most) },
-        Plan::SeqScan { table, columns, rows, cost, order, backward, most: before, located } => {
+        Plan::Sort { keys, detail, input, watch, .. } => Plan::Sort { keys, detail, input, most: Some(most), watch },
+        Plan::SeqScan { table, columns, rows, cost, order, backward, most: before, located, watch } => {
             let most = if order.is_empty() || most.ties { before } else { Some(most.rows) };
-            Plan::SeqScan { table, columns, rows, cost, order, backward, most, located }
+            Plan::SeqScan { table, columns, rows, cost, order, backward, most, located, watch }
         }
         // Each partition gives no more rows than the merge may.
         Plan::MergeAppend { inputs, keys, detail } => {

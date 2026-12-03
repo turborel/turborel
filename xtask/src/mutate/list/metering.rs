@@ -21,7 +21,7 @@ const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 13] = [
+pub const METERING: [Mutation; 14] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -117,10 +117,20 @@ pub const METERING: [Mutation; 13] = [
         package: Package::Core,
         breaks: "a plan's identifier is of its top operator alone, so two plans share it",
         file: "src/physical/fingerprint.rs",
-        original: "        stack.extend(inputs.into_iter().rev());\n",
-        replacement: "        drop(inputs);\n",
+        original: "        let inputs = pushed(node, &mut stack, ());\n",
+        replacement: "        let inputs = pushed(node, &mut Vec::new(), ());\n",
         integration: &[PLAN],
         unit: &[],
+    },
+    Mutation {
+        name: "metering-plan-table-undotted",
+        package: Package::Core,
+        breaks: "a plan's identifier hashes a table's name apart from how its text reads, so identifiers shown before change",
+        file: "src/physical/fingerprint.rs",
+        original: "(\".\", &table.ident)",
+        replacement: "(\"\", &table.ident)",
+        integration: &[],
+        unit: &["physical::fingerprint::tests::the_streamed_form_hashes_as_the_form_built_whole"],
     },
     Mutation {
         name: "metering-tallies-reset-unstamped",

@@ -446,6 +446,7 @@ mod spilling;
 mod standby;
 mod statement_ends;
 mod statement_metering;
+mod statement_progress;
 mod statement_statistics;
 mod statements;
 mod statistical_set_functions;

@@ -104,5 +104,11 @@ impl PhysicalPlanner<'_> {
 
 /// `plan`, one partition's read, sorted in the order of `want`.
 fn sorted(plan: Plan, want: &[SortKey], read: TableRead<'_>) -> Plan {
-    Plan::Sort { keys: want.to_vec(), detail: read.shown.text(|names| render_keys(want, names)), input: Box::new(plan), most: None }
+    Plan::Sort {
+        watch: crate::physical::Watch::default(),
+        keys: want.to_vec(),
+        detail: read.shown.text(|names| render_keys(want, names)),
+        input: Box::new(plan),
+        most: None,
+    }
 }
