@@ -282,8 +282,16 @@ impl<E: Engine> Index for VectorIndex<E> {
             None => Ok(()),
         }
     }
-    /// `holds` is left to its default, as an engine finds a vector's rows
-    /// by the vector's hash alone, which reads no other vector's entries.
+    /// The engine's look up of the row's entry (RULES.md D2753).
+    fn holds_one(&self) -> bool {
+        true
+    }
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        match self.floats(key)? {
+            Some(v) => self.engine().holds(&v, row),
+            None => Ok(false),
+        }
+    }
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         match self.floats(key)? {
             Some(v) => self.engine().rows(&v),

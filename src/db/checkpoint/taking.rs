@@ -38,6 +38,10 @@ impl Database {
     /// held, timed into `took`.
     fn take_shut(&self, files: &DatabaseFiles, turn: Turned<'_>, took: &mut CheckpointTook) -> Result<()> {
         let current = self.snapshot()?;
+        // [DESIGN] RULES.md D2753. Each index method writes anew what its
+        // open would otherwise rebuild, before the gate shuts, so writers
+        // go on as it writes, and the capture holds what it wrote.
+        current.methods.values().try_for_each(|method| method.fold())?;
         // Not while an index is built, because a checkpoint records only
         // indexes ready to be read (`Database::create_index`).
         let shutting = Instant::now();

@@ -23,7 +23,10 @@
 //!   pages are freed.
 //! * All a key's entries are in one bucket, in the order added, through
 //!   splits and merges. `get` gives them so, and `values` does too, a page
-//!   at a time (`hash/values.rs`).
+//!   at a time (`hash/values.rs`). In a table of rows, a hash index's, a
+//!   key whose entries outgrow a page keeps them in a B-link tree its
+//!   bucket names instead, given after the bucket's in the order of their
+//!   values (`hash/overflow.rs`, RULES.md D2751).
 //! * A search of a key locks nothing. It reads the shape (level and split
 //!   pointer, one word) and the bucket's first page (the directory, in
 //!   memory). Then it reads the chain a page at a time under the pool's
@@ -52,6 +55,7 @@ mod bucket;
 mod cut;
 mod directory;
 mod heads;
+mod overflow;
 mod rewrite;
 mod scan;
 mod shape;
@@ -64,13 +68,15 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use bucket::{Entry, fragment};
 pub use cut::{Reversed, reversed_of};
+use overflow::ROW;
 use rewrite::Rewriter;
 use shape::Shape;
 
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
+use crate::engine::tree::BLinkTree;
 use crate::error::{Code, Result, SqlError};
-use crate::hash::xxhash::xxh3_64;
+use crate::hash::xxhash::{Xxh3Map, xxh3_64};
 use crate::sync::lock_builtin;
 
 /// The format of the meta page.
@@ -150,6 +156,12 @@ pub struct HashTable {
     /// in segments as `heads`. It is set and read under the bucket's
     /// writers' lock, and forgotten by a split or merge of it.
     tails: Box<[OnceLock<Box<[AtomicU64]>>]>,
+    /// Whether it is a table of rows, whose keys of many entries keep them
+    /// in trees (`hash/overflow.rs`).
+    rows: bool,
+    /// The trees of keys opened or made, by meta page, each opened as it is
+    /// first used, so an open reads none.
+    trees: Mutex<Xxh3Map<u64, Arc<BLinkTree>>>,
 }
 
 /// Entries, each with its key's hash.
@@ -243,8 +255,8 @@ impl HashTable {
         let stripes = (0..STRIPES).map(|_| Stripe::default()).collect();
         let (shape, version, directory) = (AtomicU64::new(shape.packed()), AtomicU64::new(0), Mutex::new(directory));
         let tails = (0..heads.len()).map(|_| OnceLock::new()).collect();
-        let stored = (Box::default(), 0);
-        Ok(HashTable { pool, file, meta, capacity, shape, version, heads, stored, directory, stripes, scans: AtomicU64::new(0), tails })
+        let (stored, scans, trees) = ((Box::default(), 0), AtomicU64::new(0), Mutex::default());
+        Ok(HashTable { pool, file, meta, capacity, shape, version, heads, stored, directory, stripes, scans, tails, rows: false, trees })
     }
 
     fn new_page(pool: &BufferPool, file: FileId, content: Vec<u8>) -> Result<PageId> {
@@ -348,15 +360,27 @@ impl HashTable {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it takes more than `max_entry` bytes, and the buffer
-    /// pool's errors.
+    /// SQLCODE -910 if it takes more than `max_entry` bytes, or the table is
+    /// one of rows and the value is not a row's, and the buffer pool's
+    /// errors.
     pub fn insert(&self, key: &[u8], value: &[u8]) -> Result<()> {
         let n = key.len().saturating_add(value.len());
         if n > self.max_entry() {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] a hash table entry of {n} bytes is larger than a page holds")));
         }
+        if self.rows && value.len() != ROW {
+            return Err(SqlError::new(
+                Code::Api,
+                format!("[DESIGN] a value of {} bytes is not a row of a hash table of rows", value.len()),
+            ));
+        }
         let (h, size) = (hash(key), i64::try_from(bucket::size(key, value)).unwrap_or(i64::MAX));
-        let grew = self.in_bucket(h, |b, head| Ok((self.append((b, head), (key, value), fragment(h))?, 1, size)))?;
+        let grew = self.in_bucket(h, |b, head| {
+            let grew = self.append((b, head), (key, value), fragment(h))?;
+            // A page added is when a key may have outgrown a page.
+            let gained = if grew && self.rows { self.spill(b, head)? } else { 0 };
+            Ok((grew, 1, size.saturating_add(gained)))
+        })?;
         if grew { self.grow() } else { Ok(()) }
     }
 
@@ -382,43 +406,6 @@ impl HashTable {
         Ok(true)
     }
 
-    /// The values of `key`, in the order added.
-    ///
-    /// # Errors
-    ///
-    /// The buffer pool's errors, and SQLCODE -916 if a page is malformed.
-    pub fn get(&self, key: &[u8]) -> Result<Vec<Vec<u8>>> {
-        let h = hash(key);
-        loop {
-            let before = self.version.load(Ordering::Acquire);
-            if before & 1 == 1 {
-                std::thread::yield_now();
-                continue;
-            }
-            let found = self.read_bucket(self.current().bucket(h), (key, fragment(h)), before);
-            if self.version.load(Ordering::Acquire) == before {
-                return found;
-            }
-        }
-    }
-
-    /// The values of `key` of fragment `f` in bucket `b`, read while the
-    /// version is `before`. The read stops once the version changes, and
-    /// the caller then reads again.
-    fn read_bucket(&self, b: u64, (key, f): (&[u8], u32), before: u64) -> Result<Vec<Vec<u8>>> {
-        let mut at = Some(self.head(b)?);
-        let mut out = Vec::new();
-        while let Some(p) = at {
-            let page = self.pool.read(self.file, p.0)?;
-            out.extend(bucket::find(&page, key, f)?);
-            at = bucket::next(&page)?;
-            if self.version.load(Ordering::Acquire) != before {
-                break;
-            }
-        }
-        Ok(out)
-    }
-
     /// Removes the first entry of `key` and `value`, and returns whether
     /// there was one.
     ///
@@ -426,22 +413,37 @@ impl HashTable {
     ///
     /// As `get`.
     pub fn remove(&self, key: &[u8], value: &[u8]) -> Result<bool> {
+        Ok(self.remove_counted(key, value)?.0)
+    }
+
+    /// `remove`, and the entries of the key it compared with the one asked
+    /// of. A key's tree is looked in after its chain, and the tree's entries
+    /// go back to the chain once few (`hash/overflow.rs`).
+    pub(super) fn remove_counted(&self, key: &[u8], value: &[u8]) -> Result<(bool, usize)> {
+        if self.rows && value.len() != ROW {
+            return Ok((false, 0));
+        }
         let (h, size) = (hash(key), i64::try_from(bucket::size(key, value)).unwrap_or(i64::MAX));
-        let (removed, emptied) = self.in_bucket(h, |_, head| {
-            let mut at = Some(head);
-            while let Some(p) = at.take() {
-                let mut page = self.pool.write(self.file, p)?;
-                if bucket::remove(&mut page, (key, value), fragment(h))? {
-                    return Ok(((true, bucket::is_empty(&page)?), -1, size.saturating_neg()));
+        let (removed, emptied, compared) = self.in_bucket(h, |b, head| {
+            let mut taken = self.take_out((key, value), h, head)?;
+            let from_tree = match taken.tree.filter(|_| !taken.chain) {
+                Some(meta) => {
+                    taken.compared = taken.compared.saturating_add(1);
+                    self.take_from_tree(meta, value)?
                 }
-                at = bucket::next(&page)?;
+                None => false,
+            };
+            let removed = taken.chain || from_tree;
+            let mut bytes = if taken.chain { size.saturating_neg() } else { 0 };
+            if let Some(meta) = taken.tree.filter(|_| removed) {
+                bytes = bytes.saturating_add(self.collapse((b, head), key, (meta, taken.kept))?);
             }
-            Ok(((false, false), 0, 0))
+            Ok(((removed, taken.emptied, taken.compared), i64::from(removed).saturating_neg(), bytes))
         })?;
         if emptied {
             self.shrink()?;
         }
-        Ok(removed)
+        Ok((removed, compared))
     }
 
     /// The pages of the chain that begins at `head`, and its entries, each
@@ -546,8 +548,8 @@ impl HashTable {
         self.write_meta(directory, after)
     }
 
-    /// Frees every page of the table, its meta page too. It is for a table
-    /// no one reads or writes again.
+    /// Frees every page of the table, its keys' trees and its meta page too.
+    /// It is for a table no one reads or writes again.
     ///
     /// # Errors
     ///
@@ -555,8 +557,13 @@ impl HashTable {
     pub fn free(&self) -> Result<()> {
         let directory = lock_builtin(&self.directory);
         for b in 0..self.current().buckets() {
-            self.chain(self.head(b)?)?.0.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
+            let (pages, entries) = self.chain(self.head(b)?)?;
+            for meta in entries.iter().filter_map(|(_, (_, value))| self.marked(value)) {
+                self.tree(meta)?.free()?;
+            }
+            pages.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
         }
+        lock_builtin(&self.trees).clear();
         directory.iter().chain(std::iter::once(&self.meta)).try_for_each(|p| self.pool.free(self.file, *p))
     }
 }

@@ -91,8 +91,8 @@ version, and comes with a major release (see
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |
 | Column store row group, its chunks among it (an ALP chunk's factors marked by its first byte's bit 0x80, RULES.md D353) | 1 | its header's first byte | `engine/columns/group.rs`, `GROUP_FORMAT`; `engine/columns/alp.rs`, `FACTORED` |
 | B-link tree | 1 | its meta page | `engine/tree.rs`, `TREE_FORMAT` |
-| Hash index | 1 | its meta page | `engine/hash.rs`, `FORMAT` |
-| R-link tree, its meta page and nodes | 1 | each page | `engine/rtree.rs`, `META_VERSION`; `engine/rtree/node.rs`, `FORMAT` |
+| Hash index, a key's B-link tree its bucket names by a marker of seven bytes among it (RULES.md D2751) | 1 | its meta page | `engine/hash.rs`, `FORMAT`; `engine/hash/overflow.rs`, `MARKER` |
+| R-link tree, its meta page and nodes, the overflow tree's page at the meta page's end and a leaf count's high bit marking a rectangle's overflow rows among it (RULES.md D2752) | 1 | each page | `engine/rtree/meta.rs`, `META_VERSION`; `engine/rtree/node.rs`, `FORMAT`; `engine/rtree/overflow.rs` |
 | `rtree` index locator, numeric or geometry | 1 | the locator's first byte | `index/rtree.rs`, `LOCATOR_VERSION` |
 | `labels` and `reachability` index locators | 1 | the locator's first byte | `index/counted.rs` |
 | `adjacency` index locator | 1 | the locator's first byte | `index/adjacency/options.rs` |
@@ -124,10 +124,10 @@ version, and comes with a major release (see
 | Native protocol, the database a Hello names (tag 21, capability `database`, RULES.md D1550) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/tail.rs`, `DATABASE` |
 | Native protocol, the role a Hello or a ChangeUser names (tag 22, capability `role`, RULES.md D2605, D2606) among it | 1, the protocol's | the client's Hello | `protocol/src/request.rs`, `protocol/src/request/added.rs`, `protocol/src/tail.rs`, `ROLE` |
 | Plug-in protocol | 1 | HELLO and WELCOME's first field | `plugin.rs`, `PROTOCOL` |
-| Plug-in payloads of kinds 10 to 19 (rankings to sinks of events) | 1, as the protocol | the protocol's version | `plugin/payload/` |
+| Plug-in payloads of kinds 10 to 19 (rankings to sinks of events), an index method's operation 10, HOLDS, among them (RULES.md D2754) | 1, as the protocol | the protocol's version | `plugin/payload/` |
 | Plug-in payloads of host kinds 20 to 31 (encodings to background jobs) | 1, as the protocol | the protocol's version | `plugin/payload/hosted.rs` |
 | A plug-in type's stored value (key, binary and text forms) | 1, as the protocol | the protocol's version | `plugin/payload/types.rs` |
-| Plug-in manifest (`turborel-plugin.manifest`) | 1 | its PROTOCOL item | `plugin/manifest.rs` |
+| Plug-in manifest (`turborel-plugin.manifest`), HOLDS among the words an index method SUPPORTS | 1 | its PROTOCOL item | `plugin/manifest.rs` |
 | Plan form of an optimizer rule (kind 37) | 1 | its first field | `plugin/plan.rs`, `FORMAT` |
 | Plug-in statistics (engine and index operations 8 and 9, STATISTICS and STATISTICS_DONE) | 1, as the protocol | the protocol's version | `plugin/payload/statistics.rs` |
 | Extension package file | 1 | the byte after its magic `TBX\0` | `plugin/package/archive.rs`, `plugin/package.rs` `FORMAT` |

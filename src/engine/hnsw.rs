@@ -34,6 +34,7 @@
 mod chain;
 mod fence;
 mod fingerprint;
+mod fold;
 mod graph;
 #[cfg(any(test, feature = "test-hooks"))]
 mod held;
@@ -187,7 +188,7 @@ impl Hnsw {
         let memory = (budget.reserve(0, "an HNSW index's graph")?, 0);
         let graph = Graph::new(config.dims, (config.m, config.m.saturating_mul(2)), None);
         let mut image = ChainWriter::new(&pool, file)?;
-        if let Err(error) = image::write(&graph, (&[], 0), &mut image) {
+        if let Err(error) = image::write(&graph, (&[], 0), &image::Frozen::held(&graph), &mut image) {
             // Unpublished pages have no readers, so a failed free leaks pages only.
             let _ = image.abandon();
             return Err(error);

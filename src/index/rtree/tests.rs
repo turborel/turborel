@@ -6,6 +6,8 @@ use super::*;
 use crate::index::ColumnComparison;
 use crate::value::{Decimal, Spelled};
 
+mod crash;
+mod duplicates;
 mod geometry;
 mod nearest;
 mod within;

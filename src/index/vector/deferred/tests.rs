@@ -46,6 +46,9 @@ impl Engine for Counting {
     fn rows(&self, _vector: &[f32]) -> Result<Vec<u64>> {
         Ok(vec![1])
     }
+    fn holds(&self, _vector: &[f32], row: u64) -> Result<bool> {
+        Ok(row == 1)
+    }
     fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         self.0.loads.fetch_add(spread.degree(), Ordering::SeqCst);
         Ok(())

@@ -9,7 +9,7 @@
 //! rebuilds it.
 //!
 //! A search is SEARCH, a page of BATCH entries a call. ROWS gives a key's
-//! rows. NEAREST gives the nearest entries by the query's metric, an
+//! rows, and HOLDS whether a row has an entry under a key. NEAREST gives the nearest entries by the query's metric, an
 //! approximate search (`NearestSupport::Approximate`). Each entry's key is
 //! checked against the probe, so an entry the program gives wrongly is
 //! never read. The reader rechecks each row against the version it sees
@@ -25,7 +25,10 @@
 //! ranges, its entries in order of key. NEAREST answers approximate
 //! nearest searches. EXPRESSIONS takes key parts that are expressions of
 //! the table's columns (RULES.md D92), each key's value given it as a
-//! column's is.
+//! column's is. HOLDS answers whether a row has an entry under a key by a
+//! look up of the one entry, which recovery asks as it mends the index
+//! (RULES.md D2754). A method that does not support it is asked its key's
+//! rows instead, once for every row of a batch that wants the key.
 
 mod search;
 
@@ -35,7 +38,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use crate::error::Result;
 use crate::index::{Index, IndexMethod, NearestQuery, NearestSupport};
 use crate::plugin::errors::{broken, poisoned};
-use crate::plugin::manifest::{EQUALITY, EXPRESSIONS, NEAREST, RANGE};
+use crate::plugin::manifest::{EQUALITY, EXPRESSIONS, HOLDS, NEAREST, RANGE};
 use crate::plugin::payload::index::{Write, put_writes};
 use crate::plugin::payload::statistics::{self, IndexAnswer};
 use crate::plugin::payload::{INDEX_CHECKPOINT, INDEX_CREATE, INDEX_OPEN, INDEX_STATISTICS, INDEX_WRITE, put_strings};
@@ -73,6 +76,8 @@ pub(super) struct Shared {
     locator: Vec<u8>,
     batch: usize,
     ordered: bool,
+    /// Whether it answers HOLDS (RULES.md D2754).
+    holds: bool,
     pending: Mutex<Pending>,
     given: Condvar,
     damaged: AtomicBool,
@@ -100,6 +105,7 @@ impl PluginIndexMethod {
             locator,
             batch: self.batch,
             ordered: self.has(RANGE),
+            holds: self.has(HOLDS),
             pending: Mutex::default(),
             given: Condvar::new(),
             damaged: AtomicBool::new(false),

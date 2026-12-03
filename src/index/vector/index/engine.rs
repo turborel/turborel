@@ -42,6 +42,11 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn remove(&self, vector: &[f32], row: u64) -> Result<()>;
     /// The rows with an entry under `vector`, each once.
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>>;
+    /// \[DESIGN\] (RULES.md D2753) Whether `row` has an entry under
+    /// `vector`, as `rows` would give it, by a look up of the row's entry
+    /// whose cost does not grow with the rows that share the vector, nor
+    /// with the entries the engine holds.
+    fn holds(&self, vector: &[f32], row: u64) -> Result<bool>;
     /// Builds it, empty, of `entries` (`Index::load`), the pieces of its
     /// passes run by `spread` (RULES.md D1569). An engine that cuts its
     /// load into no pieces runs it on the calling thread.
@@ -95,6 +100,16 @@ pub(crate) trait Engine: Send + Sync + Sized + 'static {
     fn maintain(&self) -> Result<bool>;
     /// Writes what it keeps in memory to its pages, for a checkpoint.
     fn flush(&self) -> Result<()>;
+    /// Writes anew, as a checkpoint begins, what an open would otherwise
+    /// rebuild at more cost, with writers going on (RULES.md D2753). By
+    /// default, nothing, for an engine whose open rebuilds nothing.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's. What its pages held then stands.
+    fn fold(&self) -> Result<()> {
+        Ok(())
+    }
     /// Frees its pages, because it is dropped and nothing reads it again.
     fn free(&self) -> Result<()>;
     /// Takes the options of `desc` that change in place.

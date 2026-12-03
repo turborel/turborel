@@ -237,6 +237,9 @@ impl Engine for IvfEngine {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.ivf.rows(vector)
     }
+    fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
+        self.ivf.holds(vector, row)
+    }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         self.ivf.load(entries, spread)
     }

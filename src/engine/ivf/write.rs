@@ -156,6 +156,7 @@ impl State {
 
 /// The slot and count of the entry `wanted` in a list page's entries.
 pub fn slot_of(entries: &[u8], width: usize, (row, hash, payload): Wanted<'_>) -> Option<(usize, u32)> {
+    crate::index::visited(entries.len().checked_div(width).unwrap_or(0));
     entries.chunks_exact(width).enumerate().find_map(|(slot, e)| {
         let (r, count, h) = lists::fields(e)?;
         (r == row && h == hash && e.get(lists::ENTRY_HEAD..) == Some(payload)).then_some((slot, count))
@@ -299,6 +300,35 @@ impl Ivf {
         Err(contended())
     }
 
+    /// Whether `row` has an entry under `vector`, as `rows` would give it.
+    /// The map of entries finds its page, so it reads one page however many
+    /// entries its list holds, and its list only for a key the map does
+    /// not hold alone (RULES.md D2753).
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's; a poisoned lock; SQLCODE -910 for an index
+    /// retrained under it time after time.
+    pub fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
+        let inner = &*self.inner;
+        if vector.len() != inner.dims {
+            return Ok(false);
+        }
+        let hash = vector_hash(vector);
+        let mut p = Placed::default();
+        for _ in 0..TRIES {
+            let shape = self.snapshot()?;
+            self.place(&shape, vector, &mut p);
+            let state = read(&inner.state)?;
+            if !Arc::ptr_eq(&state.shape, &shape) {
+                continue;
+            }
+            let found = state.find((&*inner.pool, inner.file), (row, hash, &p.payload), p.list, &mut p.buf)?;
+            return Ok(found.is_some_and(|f| f.count > 0));
+        }
+        Err(contended())
+    }
+
     /// The rows with an entry under `vector`, each once. Its list is read
     /// with no lock held, and its shape is kept so its pages are not freed.
     ///
@@ -317,6 +347,7 @@ impl Ivf {
         let Some(head) = shape.heads.get(p.list).copied() else { return Ok(Vec::new()) };
         let mut rows = Vec::new();
         lists::walk(&inner.pool, inner.file, (head, shape.layout.width), &mut p.buf, &mut |_, _, e| {
+            crate::index::visited(1);
             let matching = lists::fields(e).filter(|(_, count, h)| *count > 0 && *h == hash);
             if let Some((found, _, _)) = matching.filter(|_| e.get(lists::ENTRY_HEAD..) == Some(p.payload.as_slice())) {
                 rows.push(found);

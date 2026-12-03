@@ -284,6 +284,7 @@ pub fn rows_of<T: Deref<Target = BLinkTree> + Send>(
 pub fn holds(tree: &BLinkTree, layout: &Layout, key: &Key, row: RowId) -> Result<bool> {
     let parts = super::keys::Encoded::of(key, layout)?;
     let direction = layout.kept.directions().first().copied().unwrap_or(Direction::Out);
+    crate::index::visited(1);
     Ok(tree.get(&super::keys::entry_key(direction, parts.ends(direction), row, &parts.included))?.is_some())
 }
 

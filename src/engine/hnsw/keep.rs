@@ -2,8 +2,9 @@
 //! it in bulk, maintains it, and frees its pages when it is dropped.
 //! Maintenance follows vector_standard's §10.6 and R10.10.
 //! Tombstones are repaired and dropped once they exceed a fifth of the
-//! nodes. A quantizer is trained once enough rows are in. A long change
-//! log is folded into a new image.
+//! nodes. A quantizer is trained once enough rows are in. A checkpoint,
+//! not maintenance, folds the change log into a new image (`fold.rs`), as
+//! a database opened again reads the log its last checkpoint held.
 
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, RwLockReadGuard};
@@ -34,12 +35,6 @@ fn tombstones_due(graph: &Graph) -> bool {
     graph.dead() > 0 && graph.dead().saturating_mul(DEAD_SHARE) > graph.len()
 }
 
-/// \[DESIGN\] The fewest log records past which maintenance writes a new
-/// image, so a small index does not write one a change.
-const LOG_LEAST: u64 = 4_096;
-/// \[DESIGN\] Past a quarter of the nodes, the log is folded into an
-/// image, as replaying it would cost more than reading them.
-const LOG_SHARE: u64 = 4;
 /// \[DESIGN\] The most vectors a codec is trained on, the default sample of
 /// vector_standard's R7.2.
 pub const SAMPLE_MOST: usize = 100_000;
@@ -80,7 +75,7 @@ impl Hnsw {
             ChainReader::new(&inner.pool, inner.file, log.0.head)?.pages()?,
         ];
         let mut w = ChainWriter::new(&inner.pool, inner.file)?;
-        if let Err(error) = image::write(&graph, (&codec, seq), &mut w) {
+        if let Err(error) = image::write(&graph, (&codec, seq), &image::Frozen::held(&graph), &mut w) {
             // Unpublished pages, so a failed free leaks pages only.
             let _ = w.abandon();
             return Err(error);
@@ -131,7 +126,7 @@ impl Hnsw {
     }
 
     /// The configuration it keeps in its meta page.
-    fn config(&self) -> Config {
+    pub(super) fn config(&self) -> Config {
         let inner = &*self.inner;
         Config {
             dims: inner.dims,
@@ -310,17 +305,13 @@ impl Hnsw {
     }
 
     /// Whether maintenance is due. It is due for tombstones past a fifth of
-    /// the nodes, for a quantizer to train, or for a long log.
+    /// the nodes, or for a quantizer to train.
     pub fn maintenance_due(&self) -> bool {
         let inner = &*self.inner;
         let Ok(graph) = read(&inner.graph) else { return false };
-        let records = lock(&inner.log).map_or(0, |log| log.1);
-        let nodes = u64::try_from(graph.len()).unwrap_or(u64::MAX);
-        let dead = tombstones_due(&graph);
         let untrained = inner.quantizer.is_some() && graph.code_bytes().is_none() && graph.live() >= inner.train_rows;
         // A copy following repairs and trains nothing of its own.
-        let own = (dead || untrained) && !self.following();
-        own || records > LOG_LEAST.max(nodes.checked_div(LOG_SHARE).unwrap_or(0))
+        (tombstones_due(&graph) || untrained) && !self.following()
     }
 
     /// Does the maintenance due, and whether it did any.

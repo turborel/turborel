@@ -287,7 +287,23 @@ impl DiskAnn {
         Ok(())
     }
 
-    /// The rows with a live entry of `vector`, each once.
+    /// Whether `row` has a live entry of `vector`, as `rows` would give
+    /// it, by the row map's look ups of the row alone (RULES.md D2753).
+    ///
+    /// # Errors
+    ///
+    /// As `remove`.
+    pub fn holds_row(&self, vector: &[f32], row: u64) -> Result<bool> {
+        self.check_dims(vector)?;
+        let mut stored = Vec::new();
+        self.inner.shape.vector_bytes(vector, &mut stored);
+        let Some(id) = self.node_of(&stored, row)? else { return Ok(false) };
+        let mut node = Node::default();
+        self.read_node(id, &mut node)?;
+        Ok(node.live() && node.row == row)
+    }
+
+    /// The rows with a live entry of `vector`, each once, in row order.
     ///
     /// # Errors
     ///
@@ -300,10 +316,12 @@ impl DiskAnn {
         let mut rows = Vec::new();
         for (row, id) in self.entries_of(&stored)? {
             self.read_node(id, &mut node)?;
-            if node.live() && node.row == row && !rows.contains(&row) {
+            if node.live() && node.row == row {
                 rows.push(row);
             }
         }
+        rows.sort_unstable();
+        rows.dedup();
         Ok(rows)
     }
 }

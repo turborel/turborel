@@ -5,8 +5,7 @@
 
 use std::sync::atomic::Ordering;
 
-use super::node::{Entry, MAX_LEVEL, Node};
-use super::scan::Walk;
+use super::node::{Entry, MAX_LEVEL, Node, OVERFLOWED};
 use super::{Meta, RTree, Visit, Visits, corrupt, meta_bytes};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
@@ -21,42 +20,25 @@ pub(super) enum Delta {
 }
 
 impl RTree {
-    /// Changes the count of `(bounds, row)` if it is in the tree, and says
-    /// in which leaf. A leaf retired since it was found is not changed. The
-    /// search starts again, and finds the entry where reclamation put it.
-    pub(super) fn change_existing(&self, bounds: Bounds, row: RowId, delta: Delta) -> Result<Option<PageId>> {
-        loop {
-            let Some(id) = self.find(bounds, row)? else { return Ok(None) };
-            let _held = self.inner.locks.lock(id)?;
-            let mut node = self.read(id)?;
-            let at = node.entries.iter().position(|e| e.id == row && e.bounds == bounds);
-            let (Some(at), false) = (at, node.retired) else { continue };
-            let entry = node.entries.get_mut(at).ok_or_else(|| corrupt("an entry just found is missing"))?;
-            match delta {
-                Delta::Add(count) => {
-                    entry.value = entry
-                        .value
-                        .checked_add(count)
-                        .ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] an R-tree entry has too many references"))?;
-                }
-                Delta::Remove => entry.value = entry.value.saturating_sub(1),
-            }
-            if entry.value == 0 {
-                node.entries.remove(at);
-            }
-            self.store(id, &node)?;
-            return Ok(Some(id));
+    /// Changes the count of the ordinary entry `(bounds, row)` in leaf
+    /// `id`, and says whether it was there. A leaf retired since it was
+    /// found is not changed. The caller searches again, and finds the
+    /// entry where reclamation put it.
+    pub(super) fn change_at(&self, id: PageId, (bounds, row): (Bounds, RowId), delta: Delta) -> Result<bool> {
+        let _held = self.inner.locks.lock(id)?;
+        let mut node = self.read(id)?;
+        let at = node.entries.iter().position(|e| e.id == row && e.bounds == bounds && !e.overflowed());
+        let (Some(at), false) = (at, node.retired) else { return Ok(false) };
+        let entry = node.entries.get_mut(at).ok_or_else(|| corrupt("an entry just found is missing"))?;
+        match delta {
+            Delta::Add(count) => entry.value = entry.value.checked_add(count).filter(|n| n & OVERFLOWED == 0).ok_or_else(too_many)?,
+            Delta::Remove => entry.value = entry.value.saturating_sub(1),
         }
-    }
-
-    fn find(&self, bounds: Bounds, row: RowId) -> Result<Option<PageId>> {
-        let mut walk = Walk::new(self.clone(), Some(bounds));
-        while let Some((id, node)) = walk.leaf()? {
-            if node.entries.iter().any(|e| e.id == row && e.bounds == bounds) {
-                return Ok(Some(id));
-            }
+        if entry.value == 0 {
+            node.entries.remove(at);
         }
-        Ok(None)
+        self.store(id, &node)?;
+        Ok(true)
     }
 
     pub(super) fn add(&self, bounds: Bounds, row: RowId, count: u64) -> Result<()> {
@@ -153,6 +135,25 @@ impl RTree {
         }
     }
 
+    /// Splits leaf `id` though it is not full and posts the split, so a
+    /// collapse of overflow rows finds room in the half that keeps their
+    /// entry (`overflow/write.rs`). A split left unposted is posted. A leaf
+    /// retired or of too few entries to split is left alone, and the
+    /// caller searches again.
+    pub(super) fn split_for_room(&self, id: PageId) -> Result<()> {
+        {
+            let _held = self.inner.locks.lock(id)?;
+            let node = self.read(id)?;
+            if node.retired || (!node.pending && node.entries.len() < super::MIN_CAPACITY) {
+                return Ok(());
+            }
+            if !node.pending {
+                self.split_node(id, node)?;
+            }
+        }
+        self.finish_split(id, Vec::new())
+    }
+
     pub(super) fn split_node(&self, id: PageId, mut node: Node) -> Result<Node> {
         let bounds: Vec<_> = node.entries.iter().map(|e| e.bounds).collect();
         let split = partition::split(&bounds)?;
@@ -199,7 +200,7 @@ impl RTree {
         *page = root.bytes()?;
         drop(page);
         match self.inner.pool.write(self.inner.file, self.inner.meta) {
-            Ok(mut metadata) => *metadata = meta_bytes(Meta { root: new, stamp: root.stamp, next: meta.next.saturating_add(1) }),
+            Ok(mut metadata) => *metadata = meta_bytes(Meta { root: new, stamp: root.stamp, next: meta.next.saturating_add(1), ..meta }),
             Err(error) => {
                 // No root link was published. Cleanup failure leaks a
                 // page only; preserve the original publication error.
@@ -295,6 +296,12 @@ impl RTree {
         let above = self.read(parent.id)?;
         Ok(above.entries.iter().any(|e| e.id == child.0 && e.bounds.contains(bounds)))
     }
+}
+
+/// SQLCODE -910, as a count would reach the bit that marks rows held in
+/// the overflow tree (`node.rs`).
+pub(super) fn too_many() -> SqlError {
+    SqlError::new(Code::Api, "[DESIGN] an R-tree entry has too many references")
 }
 
 enum Posted {

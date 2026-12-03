@@ -230,7 +230,7 @@ pub const OPEN_TIME: [Mutation; 21] = [
         package: Package::Core,
         breaks: "the workers take back the entries they look up, so the pages a B-link tree frees hang on how the threads met",
         file: "src/db/recovery/mend.rs",
-        original: "return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));",
+        original: "return Ok(held.then_some(Made::Held));",
         replacement: "return take_back(&**index, &w.key, w.row).map(|()| None);",
         integration: &[],
         unit: &["db::recovery::mend::tests::entries_held_are_taken_back_on_the_mending_thread_in_order"],

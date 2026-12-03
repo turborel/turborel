@@ -297,6 +297,10 @@ impl Index for HybridIndex {
             (None, None) => Ok(Vec::new()),
         }
     }
+    /// Its text's or its vector's look up, each of one entry, of a whole key.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// Of a key, asked of its text's index, or of its vector's if its text
     /// is null, as `rows` reads them.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {

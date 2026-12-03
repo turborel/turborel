@@ -275,6 +275,10 @@ impl Index for AdjacencyIndex {
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         read::rows_of(&self.tree, &self.layout, key)?.collect()
     }
+    /// One look up of the entry (`read::holds`).
+    fn holds_one(&self) -> bool {
+        true
+    }
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         read::holds(&self.tree, &self.layout, key, row)
     }

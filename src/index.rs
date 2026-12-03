@@ -16,7 +16,9 @@ pub mod diskann;
 mod key;
 mod names;
 #[cfg(test)]
-pub(crate) use blink::VISITED;
+pub(crate) use visited::VISITED;
+pub(crate) use visited::visited;
+mod visited;
 pub use key::Key;
 pub use names::{BTREE_METHOD, HASH_METHOD, ROUNDS_CUT, RTREE_METHOD, WALK_ORDER, nearest_cut_of, nearest_cut_order, scan_cut_order};
 pub use rounds::{Coded, NearestRounds, Round};
@@ -268,6 +270,18 @@ pub trait IndexMethod: Send + Sync {
     /// The method cannot write or sync its files; the database is then not
     /// closed cleanly.
     fn checkpoint(&self) -> Result<()> {
+        Ok(())
+    }
+    /// \[DESIGN\] As a database checkpoint begins, with writers going on,
+    /// writes anew what an index keeps in memory where reading its pages
+    /// back would rebuild it at more cost (RULES.md D2753). By default,
+    /// nothing, for a method whose open rebuilds nothing.
+    ///
+    /// # Errors
+    ///
+    /// The method cannot write its files; the checkpoint is then not
+    /// taken.
+    fn fold(&self) -> Result<()> {
         Ok(())
     }
     /// \[EXTENSION\] That its indexes may key `columns`, of an index `what`

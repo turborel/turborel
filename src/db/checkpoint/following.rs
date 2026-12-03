@@ -73,6 +73,9 @@ impl Database {
                 ));
             }
         }
+        // [DESIGN] RULES.md D2753. As a checkpoint not following does, with
+        // replay held, so nothing writes the indexes meanwhile.
+        st.methods.values().try_for_each(|method| method.fold())?;
         let counted = st.tx.captured(through);
         st.capture_engines(through)?;
         let held = lock_builtin(&st.tx.followed).values().filter_map(FollowedRecords::first).min();

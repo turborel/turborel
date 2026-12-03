@@ -277,9 +277,15 @@ checkpoint lists (8.2, 8.8). In a database kept in a directory a
 built-in index keeps its pages in the data file beside the tables, and a
 checkpoint commits tables and indexes together. After a crash, recovery
 mends each reopened index for the rows it touched, asking it whether a
-row has an entry under a key (`Index::holds`), which a method that keeps
-its entries by key and row id answers by one look up, and builds again
-any index its method could not reopen (D25, D1497, 8.9).
+row has an entry under a key (`Index::holds`), and builds again any
+index its method could not reopen (D25, D1497, 8.9). Every built-in
+method answers that by one look up of the row's entry, however many
+rows share the key, and says so (`Index::holds_one`). A vector engine
+finds the entry by the row and its vector, and a plug-in's method that
+supports HOLDS is asked it. For any other index recovery reads a key's
+rows once for each batch of the rows it mends. So mending costs as much
+as the rows touched, never as much as the index holds (D2750 to
+D2754).
 
 This rules out per-entry visibility in an index, physical log records
 of index pages, and recovery code in each method. It is why a method
@@ -356,11 +362,18 @@ The families are these, and `src/index` holds the authoritative list.
 - Ordered and hashed. A B-link tree for comparisons, ranges and order,
   and a linear hash table for equality, after Litwin (1980). A hash
   table opened reads its directory of buckets a segment at a time, as a
-  bucket of the segment is first used (D1497).
+  bucket of the segment is first used (D1497). A key whose entries
+  outgrow a page keeps them in a B-link tree its bucket names, so a look
+  up or a remove of one row is a seek of that tree however many rows
+  share the key, and a key that loses most of them goes back to its
+  bucket (D2751).
 - Spatial. An R-link tree with R* splits, after Beckmann and others
   (1990), its readers following split stamps after Kornacker and Banks
   (1995). It holds coordinates exactly, or envelopes of one geometry
-  column (D72, D85).
+  column (D72, D85). The rows of one rectangle past what a sparse leaf
+  holds move to a B-link tree in the same file, one leaf entry standing
+  for them, so a look up of one row is one exact search and one seek
+  however many rows share the rectangle (D2752).
 - Text and documents. Inverted indexes of a text column's words and of
   JSON documents' paths and values, each in one B-link tree (D86, D91).
 - XML. B-link trees of an XML column's paths, values and nodes, after

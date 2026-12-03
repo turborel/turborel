@@ -15,6 +15,7 @@ use crate::memory::MemoryBudget;
 mod arrays;
 mod changes;
 mod fingerprint;
+mod folded;
 mod linked;
 mod persistence;
 mod reach;
@@ -100,6 +101,11 @@ fn built(flat: &[f32], dims: usize, quantizer: Option<Arc<dyn Quantizer>>) -> (H
         hnsw.insert(v, row(i)).unwrap();
     }
     (hnsw, budget)
+}
+
+/// The results of seeded queries, for comparing two indexes.
+fn answers(hnsw: &Hnsw, dims: usize) -> Vec<Vec<(f32, u64)>> {
+    clustered(20, dims, 20, 7).chunks_exact(dims).map(|q| hnsw.nearest(q, 10, Search::default()).unwrap()).collect()
 }
 
 /// A search of ten rows by a query vector.
