@@ -20,8 +20,10 @@ use turborel_protocol::Failure;
 
 pub use options::{
     APPLICATION_NAME, CHANNEL_BINDING, CONNECT_TIMEOUT, DATABASE, ENVIRONMENT, HOST, KEYS, LOAD_BALANCE, Options, PASSFILE, PASSWORD, PORT,
-    ROLE, SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_MODE, TLS_ROOTS, TLS_SYSTEM_ROOTS, USER,
+    ROLE, SERVER_NAME, SERVICE, SERVICE_FILE, TARGET, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE, TLS_LEAST_VERSION, TLS_MODE, TLS_ROOTS,
+    TLS_SYSTEM_ROOTS, USER,
 };
+pub use turborel_protocol::tls::{DEFAULT_GROUPS, Group, LeastVersion, group_list, groups};
 pub use uri::SCHEME;
 pub use values::{ChannelBinding, LoadBalance, TargetRole, TlsMode};
 
@@ -76,6 +78,37 @@ pub struct TlsFiles {
     /// connection setting names them, as they are never text.
     #[cfg(feature = "tls")]
     pub credentials: Option<crate::tls::identity::Credentials>,
+    /// The versions of TLS and the key exchange groups offered.
+    pub offer: TlsOffer,
+}
+
+/// What a connection's TLS offers the server (RULES.md D2758).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TlsOffer {
+    /// The least version taken, TLS 1.3 unless told.
+    pub least_version: LeastVersion,
+    /// The key exchange groups offered, in the client's order of
+    /// preference, its key shared for the first.
+    pub key_exchange: Vec<Group>,
+}
+
+/// TLS 1.3 alone, by rustls's groups, the hybrid of X25519 and ML-KEM-768
+/// first.
+impl Default for TlsOffer {
+    fn default() -> TlsOffer {
+        TlsOffer { least_version: LeastVersion::default(), key_exchange: DEFAULT_GROUPS.to_vec() }
+    }
+}
+
+/// The least version of TLS `text` names, the value of `key`.
+fn least_version(key: &str, text: &str) -> Result<LeastVersion> {
+    LeastVersion::parse(text)
+        .ok_or_else(|| invalid(&format!("[DESIGN] {key} is {text}, not one of {}", turborel_protocol::tls::LEAST_VERSIONS.join(", "))))
+}
+
+/// The key exchange groups `text` names, by commas, the value of `key`.
+fn key_exchange(key: &str, text: &str) -> Result<Vec<Group>> {
+    groups(text).map_err(|e| invalid(&format!("[DESIGN] {key}: {e}")))
 }
 
 impl TlsFiles {
@@ -271,6 +304,10 @@ impl Settings {
                 server_name: options.get(SERVER_NAME).map(str::to_owned),
                 #[cfg(feature = "tls")]
                 credentials: None,
+                offer: TlsOffer {
+                    least_version: read(options, TLS_LEAST_VERSION, least_version, LeastVersion::default())?,
+                    key_exchange: read(options, TLS_KEY_EXCHANGE, key_exchange, TlsOffer::default().key_exchange)?,
+                },
             },
             database: options.get(DATABASE).map(str::to_owned),
             role: options.get(ROLE).map(str::to_owned),

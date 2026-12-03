@@ -24,6 +24,10 @@ pub enum Kind {
     },
     /// One of these words, upper case, whatever case it is given in.
     Choice(&'static [&'static str]),
+    /// Some of these words, by commas, in the order given, at least one
+    /// and none twice, each upper case whatever case it is given in
+    /// (RULES.md D2757).
+    Words(&'static [&'static str]),
     /// The name of a registered storage engine.
     Engine,
     /// The name of a registered index method.
@@ -62,6 +66,7 @@ impl Kind {
             Kind::Integer { min, max } => format!("INTEGER FROM {min} TO {max}"),
             Kind::Number { min, max } => format!("NUMBER FROM {} TO {}", Value::Approx(*min), Value::Approx(*max)),
             Kind::Choice(words) => format!("ONE OF {}", words.join(", ")),
+            Kind::Words(words) => format!("SOME OF {}, BY COMMAS", words.join(", ")),
             Kind::Engine => "A STORAGE ENGINE".to_owned(),
             Kind::IndexMethod => "AN INDEX METHOD".to_owned(),
             Kind::HashFunction => "A HASH FUNCTION".to_owned(),
@@ -72,6 +77,20 @@ impl Kind {
             Kind::Columns { most } => format!("AT MOST {most} OF THE TABLE'S COLUMNS, BY COMMAS"),
         }
     }
+}
+
+/// `text` as a value of `Kind::Words`, of `words`, each upper case and
+/// joined by commas, or none if it names none, a word not of `words`, or
+/// one twice (RULES.md D2757).
+pub(crate) fn some_of(text: &str, words: &[&str]) -> Option<String> {
+    let mut taken: Vec<String> = Vec::new();
+    for word in text.split(',').map(|w| w.trim().to_ascii_uppercase()) {
+        if !words.contains(&word.as_str()) || taken.contains(&word) {
+            return None;
+        }
+        taken.push(word);
+    }
+    Some(taken.join(","))
 }
 
 /// \[EXTENSION\] The column names of `text`, a value of `Kind::Columns`,

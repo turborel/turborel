@@ -140,6 +140,7 @@ mod sub_part_order;
 mod subquery_plans;
 mod table_activity;
 mod text_lanes;
+mod tls_offer;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -424,7 +425,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 38] {
+fn grouping() -> [&'static [Mutation]; 39] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -464,6 +465,7 @@ fn grouping() -> [&'static [Mutation]; 38] {
         &formats::FORMATS,
         &long_values::LONG_VALUES,
         &table_activity::TABLE_ACTIVITY,
+        &tls_offer::TLS_OFFER,
     ]
 }
 

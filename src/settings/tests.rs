@@ -163,6 +163,24 @@ fn columns_are_taken_as_identifiers() {
     assert!(accepted("X", &two, &whole(1)).is_err(), "not text");
 }
 
+/// Verifies: [DESIGN] RULES.md D36, D2757. A value of words is some of its
+/// words, by commas, in the order given, each upper case whatever case it
+/// is given in, and joined without spaces. One that names none, a word not
+/// of its own, a word twice or an empty word is refused, as is one that
+/// is not text. It is told as its words.
+#[test]
+fn a_value_of_words_is_some_of_them_in_order() {
+    let three = Kind::Words(&["A1", "B2", "C3"]);
+    let taken = |given: &str| accepted("X", &three, &text(given)).ok().map(|v| v.to_literal());
+    assert_eq!(taken(" c3 , A1"), Some("'C3,A1'".to_owned()));
+    assert_eq!(taken("b2"), Some("'B2'".to_owned()));
+    for refused in ["", " ", "A1,A1", "A1,,B2", "A1,", "D4", "A1 B2"] {
+        assert!(accepted("X", &three, &text(refused)).is_err(), "{refused:?}");
+    }
+    assert!(accepted("X", &three, &whole(1)).is_err(), "not text");
+    assert_eq!(three.described(), "SOME OF A1, B2, C3, BY COMMAS");
+}
+
 /// Verifies: [DESIGN] RULES.md D36. A value is taken only of its setting's
 /// kind and range, a whole number as one, a number of either kind, a word
 /// in any case. A value set before its setting is declared is its value

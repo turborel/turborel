@@ -26,6 +26,8 @@ as a table as they come, and each statement's outcome.
 | `--server-name NAME` | the name the server's certificate is checked against, the host by default |
 | `--certificate FILE` | over TLS, present the certificate chain of the PEM file FILE |
 | `--key FILE` | the private key of that certificate, in the PEM file FILE |
+| `--tls-least-version VERSION` | over TLS, take TLS 1.2 too when VERSION is `1.2`; TLS 1.3 alone by default |
+| `--tls-key-exchange GROUPS` | over TLS, offer the key exchange groups GROUPS, by commas, in order, X25519MLKEM768, X25519, SECP256R1 and SECP384R1 by default ([Versions and key exchange](../operator/06-network.md#versions-and-key-exchange)) |
 | `-U`, `--user NAME` | who connects, the user of the environment by default |
 | `-d`, `--database NAME` | the database, of those the server serves, by default TURBOREL_DATABASE's or the server's own *(extension)* ([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)) |
 | `--role NAME` | the role the session sets as it signs in, as SET ROLE of it would, by default TURBOREL_ROLE's or the user's default role; refused with SQLSTATE 0P000 if not granted *(extension)* ([Default role](../operator/05-users.md#default-role)) |
@@ -85,6 +87,13 @@ no certificate, is a failure that says so.
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot trust the platform's certificate authorities: it holds none
 ```
+
+The client takes TLS 1.3 alone, and offers the hybrid X25519MLKEM768
+first, then the curves alone. `--tls-least-version 1.2` lets it take TLS
+1.2 of a server that has no TLS 1.3, and `--tls-key-exchange` names the
+groups it offers, as `MLKEM1024` alone for a server that takes only
+ML-KEM-1024. Like `--server-name`, `--certificate` and `--key`, each is
+of TLS and needs `--tls` or `--tls-system-roots`.
 
 Without a password, a certificate presented by `--certificate` and
 `--key` together, with `--tls` or `--tls-system-roots`, proves the user

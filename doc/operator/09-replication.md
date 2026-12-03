@@ -109,6 +109,19 @@ certificate, and the clients' listener, at SERVER.HOST and SERVER.PORT,
 presents the server's. Each is on a port of its own, so each knows what
 to present.
 
+Each link is TLS 1.3 alone, at both ends, whatever
+SERVER.TLS_LEAST_VERSION lets clients take, since every member is
+Turborel and none needs an older version. A peer of TLS 1.2 alone is
+refused by a member's listener, and a member connecting to one refuses
+it, each handshake failing. The links agree their keys by the groups of
+SERVER.TLS_KEY_EXCHANGE, as the clients' connections do
+([Versions and key exchange](06-network.md#versions-and-key-exchange)).
+It is the database's setting, logged from the primary, so every member
+offers the same groups, and MLKEM1024 alone has every link agree by
+ML-KEM-1024. A change is taken as each link is next made or taken. A
+member's certificate may be one of ML-DSA-87, issued by an authority of
+ML-DSA-87.
+
 A certificate that lists extended key usages serves only those it
 lists. A member's must list both serverAuth and clientAuth, or list
 none. Public authorities often issue certificates listing serverAuth
@@ -123,8 +136,8 @@ are shown, is refused by the others at each attempt, told as
 A member's certificate, key and authorities are taken again without a
 restart, as the server's are ([Certificates
 renewed](06-network.md#certificates-renewed)). That is done as a link is
-next made or taken after REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY
-or REPLICATION.CA is changed, and on SIGHUP for files renewed in place.
+next made or taken after REPLICATION.TLS_CERTIFICATE, REPLICATION.TLS_KEY,
+REPLICATION.CA or SERVER.TLS_KEY_EXCHANGE is changed, and on SIGHUP for files renewed in place.
 The links up go on as they are. Files that cannot be taken, a
 certificate lacking a usage, or one of the pair alone leave the node
 with those it had, told as a `tls_reload_failed` event. Files taken are

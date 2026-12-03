@@ -1,14 +1,23 @@
 //! Unit tests of the files a member presents (RULES.md R-TEST-1): which
 //! pair it takes, the pair refused when half set, the certificate refused
-//! when it cannot serve a member, and the files taken again.
+//! when it cannot serve a member, the files taken again, and the TLS
+//! version its links take.
 
+use std::sync::Arc;
+
+use rustls::pki_types::ServerName;
+use rustls::{NamedGroup, ProtocolVersion};
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use turborel::db::Database;
 use turborel::error::Code;
 use turborel::value::Value;
-use turborel_test_support::tls::{Pki, Usages, issued, pki};
+use turborel_test_support::tls::{Pki, Usages, issued, ml_dsa_pki, pki};
 
 use super::{Named, Security};
-use crate::settings::{self, REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, TLS_CERTIFICATE, TLS_KEY};
+use crate::settings::{
+    self, REPLICATION_CA, REPLICATION_TLS, REPLICATION_TLS_CERTIFICATE, REPLICATION_TLS_KEY, TLS_CERTIFICATE, TLS_KEY, TLS_KEY_EXCHANGE,
+    TLS_LEAST_VERSION,
+};
 
 /// Sets `db`'s text setting `name` to `value`.
 fn text(db: &Database, name: &str, value: &str) {
@@ -128,4 +137,70 @@ fn the_member_files_are_taken_again() {
     text(&db, REPLICATION_TLS_KEY, "");
     assert!(!security.reload(), "half the pair");
     drop(security.acceptor());
+}
+
+/// What the handshake of a client by `connector` with a server by
+/// `acceptor` gives, over a pipe in memory. That is the version of TLS of
+/// the server's end and of the client's, none for an end that fails, and
+/// the group the client's agreed keys by.
+fn linked(acceptor: &TlsAcceptor, connector: &TlsConnector) -> (Option<ProtocolVersion>, Option<ProtocolVersion>, Option<NamedGroup>) {
+    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    runtime.block_on(async {
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let name = ServerName::try_from("localhost").unwrap();
+        let (served, connected) = tokio::join!(acceptor.accept(far), connector.connect(name, near));
+        let client = connected.ok();
+        let group = client.as_ref().and_then(|c| c.get_ref().1.negotiated_key_exchange_group()).map(rustls::crypto::SupportedKxGroup::name);
+        (served.ok().and_then(|s| s.get_ref().1.protocol_version()), client.and_then(|c| c.get_ref().1.protocol_version()), group)
+    })
+}
+
+/// The versions of TLS of the two ends of `linked`.
+fn handshake(acceptor: &TlsAcceptor, connector: &TlsConnector) -> (Option<ProtocolVersion>, Option<ProtocolVersion>) {
+    let (server, client, _) = linked(acceptor, connector);
+    (server, client)
+}
+
+/// Verifies: [EXTENSION] RULES.md D57, D2755. A member's links are TLS
+/// 1.3 alone, both ends of each, since every member is Turborel and needs
+/// no older version, though SERVER.TLS_LEAST_VERSION lets clients take
+/// TLS 1.2. Two members link by TLS 1.3. A peer of TLS 1.2 alone
+/// is refused by a member's listener, and a member connecting to a
+/// listener of TLS 1.2 alone refuses it, each end failing its handshake.
+/// Without the change both links were made by TLS 1.2.
+#[test]
+fn a_member_links_by_tls_1_3_alone() {
+    let authority = pki("member-tls-13");
+    let (chain, key) = (at(&authority.chain), at(&authority.key));
+    let set = [(TLS_CERTIFICATE, chain.as_str()), (TLS_KEY, key.as_str()), (TLS_LEAST_VERSION, "1.2")];
+    let security = Security::of(&configured(&authority, &set)).unwrap().unwrap();
+    let both = Some(ProtocolVersion::TLSv1_3);
+    assert_eq!(handshake(&security.acceptor(), &security.connector()), (both, both), "member to member");
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let (identity, roots) = (crate::tls::identity(&chain, &key).unwrap(), crate::tls::roots(&at(&authority.authority)).unwrap());
+    let client = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider)).with_protocol_versions(&[&rustls::version::TLS12]);
+    let client = client.unwrap().with_root_certificates(roots).with_client_auth_cert(identity.0.clone(), identity.1.clone_key());
+    assert_eq!(handshake(&security.acceptor(), &TlsConnector::from(Arc::new(client.unwrap()))), (None, None), "a peer of TLS 1.2 alone");
+    let server = rustls::ServerConfig::builder_with_provider(provider).with_protocol_versions(&[&rustls::version::TLS12]).unwrap();
+    let server = server.with_no_client_auth().with_single_cert(identity.0, identity.1).unwrap();
+    assert_eq!(handshake(&TlsAcceptor::from(Arc::new(server)), &security.connector()), (None, None), "a listener of TLS 1.2 alone");
+}
+
+/// Verifies: [EXTENSION] RULES.md D2757, D2759. A member's links agree keys
+/// by the groups of SERVER.TLS_KEY_EXCHANGE, the hybrid of X25519 and
+/// ML-KEM-768 by default and ML-KEM-1024 when it is MLKEM1024 alone, a
+/// change taken as the next link is made or taken. A member presents a
+/// certificate of ML-DSA-87, of an authority of ML-DSA-87, and verifies
+/// another's.
+#[test]
+fn member_links_agree_by_the_groups_set_and_take_ml_dsa() {
+    let authority = ml_dsa_pki("member-tls-pq");
+    let (chain, key) = (at(&authority.chain), at(&authority.key));
+    let db = configured(&authority, &[(TLS_CERTIFICATE, &chain), (TLS_KEY, &key)]);
+    let security = Security::of(&db).unwrap().unwrap();
+    let both = Some(ProtocolVersion::TLSv1_3);
+    assert_eq!(linked(&security.acceptor(), &security.connector()), (both, both, Some(NamedGroup::X25519MLKEM768)));
+    text(&db, TLS_KEY_EXCHANGE, "MLKEM1024");
+    assert_eq!(linked(&security.acceptor(), &security.connector()), (both, both, Some(NamedGroup::MLKEM1024)));
+    assert_eq!(*security.tried.lock().unwrap(), Named::of(&db), "taken as the setting changed");
 }

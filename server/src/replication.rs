@@ -163,7 +163,8 @@ pub fn replicated(db: &Database) -> bool {
 /// \[EXTENSION\] Whether a replica reads the setting `name` before its
 /// database is opened, though it is not read as the database opens. These
 /// are the files it presents to the other members and verifies them by
-/// (`member_tls.rs`, RULES.md D1625), which are taken again as they change.
+/// (`member_tls.rs`, RULES.md D1625), and the groups its links agree keys
+/// by (RULES.md D2757), which are taken again as they change.
 pub fn read_before_open(name: &str) -> bool {
     PRESENTED.iter().any(|presented| name.eq_ignore_ascii_case(presented))
 }
