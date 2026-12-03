@@ -74,7 +74,7 @@ where
     match watch {
         None => Either::Plain(Checked { rows, stop, weigh, read: 0, cut: None, told: (), table }),
         Some(watch) => {
-            let told = Told { watch, told: 0, next: TOLD_EVERY };
+            let told = Told { watch, given: 0, next: TOLD_EVERY };
             Either::Told(Checked { rows, stop, weigh, read: 0, cut: None, told, table })
         }
     }
@@ -138,8 +138,8 @@ impl Tells for () {
 struct Told {
     /// The count of the node reading them.
     watch: Count,
-    /// Of the weights read, those told to `watch`.
-    told: u64,
+    /// Of the weights read, those given to `watch`.
+    given: u64,
     /// The weight read at which `watch` is told next.
     next: u64,
 }
@@ -148,8 +148,8 @@ impl Told {
     /// Tells the count the weights read since it was last told, `read` in
     /// all.
     fn tell(&mut self, read: u64) {
-        self.watch.add(read.saturating_sub(self.told));
-        self.told = read;
+        self.watch.add(read.saturating_sub(self.given));
+        self.given = read;
         self.next = read.saturating_add(TOLD_EVERY);
     }
 }
@@ -164,10 +164,10 @@ impl Tells for Told {
     }
 
     fn flush(&mut self, read: u64) {
-        if read > self.told {
+        if read > self.given {
             self.tell(read);
         }
-        (self.told, self.next) = (0, TOLD_EVERY);
+        (self.given, self.next) = (0, TOLD_EVERY);
     }
 }
 

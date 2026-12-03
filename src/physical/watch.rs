@@ -132,6 +132,7 @@ impl Count {
     }
 
     /// What each member told it did, by member, in the order first told.
+    #[cfg(test)]
     pub(crate) fn members(&self) -> Vec<(u64, Option<u64>)> {
         self.watching().map(Watching::members).unwrap_or_default()
     }

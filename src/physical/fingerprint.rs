@@ -142,10 +142,7 @@ pub(crate) fn pushed<'a, T: Copy>(node: &'a Plan, stack: &mut Vec<(&'a Plan, T)>
             | Plan::HashJoin { left, right, .. }
             | Plan::OuterJoin { left, right, .. }
             | Plan::Append { left, right, .. }
-            | Plan::SetOp { left, right, .. } => {
-                push(left);
-                push(right);
-            }
+            | Plan::SetOp { left, right, .. } => [&**left, &**right].into_iter().for_each(push),
             Plan::Parallel(p) => push(&p.input),
             Plan::Transfer(t) => t.input().into_iter().for_each(push),
             Plan::Filter { input, .. }
@@ -160,22 +157,10 @@ pub(crate) fn pushed<'a, T: Copy>(node: &'a Plan, stack: &mut Vec<(&'a Plan, T)>
             Plan::Recognize { recognize, .. } => push(&recognize.input),
             Plan::Polymorphic(p) => p.inputs.iter().for_each(push),
             Plan::MergeAppend { inputs, .. } => inputs.iter().for_each(push),
-            Plan::MergeJoin(m) => {
-                push(&m.left);
-                push(&m.right);
-            }
-            Plan::RangeJoin(r) => {
-                push(&r.left);
-                push(&r.right);
-            }
-            Plan::SemiJoin(s) => {
-                push(&s.left);
-                push(&s.right);
-            }
-            Plan::MarkJoin(m) => {
-                push(&m.left);
-                push(&m.right);
-            }
+            Plan::MergeJoin(m) => [&*m.left, &*m.right].into_iter().for_each(push),
+            Plan::RangeJoin(r) => [&*r.left, &*r.right].into_iter().for_each(push),
+            Plan::SemiJoin(s) => [&*s.left, &*s.right].into_iter().for_each(push),
+            Plan::MarkJoin(m) => [&*m.left, &*m.right].into_iter().for_each(push),
         }
     }
     if let Some(inputs) = stack.get_mut(at..) {

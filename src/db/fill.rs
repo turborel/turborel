@@ -161,7 +161,7 @@ impl State {
         // [EXTENSION] Its rows read, counted across its threads, are its statement's progress (RULES.md D2643).
         let estimated = u64::try_from(parts.rows()).ok();
         let watched = asked.stop.as_ref().map(|stop| stop.activity().watch_one(INDEX_BUILD, (estimated, degree), &self.ran.pace));
-        if let Some(rows) = watched.as_ref().and_then(|w| w.first()) {
+        if let Some(rows) = watched.as_ref().and_then(crate::exec::progress::Watched::first) {
             parts.watch.give(rows);
         }
         let area = self.load_area();
