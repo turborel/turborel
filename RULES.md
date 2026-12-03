@@ -1173,6 +1173,7 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2831 | A free waits out a latch on its page's frame a bounded while, as any thread may hold one for a moment, and refuses at once only a pin |
 
 ### The project
 
@@ -38220,6 +38221,29 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2831. A free waits out a latch on its page's frame a bounded while, as any thread may hold one for a moment, and refuses at once only a pin
+
+A frame's latch is not only its page's reader's. A read whose hint has
+gone stale latches the frame the hint names before it sees the frame
+holds another page (`disk/buffer/hits.rs`), and an eviction latches a
+frame it weighs before it looks at its pins (`disk/buffer/pool/claim.rs`).
+Either holds the latch for a moment, on any thread, whatever page the
+frame holds. `BufferPool::free` refused a page whose frame it found
+latched, as though the page were held, so a free in a pool other threads
+read failed now and then. A grouping run in parallel that spilled freed
+each page of its runs as it read it back, on several threads of one
+area, and its statement failed with SQLCODE -910.
+
+A free now waits for a latch as `free_when_released` does, a bounded
+while (`claim::FREE_ROUNDS`), and frees the page once it is let go. The
+wait is bounded because the latch may be the caller's own read, a
+programming error refused as before once the wait is over. A pin is
+taken only by one that wants the page itself, so `free` still refuses a
+page pinned at once, and `free_when_released`, for a structure whose
+readers lock nothing, waits for a pin too. The tests hold a free waiting
+out a latch another thread holds and freeing the page once it is let go,
+and a pin still refused (`disk/buffer/pool/tests.rs`).
 
 ## 2. Project layout
 

@@ -53,8 +53,9 @@ const CLAIM_ROUNDS: u32 = 26;
 /// \[DESIGN\] The longest a claim waits for busy frames, however busy
 /// the pool is meanwhile.
 const CLAIM_MOST: Duration = Duration::from_millis(500);
-/// \[DESIGN\] Rounds `free_when_released` waits for a page latched by a
-/// read that hit by its hint, some 200 ms in all. That is longer than a
+/// \[DESIGN\] Rounds a free waits for a page latched, by a read that hit
+/// by its hint or by another thread looking at its frame, some 200 ms in
+/// all (RULES.md D2831). That is longer than a
 /// claim's wait, as giving up fails the change that frees the page.
 pub(super) const FREE_ROUNDS: u32 = 200;
 /// \[DESIGN\] Rounds `free_when_released` waits for a page pinned, some
