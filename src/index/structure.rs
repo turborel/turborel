@@ -287,16 +287,64 @@ pub trait Index: Send + Sync {
     /// Its storage fails.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>>;
     /// \[DESIGN\] Whether `row` has an entry under `key`. Recovery asks it
-    /// of each row it touched as it mends an index, so a method whose
-    /// entries are kept in key order, then row id, answers by one look up
-    /// of the entry, and the mending costs as much however many rows share
-    /// the key (RULES.md D1497). By default, whether `rows` gives it.
+    /// of each row it touched as it mends an index (RULES.md D1497). A
+    /// method that answers by a look up of the one entry, whose cost does
+    /// not grow with the rows that share the key nor with the entries the
+    /// index holds, says so by `holds_one`, and every built-in method does
+    /// (RULES.md D2750). By default, whether `rows` gives it, which reads
+    /// every row of the key.
     ///
     /// # Errors
     ///
     /// As `rows`.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
-        Ok(self.rows(key)?.contains(&row))
+        let rows = self.rows(key)?;
+        crate::index::visited(rows.len());
+        Ok(rows.contains(&row))
+    }
+    /// \[DESIGN\] (RULES.md D2750) Whether `holds` looks up the one entry
+    /// asked of, at a cost that does not grow with the rows that share its
+    /// key. Recovery asks the entries of an index that does not one key at
+    /// a time, each key's rows read once for every row of a batch that
+    /// wants it (`db/recovery/mend.rs`). By default not, as the default
+    /// `holds` reads `rows`.
+    fn holds_one(&self) -> bool {
+        false
+    }
+    /// \[DESIGN\] Takes back every entry of `row` under `key`, and gives
+    /// whether it held any, or none if it cannot take them back so. A
+    /// method that can takes them back in one pass over where they are,
+    /// not a look up before each removal and one after the last, as
+    /// recovery takes them back otherwise (RULES.md D1497). By default it
+    /// cannot.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let _ = (key, row);
+        Ok(None)
+    }
+    /// \[DESIGN\] Holds back the change of shape its removals would make, as
+    /// a B-link tree's taking out of leaves left sparse, until
+    /// `reshape_held`, and gives whether it does. Recovery then takes back
+    /// its entries on many threads at once, as their removals change only
+    /// entries, so its pages, and those freed, do not hang on how the
+    /// threads met (RULES.md D1497). By default it holds nothing back, and
+    /// one thread takes back its entries.
+    fn hold_shape(&self) -> bool {
+        false
+    }
+    /// Makes the change of shape held back since `hold_shape`, on up to
+    /// `threads` threads, the caller's own among them, so the result is the
+    /// same however many, with no other operation on it under way.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        let _ = threads;
+        Ok(())
     }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them

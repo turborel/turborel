@@ -104,7 +104,7 @@ fn the_wrapper_behaviours() {
     assert_eq!(text_of(CONTEXT, "lax $.a[*]", &unconditional).as_deref(), Some(r#"[1,"x"]"#));
     assert_eq!(state(CONTEXT, "lax $.a[*]", &without), "22034");
     let e = query(&text(CONTEXT), "lax $.a[*]", &without).unwrap_err();
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.49 GR4c iii"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.49 GR4c iii"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR4, §9.49 GR4a i,
@@ -120,7 +120,7 @@ fn no_item_is_as_on_empty_says() {
         assert_eq!(text_of(CONTEXT, "lax $.z", &with(QueryBehavior::EmptyObject, QueryBehavior::Error)).as_deref(), Some("{}"));
         let e = query(&text(CONTEXT), "lax $.z", &with(QueryBehavior::Error, QueryBehavior::Error)).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22035");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.49 GR4c i 1"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.49 GR4c i 1"));
         assert_eq!(text_of(CONTEXT, "lax $.z", &with(QueryBehavior::Error, QueryBehavior::Null)), None);
         assert_eq!(text_of(CONTEXT, "lax $.z", &with(QueryBehavior::Error, QueryBehavior::EmptyArray)).as_deref(), Some("[]"));
     }
@@ -210,7 +210,7 @@ fn a_text_too_long_is_raised_whatever_on_error_says() {
         let options = QueryOptions { returning: &short, on_error, ..implicit() };
         let e = query(&text(r#"{"a": [1, 2]}"#), "lax $.a", &options).unwrap_err();
         assert_eq!(e.sqlstate().as_str(), "22001", "{on_error:?}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a iii"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.43 GR2a iii"));
     }
     let omit = QueryOptions { returning: &short, quotes: Quotes::Omit, on_error: QueryBehavior::Null, ..implicit() };
     let (cut, warning) = query(&text(r#""abcdef""#), "lax $", &omit).unwrap();

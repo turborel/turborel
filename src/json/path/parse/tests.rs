@@ -233,10 +233,10 @@ fn item_method_arguments_are_parsed() {
 fn item_method_arguments_are_held_to_the_types_rules() {
     let zero = refused("lax $.decimal(0)");
     assert_eq!(zero.sqlcode(), -103_i32);
-    assert_eq!(zero.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.1 SR23"));
+    assert_eq!(zero.rule(), Some("ISO/IEC 9075-2:2023 §6.1 SR23"));
     let scale = refused("lax $.decimal(2, 3)");
     assert_eq!(scale.sqlcode(), -103_i32);
-    assert_eq!(scale.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.1 SR25"));
+    assert_eq!(scale.rule(), Some("ISO/IEC 9075-2:2023 §6.1 SR25"));
     assert_eq!(tree("lax $.decimal(2, 2)"), "Lax $.Decimal { precision: Some(2), scale: Some(2) }()");
     for text in [
         "lax $.decimal(39)",
@@ -263,11 +263,11 @@ fn datetime_templates_are_read_when_parsed() {
     assert_eq!(tree("lax $.datetime('YYYY-MM-DD')"), "Lax $.DatetimeTemplate(\"YYYY-MM-DD\")()");
     assert_eq!(tree("lax $.datetime()"), "Lax $.Datetime()");
     let lexical = refused("lax $.datetime(\"yyyy\")");
-    assert_eq!((lexical.sqlcode(), lexical.rule.as_deref()), (-103_i32, Some("ISO/IEC 9075-2:2023 §9.52 SR2")));
+    assert_eq!((lexical.sqlcode(), lexical.rule()), (-103_i32, Some("ISO/IEC 9075-2:2023 §9.52 SR2")));
     assert!(lexical.msg.ends_with("(at character 16)"), "{}", lexical.msg);
-    assert_eq!(refused("lax $.datetime(\"TZH\")").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR10d"));
-    assert_eq!(refused("lax $.datetime(\"-\")").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR10e"));
-    assert_eq!(refused("lax $.datetime(\"YYYY RR\")").rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.52 SR5"));
+    assert_eq!(refused("lax $.datetime(\"TZH\")").rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR10d"));
+    assert_eq!(refused("lax $.datetime(\"-\")").rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR10e"));
+    assert_eq!(refused("lax $.datetime(\"YYYY RR\")").rule(), Some("ISO/IEC 9075-2:2023 §9.52 SR5"));
     assert_eq!(code("lax $.datetime(\"HH24:MI:SS.FF7\")"), -900_i32);
     assert_eq!(code("lax $.datetime(\"HH24\""), -102_i32);
     assert_eq!(code("lax $.datetime(1)"), -102_i32);
@@ -331,7 +331,7 @@ fn the_current_item_is_only_within_a_predicate() {
     for text in ["lax @", "lax $[@]", "lax $ ? (@ > 1) + @", "lax @.a ? (@ > 1)"] {
         let error = refused(text);
         assert_eq!(error.sqlcode(), -103_i32, "{text}");
-        assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR5"));
+        assert_eq!(error.rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR5"));
     }
 }
 
@@ -346,7 +346,7 @@ fn last_is_only_within_a_subscript() {
     for text in ["lax last", "lax $ ? (@ == last)", "lax $[0] + last", "lax -last"] {
         let error = refused(text);
         assert_eq!(error.sqlcode(), -103_i32, "{text}");
-        assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR6"));
+        assert_eq!(error.rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR6"));
     }
 }
 
@@ -532,7 +532,7 @@ fn the_syntax_trees_height_is_bounded() {
 #[test]
 fn a_refusal_names_its_rule_and_place() {
     let error = refused("lax $ ]");
-    assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 Format"));
+    assert_eq!(error.rule(), Some("ISO/IEC 9075-2:2023 §9.46 Format"));
     assert!(error.msg.ends_with(": expected the end of the path expression, found ']' (at character 7)"), "{}", error.msg);
     let end = refused("lax $ +");
     assert!(end.msg.ends_with(": expected a <JSON path primary>, found the end of the path expression (at character 8)"), "{}", end.msg);

@@ -113,3 +113,26 @@ fn a_debugger_reads_a_routines_text() {
     debugger.debug_detach().unwrap();
     assert!(target.debug_id().is_ok());
 }
+
+/// Verifies: [EXTENSION] RULES.md D2765, D1010, D1013. A debugger whose
+/// target's session ended detaches all the same, once, and attaches to
+/// another session after. Waiting for Ended orders it, as the server tells
+/// Ended only once it has detached the connection, so its Detach comes
+/// after. It is a regression test. When that Detach was refused (TBD01),
+/// the debugging chapter's `\debug detach` failed where its target's
+/// connection closed before it came, and this test failed.
+#[test]
+fn a_detach_after_the_targets_end_succeeds() {
+    let db = defined();
+    let server = start(&db, &[]);
+    let (mut debugger, mut target) = (server.connect("ANN"), server.connect("ANN"));
+    debugger.debug_attach(target.debug_id().unwrap()).unwrap();
+    target.terminate().unwrap();
+    assert!(matches!(debugger.debug_wait(Some(COMES)).unwrap(), Some(Event::Ended)), "detached by the end");
+    debugger.debug_detach().unwrap();
+    assert_eq!(state(&debugger.debug_detach().unwrap_err()).0, "TBD01", "detached once");
+    let mut other = server.connect("ANN");
+    debugger.debug_attach(other.debug_id().unwrap()).unwrap();
+    debugger.debug_detach().unwrap();
+    assert!(other.debug_id().is_ok());
+}

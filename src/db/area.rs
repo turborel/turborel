@@ -242,7 +242,7 @@ impl Session {
     pub(super) fn diagnosed<T>(&self, outcome: Result<T>, state: impl FnOnce(&T) -> SqlState) -> Result<T> {
         let condition = match &outcome {
             Ok(done) => Condition { state: state(done), message: String::new(), subject: Subject::default() },
-            Err(e) => Condition { state: e.sqlstate(), message: e.described(), subject: e.subject.as_deref().cloned().unwrap_or_default() },
+            Err(e) => Condition { state: e.sqlstate(), message: e.described(), subject: e.subject().cloned().unwrap_or_default() },
         };
         let warnings = self.stop.warnings();
         let unheard = warnings.take();
@@ -298,7 +298,7 @@ impl Area {
     pub(in crate::db) fn place(&mut self, outcome: &Result<Completion>) {
         let condition = match outcome {
             Ok(done) => Condition { state: done.sqlstate(), message: String::new(), subject: Subject::default() },
-            Err(e) => Condition { state: e.sqlstate(), message: e.described(), subject: e.subject.as_deref().cloned().unwrap_or_default() },
+            Err(e) => Condition { state: e.sqlstate(), message: e.described(), subject: e.subject().cloned().unwrap_or_default() },
         };
         self.more |= condition.stacked();
         self.condition = Some(condition);

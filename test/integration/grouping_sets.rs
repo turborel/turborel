@@ -237,14 +237,14 @@ fn grouping_misused_is_refused_7_13() {
     ] {
         let e = fetched(&a, refused).expect_err(refused);
         assert_eq!(e.code, code, "{refused}");
-        let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+        let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
         assert!(cited.contains(rule), "{refused}: {cited}");
     }
     let wide = format!("SELECT GROUPING({many}) FROM S GROUP BY ROLLUP (R)");
     let cubed = format!("SELECT COUNT(*) FROM S GROUP BY CUBE ({})", vec!["R"; 13].join(", "));
     for (refused, rule) in [(wide.as_str(), "§6.9 SR10b"), (cubed.as_str(), "§7.13 SR13, SR14, SR16")] {
         let e = fetched(&a, refused).expect_err(refused);
-        let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+        let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
         assert!(e.code == Code::Unsupported && cited.contains(rule), "{cited}");
     }
     assert_eq!(sorted(&a, "SELECT R, ARRAY_AGG(Y) FROM S GROUP BY ROLLUP (R)").len(), 4, "without DISTINCT an array is no matter");

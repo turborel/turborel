@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::measure::Codec;
 use super::nodes::{Fields, Links, Nodes, Words};
-use crate::hash::xxhash::Xxh3Map;
+use crate::hash::xxhash::{Xxh3Map, xxh3_64_words};
 use crate::sync::lock_builtin;
 use crate::vector::kernels::squared_norm;
 
@@ -46,8 +46,26 @@ pub fn slot(id: u32) -> usize {
 /// M until the first widening.
 const FIRST_ROOM: usize = 64;
 
-/// The vector hashes, the first node of each.
-pub type Hashes = Xxh3Map<u64, u32>;
+/// \[DESIGN\] (RULES.md D2753) The nodes by their vector's hash, and by
+/// their row and hash. A vector's rows are the chain of its hash, each
+/// node naming the one appended before it of the same hash (`of_hash`).
+/// A row's entry is found by its row and hash alone, so finding it reads
+/// no node of another row however many rows share the vector (`of_row`).
+#[derive(Clone, Default)]
+pub struct Hashes {
+    /// The last node appended of each vector hash.
+    first: Xxh3Map<u64, u32>,
+    /// The last node appended of each row and vector hash, by `row_key`.
+    placed: Xxh3Map<u64, u32>,
+    /// The node appended before each node of its `row_key`, of the few
+    /// keys two nodes share, as two vectors of one row of the same hash.
+    earlier: Xxh3Map<u32, u32>,
+}
+
+/// The key of a row and a vector hash in `Hashes::placed`.
+fn row_key(row: u64, hash: u64) -> u64 {
+    xxh3_64_words(&[row, hash], 0)
+}
 
 /// The graph.
 pub struct Graph {
@@ -383,11 +401,14 @@ impl Graph {
         if !self.room(level) {
             return None;
         }
-        let (_, hash, count) = entry;
-        let same = hashes.get(&hash).copied().unwrap_or(NONE);
+        let (row, hash, count) = entry;
+        let same = hashes.first.get(&hash).copied().unwrap_or(NONE);
         let blocks = self.nodes.take_blocks(level);
         let id = self.nodes.append(&Fields { entry, level, vector, norm, same }, blocks)?;
-        hashes.insert(hash, id);
+        hashes.first.insert(hash, id);
+        if let Some(before) = hashes.placed.insert(row_key(row, hash), id) {
+            hashes.earlier.insert(id, before);
+        }
         step(if count > 0 { &self.live } else { &self.dead }, true);
         if self.entry() == NONE {
             self.set_entry(id, level);
@@ -398,7 +419,7 @@ impl Graph {
     /// The nodes of vector hash `hash`, most recent first, of `hashes`, the
     /// graph's.
     pub fn of_hash<'a>(&'a self, hashes: &Hashes, hash: u64) -> impl Iterator<Item = u32> + 'a {
-        let mut next = hashes.get(&hash).copied().unwrap_or(NONE);
+        let mut next = hashes.first.get(&hash).copied().unwrap_or(NONE);
         std::iter::from_fn(move || {
             let id = next;
             (slot(id) < self.len()).then(|| {
@@ -419,10 +440,27 @@ impl Graph {
         buf.len() == vector.len() && buf.iter().zip(vector).all(|(a, b)| a.to_bits() == b.to_bits())
     }
 
+    /// The nodes of `row` whose vector is of hash `hash`, most recent
+    /// first, of `hashes`, the graph's. They are read by the row and hash,
+    /// not along the hash's chain, so they cost as much however many rows
+    /// share the vector.
+    pub fn of_row<'a>(&'a self, hashes: &'a Hashes, (hash, row): (u64, u64)) -> impl Iterator<Item = u32> + 'a {
+        let mut next = hashes.placed.get(&row_key(row, hash)).copied().unwrap_or(NONE);
+        std::iter::from_fn(move || {
+            let id = next;
+            (slot(id) < self.len()).then(|| {
+                next = hashes.earlier.get(&id).copied().unwrap_or(NONE);
+                id
+            })
+        })
+        .inspect(|_| crate::index::visited(1))
+        .filter(move |id| self.row(*id) == row)
+    }
+
     /// The node of `row` holding `vector`, of hash `hash`, if any, found in
     /// `hashes`, the graph's.
     pub fn find_in(&self, hashes: &Hashes, (hash, row): (u64, u64), vector: &[f32]) -> Option<u32> {
-        self.of_hash(hashes, hash).find(|id| self.row(*id) == row && self.holds(*id, vector))
+        self.of_row(hashes, (hash, row)).find(|id| self.holds(*id, vector))
     }
 
     /// `find_in`, the hashes taken for it.
@@ -469,6 +507,8 @@ pub const F32_BYTES: usize = 4;
 /// The bytes of a node id.
 const ID_BYTES: usize = 4;
 /// \[DESIGN\] A node's bytes besides its vector and lists. They are its
-/// row, count, layer, hash, upper block, hash chain and incoming count, and
-/// its share of the hash map.
-const NODE_OVERHEAD: usize = 52;
+/// row, count, layer, hash, upper block, hash chain and incoming count, 33
+/// bytes, and its share of each of the two maps of `Hashes` it is in, 19
+/// bytes each. A map's entry is a key of 8 bytes and a node of 4, laid out
+/// in 16, with a control byte, at seven entries in eight slots.
+const NODE_OVERHEAD: usize = 71;

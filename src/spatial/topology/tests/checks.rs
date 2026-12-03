@@ -79,7 +79,7 @@ fn empty_topology_checks() {
 
 /// The rule `r`'s error cites.
 fn rule<T: std::fmt::Debug>(r: Result<T>) -> String {
-    r.unwrap_err().rule.unwrap_or_default()
+    r.unwrap_err().rule().unwrap_or_default().to_owned()
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.12, §11.3.13

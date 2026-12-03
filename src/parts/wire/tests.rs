@@ -36,7 +36,7 @@ fn every_message_of_a_part_reads_back_as_written() {
         panic!("not a failed done")
     };
     assert_eq!((done, counts), (2, vec![10, 3]));
-    assert_eq!((e.code, e.msg, e.rule, e.state), (failed.code, failed.msg, failed.rule, failed.state));
+    assert_eq!((e.code, e.msg.as_str(), e.rule(), e.state), (failed.code, failed.msg.as_str(), failed.rule(), failed.state));
     for each in
         [Message::Release(3), Message::Opened(4), Message::Started(8), Message::Declined("behind".into()), Message::Done(1, vec![], None)]
     {

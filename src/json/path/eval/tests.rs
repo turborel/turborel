@@ -127,7 +127,7 @@ fn a_named_variable_not_passed_is_refused_before_evaluation() {
     ] {
         let e = run_with(path, "[1, 2]", &[("x", "1")]).unwrap_err();
         assert_eq!(e.sqlcode(), -103_i32, "{path}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 SR4"), "{path}");
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §9.46 SR4"), "{path}");
         assert!(e.msg.contains("$y"), "{path}: {}", e.msg);
     }
     // The refusal comes before anything is evaluated, so the exception of 1/0 is not raised.

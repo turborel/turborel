@@ -7,6 +7,7 @@
 mod beside;
 pub(crate) mod cases;
 mod mended;
+mod rebuilt;
 mod recovered;
 mod stopped;
 

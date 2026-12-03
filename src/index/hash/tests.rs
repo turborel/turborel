@@ -225,3 +225,7 @@ fn a_key_of_many_rows_is_read_a_page_at_a_time() {
 
 // Unit tests of an insert whose read fails (RULES.md R-TEST-1).
 mod failing;
+
+// Unit tests of a key that many rows share, its look ups and its mending
+// after a crash (RULES.md D2751).
+mod hot;

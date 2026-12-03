@@ -158,8 +158,10 @@ it named before
 ([Encryption](../operator/07-encryption.md#retiring-a-key)).
 
 A statement that fails gives an `SqlError`. It holds its `code`,
-`sqlcode()` and `sqlstate()`, its message, the rule of the standard it
-cites, and where in the statement the fault is. Shown, it is as the
+`sqlcode()` and `sqlstate()`, its message `msg`, and where in the
+statement the fault is, `pos`. What it tells beyond these it keeps in
+one box, so an error stays small. That is the rule of the standard it
+cites, `rule()`, and what it is about, `subject()`. Shown, it is as the
 client shows it ([Appendix A](../appendix/a-sqlstate.md)).
 
 ```rust
@@ -174,6 +176,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     ann.commit()?;
     let refused = ann.run("DELETE FROM NOPE").unwrap_err();
     assert_eq!((refused.sqlcode(), refused.sqlstate().to_string()), (-103, "42000".to_owned()));
+    assert_eq!((refused.rule(), refused.pos), (Some("X3.135-1986 §5.4 SR5"), Some(12)));
     assert_eq!(
         refused.to_string(),
         "SQLCODE -103 (SQLSTATE 42000): table ANN.NOPE is not defined [X3.135-1986 §5.4 SR5] (at character 12)"

@@ -40,7 +40,7 @@ fn refusal(text: &str) -> SqlError {
 fn refused(text: &str, code: Code, rule: &str) {
     let e = refusal(text);
     assert_eq!(e.code, code, "{text}: {e:?}");
-    assert_eq!(e.rule.as_deref(), Some(format!("ISO/IEC 9075-2:2023 {rule}").as_str()), "{text}: {e:?}");
+    assert_eq!(e.rule(), Some(format!("ISO/IEC 9075-2:2023 {rule}").as_str()), "{text}: {e:?}");
 }
 
 /// Asserts that `text` breaks the Syntax Rule `rule`, SQLCODE -103.

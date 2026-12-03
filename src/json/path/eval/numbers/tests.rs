@@ -99,11 +99,11 @@ fn modulo_refuses_what_is_not_a_whole_exact_number() {
     ] {
         let e = modulo(n, m).unwrap_err();
         assert_eq!(e.sqlcode(), -301_i32, "{n:?} % {m:?}");
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.31 SR12"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.31 SR12"));
     }
     let e = modulo(exact(7, 0), exact(0, 2)).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22012");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.31 GR9b"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.31 GR9b"));
     assert_eq!(state("lax 7.5 % 2", "0"), "22000");
     assert_eq!(error("lax 7 % 2e0", "0").sqlcode(), -301_i32);
     assert!(matches!(value("lax 7.0 % 2", "0"), Value::Exact(d) if d.units == 1));

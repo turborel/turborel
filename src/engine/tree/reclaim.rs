@@ -217,14 +217,33 @@ impl Epochs {
     }
 
     /// Takes from those to free the pages taken out that no operation may
-    /// hold now. The epoch is moved on first if it can be.
+    /// hold now, in the order of their numbers, so they are freed in an
+    /// order the threads do not choose. The epoch is moved on first if it
+    /// can be.
     pub(crate) fn freeable(&self) -> Vec<PageId> {
         self.advance();
         let now = self.current.load(Ordering::SeqCst);
         let mut retired = lock_builtin(&self.retired);
         let (free, keep): (Vec<_>, Vec<_>) = retired.drain(..).partition(|(epoch, _)| epoch.saturating_add(2) <= now);
         *retired = keep;
-        free.into_iter().map(|(_, page)| page).collect()
+        let mut free: Vec<PageId> = free.into_iter().map(|(_, page)| page).collect();
+        free.sort_unstable();
+        free
+    }
+
+    /// The epoch current, for a caller that keeps something of its own to
+    /// drop once no operation may hold it, as `retire` keeps a page
+    /// (`engine/rtree/overflow.rs`).
+    pub(crate) fn current(&self) -> u64 {
+        self.current.load(Ordering::SeqCst)
+    }
+
+    /// Whether every operation that began by epoch `epoch` has ended, as
+    /// `freeable` finds of a page taken out then. The epoch is moved on
+    /// first if it can be.
+    pub(crate) fn passed(&self, epoch: u64) -> bool {
+        self.advance();
+        epoch.saturating_add(2) <= self.current.load(Ordering::SeqCst)
     }
 
     /// Keeps `pages`, taken from those to free, to free next time.
@@ -264,7 +283,7 @@ impl BLinkTree {
     /// later unlink. The tree no longer reaches it, so the delete that took
     /// it out stands, and until then it is only space. Failing the delete
     /// would fail the undo of an insert, which damages its table.
-    fn free_freeable(&self) {
+    pub(super) fn free_freeable(&self) {
         let freeable = self.epochs.freeable();
         if freeable.is_empty() {
             return;
@@ -334,7 +353,7 @@ impl BLinkTree {
     /// `unlink`'s work under `parent`, which does nothing if a check fails.
     /// The leaf's entries, if it has any left, go to its right neighbour
     /// first.
-    fn unlink_under(&self, within: Within<'_>, (leaf, key): (PageId, &[u8]), parent: PageId) -> Result<()> {
+    pub(super) fn unlink_under(&self, within: Within<'_>, (leaf, key): (PageId, &[u8]), parent: PageId) -> Result<()> {
         let Some((left, _, right)) = self.around(within, parent, (leaf, key))? else { return Ok(()) };
         if matches!(self.merging(within, leaf, right, false)?, Merging::Full) {
             return Ok(());

@@ -5,6 +5,10 @@
 //! Split chains partition each side's entries independently. The right
 //! sibling of the left side is paired with the entire original right
 //! group, and the right side's sibling with the current left node.
+//! Entries standing for overflow rows give the pairs of their rows
+//! (`product.rs`).
+
+mod product;
 
 use super::node::{Entry, Node};
 use super::{Pin, RTree, Visit, corrupt};
@@ -13,6 +17,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::memory::{MemoryBudget, Reservation};
 use crate::spatial::Bounds;
 use crate::storage::RowId;
+use product::Product;
 use std::sync::Arc;
 
 /// One intersecting pair, retaining both bounds for version checks and
@@ -57,15 +62,38 @@ struct Leaves {
     right: Vec<Entry>,
     i: usize,
     j: usize,
+    /// The pairs of the rows of a meeting pair of entries, either of which
+    /// stands for overflow rows, not yet given.
+    product: Option<Product>,
 }
 
 impl Leaves {
-    fn next(&mut self) -> Option<Joined> {
-        while let Some(left) = self.left.get(self.i) {
-            if let Some(right) = self.right.get(self.j) {
+    fn next(&mut self, trees: (&RTree, &RTree)) -> Option<Result<Joined>> {
+        loop {
+            if let Some(product) = &mut self.product {
+                match product.next() {
+                    Some(pair) => return Some(pair),
+                    None => self.product = None,
+                }
+            }
+            let (left, right) = self.next_meeting()?;
+            if !left.overflowed() && !right.overflowed() {
+                return Some(Ok(((left.bounds, left.id), (right.bounds, right.id))));
+            }
+            match Product::new((trees.0, left), (trees.1, right)) {
+                Ok(product) => self.product = Some(product),
+                Err(error) => return Some(Err(error)),
+            }
+        }
+    }
+
+    /// The next pair of entries of the two leaves that meet.
+    fn next_meeting(&mut self) -> Option<(Entry, Entry)> {
+        while let Some(&left) = self.left.get(self.i) {
+            if let Some(&right) = self.right.get(self.j) {
                 self.j = self.j.saturating_add(1);
                 if left.bounds.intersects(right.bounds) {
-                    return Some(((left.bounds, left.id), (right.bounds, right.id)));
+                    return Some((left, right));
                 }
             } else {
                 self.i = self.i.saturating_add(1);
@@ -111,7 +139,7 @@ impl Join {
             return Ok(());
         }
         if left.level == 0 && right.level == 0 {
-            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0 });
+            self.leaves = Some(Leaves { left: left.entries, right: right.entries, i: 0, j: 0, product: None });
             return Ok(());
         }
         if left.level >= right.level { self.children(current, left, Side::Left, b) } else { self.children(current, right, Side::Right, a) }
@@ -166,10 +194,15 @@ impl Iterator for Join {
         }
         loop {
             if let Some(leaves) = &mut self.leaves {
-                if let Some(pair) = leaves.next() {
-                    return Some(Ok(pair));
+                match leaves.next((&self.left, &self.right)) {
+                    Some(Ok(pair)) => return Some(Ok(pair)),
+                    Some(Err(error)) => {
+                        self.failed = true;
+                        self.stack.clear();
+                        return Some(Err(error));
+                    }
+                    None => self.leaves = None,
                 }
-                self.leaves = None;
             }
             let pair = self.stack.pop()?;
             if let Err(error) = self.expand(pair) {

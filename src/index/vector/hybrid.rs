@@ -282,6 +282,9 @@ impl IndexMethod for HybridMethod {
         self.text.checkpoint()?;
         self.vectors().into_iter().try_for_each(IndexMethod::checkpoint)
     }
+    fn fold(&self) -> Result<()> {
+        self.vectors().into_iter().try_for_each(IndexMethod::fold)
+    }
 }
 
 #[cfg(test)]

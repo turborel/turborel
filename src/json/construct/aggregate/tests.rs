@@ -64,7 +64,7 @@ fn errors_of_the_rows() {
     assert_eq!(twice.add(&Value::Null, &plain(&one)).unwrap_err().sqlstate().as_str(), "22004");
     let e = twice.finish().unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "22030");
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 2"));
+    assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §6.34 GR2d ii 2"));
     let inner = text(r#"{"k": 1, "k": 2}"#);
     assert_eq!(object_agg(&[(&a, formatted(&inner))], &unique).unwrap_err().sqlstate().as_str(), "22037");
     assert_eq!(json(&object_agg(&[(&a, formatted(&inner))], &ObjectOptions::IMPLICIT).unwrap()), r#"{"a":{"k":1,"k":2}}"#);

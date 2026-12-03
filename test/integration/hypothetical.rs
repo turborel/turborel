@@ -205,7 +205,7 @@ fn values_are_of_the_groups_10_9() {
 /// The code `sql` fails with, and whether its error cites `rule`.
 fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
     let e = fetched(a, sql).expect_err(sql);
-    let cited = format!("{}{}", e.msg, e.rule.as_deref().unwrap_or_default());
+    let cited = format!("{}{}", e.msg, e.rule().unwrap_or_default());
     (e.code, cited.contains(rule))
 }
 

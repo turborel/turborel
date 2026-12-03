@@ -69,13 +69,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	item	src/log.rs#Log	c4c0f054503450a3	
 02-invariants	rule	R-CF-6	4607803e1e0d371f	
 02-invariants	rule	R-ERR-1	4504c7ff540e4fb2	
-02-invariants	rule	R-ERR-2	61a50df5f747e4b9	
+02-invariants	rule	R-ERR-2	9dc8cf38858be5cc	R-ERR-2 names the accessor of the rule an error keeps, and every failure is still an SQL error naming its rule
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
 03-statements	chapter	-	2faef3db61e8d1de	
 03-statements	decision	D105	dcc30fe3cc9567f8	
-03-statements	decision	D106	d1707cb32293678d	
+03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
 03-statements	decision	D1086	cec1ea4b7148384c	
 03-statements	decision	D1089	8a4942c9c2435253	
 03-statements	decision	D1092	7aef66f41bd65b2b	
@@ -186,7 +186,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D1520	fbe5b3f4c09b9ed6	
 04-execution	decision	D1565	c3b46e491169b656	
-04-execution	decision	D1567	58f3599b5b88ae62	
+04-execution	decision	D1567	fe92b11d8e225fed	D1567 now says a save holds the hashes as it writes an image and a fold as it marks the log, which this chapter does not tell
 04-execution	decision	D1569	aa99080617f3ff63	
 04-execution	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
@@ -280,9 +280,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	The settings added are named in Appendix C and src/system adds the digits of a key shown, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	73dc1403e6723b8d	
+06-tables	chapter	-	2155bcd40217a0d6	
 06-tables	decision	D100	843615caa252f0ff	
-06-tables	decision	D106	d1707cb32293678d	
+06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
 06-tables	decision	D1142	693ac927069953cb	
 06-tables	decision	D1146	84d1268ade12aa87	
@@ -295,7 +295,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D149	2a2fedf308b98273	
 06-tables	decision	D1495	6c981d888e757d19	
 06-tables	decision	D1496	24c903d30ac61a3a	
-06-tables	decision	D1497	5781c3d832549a2e	the decision of the open time now takes back the entries held on the mending thread after the workers look them up, which the tables chapter does not describe, so it stays true
+06-tables	decision	D1497	3d5a6d27617e2297	the decision of the open time now looks each entry up before it is taken back, holds the index's change of shape back while a batch is taken back, and names its price's paths, which the tables chapter does not describe, so it stays true
 06-tables	decision	D15	8de599b9a4a0325a	
 06-tables	decision	D150	79c0248e6d49a430	
 06-tables	decision	D1520	fbe5b3f4c09b9ed6	
@@ -310,7 +310,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1529	2f0ec15fdd90aae4	
 06-tables	decision	D1565	c3b46e491169b656	
 06-tables	decision	D1566	a2966926f20f347d	
-06-tables	decision	D1567	58f3599b5b88ae62	
+06-tables	decision	D1567	fe92b11d8e225fed	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
 06-tables	decision	D1569	aa99080617f3ff63	
 06-tables	decision	D1608	8e7112f09499d52d	D1608 moved its numbers with the page trailer, and the chapter states none
 06-tables	decision	D19	e3562c4d5bfc3b70	
@@ -319,6 +319,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D227	0e485be17e32fd20	
 06-tables	decision	D25	fb05accf539590b7	
 06-tables	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D2750	bf376f25a095579b	
+06-tables	decision	D2751	c3bd1f697c55d77a	
+06-tables	decision	D2752	7d1af319681616bc	
+06-tables	decision	D2753	4e660b76ed784253	D1567 and D2753 gained the fold that marks an HNSW log, which the log chapter tells and this one does not
+06-tables	decision	D2754	526fabcc986816e6	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -353,8 +358,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine	483dbe298f8ba83e	
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
-06-tables	tree	src/engine/tree	9730e3b4f9ade72c	
-06-tables	tree	src/index	a4b5ab0db7d41bdc	
+06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
+06-tables	tree	src/index	b33b44ea5cfeb2dd	the decision of the open time now looks each entry up before it is taken back, holds the index's change of shape back while a batch is taken back, and names its price's paths, which the tables chapter does not describe, so it stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -415,7 +420,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	8de5028a1f07379a	
-08-log	chapter	-	0b2ec6d9e9893275	
+08-log	chapter	-	95363bf58d84ceb7	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -424,7 +429,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
-08-log	decision	D1497	5781c3d832549a2e	
+08-log	decision	D1497	3d5a6d27617e2297	
 08-log	decision	D1500	16696d56d5c5e5e2	
 08-log	decision	D1501	96c5c41e43d656a2	
 08-log	decision	D1503	5f8dcb3f6936bc2e	
@@ -457,6 +462,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1644	9309704d4b513ab8	
 08-log	decision	D165	1b96e301ccfdfed1	
 08-log	decision	D25	fb05accf539590b7	
+08-log	decision	D2750	bf376f25a095579b	
+08-log	decision	D2753	4e660b76ed784253	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -489,7 +496,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
-09-storage	decision	D1480	25e5a14fbbf8b6b3	
+09-storage	decision	D1480	75a65a3a9eb9e6f4	D1480 says the walk reads each length from the open file and why, which the chapter already describes as a walk of the files
 09-storage	decision	D1482	ea8eedfa73a91dd5	
 09-storage	decision	D1483	ab423bc8e712f5b8	
 09-storage	decision	D1487	05ad7fa232c57ca6	
@@ -675,7 +682,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	544b35d689252ed7	
+12-replication	chapter	-	accf26d8d91b28c0	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -713,7 +720,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1618	519dd777c3ee29cc	D1618 renamed the mutation its tests describe, which the chapter does not describe
 12-replication	decision	D1620	46c70e0ff5843fb9	
-12-replication	decision	D1621	2235675982f5b6f8	
+12-replication	decision	D1621	6217a09a0a92a91a	
 12-replication	decision	D1622	cfd2059d170f8b19	
 12-replication	decision	D1623	671a612760cd35d6	
 12-replication	decision	D1624	1d582f6637c99d70	
@@ -759,7 +766,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	128c3293d94ea397	
 12-replication	tree	src/spread	18603e9d526c8590	
-13-plugins	chapter	-	3044ba8b2ee0f32e	
+13-plugins	chapter	-	d1f5df1a91b29204	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	8de599b9a4a0325a	The plug-ins chapter cites D15 and D34 for a plug-in index rechecked of its rows, which stays true
 13-plugins	decision	D154	99d293773746800c	
@@ -795,6 +802,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D270	991bd52a22e9645e	
 13-plugins	decision	D274	f1fc12404b087fec	
 13-plugins	decision	D275	57030eff45a3dc5f	
+13-plugins	decision	D2754	526fabcc986816e6	
 13-plugins	decision	D277	3d243e89ea02c81e	
 13-plugins	decision	D278	ca497a1fc05570bb	
 13-plugins	decision	D279	ad0b0111238f293d	

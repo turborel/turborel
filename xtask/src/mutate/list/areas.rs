@@ -36,6 +36,7 @@ mod debugger_api;
 mod declared_types;
 mod keyed_loads;
 mod lane_runs;
+mod mended_lookups;
 mod open_time;
 mod write_costs;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
@@ -421,7 +422,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 40] {
+fn grouping() -> [&'static [Mutation]; 42] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -444,6 +445,7 @@ fn grouping() -> [&'static [Mutation]; 40] {
         &fragments::FRAGMENTS,
         &spread_parts::SPREAD_PARTS,
         &open_time::OPEN_TIME,
+        &mended_lookups::MENDED_LOOKUPS,
         &parallel_builds::PARALLEL_BUILDS,
         &super::counters::COUNTERS,
         &super::metering::METERING,
@@ -463,6 +465,7 @@ fn grouping() -> [&'static [Mutation]; 40] {
         &live_sizes::LIVE_SIZES,
         &table_activity::TABLE_ACTIVITY,
         &tls_offer::TLS_OFFER,
+        &super::rtree_overflow::RTREE_OVERFLOW,
     ]
 }
 

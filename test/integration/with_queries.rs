@@ -36,7 +36,7 @@ fn refused(s: &Session, sql: &str) -> Option<Code> {
 /// The SQLCODE class of `sql`'s refusal as it is bound, and the rule it
 /// cites.
 fn broken(s: &Session, sql: &str) -> Option<(Code, String)> {
-    s.open_cursor(sql).err().map(|e| (e.code, e.rule.unwrap_or_default()))
+    s.open_cursor(sql).err().map(|e| (e.code, e.rule().unwrap_or_default().to_owned()))
 }
 
 /// The SQLCODE class of a statement's refusal.

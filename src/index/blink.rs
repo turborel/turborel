@@ -37,6 +37,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::counted::Files;
 use super::stats::KeyCounts;
+use super::visited;
 use super::{
     BTREE_METHOD, Encoded, Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, KeyProbe, LoadKind, MOST_COUNTED, Probe, RowIds,
     SortedLoad, load_by_one,
@@ -305,19 +306,6 @@ impl BLinkIndex {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    /// The entries `rows` gave and `holds` looked up on this thread, for a
-    /// test of what recovery's mending reads (`db/recovery/tests.rs`).
-    pub(crate) static VISITED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// Counts `entries` more visited on this thread.
-#[cfg(test)]
-fn visited(entries: usize) {
-    VISITED.with(|v| v.set(v.get().saturating_add(u64::try_from(entries).unwrap_or(u64::MAX))));
-}
-
 impl Index for BLinkIndex {
     fn insert(&self, key: Key, row: RowId) -> Result<()> {
         self.insert_alone(key, row).map(drop)
@@ -391,19 +379,48 @@ impl Index for BLinkIndex {
         let scan = self.tree.scan(Bound::Included(&prefix), Bound::Excluded(&end), Direction::Forward);
         let found: Vec<RowId> =
             scan.map(|entry| entry.and_then(|(found, value)| noted(split(&found)?.1, &value))).collect::<Result<_>>()?;
-        #[cfg(test)]
         visited(found.len());
         Ok(found)
     }
 
+    /// One look up of the entry.
+    fn holds_one(&self) -> bool {
+        true
+    }
     /// One look up of the entry, as entries are in key order, then row id.
     /// A key too long for an entry has none.
     fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
         let mut entry = self.prefix(key)?;
         entry.extend_from_slice(&row.to_be_bytes());
-        #[cfg(test)]
         visited(1);
         Ok(entry.len() <= self.tree.max_key() && self.tree.get(&entry)?.is_some())
+    }
+
+    /// Every count of the entry, taken in one descent. A key too long for
+    /// an entry has none, as `holds` finds.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let mut entry = self.prefix(key)?;
+        entry.extend_from_slice(&row.to_be_bytes());
+        if entry.len() > self.tree.max_key() {
+            return Ok(Some(false));
+        }
+        let mut counted = 0_u32;
+        self.tree.update_alone_into(&entry, 0, |old, _| {
+            counted = old.map(count_of).transpose()?.map_or(0, |n| n.max(1));
+            Ok(if old.is_some() { Updated::Remove } else { Updated::Keep })
+        })?;
+        (0..counted).for_each(|_| self.keys.removed());
+        Ok(Some(counted > 0))
+    }
+
+    /// Its tree's taking out of leaves, held back.
+    fn hold_shape(&self) -> bool {
+        self.tree.hold_taking_out();
+        true
+    }
+
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        self.tree.take_out_held(threads)
     }
 
     /// The key's entries, adjacent in the tree, read a leaf at a time as

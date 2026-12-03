@@ -36,6 +36,11 @@ fn order(a: &(Vec<Value>, RowId), b: &(Vec<Value>, RowId)) -> Ordering {
     keys.unwrap_or(Ordering::Equal).then(a.1.cmp(&b.1))
 }
 
+/// Whether key `k` is `key`, a null equal to a null.
+fn same(k: &[Value], key: &[Value]) -> bool {
+    k.len() == key.len() && k.iter().zip(key).all(|(a, b)| (a.is_null() && b.is_null()) || compare(a, b) == Some(Ordering::Equal))
+}
+
 /// The index of `locator`, if its file is there.
 fn load(locator: &[u8]) -> Answer<Option<Ix>> {
     let bytes = match std::fs::read(PathBuf::from(String::from_utf8_lossy(locator).into_owned())) {
@@ -149,12 +154,20 @@ impl IndexMethod for Sorted {
         Ok((page.into_iter().map(|(key, id)| (*id, key.clone())).collect(), next))
     }
     fn rows(&mut self, locator: &[u8], key: &[Value]) -> Answer<Vec<RowId>> {
-        let same = |k: &[Value]| {
-            k.len() == key.len() && k.iter().zip(key).all(|(a, b)| (a.is_null() && b.is_null()) || compare(a, b) == Some(Ordering::Equal))
-        };
-        let mut ids: Vec<RowId> = index(locator)?.entries.iter().filter(|(k, _)| same(k)).map(|(_, id)| *id).collect();
+        let mut ids: Vec<RowId> = index(locator)?.entries.iter().filter(|(k, _)| same(k, key)).map(|(_, id)| *id).collect();
         ids.dedup();
         Ok(ids)
+    }
+    /// One binary search of the entries, in order of key, then row. A key
+    /// with a null, which `order` cannot place, is looked for entry by
+    /// entry.
+    fn holds(&mut self, locator: &[u8], key: &[Value], id: RowId) -> Answer<bool> {
+        let entries = index(locator)?.entries;
+        if key.iter().any(Value::is_null) {
+            return Ok(entries.iter().any(|(k, i)| *i == id && same(k, key)));
+        }
+        let wanted = (key.to_vec(), id);
+        Ok(entries.binary_search_by(|e| order(e, &wanted)).is_ok_and(|at| entries.get(at).is_some_and(|(k, _)| same(k, key))))
     }
     fn nearest(&mut self, locator: &[u8], near: &Near) -> Answer<Vec<(f64, RowId, Vec<Value>)>> {
         let mut all: Vec<(f64, RowId, Vec<Value>)> =

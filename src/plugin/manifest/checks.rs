@@ -2,7 +2,7 @@
 //! (RULES.md D168), that the grammar cannot hold.
 
 use super::{BOUND, Declared, NON_NEGATIVE, ObjectKind, REWRITTEN, SERVED_PARTS, STANDARD_AGGREGATES, SYMMETRIC, TRIANGLE};
-use super::{EQUALITY, EXPRESSIONS, NEAREST, RANGE};
+use super::{EQUALITY, EXPRESSIONS, HOLDS, NEAREST, RANGE};
 use crate::error::Result;
 use crate::plugin::errors::invalid_manifest;
 use crate::vector::Element;
@@ -94,7 +94,7 @@ fn check_language(d: &Declared) -> Result<()> {
 /// names unknown.
 fn check_supports(d: &Declared) -> Result<()> {
     let searches = [EQUALITY, RANGE, NEAREST];
-    if let Some(s) = d.supports.iter().find(|s| !searches.contains(&s.as_str()) && s.as_str() != EXPRESSIONS) {
+    if let Some(s) = d.supports.iter().find(|s| !searches.contains(&s.as_str()) && ![EXPRESSIONS, HOLDS].contains(&s.as_str())) {
         return Err(invalid_manifest(&format!("INDEX METHOD {} supports no search {s}", d.name)));
     }
     if !d.supports.iter().any(|s| searches.contains(&s.as_str())) {

@@ -1,7 +1,10 @@
 //! \[DESIGN\] Versioned R-link nodes. Both leaf and branch entries occupy
 //! 48 bytes. Each holds four f64 bounds, an id, and a count (leaf) or a
 //! split stamp (branch). Coordinates retain all their bits; there is no inward
-//! rounding that could make a search miss an entry.
+//! rounding that could make a search miss an entry. A leaf entry whose
+//! count has its high bit set stands for the rows of its rectangle moved
+//! to the overflow tree, its id their generation and the rest of its
+//! count how many rows (`overflow.rs`, RULES.md D2752).
 
 use crate::bytes::{Put, Reader};
 use crate::disk::pager::PageId;
@@ -28,6 +31,9 @@ pub(super) const MAX_LEVEL: u8 = 63;
 const WORD: usize = 8;
 /// An entry's fields, four coordinates, an id and a count or stamp.
 const ENTRY_WORDS: usize = 6;
+/// The bit of a leaf entry's count that marks the rows of its rectangle
+/// held in the overflow tree. An ordinary count stays below it.
+pub(super) const OVERFLOWED: u64 = 1 << 63;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Entry {
@@ -36,6 +42,20 @@ pub(super) struct Entry {
     pub(super) id: u64,
     /// Reference count at a leaf; expected split stamp in a branch.
     pub(super) value: u64,
+}
+
+impl Entry {
+    /// Whether it is a leaf's entry for rows held in the overflow tree,
+    /// its id their generation (`overflow.rs`).
+    pub(super) fn overflowed(&self) -> bool {
+        self.value & OVERFLOWED != 0
+    }
+
+    /// The rows it stands for at a leaf, its count's low bits for rows
+    /// held in the overflow tree, else one.
+    pub(super) fn rows(&self) -> u64 {
+        if self.overflowed() { self.value & !OVERFLOWED } else { 1 }
+    }
 }
 
 pub(super) struct Node {
@@ -66,7 +86,7 @@ impl Node {
     /// Becomes the node `bytes` hold, reusing its entries' allocation. The
     /// header is read field by field. The entries, fixed 48-byte records,
     /// are read as whole 8-byte words. Each entry is checked for finite,
-    /// ordered bounds, and a leaf entry for a nonzero count.
+    /// ordered bounds, and a leaf entry for a nonzero count or rows.
     pub(super) fn parse_into(&mut self, bytes: &[u8]) -> Result<()> {
         let mut r = Reader::new(bytes, "R-link node");
         let (level, stamp, right, flags, count) = header(&mut r)?;
@@ -86,7 +106,7 @@ impl Node {
             let [min_x, min_y, max_x, max_y] = [min_x, min_y, max_x, max_y].map(|w| f64::from_bits(u64::from_le_bytes(*w)));
             let bounds = Bounds::new([min_x, min_y], [max_x, max_y]).map_err(|_| corrupt("its bounds are invalid"))?;
             let (id, value) = (u64::from_le_bytes(*id), u64::from_le_bytes(*value));
-            if level == 0 && value == 0 {
+            if level == 0 && value & !OVERFLOWED == 0 {
                 return Err(corrupt("a leaf entry has no references"));
             }
             self.entries.push(Entry { bounds, id, value });

@@ -10,20 +10,26 @@
 //! leaves of `FILL` of a node. Tiled bottom-up instead, each level's
 //! slabs would cut across the slabs below, so siblings' envelopes would
 //! overlap and later inserts would widen leaves into each other.
-//! Identical entries become one counted entry. Entries the memory budget
+//! Identical entries become one counted entry, and a rectangle of more
+//! rows than the overflow threshold one entry standing for its rows in
+//! the overflow tree (`runs.rs`, RULES.md D2752). Entries the memory budget
 //! can hold are sorted and tiled in memory (`held.rs`). The rest go
 //! through the work area's sorted spill.
 //!
 //! The packed tree is made beside the tree, unreachable until done. Then,
-//! with every writer of the tree held out by its row locks, the entries
+//! with every writer of the tree held out by its stripe locks, the entries
 //! the tree holds, written while the load ran, are inserted into it, and
-//! the meta page names its root. The old nodes are retired, freed once no
+//! the meta page names its root. The packed tree shares the tree's
+//! overflow tree, and the rows of an old entry standing for overflow rows
+//! are inserted one by one, their generation dropped once no scan can
+//! still read it. The old nodes are retired, freed once no
 //! scan can still reach them. So a load works on a tree that writers keep
 //! changing, as CREATE INDEX's build does, and a failed load changes
 //! nothing. Each sort gets half the work area of the one whose records it
 //! is read from, as it runs while those are still being read.
 
 mod held;
+mod runs;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -65,12 +71,14 @@ pub(super) fn fill(capacity: usize) -> usize {
     capacity.saturating_mul(FILL.0).checked_div(FILL.1).unwrap_or_default().max(2)
 }
 
-/// The packed nodes made so far, and the next stamp to give.
+/// The packed nodes made so far, the next stamp to give, and the
+/// overflow generations made.
 struct Packer<'a> {
     tree: &'a RTree,
     next: u64,
     fill: usize,
     pages: Vec<PageId>,
+    made: runs::Made,
 }
 
 impl RTree {
@@ -85,7 +93,7 @@ impl RTree {
     pub fn load(&self, entries: &mut dyn Iterator<Item = Result<(Bounds, RowId)>>, (areas, area): (&WorkAreas, Area)) -> Result<()> {
         let half = Area::new(area.bytes.checked_div(2).unwrap_or_default(), area.batch);
         let first = self.meta_fields()?.next;
-        let side = RTree::create_from(Arc::clone(&self.inner.pool), self.inner.file, first)?;
+        let side = RTree::create_from((Arc::clone(&self.inner.pool), self.inner.file), first, Some(self.clone()))?;
         let loaded = side.pack(entries, (areas, half), first).and_then(|()| self.absorb(&side));
         if loaded.is_err() {
             // Nothing links to the side tree, so failing to free it leaks
@@ -99,7 +107,8 @@ impl RTree {
     /// the budget holds them (`held.rs`), else through the work area's
     /// sorted spill.
     fn pack(&self, entries: &mut dyn Iterator<Item = Result<(Bounds, RowId)>>, work: (&WorkAreas, Area), first: u64) -> Result<()> {
-        let mut packer = Packer { tree: self, next: first.saturating_add(1), fill: fill(self.inner.capacity), pages: Vec::new() };
+        let fill = fill(self.inner.capacity);
+        let mut packer = Packer { tree: self, next: first.saturating_add(1), fill, pages: Vec::new(), made: Vec::new() };
         let mut gathered = held::gather(entries, work.0.budget())?;
         let built = if gathered.all {
             packer.pack_held(&mut gathered.entries)
@@ -122,21 +131,31 @@ impl RTree {
     fn publish(&self, root: Option<Entry>, next: u64) -> Result<()> {
         let meta = self.meta_fields()?;
         let Some(root) = root else { return Ok(()) };
-        *self.inner.pool.write(self.inner.file, self.inner.meta)? = meta_bytes(Meta { root: PageId(root.id), stamp: root.value, next });
+        *self.inner.pool.write(self.inner.file, self.inner.meta)? =
+            meta_bytes(Meta { root: PageId(root.id), stamp: root.value, next, ..meta });
         self.inner.pool.free(self.inner.file, meta.root)
     }
 
     /// Moves this tree's entries into `side`, with every writer held out,
     /// and puts `side`'s root in its place; its old nodes are retired.
     fn absorb(&self, side: &RTree) -> Result<()> {
-        let _writers: Vec<_> = self.inner.rows.iter().map(lock_builtin).collect();
+        let _writers: Vec<_> = self.inner.stripes.iter().map(lock_builtin).collect();
         let pin = self.pin();
         let mut old = Vec::new();
+        let mut generations = Vec::new();
         let mut walk = Walk::new(self.clone(), None);
         while let Some((id, node)) = walk.node()? {
             old.push(id);
-            if node.level == 0 {
-                node.entries.iter().try_for_each(|e| side.insert_counted(e.bounds, e.id, e.value))?;
+            for e in node.entries.iter().filter(|_| node.level == 0) {
+                if !e.overflowed() {
+                    side.insert_counted(e.bounds, e.id, e.value)?;
+                    continue;
+                }
+                for row in self.overflow_rows(e)? {
+                    let (row, count) = row?;
+                    side.insert_counted(e.bounds, row, count)?;
+                }
+                generations.push((e.bounds, e.id));
             }
         }
         drop(walk);
@@ -145,11 +164,14 @@ impl RTree {
             let _meta = self.inner.locks.lock(self.inner.meta)?;
             let mine = self.meta_fields()?;
             let next = mine.next.max(packed.next);
-            *self.inner.pool.write(self.inner.file, self.inner.meta)? = meta_bytes(Meta { next, ..packed });
+            *self.inner.pool.write(self.inner.file, self.inner.meta)? = meta_bytes(Meta { next, overflow: mine.overflow, ..packed });
         }
         for id in old {
             self.inner.epochs.retire(id);
             self.inner.retired.fetch_add(1, Ordering::Relaxed);
+        }
+        for (bounds, generation) in generations {
+            self.drop_later(bounds, generation);
         }
         drop(pin);
         // The side tree's meta page is known to no one else, and failing
@@ -176,9 +198,11 @@ impl Packer<'_> {
         });
         let sorted = sorted_records(work.0, work.1, &mut encoded)?;
         drop(encoded);
-        let mut merged = coalesced(sorted);
+        let mut merged = runs::Folded::new(self.tree, coalesced(sorted));
         let height = self.height(count)?;
-        Ok(self.tile(height, &mut merged, count, work)?.pop())
+        let tiled = self.tile(height, &mut merged, count, work);
+        self.made.append(&mut merged.made);
+        Ok(tiled?.pop())
     }
 
     /// The nodes at `level` holding `entries`, at most `count`, in X
@@ -261,11 +285,15 @@ impl Packer<'_> {
         Ok(Entry { bounds, id: id.0, value: stamp })
     }
 
-    /// Frees the nodes made, which nothing links to after a failure. A
-    /// failure to free leaks a page only.
+    /// Frees the nodes made, which nothing links to after a failure, and
+    /// drops the rows of the overflow generations made, which no entry
+    /// names then. A failure to free leaks a page or rows only.
     fn discard(&mut self) {
         for id in self.pages.drain(..) {
             let _ = self.tree.inner.pool.free(self.tree.inner.file, id);
+        }
+        for (bounds, generation) in self.made.drain(..) {
+            let _ = self.tree.drop_rows(bounds, generation);
         }
     }
 }

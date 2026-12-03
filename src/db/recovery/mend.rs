@@ -6,19 +6,27 @@
 //! other key its images had. Rows not touched keep their entries.
 //!
 //! The changes are decoded once more after their undo, as they are redone.
-//! The entries of each change's images are gathered then, and looked up in
-//! batches on the workers (`Index::holds`). Those of every index are
-//! spread over every worker by the hash of their row. The few an index
-//! holds are then taken back on the thread mending, in the order the batch
-//! met them. A removal may take a leaf out of a B-link tree, whose page is
-//! freed once no operation on the tree may hold it (RULES.md D814). Were
-//! the removals made on the workers beside each other's look ups, which
-//! pages were freed, and when, would hang on how the threads met. Made on
-//! one thread after them, they free what a taking back on one thread
-//! frees, at the same points, so a database's pages and the room it
-//! reports are the same however its threads ran. The image after of a
-//! change logged past the capture the indexes were reopened by is left
-//! out, as they hold no entry it made (`Analysis::may_hold`). That takes
+//! The entries of each change's images are gathered then, and taken back
+//! in batches on the workers, those of every index spread over every
+//! worker by the hash of their row. A removal may change an index's shape,
+//! as one that leaves a B-link tree's leaf sparse takes the leaf out and
+//! frees its page once no operation on the tree may hold it (RULES.md
+//! D814). Made on several workers at once, which leaves were taken out,
+//! and which pages freed when, would hang on how the threads met, and so
+//! would a database's pages and the room it reports. So an index that can
+//! holds its change of shape back while a batch is taken back
+//! (`Index::hold_shape`). Its removals then change only entries, and the
+//! entries left are the same whatever the order. Once the batch is taken
+//! back, each such index makes the change held back, as a tree takes out
+//! the leaves noted, each parent's in the order of their pages on one
+//! worker, as no two parents' leaves share a page, and frees their pages
+//! in the order of their numbers on this thread (`engine/tree/held.rs`).
+//! Of an index that cannot, the workers only look the entries up
+//! (`Index::holds`), and those it holds are taken back after, in the order
+//! the batch met them, by one worker of its own. So a database's pages and
+//! the room it reports are the same however its threads ran. The image
+//! after of a change logged past the capture the indexes were reopened by
+//! is left out, as they hold no entry it made (`Analysis::may_hold`). That takes
 //! back the row's key now too, because a row recovery touched is as one of
 //! its images left it.
 //! The rows each change touched are kept in a list that spills, apart from
@@ -44,6 +52,14 @@
 //! again first, so its hint is the one the read gave (RULES.md D500). So
 //! the indexes hold what a mending on one thread leaves, entry by entry, or
 //! for a graph the same rows and vectors (RULES.md D1529).
+//!
+//! Each look up costs as much however many rows share its key and however
+//! many entries the index holds, as every built-in method looks up the one
+//! entry (`Index::holds_one`, RULES.md D2750). So mending is linear in the
+//! rows recovery touched. Of an index whose `holds` reads its key's rows,
+//! as a plug-in's that answers no ask of one entry, the entries of a batch
+//! are grouped by key first, and each key's rows read once for all of
+//! them.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -97,12 +113,19 @@ struct Mended {
     index: Arc<dyn Index>,
     /// Whether its concurrent load takes its entries.
     concurrent: bool,
+    /// Whether its `holds` looks up the one entry (`Index::holds_one`).
+    one: bool,
     /// Whether its entries are spread over every worker, as they are of a
     /// concurrent or prepared load.
     spread: bool,
     /// The entries added, and the nanoseconds spent looking up and adding.
     added: AtomicU64,
     spent: AtomicU64,
+}
+
+/// The entry wanted at `at` of `wanted`.
+fn placed(wanted: &[Wanted], at: usize) -> Result<&Wanted> {
+    wanted.get(at).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended entry has no place in its batch"))
 }
 
 /// What a worker made of an entry wanted, for the thread mending to end in
@@ -128,12 +151,15 @@ struct Batch {
     threads: usize,
     /// Whether its entries are taken back, not made.
     taking: bool,
+    /// By slot, whether each index holds its change of shape back while
+    /// the batch is taken back, so the workers take back its entries.
+    held: Vec<bool>,
 }
 
 impl Batch {
     /// A batch made on `threads` threads once it holds `most` bytes.
     fn new(threads: usize, most: usize) -> Batch {
-        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false }
+        Batch { indexes: Vec::new(), wanted: Vec::new(), bytes: 0, most, threads: threads.max(1), taking: false, held: Vec::new() }
     }
 
     /// A batch whose entries are taken back, every entry of a row under a
@@ -151,7 +177,8 @@ impl Batch {
         let concurrent = !prepared && index.concurrent_load(LoadKind::BesideWriters).is_some();
         let (added, spent) = (AtomicU64::new(0), AtomicU64::new(0));
         let (name, method, index) = (ix.name.clone(), ix.method.clone(), Arc::clone(index));
-        self.indexes.push(Mended { name, method, index, concurrent, spread: prepared || concurrent, added, spent });
+        let one = index.holds_one();
+        self.indexes.push(Mended { name, method, index, concurrent, one, spread: prepared || concurrent, added, spent });
         self.indexes.len().saturating_sub(1)
     }
 
@@ -178,17 +205,27 @@ impl Batch {
         self.indexes.get(slot).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended index has no slot"))
     }
 
-    /// Makes the entry `w` if its index lacks it. It gives the work of the
-    /// add, prepared, of a method whose entries are added in order. Of a
-    /// batch taking back, it gives whether the index holds the entry.
-    fn made(&self, w: &Wanted) -> Result<Option<Made>> {
+    /// Makes the entry `w` if its index lacks it, `known` saying whether
+    /// it holds it if that was read before. It gives the work of the add,
+    /// prepared, of a method whose entries are added in order. Of a batch
+    /// taking back, it takes the entry back if its index holds its change
+    /// of shape back, else gives whether the index holds it.
+    fn made(&self, w: &Wanted, known: Option<bool>) -> Result<Option<Made>> {
         let mended = self.mended(w.slot)?;
         let index = &mended.index;
         timed(&mended.spent, || {
-            if self.taking {
-                return Ok(index.holds(&w.key, w.row)?.then_some(Made::Held));
+            if self.taking && self.held.get(w.slot).copied().unwrap_or(false) {
+                let gone = known == Some(false);
+                return if gone { Ok(None) } else { take_back(&**index, &w.key, w.row).map(|()| None) };
             }
-            if index.holds(&w.key, w.row)? {
+            let held = match known {
+                Some(held) => held,
+                None => index.holds(&w.key, w.row)?,
+            };
+            if self.taking {
+                return Ok(held.then_some(Made::Held));
+            }
+            if held {
                 return Ok(None);
             }
             // The leaf the read noted, on the thread that adds the entry,
@@ -207,41 +244,118 @@ impl Batch {
     }
 
     /// Worker `me`'s part of `wanted`, each entry it owns made, in order,
-    /// and what is left to end, each with its place in `wanted`.
-    fn part(&self, wanted: &[Wanted], me: usize) -> Result<Vec<(usize, Made)>> {
+    /// and what is left to end, each with its place in `wanted`. `known`
+    /// holds, by place, whether an index holds an entry read before.
+    fn part(&self, (wanted, known): (&[Wanted], &[Option<bool>]), me: usize) -> Result<Vec<(usize, Made)>> {
         let mut made = Vec::new();
         for (at, w) in wanted.iter().enumerate().filter(|(_, w)| self.owner(w.slot, w.row) == me) {
-            if let Some(m) = self.made(w)? {
+            if let Some(m) = self.made(w, known.get(at).copied().flatten())? {
                 made.push((at, m));
             }
         }
         Ok(made)
     }
 
+    /// Whether each entry of `wanted` is held, by place, of an index whose
+    /// `holds` does not look up the one entry (`Index::holds_one`), and
+    /// whose key other entries of the batch want too. Each such key's rows
+    /// are read once, and every entry of it is answered from them, so the
+    /// rows of a key are read once a batch, not once an entry (RULES.md
+    /// D2750). Others are left to `holds`.
+    fn known(&self, wanted: &[Wanted]) -> Result<Vec<Option<bool>>> {
+        let mut known = vec![None; wanted.len()];
+        let grouped = |w: &Wanted| self.indexes.get(w.slot).is_some_and(|m| !m.one);
+        let mut keyed: Vec<(usize, &Wanted)> = wanted.iter().enumerate().filter(|(_, w)| grouped(w)).collect();
+        keyed.sort_by(|(_, a), (_, b)| (a.slot, &a.key).cmp(&(b.slot, &b.key)));
+        for run in keyed.chunk_by(|(_, a), (_, b)| a.slot == b.slot && a.key == b.key).filter(|run| run.len() > 1) {
+            let Some((_, first)) = run.first() else { continue };
+            let mended = self.mended(first.slot)?;
+            let mut rows = timed(&mended.spent, || mended.index.rows(&first.key))?;
+            crate::index::visited(rows.len());
+            rows.sort_unstable();
+            for (at, w) in run {
+                if let Some(slot) = known.get_mut(*at) {
+                    *slot = Some(rows.binary_search(&w.row).is_ok());
+                }
+            }
+        }
+        Ok(known)
+    }
+
     /// Makes the entries gathered, each row's once in each index, on the
-    /// workers, then ends what they left in the batch's order on this
-    /// thread: adds those prepared, and of a batch taking back, takes back
-    /// each entry an index holds.
+    /// workers, then ends what they left in the batch's order: adds those
+    /// prepared on this thread. Of a batch taking back, each index that can
+    /// holds its change of shape back while the workers take back its
+    /// entries, and makes it after. Each entry held by an
+    /// index that cannot is then taken back, each index's on one worker
+    /// (`taken_back`).
     fn run(&mut self) -> Result<()> {
         let mut seen = HashSet::new();
         let taking = self.taking;
         let wanted: Vec<Wanted> = std::mem::take(&mut self.wanted).into_iter().filter(|w| taking || seen.insert((w.slot, w.row))).collect();
         self.bytes = 0;
-        let mut made = if self.threads <= 1 { self.part(&wanted, 0)? } else { self.parts(&wanted)? };
+        if taking {
+            self.held = self.indexes.iter().map(|m| m.index.hold_shape()).collect();
+        }
+        let known = self.known(&wanted)?;
+        let mut made = if self.threads <= 1 { self.part((&wanted, &known), 0)? } else { self.parts((&wanted, &known))? };
         made.sort_unstable_by_key(|(at, _)| *at);
+        if self.taking {
+            let held: Vec<usize> = made.iter().map(|(at, _)| *at).collect();
+            self.taken_back(&wanted, &held)?;
+            return self.reshaped();
+        }
         for (at, m) in made {
-            let w = wanted.get(at).ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a mended entry has no place in its batch"))?;
-            self.end(w, m)?;
+            self.end(placed(&wanted, at)?, m)?;
         }
         Ok(())
     }
 
-    /// Ends `made`, what a worker made of `w`: its add prepared, or its
-    /// entry held taken back.
+    /// Takes back each entry held of `held`, by its place in `wanted`, in
+    /// the batch's order. The entries of each index are taken back by one
+    /// worker of their own, so the removals in an index that cannot hold
+    /// its change of shape back change it as one thread taking back alone
+    /// changes it, whatever the other workers do in theirs.
+    fn taken_back(&self, wanted: &[Wanted], held: &[usize]) -> Result<()> {
+        if held.is_empty() {
+            return Ok(());
+        }
+        let threads = self.threads.min(self.indexes.len()).max(1);
+        let next = AtomicUsize::new(0);
+        let run = || {
+            let me = next.fetch_add(1, Ordering::Relaxed);
+            for &at in held {
+                let w = placed(wanted, at)?;
+                if w.slot.checked_rem(threads) == Some(me) {
+                    let mended = self.mended(w.slot)?;
+                    timed(&mended.spent, || take_back(&*mended.index, &w.key, w.row))?;
+                }
+            }
+            Ok(())
+        };
+        for done in crate::threads::on_threads("mend", threads, &run)? {
+            done?;
+        }
+        Ok(())
+    }
+
+    /// Makes each change of shape held back while the batch was taken
+    /// back, index by index in the order of their slots, each on the
+    /// workers as its method can (`Index::reshape_held`).
+    fn reshaped(&mut self) -> Result<()> {
+        let threads = self.threads;
+        for (mended, _) in self.indexes.iter().zip(std::mem::take(&mut self.held)).filter(|(_, held)| *held) {
+            timed(&mended.spent, || mended.index.reshape_held(threads))?;
+        }
+        Ok(())
+    }
+
+    /// Ends `made`, what a worker made of `w`: its add prepared. An entry
+    /// held is taken back by `taken_back`, and needs nothing here.
     fn end(&self, w: &Wanted, made: Made) -> Result<()> {
         let mended = self.mended(w.slot)?;
         match made {
-            Made::Held => timed(&mended.spent, || take_back(&*mended.index, &w.key, w.row)),
+            Made::Held => Ok(()),
             Made::Prepared(p) => {
                 let load = mended.index.prepared_load(LoadKind::BesideWriters);
                 let load = load.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a prepared entry's index has no prepared load"))?;
@@ -250,12 +364,12 @@ impl Batch {
         }
     }
 
-    /// `part` of `wanted` on each worker, a thread each of the thread
-    /// manager's, the caller's own among them, joined. Each thread takes
-    /// the next part not taken.
-    fn parts(&self, wanted: &[Wanted]) -> Result<Vec<(usize, Made)>> {
+    /// `part` of `batch`, its entries wanted and what is known of them, on
+    /// each worker, a thread each of the thread manager's, the caller's own
+    /// among them, joined. Each thread takes the next part not taken.
+    fn parts(&self, batch: (&[Wanted], &[Option<bool>])) -> Result<Vec<(usize, Made)>> {
         let next = AtomicUsize::new(0);
-        let run = || self.part(wanted, next.fetch_add(1, Ordering::Relaxed));
+        let run = || self.part(batch, next.fetch_add(1, Ordering::Relaxed));
         let mut all = Vec::new();
         for made in crate::threads::on_threads("mend", self.threads, &run)? {
             all.extend(made?);
@@ -430,6 +544,12 @@ impl State {
     }
 }
 
+// Unit tests of the work mending does for each method (RULES.md D2750).
+#[cfg(test)]
+mod linear;
+// Unit tests of the work a replica's mending does (RULES.md D2750).
+#[cfg(test)]
+mod replica;
 // Unit tests of the take back on the workers (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

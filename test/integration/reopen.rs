@@ -380,7 +380,7 @@ fn constraint_names_are_recovered_in_their_schema() {
     let s = db.session("U");
     assert_eq!(crate::common::sorted(&s, sql), vec!["U,KEYED", "U,POSITIVE"]);
     let refused = s.run("INSERT INTO S2.T VALUES (-1)").unwrap_err();
-    assert_eq!(refused.subject.and_then(|subject| subject.constraint), Some(("U".to_owned(), "POSITIVE".to_owned())));
+    assert_eq!(refused.subject().and_then(|subject| subject.constraint.clone()), Some(("U".to_owned(), "POSITIVE".to_owned())));
 }
 
 /// Verifies: [DESIGN] RULES.md D25; [ISO/IEC 9075:1992 §11.11 GR2 note]. A

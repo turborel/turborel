@@ -72,7 +72,7 @@ fn refused_as(user: &str, sql: &str) -> SqlError {
 
 /// Whether `e` cites `rule`.
 fn cites(e: &SqlError, rule: &str) -> bool {
-    e.rule.as_deref().is_some_and(|r| r.contains(rule))
+    e.rule().is_some_and(|r| r.contains(rule))
 }
 
 /// Whether `e` is a Syntax Rule violation citing `rule`.

@@ -27,8 +27,8 @@ impl SqlError {
     /// in this one is not told again, its triggers joined to this one's.
     #[must_use]
     pub fn triggered(trigger: String, mut cause: SqlError) -> SqlError {
-        let mut chain = match cause.triggered.take() {
-            Some(inner) => *inner,
+        let mut chain = match cause.take_chain() {
+            Some(inner) => inner,
             None => Triggered { triggers: Vec::new(), cause },
         };
         chain.triggers.push(trigger);
@@ -39,7 +39,7 @@ impl SqlError {
             chain.cause.described()
         );
         let mut e = SqlError::new(chain.cause.code, msg).with_state(SqlState::TRIGGERED_ACTION_EXCEPTION);
-        e.triggered = Some(Box::new(chain));
+        e.set_chain(chain);
         e
     }
 }
@@ -85,7 +85,7 @@ mod tests {
         let e = SqlError::triggered("S.T".to_owned(), root());
         assert_eq!(e.msg, "the triggered action of trigger S.T failed: SQLSTATE 22012: a divisor shall not be 0 [X3.135-1986 §5.9 GR5]");
         assert_eq!((e.code, e.sqlstate()), (Code::Data, SqlState::TRIGGERED_ACTION_EXCEPTION));
-        assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §15.21 GR6m"));
+        assert_eq!(e.rule(), Some("ISO/IEC 9075-2:2023 §15.21 GR6m"));
     }
 
     /// Verifies: [ISO/IEC 9075-2:2023 §15.21 GR6m] RULES.md D1585. Actions

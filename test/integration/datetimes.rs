@@ -376,7 +376,7 @@ fn a_default_takes_the_defining_displacement_5_3() {
 /// raises as it runs.
 fn run_refused(s: &Session, sql: &str) -> (i32, String, Option<String>) {
     let e = s.run(sql).expect_err(sql);
-    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule)
+    (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.rule().map(str::to_owned))
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.7.2, §5.3 SR43, §6.1 GR8, §6.42 GR5b

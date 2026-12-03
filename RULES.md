@@ -1149,11 +1149,18 @@ as the core of its verification approach (§8).
 | D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
 | D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
 | D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
+| D2750 | Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch |
+| D2751 | A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key |
+| D2752 | An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it |
+| D2753 | A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows, and a checkpoint folds an HNSW log an open would replay |
+| D2754 | A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows |
 | D2755 | A replica's links take TLS 1.3 alone, at both ends, whatever the clients' least version |
 | D2756 | SERVER.TLS_LEAST_VERSION is the least TLS a client's connection takes, 1.3 by default, read as each connection is secured |
 | D2757 | SERVER.TLS_KEY_EXCHANGE names the key exchange groups in order, rustls's hybrid order by default, for clients and links alike |
 | D2758 | The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise |
 | D2759 | A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3 |
+| D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
+| D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 
 ### The project
 
@@ -6463,7 +6470,14 @@ The evaluation recurses as the plan nests and as functions call
 functions. So it counts each operation evaluated within another, each
 FLWOR clause and each call, and is SQLCODE -900 past `xquery::MAX_DEPTH`,
 256. The deepest evaluation of each shape that a test tries runs within
-half of a thread's default stack.
+half of a thread's default stack, 1 MiB. The deepest of them, a
+recursive function binding a FLWOR variable at each level, was measured
+in the tests' build on hosted runners of Linux, macOS and Windows. It
+needed at most 842,528 octets, on macOS, so a fifth of that 1 MiB is
+left. Each frame it recurs through holds results that may hold an
+error, so the error is kept small for it (D1585). An error of 88 octets
+once took it to 1,053,344 octets on macOS, past the 1 MiB. The threads
+that run statements have the stack of D1472, eight times as much.
 
 - A sequence holds at most `xml::MAX_NODES` items, and a string at most
   `xml::MAX_TEXT` octets.
@@ -8448,7 +8462,7 @@ MEMORY.WORK_BYTES as above. Both tile the same tree.
 CREATE INDEX fills an index while writers keep it up to date (D27), so
 `Index::load_beside_writers` lets a method build beside them. The rtree
 packs into a side tree no one can reach. It then holds out every writer
-by taking all its row-lock stripes, inserts the entries the writers made
+by taking all its stripe locks, inserts the entries the writers made
 into the side tree, and names the side tree's root in the meta page. The
 old nodes are retired. Recovery, coordinator tables and reopening call
 `Index::load`, which is the same load into an empty tree. A failed load
@@ -20866,7 +20880,8 @@ Nothing a debugger does may leave its target stuck.
   does when its connection drops. The target's next debugger may
   attach.
 - The target session's end tells its debugger (`Event::Ended`), whose
-  waits then return at once.
+  waits then return at once. It is detached, and its next Detach
+  succeeds all the same (D2765).
 - A paused statement canceled fails as canceled (SQLCODE -920), as a
   lock wait does. The pause looks at its Stop as a lock wait does,
   every 20 ms (`PAUSE_POLL`), and the debugger is told
@@ -31484,6 +31499,14 @@ the next open, and at its length if the manager opens it first. The side
 files and the catalog are also kept apart, as the reserve is derived of
 them. A database opened from no directory counts none.
 
+The walk opens each file and reads its length from the open file, as
+the manager does. A length read from the listing of a directory alone
+is the one the system last wrote to that listing. On Windows a file
+held open and growing is listed at an older length until it is closed,
+so such a walk was found short of the files, a log segment being
+written among them, by the bytes written since. The tests that compare
+the count with the files walk them the same way.
+
 #### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
 
 An operator needs to stop a database's changes for a while, for a
@@ -32108,12 +32131,14 @@ whether the row has an entry under a key (`Index::holds`, recovery's
 method that keeps its entries in an order of key and row id, the B-tree,
 the full-text, JSON, XML, adjacency, labels and reachability indexes and
 a temporary table's, answers by one look up of the entry. A hybrid index
-asks its text's or its vector's. The hash and R-tree indexes read the
-key's entries until the row's, as their chains and rectangles keep no
-order of row id, and stop there. A vector or sparse index finds a
-vector's rows by its hash, and a plug-in's index by protocol 1's ask of a
-key's rows, which has no ask of one entry, so both keep the default of
-`rows`. Before, mending gathered every row under the key for each entry
+asks its text's or its vector's. A hash index looks up the key's bucket,
+and the key's tree once its entries outgrow a page (D2751). An R-tree
+searches the key's rectangle once, comparing at most a sparse leaf's
+share of its entries, and seeks the row in the rectangle's overflow tree
+(D2752). A vector or sparse index finds the
+row's entry by the row and the vector's hash (D2753), and a plug-in's
+index asks HOLDS if it supports it and a key's rows if not (D2754).
+Before, mending gathered every row under the key for each entry
 it asked of, so an open after a crash took as long as the rows that share
 a key, and an open of a large database after a crash did not end. A
 rollback while the database runs takes each entry back by `remove`
@@ -32124,17 +32149,80 @@ Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
-change's images are gathered as it is redone and looked up in batches on
-the workers. Those of every index are spread over every worker by the
-hash of their row. The few an index holds are then taken back on the
-thread mending, in the order the batch met them. A removal may take a
-leaf out of a B-link tree, whose page is freed once no operation on the
-tree may hold it (D814). Made on the workers beside each other's look
-ups, which pages were freed, and when, hung on how the threads met, so a
-database's free pages and the room it tells its group differed from one
-open to the next, and a simulated run was not made again from its seed
-(D57). On one thread after the look ups, they free what a taking back on
-one thread frees. A checkpoint captures its tables and indexes with the gate
+change's images are gathered as it is redone and taken back in batches
+on the workers, those of every index spread over every worker by the
+hash of their row. A removal may change an index's shape. One that
+leaves a B-link tree's leaf sparse takes the leaf out, and its page is
+freed once no operation on the tree may hold it (D814). One that empties
+a hash bucket's page merges buckets back. Made by several workers in one
+index at once, which leaves were taken out, which pages freed and when,
+and which buckets merged, hung on how the threads met. So a database's
+free pages and the room it tells its group differed from one open to the
+next, and a simulated run was not made again from its seed (D57). So an
+index that can holds its change of shape back while a batch is taken
+back (`Index::hold_shape`), and its removals change only entries, which
+are left the same whatever their order. A B-link tree notes each leaf a
+delete leaves empty or sparse, with the least key deleted from it, and
+takes none out. A hash table keeps its shape, as a scan of its buckets
+does. Once the batch is taken back, each index makes the change held
+back. The tree notes with each leaf the parent its delete's descent
+passed. A leaf is taken out under its parent alone, with its neighbours
+under that parent, so the leaves of each parent are taken out in the
+order of their pages by one worker, the parents spread over the workers,
+and the pages taken out are freed after in the order of their numbers
+(`engine/tree/held.rs`). The hash table merges its buckets back on the
+thread mending. No other operation is under way, so each makes what one
+thread would, however the removals ran. A batch taking back is bounded
+by MEMORY.WORK_BYTES alone, as every batch of entries is. Batches bounded by
+a share of the buffer pool's pages, so the pages a batch touched were
+still there when its changes of shape were made, read no fewer pages,
+and the cost each batch pays, its threads started and its pages freed,
+grew with their number, so the open after a crash of heavy deletes was
+slower. Taking the leaves out on the
+thread mending alone left the workers idle through a pass as long as the
+removals, and the open after a crash of heavy deletes was slower than
+before. Held as it is now, an open after a crash of heavy deletes into a
+database many times its buffer pool takes a few hundredths longer than
+when the removals changed the shape as they went, and its pages, those
+freed and the room it reports are the same on every open. The price is
+spread over the phases. Taking back pays about two fifths of it, as the
+pages taken out are freed only at a batch's end and the pool reuses
+none before. The replay's own work pays as much, and mending the
+indexes after the rest, though the entries mending adds and its
+workers' time on them are unchanged. Neither is in the look ups, which
+only taking back makes, nor in the pool, which reads and writes back
+the same pages either way. A profile of the whole open finds the
+threads' time a sixth more, on the same paths in near the same shares as
+before: the hashes that check a page read and seal a page written back
+when a frame is claimed, and those of the log's frames, the copying of
+pages in and out of the kernel, allocation, and threads waiting on
+locks, no function carrying a tenth of the rise. What moves is the
+thread. The thread replaying claims more of the frames, so it writes
+back and reads in more of the pages itself, two to three times its
+former share of the sealing, while the workers wait less. No path seals
+or reads a page that it did not before, so no one change was found to
+win it back.
+An open after a crash of a database grown past its checkpoint, with
+few deletes to take back, takes as long as before. An index
+that cannot hold its shape back has its entries only looked up on the
+workers, and those it holds taken back after, in the order the batch met
+them, by one worker of its own. Taking back every index's entries so
+made the open after a crash of heavy deletes far slower, as their entries
+lie in a few indexes of one table. Each entry is looked up first, and
+most are not held. One held is taken back by the B-tree in one descent
+(`Index::remove_every`), not a look up before each removal and one after
+the last. The hash index keeps the look up before each removal, as its
+removal latches each page of the chain it reads for writing, so a removal
+past the last entry had the whole chain written back. A removal latches its page
+for writing, and the latch marks the page to be written back before the
+change is known, as it takes the copy a capture is owed of the page
+then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not
+there wrote back a page that never changed. Removing every entry at
+once, unlooked, had a recovery of heavy deletes write back many pages it
+never changed, and take longer than the look up first. Marking a page only
+once its bytes change would move the owed copy's taking, which a
+capture's order rests on, so the look up first stays, and a removal that
+finds nothing still costs its page's write. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a
@@ -33515,8 +33603,9 @@ the entry at once, as it has no lists to wait for.
 A copy of the graph, as maintenance makes, reads the count of changes
 before its words, and each change moves the count on once it is done. So
 a change made beside the copy keeps the copy from being swapped in. A
-checkpoint's image holds the hashes' lock as it is written, so no node is
-appended between the image and the new log. A search may read a list
+save holds the hashes' lock as it writes the image, so no node is
+appended between the image and the new log, and a checkpoint's fold holds
+it as it marks the log (D2753). A search may read a list
 part old and part new while a writer changes it. Each id it reads is a
 node's all the same, and only a writer needs a list whole, which it reads
 under that list's lock.
@@ -33583,9 +33672,9 @@ nesting (D71) stops it fails each of its levels in turn. Told as each
 level wraps the message of the one within it, the trigger's name and
 the rule were repeated at every level, a message of the bound's depth.
 
-The exception keeps, as `SqlError::triggered` (`error/triggered.rs`),
-the triggers whose actions failed and the condition that failed the
-innermost. An action whose failure is such an exception adds its own
+The exception keeps, as its chain (`SqlError::chain`,
+`error/triggered.rs`), the triggers whose actions failed and the
+condition that failed the innermost. An action whose failure is such an exception adds its own
 trigger to that list and does not tell the inner message again. The
 message names the innermost trigger, then the triggers it was nested
 in, a run of one trigger by its name and a count, then the SQLSTATE and
@@ -33594,6 +33683,15 @@ condition's, and it is about the outermost trigger, as GET DIAGNOSTICS
 gives TRIGGER_NAME [§23.1 GR4g]. A procedure raises no exception of its
 own as it fails, so a chain of procedures tells its failure as it
 was raised, and function bodies nest only as they are bound (D1473).
+
+The chain is kept with the rule an error breaks and what it is about,
+behind one box (`SqlError::more`, `error/more.rs`). Kept as a field of
+its own, it grew every error from 80 octets to 88, and every `Result`
+that may hold one with it. The evaluation of a query holds such results
+in each frame it recurs through, so its deepest evaluation grew past
+the stack its test gives it on one platform (D106). An error is now its
+kind, SQLSTATE, message, position and that box, 56 octets on a target
+of 64-bit words, and a const assertion fails the build of a larger one.
 
 #### D1590. A restore to a target with no backup named takes the newest backup on the timeline's path sure to reach it, as its manifest and the history it holds record
 
@@ -34349,7 +34447,14 @@ the last byte read in the ticks its own watch runs, so a stall of the
 member counts as one tick, as D1423 has its consensus count one. The
 member that made it makes it again a tick later. Each attempt resolves the member's host name afresh, keeps no
 address resolved before, and has its time to connect for the TCP
-connection and the TLS handshake together. The bytes that arrived are
+connection and the TLS handshake together. Every address the name gives
+is tried at once and the first to connect is taken
+(`net/sockets.rs`). Tried in turn, an address that refused slowly spent
+the attempt's three ticks before the next was tried. On Windows the
+name `localhost` gives the loopback address of IPv6 first, which
+refuses only after about two seconds, so the links of members
+listening at 127.0.0.1 alone were never made, and a primary waited for
+its backups forever. The bytes that arrived are
 read before the silence is judged, so a member slow to run, or stalled
 with its peers in one process, drops no link for its own slowness. `SILENT_TICKS` is 4, so that the silence,
 the tick's wait, an attempt's time and a primary's heartbeat come to
@@ -36564,6 +36669,300 @@ password, its sessions and the right to grant USER_ADMIN, and the other
 holders. A holder refused none of these escalates no further than the
 users it manages.
 
+#### D2750. Recovery's mending of an index is linear in the rows it touched, as each method looks up the one entry asked of, and a method that does not has a key's rows read once a batch
+
+A replica reopened on its files after a crash, with four IVF indexes of
+a million rows and of fifty thousand, took minutes before it listened.
+Recovery mends each index reopened as its checkpoint left it, and for
+each row it touched it asks the index whether the row has an entry
+under a key (`Index::holds`, D1497). The vector indexes kept the default
+of `holds`, which reads the rows of the key. An IVF index read the whole
+list of the vector's centroid for each row and sorted it, so the open
+took the rows touched times the rows of a list. The hash, R-tree, HNSW,
+DiskANN and sparse indexes read every entry of the key, so an index of
+few keys took the rows touched times the rows of a key.
+
+So `holds` of every built-in method looks up the one entry, at a cost
+that grows with neither the rows that share its key nor the entries the
+index holds. A method says so by `Index::holds_one`. The B-tree,
+full-text, JSON, XML, adjacency, labels and reachability indexes look
+the entry up in a tree kept by key, then row id. The vector engines
+find the row's entry by the row and the vector's hash (D2753). The hash
+and R-tree indexes keep the entries of a key shared by many rows apart,
+in order of row id, and seek the row there (D2751, D2752). A hybrid
+index asks its text's or its vector's.
+
+The default of `holds` stays for an embedder's own method, which may
+keep entries in no order of row id, and for a plug-in's that does not
+answer HOLDS (D2754). For an index whose method does not say
+`holds_one`, mending sorts the entries each batch wants by key, reads
+each key's rows once for all the entries of the batch that want it,
+and answers each by a binary search of them (`db/recovery/mend.rs`). A
+key wanted by one entry is asked of `holds` as before. So such a key's
+rows are read once a batch of MEMORY.WORK_BYTES, not once an entry. A
+method that looks up one entry is never grouped so, as the key's rows
+may be many where the entries wanted are few.
+
+The work is counted. Each method counts the entries its `holds` and
+`rows` compare (`index/visited.rs`), on the thread asking, in tests
+alone. A unit test opens, after a crash, an index of each built-in
+method of 200 rows and of 4000 checkpointed, 2000 rows written after,
+in batches of the least work area, once with every row of one key and
+once with each of its own, and holds that the entries compared over
+4000 are at most twice those over 200 and the rows touched. Before, an
+IVF index, and the hash, R-tree and vector indexes of one key, compared
+many times more. An integration test crashes each method's index in
+the middle of a transaction that inserted, updated and deleted rows,
+after a committed one that did the same, and holds that the index
+mended holds what it holds dropped and made again, entry by entry,
+the open transaction's changes in a second checkpoint's pages and
+undone. So mending keeps every entry it should and none of a change
+undone. Another does the same with every row of one key, grown past a
+page of entries after the checkpoint or shrunk below one. A B-link
+entry's hint, which a read sets and a build leaves unset (D500), is not
+compared. A full-text index, and a hybrid one's text, numbers a
+document as it is given it (D86), so one mended numbers the documents
+it is given again after those it numbered before, and one built anew
+numbers them from the first. Their postings, kept in blocks from a
+number on, then fall into blocks differently, a few more for the
+mended. So such an index is compared by what does not hang on its
+numbers, its documents, their lengths and count, each term's documents
+and stems, and by what a reader finds, each term's rows and their rank,
+which reads the term's documents and the counts. All are equal.
+
+#### D2751. A hash index's key whose entries outgrow a page keeps them in a B-link tree its bucket names, so a look up or remove of one row is one seek however many rows share the key
+
+A hash index keeps a key's entries in its bucket's chain of pages, in
+the order added. A key that many rows share filled a chain of as many
+pages, and finding whether one row had an entry under it read the chain
+to the row's. So mending an index after a crash (D1497) read the rows
+that share a key for each row recovery touched, and a live DELETE of a
+row of such a key read its chain as well. No method's look up of one
+entry may depend on how many rows share its key (D2750).
+
+So a hash index's table is a table of rows, its values row ids
+(`HashTable::of_rows`), and a key whose entries in its bucket take more
+than a page's room moves them to a B-link tree of its own in the same
+file, keyed by row id, each with the times it was added, as a pair
+added twice is two entries. An entry of the key that names the tree's
+meta page, its marker, stays in the bucket. A marker's value is seven
+bytes, shorter than a row id, so it is told from one and an entry of it
+fits wherever its key's entries do. The overflow lives in the table and
+not in the index method, as the table's stripe locks, its version that
+readers check and its scans already govern every source of a key's
+entries.
+
+- An insert appends to the chain as before, whether the key has a tree
+  or not, so it walks no chain. When an append adds a page, each key
+  whose entries in the chain take more than a page's room moves them to
+  its tree, made if it has none. No more than a page is appended
+  between two pages added, so a key keeps at most two pages of entries
+  in its chain.
+- A look up of one row reads the bucket's chain, comparing the key's
+  entries there, and seeks the row in the key's tree if it has one. A
+  remove does the same and takes the entry from where it is found. When
+  a remove leaves a key that has a tree fewer entries than half a page's
+  room holds, counted by reading no more of the tree than that, the
+  tree's entries move back to the chain and the tree is freed. A key
+  moves to a tree past one page and back below half of one, so a key on
+  either edge moves only after half a page of inserts or removes.
+- Both moves rewrite the bucket's chain as a split does, with the
+  version odd, under the directory's lock and the bucket's stripe's,
+  and not while a scan or a read of a key's values holds the table's
+  shape. One not made then is made at the next page added or remove.
+- A reader that locks nothing reads no tree, which a move may free. On
+  a marker it holds the shape and reads the key again with its tree.
+  The rows of a key are its chain's then its tree's, in the order of
+  their row ids.
+- Splits and merges move a marker as any entry, and its tree stays. The
+  count of entries counts a tree's, and the count of bytes counts the
+  bucket's alone, the marker's among them, as only those fill buckets.
+  So a key of many rows no longer splits the table into buckets it
+  leaves empty. A scan, the pass over keys of maintenance and `free`
+  read each tree a marker names. An open reads none, as D1497 bounds it.
+
+A spill area's table (D38) is not one of rows. Its values are any bytes
+up to a page, which a tree could not hold, and a hash join reads a key's
+values in the order added, so it keeps a key's entries in its chain.
+Formats stay 1. A chain of a key written before this moves to its tree
+at the next page added to its bucket. Unit tests move a key to its tree
+and back, scan it, count its keys, split and merge around it, reopen
+it, free it, read it on other threads as it moves, and hold that a look
+up and a remove compare as many entries for a key of 20,000 rows as for
+one of 2,000. A database test mends such an index after a crash and
+compares it with a rebuild.
+
+#### D2752. An R-tree moves the rows of a rectangle past a sparse leaf's share to an overflow tree, so a look up of one row costs as much however many share it
+
+Recovery asks an index whether a row has an entry under a key for every
+row it touched (`Index::holds`, D1497). An R-tree read the entries of the
+key's rectangle until the row's. Identical rectangles of many rows
+spread over leaf after leaf, so the look up took as long as the rows that
+share the rectangle, and so did the remove of one of them. No method's
+look up of one entry may grow with the rows that share its key.
+
+So a rectangle keeps at most the threshold of ordinary entries, the
+minimum fill of a leaf (D139). An insert that would pass it moves the
+rectangle's entries of the leaf that holds the most of them, with the new
+one, to a B-link tree in the same pager file. Its keys are the
+rectangle's coordinates' bits, a generation and the row, and each is
+valued by its count. One leaf entry then stands for them. It keeps the
+rectangle, its id is the generation, and its count, its high bit set,
+says how many rows it stands for. An ordinary count stays below that
+bit. Later rows of the rectangle go to the overflow tree. A look up
+searches the rectangle exactly, as before, compares at most the
+threshold and one more of its entries, and seeks the row once. A
+rectangle of no duplicates is searched as before, bounded by the overlap
+of the leaves that meet it. Splits and the choice of subtree are as they
+were.
+
+The rows of a generation are written before the leaf entry that names
+them, and the one write of the leaf that adds it takes out the ordinary
+entries they came from, so a scan sees each row once. A remove that
+leaves the rows and the rectangle's ordinary entries together at half the
+threshold or less brings the rows back as ordinary entries of the leaf,
+which is split first if they do not fit. The half is the hysteresis, so a
+rectangle whose rows come and go about the threshold moves them once in
+half the threshold of changes. A scan that read the leaf entry before may
+read its rows after, so they are dropped from the overflow tree only once
+every operation that began before has ended, as the B-link tree frees a
+page it took out (D814). The last row's remove takes the entry out.
+
+Every change of a rectangle holds a lock striped by the XXH3 of its
+coordinates' bits, in place of the row's, so a rectangle's rows move one
+change at a time. Scans, nearest neighbours, joins, estimates, packed
+loads and reclamation read an entry standing for rows as its rows.
+Nearest neighbours seek them in row-id order at the rectangle's distance.
+A join pairs every row of each side. An estimate counts the rows the
+entry names. A packed load folds a run of more than the threshold into
+one entry, and a load over a tree that has overflow rows moves them into
+the packed tree, which shares the overflow tree, and drops the old
+generation as a collapse does. Generations come from a counter kept in
+the overflow tree under a key no row has, so the two trees never repeat
+one.
+
+The meta page names the overflow tree, made with the first rectangle
+that overflows. An open reads only the meta page, and the overflow tree
+is opened as an entry that names it is first read, so the open stays
+bounded (D1497). Formats stay 1. The meta page gains the overflow tree's
+page at its end, and one that ends before it has none. A generation's
+rows left by a crash before their drop are named by no entry and given
+again by no counter, so they cost space only. A geometry index keys its
+entries by the keyed envelope, compared to the bit, so two geometries of
+one envelope are one key there, as they are to insert and remove (D85).
+Unit tests move a rectangle's rows to the overflow tree and back, scan,
+seek nearest neighbours, join and pack over them, reclaim leaves around
+them, reopen the tree, crash a database amid writes of one point with a
+transaction left open to the crash, hold that its changes are undone and
+compare the mended index with a new build, and count the entries a look
+up and a remove compare, as many of 40 rows as of 4,000.
+
+#### D2753. A vector engine finds a row's entry by the row and the vector's hash, never along a list or a chain of the vector's other rows, and a checkpoint folds an HNSW log an open would replay
+
+A vector index's `holds` asks its engine (`Engine::holds`), which every
+engine answers as `rows` would give the row but by a look up of the
+row's entry (`index/vector/index.rs`). An IVF index keeps in memory a map
+from each entry's row and vector hash to its list and page (D38, D98).
+Its insert and remove used it, but `rows` read the vector's whole list.
+`holds` reads the page the map names, and the list only for a key the
+map does not hold alone, as two entries of a row and hash. A DiskANN
+index looks the row's key up in its row map, kept by hash, then row,
+one look up a probe (`engine/diskann/rowmap.rs`), where `rows` read the
+range of every row of the hash. Its `rows` sorts what it finds, where
+it searched what it had found for each. A sparse index looks up its
+document key, kept by hash, then row.
+
+An HNSW graph kept only a chain of the nodes of each vector hash, the
+last appended first, so finding a row's node walked the nodes of every
+row of the vector, tombstones among them, as its inserts, removes and
+the replay of its log did. The map of hashes now also maps each row and
+vector hash to the last node appended of them, and each node to the
+one before it of the same row and hash, which only two vectors of one
+row of the same hash ever share (`engine/hnsw/graph.rs`). A node is
+appended by one path, under the lock of the hashes, so both maps are
+made as the chain is, and a graph copied or read from its image has
+them made again. Its reservation of a node's bytes grows by the second
+map's share, 19 bytes, to 71, as `NODE_OVERHEAD` derives. Nothing it
+writes changes, so formats stay 1.
+
+An open of an HNSW index after a crash, timed by its phases, took as
+long after the map as before. Mending an index of 2,000 rows touched took
+as long as inserting those rows did before the crash, as the graph the
+checkpoint left lacks them. What grew with the rows checkpointed was the
+first read of the index, which replayed every record of its log, an
+insert each, as long as building the graph. A checkpoint captured the
+index's pages but never wrote its image, which only a close and
+maintenance did, maintenance past 4,096 records and a quarter of the
+nodes, numbers no measure gave. So an open after a crash replayed every
+insert since the last close.
+
+So a checkpoint has each index method fold what its open would rebuild
+(`IndexMethod::fold`), before the gate shuts, and a following database's
+checkpoint the same with replay held (`db/checkpoint`). An HNSW index,
+and a hybrid index's, folds its log into a new image if replaying the log
+would cost more than writing the image (`engine/hnsw/fold.rs`). Measured
+at the default M and efConstruction in a release build, a record's
+replay cost as much as writing 556, 790, 1,286 and 748 nodes of image at
+4, 32, 128 and 768 dimensions, and a save's own pages as much as 33
+nodes or fewer. So a log is folded once its records times 500 pass the
+nodes and 32, the least of each rounded down. Maintenance no longer folds
+a log, as a database opened again replays only what its last checkpoint
+held, and a close saves.
+
+Writers go on through a fold. With the vector hashes held, so that no
+node is appended nor count changed, it marks where the log ends and
+reads the node count, the entry and each node's count, a word a node
+(`image::Frozen`). It then writes the image of the nodes counted, with
+those counts, as writers append to the old log. A node's vector, row,
+hash and layer never change once it is appended, and each list is read
+as some writer left it, as a save reads it, so the records after the
+mark replay over the image as over one written at the mark. The pages
+the publish frees are read meanwhile, all but the log's past the mark.
+Then, the hashes held again, the records after the mark are copied to a
+new log, and the meta page, written last, names the new image and log.
+The old pages are freed after the hashes are let go. Until the meta page
+is written it names the old ones, which hold every change, so a crash at
+any step leaves the index whole, and the new pages are space lost only.
+A save meanwhile, which frees the log the mark is in, gives the fold up.
+
+At 1,000,000 nodes of 8 dimensions, at the default M and efConstruction
+in a release build, with one writer inserting a row at a time, copying
+the graph, as the fold first did, held appends for 135 to 218 ms. The
+mark now holds them for 0.4 to 0.8 ms and the publish for 57 to 70
+microseconds, and the image is written in 0.41 to 0.52 s besides. The
+median write beside a fold took 0.97 times the median away from it, and
+the slowest 1.02 times the slowest. With a writer beside a checkpoint of
+an index of 32 dimensions, of 20,000 and of 60,000 rows, the checkpoint
+took 1.40 and 1.59 times as long, counted against the writes' own pace
+on each run. Its median write beside it took 1.06 and 1.02 times the
+median away from it, as against 1.05 and 1.09 before, and its slowest
+0.59 and 0.39 times the slowest away from it, as against 0.06 and 0.61.
+A unit test checkpoints an index of 4,000 rows, crashes, and holds that
+the first read replays no record, then that one replays only the records
+a second checkpoint found too few to fold. Others open the pages amid a
+fold, which replays the old log whole, and after its publish, which
+replays only the records made after the mark, both answering as the live
+index, give a fold up for a save, and hold that the image keeps each
+count as of the mark though a remove changes it as the image is written.
+A hybrid index's vector is the same graph.
+
+#### D2754. A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows
+
+Protocol 1 asked a plug-in for a key's rows (ROWS) and had no ask of
+one entry, so a plug-in's index was mended by every row of each key
+(D1497). A manifest's index method now SUPPORTS HOLDS beside its
+searches, as it does EXPRESSIONS (`plugin/manifest.rs`). An index of
+one that does asks operation 10, HOLDS, of a locator, a key and a row
+id, and the program answers one byte, 1 if the entry is there and 0 if
+not (`plugin/bridge/index/search.rs`). Any other byte is a violation of
+the protocol (SQLSTATE 38T03). Writes waiting are given first, as
+before any read. Its index says `holds_one` (D2750). One that does not
+support HOLDS is asked ROWS, grouped by key a batch at a time. The SDK's
+`IndexMethod::holds` answers by `rows` unless a method keeps its own,
+and the example's SORTED answers by a binary search of its entries,
+kept by key, then row. The operation and the word are added in place,
+and the protocol stays 1.
+
 #### D2755. A replica's links take TLS 1.3 alone, at both ends, whatever the clients' least version
 
 A member's link was secured by rustls's safe default versions, TLS 1.2
@@ -36656,6 +37055,43 @@ its handshake with a server presenting one, whatever SERVER.TLS_LEAST_VERSION
 says. An ML-DSA signature uses no separate hash, so the certificate
 defines no `tls-server-end-point` [RFC 5929 §4.1], and SCRAM-SHA-256-PLUS
 binds by `tls-exporter` over TLS 1.3 (D43).
+
+#### D2765. A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first
+
+The target session's end detaches its debugger, which is told Ended
+(D1010), and a call it makes after is refused (TBD01, D1013). Detach
+was refused too. A debugger that detaches as its target's session ends
+cannot know which the server saw first, as Ended may be on its way as
+Detach is sent. So the same Detach succeeded or failed by the order of
+two connections. The User's Guide's chapter on the debugger failed so
+where its target's connection closed before the debugger detached.
+
+So a connection whose target's end detached it keeps that it was so
+(`Held::debug_ended`), and its next Detach succeeds and forgets it.
+Detach after that, or on a connection that never attached, is refused
+as before. A Detach sent while attached again forgets it all the same,
+and a session renewed forgets it with the rest (D189). The end lets go
+of the target as Detach does, so a Detach that comes after has nothing
+left to do but answer. The other calls stay refused, as they would act
+on a target that is gone.
+
+#### D2766. The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns
+
+SIGHUP has each database the server serves count its processors again
+(D2520), so `turboreld` keeps the server's databases where SIGHUP finds
+them (`Retaken::databases`). The databases hold the opener of those
+served beside the default (D1551), and the opener holds what SIGHUP
+takes again, to take their holds again (D2488). So the databases held
+themselves, and with them the default database. It was never dropped,
+nor its log's sink, whose writer kept the file open and wrote the last
+lines in its own time. A program that read its log as `run` returned
+could miss `stopping`, and a process that exited then could lose it.
+
+So once the server stops, `serve` takes the databases out. The default
+database goes as the runtime does, its sink with it. The sink's drop
+writes every line queued and joins its writer (D40), so the log holds
+every line told before `run` returns, and is closed. A SIGHUP after the
+server stops counts no processors again, as no database is served.
 
 ## 2. Project layout
 
@@ -36782,7 +37218,7 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule()`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
 | R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |

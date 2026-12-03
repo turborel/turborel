@@ -98,6 +98,11 @@ pub(super) fn index(plugin: &mut Plugin, cx: &mut Cx<'_>, object: &str, op: u8, 
                 out.put_u64(id);
             }
         }
+        p::INDEX_HOLDS => {
+            let at = locator(r)?;
+            let (key, id) = read(r, |from| Ok((values(from)?, from.u64()?)))?;
+            out.put_u8(u8::from(m.holds(&at, &key, id)?));
+        }
         p::INDEX_NEAREST => {
             let (at, near) = read(r, index::near)?;
             let found = m.nearest(&at, &near)?;
