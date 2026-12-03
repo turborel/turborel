@@ -144,7 +144,12 @@ fn vector_of<'a>(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, id: u32, (code, 
 /// where it has one, and else decoded by `codec` into `out` and measured
 /// by its metric, as full floats are; `code` holds the code read.
 #[inline]
-fn measured(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, (id, gauge): (u32, Gauge<'_>), (code, out): (&mut Vec<u8>, &mut Vec<f32>)) -> f32 {
+fn measured(
+    nodes: &Nodes,
+    codec: Option<&Arc<dyn Codec>>,
+    (id, gauge): (u32, Gauge<'_>),
+    (code, out): (&mut Vec<u8>, &mut Vec<f32>),
+) -> f32 {
     let norm = nodes.norm(id);
     if let (Some(_), Some(codes)) = (codec, gauge.codes) {
         code.clear();
