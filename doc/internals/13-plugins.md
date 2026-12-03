@@ -179,7 +179,9 @@ only if it still has the key. The index is a list of candidates, never
 the truth, so a wrong entry may cost a read but never a wrong row (D226,
 D34, 6.10). The log holds no index entries (8.2), so an index the program
 cannot say is clean when the database opens is rebuilt from its table
-(D227).
+(D227). One reopened clean is mended for the rows recovery touched. A
+method that SUPPORTS HOLDS is asked whether a row has an entry under a
+key, and any other is asked a key's rows once for each batch (D2754).
 
 ## 13.5 Types, collations and kinds that must not be called per row
 

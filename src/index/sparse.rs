@@ -243,9 +243,20 @@ impl Index for SparseIndex {
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.tree.remove(&vector_of(key)?, row)
     }
+    /// One look up of the vector's document key, of a whole key.
+    fn holds_one(&self) -> bool {
+        true
+    }
+    /// Of a vector, one look up of its document key, kept by hash, then row
+    /// id (RULES.md D2753). Of the projected key, whether `rows` gives it.
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        match hash_of(key)? {
+            Some(hash) => self.tree.holds(&hash, row),
+            None => Ok(self.rows(key)?.binary_search(&row).is_ok()),
+        }
+    }
     /// Of a vector, the rows of that vector; of the projected key, every
-    /// row, each once. `holds` is left to its default, as a vector's rows
-    /// are found by its hash alone, which reads no other vector's entries.
+    /// row, each once.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {
         if let Some(hash) = hash_of(key)? {
             return self.tree.rows(&hash);

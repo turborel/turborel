@@ -289,6 +289,7 @@ impl XmlIndex {
     pub(super) fn holds_of(&self, value: &Value, row: RowId) -> Result<bool> {
         let held = held(value)?;
         let identity = identity(&held);
+        crate::index::visited(1);
         if self.tree.get(&mark_key(&identity, row))?.is_none() {
             return Ok(false);
         }

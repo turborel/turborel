@@ -452,6 +452,8 @@ impl Hnsw {
             Tail { head, last: r.pages.last().copied().unwrap_or(head) }
         };
         *lock(&inner.log)? = (tail, records);
+        #[cfg(test)]
+        REPLAYED.with(|replayed| replayed.set(replayed.get().saturating_add(records)));
         Ok(())
     }
 
@@ -469,7 +471,7 @@ impl Hnsw {
             }
             REMOVE => {
                 let hash = r.u64()?;
-                let found = graph.of_hash(&graph.hashes(), hash).find(|id| graph.row(*id) == row && graph.is_live(*id));
+                let found = graph.of_row(&graph.hashes(), (hash, row)).find(|id| graph.is_live(*id));
                 if let Some(id) = found {
                     graph.count(id, false);
                     graph.changed();
@@ -485,4 +487,12 @@ impl Hnsw {
 #[cfg(test)]
 pub(super) fn pages(hnsw: &Hnsw) -> (Arc<BufferPool>, FileId) {
     (Arc::clone(&hnsw.inner.pool), hnsw.inner.file)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The log records opens on this thread replayed since a test set it,
+    /// for the tests of what a checkpoint's fold leaves to replay
+    /// (RULES.md D2753).
+    pub(super) static REPLAYED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }

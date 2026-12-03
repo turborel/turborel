@@ -150,6 +150,9 @@ impl<E: Engine> Engine for Deferred<E> {
     fn rows(&self, vector: &[f32]) -> Result<Vec<u64>> {
         self.engine()?.rows(vector)
     }
+    fn holds(&self, vector: &[f32], row: u64) -> Result<bool> {
+        self.engine()?.holds(vector, row)
+    }
     fn load(&self, entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>, spread: &dyn Spread) -> Result<()> {
         self.engine()?.load(entries, spread)
     }
@@ -196,6 +199,10 @@ impl<E: Engine> Engine for Deferred<E> {
     }
     fn flush(&self) -> Result<()> {
         self.opened().map_or(Ok(()), Engine::flush)
+    }
+    /// Of an engine not yet opened, nothing, as nothing changed it.
+    fn fold(&self) -> Result<()> {
+        self.opened().map_or(Ok(()), Engine::fold)
     }
     fn free(&self) -> Result<()> {
         self.engine()?.free()

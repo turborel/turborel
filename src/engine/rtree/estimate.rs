@@ -1,7 +1,8 @@
 //! \[DESIGN\] Bounded cardinality estimates for broad spatial probes. Root
 //! branches are sampled across their full range, and then one child is
 //! chosen per level. Sampled leaf matches are weighted by the fanout of
-//! each branch. These statistics choose a plan. They never prune rows or
+//! each branch, and an entry standing for overflow rows by the rows it
+//! names (RULES.md D2752). These statistics choose a plan. They never prune rows or
 //! certify a query result.
 
 use super::node::{Entry, Node};
@@ -59,8 +60,12 @@ impl Sampling<'_> {
         (node.level == visit.level && node.stamp == visit.stamp && !node.pending).then_some(node)
     }
 
+    /// The rows of a leaf's entries that meet the bounds, an entry
+    /// standing for overflow rows counted as the rows it says it stands
+    /// for (`overflow.rs`), with no read of them.
     fn matches(&self, node: &Node) -> usize {
-        node.entries.iter().filter(|entry| self.bounds.intersects(entry.bounds)).count()
+        let rows = node.entries.iter().filter(|entry| self.bounds.intersects(entry.bounds)).map(Entry::rows);
+        usize::try_from(rows.fold(0_u64, u64::saturating_add)).unwrap_or(usize::MAX)
     }
 
     fn path(&mut self, mut entry: Entry, mut level: u8, mut weight: u128, sample: u64) -> Option<u128> {
