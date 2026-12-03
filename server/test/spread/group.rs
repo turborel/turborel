@@ -308,7 +308,9 @@ impl Group {
     /// the one serving next if a view change deposed it meanwhile. Each try
     /// waits up to `PATIENCE` for a member to serve, so a setup of many
     /// seconds that a view change cuts short is tried again whole, up to
-    /// `TRIES` times, and not cut off by one wait over all its tries.
+    /// `TRIES` times, and not cut off by one wait over all its tries. A
+    /// commit a view change left in doubt (SQLSTATE 08007) is tried again
+    /// too, as each setup begins by undoing what an earlier try left.
     ///
     /// A refusal tells all it holds, so work that keeps the error whole
     /// names the statement refused.
@@ -320,7 +322,7 @@ impl Group {
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
             match outcome.map_err(|e| e.code()) {
                 Ok(()) => return,
-                Err(Code::TransactionState | Code::Conflict | Code::Connection) => {}
+                Err(Code::TransactionState | Code::Conflict | Code::Connection | Code::InDoubt) => {}
                 Err(e) => panic!("{e:?} after {tries:?}"),
             }
         }
