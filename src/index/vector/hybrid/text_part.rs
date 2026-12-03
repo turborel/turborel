@@ -29,6 +29,16 @@ impl Index for TextPart {
         let (text, _) = split(key)?;
         single(text).map_or(Ok(Vec::new()), |t| self.0.rows(&t))
     }
+    /// As its text index's (RULES.md D2750).
+    fn holds_one(&self) -> bool {
+        self.0.holds_one()
+    }
+    /// Of a key, asked of its text index, one look up as recovery mends
+    /// it (RULES.md D1497).
+    fn holds(&self, key: &Key, row: RowId) -> Result<bool> {
+        let (text, _) = split(key)?;
+        single(text).map_or(Ok(false), |t| self.0.holds(&t, row))
+    }
     fn estimate(&self, probe: &Probe) -> Option<usize> {
         self.0.estimate(probe)
     }

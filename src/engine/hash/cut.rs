@@ -71,11 +71,18 @@ impl HashTable {
     }
 
     /// The entries of bucket `b` whose reversed hashes lie from `from` to
-    /// `to`, read under its stripe's lock.
+    /// `to`, read under its stripe's lock, each key's tree's after
+    /// (`hash/overflow.rs`), as a scan reads them.
     fn part_of_bucket(&self, b: u64, (from, to): (u64, u64)) -> Result<Vec<Reversed>> {
         let _locked = self.lock(&[b]);
-        let entries = self.chain(self.head(b)?)?.1;
-        Ok(entries.into_iter().map(|(h, (k, v))| (reversed(h), k, v)).filter(|(r, _, _)| (from..=to).contains(r)).collect())
+        let mut out = Vec::new();
+        for (h, entry) in self.chain(self.head(b)?)?.1 {
+            let r = reversed(h);
+            if (from..=to).contains(&r) {
+                out.extend(self.expanded(vec![entry])?.into_iter().map(|(k, v)| (r, k, v)));
+            }
+        }
+        Ok(out)
     }
 }
 
