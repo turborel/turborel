@@ -171,7 +171,8 @@ impl Hints {
 
 /// Why a frame was not taken from its page.
 pub(super) enum Kept {
-    /// Its latch is held, for as long as one read of its page takes.
+    /// Its latch is held, for as long as one read of its page takes, or
+    /// one look at the frame by a thread that wants another (RULES.md D2831).
     Latched,
     /// It is pinned, for as long as its holder likes.
     Pinned,

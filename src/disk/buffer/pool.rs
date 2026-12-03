@@ -393,6 +393,8 @@ impl BufferPool {
         let pager = self.pager(file)?;
         let key = Key { file, id: id.0 };
         let held = || SqlError::new(Code::Api, format!("[DESIGN] page {} of file {} is held, so it cannot be freed", id.0, file.0));
+        // A pin is refused at once unless `wait`, as no rounds are slept.
+        let pin_rounds = if wait { claim::FREE_PIN_ROUNDS } else { 0 };
         let mut round = 0_u32;
         loop {
             let mut map = self.map(key)?;
@@ -416,13 +418,7 @@ impl BufferPool {
                 Err(kept) => {
                     drop(map);
                     let rounds = match kept {
-                        Kept::Pinned => {
-                            if wait {
-                                claim::FREE_PIN_ROUNDS
-                            } else {
-                                0
-                            }
-                        }
+                        Kept::Pinned => pin_rounds,
                         Kept::Latched => claim::FREE_ROUNDS,
                     };
                     if claim::latch_wait(&mut round, rounds) {

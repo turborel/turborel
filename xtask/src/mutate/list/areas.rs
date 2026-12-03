@@ -50,13 +50,13 @@ mod alloc;
 #[path = "decode.rs"]
 mod decode;
 mod dirty_frames;
-mod held_frees;
 mod distinct_aggregates;
 mod durable;
 mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
+mod held_frees;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
 mod client_memory;
 #[path = "estimates.rs"]
