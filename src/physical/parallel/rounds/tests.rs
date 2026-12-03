@@ -127,6 +127,7 @@ fn an_entry_past_the_buffer_pool_costs_its_bytes_read_cold() {
         let read = ns / 55.4_f64;
         assert!((priced / read - 1.0_f64).abs() < 0.1_f64, "{rows} of {dims}: {priced} against {read}");
     }
-    let cold = entry_cost(Coded::Full, 768) + cold_cost(Round { lists: 50, entries: 1, all: 50, live: 1 << 30, dims: 768, coded: Coded::Full }, POOL);
+    let cold = entry_cost(Coded::Full, 768)
+        + cold_cost(Round { lists: 50, entries: 1, all: 50, live: 1 << 30, dims: 768, coded: Coded::Full }, POOL);
     assert!((cold / (1_962.0_f64 / 55.4_f64) - 1.0_f64).abs() < 0.1_f64, "read cold: {cold}");
 }
