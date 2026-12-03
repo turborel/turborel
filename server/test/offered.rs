@@ -17,7 +17,7 @@ use turborel::value::Value;
 use turborel_client::connection::{Connection, Trust};
 use turborel_client::settings::{Group, LeastVersion, TlsOffer};
 use turborel_client::tls;
-use turborel_server::settings::{TLS_KEY_EXCHANGE, TLS_LEAST_VERSION};
+use turborel_server::settings::TLS_LEAST_VERSION;
 use turborel_test_support::tls::ml_dsa_pki;
 
 use crate::common::{Pki, over_tls, pki, rows, secured, start, state};
@@ -142,11 +142,17 @@ fn the_server_agrees_keys_by_the_groups_set() {
     assert_eq!(rows(&c.query("VALUES 1").unwrap()), ["1"]);
     let retried = handshaken(&server, only(vec![Group::X25519Mlkem768, Group::Mlkem1024])).unwrap();
     assert_eq!(agreed(&retried).1, Some(NamedGroup::MLKEM1024), "after a second hello");
-    assert!(handshaken(&server, only(vec![Group::X25519, Group::Secp256r1, Group::Secp384r1])).is_err(), "classical alone");
-    for wrong in ["X448", "MLKEM1024,mlkem1024", "", "MLKEM1024,"] {
+    let classical = only(vec![Group::X25519, Group::Secp256r1, Group::Secp384r1]);
+    let refused = tls::connect(server.address, ("localhost", &classical), "ANN", &mut Trust).err().unwrap();
+    assert_eq!(state(&refused), ("08006", -919));
+    assert_eq!(refused.message, "the TLS handshake failed: received fatal alert: HandshakeFailure", "classical alone");
+    for wrong in ["MLKEM1024,X448", "MLKEM1024,mlkem1024", "", "MLKEM1024,"] {
         let refused = ann.run(&format!("SET DATABASE SERVER.TLS_KEY_EXCHANGE = '{wrong}'")).unwrap_err();
         assert_eq!((refused.sqlcode(), refused.sqlstate().to_string()), (-301, "22000".to_owned()), "{wrong:?}");
     }
+    let refused = ann.run("SET DATABASE SERVER.TLS_KEY_EXCHANGE = 'MLKEM1024,X448'").unwrap_err();
+    let words = "X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519, SECP256R1, SECP384R1";
+    assert_eq!(refused.msg, format!("SERVER.TLS_KEY_EXCHANGE takes SOME OF {words}, BY COMMAS, not 'MLKEM1024,X448'"));
     assert!(over_tls(&server, &pki, "localhost").is_err(), "still MLKEM1024 alone");
     ann.run("SET DATABASE SERVER.TLS_KEY_EXCHANGE = DEFAULT").unwrap();
     let by_default = handshaken(&server, tls::trusting(&pki.authority).unwrap()).unwrap();
