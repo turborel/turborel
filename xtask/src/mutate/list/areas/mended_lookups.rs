@@ -25,7 +25,7 @@ const SAVED: &str = "engine::hnsw::tests::folded::a_save_amid_a_fold_gives_it_up
 const COUNTED: &str = "engine::hnsw::tests::folded::a_fold_images_the_counts_of_its_mark";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const MENDED_LOOKUPS: [Mutation; 13] = [
+pub const MENDED_LOOKUPS: [Mutation; 14] = [
     Mutation {
         name: "mend-holds-one-ignored",
         package: Package::Core,
