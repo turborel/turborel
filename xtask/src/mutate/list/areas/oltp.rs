@@ -6,7 +6,7 @@
 use super::super::{Mutation, Package};
 
 /// Mechanisms of the OLTP paths whose removal must fail their tests.
-pub const OLTP: [Mutation; 41] = [
+pub const OLTP: [Mutation; 42] = [
     Mutation {
         name: "oltp-cut-log-recovered",
         package: Package::Core,
@@ -308,6 +308,16 @@ pub const OLTP: [Mutation; 41] = [
         original: "        if definition_is_node || !logged || self.set_value_of(&canonical) == was {",
         replacement: "        if definition_is_node || !logged {",
         integration: &["reopen::a_start_that_changes_nothing_records_no_image"],
+        unit: &[],
+    },
+    Mutation {
+        name: "unchanged-setting-told",
+        package: Package::Core,
+        breaks: "a setting set to the value it has is told as changed, so a replica's presented files set again once it serves are told twice (D40)",
+        file: "src/db/settings.rs",
+        original: "        if self.setting(name).map(|v| v.to_literal()).ok() != before {",
+        replacement: "        if self.setting(name).map(|v| v.to_literal()).ok() != before || before.is_some() {",
+        integration: &["diagnostics::a_setting_set_to_the_value_it_has_is_not_told"],
         unit: &[],
     },
     Mutation {

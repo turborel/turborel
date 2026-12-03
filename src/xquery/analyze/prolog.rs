@@ -164,7 +164,7 @@ impl Analysis<'_> {
             return Err(SqlError::new(
                 Code::SyntaxRule,
                 format!(
-                    "[EXTENSION] turborel has no option {local} '{value}' of {OPTION_NAMESPACE}: {STATIC_TYPING_OPTION} takes '{ON}' or '{OFF}' [XQuery §4.16]"
+                    "[EXTENSION] Turborel has no option {local} '{value}' of {OPTION_NAMESPACE}: {STATIC_TYPING_OPTION} takes '{ON}' or '{OFF}' [XQuery §4.16]"
                 ),
             ));
         }

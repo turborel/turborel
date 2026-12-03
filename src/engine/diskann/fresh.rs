@@ -1,10 +1,10 @@
 //! \[EXTENSION\] Changes to a built graph, beyond the paper, whose Vamana
-//! builds once [DiskANN, NeurIPS 2019 Algorithm 3]. These are
-//! FreshDiskANN's insert and its delete by tombstone (Singh et al.,
-//! FreshDiskANN, 2021, §4). An insert searches from the medoid with L,
-//! prunes the visited set by RobustPrune, and adds back edges, pruned again
-//! past R. A tombstoned node is still traversed but never returned, until
-//! consolidation (`consolidate.rs`).
+//! builds once [DiskANN, NeurIPS 2019 Algorithm 3]. These are an insert
+//! and a delete by tombstone in the manner of FreshDiskANN, as
+//! vector_standard R14.2 and R14.5 ask. An insert searches from the
+//! medoid with L, prunes the visited set by RobustPrune, and adds back
+//! edges, pruned again past R. A tombstoned node is still traversed but
+//! never returned, until consolidation (`consolidate.rs`).
 //!
 //! A failed change leaves no effect (R-ERR-5). So a new node is written
 //! first unfinished, neither live nor tombstoned. Then come its back

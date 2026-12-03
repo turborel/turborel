@@ -106,7 +106,7 @@ impl ValidBy {
                 let ns = namespace_of(element);
                 let Some(found) = candidates.iter().find(|c| c.namespace == ns) else { return Ok(Checked::NoSchema(ns.to_owned())) };
                 found.schema.as_ref().ok_or_else(|| {
-                    let msg = format!("[ISO/IEC 9075-14:2006 draft §4.2.6] {} is permanently registered, and turborel holds no components of it to validate by", found.name);
+                    let msg = format!("[ISO/IEC 9075-14:2006 draft §4.2.6] {} is permanently registered, and Turborel holds no components of it to validate by", found.name);
                     SqlError::new(Code::Unsupported, msg)
                 })?
             }
