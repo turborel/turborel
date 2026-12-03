@@ -1149,6 +1149,7 @@ as the core of its verification approach (§8).
 | D2758 | The client takes TLS 1.3 alone and rustls's groups unless a connection setting or option says otherwise |
 | D2759 | A certificate of ML-DSA is presented and verified as any other, by aws-lc-rs's signing keys, over TLS 1.3 |
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
+| D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 
 ### The project
 
@@ -36561,6 +36562,24 @@ and a session renewed forgets it with the rest (D189). The end lets go
 of the target as Detach does, so a Detach that comes after has nothing
 left to do but answer. The other calls stay refused, as they would act
 on a target that is gone.
+
+#### D2766. The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns
+
+SIGHUP has each database the server serves count its processors again
+(D2520), so `turboreld` keeps the server's databases where SIGHUP finds
+them (`Retaken::databases`). The databases hold the opener of those
+served beside the default (D1551), and the opener holds what SIGHUP
+takes again, to take their holds again (D2488). So the databases held
+themselves, and with them the default database. It was never dropped,
+nor its log's sink, whose writer kept the file open and wrote the last
+lines in its own time. A program that read its log as `run` returned
+could miss `stopping`, and a process that exited then could lose it.
+
+So once the server stops, `serve` takes the databases out. The default
+database goes as the runtime does, its sink with it. The sink's drop
+writes every line queued and joins its writer (D40), so the log holds
+every line told before `run` returns, and is closed. A SIGHUP after the
+server stops counts no processors again, as no database is served.
 
 ## 2. Project layout
 

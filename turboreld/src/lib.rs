@@ -535,7 +535,8 @@ pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
 
 /// Serves `server` where its settings say, until `stop`, hurried at
 /// `hurry`. `ready` is told where it listens. Its TLS, if any, and its
-/// databases are put in `retaken`, for SIGHUP to take again.
+/// databases are put in `retaken`, for SIGHUP to take again, and its
+/// databases are taken out once it stops (RULES.md D2766).
 async fn serve(
     server: Server,
     ready: impl FnOnce(&[String]),
@@ -563,6 +564,11 @@ async fn serve(
         }
     };
     server.serve_until(endpoints, stop, hurry).await;
+    // The server's databases hold its opener, which holds `retaken`. Kept
+    // there, they would hold themselves, and the database and its log's
+    // sink would never go, nor its last lines be written as `run` returns
+    // (RULES.md D2766).
+    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).take());
     Ok(())
 }
 
