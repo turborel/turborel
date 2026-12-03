@@ -201,14 +201,14 @@ impl Graph {
     }
 
     /// Node `id`'s vector, as its own floats or its code decoded, in `buf`,
-    /// which holds `dims` floats.
-    pub fn vector<'a>(&self, id: u32, buf: &'a mut [f32]) -> &'a [f32] {
+    /// which holds `dims` floats, its code read into `code`.
+    pub fn vector<'a>(&self, id: u32, (code, buf): (&mut Vec<u8>, &'a mut [f32])) -> &'a [f32] {
         if !self.nodes.floats(id, buf)
             && let Some(codec) = &self.codec
         {
-            let mut code = Vec::with_capacity(codec.code_bytes());
-            self.nodes.extend_code(id, &mut code);
-            codec.decode(&code, buf);
+            code.clear();
+            self.nodes.extend_code(id, code);
+            codec.decode(code, buf);
         }
         buf.get(..self.dims).unwrap_or_default()
     }
@@ -349,18 +349,21 @@ impl Graph {
             Some(codec) => {
                 let mut code = vec![0_u8; codec.code_bytes()];
                 codec.encode(vector, &mut code);
-                self.push_code((row, hash, count), level, &code)
+                let mut buf = vec![0.0_f32; self.dims];
+                self.push_code((row, hash, count), level, &code, &mut buf)
             }
         }
     }
 
     /// Adds a node whose code is `code`, as `push` does, for an image read.
-    pub fn push_code(&mut self, (row, hash, count): (u64, u64, u32), level: u8, code: &[u8]) -> u32 {
-        let mut buf = vec![0.0_f32; self.dims];
+    /// The code is decoded into `buf`, of `dims` floats, for its norm.
+    pub fn push_code(&mut self, (row, hash, count): (u64, u64, u32), level: u8, code: &[u8], buf: &mut [f32]) -> u32 {
+        buf.fill(0.0_f32);
         if let Some(codec) = &self.codec {
-            codec.decode(code, &mut buf);
+            codec.decode(code, buf);
         }
-        self.push_words((row, hash, count), level, (Words::Code(code), squared_norm(&buf)))
+        let norm = squared_norm(buf.get(..self.dims).unwrap_or_default());
+        self.push_words((row, hash, count), level, (Words::Code(code), norm))
     }
 
     /// `push` of the words of a vector and its norm.

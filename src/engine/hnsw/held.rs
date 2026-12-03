@@ -23,9 +23,9 @@ impl Hnsw {
     pub fn held(&self) -> Result<Held> {
         let graph = read(&self.inner.graph)?;
         let mut held = Vec::new();
-        let mut buf = vec![0.0_f32; graph.dims];
+        let (mut buf, mut code) = (vec![0.0_f32; graph.dims], Vec::new());
         for id in (0..u32::try_from(graph.len()).unwrap_or(NONE)).filter(|id| graph.is_live(*id)) {
-            held.push((graph.row(id), graph.vector(id, &mut buf).to_vec()));
+            held.push((graph.row(id), graph.vector(id, (&mut code, &mut buf)).to_vec()));
         }
         Ok((held, broken(&graph)))
     }

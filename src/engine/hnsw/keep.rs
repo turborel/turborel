@@ -195,9 +195,9 @@ impl Hnsw {
         let codec = quantizer.train(&sample(flat, inner.dims, inner.seed), inner.dims, inner.seed)?;
         let bytes = codec.code_bytes();
         let mut encoded = vec![0_u8; graph.len().saturating_mul(bytes)];
-        let mut buf = vec![0.0_f32; inner.dims];
+        let (mut buf, mut read) = (vec![0.0_f32; inner.dims], Vec::new());
         for (id, code) in (0..u32::try_from(graph.len()).unwrap_or(NONE)).zip(encoded.chunks_exact_mut(bytes.max(1))) {
-            codec.encode(graph.vector(id, &mut buf), code);
+            codec.encode(graph.vector(id, (&mut read, &mut buf)), code);
         }
         graph.recode(codec, &encoded);
         Ok(())
@@ -328,9 +328,9 @@ fn settle(memory: &mut (Reservation, usize), graph: &Graph) {
 /// The live nodes' full vectors, one after another, for training.
 fn live_vectors(graph: &Graph) -> Vec<f32> {
     let mut flat = Vec::new();
-    let mut buf = vec![0.0_f32; graph.dims];
+    let (mut buf, mut code) = (vec![0.0_f32; graph.dims], Vec::new());
     for id in (0..u32::try_from(graph.len()).unwrap_or(u32::MAX)).filter(|id| graph.is_live(*id)) {
-        flat.extend_from_slice(graph.vector(id, &mut buf));
+        flat.extend_from_slice(graph.vector(id, (&mut code, &mut buf)));
     }
     flat
 }

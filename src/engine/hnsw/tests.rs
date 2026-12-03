@@ -16,6 +16,7 @@ mod arrays;
 mod changes;
 mod persistence;
 mod reach;
+mod scored;
 mod shelter;
 
 /// A pager file of 8 KiB pages in memory, in a pool of its own.

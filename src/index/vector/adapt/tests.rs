@@ -115,8 +115,8 @@ fn disk_quantizer_trains_measures_and_reads_back() {
 #[test]
 fn codec_quantizer_keeps_codebooks() {
     let quantizers = built_in_quantizers();
-    assert_eq!(codec_quantizer(quantizer_named(&quantizers, SQ8).unwrap(), 0).name(), hnsw::SQ8);
-    let quantizer = codec_quantizer(quantizer_named(&quantizers, PQ).unwrap(), 2);
+    assert_eq!(codec_quantizer(quantizer_named(&quantizers, SQ8).unwrap(), built_in(EUCLIDEAN_SQUARED), 0).name(), hnsw::SQ8);
+    let quantizer = codec_quantizer(quantizer_named(&quantizers, PQ).unwrap(), built_in(EUCLIDEAN_SQUARED), 2);
     assert_eq!(quantizer.name(), PQ);
     let vectors = sample(64);
     let codec = quantizer.train(&vectors, DIMS, 7).unwrap();

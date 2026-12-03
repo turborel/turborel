@@ -201,7 +201,7 @@ fn hnsw_nodes_keep_the_norms_searches_read() {
     }
     let read = |g: &Graph, id: u32| {
         let mut buf = [0.0_f32; 2];
-        squared_norm(g.vector(id, &mut buf)).to_bits()
+        squared_norm(g.vector(id, (&mut Vec::new(), &mut buf))).to_bits()
     };
     assert_eq!(graph.norm(1).to_bits(), squared_norm(&vectors[1]).to_bits());
     let codec = Sq8.train(&vectors.concat(), 2, 0).unwrap();

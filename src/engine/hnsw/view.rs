@@ -21,8 +21,9 @@
 use std::sync::{Arc, RwLock};
 
 use super::graph::Graph;
-use super::measure::{Codec, Probe};
+use super::measure::Codec;
 use super::nodes::Nodes;
+use super::scored::Gauge;
 use super::scratch::Visited;
 use crate::error::{Code, SqlError};
 use crate::sync::read;
@@ -55,8 +56,8 @@ pub fn contended() -> SqlError {
 }
 
 /// What a neighbour gives a hop's callback. It gives its id, its row if
-/// it is live, and its vector, decoded, with its squared norm.
-pub type Each<'a> = dyn FnMut(u32, Option<u64>, Probe<'_>) + 'a;
+/// it is live, and its distance from the gauge's query.
+pub type Each<'a> = dyn FnMut(u32, Option<u64>, f32) + 'a;
 
 /// A graph as searches and insertions read it.
 pub trait Source {
@@ -70,12 +71,18 @@ pub trait Source {
     /// `Halt::Moved` if the graph was renumbered; a poisoned lock.
     fn entry(&mut self) -> Step<(u32, u8)>;
     /// Gives `each` every neighbour of node `at.0` on layer `at.1` that
-    /// `visited` has not seen, and marks it.
+    /// `visited` has not seen, measured by `gauge`, and marks it.
     ///
     /// # Errors
     ///
     /// As `entry`.
-    fn hop(&mut self, at: (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()>;
+    fn hop(&mut self, at: (u32, u8), visited: &mut Visited, gauge: Gauge<'_>, each: &mut Each<'_>) -> Step<()>;
+    /// Node `id`'s distance from `gauge`'s query.
+    ///
+    /// # Errors
+    ///
+    /// As `entry`.
+    fn measure(&mut self, id: u32, gauge: Gauge<'_>) -> Step<f32>;
     /// Node `id`'s vector, decoded, into `out`, and its row if it is live.
     ///
     /// # Errors
@@ -132,6 +139,21 @@ fn vector_of<'a>(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, id: u32, (code, 
     out
 }
 
+/// \[DESIGN\] (RULES.md D2790) Node `id`'s distance in `nodes` from
+/// `gauge`'s query. A code is measured by the gauge's measure of codes
+/// where it has one, and else decoded by `codec` into `out` and measured
+/// by its metric, as full floats are; `code` holds the code read.
+#[inline]
+fn measured(nodes: &Nodes, codec: Option<&Arc<dyn Codec>>, (id, gauge): (u32, Gauge<'_>), (code, out): (&mut Vec<u8>, &mut Vec<f32>)) -> f32 {
+    let norm = nodes.norm(id);
+    if let (Some(_), Some(codes)) = (codec, gauge.codes) {
+        code.clear();
+        nodes.extend_code(id, code);
+        return codes.distance(code, norm);
+    }
+    gauge.metric.between(gauge.probe, (vector_of(nodes, codec, id, (code, out)), norm))
+}
+
 /// A graph read directly, one that nothing else sees.
 pub struct Owned<'g> {
     graph: &'g Graph,
@@ -161,14 +183,17 @@ impl Source for Owned<'_> {
         Ok((self.graph.entry(), self.graph.top()))
     }
     #[inline]
-    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()> {
+    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, gauge: Gauge<'_>, each: &mut Each<'_>) -> Step<()> {
         let (g, codec) = (self.graph.nodes(), self.graph.codec());
         for e in g.links(id, level) {
             if visited.first(e) {
-                each(e, live_row(g, e), (vector_of(g, codec, e, (&mut self.code, &mut self.buf)), g.norm(e)));
+                each(e, live_row(g, e), measured(g, codec, (e, gauge), (&mut self.code, &mut self.buf)));
             }
         }
         Ok(())
+    }
+    fn measure(&mut self, id: u32, gauge: Gauge<'_>) -> Step<f32> {
+        Ok(measured(self.graph.nodes(), self.graph.codec(), (id, gauge), (&mut self.code, &mut self.buf)))
     }
     fn node(&mut self, id: u32, out: &mut Vec<f32>) -> Step<Option<u64>> {
         let g = self.graph.nodes();
@@ -278,15 +303,20 @@ impl Source for Shared<'_> {
         Ok((entry, top))
     }
     #[inline]
-    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, each: &mut Each<'_>) -> Step<()> {
+    fn hop(&mut self, (id, level): (u32, u8), visited: &mut Visited, gauge: Gauge<'_>, each: &mut Each<'_>) -> Step<()> {
         self.fresh()?;
         let Shared { nodes, codec, hop, .. } = self;
         for e in nodes.links(id, level) {
             if visited.first(e) {
-                each(e, live_row(nodes, e), (vector_of(nodes, codec.as_ref(), e, (&mut hop.code, &mut hop.decoded)), nodes.norm(e)));
+                each(e, live_row(nodes, e), measured(nodes, codec.as_ref(), (e, gauge), (&mut hop.code, &mut hop.decoded)));
             }
         }
         Ok(())
+    }
+    fn measure(&mut self, id: u32, gauge: Gauge<'_>) -> Step<f32> {
+        self.fresh()?;
+        let Shared { nodes, codec, hop, .. } = self;
+        Ok(measured(nodes, codec.as_ref(), (id, gauge), (&mut hop.code, &mut hop.decoded)))
     }
     fn node(&mut self, id: u32, out: &mut Vec<f32>) -> Step<Option<u64>> {
         self.fresh()?;

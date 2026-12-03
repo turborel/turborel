@@ -3,8 +3,10 @@
 //! against FETCH EXACT, DML and rollback, recovery, options, memory and
 //! what each refuses. The fixture is `vector_indexes/fixture.rs`;
 //! recovery and refusals are `vector_indexes/durable.rs`; the built-in
-//! distances they serve, `vector_indexes/served.rs`.
+//! distances they serve, `vector_indexes/served.rs`; the measure of their
+//! codes and each quantizer's recall, `vector_indexes/codes.rs`.
 
+mod codes;
 mod durable;
 mod fixture;
 mod quantized;

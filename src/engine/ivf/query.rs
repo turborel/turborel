@@ -7,7 +7,10 @@
 //! (vector_standard R9.3). A query may set its own probes, the
 //! document's NEIGHBOR PARTITION PROBES (§9.2). A quantized index measures
 //! codes and gives RERANK_FACTOR times k candidates, re-scored exactly by
-//! the caller's `exact` (R7.1).
+//! the caller's `exact` (R7.1). It scores each code by its codec's measure
+//! of codes from the query, prepared once a search, where the codec has
+//! one, and a range search only by one in the metric's units. Otherwise it
+//! decodes each code into the search's buffer (RULES.md D2790).
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -17,7 +20,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use super::write::floats_of;
 use super::{Inner, Ivf, Shape, lists};
 use crate::disk::pager::PageId;
-use crate::engine::hnsw::{Filter, Probe, RERANK_FACTOR, Search, finish};
+use crate::engine::hnsw::{Filter, Gauge, RERANK_FACTOR, Search, finish};
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
@@ -96,12 +99,12 @@ impl Inner {
     }
 
     /// Scans list `at` of `state`, giving `sink` each live entry's
-    /// distance from `q` and row, of the rows `filter` takes; the live
-    /// entries it held, and those taken.
+    /// distance from the query of `gauge` and row, of the rows `filter`
+    /// takes; the live entries it held, and those taken.
     fn scan(
         &self,
         state: &Shape,
-        (q, at): (Probe<'_>, usize),
+        (gauge, at): (Gauge<'_>, usize),
         b: &mut Buffers,
         (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near)),
     ) -> Result<(u64, u64)> {
@@ -118,12 +121,19 @@ impl Inner {
                     continue;
                 }
                 taken = taken.saturating_add(1);
-                let stored = e.get(lists::ENTRY_HEAD..).unwrap_or_default();
-                match &state.codec {
-                    Some(codec) => codec.decode(stored, vector),
-                    None => floats_of(stored, vector),
-                }
-                sink(Near { distance: self.metric.between(q, (vector, lists::norm(e))), row });
+                let (stored, norm) = (e.get(lists::ENTRY_HEAD..).unwrap_or_default(), lists::norm(e));
+                let distance = match (&state.codec, gauge.codes) {
+                    (Some(_), Some(codes)) => codes.distance(stored, norm),
+                    (Some(codec), None) => {
+                        codec.decode(stored, vector);
+                        gauge.metric.between(gauge.probe, (vector, norm))
+                    }
+                    (None, _) => {
+                        floats_of(stored, vector);
+                        gauge.metric.between(gauge.probe, (vector, norm))
+                    }
+                };
+                sink(Near { distance, row });
             }
         }
         Ok((held, taken))
@@ -158,12 +168,13 @@ impl Ivf {
         // has taken. Past those lists, scanning goes on until it has taken
         // as many as an unfiltered search measures.
         let (mut quota, mut taken) = (0_u64, 0_u64);
-        let probe = inner.metric.probe(q);
+        let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
+        let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
         for (n, (_, at)) in order.iter().enumerate() {
             if n >= probes && heap.len() >= wanted && taken >= quota {
                 break;
             }
-            match inner.scan(&state, (probe, *at), &mut b, (&mut filter, &mut |near| keep(&mut heap, near, wanted))) {
+            match inner.scan(&state, (gauge, *at), &mut b, (&mut filter, &mut |near| keep(&mut heap, near, wanted))) {
                 Ok((held, took)) => {
                     quota = if n < probes { quota.saturating_add(held) } else { quota };
                     taken = taken.saturating_add(took);
@@ -174,6 +185,7 @@ impl Ivf {
                 }
             }
         }
+        drop(scorer);
         drop(state);
         let mut found: Vec<(f32, u64)> = heap.drain().map(|n| (n.distance, n.row)).collect();
         (b.heap, b.order) = (heap, order);
@@ -202,12 +214,13 @@ impl Ivf {
         let order = std::mem::take(&mut b.order);
         let mut found = Vec::new();
         let mut scanned = Ok(());
-        let probe = inner.metric.probe(q);
+        let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
+        let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), true));
         for (_, at) in order.iter().take(probes) {
             scanned = inner
                 .scan(
                     &state,
-                    (probe, *at),
+                    (gauge, *at),
                     &mut b,
                     (&mut filter, &mut |near| found.extend((near.distance <= radius).then_some((near.distance, near.row)))),
                 )
@@ -216,6 +229,7 @@ impl Ivf {
                 break;
             }
         }
+        drop(scorer);
         drop(state);
         b.order = order;
         inner.give(b);

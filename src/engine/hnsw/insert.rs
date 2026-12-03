@@ -17,6 +17,7 @@ use std::mem::take;
 
 use super::graph::Graph;
 use super::measure::Metric;
+use super::scored::Gauge;
 use super::scratch::{Planned, Scored, Scratch};
 use super::search::{descend, search_layer};
 use super::stripe::Stripes;
@@ -116,10 +117,10 @@ fn extend<S: Source>(src: &mut S, metric: &Metric, base: &[f32], level: u8, s: &
         visited.first(c.id);
     }
     let count = chosen.len();
-    let base = metric.probe(base);
+    let gauge = Gauge::full(metric, metric.probe(base));
     for at in 0..count {
         let Some(c) = chosen.get(at).copied() else { break };
-        src.hop((c.id, level), visited, &mut |e, _, v| chosen.push(Scored { distance: metric.between(base, v), id: e }))?;
+        src.hop((c.id, level), visited, gauge, &mut |e, _, distance| chosen.push(Scored { distance, id: e }))?;
     }
     chosen.sort_unstable();
     Ok(())
@@ -154,14 +155,16 @@ fn layers<S: Source>(
     s: &mut Scratch,
     (entries, plan): (&mut Vec<Scored>, &mut Vec<Planned>),
 ) -> Step<()> {
-    let probe = metric.probe(q);
-    let Some(start) = descend(src, (metric, probe), (entry, top, level), s)? else { return Ok(()) };
+    // An insert measures decoded vectors, as the graph was always linked
+    // by them, so its links do not follow a coarser measure of codes.
+    let gauge = Gauge::full(metric, metric.probe(q));
+    let Some(start) = descend(src, gauge, (entry, top, level), s)? else { return Ok(()) };
     entries.clear();
     entries.push(start);
     let mut at = level.min(top);
     loop {
         s.visited.begin(0);
-        search_layer(src, (metric, probe), (entries, build.ef_construction, at), s, &mut |_, _| true)?;
+        search_layer(src, gauge, (entries, build.ef_construction, at), s, &mut |_, _| true)?;
         s.chosen.clear();
         s.chosen.extend(s.results.drain());
         s.chosen.sort_unstable();

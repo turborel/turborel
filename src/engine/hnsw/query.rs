@@ -3,13 +3,18 @@
 //! pairs, nearest first, ties by row (vector_standard R9.5). A
 //! quantized index measures codes, so it gives RERANK_FACTOR times k
 //! candidates (R7.1), scored again exactly by the caller's `exact` if given.
+//! It measures them by its codec's measure of codes from the query,
+//! prepared once a search, where the codec has one, and a range search
+//! only by one in the metric's units (RULES.md D2790).
 
 use std::sync::atomic::Ordering::Relaxed;
 
 use std::mem::take;
 use std::sync::Arc;
 
+use super::measure::{Metric, Probe};
 use super::random::vector_hash;
+use super::scored::Gauge;
 use super::scratch::Scratch;
 use super::search::{knn, range};
 use super::view::{Halt, Shared, Source, Step, TRIES, contended};
@@ -79,7 +84,7 @@ impl Hnsw {
         let probe = inner.metric.probe(q);
         let mut found = self.searched(&mut |src, s| {
             wanted = if src.codec().is_some() && rerank { k.saturating_mul(RERANK_FACTOR) } else { k };
-            knn(src, (&inner.metric, probe), (wanted, ef), s, &mut |_, row| takes(row, &mut filter))
+            gauged(src, (&inner.metric, q, probe), false, &mut |src, gauge| knn(src, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter)))
         })?;
         let keep = if exact.is_some() { k } else { wanted };
         finish(&mut found, exact, keep);
@@ -99,8 +104,9 @@ impl Hnsw {
         let ef = search.ef.unwrap_or_else(|| inner.tuning.ef_search.load(Relaxed)).max(1);
         let Search { mut filter, exact, .. } = search;
         let probe = inner.metric.probe(q);
-        let mut found =
-            self.searched(&mut |src, s| range(src, (&inner.metric, probe), (radius, ef), s, &mut |_, row| takes(row, &mut filter)))?;
+        let mut found = self.searched(&mut |src, s| {
+            gauged(src, (&inner.metric, q, probe), true, &mut |src, gauge| range(src, gauge, (radius, ef), s, &mut |_, row| takes(row, &mut filter)))
+        })?;
         let rescored = exact.is_some();
         finish(&mut found, exact, usize::MAX);
         if rescored {
@@ -196,6 +202,19 @@ impl Hnsw {
 
 /// A search run over the shared graph, its results left in `s.chosen`.
 type Run<'a> = dyn FnMut(&mut Shared<'_>, &mut Scratch) -> Step<()> + 'a;
+
+/// A walk of the shared graph from a query, by its gauge.
+type Walk<'a, 'g> = dyn FnMut(&mut Shared<'g>, Gauge<'_>) -> Step<()> + 'a;
+
+/// \[DESIGN\] (RULES.md D2790) Runs `walk` over `src` by the gauge of the
+/// query `q` by `metric`, given with its probe. The measure of codes is prepared once,
+/// of the codec of the epoch `src` reads, for a walk that compares to a
+/// radius (`bounded`) only if its distances are the metric's own.
+fn gauged<'g>(src: &mut Shared<'g>, (metric, q, probe): (&Metric, &[f32], Probe<'_>), bounded: bool, walk: &mut Walk<'_, 'g>) -> Step<()> {
+    let codec = src.codec().cloned();
+    let scorer = codec.as_deref().and_then(|c| c.scorer(q, metric));
+    walk(src, Gauge::of(metric, probe, (scorer.as_ref(), bounded)))
+}
 
 /// Whether a node of row `row`, given if it is live, may be a result. It
 /// must be live, and `filter` must take its row.

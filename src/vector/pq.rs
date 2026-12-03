@@ -7,7 +7,7 @@
 //! is then `m` lookups.
 
 use super::quantizer::{
-    CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, PQ, Quantizer, bad_codebook, collect, finish, floats, measure, packed,
+    CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, PQ, Quantizer, Ranking, bad_codebook, collect, finish, floats, measure,
     training, word_at,
 };
 use super::random::Random;
@@ -252,14 +252,23 @@ struct Table<'a> {
     query_norm: f64,
 }
 
+impl Table<'_> {
+    /// The sum of `of`'s entries that `code` picks, one of each subspace.
+    #[inline]
+    fn picked(&self, code: &[u8], of: &[f32]) -> f64 {
+        code.iter().enumerate().fold(0.0_f64, |sum, (s, c)| {
+            let at = s.saturating_mul(self.k).saturating_add(usize::from(*c));
+            sum + f64::from(of.get(at).copied().unwrap_or_default())
+        })
+    }
+}
+
 impl CodeDistance for Table<'_> {
     fn distance(&self, code: &[u8]) -> f32 {
-        let (mut sum, mut squares) = (0.0_f64, 0.0_f64);
-        for (s, c) in code.iter().enumerate() {
-            let at = s.saturating_mul(self.k).saturating_add(usize::from(*c));
-            sum += f64::from(self.terms.get(at).copied().unwrap_or_default());
-            squares += f64::from(self.norms.get(at).copied().unwrap_or_default());
-        }
+        let sum = self.picked(code, &self.terms);
+        // Only COSINE reads the reconstruction's squared norm, so the
+        // other measures skip its lookups.
+        let squares = if self.measure == Measure::Cosine { self.picked(code, self.norms) } else { 0.0_f64 };
         finish(self.measure, sum, squares, self.query_norm)
     }
 }
@@ -286,8 +295,21 @@ impl Codebook for ProductCodebook {
         }
     }
 
+    fn decode_into(&self, code: &[u8], out: &mut [f32]) {
+        let mut rest = out;
+        for ((c, span), cents) in code.iter().zip(&self.spans).zip(&self.centroids) {
+            let Some((part, after)) = rest.split_at_mut_checked(span.1) else { return };
+            part.iter_mut().zip(centroid(cents, span.1, usize::from(*c))).for_each(|(o, x)| *o = *x);
+            rest = after;
+        }
+    }
+
+    fn ranks(&self, metric: &dyn VectorMetric) -> Ranking {
+        if measure(metric).is_some() { Ranking::Metric } else { Ranking::Decoded }
+    }
+
     fn table<'a>(&'a self, query: &[f32], metric: &'a dyn VectorMetric) -> Box<dyn CodeDistance + 'a> {
-        let Some(m) = measure(metric) else { return Box::new(Decoding { book: self, query: packed(query), metric }) };
+        let Some(m) = measure(metric) else { return Box::new(Decoding::new(self, query, metric)) };
         let term = match m {
             Measure::Square | Measure::Euclidean => DistanceTerm::Square,
             Measure::Dot | Measure::Cosine => DistanceTerm::Dot,

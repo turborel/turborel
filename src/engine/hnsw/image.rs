@@ -66,7 +66,7 @@ fn node(graph: &Graph, (id, n): (u32, usize), (out, buf): (&mut Vec<u8>, &mut [f
     out.extend_from_slice(&graph.hash(id).to_le_bytes());
     match graph.code(id) {
         Some(code) => out.extend_from_slice(&code),
-        None => put_floats(out, graph.vector(id, buf)),
+        None => put_floats(out, graph.vector(id, (&mut Vec::new(), buf))),
     }
     for l in 0..=level {
         list.clear();
@@ -160,7 +160,7 @@ fn read_node(
     let hash = r.u64()?;
     let id = if graph.code_bytes().is_some() {
         r.bytes(code)?;
-        graph.push_code((row, hash, count), level, code)
+        graph.push_code((row, hash, count), level, code, floats)
     } else {
         r.floats(floats)?;
         graph.push((row, hash, count), level, floats)

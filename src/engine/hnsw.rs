@@ -43,6 +43,7 @@ mod nodes;
 mod query;
 pub mod random;
 mod repair;
+pub mod scored;
 pub mod scratch;
 mod search;
 mod stripe;
@@ -61,6 +62,7 @@ pub use keep::{SAMPLE_MOST, sample};
 pub use log::grow;
 pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
 pub use query::{Exact, Filter, RERANK_FACTOR, Search, finish};
+pub use scored::{CodeScore, Gauge, Scorer};
 pub use view::TRIES;
 
 use crate::bytes::{Put, Reader};

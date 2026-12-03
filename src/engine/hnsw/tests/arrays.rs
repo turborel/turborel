@@ -11,6 +11,7 @@ use super::*;
 use crate::engine::hnsw::graph::Graph;
 use crate::engine::hnsw::log::{replanned, tops};
 use crate::engine::hnsw::nodes::{Fields, Nodes, Words};
+use crate::engine::hnsw::scored::Gauge;
 use crate::engine::hnsw::scratch::Visited;
 use crate::engine::hnsw::view::{Hop, Shared, Source};
 use crate::sync::read;
@@ -103,7 +104,9 @@ fn a_graph_widened_copies_its_nodes_and_readers_move_on() {
     let mut visited = Visited::default();
     visited.begin(65);
     let mut seen = 0_usize;
-    assert!(shared.hop((64, 0), &mut visited, &mut |_, _, _| seen = seen.saturating_add(1)).is_ok());
+    let metric = euclidean();
+    let gauge = Gauge::full(&metric, metric.probe(&[9.0, 9.0]));
+    assert!(shared.hop((64, 0), &mut visited, gauge, &mut |_, _, _| seen = seen.saturating_add(1)).is_ok());
     assert!(seen > 0, "its lists are read");
 }
 

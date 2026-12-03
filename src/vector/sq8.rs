@@ -4,8 +4,8 @@
 //! of FLOAT32. A value outside the range is clamped to it.
 
 use super::quantizer::{
-    CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, Quantizer, SQ8, bad_codebook, byte_of, collect, finish, floats, measure,
-    norm_of, packed, training, word_at,
+    CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Measure, Quantizer, Ranking, SQ8, bad_codebook, byte_of, collect, finish, floats,
+    measure, norm_of, training, word_at,
 };
 use crate::error::Result;
 use crate::vector::metric::VectorMetric;
@@ -118,10 +118,20 @@ impl Codebook for ScalarCodebook {
         out.extend(code.iter().enumerate().map(|(d, c)| super::single(self.value(d, *c))));
     }
 
+    fn decode_into(&self, code: &[u8], out: &mut [f32]) {
+        for (d, (o, c)) in out.iter_mut().zip(code).enumerate() {
+            *o = super::single(self.value(d, *c));
+        }
+    }
+
+    fn ranks(&self, metric: &dyn VectorMetric) -> Ranking {
+        if measure(metric).is_some() { Ranking::Metric } else { Ranking::Decoded }
+    }
+
     fn table<'a>(&'a self, query: &[f32], metric: &'a dyn VectorMetric) -> Box<dyn CodeDistance + 'a> {
         match measure(metric) {
             Some(m) => Box::new(Table { book: self, measure: m, query: query.to_vec(), query_norm: norm_of(query) }),
-            None => Box::new(Decoding { book: self, query: packed(query), metric }),
+            None => Box::new(Decoding::new(self, query, metric)),
         }
     }
 

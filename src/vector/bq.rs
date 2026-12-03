@@ -1,16 +1,20 @@
 //! \[EXTENSION\] BQ, binary quantization (vector_standard §7.2). A code
 //! has a bit a dimension, set where the value is above that dimension's
 //! mean in the sample. So a code is a 32nd of FLOAT32. Codes are ranked by
-//! Hamming distance from the query's own code, whatever the metric. That
-//! is vector_standard's "Hamming pre-ranking", and a re-rank corrects
-//! it. A code decodes to each dimension's mean plus or minus its mean
-//! absolute deviation.
+//! Hamming distance from the query's own code, which is vector_standard's
+//! "Hamming pre-ranking", and a re-rank corrects it. It ranks codes for
+//! the metrics of nearness in space and for HAMMING, never for JACCARD or
+//! a metric a user defines, which are measured on the decoded vectors
+//! instead (RULES.md D2790). A code decodes to each dimension's mean plus
+//! or minus its mean absolute deviation.
 
 use super::float;
 use super::kernels::bits;
-use super::quantizer::{BQ, CODEBOOK_VERSION, CodeDistance, Codebook, Quantizer, bad_codebook, collect, floats, training, word_at};
+use super::quantizer::{
+    BQ, CODEBOOK_VERSION, CodeDistance, Codebook, Decoding, Quantizer, Ranking, bad_codebook, collect, floats, measure, training, word_at,
+};
 use crate::error::Result;
-use crate::vector::metric::VectorMetric;
+use crate::vector::metric::{HAMMING, VectorMetric};
 
 /// The bytes of a codebook's header, its version and dimension count.
 const HEADER: usize = 5;
@@ -79,6 +83,17 @@ impl Quantizer for BinaryQuantizer {
     }
 }
 
+/// \[DESIGN\] (RULES.md D2790) Whether the Hamming distance of codes ranks
+/// them as `metric` ranks the vectors they stand for, near enough. A
+/// vector on the query's side of more dimensions' means is nearer by each
+/// metric of nearness in space, and of a BINARY column the code is the
+/// vector's own bits. JACCARD divides by the bits either vector sets,
+/// which a count of differing bits does not follow, and a user-defined
+/// metric may rank by anything.
+fn hamming_ranks(metric: &dyn VectorMetric) -> bool {
+    measure(metric).is_some() || metric.name() == HAMMING
+}
+
 /// A query's own code, against which codes are counted.
 struct Table {
     code: Vec<u8>,
@@ -114,14 +129,26 @@ impl Codebook for BinaryCodebook {
 
     fn decode(&self, code: &[u8], out: &mut Vec<f32>) {
         out.clear();
-        for (d, (m, s)) in self.mean.iter().zip(&self.spread).enumerate() {
+        out.resize(self.mean.len(), 0.0_f32);
+        self.decode_into(code, out);
+    }
+
+    fn decode_into(&self, code: &[u8], out: &mut [f32]) {
+        for (d, (o, (m, s))) in out.iter_mut().zip(self.mean.iter().zip(&self.spread)).enumerate() {
             let bit = u32::try_from(d & 7).unwrap_or_default();
             let set = code.get(d >> 3_u32).is_some_and(|b| b & (HIGH_BIT >> bit) != 0);
-            out.push(if set { m + s } else { m - s });
+            *o = if set { m + s } else { m - s };
         }
     }
 
-    fn table<'a>(&'a self, query: &[f32], _metric: &'a dyn VectorMetric) -> Box<dyn CodeDistance + 'a> {
+    fn ranks(&self, metric: &dyn VectorMetric) -> Ranking {
+        if hamming_ranks(metric) { Ranking::Order } else { Ranking::Decoded }
+    }
+
+    fn table<'a>(&'a self, query: &[f32], metric: &'a dyn VectorMetric) -> Box<dyn CodeDistance + 'a> {
+        if !hamming_ranks(metric) {
+            return Box::new(Decoding::new(self, query, metric));
+        }
         let mut code = vec![0_u8; self.code_bytes()];
         self.encode(query, &mut code);
         Box::new(Table { code })
