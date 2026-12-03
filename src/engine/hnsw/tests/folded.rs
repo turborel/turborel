@@ -41,13 +41,13 @@ fn a_crash_amid_a_fold_leaves_the_old_image_and_log() {
         hnsw.insert(v, row(i)).unwrap();
     }
     hnsw.remove(&flat[..dims], 0).unwrap();
-    let (crashed, replayed) = reopened(&hnsw, &budget);
-    assert_eq!(replayed, 401, "the old log, whole");
+    let (crashed, whole) = reopened(&hnsw, &budget);
+    assert_eq!(whole, 401, "the old log, whole");
     assert_eq!(answers(&crashed, dims), answers(&hnsw, dims));
     drop(crashed);
     hnsw.publish(folded).unwrap();
-    let (again, replayed) = reopened(&hnsw, &budget);
-    assert_eq!(replayed, 101, "the records after the copy alone");
+    let (again, after) = reopened(&hnsw, &budget);
+    assert_eq!(after, 101, "the records after the copy alone");
     assert_eq!(again.counts().unwrap(), (399, 1));
     assert_eq!(answers(&again, dims), answers(&hnsw, dims));
 }
@@ -118,24 +118,24 @@ fn insert(db: &Database, from: u32, to: u32) {
 #[test]
 fn an_open_after_a_checkpoint_replays_only_the_records_it_did_not_fold() {
     const ROWS: u32 = 4_000;
-    let fs: Arc<dyn FileSystem> = Arc::new(crate::disk::memory::MemoryFileSystem::new());
-    let (db, _) = on_files(&fs);
-    db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (N INTEGER, V VECTOR(4, FLOAT32))").unwrap();
-    let s = db.session("S");
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let (built, _) = on_files(&fs);
+    built.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (N INTEGER, V VECTOR(4, FLOAT32))").unwrap();
+    let s = built.session("S");
     s.run("CREATE INDEX T_V ON T (V) USING hnsw WITH (HNSW.M = 4, HNSW.EF_CONSTRUCTION = 8)").unwrap();
     s.commit().unwrap();
     drop(s);
-    insert(&db, 0, ROWS);
-    db.checkpoint().unwrap();
-    drop(db);
-    let (db, replayed) = reopened_after_crash(&fs);
-    assert_eq!(replayed, 0, "the checkpoint folded its log");
+    insert(&built, 0, ROWS);
+    built.checkpoint().unwrap();
+    drop(built);
+    let (first, folded) = reopened_after_crash(&fs);
+    assert_eq!(folded, 0, "the checkpoint folded its log");
     let few = u64::from(ROWS).saturating_add(SAVE_NODES).checked_div(REPLAY_NODES).unwrap();
     assert!(few > 0);
-    insert(&db, ROWS, ROWS.saturating_add(u32::try_from(few).unwrap()));
-    db.checkpoint().unwrap();
-    drop(db);
-    let (db, replayed) = reopened_after_crash(&fs);
-    assert_eq!(replayed, few, "the records the second checkpoint did not fold");
-    drop(db);
+    insert(&first, ROWS, ROWS.saturating_add(u32::try_from(few).unwrap()));
+    first.checkpoint().unwrap();
+    drop(first);
+    let (second, unfolded) = reopened_after_crash(&fs);
+    assert_eq!(unfolded, few, "the records the second checkpoint did not fold");
+    drop(second);
 }
