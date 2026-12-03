@@ -21,7 +21,7 @@ const MEMBERS: &str = "spread::progressed::a_spread_part_shows_each_members_rows
 const TOLD: &str = "physical::watch::tests::progress_is_told_by_batch";
 
 /// The mutations of a statement's progress, in the order they run.
-pub const PROGRESS: [Mutation; 15] = [
+pub const PROGRESS: [Mutation; 16] = [
     Mutation {
         name: "summed-zero-adds",
         package: Package::Core,
@@ -139,6 +139,16 @@ pub const PROGRESS: [Mutation; 15] = [
         file: "src/exec/parallel/remote/served.rs",
         original: "            counts.push(read.rows());\n",
         replacement: "",
+        integration: &[MEMBERS],
+        unit: &[],
+    },
+    Mutation {
+        name: "member-source-copied",
+        package: Package::Server,
+        breaks: "a member gives its part's count to a copy of the scan's watch, so it counts no row",
+        file: "src/parts/asked.rs",
+        original: "            watch.give(read.clone());",
+        replacement: "            watch.clone().give(read.clone());",
         integration: &[MEMBERS],
         unit: &[],
     },

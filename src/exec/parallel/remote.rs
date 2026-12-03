@@ -158,7 +158,7 @@ impl Remote {
         // member opens is read twice. One declined or lost is read here and
         // noted so, as EXPLAIN ANALYZE shows.
         shared.answered();
-        Some(Remote { shared, watch: source(plan) })
+        Some(Remote { shared, watch: source(plan).cloned().unwrap_or_default() })
     }
 
     /// The rows morsel `n` gave on a member and what its counted steps

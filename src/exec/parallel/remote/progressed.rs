@@ -15,12 +15,13 @@ use super::Remote;
 use crate::physical::{Plan, Watch};
 
 /// The watch of the scan the stream `plan` reads, its pipeline's source,
-/// none if it reads none.
-pub(crate) fn source(plan: &Plan) -> Watch {
+/// none if it reads none. It is the plan's own, not a copy, so a count
+/// given it is the one the scan's morsels add to.
+pub(crate) fn source(plan: &Plan) -> Option<&Watch> {
     let mut node = plan;
     loop {
         node = match node {
-            Plan::SeqScan { watch, .. } => return watch.clone(),
+            Plan::SeqScan { watch, .. } => return Some(watch),
             Plan::Filter { input, .. } | Plan::Project { input, .. } | Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } => {
                 input
             }
@@ -49,7 +50,7 @@ pub(crate) fn source(plan: &Plan) -> Watch {
             | Plan::Polymorphic(_)
             | Plan::Parallel(_)
             | Plan::Transfer(_)
-            | Plan::Shared(_) => return Watch::default(),
+            | Plan::Shared(_) => return None,
         };
     }
 }
@@ -117,5 +118,31 @@ mod tests {
         let fewer = counts_of(&older).unwrap();
         told(&watch, 5, (&fewer, 1));
         assert_eq!(rows.members(), [(2, Some(900)), (5, None)], "not known");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2645. A count given to the source of
+    /// a part a member reads, its scan's watch, is held by the plan's own
+    /// scan, not by a copy, so the morsels read of that plan add to it, and
+    /// a plan of no scan has no source.
+    #[test]
+    fn a_count_given_to_the_source_is_the_scans_own() {
+        let table = crate::catalog::QualifiedName { auth: "A".into(), ident: "T".into() };
+        let plan = Plan::SeqScan {
+            watch: Watch::default(),
+            table,
+            columns: vec![0],
+            rows: 0,
+            cost: 0.0_f64,
+            order: Vec::new(),
+            backward: false,
+            most: None,
+            located: false,
+        };
+        let rows = Count::alone(1);
+        source(&plan).unwrap().give(rows.clone());
+        let Plan::SeqScan { watch, .. } = &plan else { panic!("a scan") };
+        watch.counted().unwrap().add(5);
+        assert_eq!(rows.rows(), 5, "the scan's own count");
+        assert!(source(&Plan::Values { rows: Vec::new(), detail: String::new() }).is_none());
     }
 }

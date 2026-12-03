@@ -124,7 +124,9 @@ fn begun(st: &Arc<State>, open: &Open) -> Option<Begun> {
     let read = Count::alone(workers);
     let part = fragment::decode(&open.fragment, st).ok().filter(|f| allowed(st, open, f) && locked(st, &txn, f));
     let cut = part.and_then(|f| {
-        crate::exec::part_source(&f.plan).give(read.clone());
+        if let Some(watch) = crate::exec::part_source(&f.plan) {
+            watch.give(read.clone());
+        }
         crate::exec::CutPart::of(&f.plan, (&Db::of(st), txn.id), &f.cuts).ok().flatten()
     });
     let Some(cut) = cut else {
