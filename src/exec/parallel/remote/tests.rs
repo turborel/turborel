@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use super::{ASKING, Fed, GONE, OPENED, Remote, Shared, Slot};
 use crate::error::{Code, SqlError};
-use crate::parts::{Member, PartLink};
 use crate::parts::wire::Message;
+use crate::parts::{Member, PartLink};
 use crate::txn::Stop;
 use crate::value::Value;
 use crate::value::types::TypeRegistry;
