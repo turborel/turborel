@@ -440,82 +440,65 @@ pub trait Index: Send + Sync {
     ) -> Result<Option<NeighbourEntries>> {
         Ok(None)
     }
-    /// \[DESIGN\] (RULES.md D1584) Of an index whose nearest reads are cut
-    /// into shares of one whole search (`index/shares.rs`), what that
-    /// search walks and gives of `approximation` of its key's column
-    /// `column`. By default none, its parts searched apart.
+    /// \[DESIGN\] (RULES.md D1584) Of an index whose nearest reads are cut into shares of one whole search (`index/shares.rs`), what
+    /// that search walks and gives of `approximation` of its key's column `column`. By default none, its parts searched apart.
     fn nearest_walk(&self, _column: usize, _approximation: &Approximation) -> Option<Walk> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1584) Whether this copy may search the parts
-    /// of a nearest read of its key's column `column` another copy cut at
-    /// `cuts`, asked once for all of a part's morsels. By default it may,
-    /// each part checked as it is searched.
+    /// \[DESIGN\] (RULES.md D1584) Whether this copy may search the parts of a nearest read of its key's column `column` another copy
+    /// cut at `cuts`, asked once for all of a part's morsels. By default it may, each part checked as it is searched.
     fn nearest_holds(&self, _column: usize, _cuts: &[Vec<u8>]) -> bool {
         true
     }
-    /// \[DESIGN\] (RULES.md D1580, D1518) Of an index that searches the k
-    /// nearest in rounds, what the first round of `approximation` of its
-    /// key's column `column` reads, as the costing weighs its parts. By
-    /// default none.
+    /// \[DESIGN\] (RULES.md D1580, D1518) Of an index that searches the k nearest in rounds, what the first round of `approximation` of
+    /// its key's column `column` reads, as the costing weighs its parts. By default none.
     fn nearest_round(&self, _column: usize, _approximation: &Approximation) -> Option<super::Round> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds,
-    /// if it searches `query` so (`index/rounds.rs`). By default none.
+    /// \[DESIGN\] (RULES.md D1580) Its search of the k nearest in rounds, if it searches `query` so (`index/rounds.rs`). By default
+    /// none.
     fn nearest_rounds(self: Arc<Self>, query: &NearestQuery) -> Option<Arc<dyn super::NearestRounds>> {
         let _ = query;
         None
     }
-    /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each
-    /// part of its searches finds, beyond the rows the log gives it. A copy
-    /// on another member searches a part this index cut only if its
-    /// fingerprint is this one's. By default, none, nothing beyond its rows.
+    /// \[DESIGN\] (RULES.md D1584) The XXH3 of what decides which rows each part of its searches finds, beyond the rows the log gives
+    /// it. A copy on another member searches a part this index cut only if its fingerprint is this one's. By default, none, nothing
+    /// beyond its rows.
     fn fingerprint(&self) -> Option<u64> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its
-    /// structure it logged or applied, for an index whose structure the log
-    /// holds change by change. Two copies that applied the same changes in
-    /// order give the same. By default, none.
+    /// \[DESIGN\] (RULES.md D1584) The sequence of the last change of its structure it logged or applied, for an index whose structure
+    /// the log holds change by change. Two copies that applied the same changes in order give the same. By default, none.
     fn structure_seq(&self) -> Option<u64> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the
-    /// log does not hold yet, by its generation, as its method writes it.
-    /// By default, none.
+    /// \[DESIGN\] (RULES.md D1580) A state it trained of its own that the log does not hold yet, by its generation, as its method
+    /// writes it. By default, none.
     fn trained(&self) -> Option<(u64, Vec<u8>)> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1580) The log holds the state of `generation`
-    /// that `trained` gave. By default, nothing.
+    /// \[DESIGN\] (RULES.md D1580) The log holds the state of `generation` that `trained` gave. By default, nothing.
     fn logged(&self, _generation: u64) {}
-    /// \[DESIGN\] (RULES.md D1580) Takes `state`, which its copy on the
-    /// primary trained and logged, in place of training. By default, it
-    /// trains nothing, and is refused one.
+    /// \[DESIGN\] (RULES.md D1580) Takes `state`, which its copy on the primary trained and logged, in place of training. By default,
+    /// it trains nothing, and is refused one.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if it takes none, or `state` is malformed. Its
-    /// storage's.
+    /// SQLCODE -916 if it takes none, or `state` is malformed. Its storage's.
     fn train_as(&self, _state: &[u8]) -> Result<()> {
         Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a trained state is logged of an index that trains none"))
     }
-    /// \[DESIGN\] (RULES.md D1580) Whether its database follows a log
-    /// another replica writes, so it trains nothing of its own. By
+    /// \[DESIGN\] (RULES.md D1580) Whether its database follows a log another replica writes, so it trains nothing of its own. By
     /// default, nothing.
     fn follow(&self, _following: bool) {}
-    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure
-    /// change by change, so a copy applies its changes and recomputes none.
-    /// A replay then neither builds it from its table's rows nor mends it.
-    /// By default, no.
+    /// \[DESIGN\] (RULES.md D1584) Whether the log holds its structure change by change, so a copy applies its changes and recomputes
+    /// none. A replay then neither builds it from its table's rows nor mends it. By default, no.
     fn logs_structure(&self) -> bool {
         false
     }
-    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes
-    /// of its structure from now on, or none. If `whole`, the sink's first
-    /// run is the whole structure, which a copy takes in place of whatever
-    /// it held, as an index just built is logged. By default, nothing.
+    /// \[DESIGN\] (RULES.md D1584) Gives it `sink`, which takes the changes of its structure from now on, or none. If `whole`, the
+    /// sink's first run is the whole structure, which a copy takes in place of whatever it held, as an index just built is logged. By
+    /// default, nothing.
     ///
     /// # Errors
     ///
@@ -523,58 +506,45 @@ pub trait Index: Send + Sync {
     fn link_to(&self, _sink: Option<Arc<dyn crate::engine::linked::LinkSink>>, _whole: bool) -> Result<()> {
         Ok(())
     }
-    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure
-    /// `deltas`, numbered from `first`, that another copy logged. It says
-    /// whether it lost the stream of them, as a change of a part it never
-    /// held, so it waits for a run of the whole structure. By default
-    /// refused.
+    /// \[DESIGN\] (RULES.md D1584) Applies the changes of its structure `deltas`, numbered from `first`, that another copy logged. It
+    /// says whether it lost the stream of them, as a change of a part it never held, so it waits for a run of the whole structure. By
+    /// default refused.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if its structure is not logged, or `deltas` are
-    /// malformed. Its storage's.
+    /// SQLCODE -916 if its structure is not logged, or `deltas` are malformed. Its storage's.
     fn apply_linked(&self, _first: u64, _deltas: &[u8]) -> Result<crate::engine::linked::Applied> {
         Err(crate::error::SqlError::new(crate::error::Code::Corrupt, "[DESIGN] a change of structure is logged of an index that logs none"))
     }
-    /// \[DESIGN\] (RULES.md D1584) Holds a run of its whole structure
-    /// begun and not ended, as a copy that replayed its definition does
+    /// \[DESIGN\] (RULES.md D1584) Holds a run of its whole structure begun and not ended, as a copy that replayed its definition does
     /// until the run that follows it ends. By default, nothing.
     fn begin_run(&self) {}
-    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole
-    /// structure, as an index built again of its rows in place of one that
-    /// lost the stream. By default, nothing.
+    /// \[DESIGN\] (RULES.md D1584) Makes it wait for a run of its whole structure, as an index built again of its rows in place of one
+    /// that lost the stream. By default, nothing.
     fn await_whole(&self) {}
-    /// \[DESIGN\] (RULES.md D1584) The part of it that takes its entries
-    /// from the rows a copy replays, though the log holds its structure, as
-    /// a hybrid index's text part. Recovery and a copy following mend or
-    /// fill it alone. By default, none.
+    /// \[DESIGN\] (RULES.md D1584) The part of it that takes its entries from the rows a copy replays, though the log holds its
+    /// structure, as a hybrid index's text part. Recovery and a copy following mend or fill it alone. By default, none.
     fn unlogged_part(self: Arc<Self>) -> Option<Arc<dyn Index>> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole
-    /// structure from the log, else whether the last it began ended, so a
-    /// run a crash cut short is told from one applied whole. By default,
-    /// none.
+    /// \[DESIGN\] (RULES.md D1584) None if it applied no run of its whole structure from the log, else whether the last it began ended,
+    /// so a run a crash cut short is told from one applied whole. By default, none.
     fn whole_run(&self) -> Option<bool> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole
-    /// structure (`await_whole`). By default, never.
+    /// \[DESIGN\] (RULES.md D1584) Whether it waits for a run of its whole structure (`await_whole`). By default, never.
     fn awaits_whole(&self) -> bool {
         false
     }
-    /// Empties the lists of its structure, as a copy whose pages were
-    /// damaged holds lists its primary never held. By default, nothing.
+    /// Empties the lists of its structure, as a copy whose pages were damaged holds lists its primary never held. By default, nothing.
     #[cfg(feature = "test-hooks")]
     fn scramble_structure(&self) {}
-    /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an
-    /// index rebuilt in its place takes (`train_as`). None for a state not
-    /// yet logged. By default, none.
+    /// \[DESIGN\] (RULES.md D1580) The state the log holds of it, which an index rebuilt in its place takes (`train_as`). None for a
+    /// state not yet logged. By default, none.
     fn carried(&self) -> Option<Vec<u8>> {
         None
     }
-    /// \[DESIGN\] (RULES.md D1580) What it trained, as `trained` writes
-    /// it, and the rows of each of its lists, ascending, for a test to
+    /// \[DESIGN\] (RULES.md D1580) What it trained, as `trained` writes it, and the rows of each of its lists, ascending, for a test to
     /// compare. By default, none.
     ///
     /// # Errors
@@ -584,9 +554,8 @@ pub trait Index: Send + Sync {
     fn listed(&self) -> Result<Option<super::Listed>> {
         Ok(None)
     }
-    /// \[DESIGN\] (RULES.md D1584) Adds `by` to every fingerprint it gives
-    /// from now on, so a test may make a copy differ from the others. By
-    /// default, nothing.
+    /// \[DESIGN\] (RULES.md D1584) Adds `by` to every fingerprint it gives from now on, so a test may make a copy differ from the
+    /// others. By default, nothing.
     #[cfg(any(test, feature = "test-hooks"))]
     fn skew_fingerprint(&self, _by: u64) {}
     /// What finds this index again when the database is opened
