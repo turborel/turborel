@@ -71,6 +71,7 @@ mod tests {
             let table = QualifiedName { auth: "A".into(), ident: "T".into() };
             let cost = 20_000.0_f64;
             Box::new(Plan::SeqScan {
+                watch: crate::physical::Watch::default(),
                 table,
                 columns: vec![0],
                 rows: 8_000,

@@ -122,6 +122,7 @@ impl Passes {
                 steps: b.steps.iter().map(|s| self.swapped(s, (&keep, &table))).collect(),
                 scanned: b.scanned.clone(),
                 vets: b.vets,
+                read: b.read.clone(),
             })
             .collect::<Vec<_>>();
         let batched =

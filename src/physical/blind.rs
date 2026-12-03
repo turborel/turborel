@@ -230,6 +230,7 @@ impl PhysicalPlanner<'_> {
             est,
             cost,
             located,
+            watch,
         } = plan
         else {
             return (plan, Gone::default());
@@ -237,17 +238,17 @@ impl PhysicalPlanner<'_> {
         // A pair past an outer row's first match gives no row of the
         // statement's, so its condition need not be evaluated (RULES.md D15).
         let semi = !needed.iter().any(|&c| c >= lw);
-        let mut of_left: Vec<usize> = with_cond(needed, cond.as_ref()).into_iter().filter(|&c| c < lw).collect();
+        let mut of_left: Vec<usize> = with_cond(needed, cond.as_deref()).into_iter().filter(|&c| c < lw).collect();
         of_left.extend(probe_columns(&probe));
         let (reduced, gone) = self.reduced(*outer_rows, sizes.kid(0), &of_left);
         let now = lw.saturating_sub(gone.count());
         let pair = |c: usize| if c < lw { gone.moved(c) } else { c.saturating_sub(lw).saturating_add(now) };
-        let cond = cond.map(|c| map_cond_columns(c, &pair));
+        let cond = cond.map(|c| Box::new(map_cond_columns(*c, &pair)));
         let probe = renumbered_probe(probe, &gone);
         let outer = if semi { Preserved::Semi } else { outer };
         let left = Box::new(reduced);
         let joined =
-            Plan::IndexJoin { outer, spatial, left, table, index, method, probe, cond, width, columns, detail, est, cost, located };
+            Plan::IndexJoin { watch, outer, spatial, left, table, index, method, probe, cond, width, columns, detail, est, cost, located };
         (joined, if semi { gone.beside(Gone(vec![(0, width)]), lw) } else { gone })
     }
 }

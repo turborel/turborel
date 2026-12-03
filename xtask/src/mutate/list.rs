@@ -75,6 +75,7 @@ mod patched;
 mod patterns;
 mod plugins;
 mod predicates;
+mod progress;
 mod projection;
 mod psm;
 mod ptf;

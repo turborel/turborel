@@ -52,6 +52,7 @@ use parts::Parts;
 use super::State;
 use crate::catalog::IndexDesc;
 use crate::error::Result;
+use crate::exec::progress::INDEX_BUILD;
 use crate::index::{Index, LoadKind};
 use crate::physical::workers_of;
 use crate::settings::{EXECUTOR_DEGREE, EXECUTOR_MORSEL_ROWS, EXECUTOR_PARALLEL_MIN_ROWS};
@@ -159,6 +160,12 @@ impl State {
         let asked = ASKED.try_with(|a| a.borrow().clone()).ok().flatten().unwrap_or_else(|| Asked::of(self, None));
         let parts = Arc::new(Parts::of(self, ix, as_of, (asked.morsel, asked.stop.clone()))?);
         let degree = asked.degree(self, &parts);
+        // [EXTENSION] Its rows read, counted across its threads, are its statement's progress (RULES.md D2643).
+        let estimated = u64::try_from(parts.rows()).ok();
+        let watched = asked.stop.as_ref().map(|stop| stop.activity().watch_one(INDEX_BUILD, (estimated, degree), &self.ran.pace));
+        if let Some(rows) = watched.as_ref().and_then(crate::exec::progress::Watched::first) {
+            parts.watch.give(rows);
+        }
         let area = self.load_area();
         let entries = if index.sorted_load(kind).is_some() {
             sorted::fill(self, (index, &parts), (degree, kind), area)?

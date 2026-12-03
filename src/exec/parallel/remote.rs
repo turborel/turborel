@@ -24,10 +24,12 @@
 
 mod feed;
 mod placed;
+mod progressed;
 mod served;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use progressed::source;
 pub(crate) use served::served;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -69,8 +71,9 @@ enum Slot {
 }
 
 /// What a member gave of a morsel, its rows, what its counted steps
-/// counted and its tally, if it told one.
-type Landed = (Vec<Row>, Vec<u64>, Option<Tally>);
+/// counted and then its part's rows read, its tally, if it told one, and
+/// the member's number.
+type Landed = (Vec<Row>, Vec<u64>, Option<Tally>, u32);
 
 /// A member a part's morsels are placed on, and its link while it is fed.
 struct Fed {
@@ -105,6 +108,9 @@ struct Shared {
 /// it.
 pub(super) struct Remote {
     shared: Arc<Shared>,
+    /// \[EXTENSION\] The count of the pipeline's scan, which each member's
+    /// rows read are told beside (RULES.md D2645).
+    watch: crate::physical::Watch,
 }
 
 impl Remote {
@@ -156,7 +162,7 @@ impl Remote {
         // member opens is read twice. One declined or lost is read here and
         // noted so, as EXPLAIN ANALYZE shows.
         shared.answered();
-        Some(Remote { shared })
+        Some(Remote { shared, watch: source(plan).cloned().unwrap_or_default() })
     }
 
     /// The rows morsel `n` gave on a member, what its counted steps
@@ -197,7 +203,8 @@ impl Remote {
                     drop(slots);
                     shared.release(i, n);
                     crate::noted::add(shared.notes.as_deref(), Noted::Members, 1);
-                    return Ok(Some((rows, counts, tally)));
+                    let member = shared.fed.get(i).map_or(0, |f| f.member.id);
+                    return Ok(Some((rows, counts, tally, member)));
                 }
                 Slot::Started(..) => {
                     if let Some(stop) = &shared.stop {
@@ -299,7 +306,7 @@ impl Pipeline {
     /// SQLCODE -920 if the statement is canceled while it waits for them.
     pub(super) fn landed(&self, n: usize) -> Result<Option<Vec<Row>>> {
         let Some(remote) = &self.remote else { return Ok(None) };
-        let Some((rows, counts, tally)) = remote.take(n)? else { return Ok(None) };
+        let Some((rows, counts, tally, member)) = remote.take(n)? else { return Ok(None) };
         if let Some(tally) = tally {
             self.tallied(n, tally);
         }
@@ -307,9 +314,12 @@ impl Pipeline {
         // only those of the morsel's branch count any row.
         let counted =
             self.branches.iter().flat_map(|b| &b.steps).filter_map(|s| if let Step::Count(count) = s { Some(count) } else { None });
+        let mut steps = 0_usize;
         for (count, &stepped) in counted.zip(&counts) {
             count.stepped(stepped);
+            steps = steps.saturating_add(1);
         }
+        remote.told(member, &counts, steps);
         Ok(Some(rows))
     }
 }
