@@ -88,7 +88,6 @@ pub(super) struct Scratch {
 impl Scratch {
     /// \[DESIGN\] (RULES.md D1444) Its slots, `n` of them, for a matcher
     /// that sets them itself.
-    #[inline]
     pub(super) fn slots_of(&mut self, n: usize) -> &mut [Option<usize>] {
         self.slots.clear();
         self.slots.resize(n, None);
@@ -97,7 +96,6 @@ impl Scratch {
 
     /// The slots of the match the last search found, which say where
     /// its groups are.
-    #[inline]
     pub(super) fn slots(&self) -> &[Option<usize>] {
         &self.slots
     }
