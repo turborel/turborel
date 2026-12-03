@@ -36659,6 +36659,18 @@ them made again. Its reservation of a node's bytes grows by the second
 map's share, 19 bytes, to 71, as `NODE_OVERHEAD` derives. Nothing it
 writes changes, so formats stay 1.
 
+The open of an HNSW index after a crash was timed by its phases, before
+the map and after it, on the unit test of D2750. It took as long after as
+before, at either size and either spread of keys, as did the inserts
+that built the graph. Mending an index of 2,000 rows touched took as long
+as inserting those rows did before the crash, whatever the rows
+checkpointed, as the graph the checkpoint left lacks them and mending
+inserts each. What grew with the rows checkpointed was the replay of the
+graph's change log before mending, which took as long as building the
+graph, as an image is folded only past `LOG_LEAST` records or a quarter
+of the nodes (`engine/hnsw/keep.rs`), and every open pays it, after a
+crash or not. A hybrid index's vector is the same graph.
+
 #### D2754. A plug-in's index method that SUPPORTS HOLDS is asked whether a row has an entry under a key, and one that does not is asked the key's rows
 
 Protocol 1 asked a plug-in for a key's rows (ROWS) and had no ask of
