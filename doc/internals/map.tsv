@@ -188,9 +188,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1565	c3b46e491169b656	
 04-execution	decision	D1567	58f3599b5b88ae62	
 04-execution	decision	D1569	aa99080617f3ff63	
-04-execution	decision	D2545	28edb4647f1b3f4c	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2545	0c561c3d273b2fb2	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 04-execution	decision	D2640	205d2c54434ca902	the rows map decisions the chapter already cites, and its text stays true of them
-04-execution	decision	D2641	1d10ace4b2c88bd0	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2641	78df239a13cb878d	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 04-execution	decision	D2642	1f136f32d9105595	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
 04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
@@ -566,7 +566,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2542	25fb085d7a181b04	
 10-runtime	decision	D2543	2d3105aa1344e436	
 10-runtime	decision	D2544	bf45583942ea9356	
-10-runtime	decision	D2545	ae5335682080bcea	
+10-runtime	decision	D2545	0c561c3d273b2fb2	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	fc98c4d3ba370df6	
 10-runtime	decision	D2547	3c78d40608c1b75f	
 10-runtime	decision	D29	aba464feceebeae1	
