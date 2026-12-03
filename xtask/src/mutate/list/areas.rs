@@ -38,6 +38,10 @@ mod keyed_loads;
 mod lane_runs;
 mod open_time;
 mod write_costs;
+// The measures of codes' mutations, beside the areas as `list.rs` holds
+// no more modules.
+#[path = "vector_codes.rs"]
+mod vector_codes;
 // The decode kernels' mutations, beside the areas as `list.rs` holds no
 // more modules.
 mod alloc;
@@ -243,7 +247,7 @@ fn first() -> [&'static [Mutation]; 33] {
 }
 
 /// The second half of the areas, in order, unnesting's last.
-fn second() -> [&'static [Mutation]; 48] {
+fn second() -> [&'static [Mutation]; 49] {
     [
         &super::hypothetical::HYPOTHETICAL,
         &super::distribution::DISTRIBUTION,
@@ -275,6 +279,7 @@ fn second() -> [&'static [Mutation]; 48] {
         &super::graph_catalog::GRAPH_CATALOG,
         &super::graph_native::GRAPH_NATIVE,
         &super::vector_indexes::VECTOR_INDEXES,
+        &vector_codes::VECTOR_CODES,
         &super::vector_embed::VECTOR_EMBED,
         &super::vector_hybrid::VECTOR_HYBRID,
         &super::vector::VECTOR,

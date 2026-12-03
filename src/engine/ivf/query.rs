@@ -34,6 +34,9 @@ const POOLED: usize = 64;
 struct Near {
     distance: f32,
     row: u64,
+    /// The distance of the decoded vector, where a search measures its
+    /// pool again on decoded vectors (D2790), and else `distance`.
+    decoded: f32,
 }
 
 impl Ord for Near {
@@ -100,13 +103,14 @@ impl Inner {
 
     /// Scans list `at` of `state`, giving `sink` each live entry's
     /// distance from the query of `gauge` and row, of the rows `filter`
-    /// takes; the live entries it held, and those taken.
+    /// takes, and a measure of its decoded vector the sink may ask for;
+    /// the live entries it held, and those taken.
     fn scan(
         &self,
         state: &Shape,
         (gauge, at): (Gauge<'_>, usize),
         b: &mut Buffers,
-        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near)),
+        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near, &mut dyn FnMut() -> f32)),
     ) -> Result<(u64, u64)> {
         let Buffers { page, vector, .. } = b;
         vector.resize(self.dims, 0.0);
@@ -133,7 +137,14 @@ impl Inner {
                         gauge.metric.between(gauge.probe, (vector, norm))
                     }
                 };
-                sink(Near { distance, row });
+                let mut decoded = || match &state.codec {
+                    Some(codec) if gauge.codes.is_some() => {
+                        codec.decode(stored, vector);
+                        gauge.metric.between(gauge.probe, (vector, norm))
+                    }
+                    _ => distance,
+                };
+                sink(Near { distance, row, decoded: distance }, &mut decoded);
             }
         }
         Ok((held, taken))
@@ -170,12 +181,19 @@ impl Ivf {
         let scorer = state.codec.as_deref().and_then(|c| c.scorer(q, &inner.metric));
         let gauge = Gauge::of(&inner.metric, inner.metric.probe(q), (scorer.as_ref(), false));
         let pool = k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening());
-        let wanted = if state.codec.is_some() && inner.tuning.rerank.load(Relaxed) { pool } else { k };
+        let rerank = inner.tuning.rerank.load(Relaxed);
+        let again = state.codec.is_some() && gauge.decodes_pool(rerank);
+        let wanted = if state.codec.is_some() && (rerank || again) { pool } else { k };
         for (n, (_, at)) in order.iter().enumerate() {
             if n >= probes && heap.len() >= wanted && taken >= quota {
                 break;
             }
-            match inner.scan(&state, (gauge, *at), &mut b, (&mut filter, &mut |near| keep(&mut heap, near, wanted))) {
+            match inner.scan(
+                &state,
+                (gauge, *at),
+                &mut b,
+                (&mut filter, &mut |near, decode| keep(&mut heap, near, (wanted, again.then_some(decode)))),
+            ) {
                 Ok((held, took)) => {
                     quota = if n < probes { quota.saturating_add(held) } else { quota };
                     taken = taken.saturating_add(took);
@@ -188,11 +206,13 @@ impl Ivf {
         }
         drop(scorer);
         drop(state);
-        let mut found: Vec<(f32, u64)> = heap.drain().map(|n| (n.distance, n.row)).collect();
+        // Not re-ranked, the rows asked are the pool's nearest decoded, as
+        // a search decoding every code found them.
+        let mut found: Vec<(f32, u64)> = heap.drain().map(|n| (if again { n.decoded } else { n.distance }, n.row)).collect();
         (b.heap, b.order) = (heap, order);
         inner.give(b);
         scanned?;
-        let kept = if exact.is_some() { k } else { wanted };
+        let kept = if exact.is_some() || again { k } else { wanted };
         finish(&mut found, exact, kept);
         Ok(found)
     }
@@ -223,7 +243,7 @@ impl Ivf {
                     &state,
                     (gauge, *at),
                     &mut b,
-                    (&mut filter, &mut |near| found.extend((near.distance <= radius).then_some((near.distance, near.row)))),
+                    (&mut filter, &mut |near, _| found.extend((near.distance <= radius).then_some((near.distance, near.row)))),
                 )
                 .map(|_| ());
             if scanned.is_err() {
@@ -244,14 +264,20 @@ impl Ivf {
     }
 }
 
-/// Keeps `near` among the `k` nearest of `heap`.
-fn keep(heap: &mut BinaryHeap<Near>, near: Near, k: usize) {
-    if heap.len() < k {
-        heap.push(near);
-    } else if heap.peek().is_some_and(|far| near < *far) {
-        heap.pop();
-        heap.push(near);
+/// Keeps `near` among the `k` nearest of `heap`, measuring its decoded
+/// vector by `decode`, if given, only once it is kept.
+fn keep(heap: &mut BinaryHeap<Near>, mut near: Near, (k, decode): (usize, Option<&mut dyn FnMut() -> f32>)) {
+    let full = heap.len() >= k;
+    if full && !heap.peek().is_some_and(|far| near < *far) {
+        return;
     }
+    if let Some(decode) = decode {
+        near.decoded = decode();
+    }
+    if full {
+        heap.pop();
+    }
+    heap.push(near);
 }
 
 impl Ivf {

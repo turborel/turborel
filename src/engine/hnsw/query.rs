@@ -85,8 +85,18 @@ impl Hnsw {
         let mut found = self.searched(&mut |src, s| {
             gauged(src, (&inner.metric, q, probe), false, &mut |walked, gauge| {
                 let pool = k.saturating_mul(RERANK_FACTOR).saturating_mul(gauge.widening());
-                wanted = if walked.codec().is_some() && rerank { pool } else { k };
-                knn(walked, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))
+                let again = walked.codec().is_some() && gauge.decodes_pool(rerank);
+                wanted = if walked.codec().is_some() && (rerank || again) { pool } else { k };
+                knn(walked, gauge, (wanted, ef), s, &mut |_, row| takes(row, &mut filter))?;
+                if again {
+                    // Not re-ranked, the rows asked are the pool's nearest
+                    // decoded, as a search decoding every code found them.
+                    wanted = k;
+                    for c in &mut s.chosen {
+                        c.distance = walked.measure(c.id, gauge.decoded())?;
+                    }
+                }
+                Ok(())
             })
         })?;
         let keep = if exact.is_some() { k } else { wanted };

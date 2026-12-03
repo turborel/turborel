@@ -67,6 +67,19 @@ impl<'a> Gauge<'a> {
     pub fn widening(&self) -> usize {
         if self.ranks_only { ORDER_WIDENING } else { 1 }
     }
+
+    /// Whether a search by this gauge not re-ranked by the executor
+    /// measures its widened pool again on decoded vectors and keeps the
+    /// rows asked, nearest by those, as decoding every code kept them
+    /// (D2790). Only where its codes only rank.
+    pub fn decodes_pool(&self, rerank: bool) -> bool {
+        self.ranks_only && !rerank
+    }
+
+    /// The gauge of decoded vectors, of the same metric and query.
+    pub fn decoded(&self) -> Gauge<'a> {
+        Gauge::full(self.metric, self.probe)
+    }
 }
 
 /// \[DESIGN\] (RULES.md D2790) How many times `RERANK_FACTOR` rows a

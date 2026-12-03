@@ -36483,9 +36483,16 @@ metric of their decoded vectors, so its candidates differ. Measured on
 HNSW and IVF searches, its pool of 4 times the rows asked found fewer of
 the true nearest than decoding did, and a pool of 8 times found more in
 every case, so a search whose measure only ranks gives the executor
-`ORDER_WIDENING` (2) times the pool (`Gauge::widening`). With RERANK OFF the
-engine gives the rows asked, nearest by the measure of codes, and the
-executor still orders them by exact distance.
+`ORDER_WIDENING` (2) times the pool (`Gauge::widening`).
+
+With RERANK OFF the engine gives the rows asked, and the executor still
+orders them by exact distance. Of PQ and SQ8 they are the nearest by the
+measure of codes, as they were the nearest decoded. Of BQ the nearest by
+Hamming distance found fewer of the true nearest than the nearest decoded
+had, so the engine takes the widened pool by Hamming distance, measures
+only those codes again decoded, and gives the rows asked nearest by that
+(`Gauge::decodes_pool`). The tests hold each method's recall with each
+quantizer, re-ranked and not, at least that of decoding every code.
 
 ## 2. Project layout
 
