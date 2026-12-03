@@ -6,12 +6,13 @@
 //! back. An installed package's file that cannot be read is refused. The
 //! program lets go of its database and its log as it returns. The first
 //! user owns the database in the record that makes it, and a log that
-//! holds it apart from its ownership replays it as the owner.
+//! holds it apart from its ownership replays it as the owner. A sync of a
+//! record a later view took from the log is a connection lost.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 11] = [
+pub const RELEASE_FIXES: [Mutation; 12] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -123,6 +124,16 @@ pub const RELEASE_FIXES: [Mutation; 11] = [
         original: "        if owns || (created && self.owner.is_none()) {",
         replacement: "        if owns {",
         integration: &["logged::a_first_user_logged_apart_from_its_ownership_replays_as_the_owner"],
+        unit: &[],
+    },
+    Mutation {
+        name: "taken-record-sync-misuse",
+        package: Package::Replication,
+        breaks: "a sync of a record a later view took from the log fails as a misuse, which a client does not try again, not as a connection lost",
+        file: "replication/src/driver/log.rs",
+        original: "        if through <= core.op() && core.committed >= through {",
+        replacement: "        if through > core.op() {\n            return Some(Err(misuse(\"no such position\")));\n        }\n        if core.committed >= through {",
+        integration: &["driver::ended::a_sync_of_a_record_a_later_view_took_is_a_connection_lost"],
         unit: &[],
     },
 ];

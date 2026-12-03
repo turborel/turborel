@@ -1174,6 +1174,7 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
+| D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
 
 ### The project
 
@@ -38245,6 +38246,24 @@ the owner's, still holds a user that owns nothing and no owner. Replay
 makes a user created while there is no owner the owner, as the first user
 created owns the database. A log not cut so holds an owner by then, so
 the rule changes nothing in it.
+
+#### D2792. A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log
+
+A primary's change appends its record to the group's log and syncs it,
+waiting for the group to commit it. When the primary's service ends
+first, the sync fails as a connection lost (SQLSTATE 08006, D1618), so
+its client connects again and tries the change once more. But a primary
+cut off from the others, which rejoins the group as a backup, takes the
+log of the view that followed, and that log may end before the record.
+The sync then failed as a misuse, the log having no such position yet
+(SQLCODE -910). A client takes that for a fault of its own and does not
+try again, so a setup cut short there stopped.
+
+Now a sync fails as a connection lost whenever the replica serves no
+primary or the position was appended before its service began, whether
+or not the log still reaches it (`Driver::synced`). Only a sync while
+it serves of a position past the log's end is a misuse. A sync of a
+committed position the log still holds succeeds as before.
 
 ## 2. Project layout
 
