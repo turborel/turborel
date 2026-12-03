@@ -35,7 +35,7 @@ impl State {
         let Some(loading) = storage.loading().filter(|_| !indexes.is_empty()) else { return Ok(()) };
         let rows = loading.extent_rows(extent)?;
         for (ix, partition) in &indexes {
-            let Some(index) = self.mended_part(&ix.name)? else { continue };
+            let Some(index) = self.recovered_part(&ix.name)? else { continue };
             for (id, row) in &rows {
                 if let Some(key) = ix.entry_of(row) {
                     take_back(&*index, &key, Self::entry_id(*partition, *id)?)?;

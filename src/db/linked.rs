@@ -163,6 +163,25 @@ impl State {
         Ok(Arc::clone(index).unlogged_part())
     }
 
+    /// \[DESIGN\] (RULES.md D1584) What of index `name` recovery mends and
+    /// takes back from. A database following its primary mends what it
+    /// would (`mended_part`), as the primary's deltas take back what its own
+    /// undo took back. Any other database mends the whole index, a structure
+    /// its log holds among it. Its log holds no delta of a change undone only
+    /// as recovery undoes it, nor of a collection the crash lost, so its
+    /// recovery takes those entries back itself, each removal a delta its log
+    /// then holds as any other.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if there is no such index.
+    pub(super) fn recovered_part(&self, name: &str) -> Result<Option<Arc<dyn Index>>> {
+        if self.tx.follows() {
+            return self.mended_part(name);
+        }
+        Ok(Some(Arc::clone(self.index_of(name)?)))
+    }
+
     /// \[DESIGN\] (RULES.md D1584) What of index `name` a collection takes
     /// a version's entries from. A database following takes them only from
     /// what it mends (`mended_part`), as its primary's records take them

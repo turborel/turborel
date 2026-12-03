@@ -420,8 +420,12 @@ impl State {
         }
         // A dropped table has no indexes left to mend (`Database::redo`).
         for (ix, partition) in self.table_indexes(&change.table).into_iter().filter(|(ix, _)| kept(ix)) {
-            let Some(index) = self.mended_part(&ix.name)? else { continue };
+            let Some(index) = self.recovered_part(&ix.name)? else { continue };
             let (slot, row) = (taken.slot(&ix, &index), Self::entry_id(partition, change.row)?);
+            // A structure the log holds was given each change's deltas again
+            // as recovery replayed them, so it may hold what any change made
+            // (RULES.md D1584).
+            let held = held || index.logs_structure();
             for key in change.before.iter().chain(change.after.iter().filter(|_| held)).filter_map(|r| ix.entry_of(r)) {
                 taken.push(Wanted { slot, key, row, read: (change.row, hints::NO_LEAF) })?;
             }
@@ -459,7 +463,7 @@ impl State {
         }
         let mut indexes = Vec::new();
         for (ix, partition) in self.table_indexes(table).into_iter().filter(|(ix, _)| kept(ix)) {
-            if let Some(part) = self.mended_part(&ix.name)? {
+            if let Some(part) = self.recovered_part(&ix.name)? {
                 indexes.push((ix, partition, part));
             }
         }
