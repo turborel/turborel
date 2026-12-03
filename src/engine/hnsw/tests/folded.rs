@@ -180,16 +180,19 @@ fn due(deltas: u64, nodes: u32) -> bool {
 /// Verifies: [DESIGN] D2753, D1497, D1584. A database checkpoints an HNSW
 /// index of 4000 rows and stops without closing. Opened again, its index
 /// is read with no delta of its log replayed, as the checkpoint folded the
-/// log into its image. Rows are then inserted one at a time until their
-/// deltas are half of what makes a fold due, or past it if one row's are,
-/// as the measured cost of a node of image in deltas sets, and checkpointed. After
-/// another crash the open replays those deltas alone, or none if they
-/// were folded. Then rows are inserted until the deltas replayed and those
-/// logged after make a fold due, and after a checkpoint and a crash the
-/// open replays none, as the open counted what it replayed. Regression
-/// test (R-TEST-7). A checkpoint left the log to a clean close or to
-/// maintenance past 4096 records, so an open after a crash replayed every
-/// insert since, as long as building the graph.
+/// log into its image. The open logs a run of the whole graph, as each
+/// open that recovered does, so the log then holds the deltas the
+/// sequence counted since the image. Rows are inserted one at a time
+/// until the log holds half of what makes a fold due, or past it if one
+/// row's deltas take it there, as the measured cost of a node of image in
+/// deltas sets, and checkpointed. After another crash the open replays
+/// the log's deltas alone, or none if they were folded. Then rows are
+/// inserted until the log, the deltas replayed among them, makes a fold
+/// due, and after a checkpoint and a crash the open replays none, as the
+/// open counted what it replayed. Regression test (R-TEST-7). A
+/// checkpoint left the log to a clean close or to maintenance past 4096
+/// records, so an open after a crash replayed every insert since, as long
+/// as building the graph.
 #[test]
 fn an_open_after_a_checkpoint_replays_only_the_deltas_it_did_not_fold() {
     const ROWS: u32 = 4_000;
@@ -202,25 +205,31 @@ fn an_open_after_a_checkpoint_replays_only_the_deltas_it_did_not_fold() {
     drop(s);
     insert(&built, 0, ROWS);
     built.checkpoint().unwrap();
+    // The fold's image is of the sequence the last delta logged had.
+    let mut imaged = seq(&built);
     drop(built);
     let (first, folded) = reopened_after_crash(&fs);
     assert_eq!(folded, 0, "the checkpoint folded its log");
-    let (base, mut nodes) = (seq(&first), ROWS);
+    let mut nodes = ROWS;
     let few = loop {
-        insert(&first, nodes, nodes.saturating_add(1));
-        nodes = nodes.saturating_add(1);
-        let logged = seq(&first).saturating_sub(base);
+        let logged = seq(&first).saturating_sub(imaged);
         if due(logged.saturating_mul(2), nodes) {
             break logged;
         }
+        insert(&first, nodes, nodes.saturating_add(1));
+        nodes = nodes.saturating_add(1);
     };
     first.checkpoint().unwrap();
+    let expected = if due(few, nodes) {
+        imaged = seq(&first);
+        0
+    } else {
+        few
+    };
     drop(first);
     let (second, unfolded) = reopened_after_crash(&fs);
-    let expected = if due(few, nodes) { 0 } else { few };
     assert_eq!(unfolded, expected, "the deltas the second checkpoint did not fold");
-    let opened = seq(&second);
-    while !due(unfolded.saturating_add(seq(&second).saturating_sub(opened)), nodes) {
+    while !due(seq(&second).saturating_sub(imaged), nodes) {
         insert(&second, nodes, nodes.saturating_add(1));
         nodes = nodes.saturating_add(1);
     }
