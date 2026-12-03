@@ -136,9 +136,11 @@ fn a_follower_given_a_hybrid_definition_alone_searches_its_text() {
 /// Verifies: [DESIGN] RULES.md D1584, D25. A database crashed with a
 /// hybrid index, made after its last checkpoint and before it, and an
 /// insert logged but never committed, recovered by the replay of its log,
-/// holds both parts it held, and the uncommitted row is in neither: its
-/// vector part's graph is the crashed one's once that insert is rolled
-/// back, its node's count taken back as recovery undoes it.
+/// holds both parts sound and answers each search of them as the crashed
+/// one did, and the uncommitted row is in neither. Recovery takes back
+/// that row and the versions awaiting collection from the graph as well,
+/// so its fingerprint is not the crashed graph's, and what it holds entry
+/// by entry is what a rebuild holds (`parallel/builds/rebuilt.rs`).
 #[test]
 fn recovery_holds_both_parts_of_a_hybrid_index() {
     for checkpointed in [false, true] {
@@ -155,15 +157,13 @@ fn recovery_holds_both_parts_of_a_hybrid_index() {
         open_tx.run(&format!("INSERT INTO D VALUES (9999, 'grove4 unseen', {})", vector(3, DIMS))).unwrap();
         // A commit after syncs the log through the insert's changes.
         insert(&crashed.session("S"), (6_000, 6_001));
+        let expected = held(&crashed);
         let (db, opened) = open(&dir);
         assert!(matches!(opened, Opened::Recovered(_)), "{checkpointed}: {opened:?}");
         let found = held(&db);
-        drop(db);
-        // Read whole above, so what the crashed database writes now
-        // changes nothing compared.
-        open_tx.rollback().unwrap();
-        let expected = held(&crashed);
-        assert_eq!((found.0.1, found.1), (expected.0.1, expected.1), "{checkpointed}");
+        assert_eq!(found.1, expected.1, "{checkpointed}");
+        let contents = db.index_contents("D_H").unwrap();
+        assert_eq!(contents.broken, Vec::<String>::new(), "{checkpointed}: both parts are sound");
         drop((open_tx, crashed));
     }
 }
