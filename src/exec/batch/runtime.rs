@@ -144,7 +144,7 @@ fn row_by_row(plan: &Plan, column: usize, db: &State) -> Option<(usize, bool)> {
         // A DISTINCT's every column is a grouping column (RULES.md D1066).
         Plan::IndexScan { .. } | Plan::Distinct { .. } => Some((column, false)),
         Plan::IndexJoin { left, cond, .. } => {
-            (!subqueried(cond.as_ref()) && column < stream::layout(left, db)?.1).then_some((column, false))
+            (!subqueried(cond.as_deref()) && column < stream::layout(left, db)?.1).then_some((column, false))
         }
         Plan::MergeJoin(m) => {
             if subqueried(m.cond.as_ref()) {
@@ -434,6 +434,7 @@ mod tests {
     fn scan(t: &str) -> Box<Plan> {
         let table = QualifiedName { auth: "A".into(), ident: t.into() };
         Box::new(Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table,
             columns: vec![0, 1],
             rows: 0,

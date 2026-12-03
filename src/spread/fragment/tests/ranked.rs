@@ -71,6 +71,7 @@ fn measure_extras(measure: &Expr) -> Vec<Expr> {
 fn projected(exprs: Vec<Expr>) -> Plan {
     let columns = vec![0, 1, 2];
     let input = Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table: name("F"),
         columns,
         rows: 400,

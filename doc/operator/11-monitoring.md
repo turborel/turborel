@@ -17,6 +17,7 @@ Each view an operator reads is told in a chapter of its own.
 |---|---|---|
 | SETTINGS | each setting's value, where it comes from and when a change takes effect | [Settings](04-settings.md#reading-settings) |
 | CONNECTIONS, SERVER | the connections served and the server's counts | [Connections](06-network.md#ending-a-connection), and [below](#the-servers-counts) |
+| STATEMENT_PROGRESS | how far each running statement has gone, node by node | [How far a statement has gone](#how-far-a-statement-has-gone) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | the statements run since the database was opened, and their calls by latency | [Statement statistics](#statement-statistics) |
 | TABLE_STATISTICS, INDEX_STATISTICS, COLUMN_STATISTICS | what each table, index and column holds and takes | [Table and index statistics](#table-and-index-statistics) |
 | TABLE_ACTIVITY | the scans of each table, the rows they read and the rows written | [Table activity](#table-activity) |
@@ -48,13 +49,13 @@ OK
 
 REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
 user created gives nothing. A holder of USER_ADMIN sees in CONNECTIONS
-its own connections and those of the users it manages ([Managing users
-without the owner](05-users.md#managing-users-without-the-owner)). Any
-other user sees their own connections in CONNECTIONS, and in
-STATEMENT_STATISTICS every statement, other users'
-texts shown as NULL. In TABLE_STATISTICS, TABLE_ACTIVITY and
-INDEX_STATISTICS they see the tables on which they hold a privilege, and
-those tables' indexes.
+and STATEMENT_PROGRESS its own connections and those of the users it
+manages ([Managing users without the
+owner](05-users.md#managing-users-without-the-owner)). Any other user
+sees their own connections in CONNECTIONS and STATEMENT_PROGRESS, and in
+STATEMENT_STATISTICS every statement, other users' texts shown as NULL.
+In TABLE_STATISTICS, TABLE_ACTIVITY and INDEX_STATISTICS they see the
+tables on which they hold a privilege, and those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
 MEMORY_RESERVATIONS and REPLICAS, which other users see empty. What
@@ -101,6 +102,51 @@ SELECT ID, STATE, STATEMENT_TEXT FROM INFORMATION_SCHEMA.CONNECTIONS;
 A session waiting on a lock names the connection holding it, which
 [CANCEL CONNECTION](../sql/statements/cancel-connection.md) or
 [END CONNECTION](../sql/statements/end-connection.md) can stop.
+
+## How far a statement has gone
+
+STATEMENT_PROGRESS has a row for each step of each running statement
+that counts the rows it does. A step is a table's scan, an index's
+scan, an index join or a sort. An index being built and a load, an
+INSERT of 2,048 rows or more, are each a step alone. Who sees which rows
+is as in CONNECTIONS, so a user sees the rows of its own connections and
+a holder of MONITOR sees every connection's.
+
+| Column | |
+|---|---|
+| CONNECTION_ID | the connection running the statement, its ID in CONNECTIONS |
+| PLAN_ID | the plan's identifier, as STATEMENT_STATISTICS shows it, or NULL for an index's build or a load |
+| STATEMENT_BEGAN | when the statement began |
+| NODE_ID | the step's number in the plan, its place with the plan's operators taken in the order EXPLAIN shows them, from 0 |
+| NODE_KIND | SeqScan, IndexScan, IndexOnlyScan, IndexJoin or Sort, or CREATE INDEX or LOAD |
+| MEMBER_ID | the member of the replica group whose part did these rows, or NULL for the node's own |
+| ROWS_DONE | the rows the step has done so far, or NULL for a member whose build tells no count |
+| ROWS_ESTIMATED | the rows the planner expects it to do, or NULL where it made no estimate |
+
+A sort counts the rows it takes in, and its estimate is its input's. An
+index's build counts the rows it reads across all its threads, and its
+estimate is the rows of its table. A load counts the rows it writes
+against those it holds. A part of a query spread over the members of a
+replica group ([Spreading Queries](13-spreading.md)) has a row for each
+member that read some of it, beside the node's own. Each count is told
+once a batch of rows, so ROWS_DONE moves in steps of about 2,048 rows.
+Reading the view takes no lock a statement takes, and never slows one.
+A statement that has ended shows no row. Read on its own, as here, the
+view shows only steps other sessions run.
+
+```sql
+SELECT NODE_ID, NODE_KIND, ROWS_DONE FROM INFORMATION_SCHEMA.STATEMENT_PROGRESS;
+```
+
+```
+              NODE_ID | NODE_KIND                        |            ROWS_DONE
+----------------------+----------------------------------+----------------------
+(0 rows)
+```
+
+Two reads of the same step a little apart tell how fast it goes, and
+ROWS_DONE against ROWS_ESTIMATED tells about how much is left. An
+estimate can be wrong, so ROWS_DONE may pass it.
 
 ## Statement statistics
 

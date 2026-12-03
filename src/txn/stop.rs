@@ -27,6 +27,7 @@
 
 mod activity;
 mod changed;
+mod counted;
 mod debugged;
 mod served;
 
@@ -44,6 +45,7 @@ pub use activity::{
     Activity, BUCKETS, CPU_EVERY, Counted, Now, SessionCounts, Spent, Tallied, Tallies, Tally, Waiting, bucket_of, bucket_upper,
 };
 pub(crate) use changed::Changed;
+pub(crate) use counted::{checked, counted, counted_for, counted_scan, watched_scan};
 pub(crate) use debugged::{Debugged, attached as debuggers_attached};
 pub use served::{MAX_NOTES, Served};
 
@@ -393,121 +395,6 @@ impl Stops {
         if let Some(stop) = removed {
             stop.activity.ended_transaction(tx);
         }
-    }
-}
-
-/// `rows`, each read only while `stop`, if any, is not canceled, and
-/// taken only if it was not canceled as the row was read. From a cancel
-/// on, every read gives its error. The rows were cut short there, and a
-/// row read as the cancel came is not taken, so none may seem to be the
-/// last.
-pub(crate) fn checked<T>(
-    rows: impl Iterator<Item = Result<T>> + Send + 'static,
-    stop: Option<Arc<Stop>>,
-) -> impl Iterator<Item = Result<T>> + Send + 'static
-where
-    T: Send + 'static,
-{
-    counted(rows, stop, |_| 0)
-}
-
-/// \[DESIGN\] `checked`, with each item of `rows` weighed by `weigh` as
-/// rows read. A row of a table or an index weighs one, and a batch weighs
-/// its rows. The weights are added up as the rows are read and given to
-/// the count of `stop`'s session once they are dropped (`Activity::read`).
-/// So a row read costs no atomic count (RULES.md D521).
-pub(crate) fn counted<T>(
-    rows: impl Iterator<Item = Result<T>> + Send + 'static,
-    stop: Option<Arc<Stop>>,
-    weigh: fn(&T) -> u64,
-) -> impl Iterator<Item = Result<T>> + Send + 'static
-where
-    T: Send + 'static,
-{
-    counted_scan(rows, stop, weigh, None)
-}
-
-/// \[EXTENSION\] `counted`, of a read of a table's own rows whose lock is
-/// `table`'s first, if given. The weights read are added to the table's
-/// rows read as they are to the session's, with the scans begun its second
-/// gives, as the read ends (RULES.md D2681). A scan gives 1, and a morsel
-/// of a scan split gives 0, its split counting the scan once.
-pub(crate) fn counted_scan<T>(
-    rows: impl Iterator<Item = Result<T>> + Send + 'static,
-    stop: Option<Arc<Stop>>,
-    weigh: fn(&T) -> u64,
-    table: Option<(Arc<super::TableLock>, u64)>,
-) -> impl Iterator<Item = Result<T>> + Send + 'static
-where
-    T: Send + 'static,
-{
-    Checked { rows, stop, weigh, read: 0, cut: None, table }
-}
-
-/// The rows of `counted`.
-struct Checked<I, T> {
-    /// The rows.
-    rows: I,
-    /// What cancels them, if anything.
-    stop: Option<Arc<Stop>>,
-    /// How many rows each item counts as.
-    weigh: fn(&T) -> u64,
-    /// Their weights, not yet given to the count.
-    read: u64,
-    /// The error that cut them short, if one did.
-    cut: Option<SqlError>,
-    /// The lock of the table whose own rows they are, if they are, and the
-    /// scans begun not yet given to its counts.
-    table: Option<(Arc<super::TableLock>, u64)>,
-}
-
-impl<I: Iterator<Item = Result<T>>, T> Iterator for Checked<I, T> {
-    type Item = Result<T>;
-
-    fn next(&mut self) -> Option<Result<T>> {
-        if let Some(e) = &self.cut {
-            return Some(Err(e.clone()));
-        }
-        let looked = |flag: &Option<Arc<Stop>>| flag.as_deref().map_or(Ok(()), Stop::check);
-        let read = looked(&self.stop).and_then(|()| {
-            let row = self.rows.next();
-            looked(&self.stop).map(|()| row)
-        });
-        match read {
-            Ok(row) => {
-                match &row {
-                    Some(Ok(row)) => self.read = self.read.saturating_add((self.weigh)(row)),
-                    Some(Err(_)) => {}
-                    // The last read is counted now, not once the rows are
-                    // dropped, which may be after their statement ends.
-                    None => self.flush(),
-                }
-                row
-            }
-            Err(e) => {
-                self.cut = Some(e.clone());
-                Some(Err(e))
-            }
-        }
-    }
-}
-
-impl<I, T> Checked<I, T> {
-    /// Gives the weights read to the count.
-    fn flush(&mut self) {
-        let read = std::mem::take(&mut self.read);
-        if let Some((lock, scans)) = self.table.as_mut() {
-            lock.activity.scanned(std::mem::take(scans), read);
-        }
-        if let Some(stop) = self.stop.as_deref().filter(|_| read > 0) {
-            stop.activity.read(read);
-        }
-    }
-}
-
-impl<I, T> Drop for Checked<I, T> {
-    fn drop(&mut self) {
-        self.flush();
     }
 }
 

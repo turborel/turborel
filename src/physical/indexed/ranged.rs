@@ -54,6 +54,7 @@ mod tests {
     /// An index scan by `probe`, estimated at `est` rows.
     fn scan(probe: Probe, est: f64) -> Plan {
         Plan::IndexScan {
+            watch: crate::physical::Watch::default(),
             table: QualifiedName { auth: "X".into(), ident: "T".into() },
             index: "I".into(),
             method: crate::index::BTREE_METHOD.into(),

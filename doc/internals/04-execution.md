@@ -343,14 +343,31 @@ run to be shown pays for counting and a plan run to be used does not
 (D376, D378). It shows what an operator spilled and the batches it gave
 (D620, D621).
 
+A running statement's progress is counted by the threads doing its
+work, and a plan run to be used pays for it only at each batch (D2641,
+D2642). A plan made holds no count. The statement about to run it gives
+each scan, index scan, index join and sort a count of its own, by a
+walk in the order that numbers the plan's nodes for its identifier
+(D2545), which hashes a plan its meter did not in the same walk. The
+counts are held in the statement's one list, so a node allocates none,
+and a part cloned for its threads shares its node's count. A
+thread gathers its rows in a local and adds them to its own stripe of
+the count once a batch, and a reader sums the stripes with no lock
+(D2640). A parallel scan's pipeline holds its scan's count in each
+branch, so every morsel adds what it reads. A point read of a kept plan runs no operators and counts
+nothing. An index's build and a load are counted alone (D2643, D2644),
+and a member reading morsels of a spread part tells its rows read with
+each morsel's counts (D2645). The session holds the counts weakly, so a
+statement that ends takes its progress with it.
+
 ## See also
 
 - Decisions D3, D15, D31, D38, D44, D48, D55, D67, D76, D78,
   D79, D104, D145, D152, D290 to D299, D350 to D352, D354, D355,
   D360 to D362, D364, D369, D376, D378, D379, D389, D460, D570, D600,
   D620, D621, D665, D683, D699, D752, D841, D1072, D1181, D1241, D1246,
-  D1267, D1294, D1486, D1520, D1565 to D1569, and the rules R-CF-6,
-  R-ERR-1, R-SAFE-1 and R-TEST-10.
+  D1267, D1294, D1486, D1520, D1565 to D1569, D2545 and D2640 to
+  D2645, and the rules R-CF-6, R-ERR-1, R-SAFE-1 and R-TEST-10.
 - The contracts `TableStorage`, `Spill` and `Kernels`.
 - The modules `src/exec`, `src/spill`, `src/kernels`, `src/threads`,
   `src/storage` and `simd/`.

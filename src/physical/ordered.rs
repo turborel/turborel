@@ -20,7 +20,13 @@ impl PhysicalPlanner<'_> {
             b.plan
         } else {
             let sorting = self.described(&w.input, |names| render_keys(&keys, names));
-            Plan::Sort { keys: keys.clone(), detail: sorting, input: Box::new(b.plan), most: None }
+            Plan::Sort {
+                watch: crate::physical::Watch::default(),
+                keys: keys.clone(),
+                detail: sorting,
+                input: Box::new(b.plan),
+                most: None,
+            }
         };
         let window = Box::new(w.with_input(|_| ()).over(input));
         let est = self.card(&w.input).rows;
@@ -70,7 +76,13 @@ impl PhysicalPlanner<'_> {
             return Built::unordered(b.plan);
         }
         let detail = self.described(input, |names| render_keys(keys, names));
-        Built::unordered(Plan::Sort { keys: keys.to_vec(), detail, input: Box::new(b.plan), most: None })
+        Built::unordered(Plan::Sort {
+            watch: crate::physical::Watch::default(),
+            keys: keys.to_vec(),
+            detail,
+            input: Box::new(b.plan),
+            most: None,
+        })
     }
 
     /// \[DESIGN\] (RULES.md D1218) `input` asked the order `keys` of a

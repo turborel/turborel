@@ -151,9 +151,10 @@ impl Server {
     /// are declared on `db`, unless they are already. Its passwords'
     /// verifiers for the users SQL creates are made as they say
     /// (`password::Pbkdf2`, told SERVER.PASSWORD_ITERATIONS as it changes).
-    /// Its tables, CONNECTIONS, SERVER and CONNECTION_ATTRIBUTES, and what
-    /// END and CANCEL CONNECTION reach its connections by (`Operator`), are
-    /// registered with `db` (`shown.rs`), in place of any of a server before.
+    /// Its tables, CONNECTIONS, SERVER, CONNECTION_ATTRIBUTES and
+    /// STATEMENT_PROGRESS, and what END and CANCEL CONNECTION reach its
+    /// connections by (`Operator`), are registered with `db` (`shown.rs`),
+    /// in place of any of a server before.
     /// So are SERVER.DATABASES, the databases it serves beside `db`, and
     /// what OPEN and CLOSE DATABASE reach them by (`databases.rs`).
     ///

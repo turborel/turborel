@@ -34,7 +34,7 @@ fn part(slots: Vec<Slot>, answers: &[u8], stop: Option<Arc<Stop>>) -> Remote {
         ended: AtomicBool::new(false),
         types: TypeRegistry::default(),
     };
-    Remote { shared: Arc::new(shared) }
+    Remote { shared: Arc::new(shared), watch: crate::physical::Watch::default() }
 }
 
 /// What each slot of `remote` is, by a letter.
@@ -100,7 +100,7 @@ fn a_morsel_is_waited_for_only_while_its_member_has_the_part_open() {
     assert_eq!(remote.take(0).err().map(|e| e.code), Some(Code::Cancelled), "waited for, as member 0 has it open");
     assert!(remote.take(1).unwrap().is_none(), "read here, as member 1 is gone");
     assert!(remote.take(2).unwrap().is_none(), "lost, read here");
-    let (rows, counts, told) = remote.take(3).unwrap().unwrap();
+    let (rows, counts, told, _) = remote.take(3).unwrap().unwrap();
     assert_eq!((rows.len(), counts, told), (1, vec![1], Some(tally)), "landed, taken with its tally");
     assert!(remote.take(4).unwrap().is_none(), "read here, as member 2 has not opened it");
     assert_eq!(places(&remote), "ahhth");

@@ -18,6 +18,9 @@
 //! * Its counts of rows read and written and of when its last call ended,
 //!   which the database sums over its sessions (`counts.rs`, RULES.md
 //!   D1487).
+//! * \[EXTENSION\] The progress of its statements running, each node of
+//!   their plans that counts with its rows done and estimated, listed
+//!   while its statement holds it (`exec/progress.rs`, RULES.md D2641).
 //! * The tally of its statements, by text and user (`Tallies`). Only the
 //!   session writes it, so a statement's end takes a lock no other session
 //!   takes but while STATEMENT_STATISTICS is read.
@@ -31,10 +34,12 @@
 //!   read the thread's CPU clock (`sampled`, RULES.md D2542).
 
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use super::TxId;
+use crate::exec::progress::{self, Paced, Progress, Watched};
 use crate::hash::xxhash::{Xxh3Map, xxh3_64};
+use crate::physical::Plan;
 use crate::sync::lock_builtin;
 use crate::system::Text;
 use crate::threads::meter;
@@ -124,6 +129,9 @@ pub struct Activity {
     plan: AtomicU64,
     /// Which of its statements read the CPU clock.
     sampling: sampling::Sampling,
+    /// \[EXTENSION\] The progress of its statements running, each listed
+    /// while its statement holds it (RULES.md D2641).
+    watched: Mutex<Vec<Weak<Watched>>>,
 }
 
 impl Activity {
@@ -297,6 +305,46 @@ impl Activity {
             _ => None,
         };
         Now { statement, transaction, waiting }
+    }
+
+    /// \[EXTENSION\] The progress its statement about to run `plan`
+    /// counts, listed while the statement holds it, its plan's identifier
+    /// the one the statement noted (RULES.md D2641). None if no node of
+    /// the plan counts.
+    pub(crate) fn watch(&self, plan: &Plan, pace: &Paced) -> Option<Arc<Watched>> {
+        let began = || lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
+        // A plan its meter did not hash is hashed in the walk that gives its
+        // nodes their counts, as its progress is named by it whether its
+        // statement was sampled or not (RULES.md D2641). A plan no node of
+        // which counts takes neither lock.
+        let watched = progress::watched(plan, self.plan.load(Ordering::Relaxed), began, Some(pace))?;
+        self.watching(&watched);
+        Some(watched)
+    }
+
+    /// \[EXTENSION\] The progress of its statement's index build or load,
+    /// `kind`, of rows `estimated` if known, counted by up to `threads`
+    /// threads at once, listed while it is held (RULES.md D2643, D2644).
+    pub(crate) fn watch_one(&self, kind: &'static str, (estimated, threads): (Option<u64>, usize), pace: &Paced) -> Arc<Watched> {
+        let began = lock_builtin(&self.statement).as_ref().map_or(0, |s| s.1);
+        let watched = progress::single(kind, (estimated, began), threads, Some(pace));
+        self.watching(&watched);
+        watched
+    }
+
+    /// \[EXTENSION\] Lists `watched`, the progress of a statement running,
+    /// while it is held. Those no longer held are forgotten.
+    pub(crate) fn watching(&self, watched: &Arc<Watched>) {
+        let mut listed = lock_builtin(&self.watched);
+        listed.retain(|w| w.strong_count() > 0);
+        listed.push(Arc::downgrade(watched));
+    }
+
+    /// \[EXTENSION\] The progress of each node of its statements running,
+    /// read without stopping them (RULES.md D2641).
+    pub fn progress(&self) -> Vec<Progress> {
+        let held: Vec<Arc<Watched>> = lock_builtin(&self.watched).iter().filter_map(Weak::upgrade).collect();
+        held.iter().flat_map(|w| w.progress()).collect()
     }
 
     /// Its tallies, and whether this is the first time they are asked to

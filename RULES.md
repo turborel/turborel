@@ -1144,6 +1144,12 @@ as the core of its verification approach (§8).
 | D2605 | A connection may name a role, carried in Hello's tail 22 under the capability role, set before Ready or refused with 0P000 |
 | D2606 | ChangeUser begins the new user's default role and may name a role of its own in the same tail, which Reset then sets again |
 | D2607 | A role revoked from a user stays the current role of its open sessions, as the standard's security model says, and a role dropped takes its privileges from them at once |
+| D2640 | A count many threads add to is kept by stripe and summed as it is read |
+| D2641 | A statement's progress is a count on each node that does rows, listed in STATEMENT_PROGRESS |
+| D2642 | A node's progress is told once a batch, and a test may hold it between two |
+| D2643 | An index's build counts the rows it reads across all its threads |
+| D2644 | A load counts the rows it writes against the rows it holds |
+| D2645 | A member tells its part's rows read with each morsel's counts |
 | D2680 | A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics |
 | D2681 | A table's counts are striped cells of its lock, added once a scan and once a statement's writes of it, of work done |
 | D2682 | A column store counts in its storage the groups its scans read and passed over and the rows it froze |
@@ -36976,8 +36982,10 @@ or the rows its UPDATE or DELETE finds, and one that runs none, a SET
 or a DDL statement, has none, the null value. A kept plan makes its
 identifier once, so an execution of a prepared statement notes it for
 a load. A plan not kept is hashed only for a statement that reads the
-CPU clock (D2546), so no other statement hashes its plan, and PLAN_ID
-of such a statement is that of its last run read. An identifier of 0
+CPU clock (D2546), so no other statement hashes its plan for its
+tally, and PLAN_ID of such a statement is that of its last run read.
+A statement whose plan runs nodes that count their progress hashes it
+for that progress (D2641). An identifier of 0
 is taken as 1, since 0 means none.
 
 #### D2546. The statement that reads the CPU clock is chosen by a random countdown of statements, its mean from the session's rate
@@ -37290,6 +37298,125 @@ backup and its restore, and replicate it to every member and through a
 promotion. Server tests set and refuse a named role at sign-in, at
 Reset and at ChangeUser, and see the notice. The replication simulator
 sets the default role at random with the limits (R-TEST-11).
+
+#### D2640. A count many threads add to is kept by stripe and summed as it is read
+
+A count that every worker of a part adds to on one atomic word moves
+that word's line between their cores at each add. So such a count is
+kept by stripe (`sync/summed.rs`). Each stripe sits alone on its cache
+lines (D782), a thread adds to the stripe `thread_stripe` gives it by
+one relaxed add, and a reader sums the stripes as it reads, with no
+lock taken. A reader sees each stripe as it was at some moment of its
+read, so a sum read while the work goes on is a count the work passed
+through or will pass, never more than was added. The one who makes the
+count chooses its stripes, one for a count one thread adds to and as
+many as a part's threads for one its workers add to. One stripe is
+held inline in the count, so a count of one thread allocates nothing
+of its own. `Sums` keeps
+several counts a thread moves together on one stripe, so they take one
+line and not one each. The tree's counts of hinted inserts and edge
+writes are kept so, as the statement's progress is (D2641).
+
+#### D2641. A statement's progress is a count on each node that does rows, listed in STATEMENT_PROGRESS
+
+A reader of a long statement asks how far it has gone and where. So
+each scan, index scan, index join and sort of a plan holds a count of
+its rows done (`physical/watch.rs`). A plan made holds none. The
+statement about to run it walks it in the preorder that numbers its
+nodes for the plan's identifier (D2545) and gives each of those nodes a
+count of its own, with the rows the planner estimated it does
+(`exec/progress.rs`). A plan its meter did not hash (D2545) is hashed
+in that same walk, so PLAN_ID names every statement's plan and the
+plan is walked once. The hash streams the plan's form into its state as
+it walks the nodes, with nothing built or allocated, and the walk
+pushes each node's inputs on its one stack. The nodes' counts are held
+in the statement's one list, each node given its place in it, so a
+node allocates nothing for its count and a short query pays little.
+A plan is moved by value at each step of planning, so the watches leave
+it no larger than it was. The index join, the largest node, holds its
+condition boxed, and a test holds a plan within the bytes it took
+before its nodes held watches. A statement's progress
+is listed by its connection and the time it began, the plan's
+identifier naming it. So the plan's identifier and the node's number
+name one step of one plan on every run of it, and a plan kept for a
+prepared statement counts each execution apart. A sort's estimate is
+its input's rows, which it takes all of before it gives one. A part
+cloned for each of its threads shares its node's count.
+
+The session lists the statement's progress while the statement holds
+it, by a weak reference, so a statement ended or a cursor closed
+leaves no row behind. A server shows it in
+INFORMATION_SCHEMA.STATEMENT_PROGRESS beside CONNECTIONS, one row for
+each node that counts. Its columns are CONNECTION_ID, PLAN_ID,
+STATEMENT_BEGAN, NODE_ID, NODE_KIND, MEMBER_ID, ROWS_DONE and
+ROWS_ESTIMATED, named as the information schema names a view's
+columns. ROWS_ESTIMATED is null where the planner made none. Who sees
+which rows is as CONNECTIONS (D520), every connection's for the
+database's owner and a holder of MONITOR, a holder of USER_ADMIN's own
+and those of the users it manages (D2747), and a user's own for any
+other. A point read and a point write of a prepared statement run no
+plan's nodes and count nothing, so the paths that run most pay
+nothing.
+
+#### D2642. A node's progress is told once a batch, and a test may hold it between two
+
+A count added to at each row would cost a scan an atomic add a row.
+So a thread gathers what it has done in a plain local and tells the
+node's count once it reaches TOLD_EVERY rows, and the rest as it ends
+(`physical/watch.rs`). TOLD_EVERY is derived, not tuned. A node done by
+batch tells once a batch, the least it hands on, so its tellings are
+fixed at one shared add each BATCH_ROWS rows. TOLD_EVERY is that same
+count, so a node done a row at a time costs and shows as one done by
+batch. A smaller one would add shared adds to the row path alone, and a
+larger one would leave the row path's count further behind for no
+saving the batch path could share. A test holds the two equal. A
+scan tells through the one place that counts the session's rows read
+(`txn/stop/counted.rs`), so the count costs a compare a row and a
+relaxed add a batch. Rows of a node that counts nothing are read by a
+loop that tells nothing, the one that counted the session's rows
+before, so a read watched by no one pays nothing for it. A parallel scan's morsels each tell their scan's
+count of the rows they read the same way, as the pipeline's branch
+holds that count (`parallel/pipeline.rs`). Under the feature `test-hooks` alone,
+`Database::pace_progress` runs a hook after each telling, so a test
+holds a statement between two batches and reads its progress with no
+timing of its own.
+
+#### D2643. An index's build counts the rows it reads across all its threads
+
+A build of any method reads its table's versions by parts
+(`db/fill.rs`), on one thread or on many (D1520). So the build is a
+node alone, of kind CREATE INDEX and of no plan, whose count every
+part's reader adds to on its thread's stripe, against the rows the
+parts hold as its estimate. Each method, sorted, concurrent or ordered,
+reads through the same parts, so each counts alike, and a build in
+parallel shows the sum of all its workers.
+
+#### D2644. A load counts the rows it writes against the rows it holds
+
+An INSERT of a batch of rows or more is a load (D532), which holds its
+rows before it writes them. So it is a node alone, of kind LOAD and of
+no plan, its estimate the rows it holds, and it counts the rows it
+writes as it writes them, by row or by batch as its path does, the
+rest told before it ends. The scan finding its rows counts beside it.
+
+#### D2645. A member tells its part's rows read with each morsel's counts
+
+A part spread over the members of a replica group (D1514) reads some
+morsels on each member, whose rows the node gathering it would not
+count. So a member gives the scan of the part it begins a count of its
+own, as a statement gives its nodes theirs (D2641), and ends each
+morsel's done message with the rows that scan has read so far, after
+the counts of its counted steps (D378). The node keeps the most
+each member told on the count of the pipeline's scan, and shows a row
+for each member beside the node's own, MEMBER_ID the member's number.
+
+The count is one more in the message's list of counts, so the form of
+the message and the protocol's version stay as they were (D1515), and
+no capability is needed. A node of an older build reads the counts of
+its own counted steps by place and leaves the one past them unread. A
+member of an older build tells none, and its rows are shown as not
+known, ROWS_DONE null, never as none. A test of the bytes holds both
+ways.
 
 #### D2680. A table's scans, the rows they read and the rows written are shown in INFORMATION_SCHEMA.TABLE_ACTIVITY, apart from TABLE_STATISTICS, and reading them gathers no statistics
 
