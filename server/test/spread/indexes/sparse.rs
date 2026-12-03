@@ -86,9 +86,12 @@ fn an_inverted_index_setup_a_view_change_cuts_short_is_made_again() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1508, D1579. A setup whose primary is
-/// cut off from the others partway, at each of a sweep of moments, is made
-/// whole on the member serving next, and every member then holds its rows.
+/// Verifies: [EXTENSION] RULES.md D1508, D1579, D2791. A setup whose
+/// primary is cut off from the others partway, at each of a sweep of
+/// moments, is made whole on the member serving next, and every member
+/// then holds its rows. Regression test (R-TEST-7). Cut off after the
+/// first user's record and before its owner's, the next primary held a
+/// user and no owner, so the setup made the user again and was refused.
 #[test]
 fn an_inverted_index_setup_cut_off_partway_is_made_again() {
     for delay in (0..1_600_u64).step_by(100) {

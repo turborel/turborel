@@ -1,0 +1,70 @@
+//! The first user and its ownership of the database are one log record
+//! (RULES.md D2791), so no log a crash or a view change cuts holds users
+//! and no owner.
+
+use std::sync::Arc;
+
+use turborel::db::{Database, Standby};
+use turborel::log::record::{Change, Record};
+use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::txn::NO_TRANSACTION;
+use turborel::value::types::TypeRegistry;
+
+/// The records of `log` from `from` on, decoded.
+fn records(log: &dyn Log, from: Lsn) -> Vec<(Lsn, Record)> {
+    let types = TypeRegistry::default();
+    log.read_from(from).map(|read| read.map(|(at, bytes)| (at, Record::decode(&bytes, &types).unwrap())).unwrap()).collect()
+}
+
+/// A database to follow another's log, given `records`.
+fn following(records: &[(Lsn, Record)]) -> Database {
+    let db = Database::new();
+    db.set_log(Arc::new(MemoryLog::new())).unwrap();
+    let mut given = records.iter().map(|(at, record)| Ok((*at, record.encode())));
+    Standby::replay(&db, &mut given).unwrap();
+    db
+}
+
+/// A user's record, as a log holds it.
+fn user(at: u64, name: &str, owns: bool) -> (Lsn, Record) {
+    (Lsn(at), Record { tx: NO_TRANSACTION, change: Change::User { name: name.into(), verifier: Some(b"v".to_vec()), owns } })
+}
+
+/// Verifies: [DESIGN] RULES.md D43, D2791. The first user created logs
+/// one record, which makes it the owner, and a later user one record that
+/// does not. A log cut right after the first user's record, as a crash or
+/// a view change cuts one, holds the user and the owner. Regression test
+/// (R-TEST-7). The owner was a record of its own after the user's, each
+/// committed alone, so a view change between the two left the next
+/// primary a user and no owner.
+#[test]
+fn the_first_user_owns_the_database_in_its_own_record() {
+    let log = Arc::new(MemoryLog::new());
+    let db = Database::new();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    let mark = log.end();
+    db.create_user("ANN", b"a").unwrap();
+    let first = records(&*log, mark);
+    assert!(
+        matches!(&first[..], [(_, Record { change: Change::User { name, owns: true, .. }, .. })] if name == "ANN"),
+        "one record, of the user and its ownership: {first:?}"
+    );
+    let mark = log.end();
+    db.create_user("BOB", b"b").unwrap();
+    let second = records(&*log, mark);
+    assert!(matches!(&second[..], [(_, Record { change: Change::User { owns: false, .. }, .. })]), "one record, owning nothing: {second:?}");
+    let cut = following(&first);
+    assert_eq!((cut.users().unwrap(), cut.owner().unwrap().as_deref()), (vec!["ANN".to_owned()], Some("ANN")));
+}
+
+/// Verifies: [DESIGN] RULES.md D2791. A log written before the first
+/// user's record named its ownership, and cut before the owner's record
+/// that followed it, replays that user as the owner, as the first user
+/// created owns the database. A later user replayed so owns nothing.
+#[test]
+fn a_first_user_logged_apart_from_its_ownership_replays_as_the_owner() {
+    let db = following(&[user(1, "ANN", false)]);
+    assert_eq!(db.owner().unwrap().as_deref(), Some("ANN"));
+    let db = following(&[user(1, "ANN", false), user(2, "BOB", false)]);
+    assert_eq!(db.owner().unwrap().as_deref(), Some("ANN"));
+}

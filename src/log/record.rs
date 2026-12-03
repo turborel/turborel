@@ -379,12 +379,16 @@ pub enum Change {
         value: Option<Value>,
     },
     /// \[EXTENSION\] A user created, or given a new verifier; or, with
-    /// none, dropped (`db/users.rs`). Made outside any transaction.
+    /// none, dropped (`db/users.rs`). Made outside any transaction. The
+    /// first user of a database with no owner owns it in the same record,
+    /// so no log holds users and no owner (RULES.md D2791).
     User {
         /// Its authorization identifier.
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
+        /// Whether it is made the database's owner, as its first user.
+        owns: bool,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
     /// any transaction.
@@ -520,7 +524,7 @@ impl Record {
                 out.put_str(name);
                 put_value(out, value.as_ref().unwrap_or(&Value::Null));
             }
-            Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
+            Change::User { name, verifier, owns } => put_user(out, name, verifier.as_deref(), *owns),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),

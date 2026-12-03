@@ -4,12 +4,14 @@
 //! the other standards it cites apart. The graph algorithms' threads are
 //! named `turborel-graph-algo-<n>`, and a commit's wall time never goes
 //! back. An installed package's file that cannot be read is refused. The
-//! program lets go of its database and its log as it returns.
+//! program lets go of its database and its log as it returns. The first
+//! user owns the database in the record that makes it, and a log that
+//! holds it apart from its ownership replays it as the owner.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 9] = [
+pub const RELEASE_FIXES: [Mutation; 11] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -101,6 +103,26 @@ pub const RELEASE_FIXES: [Mutation; 9] = [
         original: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).take());",
         replacement: "    drop(retaken.databases.lock().unwrap_or_else(PoisonError::into_inner).clone());",
         integration: &["closed::the_program_closes_its_log_as_it_returns"],
+        unit: &[],
+    },
+    Mutation {
+        name: "first-user-owner-apart",
+        package: Package::Core,
+        breaks: "the first user's ownership is a record of its own after the user's, so a log cut between them holds users and no owner",
+        file: "src/db/users.rs",
+        original: "            st.define_user(name, verifier, (act, first))?;",
+        replacement: "            st.define_user(name, verifier, (act, false))?;\n            if first {\n                st.define_owner(name)?;\n            }",
+        integration: &["logged::the_first_user_owns_the_database_in_its_own_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "lone-first-user-owns-nothing",
+        package: Package::Core,
+        breaks: "a log that holds the first user apart from its ownership replays it owning nothing, so the database has users and no owner",
+        file: "src/db/users.rs",
+        original: "        if owns || (created && self.owner.is_none()) {",
+        replacement: "        if owns {",
+        integration: &["logged::a_first_user_logged_apart_from_its_ownership_replays_as_the_owner"],
         unit: &[],
     },
 ];
