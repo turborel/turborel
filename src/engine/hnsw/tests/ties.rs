@@ -83,7 +83,7 @@ fn searched(nodes: u32) -> (usize, usize) {
     let mut s = Scratch::default();
     s.visited.begin(0);
     let start = Scored { distance: 0.0, id: nodes.saturating_sub(1) };
-    search_layer(&mut ring, gauge, (&[start], EF, 0), &mut s, &mut |_, _| true).unwrap();
+    assert!(search_layer(&mut ring, gauge, (&[start], EF, 0), &mut s, &mut |_, _| true).is_ok());
     (ring.reached, s.results.len())
 }
 
