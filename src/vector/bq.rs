@@ -21,6 +21,11 @@ const HEADER: usize = 5;
 /// The bit of the first dimension in a code byte.
 const HIGH_BIT: u8 = 0x80;
 
+/// The bits of 1.0 of FLOAT32.
+const ONE_BITS: u32 = 1.0_f32.to_bits();
+/// The place of FLOAT32's sign bit.
+const SIGN_SHIFT: u32 = 31;
+
 /// The BQ quantizer.
 #[derive(Debug, Clone, Copy)]
 pub struct BinaryQuantizer;
@@ -134,13 +139,17 @@ impl Codebook for BinaryCodebook {
     }
 
     /// Eight dimensions a code byte, highest bit first, so a search
-    /// decoding the pool it keeps (D2790) tests no index a dimension.
+    /// decoding the pool it keeps (D2790) tests no index a dimension. A
+    /// clear bit sets the sign bit of the 1.0 the spread is multiplied by,
+    /// exactly, as a branch on bits of no pattern was mispredicted about
+    /// half the time.
     fn decode_into(&self, code: &[u8], out: &mut [f32]) {
         let bytes = code.iter().copied().chain(std::iter::repeat(0));
         let dims = out.chunks_mut(8).zip(self.mean.chunks(8).zip(self.spread.chunks(8)));
         for (byte, (o8, (m8, s8))) in bytes.zip(dims) {
             for (bit, (o, (m, s))) in (0_u32..).zip(o8.iter_mut().zip(m8.iter().zip(s8))) {
-                *o = if byte & (HIGH_BIT >> bit) != 0 { m + s } else { m - s };
+                let sign = f32::from_bits(ONE_BITS | (u32::from(byte & (HIGH_BIT >> bit) == 0) << SIGN_SHIFT));
+                *o = m + s * sign;
             }
         }
     }
