@@ -515,6 +515,7 @@ it is in go on, `\debug interrupt` pauses it, and `\debug stack` shows
 it again. `\debug text KIND NAME` writes the text of a routine or a
 trigger, its lines numbered as a breakpoint's line counts them.
 `\debug detach` ends the debugging, and the session goes on at once.
+It says `Detached.` after the session's end detached it too.
 
 ## Statement help
 

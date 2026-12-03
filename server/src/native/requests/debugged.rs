@@ -1,8 +1,9 @@
 //! \[EXTENSION\] A debugger's requests, run on a worker in its own
-//! session (RULES.md D1030, D1031, D1475, D1478, D1479). Identify tells
+//! session (RULES.md D1030, D1031, D1475, D1478, D1479, D2765). Identify tells
 //! the connection its ID. Attach finds the session of another connection
 //! by its ID and attaches to it. Detach lets the target go before it is
-//! answered, so an Attach sent after it finds the target free. The rest are
+//! answered, so an Attach sent after it finds the target free, and it
+//! succeeds after the target's end detached the connection too. The rest are
 //! the database's debugger's calls, refused (SQLSTATE TBD01) while the
 //! connection is attached to none.
 
@@ -39,8 +40,8 @@ impl Held {
     /// # Errors
     ///
     /// SQLSTATE 08003 if Attach names no connection this session may
-    /// debug. TBD01 if the connection is attached already, or not, or the
-    /// debugger refuses it. Otherwise as the debugger's call fails.
+    /// debug. TBD01 if the connection is attached already, or not and its
+    /// target's end did not detach it (D2765), or the debugger refuses it. Otherwise as the debugger's call fails.
     pub(super) fn debug(&mut self, request: DebugRequest) -> Result<Reply> {
         let debugger = match request {
             DebugRequest::Identify => {
@@ -48,9 +49,12 @@ impl Held {
                 return Ok(Reply::Debug(DebugReply::Connection(id)));
             }
             DebugRequest::Attach(id) => return self.attach(id).map(|()| done()),
-            // Dropped, the debugging detaches its debugger at once (RULES.md D1479).
+            // Dropped, the debugging detaches its debugger at once (RULES.md
+            // D1479). One its target's end detached is detached all the same,
+            // whether Ended was told before this came or not (D2765).
             DebugRequest::Detach => {
-                return self.debugging.take().map(|_| done()).ok_or_else(not_attached);
+                let ended = std::mem::take(&mut self.debug_ended);
+                return self.debugging.take().map(|_| done()).or_else(|| ended.then(done)).ok_or_else(not_attached);
             }
             DebugRequest::Break { .. }
             | DebugRequest::Clear(_)

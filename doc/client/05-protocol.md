@@ -826,7 +826,9 @@ CONNECTIONS shows the connections a user sees. Any other ID is refused
 with 08003, whether no such connection is served or the user may not
 see it. Detach ends the debugging. The debugger's breakpoints go, and
 its target, if paused, goes on, before Detach is answered. So another
-connection may attach as soon as it is. Attach, Detach, Clear, Resume and
+connection may attach as soon as it is. A debugger its target's end
+detached may still send Detach, once, and it succeeds, as Ended may
+cross it on the wire. Attach, Detach, Clear, Resume and
 Interrupt are answered with a Complete.
 
 Break sets a breakpoint at a line, from 1, of the text of a routine or a
@@ -1191,7 +1193,8 @@ variables.
 Timed out says the target, paused longer than
 DEBUGGER.PAUSE_TIMEOUT_MS, went on by itself. Canceled says its
 statement was canceled while it was paused. Ended says the target's
-session ended, and the debugger is detached.
+session ended, and the debugger is detached. Its next Detach succeeds
+all the same.
 
 ## Conversations
 

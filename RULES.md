@@ -1143,6 +1143,7 @@ as the core of its verification approach (§8).
 | D2747 | A holder sees in USERS and CONNECTIONS the rows of itself and of the users it manages |
 | D2748 | A holder refused a user it does not manage fails with SQLCODE -104 and SQLSTATE 42T01, and other refusals keep the codes they had |
 | D2749 | A holder may become any user it manages, so USER_ADMIN is granted as those users' privileges would be, and the owner stays out of its reach |
+| D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 
 ### The project
 
@@ -20848,7 +20849,8 @@ Nothing a debugger does may leave its target stuck.
   does when its connection drops. The target's next debugger may
   attach.
 - The target session's end tells its debugger (`Event::Ended`), whose
-  waits then return at once.
+  waits then return at once. It is detached, and its next Detach
+  succeeds all the same (D2765).
 - A paused statement canceled fails as canceled (SQLCODE -920), as a
   lock wait does. The pause looks at its Stop as a lock wait does,
   every 20 ms (`PAUSE_POLL`), and the debugger is told
@@ -36435,6 +36437,25 @@ users' privileges. What a holder cannot reach is the owner, its
 password, its sessions and the right to grant USER_ADMIN, and the other
 holders. A holder refused none of these escalates no further than the
 users it manages.
+
+#### D2765. A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first
+
+The target session's end detaches its debugger, which is told Ended
+(D1010), and a call it makes after is refused (TBD01, D1013). Detach
+was refused too. A debugger that detaches as its target's session ends
+cannot know which the server saw first, as Ended may be on its way as
+Detach is sent. So the same Detach succeeded or failed by the order of
+two connections. The User's Guide's chapter on the debugger failed so
+where its target's connection closed before the debugger detached.
+
+So a connection whose target's end detached it keeps that it was so
+(`Held::debug_ended`), and its next Detach succeeds and forgets it.
+Detach after that, or on a connection that never attached, is refused
+as before. A Detach sent while attached again forgets it all the same,
+and a session renewed forgets it with the rest (D189). The end lets go
+of the target as Detach does, so a Detach that comes after has nothing
+left to do but answer. The other calls stay refused, as they would act
+on a target that is gone.
 
 ## 2. Project layout
 

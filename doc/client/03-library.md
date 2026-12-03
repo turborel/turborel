@@ -465,7 +465,8 @@ hit, and pauses nothing where it is not true. One that cannot be judged
 pauses with its error in `Paused::failed`. `debug_text` gives the text
 of a routine or a trigger the debugger may debug, which lines and
 places count in. `debug_detach` ends the debugging and lets the session
-go before it returns, so another connection may attach at once.
+go before it returns, so another connection may attach at once. It
+succeeds once after the session's end detached it too.
 
 ```rust
 use turborel_client::debug::{Action, Event, Kind};
