@@ -36626,7 +36626,8 @@ entries by the keyed envelope, compared to the bit, so two geometries of
 one envelope are one key there, as they are to insert and remove (D85).
 Unit tests move a rectangle's rows to the overflow tree and back, scan,
 seek nearest neighbours, join and pack over them, reclaim leaves around
-them, reopen the tree, crash a database amid writes of one point and
+them, reopen the tree, crash a database amid writes of one point with a
+transaction left open to the crash, hold that its changes are undone and
 compare the mended index with a new build, and count the entries a look
 up and a remove compare, as many of 40 rows as of 4,000.
 
