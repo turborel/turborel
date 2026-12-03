@@ -184,7 +184,7 @@ fn released(kept: &Kept) -> Vec<u32> {
 fn a_morsel_its_member_failed_is_released_as_that_is_heard() {
     let remote = part(vec![Slot::Started(0, Vec::new()), Slot::Started(0, vec![row(2)])], &[OPENED], None);
     let kept = Arc::new(Kept::default());
-    let link: Arc<dyn PartLink> = Arc::clone(&kept);
+    let link: Arc<dyn PartLink> = Arc::<Kept>::clone(&kept);
     *remote.shared.fed.first().unwrap().link.lock().unwrap() = Some(link);
     let failed = SqlError::new(Code::Io, "[DESIGN] a failed read");
     assert!(remote.shared.heard(0, Message::Done(0, Vec::new(), None, Some(failed))));
@@ -206,7 +206,7 @@ fn a_member_lost_or_a_part_dropped_ends_the_members_run_with_no_release() {
     let remote = part(vec![Slot::Started(0, Vec::new()), Slot::Asked(0), Slot::Asked(1)], &[OPENED, OPENED], None);
     let (lost, open) = (Arc::new(Kept::default()), Arc::new(Kept::default()));
     for (fed, kept) in remote.shared.fed.iter().zip([&lost, &open]) {
-        let link: Arc<dyn PartLink> = Arc::clone(kept);
+        let link: Arc<dyn PartLink> = Arc::<Kept>::clone(kept);
         *fed.link.lock().unwrap() = Some(link);
     }
     remote.shared.lose(0);
