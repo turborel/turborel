@@ -32140,17 +32140,80 @@ Nearly every entry mending makes after a crash is one the index never
 had, of a row written after the checkpoint, so the adds are the work,
 and they run on the database's workers (`db/recovery/mend.rs`). The
 changes are decoded once after their undo, and the entries of each
-change's images are gathered as it is redone and looked up in batches on
-the workers. Those of every index are spread over every worker by the
-hash of their row. The few an index holds are then taken back on the
-thread mending, in the order the batch met them. A removal may take a
-leaf out of a B-link tree, whose page is freed once no operation on the
-tree may hold it (D814). Made on the workers beside each other's look
-ups, which pages were freed, and when, hung on how the threads met, so a
-database's free pages and the room it tells its group differed from one
-open to the next, and a simulated run was not made again from its seed
-(D57). On one thread after the look ups, they free what a taking back on
-one thread frees. A checkpoint captures its tables and indexes with the gate
+change's images are gathered as it is redone and taken back in batches
+on the workers, those of every index spread over every worker by the
+hash of their row. A removal may change an index's shape. One that
+leaves a B-link tree's leaf sparse takes the leaf out, and its page is
+freed once no operation on the tree may hold it (D814). One that empties
+a hash bucket's page merges buckets back. Made by several workers in one
+index at once, which leaves were taken out, which pages freed and when,
+and which buckets merged, hung on how the threads met. So a database's
+free pages and the room it tells its group differed from one open to the
+next, and a simulated run was not made again from its seed (D57). So an
+index that can holds its change of shape back while a batch is taken
+back (`Index::hold_shape`), and its removals change only entries, which
+are left the same whatever their order. A B-link tree notes each leaf a
+delete leaves empty or sparse, with the least key deleted from it, and
+takes none out. A hash table keeps its shape, as a scan of its buckets
+does. Once the batch is taken back, each index makes the change held
+back. The tree notes with each leaf the parent its delete's descent
+passed. A leaf is taken out under its parent alone, with its neighbours
+under that parent, so the leaves of each parent are taken out in the
+order of their pages by one worker, the parents spread over the workers,
+and the pages taken out are freed after in the order of their numbers
+(`engine/tree/held.rs`). The hash table merges its buckets back on the
+thread mending. No other operation is under way, so each makes what one
+thread would, however the removals ran. A batch taking back is bounded
+by MEMORY.WORK_BYTES alone, as every batch of entries is. Batches bounded by
+a share of the buffer pool's pages, so the pages a batch touched were
+still there when its changes of shape were made, read no fewer pages,
+and the cost each batch pays, its threads started and its pages freed,
+grew with their number, so the open after a crash of heavy deletes was
+slower. Taking the leaves out on the
+thread mending alone left the workers idle through a pass as long as the
+removals, and the open after a crash of heavy deletes was slower than
+before. Held as it is now, an open after a crash of heavy deletes into a
+database many times its buffer pool takes a few hundredths longer than
+when the removals changed the shape as they went, and its pages, those
+freed and the room it reports are the same on every open. The price is
+spread over the phases. Taking back pays about two fifths of it, as the
+pages taken out are freed only at a batch's end and the pool reuses
+none before. The replay's own work pays as much, and mending the
+indexes after the rest, though the entries mending adds and its
+workers' time on them are unchanged. Neither is in the look ups, which
+only taking back makes, nor in the pool, which reads and writes back
+the same pages either way. A profile of the whole open finds the
+threads' time a sixth more, on the same paths in near the same shares as
+before: the hashes that check a page read and seal a page written back
+when a frame is claimed, and those of the log's frames, the copying of
+pages in and out of the kernel, allocation, and threads waiting on
+locks, no function carrying a tenth of the rise. What moves is the
+thread. The thread replaying claims more of the frames, so it writes
+back and reads in more of the pages itself, two to three times its
+former share of the sealing, while the workers wait less. No path seals
+or reads a page that it did not before, so no one change was found to
+win it back.
+An open after a crash of a database grown past its checkpoint, with
+few deletes to take back, takes as long as before. An index
+that cannot hold its shape back has its entries only looked up on the
+workers, and those it holds taken back after, in the order the batch met
+them, by one worker of its own. Taking back every index's entries so
+made the open after a crash of heavy deletes far slower, as their entries
+lie in a few indexes of one table. Each entry is looked up first, and
+most are not held. One held is taken back by the B-tree in one descent
+(`Index::remove_every`), not a look up before each removal and one after
+the last. The hash index keeps the look up before each removal, as its
+removal latches each page of the chain it reads for writing, so a removal
+past the last entry had the whole chain written back. A removal latches its page
+for writing, and the latch marks the page to be written back before the
+change is known, as it takes the copy a capture is owed of the page
+then too (`disk/buffer/pool/capture.rs`). So a removal of an entry not
+there wrote back a page that never changed. Removing every entry at
+once, unlooked, had a recovery of heavy deletes write back many pages it
+never changed, and take longer than the look up first. Marking a page only
+once its bytes change would move the owed copy's taking, which a
+capture's order rests on, so the look up first stays, and a removal that
+finds nothing still costs its page's write. A checkpoint captures its tables and indexes with the gate
 shut, holding every change logged before its position and none after
 (D590). So the image after of a change logged at or past the capture
 the image names, and past the newest checkpoint record read, which a

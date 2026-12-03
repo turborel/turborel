@@ -58,6 +58,7 @@ mod cuts;
 mod edge;
 mod estimate;
 mod fit;
+mod held;
 mod here;
 pub(crate) mod hints;
 mod inner;
@@ -140,6 +141,9 @@ pub struct BLinkTree {
     /// of each row it writes or scans, and reads a row from the leaf noted
     /// for it first (`hints.rs`).
     rows: AtomicBool,
+    /// Whether its deletes take out the leaves they leave empty or sparse,
+    /// or note them to take out after (`held.rs`).
+    held: held::Held,
 }
 
 /// What a descent looks for at each level.
@@ -277,6 +281,7 @@ impl BLinkTree {
             tally: Tally::default(),
             epochs: Epochs::new(),
             rows: AtomicBool::new(false),
+            held: held::Held::default(),
         }
     }
 

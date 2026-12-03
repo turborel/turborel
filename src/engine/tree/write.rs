@@ -248,7 +248,8 @@ impl BLinkTree {
     /// Removes entry `at`, of `key`, of the leaf `held`, latched for
     /// writing as `page`, reached by `path`. If that leaves the leaf empty
     /// or sparse, the leaf is taken out once its latch and its lock are
-    /// released, its entries merged into its right neighbour (`merge.rs`).
+    /// released, its entries merged into its right neighbour (`merge.rs`),
+    /// unless the taking out is held back, which notes it (`held.rs`).
     fn removed<'a>(
         &'a self,
         (within, path): (Within<'_>, &Path),
@@ -261,7 +262,7 @@ impl BLinkTree {
         let sparse = self.underfull(&Node::parse(&page)?);
         drop(page);
         drop(held);
-        if sparse { self.unlink(within, (leaf, key), path) } else { Ok(()) }
+        if sparse && !self.held.noted(leaf, key, path.stack.last().copied()) { self.unlink(within, (leaf, key), path) } else { Ok(()) }
     }
 
     /// Changes `key`'s entry as `change` says, given its value, or none if

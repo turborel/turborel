@@ -7,6 +7,10 @@
 //!   or merge due meanwhile is not made, as when another is under way, and
 //!   the chains grow longer meanwhile. Writers go on, as a bucket is read
 //!   under its stripe's lock, released before the next is read.
+//! * Removals made on many threads at once hold the shape as a scan of
+//!   buckets does (`hold_shape`), so they change only their buckets' pages
+//!   and merge none as the threads happen to meet. Buckets are merged back
+//!   after, on one thread (RULES.md D1497).
 //! * A scan of keys (`keys`) is for statistics. The shape may change
 //!   meanwhile, so a split may move an entry past the scan, or before it.
 
@@ -67,6 +71,25 @@ impl HashTable {
         // A change of shape begun before holds the directory to its end.
         drop(lock_builtin(&self.directory));
         Scanning(self)
+    }
+
+    /// Holds its shape as a scan of every bucket does, until
+    /// `reshape_held`. It returns once a change of shape under way has
+    /// ended.
+    pub fn hold_shape(&self) {
+        self.scans.fetch_add(1, Ordering::SeqCst);
+        drop(lock_builtin(&self.directory));
+    }
+
+    /// Lets its shape change again after `hold_shape`, and merges buckets
+    /// back on this thread while the entries fill too few pages.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's errors, and SQLCODE -916 if a chain is malformed.
+    pub fn reshape_held(&self) -> Result<()> {
+        self.scans.fetch_sub(1, Ordering::SeqCst);
+        self.shrink()
     }
 
     /// Every entry, a bucket at a time, each bucket's in the order added.

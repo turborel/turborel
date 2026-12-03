@@ -311,6 +311,41 @@ pub trait Index: Send + Sync {
     fn holds_one(&self) -> bool {
         false
     }
+    /// \[DESIGN\] Takes back every entry of `row` under `key`, and gives
+    /// whether it held any, or none if it cannot take them back so. A
+    /// method that can takes them back in one pass over where they are,
+    /// not a look up before each removal and one after the last, as
+    /// recovery takes them back otherwise (RULES.md D1497). By default it
+    /// cannot.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn remove_every(&self, key: &Key, row: RowId) -> Result<Option<bool>> {
+        let _ = (key, row);
+        Ok(None)
+    }
+    /// \[DESIGN\] Holds back the change of shape its removals would make, as
+    /// a B-link tree's taking out of leaves left sparse, until
+    /// `reshape_held`, and gives whether it does. Recovery then takes back
+    /// its entries on many threads at once, as their removals change only
+    /// entries, so its pages, and those freed, do not hang on how the
+    /// threads met (RULES.md D1497). By default it holds nothing back, and
+    /// one thread takes back its entries.
+    fn hold_shape(&self) -> bool {
+        false
+    }
+    /// Makes the change of shape held back since `hold_shape`, on up to
+    /// `threads` threads, the caller's own among them, so the result is the
+    /// same however many, with no other operation on it under way.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn reshape_held(&self, threads: usize) -> Result<()> {
+        let _ = threads;
+        Ok(())
+    }
     /// \[DESIGN\] The rows with an entry under this key, each once, read as
     /// they are taken. A referential search reads them
     /// (`db/integrity/references.rs`), and may stop at the first. It holds
