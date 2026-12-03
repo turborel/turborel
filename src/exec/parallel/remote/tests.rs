@@ -3,10 +3,11 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use super::{ASKING, Fed, GONE, OPENED, Remote, Shared, Slot};
 use crate::error::{Code, SqlError};
-use crate::parts::Member;
+use crate::parts::{Member, PartLink};
 use crate::parts::wire::Message;
 use crate::txn::Stop;
 use crate::value::Value;
@@ -151,4 +152,65 @@ fn a_member_refusing_its_link_has_its_morsels_read_here() {
     assert_eq!(places(&remote), "xxah");
     assert!(remote.take(0).unwrap().is_none(), "read here");
     assert!(remote.take(1).unwrap().is_none(), "read here, though begun");
+}
+
+/// A link that keeps what is sent on it and takes in nothing.
+#[derive(Default)]
+struct Kept(Mutex<Vec<Vec<u8>>>);
+
+impl PartLink for Kept {
+    fn send(&self, message: Vec<u8>) -> crate::error::Result<()> {
+        self.0.lock().unwrap().push(message);
+        Ok(())
+    }
+
+    fn recv(&self, _: Duration) -> crate::error::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+}
+
+/// The morsels released on `kept`, in the order they were.
+fn released(kept: &Kept) -> Vec<u32> {
+    kept.0.lock().unwrap().iter().filter_map(|m| if let Ok(Message::Release(n)) = Message::decode(m) { Some(n) } else { None }).collect()
+}
+
+/// Verifies: [EXTENSION] RULES.md D1514, D1519. A morsel its member ends
+/// failed is released to it as that is heard, as it is to be read here,
+/// so the member's run goes on past it. One it ends whole is released
+/// only as it is taken. Without the release a member of one thread whose
+/// first two morsels failed waited for releases while this node waited
+/// for its third, and the part never ended.
+#[test]
+fn a_morsel_its_member_failed_is_released_as_that_is_heard() {
+    let remote = part(vec![Slot::Started(0, Vec::new()), Slot::Started(0, vec![row(2)])], &[OPENED], None);
+    let kept = Arc::new(Kept::default());
+    *remote.shared.fed.first().unwrap().link.lock().unwrap() = Some(Arc::clone(&kept) as Arc<dyn PartLink>);
+    let failed = SqlError::new(Code::Io, "[DESIGN] a failed read");
+    assert!(remote.shared.heard(0, Message::Done(0, Vec::new(), None, Some(failed))));
+    assert!(remote.shared.heard(0, Message::Done(1, vec![1], None, None)));
+    assert_eq!(released(&kept), [0], "the failed morsel released as heard, the whole one not yet");
+    assert!(remote.take(0).unwrap().is_none(), "the failed morsel read here");
+    assert!(remote.take(1).unwrap().is_some(), "the whole morsel taken");
+    assert_eq!(released(&kept), [0, 1], "each released once");
+}
+
+/// Verifies: [EXTENSION] RULES.md D1514, D1519. The other ways a morsel
+/// ends without its rows taken release nothing, as none needs it. A member
+/// lost has its morsels read here and is told nothing, its link being
+/// gone. A part dropped mid-read, as its statement is canceled or its
+/// cursor closed, lets go of every member's link, which ends the member's
+/// run however far its releases got.
+#[test]
+fn a_member_lost_or_a_part_dropped_ends_the_members_run_with_no_release() {
+    let remote = part(vec![Slot::Started(0, Vec::new()), Slot::Asked(0), Slot::Asked(1)], &[OPENED, OPENED], None);
+    let (lost, open) = (Arc::new(Kept::default()), Arc::new(Kept::default()));
+    for (fed, kept) in remote.shared.fed.iter().zip([&lost, &open]) {
+        *fed.link.lock().unwrap() = Some(Arc::clone(kept) as Arc<dyn PartLink>);
+    }
+    remote.shared.lose(0);
+    assert!(remote.take(0).unwrap().is_none() && remote.take(1).unwrap().is_none(), "read here");
+    assert!(released(&lost).is_empty(), "a member lost is told nothing");
+    drop(remote);
+    assert_eq!((Arc::strong_count(&lost), Arc::strong_count(&open)), (1, 1), "every link let go");
+    assert!(released(&open).is_empty(), "the part dropped releases nothing");
 }

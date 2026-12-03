@@ -23,7 +23,7 @@ const RIGHTS: &str = "spread::a_member_reads_a_part_as_the_session_that_asked_it
 const LOOK: &str = "parts::asked::tests::a_member_serves_once_applied_through_and_declines_once_its_wait_is_over";
 
 /// Each mechanism of spreading taken away, which its test must then fail.
-pub const SPREAD_PARTS: [Mutation; 25] = [
+pub const SPREAD_PARTS: [Mutation; 26] = [
     Mutation {
         name: "spread-without-spreader",
         package: Package::Server,
@@ -273,5 +273,15 @@ pub const SPREAD_PARTS: [Mutation; 25] = [
         replacement: "",
         integration: &[],
         unit: &["replication::net::sockets::tests::both_ends_of_a_link_send_each_write_at_once"],
+    },
+    Mutation {
+        name: "failed-morsel-unreleased",
+        package: Package::Core,
+        breaks: "a morsel a member failed is never released to it, so a member of one thread waits for releases while the asker waits for its next morsel (RULES.md D1514)",
+        file: "src/exec/parallel/remote/feed.rs",
+        original: "                    if lost {\n                        self.release(i, at(m));\n                    }\n",
+        replacement: "                    let _unreleased = lost;\n",
+        integration: &[],
+        unit: &["exec::parallel::remote::tests::a_morsel_its_member_failed_is_released_as_that_is_heard"],
     },
 ];
