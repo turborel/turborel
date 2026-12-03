@@ -132,8 +132,8 @@ fn tables() -> Database {
     let s = db.session("APP");
     s.run("INSERT INTO T VALUES (1), (2), (3)").unwrap();
     for k in 0..50_u32 {
-        let colour = if k % 5 == 0 { "green" } else { "blue" };
-        s.run(&format!("INSERT INTO B VALUES ({k}, 'part {k} {colour}', 'N{}')", k % 10)).unwrap();
+        let color = if k % 5 == 0 { "green" } else { "blue" };
+        s.run(&format!("INSERT INTO B VALUES ({k}, 'part {k} {color}', 'N{}')", k % 10)).unwrap();
     }
     s.commit().unwrap();
     db

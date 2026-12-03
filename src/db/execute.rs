@@ -473,7 +473,7 @@ impl Session {
 }
 
 /// [ISO/IEC 9075:1992 §15] Why a session runs no connection statement.
-const AGENTS_CONNECTIONS: &str = "[DESIGN] CONNECT, SET CONNECTION and DISCONNECT are the SQL-agent's: a client runs them, as turborel's does, not a session (RULES.md D46)";
+const AGENTS_CONNECTIONS: &str = "[DESIGN] CONNECT, SET CONNECTION and DISCONNECT are the SQL-agent's: a client runs them, as Turborel's does, not a session (RULES.md D46)";
 
 /// [X3.135-1986 §7.3 GR3b i] `ran`, of `stmt` in `cx`, with a failure
 /// undone. If undoing fails too, that damage is the error reported, and it

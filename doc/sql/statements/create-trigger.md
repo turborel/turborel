@@ -273,7 +273,7 @@ SELECT COUNT(*) FROM ACCOUNTS;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): the <triggered action> of a BEFORE trigger shall not contain an SQL-statement that possibly modifies SQL-data, which turborel refuses (implementation-defined, IA047) [ISO/IEC 9075-2:2023 §11.49 SR14a] (at character 47)
+turborel: SQLCODE -103 (SQLSTATE 42000): the <triggered action> of a BEFORE trigger shall not contain an SQL-statement that possibly modifies SQL-data, which Turborel refuses (implementation-defined, IA047) [ISO/IEC 9075-2:2023 §11.49 SR14a] (at character 47)
 OK
 turborel: SQLCODE -201 (SQLSTATE 09000): the triggered action of trigger ANN.LIMITED failed: SQLSTATE 23000: PRIMARY KEY ANN.ACCOUNTS_PRIMARY1 (ID) of ANN.ACCOUNTS would be violated: a row of these values is there [X3.135-1986 §6.4 GR2] [ISO/IEC 9075-2:2023 §15.21 GR6m]
 

@@ -55,7 +55,7 @@ options:
                          background-job, replica-transport, journal,
                          state-transfer, consensus, archive, buffer-eviction
   --dir DIR              where new writes the project
-  --sdk DIR              a turborel source tree the project of new depends on by
+  --sdk DIR              a Turborel source tree the project of new depends on by
                          path; by default it depends on this release's crates
   --key FILE             the signing key of pack
   --out FILE             where pack and keygen write

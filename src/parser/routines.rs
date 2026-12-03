@@ -135,7 +135,7 @@ fn ends_declaration(tok: &Tok) -> bool {
 fn default_refusal(kind: RoutineKind, mode: Option<ParameterMode>, at: usize) -> Option<SqlError> {
     if kind == RoutineKind::Function {
         let msg = "[ISO/IEC 9075-2:2023 §11.60 CR34] a <parameter default> of a function needs Feature T525, “Default values for \
-                   parameters of SQL-invoked functions”, which turborel does not support";
+                   parameters of SQL-invoked functions”, which Turborel does not support";
         return Some(not_supported(at, msg));
     }
     (mode == Some(ParameterMode::Out)).then(|| {
@@ -265,7 +265,7 @@ impl Parser {
         };
         let data_type = self.parameter_type(sql_only)?;
         if self.is_word(RESULT) {
-            let msg = "[ISO/IEC 9075-2:2023 §11.60 CR5] RESULT needs Feature S024, “Enhanced structured types”, which turborel does not \
+            let msg = "[ISO/IEC 9075-2:2023 §11.60 CR5] RESULT needs Feature S024, “Enhanced structured types”, which Turborel does not \
                        support";
             self.refuse_later(not_supported(self.here(), msg));
             self.advance();
@@ -432,7 +432,7 @@ impl Parser {
         let dispatch = matches!(self.peek_at(1), Tok::Identifier(w) if w == DISPATCH);
         if kind == RoutineKind::Function && self.is_word(STATIC) && dispatch {
             let msg = "[ISO/IEC 9075-2:2023 §11.60 SR9r] a <dispatch clause>, of a function on a user-defined type, is valid SQL \
-                       turborel does not support";
+                       Turborel does not support";
             return Err(not_supported(at, msg));
         }
         if self.accept_kw(kw::SQL) {
@@ -441,7 +441,7 @@ impl Parser {
                 self.expect_word(DEFINER)?;
             }
             let msg = "[ISO/IEC 9075-2:2023 §11.60 CR24] a <rights clause> needs Feature T324, “Explicit security for SQL routines”, \
-                       which turborel does not support";
+                       which Turborel does not support";
             self.refuse_later(not_supported(at, msg));
         }
         if self.is_kw(kw::EXTERNAL) {

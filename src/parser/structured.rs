@@ -234,7 +234,7 @@ impl Parser {
                 continue;
             }
             if self.is_word(LOCATOR) {
-                let msg = "[ISO/IEC 9075-2:2023 §11.51] SELF AS LOCATOR needs Feature S231, “Structured type locators”, which turborel does \
+                let msg = "[ISO/IEC 9075-2:2023 §11.51] SELF AS LOCATOR needs Feature S231, “Structured type locators”, which Turborel does \
                            not support";
                 return Err(SqlError::at(Code::Unsupported, at, msg));
             }
@@ -314,7 +314,7 @@ impl Parser {
         while self.method_characteristic(&mut written, defined)? {}
         if let Some((false, at)) = written.language {
             let msg = "[ISO/IEC 9075-2:2023 §11.51 SR9b xiv 6 B] a method of a language other than SQL is an external method, which \
-                       turborel does not support";
+                       Turborel does not support";
             return Err(SqlError::at(Code::Unsupported, at, msg));
         }
         if let Some(at) = written.style {

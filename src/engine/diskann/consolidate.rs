@@ -1,6 +1,6 @@
-//! \[EXTENSION\] Maintenance, beyond the paper. It is FreshDiskANN's delete
-//! consolidation (Singh et al., 2021, Algorithm 4), and the training of
-//! the codes of an index made by inserts.
+//! \[EXTENSION\] Maintenance, beyond the paper. It is a delete
+//! consolidation in the manner of FreshDiskANN, as vector_standard R14.5
+//! asks, and the training of the codes of an index made by inserts.
 //!
 //! Consolidation is due once the dead nodes exceed
 //! `Tuning::consolidate_percent` of the nodes (R10.10). A dead node is tombstoned,
