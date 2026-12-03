@@ -14,7 +14,7 @@ const LEARNS: &str = "asking::a_member_in_an_old_view_learns_the_view_from_anoth
 
 /// Each mechanism of the links and the asking taken away, which its tests
 /// must then fail.
-pub const LINKS: [Mutation; 10] = [
+pub const LINKS: [Mutation; 11] = [
     Mutation {
         name: "view-change-unasked",
         package: Package::Replication,
