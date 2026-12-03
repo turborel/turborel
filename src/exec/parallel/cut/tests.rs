@@ -117,6 +117,7 @@ fn name(t: &str) -> QualifiedName {
 /// The scan of `columns` of table `t` of schema A.
 fn scan(t: &str, columns: Vec<usize>) -> Box<Plan> {
     Box::new(Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table: name(t),
         columns,
         rows: 0,
@@ -165,6 +166,7 @@ fn an_index_range_gives_each_morsel_alike_on_every_member() {
         high: Box::new((CompOp::Le, exact(8000))),
     };
     let wide = Plan::IndexScan {
+        watch: crate::physical::Watch::default(),
         table: name("U"),
         index: ix.name,
         method: ix.method,

@@ -19,6 +19,7 @@ fn number(n: i128) -> Expr {
 fn scan(name: &str, columns: &[usize]) -> Plan {
     let table = QualifiedName { auth: "A".into(), ident: name.into() };
     Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table,
         columns: columns.to_vec(),
         rows: 9,
@@ -94,6 +95,7 @@ fn groupings_are_written_alike_only_of_the_same_plan() {
     assert_eq!(written::grouping(&streamed), None, "streamed, it is no grouping by hash");
     assert_eq!(written::grouping(&filter(above(5), scan("T", &[0]))), None, "a filter is no grouping");
     let located = Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
         table: QualifiedName { auth: "A".into(), ident: "T".into() },
         columns: vec![0],
         rows: 9,

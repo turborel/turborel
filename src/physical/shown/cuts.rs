@@ -109,6 +109,7 @@ mod tests {
     /// A scan of index IX of `method` by `probe`.
     fn scan(method: &str, probe: Probe) -> Plan {
         Plan::IndexScan {
+            watch: crate::physical::Watch::default(),
             table: QualifiedName { auth: "A".into(), ident: "T".into() },
             index: "IX".into(),
             method: method.into(),

@@ -2,7 +2,8 @@
 //! part another member asked of it. They run on the member's own pool in
 //! their order, on as many threads as it gives the part. Each tells the
 //! asker it began, gives its rows a batch at a time, and ends with what its
-//! counted steps counted, or with the error it failed with. A thread of the
+//! counted steps counted, then the rows the part's scans read so far
+//! (RULES.md D2645), or with the error it failed with. A thread of the
 //! link takes in what the asker says meanwhile. A morsel it takes back to
 //! read itself is skipped if it has not begun, and each one released lets
 //! the run go one further. So the run leads the asker by at most twice its
@@ -21,11 +22,16 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::parallel::{CutPart, Recounts};
 use crate::parts::PartLink;
 use crate::parts::wire::Message;
+use crate::physical::Count;
 use crate::storage::BATCH_ROWS;
 use crate::storage::Row;
 use crate::txn::{Stop, TxId};
 use crate::value::Value;
 use crate::value::lob::{Lob, Part};
+
+/// \[EXTENSION\] The count of the rows the part's scan reads on this
+/// member, given it as the part began (RULES.md D2645).
+type Read = Count;
 
 /// What the link's thread and the run share.
 #[derive(Default)]
@@ -56,7 +62,7 @@ impl Told {
 /// SQLCODE -918 if the run's thread cannot be started.
 pub(crate) fn served(
     db: &State,
-    (part, tx, stop): (CutPart, TxId, &Stop),
+    (part, tx, stop, read): (CutPart, TxId, &Stop, Read),
     (morsels, workers): (&[u32], usize),
     link: &Arc<dyn PartLink>,
 ) -> Result<()> {
@@ -82,16 +88,23 @@ pub(crate) fn served(
             }
         }
     };
-    crate::threads::beside("served", || run(db, (&part, tx), (morsels, workers), link, &told), here)
+    crate::threads::beside("served", || run(db, (&part, tx, &read), (morsels, workers), link, &told), here)
 }
 
 /// Runs the morsels, as `served` says, and marks `told` ended once done.
-fn run(db: &State, (part, tx): (&Arc<CutPart>, TxId), (morsels, workers): (&[u32], usize), link: &Arc<dyn PartLink>, told: &Arc<Told>) {
+fn run(
+    db: &State,
+    (part, tx, read): (&Arc<CutPart>, TxId, &Read),
+    (morsels, workers): (&[u32], usize),
+    link: &Arc<dyn PartLink>,
+    told: &Arc<Told>,
+) {
     let (asked, at) = (Arc::new(morsels.to_vec()), window(workers));
     // A part with no counted step is read as it is, not copied a morsel.
     let counting = part.recounted().1.iter().flatten().any(Option::is_some);
     let work = {
         let (part, link, told, asked) = (Arc::clone(part), Arc::clone(link), Arc::clone(told), Arc::clone(&asked));
+        let read = read.clone();
         Box::new(move |k: usize| -> Result<()> {
             let Some(&m) = asked.get(k) else { return Ok(()) };
             if told.skipped.lock().unwrap_or_else(PoisonError::into_inner).contains(&m) {
@@ -99,12 +112,13 @@ fn run(db: &State, (part, tx): (&Arc<CutPart>, TxId), (morsels, workers): (&[u32
             }
             // A send failing is the link lost, which its thread finds.
             drop(link.send(Message::Started(m).encode()));
-            let (counts, failed) = if counting {
+            let (mut counts, failed) = if counting {
                 let (copy, recounts) = part.recounted();
                 morsel((&copy, recounts), m, &link)
             } else {
                 morsel((&part, Vec::new()), m, &link)
             };
+            counts.push(read.rows());
             // [DESIGN] A tally goes beside the rows, not among them (RULES.md D1580).
             let tally = usize::try_from(m).ok().and_then(|n| part.tally(n));
             drop(link.send(Message::Done(m, counts, tally, failed).encode()));

@@ -415,7 +415,7 @@ fn sorted(side: Realized, (key, class): (usize, usize), names: Option<&[String]>
     }
     let keys = vec![SortKey::ascending(key)];
     let detail = Shown::of(names).text(|shown| crate::logical::render_keys(&keys, shown));
-    Plan::Sort { keys, detail, input: Box::new(side.plan), most: None }
+    Plan::Sort { watch: crate::physical::Watch::default(), keys, detail, input: Box::new(side.plan), most: None }
 }
 
 /// How EXPLAIN shows a merge join, its key's equality and then the rest of

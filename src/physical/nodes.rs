@@ -1,5 +1,5 @@
 //! \[DESIGN\] The physical plans of single logical nodes, each built apart
-//! from `build_node`, which only chooses among them. A walk of the plan
+//! from `build_node`, here too, which only chooses among them. A walk of the plan
 //! recurs through `build_node` once for each level. A debug build gives
 //! every plan value a function makes a stack slot of its own, so the frame
 //! it recurs through must hold none. Then a statement nested to
@@ -8,13 +8,59 @@
 
 mod lateral;
 
+use std::sync::Arc;
+
 use super::streamed::Grouping;
-use super::{Built, PhysicalPlanner, Plan, of_left};
+use super::{Built, PhysicalPlanner, Plan, TableRead, goals, of_left};
 use crate::functions::XmlFilter;
-use crate::logical::{Cond, Expr, Fixpoint, Limit, LogicalPlan, SetOp, SortKey, Unnest, render_expr};
+use crate::logical::{Cond, Expr, Fixpoint, Limit, LogicalPlan, Polymorphic, SetOp, SortKey, Unnest, render_expr};
 use crate::system::SystemRead;
 
 impl PhysicalPlanner<'_> {
+    /// Build `logical` as it is. A chain of products below it is not
+    /// reordered (`build_node` of its operands), but others are. The first
+    /// rows a FETCH FIRST reads pass to the inputs of a node that gives its
+    /// rows as it reads them, divided as it loses or makes rows, and stop
+    /// at any other (`physical/goals.rs`).
+    pub(super) fn build_node(&self, logical: &LogicalPlan, want: &[SortKey]) -> Built {
+        if self.first.is_some() && !goals::passes(logical) {
+            return self.whole().build_node(logical, want);
+        }
+        match logical {
+            LogicalPlan::Scan { table, names, needed, located } => {
+                let read = TableRead { table, shown: self.showing(names), needed, located: *located, above: None };
+                self.access(read, Vec::new(), want)
+            }
+            LogicalPlan::Filter { cond, input } => self.filter(cond, input, want, None),
+            LogicalPlan::Product { left, right } => self.product(left, right, want),
+            LogicalPlan::OuterJoin { kind, cond, left, right } => self.outer_join((*kind, cond), left, right, want),
+            LogicalPlan::SemiJoin { anti, cond, left, right } => self.semi_join((*anti, cond), (left, right), want),
+            LogicalPlan::MarkJoin(m) => self.mark_join(m, want),
+            LogicalPlan::Aggregate { .. } => self.aggregate(logical, want),
+            LogicalPlan::Project { exprs, input } => self.project(exprs, input, want),
+            LogicalPlan::Distinct { input } => self.distinct(input, want),
+            LogicalPlan::SetOp { .. } => self.set_operation(logical, want),
+            LogicalPlan::System { read, .. } => Self::system(read),
+            LogicalPlan::Values { rows, .. } => self.values(rows),
+            LogicalPlan::Sort { keys, input } => self.sort(keys, input),
+            LogicalPlan::Limit { limit, input } => self.limited(limit, input, want),
+            LogicalPlan::Recursive { member, fixpoint, .. } => self.recursive(*member, fixpoint),
+            LogicalPlan::WorkTable { member, .. } => Self::work_table(*member),
+            LogicalPlan::Transition { rows, .. } => Built::unordered(Plan::Transition { rows: rows.clone() }),
+            LogicalPlan::Unnest(u) => self.unnest(u),
+            LogicalPlan::Window(w) => self.window(w, want),
+            LogicalPlan::Recognize(r) => self.recognize(r),
+            // Each input is read whole, in no order of its own. Its rows are
+            // partitioned and ordered as the function says.
+            LogicalPlan::Polymorphic(p) => Built::unordered(Plan::Polymorphic(Box::new(Polymorphic {
+                call: Arc::clone(&p.call),
+                arguments: p.arguments.clone(),
+                inputs: p.inputs.iter().map(|input| self.build(input, &[]).plan).collect(),
+                names: p.names.clone(),
+            }))),
+        }
+    }
+
     /// The nested loop of `left` and `right`, which yields rows in the
     /// order of its left input.
     pub(super) fn product(&self, left: &LogicalPlan, right: &LogicalPlan, want: &[SortKey]) -> Built {

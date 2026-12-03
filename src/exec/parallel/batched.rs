@@ -249,6 +249,7 @@ impl Pipeline {
                 let said = branch.told_filter().map(|_| Arc::new(Said::default()));
                 let read =
                     morsel_read(&*branch.split, at, (late, measured), said.as_ref()).ok_or_else(|| broken("a morsel not read by batch"))?;
+                let read = crate::exec::progress::told_batches(read, branch.read.as_ref());
                 return Ok(through(read, steps, said.as_ref(), (db, tx)));
             }
             at = at.saturating_sub(morsels);
@@ -289,6 +290,7 @@ mod tests {
     /// A scan of `columns` of table `ident` of schema A.
     fn scan(ident: &str, columns: Vec<usize>) -> Plan {
         Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: crate::catalog::QualifiedName { auth: "A".into(), ident: ident.into() },
             columns,
             rows: 0,

@@ -45,7 +45,7 @@ pub const ORDERS: [Mutation; 10] = [
         name: "row-goal-stopped",
         package: Package::Core,
         breaks: "a row goal passes through the nodes that give their rows as they read them",
-        file: "src/physical.rs",
+        file: "src/physical/nodes.rs",
         original: "        if self.first.is_some() && !goals::passes(logical) {",
         replacement: "        if self.first.is_some() {",
         integration: &["row_goals::a_goal_passes_through_a_filter", "row_goals::a_goal_passes_to_a_joins_left_operand"],

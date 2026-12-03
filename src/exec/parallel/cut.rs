@@ -288,7 +288,7 @@ fn recounted(branch: &Branch, counts: &mut Recounts) -> Branch {
         })
         .collect();
     counts.push(these);
-    Branch { split: Arc::clone(&branch.split), steps, scanned: branch.scanned.clone(), vets: branch.vets }
+    Branch { split: Arc::clone(&branch.split), steps, scanned: branch.scanned.clone(), vets: branch.vets, read: branch.read.clone() }
 }
 
 // Unit tests of pipelines cut where told, morsel by morsel the rows of the

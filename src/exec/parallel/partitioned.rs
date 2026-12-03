@@ -81,15 +81,21 @@ pub(super) fn windowed(plan: &Plan, (db, tx): (&Db, TxId), degree: usize) -> Res
             Err(e) => vec![Err(e)],
         }))));
     }
-    let Plan::Sort { keys, input, .. } = &window.input else { return Err(broken("a window run in parallel reads no sort")) };
+    let Plan::Sort { keys, input, watch, .. } = &window.input else { return Err(broken("a window run in parallel reads no sort")) };
     let columns = window.partition.clone();
     let key = move |row: &Row| columns.iter().map(|&c| row.get(c).cloned()).collect();
     let limit = Limit::of(db);
     let Held::Kept((parts, _)) = split(input, (db, tx, degree), (key, false), (&limit, limit.most()))? else { return Ok(Held::GaveWay) };
     let (shape, detail, keys) = (Arc::new(window.with_input(|_| ())), detail.clone(), keys.clone());
-    let sort_keys = keys.clone();
+    let (sort_keys, watch) = (keys.clone(), watch.clone());
     let each = move |rows: TransitionRows| {
-        let sorted = Plan::Sort { keys: sort_keys.clone(), detail: String::new(), input: Box::new(Plan::Transition { rows }), most: None };
+        let sorted = Plan::Sort {
+            keys: sort_keys.clone(),
+            detail: String::new(),
+            input: Box::new(Plan::Transition { rows }),
+            most: None,
+            watch: watch.clone(),
+        };
         Plan::Window { window: Box::new(shape.with_input(|()| sorted)), detail: detail.clone(), est: 0.0_f64, ordered: true }
     };
     let outs = per_part(parts, (db, tx, degree), (each, limit.most()))?;

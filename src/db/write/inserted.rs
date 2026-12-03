@@ -58,7 +58,10 @@ pub(super) fn query_rows(
     for t in optimized.tables() {
         st.read_lock(tx, &t)?;
     }
-    for values in execute(explain::analyzing(tx, st, (physical, Some(&optimized))), st, tx.id) {
+    let plan = explain::analyzing(tx, st, (physical, Some(&optimized)));
+    // [EXTENSION] Its nodes count their progress while its rows are found (RULES.md D2641).
+    let _watched = tx.stop.activity().watch(&plan, &st.ran.pace);
+    for values in execute(plan, st, tx.id) {
         rows.push(target.candidate(st, values?, &hosted)?)?;
     }
     Ok(rows)

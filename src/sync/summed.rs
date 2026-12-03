@@ -8,9 +8,10 @@
 //! passed through or will, never more than was added.
 //!
 //! What is counted is chosen by the one who makes it. A count that one
-//! thread alone adds to takes one stripe, and one that a part's workers
-//! add to takes as many as the part runs threads, so a statement run on
-//! one thread allocates one line for it.
+//! thread alone adds to takes one stripe, kept inline in the count with no
+//! allocation of its own, and one that a part's workers add to takes as
+//! many as the part runs threads, so a statement run on one thread
+//! allocates nothing for it.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -18,21 +19,44 @@ use super::{Alone, thread_stripe};
 
 /// \[DESIGN\] `N` counts kept by stripe, as the module says, all `N` of a
 /// stripe on its one pair of lines. So counts a thread moves together, as
-/// a write moves several of a table's, take one line, not one each.
+/// a write moves several of a table's, take one line, not one each. One
+/// stripe is held inline, and several in a slice of their own.
 #[derive(Debug)]
-pub(crate) struct Sums<const N: usize>(Box<[Alone<[AtomicU64; N]>]>);
+pub(crate) enum Sums<const N: usize> {
+    /// The one stripe of counts that one thread adds to.
+    One(Alone<[AtomicU64; N]>),
+    /// The stripes of counts that several threads add to.
+    Many(Box<[Alone<[AtomicU64; N]>]>),
+}
+
+/// A stripe of `N` counts, each at zero.
+fn stripe<const N: usize>() -> Alone<[AtomicU64; N]> {
+    Alone(std::array::from_fn(|_| AtomicU64::new(0)))
+}
 
 impl<const N: usize> Sums<N> {
     /// Counts of `stripes` stripes, at least one.
     pub(crate) fn new(stripes: usize) -> Sums<N> {
-        Sums((0..stripes.max(1)).map(|_| Alone(std::array::from_fn(|_| AtomicU64::new(0)))).collect())
+        if stripes <= 1 { Sums::One(stripe()) } else { Sums::Many((0..stripes).map(|_| stripe()).collect()) }
+    }
+
+    /// Its stripes.
+    fn stripes(&self) -> &[Alone<[AtomicU64; N]>] {
+        match self {
+            Sums::One(one) => std::slice::from_ref(one),
+            Sums::Many(many) => many,
+        }
     }
 
     /// Adds each of `added` to its count, on the thread's stripe. A count wraps
     /// only past 2^64.
     #[inline]
     pub(crate) fn add(&self, added: [u64; N]) {
-        if let Some(stripe) = self.0.get(thread_stripe(self.0.len())) {
+        let stripe = match self {
+            Sums::One(one) => Some(one),
+            Sums::Many(many) => many.get(thread_stripe(many.len())),
+        };
+        if let Some(stripe) = stripe {
             for (count, n) in stripe.iter().zip(added).filter(|(_, n)| *n != 0) {
                 count.fetch_add(n, Ordering::Relaxed);
             }
@@ -42,7 +66,7 @@ impl<const N: usize> Sums<N> {
     /// The sums of its stripes now, count by count.
     pub(crate) fn sums(&self) -> [u64; N] {
         let mut sums = [0_u64; N];
-        for stripe in &self.0 {
+        for stripe in self.stripes() {
             for (sum, count) in sums.iter_mut().zip(stripe.iter()) {
                 *sum = sum.saturating_add(count.load(Ordering::Relaxed));
             }
@@ -80,7 +104,7 @@ mod tests {
 
     /// Verifies: [DESIGN] RULES.md D2640. What threads add on their
     /// stripes sums to all they added, of one stripe or of several, and a
-    /// count asked for no stripe keeps one.
+    /// count asked for no stripe keeps one. One stripe is held inline.
     #[test]
     fn a_summed_count_reads_all_its_threads_added() {
         for stripes in [0, 1, 4] {
@@ -95,6 +119,7 @@ mod tests {
                 t.join().unwrap();
             }
             assert_eq!(summed.sum(), 600, "{stripes} stripes");
+            assert_eq!(matches!(summed.0, Sums::One(_)), stripes <= 1, "one stripe held inline");
         }
     }
 

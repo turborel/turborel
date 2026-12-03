@@ -1,5 +1,5 @@
 //! \[DESIGN\] What the server shows of itself (RULES.md D42, D55). It
-//! registers three system tables with the database it serves, beside the
+//! registers four system tables with the database it serves, beside the
 //! database's own.
 //!
 //! * INFORMATION_SCHEMA.CONNECTIONS has a row for each connection served,
@@ -21,6 +21,9 @@
 //!   SERVER.MAX_CONNECTIONS or their user's CONNECTION LIMIT.
 //! * CONNECTIONS and SERVER show the bytes each connection's wire received
 //!   and sent (`shown/traffic.rs`, RULES.md D1488).
+//! * INFORMATION_SCHEMA.STATEMENT_PROGRESS has a row for each node of each
+//!   statement running that counts its rows done, with the rows estimated
+//!   (`shown/progress.rs`, RULES.md D2641), seen as CONNECTIONS is.
 //!
 //! A server not serving shows no connections, and counts of none.
 //!
@@ -31,6 +34,7 @@
 mod activity;
 mod attributes;
 mod moved;
+mod progress;
 mod requests;
 mod server;
 mod traffic;
@@ -53,6 +57,7 @@ use crate::auth::Peer;
 
 pub(crate) use attributes::ConnectionAttributes;
 use attributes::application;
+pub(crate) use progress::StatementProgress;
 pub(crate) use requests::{QueryAttribute, Requests, trace};
 pub(crate) use server::Server;
 pub(crate) use traffic::Traffic;

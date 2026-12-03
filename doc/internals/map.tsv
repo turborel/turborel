@@ -169,9 +169,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
 03-statements	tree	src/params	9cf579aca9c052d5	
 03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
-03-statements	tree	src/physical	9c5868f80fb8a9bd	The plan identifier and the workers that follow the processors are told in 10-runtime under D2545 and D2520, the rounds of a nearest read in 04-execution and 12-replication, and planning is as this chapter says
+03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
-04-execution	chapter	-	b8c4976c82bb196e	
+04-execution	chapter	-	a97682b63c625a10	
 04-execution	decision	D104	cae35370174551e9	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D1072	e3627ca14cec9af9	
 04-execution	decision	D1181	136208760eee1346	
@@ -193,6 +193,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1568	2b1b49db9240d4a6	
 04-execution	decision	D1569	511032699c7aabbf	
 04-execution	decision	D1605	4d34b916b1d49a38	
+04-execution	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
+04-execution	decision	D2640	5db1b920a0920585	
+04-execution	decision	D2641	7cb486ac7883c145	
+04-execution	decision	D2642	1bf6fb73f34ed982	
+04-execution	decision	D2643	2d0e49d94741e94c	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2644	252ce6cc050218a0	the rows map decisions the chapter already cites, and its text stays true of them
+04-execution	decision	D2645	a3af2382d6439fa8	D2645 now says the member counts on its part scan of its own, and 4.8 still says only that a member tells its rows read with each morsel
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
 04-execution	decision	D292	3cfdf5e74f010942	
@@ -245,7 +252,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	rule	R-SAFE-1	7b71b084a106f1d1	
 04-execution	rule	R-TEST-10	55dce9e135c4895e	
 04-execution	tree	simd/src	0b979bf5d0d9781e	
-04-execution	tree	src/exec	67031185976b0abb	
+04-execution	tree	src/exec	b6db504357f2d152	
 04-execution	tree	src/kernels	7a9c5a148224ceb2	
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
@@ -587,7 +594,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2542	25fb085d7a181b04	
 10-runtime	decision	D2543	2d3105aa1344e436	
 10-runtime	decision	D2544	bf45583942ea9356	
-10-runtime	decision	D2545	ae5335682080bcea	
+10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	fc98c4d3ba370df6	
 10-runtime	decision	D2547	3c78d40608c1b75f	
 10-runtime	decision	D29	aba464feceebeae1	

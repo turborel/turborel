@@ -13,6 +13,7 @@ use crate::catalog::{IndexDesc, QualifiedName, is_global_index};
 use crate::db::partitions::global::packed;
 use crate::error::{Code, Result, SqlError};
 use crate::index::Key;
+use crate::physical::{Telling, Watch};
 use crate::storage::{RowId, Rows, Split, TableStorage};
 use crate::txn::{Stop, Timestamp};
 
@@ -42,6 +43,9 @@ pub(super) struct Parts {
     /// The horizon and the snapshot the versions are read as of.
     within: (Timestamp, Timestamp),
     pub(super) stop: Option<Arc<Stop>>,
+    /// \[EXTENSION\] The count of the rows its workers read, for the
+    /// build's progress (RULES.md D2643).
+    pub(super) watch: Watch,
 }
 
 impl Parts {
@@ -74,7 +78,7 @@ impl Parts {
             tables.push((ix.table.clone(), None));
         }
         let within = (st.tx.horizon(), as_of);
-        let mut parts = Parts { cut: Vec::new(), rows: 0, ix: ix.clone(), reads: ix.reads(), within, stop };
+        let mut parts = Parts { cut: Vec::new(), rows: 0, ix: ix.clone(), reads: ix.reads(), within, stop, watch: Watch::default() };
         for (table, partition) in tables {
             parts.cut(Arc::clone(st.storage_of(&table)?), partition, rows);
         }
@@ -122,9 +126,13 @@ impl Parts {
     }
 
     /// The entries of part `n`, keyed as the index says, those of keys it
-    /// does not hold left out. Each looks first at the stop, if any.
+    /// does not hold left out. Each looks first at the stop, if any. Each
+    /// version read is counted as a row of the build's progress, told by
+    /// batch on the thread reading it.
     pub(super) fn entries(&self, n: usize) -> impl Iterator<Item = Result<(Key, RowId)>> + '_ {
+        let mut telling = Telling::of(&self.watch);
         self.versions(n).filter_map(move |read| {
+            telling.add(1);
             let keyed = self.checked().and(read).and_then(|(id, row)| {
                 let key = self
                     .ix

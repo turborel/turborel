@@ -157,8 +157,9 @@ enum ObjectRows {
     /// A kept plan's, filled, planned as the statement runs.
     Filled(LogicalPlan),
     /// Its kept plan, as this execution runs it (`physical::Kept`), or one
-    /// planned for it as a plan is learned, and the tables it reads.
-    Kept(Plan, Arc<[QualifiedName]>),
+    /// planned for it as a plan is learned, and the tables it reads. The
+    /// plan is boxed, as its nodes' progress counts make it the largest.
+    Kept(Box<Plan>, Arc<[QualifiedName]>),
     /// Its kept plan, a point read, whose row is read without the
     /// executor's operators (RULES.md D752), and the tables it reads. The
     /// last is its probe, placed with this execution's values, if it was
@@ -182,7 +183,7 @@ impl Written {
     /// As `logical::filled` fails.
     pub(super) fn slotted(bound: Arc<BoundWrite>, kept: Option<(Plan, Arc<[QualifiedName]>)>, slots: Slots) -> Result<Written> {
         let rows = match kept {
-            Some((plan, reads)) => ObjectRows::Kept(plan, reads),
+            Some((plan, reads)) => ObjectRows::Kept(Box::new(plan), reads),
             None => ObjectRows::Filled(filled(bound.rows.clone(), &slots)?),
         };
         Ok(Written { bound, rows, slots: Some(slots) })
@@ -438,7 +439,7 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
     let (logical, kept) = match rows {
         ObjectRows::Bound => (Some(bound.rows.clone()), None),
         ObjectRows::Filled(logical) => (Some(logical), None),
-        ObjectRows::Kept(plan, reads) => (None, Some((plan, reads))),
+        ObjectRows::Kept(plan, reads) => (None, Some((*plan, reads))),
         ObjectRows::Point(kept, reads, _) => {
             tx.stop.activity().planned(kept.plan_id());
             let entries = pointed::object_row(st, tx, (&bound, &kept, &reads), (&db, slots.as_deref().unwrap_or_default()))?;
@@ -466,7 +467,10 @@ pub(super) fn object_rows(st: &Arc<State>, tx: &Txn, w: Written) -> Result<(Writ
     };
     // [EXTENSION] The plan its statement found its rows by (RULES.md D2545).
     tx.stop.activity().planned_by(|| crate::physical::plan_id(&physical));
-    let entries = row_entries(super::explain::analyzing(tx, st, (physical, optimized.as_ref())), &db, tx.id)?;
+    let plan = super::explain::analyzing(tx, st, (physical, optimized.as_ref()));
+    // [EXTENSION] Its nodes count their progress while its rows are found (RULES.md D2641).
+    let _watched = tx.stop.activity().watch(&plan, &st.ran.pace);
+    let entries = row_entries(plan, &db, tx.id)?;
     Ok((Written { bound, rows: ObjectRows::Bound, slots }, entries))
 }
 
