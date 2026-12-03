@@ -120,18 +120,42 @@ fn part(v: &[f32], (start, width): (usize, usize)) -> &[f32] {
 /// \[DESIGN\] (RULES.md D571, D2790) Appends to `out` the term of `q`
 /// with each of the `k` centroids of `width` dimensions in `cents`, a
 /// span shorter than the kernels' lanes. Every kernel sums so short a
-/// span pair by pair from 0, after lanes that hold 0, so this loop gives
-/// its sums bit for bit, with no call a centroid. A query's table of a
-/// long vector's codes is many such spans, and a call for each of its
-/// centroids cost a search more than its scan of a few thousand codes.
+/// span pair by pair from 0, after lanes that hold 0, so this gives its
+/// sums bit for bit. A query's table of a long vector's codes is many
+/// such spans, and summing each centroid alone waited on each addition
+/// in turn, which cost a search more than its scan of a few thousand
+/// codes. So `SIDE_BY_SIDE` centroids are summed at once, each in its
+/// own order.
 fn short_terms(q: &[f32], (cents, width, k): (&[f32], usize, usize), term: DistanceTerm, out: &mut Vec<f32>) {
-    let rows = cents.chunks_exact(width.max(1)).take(k);
-    let sum = |f: fn(f32, f32) -> f32| rows.map(move |c| 0.0_f32 + q.iter().zip(c).fold(0.0_f32, |s, (p, x)| s + f(*p, *x)));
+    let rows = (cents, width, k);
     match term {
-        DistanceTerm::Square => out.extend(sum(|p, x| (p - x) * (p - x))),
-        DistanceTerm::Dot => out.extend(sum(|p, x| p * x)),
-        DistanceTerm::Gap => out.extend(sum(|p, x| (p - x).abs())),
+        DistanceTerm::Square => side_by_side(q, rows, out, |p, x| (p - x) * (p - x)),
+        DistanceTerm::Dot => side_by_side(q, rows, out, |p, x| p * x),
+        DistanceTerm::Gap => side_by_side(q, rows, out, |p, x| (p - x).abs()),
     }
+}
+
+/// The centroids `short_terms` sums at once, as eight lanes of `f32`
+/// fill a 256-bit register.
+const SIDE_BY_SIDE: usize = 8;
+
+/// `short_terms` of the term `f`.
+#[inline]
+fn side_by_side(q: &[f32], (cents, width, k): (&[f32], usize, usize), out: &mut Vec<f32>, f: impl Fn(f32, f32) -> f32) {
+    let width = width.max(1);
+    let all = cents.get(..k.saturating_mul(width)).unwrap_or(cents);
+    let block = width.saturating_mul(SIDE_BY_SIDE);
+    let (blocks, rest) = all.split_at_checked(all.len() / block * block).unwrap_or((&[], all));
+    for rows in blocks.chunks_exact(block) {
+        let mut sums = [0.0_f32; SIDE_BY_SIDE];
+        for (j, p) in q.iter().enumerate() {
+            for (sum, x) in sums.iter_mut().zip(rows.iter().skip(j).step_by(width)) {
+                *sum += f(*p, *x);
+            }
+        }
+        out.extend(sums.iter().map(|sum| 0.0_f32 + sum));
+    }
+    out.extend(rest.chunks_exact(width).map(|c| 0.0_f32 + q.iter().zip(c).fold(0.0_f32, |sum, (p, x)| sum + f(*p, *x))));
 }
 
 fn centroid(all: &[f32], width: usize, c: usize) -> &[f32] {

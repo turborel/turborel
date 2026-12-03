@@ -36475,11 +36475,11 @@ vectors they decode to. Which do is fixed by `Codebook::ranks`.
   (`Gauge::full`), so the graph an index builds does not change.
 - A query's measure is made once a search, so its cost is a read's,
   apart from each code's. PQ's table of a long vector is many spans
-  of a few dimensions each, and called a kernel for each centroid of
-  each, which cost more than scanning a few thousand codes. Spans
-  shorter than the kernels' lanes are summed in a loop of its own, in
-  the order every kernel sums them (D571), so the table is the same bit
-  for bit.
+  of a few dimensions each, and summing each centroid's span alone
+  waited on each addition in turn, which cost more than scanning a few
+  thousand codes. Spans shorter than the kernels' lanes are summed eight
+  centroids at once, each in the order every kernel sums so short a
+  span (D571), so the table is the same bit for bit.
 
 With RERANK ON, the default, the engine gives `RERANK_FACTOR` (4) times
 the rows asked, and the executor measures each exactly (D94). PQ's and
