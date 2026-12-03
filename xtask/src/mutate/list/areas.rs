@@ -136,6 +136,7 @@ mod sub_part_order;
 mod subquery_plans;
 mod table_activity;
 mod text_lanes;
+mod tls_offer;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -461,6 +462,7 @@ fn grouping() -> [&'static [Mutation]; 39] {
         &long_values::LONG_VALUES,
         &live_sizes::LIVE_SIZES,
         &table_activity::TABLE_ACTIVITY,
+        &tls_offer::TLS_OFFER,
     ]
 }
 

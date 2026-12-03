@@ -71,8 +71,8 @@ its command-line client.
 - External [plug-ins](doc/client/07-plugins.md) of many kinds, storage
   engines, index methods, data types and functions among them, run as
   processes of their own and installed from signed packages.
-- A [native protocol](doc/client/05-protocol.md) over TCP with TLS, Unix
-  sockets or Windows named pipes, and a
+- A [native protocol](doc/client/05-protocol.md) over TCP with TLS 1.3
+  and post-quantum key exchange, Unix sockets or Windows named pipes, and a
   [client library](doc/client/04-library-connections.md) that pools
   connections and chooses among several servers.
 - [Several databases](doc/operator/03-databases.md#several-databases-in-one-server)

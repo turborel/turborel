@@ -117,6 +117,9 @@ The server's settings, beside the database's:
   SERVER.TLS_KEY         the PEM file of the server's private key
   SERVER.TLS_CLIENT_CA   the PEM file of the authorities whose certificates clients
                          may present to log in by (default none)
+  SERVER.TLS_LEAST_VERSION  1.3, TLS 1.3 alone, or 1.2 for TLS 1.2 too (default 1.3)
+  SERVER.TLS_KEY_EXCHANGE  the key exchange groups by commas, in order (default
+                         X25519MLKEM768,X25519,SECP256R1,SECP384R1)
   SERVER.SCRAM_WITHOUT_TLS  ON: take SCRAM-SHA-256 over plain TCP too (default OFF)
   SERVER.WORKERS         statements run at once (default: one per processor)
   SERVER.LOGIN_TIMEOUT_MS  milliseconds a client has to begin TLS and authenticate

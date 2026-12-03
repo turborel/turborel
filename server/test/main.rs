@@ -64,6 +64,7 @@ mod modes;
 mod moved;
 mod negotiated;
 mod numbers;
+mod offered;
 mod passwords;
 mod prepared;
 mod progress;

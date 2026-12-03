@@ -15,9 +15,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
 01-system	decision	D39	3f7a3ce993de1b04	
-01-system	decision	D42	61f93e1cf64a3f8c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D42	91ccf70d48cdc96f	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
+01-system	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	item	src/index.rs#IndexMethod	b8dce227456d5e88	
 01-system	item	src/index/structure.rs#Index	ba3b649b2725d64f	
@@ -31,7 +31,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	rule	R-SAFE-3	abf04da21bd178ff	
 01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-01-system	tree	protocol/src	6f0483c51bdc4e7b	the client crate gains a certificate held in memory and the protocol crate the reading of a certificate's subject and validity, within the crates and parts the chapter tells
+01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	d6513977ae1fcbb3	The merged changes to src/db keep the system outline the chapter gives
@@ -60,7 +60,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D470	7d0c387cd246d57f	
 02-invariants	decision	D54	e092ec8323932f02	
 02-invariants	decision	D55	1f02fdd3cdc4d082	
-02-invariants	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
+02-invariants	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 02-invariants	decision	D590	f31a2ae8de695fdd	
 02-invariants	decision	D94	249b94b3a9c91c4c	
 02-invariants	item	src/clock.rs#Clock	1ee6edb3df401361	
@@ -263,7 +263,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D41	bdc5b861300a643d	
 05-catalog	decision	D47	fa678de7cafbcff0	
 05-catalog	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
+05-catalog	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 05-catalog	decision	D64	afb0c724bef33c7f	
 05-catalog	decision	D780	494b43fc171d171c	
 05-catalog	decision	D88	dfc997e9a64b1cda	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -466,7 +466,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D530	1e6c31d2609e3fc5	
 08-log	decision	D533	9b0c61c3471082b1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-08-log	decision	D57	083d60876b557f4a	D57 gained only the replica's third job, turborel-replica-sync, which this chapter does not name
+08-log	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 08-log	decision	D590	f31a2ae8de695fdd	
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
@@ -580,7 +580,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D54	e092ec8323932f02	
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
-10-runtime	decision	D57	083d60876b557f4a	D57 adds that a call changes the definitions only in the service it was admitted under, and gains the replica's third job, turborel-replica-sync, which this chapter does not name; the threads, jobs and budgets it describes stay as they are
+10-runtime	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 10-runtime	decision	D682	4743d2d9b42a7b16	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
@@ -599,7 +599,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	9ce0bd3ed4565ad5	
+11-server	chapter	-	e35f8e284eff3f86	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -646,13 +646,18 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2733	b4cc3d06bc7989b7	
 11-server	decision	D2742	118a1bba4c342bd1	
 11-server	decision	D2746	e7f7ead4ba6f0664	
+11-server	decision	D2755	85f7d999c1fa1a4a	
+11-server	decision	D2756	244be231c51c76bc	
+11-server	decision	D2757	6118d200b0a6627a	
+11-server	decision	D2758	52458743c2b9b5cc	
+11-server	decision	D2759	b8ff75ad2ac21036	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
-11-server	decision	D42	61f93e1cf64a3f8c	
-11-server	decision	D43	f7231550fcd70f45	
+11-server	decision	D42	91ccf70d48cdc96f	
+11-server	decision	D43	d11be08d2b5603ab	
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	
 11-server	decision	D450	59e6b499c3d1ec9c	
@@ -667,10 +672,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	item	src/db/served.rs#ServedConnections	5106721413a090ad	
 11-server	item	src/db/served/databases.rs#ServedDatabases	d0883f98f03330d6	
 11-server	members	Cargo.toml	9266f32a27373135	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
-11-server	tree	protocol/src	6f0483c51bdc4e7b	
+11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	34c08e6115602cbf	
+12-replication	chapter	-	544b35d689252ed7	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -733,10 +738,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D25	fb05accf539590b7	
 12-replication	decision	D270	991bd52a22e9645e	
 12-replication	decision	D273	4adb5a188d9d84e9	
+12-replication	decision	D2755	85f7d999c1fa1a4a	
+12-replication	decision	D2757	6118d200b0a6627a	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
-12-replication	decision	D57	083d60876b557f4a	
+12-replication	decision	D57	dfa75bb7172cc318	
 12-replication	decision	D926	6bf8a12bf4914104	
 12-replication	item	replication/src/consensus.rs#Consensus	535fabde468fb84e	
 12-replication	item	replication/src/journal.rs#Journal	411b6b296de15b1d	

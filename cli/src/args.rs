@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use turborel_client::connection::Password;
 use turborel_client::import::{DEFAULT_BATCH, Dialect, Import};
+use turborel_client::settings::{LeastVersion, TlsOffer, groups};
 use turborel_client::timeouts::Timeouts;
 
 mod output;
@@ -62,6 +63,9 @@ pub struct Tls {
     /// The PEM files of the certificate chain the client presents and of
     /// its private key, if it presents one.
     pub identity: Option<(PathBuf, PathBuf)>,
+    /// The least version of TLS taken and the key exchange groups offered
+    /// (`--tls-least-version`, `--tls-key-exchange`, RULES.md D2758).
+    pub offer: TlsOffer,
 }
 
 /// How the user proves who they are.
@@ -185,6 +189,7 @@ struct Named {
     name: Option<String>,
     certificate: Option<PathBuf>,
     key: Option<PathBuf>,
+    offer: Option<TlsOffer>,
     inputs: Vec<Input>,
     stop_on_error: bool,
     output: NamedOutput,
@@ -269,6 +274,8 @@ fn named(args: &[String], words: bool) -> Result<(Named, Vec<String>), String> {
             "--server-name" => named.name = Some(value()?),
             "--certificate" => named.certificate = Some(PathBuf::from(value()?)),
             "--key" => named.key = Some(PathBuf::from(value()?)),
+            "--tls-least-version" => named.offer.get_or_insert_default().least_version = least_version(&value()?)?,
+            "--tls-key-exchange" => named.offer.get_or_insert_default().key_exchange = groups(&value()?)?,
             "-c" | "--command" => named.inputs.push(Input::Command(value()?)),
             "-f" | "--file" => named.inputs.push(Input::File(PathBuf::from(value()?))),
             "--stop-on-error" => named.stop_on_error = true,
@@ -298,6 +305,11 @@ fn named(args: &[String], words: bool) -> Result<(Named, Vec<String>), String> {
 /// The port `text` names.
 fn port(text: &str) -> Result<u16, String> {
     text.parse().map_err(|_| format!("{text} is no port"))
+}
+
+/// The least version of TLS `text` names, 1.2 or 1.3.
+fn least_version(text: &str) -> Result<LeastVersion, String> {
+    LeastVersion::parse(text).ok_or_else(|| format!("{text} is no version of TLS: 1.2 or 1.3"))
 }
 
 /// The limit of time `text` names, in whole seconds, none for 0.
@@ -367,10 +379,13 @@ fn options(named: Named, env: &dyn Fn(&str) -> Option<String>) -> Result<Options
         (false, None, false) => Credentials::Trust,
     };
     let secured = named.roots.is_some() || named.system;
-    if (named.name.is_some() || identity.is_some()) && !secured {
-        return Err("--server-name, --certificate and --key are of TLS: name --tls or --tls-system-roots too".into());
+    if (named.name.is_some() || identity.is_some() || named.offer.is_some()) && !secured {
+        return Err("--server-name, --certificate, --key, --tls-least-version and --tls-key-exchange are of TLS: name --tls or \
+                    --tls-system-roots too"
+            .into());
     }
-    let tls = secured.then_some(Tls { roots: named.roots, system: named.system, name: named.name, identity });
+    let offer = named.offer.unwrap_or_default();
+    let tls = secured.then_some(Tls { roots: named.roots, system: named.system, name: named.name, identity, offer });
     let server = server(named.socket, named.host, named.port, tls)?;
     let inputs = if named.inputs.is_empty() { vec![Input::Standard] } else { named.inputs };
     let (stop_on_error, timeouts) = (named.stop_on_error, named.timeouts);

@@ -133,7 +133,12 @@ fn a_tls_takes_its_files_again_when_asked() {
     assert!(!taken.reload(), "no certificate");
     text(&db, TLS_KEY, "");
     assert!(!taken.reload(), "no key named");
-    let files = Files { chain: new.chain.display().to_string(), key: new.key.display().to_string(), authorities: String::new() };
+    let files = Files {
+        chain: new.chain.display().to_string(),
+        key: new.key.display().to_string(),
+        authorities: String::new(),
+        ..Files::default()
+    };
     assert!(!Tls::from_files(&files, false).unwrap().reload(), "of no settings");
     let unreadable = Files { authorities: old.scratch.path("none.pem").display().to_string(), ..files };
     assert!(Tls::from_files(&unreadable, false).is_err(), "authorities not there");
