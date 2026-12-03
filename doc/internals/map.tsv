@@ -319,7 +319,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D1576	e1f4d5c08b22582b	
 06-tables	decision	D1577	f89536fabaa60069	
 06-tables	decision	D1578	4cdcd5bffe4e07ca	
-06-tables	decision	D1580	bb3528fa864ed8c0	
+06-tables	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 06-tables	decision	D1581	0169f82b5c0cb0c3	
 06-tables	decision	D1582	e7d179ede1b84a11	
 06-tables	decision	D1584	2b096b8856f4d571	
@@ -453,7 +453,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1545	ceb452a84c23aaa4	
 08-log	decision	D1546	ddece8125b909512	
 08-log	decision	D1565	3ac8f26e4e90826d	
-08-log	decision	D1580	bb3528fa864ed8c0	
+08-log	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 08-log	decision	D1584	2b096b8856f4d571	
 08-log	decision	D1590	b3fd08e5f179a2f3	
 08-log	decision	D1591	2cc13e882db2f773	
@@ -734,7 +734,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1570	5bed9cc860906795	
 12-replication	decision	D1571	4832b406d3a04250	
 12-replication	decision	D1579	ce39a16f94ff1f86	
-12-replication	decision	D1580	bb3528fa864ed8c0	
+12-replication	decision	D1580	0065c67de4f9bcb6	D1580 now records the quantized codes priced by their own sweep and the widened BQ pool settled decoded, details of rounds this chapter does not state
 12-replication	decision	D1584	2b096b8856f4d571	
 12-replication	decision	D1607	4050b8d142a673e6	
 12-replication	decision	D1608	8e7112f09499d52d	D1608 now gives the in-place bound as 940 and 470 bytes from the page's smaller room, which the chapter does not state, citing D1608 only for the kinds a member's rows are read among, so it stays true
