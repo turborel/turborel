@@ -32,7 +32,8 @@ impl HashTable {
 
     /// Segment `k`'s first pages read from the directory, once, as a bucket
     /// of it is first used. It is cold and out of line, so `slots` and
-    /// `head` stay small enough to be inlined into every look up.
+    /// `head` stay small enough to be inlined into every look up (RULES.md
+    /// D2905).
     #[cold]
     #[inline(never)]
     fn slots_read(&self, k: usize) -> Result<&[AtomicU64]> {

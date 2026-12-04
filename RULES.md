@@ -1192,6 +1192,7 @@ as the core of its verification approach (§8).
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
 | D2903 | An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place |
 | D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
+| D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38670,6 +38671,19 @@ boxes it in `Keys`, which unwraps the key in the same call
 with the scan's step and the key's decoding in it. What is read and
 given is as before, so no test tells the two apart, and the benchmark
 of ranges is its check.
+
+#### D2905. A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call
+
+D1497 reads a segment of a hash table's first pages from its directory
+the first time a bucket of it is used, so `slots` holds that read beside
+its lookup. With it in the same body, `slots`, `head` and `placed` grew
+past what the compiler inlines, and every probe of the table made three
+calls before it read a page. A key absent from the table, which a
+UNIQUE check looks for, costs little else, so the calls showed. The read
+of the directory is now a call of its own, cold and out of line
+(`slots_read` in `engine/hash/heads.rs`), and the three steps are
+inlined. What is read is as before, so no test tells the two apart, and
+the benchmark of absent keys is its check.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
