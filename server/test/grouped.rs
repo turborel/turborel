@@ -8,7 +8,7 @@
 //! writes, started again too.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use turborel::db::{Database, OpenOptions, Session};
@@ -23,13 +23,33 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Scratch};
 use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
 
-/// Tells a writer to stop as it is dropped, so a test that fails while one
-/// writes ends, not waiting for it.
-struct Stops<'a>(&'a AtomicBool);
+/// A writer at a database on a thread of its own, told to stop as it is
+/// dropped. It is not joined then, so a test that fails while a commit
+/// waits ends, not waiting for it.
+struct Writer {
+    done: Arc<AtomicBool>,
+    told: mpsc::Receiver<Vec<i64>>,
+}
 
-impl Drop for Stops<'_> {
+impl Writer {
+    /// Inserts keys from `from` up at `db`, as `write_until` does.
+    fn at(db: &Database, from: i64) -> Writer {
+        let (done, (tell, told)) = (Arc::new(AtomicBool::new(false)), mpsc::channel());
+        let (db, stop) = (db.clone(), Arc::clone(&done));
+        std::thread::spawn(move || drop(tell.send(write_until(&db, from, &stop))));
+        Writer { done, told }
+    }
+
+    /// Stops it, and gives the keys whose commits returned.
+    fn stopped(self) -> Vec<i64> {
+        self.done.store(true, Ordering::SeqCst);
+        self.told.recv_timeout(Duration::from_secs(30)).expect("the writer stops")
+    }
+}
+
+impl Drop for Writer {
     fn drop(&mut self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.done.store(true, Ordering::SeqCst);
     }
 }
 
@@ -68,6 +88,20 @@ fn single(scratch: &Scratch, runtime: &tokio::runtime::Runtime, set: &[(&str, &s
     s.run("INSERT INTO T VALUES (1), (2)").unwrap();
     s.commit().unwrap();
     (db, kept, grown)
+}
+
+/// Whether `node` has joined its group, as its replica recovered.
+fn joined(node: &Node) -> bool {
+    node.kept.all().iter().any(|e| e.contains("Recovered {"))
+}
+
+/// Runs `sql` as OWNER at `db`, a change of members. Its commit may be
+/// told as a connection lost, as the replica enters the epoch the change
+/// begins before the statement learns the commit, and its client connects
+/// again (SQLSTATE 08006).
+fn changed(db: &Database, sql: &str) {
+    let ran = db.session("OWNER").run(sql);
+    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection), "{ran:?}");
 }
 
 /// The members at `ports` that `which` numbers, from 1, as REPLICATION
@@ -118,28 +152,26 @@ fn grown_while_written(
     (db, grown): (&Database, &Grown),
     ports: &[u16],
 ) -> (Replication, Vec<Node>, Vec<i64>) {
-    let done = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let writer = scope.spawn(|| write_until(db, 100, &done));
-        let stops = Stops(&done);
-        let owner = db.session("OWNER");
-        release(ports[0]);
-        owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2]))).unwrap();
-        // The statement ended its session's service, as its database was
-        // opened again in place, so its client connects again.
-        assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
-        let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
-        assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins");
-        let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
-        assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "member 3 is added");
-        nodes.push(start(scratch, (3, ports), None, runtime, false));
-        let before = keys(db).len();
-        assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins");
-        drop(stops);
-        let told = writer.join().unwrap();
-        let node = grown.lock().unwrap().take().expect("the node made in place");
-        (node, nodes, told)
-    })
+    let writer = Writer::at(db, 100);
+    let owner = db.session("OWNER");
+    release(ports[0]);
+    let ran = owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2])));
+    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection), "{ran:?}");
+    // The statement ended its session's service, as its database was
+    // opened again in place, so its client connects again.
+    assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
+    let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
+    assert!(eventually(|| joined(&nodes[0])), "member 2 joins: {:?}", nodes[0].kept.all());
+    assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins: {:?}", nodes[0].kept.all());
+    let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
+    assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "member 3 is added");
+    nodes.push(start(scratch, (3, ports), None, runtime, false));
+    assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
+    let before = keys(db).len();
+    assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins: {:?}", nodes[1].kept.all());
+    let told = writer.stopped();
+    let node = grown.lock().unwrap().take().expect("the node made in place");
+    (node, nodes, told)
 }
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2931, D2933 [VRR §7]. A
@@ -195,9 +227,10 @@ fn a_member_failing_as_it_joins_holds_nothing_back() {
     let ports = ports(3);
     let (db, kept, grown) = single(&scratch, &runtime, &[]);
     release(ports[0]);
-    db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2]))).unwrap();
+    changed(&db, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2])));
     let first = Node { db, replica: grown.lock().unwrap().take().unwrap(), kept };
     let mut nodes = vec![first, start(&scratch, (2, &ports[..2]), None, &runtime, false)];
+    assert!(eventually(|| joined(&nodes[1])), "member 2 joins: {:?} {:?}", nodes[1].kept.all(), nodes[0].kept.all());
     let insert = |k: i64| {
         move |db: &Database| {
             let s = db.session("Y");
@@ -245,18 +278,13 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     serving.db.set_owner("OWNER").unwrap();
     serving.db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").unwrap();
     let kept = serving.replica.transport().me().0;
-    let done = AtomicBool::new(false);
-    let told = std::thread::scope(|scope| {
-        let writer = scope.spawn(|| write_until(&serving.db, 1, &done));
-        let stops = Stops(&done);
-        assert!(eventually(|| keys(&serving.db).len() > 3));
-        let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
-        serving.db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'")).unwrap();
-        let before = keys(&serving.db).len();
-        assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
-        drop(stops);
-        writer.join().unwrap()
-    });
+    let writer = Writer::at(&serving.db, 1);
+    assert!(eventually(|| keys(&serving.db).len() > 3));
+    let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
+    changed(&serving.db, &format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'"));
+    let before = keys(&serving.db).len();
+    assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
+    let told = writer.stopped();
     for left in nodes.iter().filter(|n| n.replica.transport().me().0 != kept) {
         assert!(eventually(|| left.kept.all().iter().any(|e| e.contains("Removed"))), "{:?}", left.kept.all());
     }
