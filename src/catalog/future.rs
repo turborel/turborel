@@ -19,10 +19,10 @@
 //!
 //! The first list holds those of one schema, the second those of every
 //! schema or of every schema an identifier owns (RULES.md D3250). A
-//! checkpoint's image keeps them at its end, so an image written before
-//! there were any ends before them and reads whole, with none, and one
-//! written before there were wide ones ends before the second list and
-//! reads with none of those (`db/image.rs`, RULES.md D3037, D3257).
+//! checkpoint's image keeps the first after the default roles and the
+//! second last of all, so an image written before either ends before it
+//! and reads whole, with none of its grants (`db/image.rs`, RULES.md
+//! D3037, D3257).
 
 use crate::ast::{SchemaObjects, SchemaScope};
 use crate::bytes::{Put, Reader, count_of};
@@ -125,24 +125,31 @@ const fn kind_tag(kind: SchemaObjects) -> u8 {
 /// The kinds, in the order their stored tags count.
 const KINDS: [SchemaObjects; 3] = [SchemaObjects::Tables, SchemaObjects::Views, SchemaObjects::Sequences];
 
-/// Writes `grants` as the layout above says, those of one schema first.
+/// Writes the grants of one schema in `grants`, the first list above.
 pub(crate) fn put_future_grants(out: &mut Vec<u8>, grants: &[FutureGrant]) {
-    let (one, wide): (Vec<&FutureGrant>, Vec<&FutureGrant>) = grants.iter().partition(|g| g.scope.schema().is_some());
-    for list in [one, wide] {
-        out.put_u32(count_of(list.len()));
-        for g in list {
-            out.put_str(&g.grantor);
-            put_optional(out, g.grantee.as_deref());
-            match &g.scope {
-                SchemaScope::Schema(s) => out.put_str(s),
-                SchemaScope::All => out.put_u8(0),
-                SchemaScope::OwnedBy(u) => put_optional(out, Some(u)),
-            }
-            out.put_u8(kind_tag(g.kind));
-            let action = FutureAction::ALL.iter().position(|a| *a == g.action).unwrap_or_default();
-            out.put_u8(u8::try_from(action).unwrap_or_default());
-            out.put_u8(u8::from(g.grantable));
+    put_list(out, grants.iter().filter(|g| g.scope.schema().is_some()).collect());
+}
+
+/// Writes the grants of many schemas in `grants`, the second list above.
+pub(crate) fn put_wide_future_grants(out: &mut Vec<u8>, grants: &[FutureGrant]) {
+    put_list(out, grants.iter().filter(|g| g.scope.schema().is_none()).collect());
+}
+
+/// Writes `list` with its count, each scope as its list's layout says.
+fn put_list(out: &mut Vec<u8>, list: Vec<&FutureGrant>) {
+    out.put_u32(count_of(list.len()));
+    for g in list {
+        out.put_str(&g.grantor);
+        put_optional(out, g.grantee.as_deref());
+        match &g.scope {
+            SchemaScope::Schema(s) => out.put_str(s),
+            SchemaScope::All => out.put_u8(0),
+            SchemaScope::OwnedBy(u) => put_optional(out, Some(u)),
         }
+        out.put_u8(kind_tag(g.kind));
+        let action = FutureAction::ALL.iter().position(|a| *a == g.action).unwrap_or_default();
+        out.put_u8(u8::try_from(action).unwrap_or_default());
+        out.put_u8(u8::from(g.grantable));
     }
 }
 
@@ -155,27 +162,36 @@ fn put_optional(out: &mut Vec<u8>, text: Option<&str>) {
 }
 
 /// The grants `put_future_grants` wrote, or none of an older image that
-/// ends before them, and none of the wide ones of one that ends before
-/// those (RULES.md D3037, D3257).
+/// ends before them (RULES.md D3037).
 ///
 /// # Errors
 ///
 /// SQLCODE -916 if the bytes end too soon, or a tag or flag is not one
 /// written.
 pub(crate) fn future_grants(r: &mut Reader<'_>) -> Result<Vec<FutureGrant>> {
+    list(r, false)
+}
+
+/// The grants `put_wide_future_grants` wrote, or none of an older image
+/// that ends before them (RULES.md D3257).
+///
+/// # Errors
+///
+/// SQLCODE -916 if the bytes end too soon, or a tag or flag is not one
+/// written.
+pub(crate) fn wide_future_grants(r: &mut Reader<'_>) -> Result<Vec<FutureGrant>> {
+    list(r, true)
+}
+
+/// A list of grants, the second if `wide`, or none if the bytes end first.
+fn list(r: &mut Reader<'_>, wide: bool) -> Result<Vec<FutureGrant>> {
     if r.at_end() {
         return Ok(Vec::new());
     }
-    let mut grants = (0..r.u32()?).map(|_| future_grant(r, false)).collect::<Result<Vec<_>>>()?;
-    if !r.at_end() {
-        for _ in 0..r.u32()? {
-            grants.push(future_grant(r, true)?);
-        }
-    }
-    Ok(grants)
+    (0..r.u32()?).map(|_| future_grant(r, wide)).collect()
 }
 
-/// One grant `put_future_grants` wrote, of the second list if `wide`.
+/// One grant of the first list, or of the second if `wide`.
 fn future_grant(r: &mut Reader<'_>, wide: bool) -> Result<FutureGrant> {
     let grantor = r.str()?;
     let grantee = if flag(r)? { Some(r.str()?) } else { None };
@@ -228,15 +244,12 @@ mod tests {
         assert_eq!(future_grants(&mut Reader::new(&[], "test")).unwrap(), Vec::new());
         let mut one = Vec::new();
         put_future_grants(&mut one, &written[..1]);
-        // The kind, the action and the grantable flag are its last bytes
-        // before the count of none wide.
-        let first = &one[..one.len().checked_sub(4).unwrap()];
-        assert_eq!(future_grants(&mut Reader::new(first, "test")).unwrap(), written[..1], "it ends before the wide ones");
-        let [.., kind, action, flag] = first else { panic!("too short") };
+        // The kind, the action and the grantable flag are its last bytes.
+        let [.., kind, action, flag] = one.as_slice() else { panic!("too short") };
         assert_eq!((*kind, *action, *flag), (2, 6, 1));
-        let body = &first[..first.len().checked_sub(3).unwrap()];
+        let body = &one[..one.len().checked_sub(3).unwrap()];
         for bad in [[9, 6, 1], [2, 9, 1], [2, 6, 2]] {
-            let broken = [body, bad.as_slice(), &[0; 4]].concat();
+            let broken = [body, bad.as_slice()].concat();
             let refused = future_grants(&mut Reader::new(&broken, "test")).unwrap_err();
             assert_eq!(refused.code, Code::Corrupt, "{bad:?}");
         }
@@ -254,15 +267,17 @@ mod tests {
         let written = vec![one, all, owned];
         let mut out = Vec::new();
         put_future_grants(&mut out, &written);
-        assert_eq!(future_grants(&mut Reader::new(&out, "test")).unwrap(), written);
+        put_wide_future_grants(&mut out, &written);
+        let mut r = Reader::new(&out, "test");
+        assert_eq!([future_grants(&mut r).unwrap(), wide_future_grants(&mut r).unwrap()].concat(), written);
         let mut wide = Vec::new();
-        put_future_grants(&mut wide, &written[1..2]);
-        // No grant of one schema, then one wide: its scope tag follows the
-        // grantor ANN and the grantee R.
-        let tag = 4 + 4 + (4 + 3) + 1 + (4 + 1);
+        put_wide_future_grants(&mut wide, &written[1..2]);
+        // One wide grant: its scope tag follows the grantor ANN and the
+        // grantee R.
+        let tag = 4 + (4 + 3) + 1 + (4 + 1);
         assert_eq!(wide.get(tag), Some(&0), "all schemas");
         wide[tag] = 2;
-        assert_eq!(future_grants(&mut Reader::new(&wide, "test")).unwrap_err().code, Code::Corrupt);
+        assert_eq!(wide_future_grants(&mut Reader::new(&wide, "test")).unwrap_err().code, Code::Corrupt);
     }
 
     /// Verifies: [EXTENSION] RULES.md D3031. ALL PRIVILEGES on future

@@ -333,6 +333,54 @@ OK
 OK
 ```
 
+## Certificates issued before a time
+
+A certificate whose key leaks, or that is lost, signs its user in until
+it expires, unless its authority is revoked for everyone. A user may
+instead keep a cutoff. [ALTER USER](../sql/statements/alter-user.md)
+... REFUSE CERTIFICATES ISSUED BEFORE sets it, to a timestamp or to
+CURRENT_TIMESTAMP, and REFUSE NO CERTIFICATES takes it away. As the user
+signs in by certificate, the server compares the certificate's notBefore,
+the first second it is valid, with the cutoff. One issued before the
+cutoff is refused, and one issued at it or after signs the user in. So
+the way out of a leaked key is to issue the user a new certificate and
+refuse those issued before it, at once.
+
+```
+turborel: SQLCODE -919 (SQLSTATE 28T01): the certificate was issued before CAROL's cutoff
+```
+
+The cutoff is checked only once the certificate is found to be the
+user's, verified by the authorities and naming a user that signs in by
+certificate, so the refusal tells nothing to a client without such a
+certificate. A certificate whose notBefore cannot be read is refused
+while the user keeps a cutoff. A timestamp string is read in UTC unless
+it writes its time zone, and INFORMATION_SCHEMA.USERS shows the cutoff
+in CERTIFICATE_CUTOFF, in UTC. The owner sets it, and so does a holder
+of USER_ADMIN of the users it manages (below). It is kept in the log and
+the checkpoint with the user, so every replica of a group refuses the
+same certificates as the primary, and a restart keeps it. A user dropped
+loses it. Sessions already signed in by a certificate refused go on, and
+the connection controls end them ([Ending a
+connection](06-network.md#ending-a-connection)).
+
+Run by BOB:
+
+```sql
+ALTER USER CAROL REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-03 09:30:00+01:00';
+SELECT USER_NAME, CERTIFICATE_CUTOFF FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+OK
+ USER_NAME                                                    | CERTIFICATE_CUTOFF
+--------------------------------------------------------------+----------------------------------
+ CAROL                                                        | 2026-12-03 08:30:00.000000+00:00
+(1 row)
+OK
+```
+
 ## Managing users without the owner
 
 USER_ADMIN is a role of every database, made with it, which no one
@@ -344,10 +392,11 @@ and never as the owner. The owner's password may change, and the
 program goes on, since it never held it.
 
 A holder of USER_ADMIN runs CREATE USER, ALTER USER and DROP USER for
-every user but the owner, the holders of USER_ADMIN and itself. It sets
-a user's password, how it signs in, its limits and its default role. It
-grants and revokes the roles it holds WITH ADMIN OPTION, as any user
-does. It ends and cancels the connections of the users it manages
+every user but the owner, the holders of USER_ADMIN, itself, and the
+users beyond its reach (below). It sets a user's password, how it signs
+in, its limits and its default role. It grants and revokes the roles it
+holds WITH ADMIN OPTION, as any user does. It ends and cancels the
+connections of the users it manages
 ([Connections](06-network.md#ending-a-connection)), and sees their rows
 of INFORMATION_SCHEMA.USERS and CONNECTIONS beside its own. It cannot
 change the owner, touch the owner's password or connections, or alter
@@ -364,6 +413,23 @@ grantee of a privilege or a role, so a user it drops leaves what it
 owned to the owner, and no holder takes over a dropped holder's grant
 by making a user of its name.
 
+Nor does a holder take over a user that has more than it has, since
+signing in as that user would give it what the user holds. It alters,
+drops and ends the connections of no user that holds BACKUP or MONITOR,
+whatever the holder holds itself, as each is a power over the whole
+database that a program keeps on an account apart from the one that
+manages users. Nor of a user granted a role the holder is not granted,
+directly or through another role, one allowed to create roles where the
+holder is not, one that owns a schema, or one granted a privilege the
+holder does not hold, or holds WITH GRANT OPTION where the holder holds
+it without. The holder holds what it is granted and what its roles are,
+and a role or privilege granted to PUBLIC both hold. Every role counts
+alike, so a role the database gains later puts its users beyond a
+holder that lacks it with nothing to change. Such a user is refused as
+the owner is, SQLSTATE 42T01, and the holder does not see its rows of
+USERS and CONNECTIONS. The owner manages it as before, and so does a
+holder once it is granted what the user holds or the user loses it.
+
 Only the owner grants and revokes USER_ADMIN, to users alone. It is
 granted without the admin option, and never to PUBLIC or to a role, so
 the holders are the users it is granted to. A holder's power is read
@@ -376,7 +442,8 @@ holders.
 
 A holder can set the password of any user it manages, and so sign in
 as that user. Grant USER_ADMIN as you would grant the privileges of
-those users.
+those users. The owner puts a user out of every holder's reach whatever
+it holds by protecting it ([Protected users](#protected-users)).
 
 Run by BOB, the owner, who makes ANN a holder and lets it grant AUDITOR:
 
@@ -436,7 +503,10 @@ grants and revokes each, and so does a holder of USER_ADMIN for the users
 it manages. So a program that keeps the users gives a monitoring tool and
 a backup job their users, on every member of a group, with no session of
 the owner's beyond the one that granted it USER_ADMIN. Neither is
-granted to PUBLIC, to a role or WITH ADMIN OPTION.
+granted to PUBLIC, to a role or WITH ADMIN OPTION. A user granted either is then
+out of the holder's reach for every other statement, so the holder no
+longer sets its password or drops it, while it still revokes the role
+it gave ([Managing users without the owner](#managing-users-without-the-owner)).
 
 Run by ANN, a holder of USER_ADMIN:
 
@@ -604,6 +674,155 @@ turborel: SQLCODE -104 (SQLSTATE 42T01): CAROL holds OPERATOR, and this SET DATA
 A node's operator changes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA
 with no session as well, in the configuration file, which SIGHUP reads
 again ([A storage limit](03-databases.md#a-storage-limit)).
+
+## Protected users
+
+The owner protects a user by [ALTER
+USER](../sql/statements/alter-user.md) ... PROTECTED, and protects it no
+more by NOT PROTECTED. A protected user is out of every USER_ADMIN
+holder's reach, as the holders themselves are. A holder alters, drops
+and ends the connections of it no more, and does not see its rows of
+INFORMATION_SCHEMA.USERS and CONNECTIONS. Its statements are refused,
+SQLSTATE 42T01, NOT PROTECTED among them. Only the owner protects a
+user or takes its protection away, and a holder asking to protect a user
+it manages is refused as any user but the owner is. The owner's own
+statements of a protected user go on as before. A program that keeps a
+backup account apart from the account that manages users so keeps that
+account apart whatever roles change.
+
+USERS shows PROTECTED, YES or NO. The protection is kept in the log and
+the checkpoint, so every replica has it as the primary does, a backup
+promoted keeps it, it holds after a restart, and a backup and its
+restore carry it. A user dropped loses it, so a user made again of its
+name is not protected.
+
+Run by BOB, the owner, who makes ERIN and protects it:
+
+```sql
+CREATE USER ERIN CERTIFICATE;
+ALTER USER ERIN PROTECTED;
+SELECT USER_NAME, PROTECTED FROM INFORMATION_SCHEMA.USERS ORDER BY USER_NAME;
+COMMIT;
+```
+
+```
+OK
+OK
+ USER_NAME                                                    | PROTECTED
+--------------------------------------------------------------+-----------
+ ANN                                                          | NO
+ BOB                                                          | NO
+ CAROL                                                        | NO
+ ERIN                                                         | YES
+(4 rows)
+OK
+```
+
+Run by ANN, a holder of USER_ADMIN, ERIN refused:
+
+```sql
+ALTER USER ERIN CONNECTION LIMIT 1;
+ALTER USER ERIN NOT PROTECTED;
+DROP USER ERIN;
+```
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42T01): the database's owner protects ERIN from every holder of USER_ADMIN (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 42T01): the database's owner protects ERIN from every holder of USER_ADMIN (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 42T01): the database's owner protects ERIN from every holder of USER_ADMIN (at character 10)
+```
+
+## A user's log of statements
+
+The owner, or a holder of USER_ADMIN of a user it manages, turns on a
+log of that user's statements by ALTER USER ... SET STATEMENT LOG ON
+([ALTER USER](../sql/statements/alter-user.md)). While it is on, each
+statement the user's sessions send is kept whole, with when it began
+and ended by the database's clock, its SQLSTATE and the rows it changed
+or fetched. A statement refused or failed is kept too, with the
+condition's SQLSTATE. A query is kept as its cursor is closed, with the
+rows fetched from it. A statement prepared is kept each time it runs,
+and once as it is prepared only if that is refused. Other users'
+statements are never kept. The log follows the user as it signed in,
+whatever role it then sets.
+
+Each entry is a record of the database's log, synced before the
+statement's reply, so it survives a crash, and in a group of replicas
+every member keeps it, so a failover loses none that was answered. An
+entry that cannot be kept fails its statement, whatever the statement
+did, as its reply says. A backup keeps no entry of its own, so it
+refuses a statement of a user whose log is on, SQLSTATE 25000. The
+entries are kept in memory, and at the end of each checkpoint's image.
+
+INFORMATION_SCHEMA.STATEMENT_LOG shows the entries, all to the owner
+and to a holder those of the users it manages. A user sees none of its
+own. ENTRY orders them. A text longer than 32767 characters is shown in
+parts, one row each, numbered by PART. INFORMATION_SCHEMA.USERS shows in
+STATEMENT_LOG whose log is on. ALTER USER ... SET STATEMENT LOG OFF
+stops new entries and keeps the old ones. Two settings of the database
+bound the log, STATEMENT_LOG.RETAIN_DAYS, 30 days from the end of each
+statement by default, and STATEMENT_LOG.RETAIN_BYTES, 16 MiB by
+default, past which the oldest entries go first. Zero turns either
+bound off ([Settings](../appendix/c-settings.md)). Each is logged, so
+every member of a group removes the same entries.
+
+A user whose log is off pays nothing for the feature. While no log is
+on, a statement checks one flag and goes on.
+
+Run by BOB, the owner, its transaction ended first:
+
+```sql
+ROLLBACK;
+ALTER USER CAROL SET STATEMENT LOG ON;
+```
+
+```
+OK
+OK
+```
+
+Run by CAROL:
+
+```sql
+SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS;
+COMMIT;
+VALUES (1 / 0);
+```
+
+```
+ USER_NAME
+--------------------------------------------------------------
+ CAROL
+(1 row)
+OK
+turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 §5.9 GR5]
+```
+
+Run by BOB, which sees CAROL's statements and turns the log off:
+
+```sql
+SELECT USER_NAME, STATEMENT, RETURNED_SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART;
+COMMIT;
+ALTER USER CAROL SET STATEMENT LOG OFF;
+SELECT USER_NAME, STATEMENT_LOG FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+ USER_NAME                                                    | STATEMENT                                                    | RETURNED_SQLSTATE |            ROW_COUNT
+--------------------------------------------------------------+--------------------------------------------------------------+-------------------+----------------------
+ CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000             |                    1
+ CAROL                                                        | COMMIT                                                       | 00000             |                    0
+ CAROL                                                        | VALUES (1 / 0)                                               | 22012             |                    0
+(3 rows)
+OK
+OK
+ USER_NAME                                                    | STATEMENT_LOG
+--------------------------------------------------------------+---------------
+ CAROL                                                        | NO
+(1 row)
+OK
+```
 
 ## Trusted local clients
 

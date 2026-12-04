@@ -13,16 +13,25 @@
 //! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
 //! allows (`creators`). A user's limits on what its sessions hold are kept
 //! with it (`users/limits.rs`, RULES.md D1485), and so are how it signs
-//! in (`users/sign_in.rs`, RULES.md D2730) and the role its sessions start
-//! with (`users/default_role.rs`, RULES.md D2601).
+//! in (`users/sign_in.rs`, RULES.md D2730), the role its sessions start
+//! with (`users/default_role.rs`, RULES.md D2601) and the cutoff before
+//! which its certificates were issued that sign it in no more
+//! (`users/cutoff.rs`, RULES.md D3020). The owner protects a user from
+//! every holder (`users/protected.rs`, RULES.md D3062), and a holder
+//! reaches no user that holds more (`users/reach.rs`, RULES.md D3060).
 
 mod admin;
+mod credentials;
+mod cutoff;
 mod default_role;
 mod limits;
 mod made;
+mod protected;
+mod reach;
 mod replication_admin;
 mod sign_in;
 mod statement;
+mod statement_log;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
@@ -35,39 +44,20 @@ use crate::log::record::{Change, Record};
 
 use admin::Given;
 pub(in crate::db) use admin::{Asker, not_managed};
+pub use credentials::Credentials;
+pub use cutoff::CutoffChange;
+pub(crate) use cutoff::{cutoffs, put_cutoffs};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use made::{RoleMade, UserMade};
 pub(crate) use made::{put_user, user_change};
+pub(crate) use protected::{protected_users, put_protected_users};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
-
-/// \[EXTENSION\] What makes a user's verifier of a password, an extension
-/// point (RULES.md D43).
-///
-/// Its contract (RULES.md R-SAFE-3) is this. `verifier` returns bytes from
-/// which no one can find the password sooner than by guessing it, made slow
-/// to guess (D26). The authenticator of the same scheme checks a password
-/// against them. It may take long, and never calls back into the database
-/// (R-ERR-4).
-pub trait Credentials: Send + Sync {
-    /// Its name, for diagnostics.
-    fn name(&self) -> &'static str;
-    /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. By default it has
-    /// none.
-    fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
-        None
-    }
-    /// The verifier of `password`, for the user `user`.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -915 if it cannot make one, as when the system gives it no
-    /// randomness.
-    fn verifier(&self, user: &str, password: &str) -> Result<Vec<u8>>;
-}
+pub(in crate::db) use statement_log::{Logged, Logging};
+pub use statement_log::{LoggedStatement, StatementLog};
+pub(crate) use statement_log::{Positioned, logged, put_kept, put_logged, put_statement_log, statement_log_change, statement_logs};
 
 /// The users, their verifiers, and the owner. They are part of the
 /// definitions, and copied with them.
@@ -85,6 +75,15 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The default role of each user that has one (RULES.md
     /// D2601).
     default_roles: Arc<BTreeMap<String, String>>,
+    /// \[EXTENSION\] The certificate cutoff of each user that keeps one,
+    /// microseconds from the Unix epoch (RULES.md D3020).
+    cutoffs: Arc<BTreeMap<String, i64>>,
+    /// \[EXTENSION\] The users the owner protects from every holder of
+    /// USER_ADMIN (RULES.md D3062).
+    protected: Arc<BTreeSet<String>>,
+    /// \[EXTENSION\] The users whose log of statements is on (RULES.md
+    /// D2981).
+    statement_logs: Arc<BTreeSet<String>>,
 }
 
 impl Users {
@@ -104,9 +103,10 @@ impl Users {
     }
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
-    /// it signs in, its default role and its leave to create roles, as a
-    /// log record says (RULES.md D2798). The record was checked when it
-    /// was made.
+    /// it signs in, its default role, its leave to create roles, its
+    /// certificate cutoff, its protection and its log of statements, whose
+    /// entries stay, as a log record says (RULES.md D2798, D3022). The
+    /// record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -117,9 +117,12 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
+            self.replay_cutoff(name, CutoffChange::Taken);
             if self.creators.contains(name) {
                 Arc::make_mut(&mut self.creators).remove(name);
             }
+            self.replay_protected(name, false);
+            self.replay_statement_log(name, false);
         }
     }
 
@@ -268,7 +271,7 @@ impl Database {
             // (RULES.md D2791, D2793).
             let first = act == Act::Create && st.users.owner().is_none();
             let role = role.map_or(RoleMade::Kept, |role| RoleMade::To(role.to_owned()));
-            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role };
+            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role, ..UserMade::default() };
             st.define_user(name, verifier, (act, made))?;
             Ok(first)
         })?;
@@ -389,13 +392,16 @@ impl Database {
     /// ALTER DATABASE REPLICATION MEMBERS). The record of it is appended as
     /// the last of the group's epoch (`Log::reconfigure`) and synced, which
     /// waits for the group to commit it. The next epoch's primary then
-    /// serves.
+    /// serves. A database kept by no group is first made a group of one in
+    /// place by the grouping its server set, if one was (RULES.md D2930,
+    /// `standby/grouped.rs`).
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if `members` is malformed, with a number 0 or twice or
     /// an address not `host:port`; -910 if the database is kept by no group
-    /// or does not serve as its primary; -917 while it takes no change;
+    /// and no grouping was set, or it does not serve as its primary; as
+    /// `Grouping::group`; -917 while it takes no change;
     /// -919 if a session's call makes it and its database was or is being
     /// opened again since the call began (RULES.md D1413).
     pub fn reconfigure(&self, members: &str) -> Result<()> {
@@ -407,14 +413,25 @@ impl Database {
     /// host program's API if none.
     fn reconfigure_as(&self, members: &str, by: Option<&str>) -> Result<()> {
         let parsed = parse_members(members)?;
+        if let Some(grouping) = self.grouping_of_none()? {
+            self.admitted_snapshot()?.tx.taking_changes()?;
+            return self.group_in_place(&*grouping, (members, &parsed), by);
+        }
+        self.reconfigure_parsed((members, &parsed), by)
+    }
+
+    /// `reconfigure` of the group keeping the database, `members` as
+    /// written and as `parsed`, asked by `by`.
+    pub(super) fn reconfigure_parsed(&self, (members, parsed): (&str, &[(u32, String)]), by: Option<&str>) -> Result<()> {
         let st = self.admitted_snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
         st.tx.taking_changes()?;
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
-        let lsn = log.reconfigure(&record, &parsed)?;
+        let lsn = log.reconfigure(&record, parsed)?;
         // Committed, the record ends the epoch and the database is deposed,
-        // maybe before this sync begins (RULES.md D57).
-        st.tx.sync_appended(&*log, lsn)?;
+        // maybe before this sync begins (RULES.md D57). Whether a sync that
+        // fails was committed is not known (D2938).
+        st.tx.sync_appended(&*log, lsn).map_err(|e| super::standby::outcome_unknown(&e))?;
         self.emit(&Event::Reconfigured { members: members.to_owned(), by: by.map(str::to_owned) });
         Ok(())
     }

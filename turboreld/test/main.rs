@@ -35,8 +35,12 @@ mod backup;
 #[cfg(target_os = "linux")]
 mod closed;
 mod config_file;
+// Control groups of version 2 are Linux's.
+#[cfg(target_os = "linux")]
+mod contained;
 mod databases;
 mod geometry;
+mod grouped;
 mod held;
 // The icon is linked into the program on Windows alone (RULES.md D1601).
 #[cfg(windows)]
@@ -48,6 +52,7 @@ mod member_hangup;
 mod password_file;
 mod program;
 mod recovered;
+mod recovery_outcome;
 mod replication;
 mod subcommands;
 mod taken_out;

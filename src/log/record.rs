@@ -51,6 +51,10 @@
 //! user limits (28): authorization identifier | each of its CONNECTION,
 //!              STATEMENT and WORKER LIMIT: set u8 | limit u32
 //! trained (29): index | the state its method trained, bytes
+//! user protected (33): authorization identifier | protected u8
+//! user statement log (34): authorization identifier | on u8
+//! statement logged (35): user | text | began i64 | ended i64 | SQLSTATE
+//!              (str) | rows u64 (`db/users/statement_log.rs`)
 //! table:   authorization identifier | identifier
 //! options: count u32, each: name | value
 //! zone:    time zone displacement in minutes, i128
@@ -65,20 +69,18 @@
 //! block holding it has one.
 
 use super::Lsn;
-use crate::bytes::{Put, Reader};
+use crate::bytes::Put;
 use crate::catalog::QualifiedName;
-use crate::error::{Code, Result, SqlError};
 use crate::storage::{Row, RowId};
 use crate::txn::{Timestamp, TxId};
 use crate::value::Value;
-use crate::value::codec::{put_row, put_value, row, value};
 use crate::value::datetime::Now;
-use crate::value::types::TypeRegistry;
 
 /// The version of the format this code writes and reads.
 pub const RECORD_VERSION: u8 = 1;
 
 mod batch;
+mod decode;
 mod definitions;
 mod fields;
 mod groups;
@@ -93,21 +95,13 @@ pub use batch::{
     put_update_record_of, update_record,
 };
 pub use definitions::DropTarget;
-use definitions::{
-    create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema,
-    put_sequence, schema, sequence,
-};
+use definitions::{put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema, put_sequence};
 use fields::put_row_change;
 pub(super) use fields::{now, put_now, put_table, table, zone};
 pub use groups::{GroupLoaded, group_record_head};
 pub use images::put_update_of;
-use lobs::{lob_change, put_lob_change};
+use lobs::put_lob_change;
 
-use kinds::{
-    ABORT, ALTER_INDEX, ALTER_TABLE, CHECKPOINT, COMMIT, CREATE_INDEX, DEFINED, DELETE, DROP, DROP_INDEX, GROUP_LOADED, INSERT,
-    INSERT_ROWS, LINKED, LOB_PUT, LOB_STALE, OWNER, RECONFIGURATION, RESTORE_POINT, ROLE_CREATOR, SCHEMA, SEQUENCE, SETTING, SPATIAL,
-    STALE, STATEMENT_UNDONE, TRAINED, UPDATE, USER, USER_LIMITS, USER_ROLE, USER_SIGN_IN,
-};
 pub use kinds::{KINDS, REPLICATED};
 
 /// What a transaction did, as a log record.
@@ -378,8 +372,7 @@ pub enum Change {
         /// Its value, or none for its default again.
         value: Option<Value>,
     },
-    /// \[EXTENSION\] A user created, or given a new verifier; or, with
-    /// none, dropped (`db/users.rs`). Made outside any transaction.
+    /// \[EXTENSION\] A user created, altered, or with no verifier dropped (`db/users.rs`), outside any transaction.
     User {
         /// Its authorization identifier.
         name: String,
@@ -388,8 +381,7 @@ pub enum Change {
         /// What it gives the user with its verifier (RULES.md D2793).
         made: crate::db::UserMade,
     },
-    /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
-    /// any transaction.
+    /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside any transaction.
     Owner {
         /// The owner's authorization identifier.
         name: String,
@@ -412,8 +404,7 @@ pub enum Change {
         limits: crate::db::UserLimits,
     },
     /// \[EXTENSION\] A user's default role set, or taken away for none
-    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
-    /// transaction.
+    /// (`db/users/default_role.rs`, RULES.md D2602), outside any transaction.
     UserRole {
         /// The user's authorization identifier.
         name: String,
@@ -428,6 +419,25 @@ pub enum Change {
         /// How it signs in.
         sign_in: crate::db::SignIn,
     },
+    /// \[EXTENSION\] A user the owner protects, or no more (`db/users/protected.rs`, RULES.md D3063), outside any transaction.
+    UserProtected {
+        /// The user's authorization identifier.
+        name: String,
+        /// Whether it is protected.
+        protected: bool,
+    },
+    /// \[EXTENSION\] A user's log of statements turned on or off
+    /// (`db/users/statement_log.rs`, RULES.md D2981). Made outside any
+    /// transaction.
+    UserStatementLog {
+        /// The user's authorization identifier.
+        name: String,
+        /// Whether its log is on.
+        on: bool,
+    },
+    /// \[EXTENSION\] A statement of a user whose log is on, of no
+    /// transaction, replayed into the log of statements (RULES.md D2984).
+    StatementLogged(std::sync::Arc<crate::db::LoggedStatement>),
     /// \[EXTENSION\] The group of replicas keeping the database
     /// reconfigured to `members`, as ALTER DATABASE REPLICATION MEMBERS
     /// names them (RULES.md D57). It is the last record of its epoch,
@@ -497,12 +507,7 @@ impl Record {
             Change::Abort { at } => out.put_u64(*at),
             Change::Checkpoint => {}
             Change::StatementUndone { from } => out.put_u64(from.0),
-            Change::Stale { through, index, row, key } => {
-                out.put_u64(through.0);
-                out.put_str(index);
-                out.put_u64(*row);
-                put_row(out, key);
-            }
+            Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
             Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
             Change::Schema { sql, owner, engines, now, epochs, typed } => {
                 put_schema(out, (owner, sql, *now), (engines, epochs), *typed);
@@ -518,79 +523,18 @@ impl Record {
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
-            Change::Setting { name, value } => {
-                out.put_str(name);
-                put_value(out, value.as_ref().unwrap_or(&Value::Null));
-            }
+            Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
             Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
-            Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
+            Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
             Change::UserSignIn { name, sign_in } => crate::db::put_sign_in(out, name, *sign_in),
+            Change::UserStatementLog { name, on } => crate::db::put_statement_log(out, name, *on),
+            Change::StatementLogged(entry) => crate::db::put_logged(out, entry),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
             Change::Trained { index, state } => definitions::put_trained(out, index, state),
             Change::Linked { index, first, deltas } => definitions::put_linked(out, index, *first, deltas),
         }
-    }
-
-    /// The record `bytes` hold.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -916 if they are not a whole record of this format. They may
-    /// be too short, too long, of another version or an unknown kind, or
-    /// hold a malformed field.
-    pub fn decode(bytes: &[u8], types: &TypeRegistry) -> Result<Record> {
-        let mut r = Reader::new(bytes, "log record").with_types(types);
-        let version = r.u8()?;
-        if version != RECORD_VERSION {
-            return Err(SqlError::new(
-                Code::Corrupt,
-                format!("[DESIGN] a log record is of format version {version}, and only {RECORD_VERSION} is known"),
-            ));
-        }
-        let tag = r.u8()?;
-        let tx = r.u64()?;
-        let change = match tag {
-            INSERT => Change::Insert { table: table(&mut r)?, generation: r.u32()?, row: r.u64()?, after: row(&mut r)? },
-            INSERT_ROWS => batch::rows_change(&mut r)?,
-            GROUP_LOADED => groups::loaded_change(&mut r)?,
-            UPDATE => images::update(&mut r)?,
-            DELETE => Change::Delete { table: table(&mut r)?, generation: r.u32()?, row: r.u64()?, before: row(&mut r)? },
-            COMMIT => marks::commit(&mut r)?,
-            RESTORE_POINT => marks::point(&mut r)?,
-            ABORT => Change::Abort { at: r.u64()? },
-            CHECKPOINT => Change::Checkpoint,
-            STATEMENT_UNDONE => Change::StatementUndone { from: Lsn(r.u64()?) },
-            STALE => Change::Stale { through: Lsn(r.u64()?), index: r.str()?, row: r.u64()?, key: row(&mut r)? },
-            LOB_PUT | LOB_STALE => lob_change(&mut r, tag)?,
-            SCHEMA => schema(&mut r)?,
-            DEFINED => defined(&mut r)?,
-            SEQUENCE => sequence(&mut r)?,
-            CREATE_INDEX => create_index(&mut r)?,
-            ALTER_INDEX => Change::AlterIndex { name: r.str()?, options: options(&mut r)? },
-            DROP_INDEX => Change::DropIndex { name: r.str()? },
-            DROP => Change::Drop { object: dropped(&mut r)?, cascade: r.u8()? != 0 },
-            ALTER_TABLE => {
-                let (table, action, schema, zone) = (table(&mut r)?, r.str()?, r.str()?, zone(&mut r)?);
-                Change::AlterTable { table, action, schema, zone, epochs: definitions::epochs(&mut r)?, typed: r.u8()? != 0 }
-            }
-            // No setting takes the null value, which stands for the default.
-            SETTING => Change::Setting { name: r.str()?, value: Some(value(&mut r)?).filter(|v| !v.is_null()) },
-            USER => crate::db::user_change(&mut r)?,
-            OWNER => Change::Owner { name: r.str()? },
-            ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
-            USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },
-            USER_ROLE => crate::db::default_role_change(&mut r)?,
-            USER_SIGN_IN => crate::db::sign_in_change(&mut r)?,
-            RECONFIGURATION => Change::Reconfiguration { members: r.str()? },
-            SPATIAL => Change::Spatial(crate::catalog::codec::spatial_change(&mut r)?),
-            TRAINED => Change::Trained { index: r.str()?, state: r.bytes()?.to_vec() },
-            LINKED => Change::Linked { index: r.str()?, first: r.u64()?, deltas: r.bytes()?.to_vec() },
-            other => return Err(r.corrupt(&format!("no kind of record has tag {other}"))),
-        };
-        r.finish()?;
-        Ok(Record { tx, change })
     }
 }
 

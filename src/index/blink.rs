@@ -45,7 +45,7 @@ use super::{
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
 use crate::disk::pager::PageId;
-use crate::engine::key::{anchor, anchor_into, encode_key, least_present};
+use crate::engine::key::{anchor_into, encode_key, least_present};
 use crate::engine::tree::{BLinkTree, Direction, LEAST_LOOKUPS, Updated, scan_of};
 use crate::engine::{MEMORY_POOL_BYTES, MemoryPages};
 use crate::error::{Code, Result, SqlError};
@@ -283,16 +283,20 @@ impl BLinkIndex {
         if equal.iter().any(Value::is_null) || then.is_some_and(|(_, v)| v.is_null()) {
             return None;
         }
-        // Each anchor's key written after the last, in one buffer.
-        let (mut prefix, mut checked) = (Vec::with_capacity(equal.len().saturating_mul(KEY_VALUE_ROOM)), false);
+        // Each anchor's key written after the last, in one buffer, with
+        // room for an entry's row id, so a scan that bounds itself past the
+        // entries it took writes their key in it and grows none (RULES.md
+        // D2908).
+        let (mut prefix, mut checked) = (Vec::with_capacity(bound_room(equal.len())), false);
         for (value, data_type) in equal.iter().zip(self.types.iter()) {
             let Some(exact) = anchor_into(value, data_type, &mut prefix) else { return Some(Range::all(true)) };
             checked |= !exact;
         }
         let Some((op, value)) = then else { return Some(within(prefix, checked)) };
-        let Some(at) = self.types.get(equal.len()).and_then(|t| anchor(value, t)) else { return Some(within(prefix, true)) };
-        let exact = at.exact;
-        let key = if prefix.is_empty() { at.key } else { [prefix.as_slice(), &at.key].concat() };
+        let mut key = Vec::with_capacity(bound_room(equal.len().saturating_add(1)));
+        key.extend_from_slice(&prefix);
+        let at = self.types.get(equal.len()).and_then(|t| anchor_into(value, t, &mut key));
+        let Some(exact) = at else { return Some(within(prefix, true)) };
         let (lower, upper) = match (op, exact) {
             // The anchor's own entries, those equal to the value if it is exact.
             (CompOp::Eq, _) => {
@@ -309,6 +313,12 @@ impl BLinkIndex {
         };
         Some(Range { lower, upper, checked: checked || !exact })
     }
+}
+
+/// The bytes a bound of the first `values` values of a key is given room
+/// for, those values' and an entry's row id after them (RULES.md D2908).
+fn bound_room(values: usize) -> usize {
+    values.saturating_mul(KEY_VALUE_ROOM).saturating_add(ROW_ID).saturating_add(1)
 }
 
 /// \[DESIGN\] (RULES.md D1570) Whether a range of a B-link index's keys

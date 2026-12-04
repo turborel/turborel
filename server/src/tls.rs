@@ -70,7 +70,7 @@ use crate::transport::{Direct, Transport};
 pub use offer::Offer;
 /// The one common name of a certificate's subject, as the protocol's DER
 /// reading finds it (RULES.md D43).
-pub use turborel_protocol::der::common_name;
+pub use turborel_protocol::der::{common_name, not_before};
 pub use usage::{CLIENT_AUTH, SERVER_AUTH, Usage, extended_key_usage};
 
 /// \[DESIGN\] The first byte of a TLS record of a handshake, its content
@@ -102,6 +102,9 @@ pub struct Handshaken {
     /// The common name of the certificate its client presented, verified,
     /// if any (`Peer::certificate`).
     pub certificate: Option<String>,
+    /// \[EXTENSION\] The notBefore of that certificate, seconds from the
+    /// Unix epoch (`Peer::issued`, RULES.md D3021).
+    pub issued: Option<i64>,
     /// The channel binding `tls-server-end-point` of the server's
     /// certificate, if it defines one (`Peer::end_point`).
     pub end_point: Option<Vec<u8>>,
@@ -438,8 +441,10 @@ impl Tls {
         let secured =
             acceptor.accept(prefixed).into_fallible().await.map_err(|(why, back)| Unsecured { why, transport: Box::new(back) })?;
         let connection = secured.get_ref().1;
-        let certificate = connection.peer_certificates().and_then(<[_]>::first).and_then(|c| common_name(c));
-        let told = Handshaken { certificate, end_point: offered.end_point.clone(), exporter: exporter(connection) };
+        let presented = connection.peer_certificates().and_then(<[_]>::first);
+        let certificate = presented.and_then(|c| common_name(c));
+        let issued = presented.and_then(|c| not_before(c)).map(|t| t.unix_seconds());
+        let told = Handshaken { certificate, issued, end_point: offered.end_point.clone(), exporter: exporter(connection) };
         Ok(Secured::Tls(Box::new(direct::Encrypted(secured)), told))
     }
 }

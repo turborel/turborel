@@ -276,6 +276,12 @@ server. Windows has no such signal. There the event log is rotated with
 the server stopped, TLS's files are taken again as their settings
 change, and a hold or BACKUP.TARGETS is changed by a restart.
 
+The server follows its container's memory limit with no signal, read
+each second. Each database served takes an equal share of it, its
+budget, buffer pool and cache sized of that share, and a lowered limit
+gives the memory freed back to the system
+([Following a memory limit](04-settings.md#following-a-memory-limit)).
+
 The server's threads are named `turborel-server-<n>`, with at most
 SERVER.WORKERS running a statement at once
 ([Limits on connections](06-network.md#limits-on-connections)), and the

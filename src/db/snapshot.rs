@@ -115,10 +115,21 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The users whose log of statements is on, and the log's
+    /// entries, which its image keeps at its end (`db/image.rs`, RULES.md
+    /// D2985). The entries are installed with the image's position, from
+    /// which the log's records are taken (`files/reopened.rs`).
+    pub(super) statement_logs: (Vec<String>, Vec<crate::db::users::Positioned>),
     /// \[EXTENSION\] The privileges on schemas' future objects, in the
     /// order granted, which its image keeps at its end (`db/image.rs`,
     /// RULES.md D3037).
     pub(super) future: Vec<crate::catalog::FutureGrant>,
+    /// \[EXTENSION\] The certificate cutoff of each user with one, which
+    /// its image keeps at its end, after the default roles (RULES.md D3022).
+    pub(super) cutoffs: Vec<(String, i64)>,
+    /// \[EXTENSION\] The users the owner protects, by name, which its image
+    /// keeps at its end (`db/image.rs`, RULES.md D3063).
+    pub(super) protected: Vec<String>,
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -164,23 +175,19 @@ impl Snapshot {
         tables.sort_by_key(|t| t.name.to_string());
         let mut views: Vec<ViewDesc> = st.catalog.views().into_iter().cloned().collect();
         views.sort_by_key(|v| v.name.to_string());
-        let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
-        let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
-        let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let assertions = st.catalog.assertions().into_iter().cloned().collect();
-        let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
+        let privileges = privileges_of(st, &tables, &views);
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
             schemas: schemas_of(st),
             domains: st.catalog.domains().into_iter().cloned().collect(),
             collations: st.catalog.collations().into_iter().cloned().collect(),
             collation_versions: st.collation_versions(),
-            assertions,
+            assertions: st.catalog.assertions().into_iter().cloned().collect(),
+            indexes: tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect(),
             tables,
             views,
-            indexes,
             privileges,
-            sequences,
+            sequences: st.catalog.sequences().into_iter().cloned().collect(),
             user_types: st.catalog.user_types().into_iter().cloned().collect(),
             settings: st.settings.database_values(),
             users: st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect(),
@@ -194,7 +201,10 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            statement_logs: (st.users.all_statement_logs().cloned().collect(), st.ran.statement_log.all(st.statement_retention())),
             future: st.catalog.future_grants().to_vec(),
+            cutoffs: st.users.all_cutoffs().map(|(n, c)| (n.clone(), *c)).collect(),
+            protected: st.users.all_protected().cloned().collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -372,9 +382,18 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            statement_logs: (Vec::new(), Vec::new()),
             future: Vec::new(),
+            cutoffs: Vec::new(),
+            protected: Vec::new(),
         })
     }
+}
+
+/// The privileges on each of `tables` and `views`, in their order.
+fn privileges_of(st: &State, tables: &[TableDesc], views: &[ViewDesc]) -> Vec<PrivilegeDesc> {
+    let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
+    named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect()
 }
 
 /// The schemas of `st` and their owners, in order of name.
@@ -468,6 +487,15 @@ impl State {
             catalog.add_index(ix);
         }
         self.install_settings(snapshot)?;
+        self.install_users(snapshot);
+        catalog.set_roles(snapshot.roles.clone());
+        catalog.set_future_grants(snapshot.future.clone());
+        self.catalog = Arc::from(catalog);
+        Ok(())
+    }
+
+    /// The users of `snapshot`, its owner, and what each user keeps.
+    fn install_users(&mut self, snapshot: &Snapshot) {
         for (name, verifier) in &snapshot.users {
             self.users.replay_user(name, Some(verifier.clone()));
         }
@@ -478,10 +506,9 @@ impl State {
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
-        catalog.set_roles(snapshot.roles.clone());
-        catalog.set_future_grants(snapshot.future.clone());
-        self.catalog = Arc::from(catalog);
-        Ok(())
+        snapshot.cutoffs.iter().for_each(|(n, c)| self.users.replay_cutoff(n, crate::db::CutoffChange::Set(*c)));
+        snapshot.protected.iter().for_each(|n| self.users.replay_protected(n, true));
+        snapshot.statement_logs.0.iter().for_each(|n| self.users.replay_statement_log(n, true));
     }
 
     /// The counters of `snapshot`'s sequence generators, each set at its

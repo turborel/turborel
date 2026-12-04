@@ -64,14 +64,11 @@ pub const WIDE_FUTURE: [Mutation; 8] = [
         name: "wide-image-unread",
         package: Package::Core,
         breaks: "an image's privileges of many schemas are not read back",
-        file: "src/catalog/future.rs",
-        original: "    if !r.at_end() {",
-        replacement: "    if false && !r.at_end() {",
+        file: "src/db/image.rs",
+        original: "        snapshot.future.extend(crate::catalog::future::wide_future_grants(&mut r)?);",
+        replacement: "        crate::catalog::future::wide_future_grants(&mut r)?;",
         integration: &["roles::wide_future::every_schemas_grants_hold_after_recovery"],
-        unit: &[
-            "catalog::future::tests::wide_future_privileges_read_back_as_written",
-            "db::image::tests::every_cut_of_an_images_future_privileges_reads_whole_or_is_refused",
-        ],
+        unit: &["db::image::tests::an_image_keeps_its_tail_and_reads_each_earlier_shape"],
     },
     Mutation {
         name: "wide-user-dropped",

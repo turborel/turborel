@@ -66,6 +66,6 @@ pub const FUTURE_PRIVILEGES: [Mutation; 6] = [
         original: "        snapshot.future = crate::catalog::future::future_grants(&mut r)?;",
         replacement: "        crate::catalog::future::future_grants(&mut r)?;",
         integration: &["roles::future::future_privileges_hold_after_recovery"],
-        unit: &["db::image::tests::an_image_keeps_the_future_privileges_at_its_end"],
+        unit: &["db::image::tests::an_image_keeps_its_tail_and_reads_each_earlier_shape"],
     },
 ];

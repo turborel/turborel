@@ -1,0 +1,303 @@
+//! \[DESIGN\] The memory limit a database's budgets follow while it runs
+//! (RULES.md D2960, D2961). A limit is read of a source a program gives
+//! (`LimitSource`), or is MEMORY.LIMIT_BYTES where that is set, which
+//! stands over any source. A server in a container gives the container's
+//! limit, version 2's `memory.max` of the process's control group and
+//! its parents', the least, mounted where systems mount them,
+//! `/sys/fs/cgroup` (`Contained`). Elsewhere than Linux that limit cannot
+//! be read, and asking for it is refused, as it is where the process's
+//! groups name none of version 2.
+//!
+//! What follows the limit is sized here. The budget's default is three
+//! quarters of it, and the buffer pool's and a store's cache's an eighth
+//! of the budget's. A value set stands over a default, but is held to
+//! what the limit allows. The budget to three quarters of the limit, and
+//! a pool or cache to half the budget, so the budget's reservations fit
+//! the limit and leave room for what reserves nothing.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+
+use crate::error::{Code, Result, SqlError};
+use crate::txn::TxId;
+
+/// The words a limit's source is shown by (`LimitSource::kind`).
+/// MEMORY.LIMIT_BYTES set.
+pub const SOURCE_SETTING: &str = "SETTING";
+/// See `SOURCE_SETTING`. The container's limit (`Contained`).
+pub const SOURCE_CONTAINER: &str = "CONTAINER";
+/// See `SOURCE_SETTING`. A limit a program gives (`GivenLimit`), and the
+/// kind of a source that names none.
+pub const SOURCE_PROGRAM: &str = "PROGRAM";
+/// See `SOURCE_SETTING`. No limit is followed.
+pub const SOURCE_NONE: &str = "NONE";
+
+/// \[DESIGN\] Where systems mount the control groups.
+const CGROUP_ROOT: &str = "/sys/fs/cgroup";
+/// The control groups of the process.
+const CGROUPS: &str = "/proc/self/cgroup";
+/// What begins the line of version 2's group in `CGROUPS`, its hierarchy
+/// 0 and no controllers named.
+const V2_LINE: &str = "0::";
+/// Version 2's limit of a group's memory, in bytes, or `max`.
+const MEMORY_MAX: &str = "memory.max";
+/// Version 2's limit of none.
+const NO_LIMIT: &str = "max";
+/// \[DESIGN\] The most parents of a control group walked, past any
+/// system's depth (R-CF-6).
+const MOST_DEPTH: usize = 64;
+
+/// \[DESIGN\] The budget's share of the limit, three parts in four. The
+/// budget counts the pools, work areas and caches, not the program's
+/// code, its threads' stacks, its connections' buffers or what the
+/// allocator holds apart, which the quarter left serves (RULES.md D2961).
+const BUDGET_PARTS: usize = 3;
+/// See `BUDGET_PARTS`.
+const LIMIT_PARTS: usize = 4;
+/// \[DESIGN\] The default pool and cache are an eighth of the budget, as
+/// the default pool, `db::POOL_BYTES`, is of `memory::DEFAULT_BUDGET`.
+const POOL_PART: usize = 8;
+/// \[DESIGN\] A pool or cache set is held to half the budget it follows,
+/// so the two fit it and grants keep their share of it.
+const POOL_CAP_PART: usize = 2;
+/// The least MEMORY.BUDGET_BYTES takes, which the budget follows a limit
+/// down to. The pool's and the cache's shares of it are then above the
+/// least their settings take.
+const LEAST_BUDGET: usize = 1 << 20;
+
+/// \[DESIGN\] What gives the memory limit a database follows (RULES.md
+/// D2960). It is an extension point.
+///
+/// Its contract (RULES.md R-SAFE-3) is this. `limit` returns soon, as it
+/// is asked about once a second, from the database's job
+/// `turborel-memory`, with no lock of the database held. It never calls
+/// back into the database. `give_back` returns to the system what the
+/// process freed and holds still, as an allocator purges, and is asked
+/// after the limit falls and as the pools let their frames go.
+pub trait LimitSource: Send + Sync {
+    /// The bytes the process may hold now, or none for no limit.
+    ///
+    /// # Errors
+    ///
+    /// Why the limit cannot be read.
+    fn limit(&self) -> Result<Option<usize>>;
+    /// The word it is shown by, `SOURCE_PROGRAM` by default.
+    fn kind(&self) -> &'static str {
+        SOURCE_PROGRAM
+    }
+    /// Gives back to the system what the process freed. By default it does
+    /// nothing.
+    fn give_back(&self) {}
+}
+
+/// \[DESIGN\] The container's limit, version 2's `memory.max` on Linux
+/// (`contained`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Contained;
+
+impl LimitSource for Contained {
+    fn limit(&self) -> Result<Option<usize>> {
+        contained()
+    }
+
+    fn kind(&self) -> &'static str {
+        SOURCE_CONTAINER
+    }
+}
+
+/// \[DESIGN\] A limit a program gives and changes as it likes, as one that
+/// manages its own memory does. It counts the times it was asked to give
+/// memory back.
+#[derive(Debug, Default)]
+pub struct GivenLimit {
+    /// The limit, 0 for none.
+    bytes: AtomicUsize,
+    given_back: AtomicUsize,
+}
+
+impl GivenLimit {
+    /// A limit of `bytes`, or none.
+    pub fn new(bytes: Option<usize>) -> GivenLimit {
+        let given = GivenLimit::default();
+        given.set(bytes);
+        given
+    }
+
+    /// Makes `bytes` the limit, or none, from the next asking on. A limit
+    /// of 0 is one byte.
+    pub fn set(&self, bytes: Option<usize>) {
+        self.bytes.store(bytes.map_or(0, |b| b.max(1)), Ordering::Release);
+    }
+
+    /// The times it was asked to give memory back.
+    pub fn given_back(&self) -> usize {
+        self.given_back.load(Ordering::Acquire)
+    }
+}
+
+impl LimitSource for GivenLimit {
+    fn limit(&self) -> Result<Option<usize>> {
+        Ok(Some(self.bytes.load(Ordering::Acquire)).filter(|&b| b > 0))
+    }
+
+    fn give_back(&self) {
+        self.given_back.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+/// \[DESIGN\] The limit a database follows, where it is read from, and
+/// why it could not be, as last read (RULES.md D2960).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Followed {
+    /// The bytes the process may hold, or none for no limit.
+    pub limit: Option<usize>,
+    /// Where it is read from, `SOURCE_SETTING`, `SOURCE_NONE` or the
+    /// kind of the source given.
+    pub source: &'static str,
+    /// Why the source could not give it, if it could not.
+    pub refused: Option<String>,
+}
+
+impl Default for Followed {
+    fn default() -> Self {
+        Followed { limit: None, source: SOURCE_NONE, refused: None }
+    }
+}
+
+impl Followed {
+    /// Whether its limit is below `before`'s, none being no limit.
+    pub(crate) fn fell_from(&self, before: &Followed) -> bool {
+        match (self.limit, before.limit) {
+            (Some(now), Some(was)) => now < was,
+            (Some(_), None) => true,
+            (None, Some(_) | None) => false,
+        }
+    }
+}
+
+/// \[DESIGN\] The memory limit a database follows and what is sized of
+/// it now, as INFORMATION_SCHEMA.SERVER shows them (RULES.md D2963).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryShown {
+    /// The limit, where it is read from, and why it could not be.
+    pub followed: Followed,
+    /// The budget's limit, MEMORY.BUDGET_BYTES as held to the limit.
+    pub budget: usize,
+    /// The bytes reserved of the budget.
+    pub reserved: usize,
+    /// The budget's limit before it fell, held for the transactions open
+    /// then, 0 for none (`MemoryBudget::grace`).
+    pub grace: usize,
+    /// The buffer pool's bytes, STORAGE.POOL_BYTES as held to the limit.
+    pub pool: usize,
+}
+
+/// What follows a database's memory limit while it runs, kept with its
+/// background work, as the job `turborel-memory` reads it.
+#[derive(Default)]
+pub(crate) struct Follow {
+    /// The source a program gave, if any.
+    source: RwLock<Option<Arc<dyn LimitSource>>>,
+    /// The transactions open as the limit last fell, until each has ended
+    /// (RULES.md D2962).
+    pub(crate) held_for: Mutex<Vec<TxId>>,
+    /// Whether a pool let frames go at the last look, so memory is given
+    /// back once more after.
+    pub(crate) settling: AtomicBool,
+}
+
+impl Follow {
+    /// The source given, if any, its lock let go.
+    pub(crate) fn source(&self) -> Option<Arc<dyn LimitSource>> {
+        self.source.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Makes `source` the one followed.
+    pub(crate) fn set_source(&self, source: Arc<dyn LimitSource>) {
+        *self.source.write().unwrap_or_else(PoisonError::into_inner) = Some(source);
+    }
+}
+
+/// What is sized of the limit followed, in bytes (`applied`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Sizes {
+    /// The budget's limit.
+    pub(crate) budget: usize,
+    /// The buffer pool's.
+    pub(crate) pool: usize,
+    /// A store's cache's.
+    pub(crate) cache: usize,
+}
+
+/// The budget's share of `limit`, at least `LEAST_BUDGET`.
+fn budget_of(limit: usize) -> usize {
+    limit.checked_div(LIMIT_PARTS).unwrap_or(0).saturating_mul(BUDGET_PARTS).max(LEAST_BUDGET)
+}
+
+/// The defaults of MEMORY.BUDGET_BYTES and of STORAGE.POOL_BYTES and
+/// STORAGE.CACHE_BYTES under `limit`, or their own for none, as the module
+/// says.
+pub(crate) fn defaults_of(limit: Option<usize>) -> (usize, usize) {
+    let Some(limit) = limit else { return (super::DEFAULT_BUDGET, crate::db::POOL_BYTES) };
+    let budget = budget_of(limit);
+    (budget, budget.checked_div(POOL_PART).unwrap_or(0))
+}
+
+/// The sizes `set`, the budget's, the pool's and the cache's values, are
+/// held to under `limit`, as the module says. Under none they are as set.
+pub(crate) fn applied(limit: Option<usize>, set: Sizes) -> Sizes {
+    let Some(limit) = limit else { return set };
+    let budget = set.budget.min(budget_of(limit));
+    let cap = budget.checked_div(POOL_CAP_PART).unwrap_or(0);
+    Sizes { budget, pool: set.pool.min(cap), cache: set.cache.min(cap) }
+}
+
+/// \[DESIGN\] The container's memory limit, as the module says, or none
+/// if neither its group nor any parent has one.
+///
+/// # Errors
+///
+/// SQLCODE -900 off Linux, or where the process's groups cannot be read
+/// or name none of version 2.
+pub fn contained() -> Result<Option<usize>> {
+    if !cfg!(target_os = "linux") {
+        return Err(refused("the container's memory limit is read of version 2's control groups, which only Linux has"));
+    }
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let groups = read(CGROUPS).ok_or_else(|| refused("the process's control groups cannot be read"))?;
+    limit_of(&groups, &read)
+}
+
+/// The least limit of the group of version 2 `groups` names and of each
+/// of its parents, read by `read`, if any.
+///
+/// # Errors
+///
+/// SQLCODE -900 if `groups` names none of version 2.
+fn limit_of(groups: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Option<usize>> {
+    let path = groups
+        .lines()
+        .find_map(|l| l.strip_prefix(V2_LINE))
+        .ok_or_else(|| refused("the process is in no control group of version 2, whose memory.max is its limit"))?;
+    let mut least: Option<usize> = None;
+    let mut at = path.trim().trim_end_matches('/').to_owned();
+    for _ in 0..MOST_DEPTH {
+        least = least.into_iter().chain(read(&format!("{CGROUP_ROOT}{at}/{MEMORY_MAX}")).and_then(|t| bytes_of(&t))).min();
+        let Some(cut) = at.rfind('/') else { break };
+        at.truncate(cut);
+    }
+    Ok(least)
+}
+
+/// The bytes a `memory.max` holds, none for `max` or what is no number.
+fn bytes_of(text: &str) -> Option<usize> {
+    Some(text.trim()).filter(|t| *t != NO_LIMIT)?.parse().ok()
+}
+
+/// A refusal to read the limit, for `why` (SQLCODE -900).
+fn refused(why: &str) -> SqlError {
+    SqlError::new(Code::Unsupported, format!("[DESIGN] RULES.md D2960: {why}; MEMORY.LIMIT_BYTES gives a limit in its place"))
+}
+
+#[cfg(test)]
+mod tests;
