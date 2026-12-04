@@ -154,6 +154,7 @@ mod sub_part_order;
 mod subquery_plans;
 mod table_activity;
 mod text_lanes;
+mod tls_default;
 mod tls_offer;
 mod trained_builds;
 mod transfer;
@@ -493,7 +494,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 18] {
+fn newest() -> [&'static [Mutation]; 19] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -505,13 +506,14 @@ fn newest() -> [&'static [Mutation]; 18] {
         &table_activity::TABLE_ACTIVITY,
         &single_spread::SINGLE_SPREAD,
         &tls_offer::TLS_OFFER,
+        &tls_default::TLS_DEFAULT,
         &super::rtree_overflow::RTREE_OVERFLOW,
         &held_frees::HELD_FREES,
         &super::replication_admin::REPLICATION_ADMIN,
         &kept_costs::KEPT_COSTS,
+        &connection_ends::CONNECTION_ENDS,
         &owner_recovery::OWNER_RECOVERY,
         &super::future_privileges::FUTURE_PRIVILEGES,
-        &connection_ends::CONNECTION_ENDS,
         &super::member_ports::MEMBER_PORTS,
     ]
 }

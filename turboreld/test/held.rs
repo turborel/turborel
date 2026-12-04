@@ -15,6 +15,7 @@ use turborel_test_support::client::{done, rows, state};
 use turborel_test_support::tls::pki;
 
 use crate::program::{Running, config, running};
+use crate::replication::past_reopen;
 
 /// What the operator tells a client held out.
 const TOLD: &str = "the database is moving, call support";
@@ -42,7 +43,7 @@ pub(crate) fn address(node: &Running) -> SocketAddr {
 /// The SQLSTATE a login as `user` at `node` is refused with, or none if
 /// it is taken.
 fn refusal(node: &Running, user: &str) -> Option<String> {
-    match connection::connect(address(node), user, &mut Trust) {
+    match past_reopen(|| connection::connect(address(node), user, &mut Trust)) {
         Ok(c) => {
             drop(c.terminate());
             None
@@ -56,7 +57,7 @@ fn refusal(node: &Running, user: &str) -> Option<String> {
 
 /// The rows of `sql` at `node`, as `user`, or none if refused.
 pub(crate) fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
-    let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return Vec::new() };
+    let Ok(mut c) = past_reopen(|| connection::connect(address(node), user, &mut Trust)) else { return Vec::new() };
     let found = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
     drop(c.query("COMMIT"));
     drop(c.terminate());
@@ -65,7 +66,7 @@ pub(crate) fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
 
 /// Whether `sql` is done at `node` as `user`, and committed.
 pub(crate) fn done_at(node: &Running, user: &str, sql: &str) -> bool {
-    let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return false };
+    let Ok(mut c) = past_reopen(|| connection::connect(address(node), user, &mut Trust)) else { return false };
     let taken = c.query(sql).is_ok_and(|o| done(&o) == 0) && c.query("COMMIT").is_ok();
     drop(c.terminate());
     taken
