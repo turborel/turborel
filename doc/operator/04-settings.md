@@ -22,6 +22,13 @@ client is refused without it. A program that embeds the database and
 sets both does the same
 ([A hold on a database](03-databases.md#a-hold-on-a-database)).
 
+A value `--set` or the file gives in digits is a whole number, and a
+text setting given one takes its digits as its text, so
+`--set CLUSTER.RANGES=1` names range 1 and `--set REPLICATION.LISTEN=7423`
+is the text 7423. A number's setting keeps the number, and a choice takes
+the digits only if they are one of its words. In SQL a text setting takes
+a character literal.
+
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
 SET DATABASE SERVER.MAX_CONNECTIONS TO 512;

@@ -1227,6 +1227,7 @@ as the core of its verification approach (§8).
 | D3107 | A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing |
 | D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
 | D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
+| D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
 
 ### The project
 
@@ -39261,6 +39262,23 @@ orders two transactions as their timestamps do, or one is refused, so
 the transactions committed are serializable in timestamp order. The
 history checker finds no anomaly in histories over ranges, also with
 nodes killed (`server/test/ranges.rs`, `turboreld/test/cluster.rs`).
+
+#### D3110. A whole number the command line or the configuration file gives a text setting is its digits
+
+`--set NAME=VALUE` takes VALUE as a whole number if it is digits, a
+number if it reads as one, and else text, and the configuration file's
+bare digits are a whole number too, since neither can tell a setting's
+kind as it reads. A text setting given a whole number so takes its
+digits as its text, as CLUSTER.RANGES=1 names range 1 and
+REPLICATION.LISTEN=7423 the text 7423 (`turboreld/src/config_file.rs`).
+Only a value its setting refused is taken again, so a number's setting
+keeps the number. A choice takes the digits only if they are one of its
+words, as a plug-in's choice may name, and else refuses them as before.
+No built-in choice has a whole number among its words, so none gives a
+number another meaning, and the least TLS version's words, 1.2 and 1.3,
+are not whole numbers and are taken as before. SQL's SET is not so, as
+its value is a literal of its own type, and a text setting there takes
+a character literal.
 
 ## 2. Project layout
 

@@ -8,7 +8,7 @@ use super::*;
 use std::path::PathBuf;
 
 use turborel::value::Decimal;
-use turborel_server::settings::{HOST, PORT, WORKERS};
+use turborel_server::settings::{HOST, LISTEN, PORT, WORKERS};
 
 /// The entries `text` sets, each `NAME=VALUE`, as a value is shown.
 fn read_as_text(text: &str) -> Vec<String> {
@@ -242,4 +242,28 @@ fn the_hold_is_given_after_its_message() {
     let kept = given(&db, &config("f.toml", &[(&format!(" {WORKERS} "), 3_i128)]), read(text).unwrap()).unwrap();
     let names: Vec<&str> = kept.iter().map(|g| g.name.trim()).collect();
     assert_eq!(names, ["DATABASE.HOLD_MESSAGE", PORT, WORKERS, "DATABASE.HOLD"]);
+}
+
+/// Verifies: [EXTENSION] RULES.md D3110. A whole number `--set` or the file
+/// gives a text setting is its digits, as `--set REPLICATION.LISTEN=7423`
+/// says. A number's setting keeps it a number, and a choice given a number
+/// is refused as before, so no setting takes a number for another meaning.
+#[test]
+fn a_whole_number_given_a_text_setting_is_its_digits() {
+    let db = Database::new();
+    turborel_server::settings::declare(&db).unwrap();
+    turborel_server::settings::declare_replication(&db).unwrap();
+    let (name, value) = crate::setting("REPLICATION.LISTEN=7423").unwrap();
+    assert_eq!(value, Value::Exact(Decimal::new(7423, 0)), "--set reads digits as a number");
+    Given { name, value, from: None }.set(&db).unwrap();
+    assert_eq!(db.setting(LISTEN).unwrap(), Value::Char("7423".into()));
+    let filed = Given { name: LISTEN.to_owned(), value: Value::Exact(Decimal::new(7424, 0)), from: Some("f.toml:2:1".into()) };
+    filed.set(&db).unwrap();
+    assert_eq!(db.setting(LISTEN).unwrap(), Value::Char("7424".into()));
+    Given { name: WORKERS.to_owned(), value: Value::Exact(Decimal::new(3, 0)), from: None }.set(&db).unwrap();
+    assert_eq!(db.setting(WORKERS).unwrap(), Value::Exact(Decimal::new(3, 0)));
+    let choice = Given { name: "JOBS.POLICY".to_owned(), value: Value::Exact(Decimal::new(1, 0)), from: None };
+    let refused = choice.set(&db).unwrap_err();
+    assert!(refused.starts_with("cannot set JOBS.POLICY"), "{refused}");
+    assert_eq!(db.setting("JOBS.POLICY").unwrap(), Value::Char("AUTOMATIC".into()));
 }

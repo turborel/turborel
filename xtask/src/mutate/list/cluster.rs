@@ -3,13 +3,14 @@
 //! view refused as in doubt, a read giving a client's records as written, a
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
-//! read, the deadline of a record left PENDING and each step's isolation
-//! (RULES.md R-TEST-9, D3101, D3102, D3106, D3109).
+//! read, the deadline of a record left PENDING and each step's isolation,
+//! and a whole number given a text setting on the command line (RULES.md
+//! R-TEST-9, D3101, D3102, D3106, D3109, D3110).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 10] = [
+pub const CLUSTER: [Mutation; 11] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -109,5 +110,15 @@ pub const CLUSTER: [Mutation; 10] = [
         replacement: "        if false {",
         integration: &["service::the_log_service_stays_safe_under_faults"],
         unit: &["service::relay::tests::only_the_writer_of_the_claim_in_force_appends"],
+    },
+    Mutation {
+        name: "settings-digits-as-text",
+        package: Package::Turboreld,
+        breaks: "a whole number given a text setting on the command line is refused, as CLUSTER.RANGES=1 was",
+        file: "turboreld/src/config_file.rs",
+        original: "            if !matches!(self.value, Value::Exact(_)) {",
+        replacement: "            if true {",
+        integration: &["cluster::a_cluster_of_processes_stays_serializable_through_kills"],
+        unit: &["config_file::tests::a_whole_number_given_a_text_setting_is_its_digits"],
     },
 ];
