@@ -38,7 +38,7 @@ pub struct UserMade {
     pub sign_in: Option<SignIn>,
     /// Its default role, given only to a user created.
     pub role: Option<String>,
-    /// What it does to the user's certificate cutoff, of bits 5 and 6,
+    /// What it does to the user's certificate cutoff, of bits 6 and 7,
     /// written last (RULES.md D3022).
     pub cutoff: CutoffChange,
 }
@@ -150,7 +150,7 @@ mod tests {
         assert!(matches!(read(VERIFIER, &verifier), Ok(Change::User { made, .. }) if made == UserMade::default()));
         assert!(matches!(read(VERIFIER | OWNS, &verifier), Ok(Change::User { made, .. }) if made == owner));
         assert!(matches!(read(0, &[]), Ok(Change::User { verifier: None, .. })));
-        for flags in [OWNS, SIGN_IN, ROLE, LIMITS, 32, VERIFIER | 128, 128] {
+        for flags in [OWNS, SIGN_IN, ROLE, LIMITS, 64, 128, VERIFIER | 32] {
             assert_eq!(read(flags, &verifier).err(), Some(Code::Corrupt), "flags {flags}");
         }
     }

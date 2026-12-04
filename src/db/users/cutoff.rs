@@ -25,11 +25,11 @@ use crate::error::Result;
 use crate::log::record::Change;
 use crate::value::datetime::MICROS_PER_SECOND;
 
-/// The flag of a user's record whose cutoff follows the rest, its bit 5
+/// The flag of a user's record whose cutoff follows the rest, its bit 6
 /// (RULES.md D3022).
-const CUTOFF_SET: u8 = 32;
-/// The flag of a user's record that takes its cutoff away, its bit 6.
-const CUTOFF_TAKEN: u8 = 64;
+const CUTOFF_SET: u8 = 64;
+/// The flag of a user's record that takes its cutoff away, its bit 7.
+const CUTOFF_TAKEN: u8 = 128;
 
 /// \[EXTENSION\] What a user's log record does to its certificate cutoff
 /// (RULES.md D3022).
@@ -236,7 +236,7 @@ mod tests {
             change.put(&mut out);
             assert_eq!(CutoffChange::read(&mut Reader::new(&out, "user"), change.flag()).unwrap(), change);
         }
-        assert_eq!(CutoffChange::FLAGS & 31, 0, "apart from the verifier's, the owner's and what follows the verifier");
+        assert_eq!(CutoffChange::FLAGS & 63, 0, "apart from the bits of a user's record below bit 6");
         let both = CutoffChange::read(&mut Reader::new(&[0; 8], "user"), CutoffChange::FLAGS);
         assert_eq!(both.unwrap_err().code, Code::Corrupt);
         assert_eq!(CutoffChange::read(&mut Reader::new(&[0; 7], "user"), CUTOFF_SET).unwrap_err().code, Code::Corrupt);

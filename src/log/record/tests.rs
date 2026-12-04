@@ -380,12 +380,12 @@ fn user_record(flags: u8, rest: &[u8]) -> Vec<u8> {
 /// earlier build, its verifier byte 1 or 0, reads as it was written,
 /// owning nothing and keeping the user's cutoff as it is. A record that
 /// keeps a verifier, owns the database, and sets or takes away a cutoff
-/// reads so, each flag apart from the others. A flag no record sets, an
-/// owner or a cutoff changed by a record of no verifier, and a record that
-/// both sets and takes away a cutoff are refused as corrupt (SQLCODE -916).
-/// MC/DC pairs of the flags' refusal: a flag no record sets against none
-/// (1 | 128 against 1, both of a verifier), and a flag on a record of no
-/// verifier against one of a verifier (32 against 1 | 32, 2 against 1 | 2).
+/// reads so, each flag apart from the others. An owner or a cutoff
+/// changed by a record of no verifier, and a record that both sets and
+/// takes away a cutoff, are refused as corrupt (SQLCODE -916). MC/DC pairs
+/// of the flags' refusal: a flag on a record of no verifier against one of
+/// a verifier (64 against 1 | 64, 2 against 1 | 2). A flag no record sets
+/// is the test of `db::users::made`, as the bits below 6 are its own.
 #[test]
 fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
     use crate::db::CutoffChange;
@@ -401,11 +401,11 @@ fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
     assert_eq!(read(0, &[]), Ok((None, false, CutoffChange::Kept)), "an earlier build's drop");
     assert_eq!(read(1 | 2, &verifier), Ok((v(), true, CutoffChange::Kept)), "an owner's");
     let set = [verifier.clone(), 5_u64.to_le_bytes().to_vec()].concat();
-    assert_eq!(read(1 | 32, &set), Ok((v(), false, CutoffChange::Set(5))));
-    assert_eq!(read(1 | 2 | 32, &set), Ok((v(), true, CutoffChange::Set(5))), "an owner's cutoff");
-    assert_eq!(read(1 | 64, &verifier), Ok((v(), false, CutoffChange::Taken)));
-    assert_eq!(read(1 | 2 | 64, &verifier), Ok((v(), true, CutoffChange::Taken)), "an owner's cutoff taken");
-    for (flags, rest) in [(2, &verifier), (1 | 128, &verifier), (32, &set), (64, &verifier), (1 | 32 | 64, &set)] {
+    assert_eq!(read(1 | 64, &set), Ok((v(), false, CutoffChange::Set(5))));
+    assert_eq!(read(1 | 2 | 64, &set), Ok((v(), true, CutoffChange::Set(5))), "an owner's cutoff");
+    assert_eq!(read(1 | 128, &verifier), Ok((v(), false, CutoffChange::Taken)));
+    assert_eq!(read(1 | 2 | 128, &verifier), Ok((v(), true, CutoffChange::Taken)), "an owner's cutoff taken");
+    for (flags, rest) in [(2, &verifier), (64, &set), (128, &verifier), (1 | 64 | 128, &set)] {
         assert_eq!(read(flags, rest), Err(Some(Code::Corrupt)), "flags {flags}");
     }
 }

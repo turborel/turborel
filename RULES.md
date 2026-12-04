@@ -38973,12 +38973,13 @@ after the name was 1 of a verifier kept and 0 of a user dropped. It is
 now a byte of flags. Bit 0 is the verifier kept, bit 1 that the user
 owns the database (D2791), bits 2 to 4 that its limits, its way of
 signing in and its default role follow the verifier (D2795), bit 5
-that the cutoff follows all of them as eight bytes, and bit 6 that the
-cutoff is taken away. The record's `UserMade` carries the cutoff's
+that the default role is taken away, bit 6 that the cutoff
+follows all of them as eight bytes, and bit 7 that the cutoff is taken
+away, which fills the byte. The record's `UserMade` carries the cutoff's
 change beside the rest. A record of no verifier drops its user, gives
-it nothing and changes no cutoff, so any other flag on it, both bits 5
-and 6, or a flag no record sets is refused as corrupt (SQLCODE -916). A
-record an earlier build wrote sets none of bits 5 and 6 and reads as it
+it nothing and changes no cutoff, so any other flag on it, both bits 6
+and 7, or a flag no record sets is refused as corrupt (SQLCODE -916). A
+record an earlier build wrote sets none of bits 6 and 7 and reads as it
 did, keeping the cutoff as it is, and so does every record of a new
 verifier or a new user. A record of a cutoff gives nothing else, and
 one user's record may both own and change a cutoff. Replay of every
@@ -38986,8 +38987,7 @@ user's record goes through `Users::replay_created`, which gives the
 user what the record gives, then does what the flags say to the
 cutoff, as the statement itself does. A user dropped loses its cutoff. A
 checkpoint's image keeps the cutoffs last, after the future privileges
-(D3037), each a
-name and eight bytes after their count, so an image written before ends
+(D3037), each a name and eight bytes after their count, so an image written before ends
 where they would begin and reads whole with none. The log and the image
 stay version 1, and as a log record the cutoff reaches every replica.
 

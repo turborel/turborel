@@ -90,10 +90,10 @@ cutoff is logged in the user's own record, its verifier unchanged, so a
 replica and a replay alter the user as the primary did (D3022). That
 record's byte of flags has bit 0 of a verifier kept, bit 1 of a user
 that owns the database (D2791), bits 2 to 4 of its limits, way and
-default role after the verifier (D2795), bit 5 of a cutoff set, which
-follows all of them, and bit 6 of a cutoff taken away. One record may
-own and set a cutoff both, and replay restores all of it through
-`Users::replay_created`.
+default role after the verifier (D2795), bit 5 of a default role taken
+away, bit 6 of a cutoff set, which follows all of them, and bit 7 of a
+cutoff taken away. One record may own and set a cutoff both, and replay
+restores all of it through `Users::replay_created`.
 
 The records are logical. They speak of tables, generations and row ids,
 and none names a page of the data file. An engine may lay out its pages
