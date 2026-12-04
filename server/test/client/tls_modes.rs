@@ -147,6 +147,7 @@ fn a_local_socket_takes_no_tls_whatever_the_default() {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
     let socket = scratch.socket("s");
+    turborel_server::settings::declare(&db).unwrap();
     db.set_setting(turborel_server::settings::SOCKET, &turborel::value::Value::Char(socket.display().to_string().into())).unwrap();
     let _server = start(&db, &[]);
     let mut options = Options::new();
