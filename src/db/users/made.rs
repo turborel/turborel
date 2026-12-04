@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::log::record::Change;
 
 use super::limits::put_limit_values;
-use super::{SignIn, Users};
+use super::{SignIn, UserLimits, Users};
 
 /// Its verifier is kept.
 const VERIFIER: u8 = 1;
