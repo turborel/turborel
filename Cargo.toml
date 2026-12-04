@@ -3,10 +3,10 @@ name = "turborel"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
-description = "A relational database in Rust, to embed in a program or serve with turboreld. It speaks standard SQL, with XML, JSON, full-text search, spatial data, property graphs and vectors."
+description = "A complete relational database system. Embed it in a program, serve it with turboreld, or replicate and distribute it across nodes. It speaks standard SQL, with XML, JSON, full-text search, spatial data, property graphs and vectors."
 license = "BSD-2-Clause-Patent"
 repository = "https://github.com/turborel/turborel"
-keywords = ["database", "sql", "relational", "embedded", "dbms"]
+keywords = ["database", "sql", "relational", "embedded", "distributed"]
 categories = ["database-implementations", "database"]
 readme = "README.md"
 # The test and benchmark targets are declared below, in `test/` and `bench/`.
