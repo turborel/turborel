@@ -41395,9 +41395,9 @@ transaction held may be given again, as nothing durable named it. The
 generated name is not reserved against a written SPECIFIC, so a
 transaction that commits a routine whose written specific name is
 another's generated one first leaves that other its further `_n`, as
-before. The tests drive the issue's two sessions, eight sessions in a
-seeded order, eight threads, a restart through the image and through the
-log, and a standby.
+before. The tests drive two sessions that each define a procedure and
+prepare its CALL, eight sessions in a seeded order, eight threads, a
+restart through the image and through the log, and a standby.
 
 #### D3412. A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then
 

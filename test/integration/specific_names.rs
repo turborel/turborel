@@ -24,9 +24,9 @@ use turborel::value::{Decimal, Value};
 use crate::common::texts::texts;
 use crate::common::{Rng, Scratch, after_crash};
 
-/// The issue's procedure of session A.
+/// The procedure session A defines.
 const PA: &str = "CREATE PROCEDURE PA (IN A INTEGER) READS SQL DATA SELECT A INTO A FROM (VALUES 1) AS ONE (X)";
-/// The issue's procedure of session B.
+/// The procedure session B defines.
 const QB: &str = "CREATE PROCEDURE QB (IN A INTEGER) READS SQL DATA SELECT A INTO A FROM (VALUES 1) AS ONE (X)";
 
 /// What one transaction of `define` makes, a routine or method
@@ -159,7 +159,7 @@ fn later(db: &Database, name: &str) -> u64 {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.60 SR9s] (UV102); [DESIGN] RULES.md
-/// D3410, D3411. The issue's two sessions, of schema ANN. A defines PA
+/// D3410, D3411. Two sessions of schema ANN. A defines PA
 /// and prepares a CALL of it, which names PA's specific name, as ROUTINES
 /// does. B defines QB and commits. A's ROUTINES, a CALL prepared again and
 /// the one prepared before all name what they named, B's routine has

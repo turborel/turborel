@@ -8,7 +8,7 @@
 
 use super::super::{Mutation, Package};
 
-/// The issue's two sessions.
+/// Two sessions that each define a procedure and prepare its CALL.
 const PREPARED: &str = "specific_names::a_prepared_call_names_its_procedure_as_another_commits";
 /// Every kind of routine, kept and skipped.
 const KINDS: &str = "specific_names::every_kind_keeps_its_name_and_skips_what_rolled_back";
