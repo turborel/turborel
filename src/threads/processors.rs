@@ -8,13 +8,16 @@
 //! On Linux the count is that of the process, whatever thread asks. A
 //! session's thread may be held to fewer processors than its process
 //! (RULES.md D682), so the thread's own affinity, which the standard
-//! library reads, would undercount. The affinity is the process's first
-//! thread's (`Cpus_allowed_list` in `/proc/self/status`), which `taskset
-//! -p` sets. The quota is the least of the control group's and each of its
-//! parents', ceilinged, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us`
-//! over `cpu.cfs_period_us`), mounted where systems mount them,
-//! `/sys/fs/cgroup`. Elsewhere, or if those files cannot be read, it is
-//! the standard library's count of the asking thread.
+//! library reads, would undercount, and so may the first thread's, as a
+//! program or a tool spreading threads over processors may hold it to
+//! one. The affinity is the processors its threads allowed more than one
+//! may run on, or those it started on if every thread is held to one,
+//! within its control group's cpuset (`allowed.rs`, RULES.md D3070). The quota is the least of the control
+//! group's and each of its parents', ceilinged, of version 2 (`cpu.max`)
+//! or 1 (`cpu.cfs_quota_us` over `cpu.cfs_period_us`), mounted where
+//! systems mount them, `/sys/fs/cgroup`. Elsewhere, or if those files
+//! cannot be read, it is the standard library's count of the asking
+//! thread.
 //!
 //! What follows the count is kept with it. EXECUTOR.WORKERS of 0 reads it
 //! as each statement is planned, and each setting a program names
@@ -25,6 +28,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::sync::lock_builtin;
+
+mod allowed;
 
 /// \[DESIGN\] Where systems mount the control groups.
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
@@ -125,8 +130,9 @@ pub(crate) fn asked() -> usize {
         return thread();
     }
     let read = |path: &str| std::fs::read_to_string(path).ok();
-    let Some(allowed) = read(STATUS).as_deref().and_then(allowed_of) else { return thread() };
-    let quota = read(CGROUPS).and_then(|groups| quota_of(&groups, &read));
+    let groups = read(CGROUPS);
+    let Some(allowed) = allowed::allowed(&read, groups.as_deref()).map(|spans| allowed::count(&spans)) else { return thread() };
+    let quota = groups.and_then(|g| quota_of(&g, &read));
     quota.map_or(allowed, |q| allowed.min(q)).max(1)
 }
 
@@ -142,18 +148,9 @@ pub fn online() -> usize {
     found.unwrap_or_else(thread).max(1)
 }
 
-/// The processors the status `status` allows, by its list.
-fn allowed_of(status: &str) -> Option<usize> {
-    listed(status.lines().find_map(|l| l.strip_prefix(ALLOWED))?.trim())
-}
-
 /// The processors a list of ranges and single ones, `0-3,6`, names.
 fn listed(ranges: &str) -> Option<usize> {
-    ranges.split(',').try_fold(0_usize, |sum, part| {
-        let (first, last) = part.split_once('-').unwrap_or((part, part));
-        let span = last.trim().parse::<usize>().ok()?.checked_sub(first.trim().parse::<usize>().ok()?)?.checked_add(1)?;
-        sum.checked_add(span)
-    })
+    allowed::spans_of(ranges).map(|spans| allowed::count(&spans))
 }
 
 /// The least quota of the control groups `groups` names, and each of

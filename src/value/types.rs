@@ -32,6 +32,7 @@ mod descriptor;
 pub(crate) mod distinct;
 mod exact;
 pub mod family;
+mod identity;
 pub(crate) mod interval;
 mod json;
 pub(crate) mod lob;
@@ -60,6 +61,7 @@ pub use descriptor::{Descriptor, XmlSchemaNamed};
 pub use distinct::{DISTINCT, DistinctKind, DistinctType, USER_DEFINED_NAME};
 pub(crate) use exact::narrow_key;
 pub use exact::{BIGINT_NAME, EXACT, Exact, narrow_scale, wide_scale, word_holds};
+pub use identity::{Builtin, FamilyIdentity, Identity};
 pub use interval::{INTERVAL_DAY_TIME, INTERVAL_YEAR_MONTH, IntervalKind};
 pub use json::{JSON, JSON_NAME, JsonKind};
 pub use lob::{BLOB, BLOB_NAME, CLOB, CLOB_NAME, LARGE_NAME, LobType, NCLOB_NAME, OBJECT_NAME};
@@ -131,6 +133,12 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// RULES.md D120), if any. By default it is of none.
     fn family(&self) -> Option<&'static dyn family::Family> {
         None
+    }
+
+    /// \[DESIGN\] Which kind it is (RULES.md D3083). A kind built in says
+    /// so. Any other is known by its name, as it is registered.
+    fn identity(&self) -> Identity<'_> {
+        Identity::Named(self.name())
     }
 
     /// `t` as written in a `<data type>`.

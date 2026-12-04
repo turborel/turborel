@@ -1235,6 +1235,16 @@ as the core of its verification approach (§8).
 | D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
 | D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
 | D2965 | The databases a server serves each follow an equal share of the process's limit |
+| D2980 | ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages |
+| D2981 | Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it |
+| D2982 | An entry keeps the statement's whole text, its begin and end by the database's clock, its SQLSTATE and its rows, refused and failed statements among them |
+| D2983 | While no user's log is on, a statement asks one flag each snapshot published sets, and does nothing more |
+| D2984 | An entry is a log record of no transaction, appended under the checkpoint's gate and synced before its statement's reply, and one not kept fails the statement |
+| D2985 | The entries are held in memory in order of their records' positions and at the end of each checkpoint's image, and a record is taken from the image's position on |
+| D2986 | STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES bound the log, the database's settings, removing the oldest entries first |
+| D2987 | INFORMATION_SCHEMA.STATEMENT_LOG shows every entry to the owner and a holder those of the users it manages, and USERS shows whose log is on |
+| D2988 | A database that takes no change refuses a statement of a user whose log is on before it runs, as it keeps no entry |
+| D2989 | A log turned off, or of a user dropped, keeps its entries until retention removes them |
 | D3000 | MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped |
 | D3001 | The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages |
 | D3002 | A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner |
@@ -1274,9 +1284,11 @@ as the core of its verification approach (§8).
 | D3065 | A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement |
 | D3066 | Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules |
 | D3067 | A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave |
+| D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
+| D3083 | A kind of type and a family are known by the identity each declares, never by the address of its static |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -1296,6 +1308,15 @@ as the core of its verification approach (§8).
 | D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
 | D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
 | D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
+| D3250 | GRANT and REVOKE on future objects take every schema, or every schema an identifier owns, those created later among them |
+| D3251 | The database's owner grants on many schemas' future objects, the identifier on its own schemas', and a grantee WITH GRANT OPTION, not a holder of USER_ADMIN |
+| D3252 | An object takes a privilege of many schemas whose grantor grants it of its own right as granted by its schema's owner |
+| D3253 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope of each privilege, its schema or the owner of its schemas |
+| D3254 | The grants of many schemas the database's owner made pass to the next owner |
+| D3255 | REVOKE of a privilege of many schemas takes it and what it abandons, and leaves what objects took |
+| D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
+| D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
+| D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
 | D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
 | D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
 
@@ -16481,8 +16502,10 @@ degree by the threads the system runs at once (D290, D291), asked
 outside any statement (D405). A thread held to fewer processors than
 its process, as a session's thread may be, sees only those. Were the
 system asked by such a thread, every part after could be planned for
-those few. So on Linux the count is the process's, read of its first
-thread's affinity and its control groups' quotas whatever thread asks,
+those few. So on Linux the count is the process's, read of the
+processors its threads allowed more than one may run on, or else those
+it started on, within its cpuset (D3070), and its control groups'
+quotas whatever thread asks,
 and elsewhere it is asked as the database starts, by the thread
 starting it (D2520, `threads/processors.rs`).
 
@@ -36820,8 +36843,9 @@ So the count is kept with the database and asked again as any of its
 settings changes and as a program asks, as `turboreld` does on SIGHUP
 (`threads/processors.rs`, `db/settings/live.rs`,
 `Database::reread_processors`). On Linux it is the process's, whatever thread asks
-(D682). That is the processors its first thread may run on, which
-`taskset -p` sets (`Cpus_allowed_list` of `/proc/self/status`), no more
+(D682). That is the processors its threads allowed more than one may
+run on, as `taskset -a -p` sets them, or else those it started on, within
+its control group's cpuset (D3070), no more
 than the least quota of its control group and each parent's, rounded
 up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
 `cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
@@ -39565,6 +39589,134 @@ database opened or closed moves the others' shares within seconds.
 MEMORY.LIMIT_BYTES set on one gives it its own limit in place of its
 share.
 
+#### D2980. ALTER USER name SET STATEMENT LOG ON or OFF turns a user's log of statements on or off, run by the owner or by a holder of USER_ADMIN of a user it manages
+
+An auditor asks what one user ran, and only that user. The statement is
+a new form of ALTER USER (`parser/users.rs`), as a user's other
+properties are, and is checked as they are, the owner allowed every
+user and a holder of USER_ADMIN only a user it manages (D2743), refused
+42T01 otherwise (D2748). It is made at once, apart from any transaction,
+as every user statement is. A user that does not exist is refused
+(SQLCODE -103). STATEMENT, LOG and OFF are non-reserved words, and SET
+and ON key words. `Database::set_statement_log` is the API's.
+
+#### D2981. Whether a user's log is on is kept with the user, logged as a record of its own and kept at the end of a checkpoint's image, so every replica holds it
+
+The switch is a set of users in `Users`, as the users allowed to create
+roles are. Turned on or off it is logged as record kind 34 (user
+statement log), a definition made outside any transaction, replayed by
+recovery and by every member of a group of replicas. The image keeps the
+users whose log is on at its end, after the default roles, so an older
+image reads whole with none. A user dropped loses its switch. The
+format's versions stay 1.
+
+#### D2982. An entry keeps the statement's whole text, its begin and end by the database's clock, its SQLSTATE and its rows, refused and failed statements among them
+
+Each call that gives a session a statement as text runs it through
+`Session::logged` (`db/users/statement_log/run.rs`), which begins the
+entry before the statement and completes it after. The calls are
+`execute` and `run`, `direct`, `open_cursor`, `declare_cursor`,
+`prepare`, `execute_prepared` and its kinds and `open_prepared`. A call
+within one of them is the same statement and keeps no entry of its own,
+as a flag in the session tells.
+
+- The user is the one the session signed in as, whatever role or user it
+  then takes, so no SET ROLE hides it.
+- A statement refused or failed is kept with the condition's SQLSTATE
+  and no rows.
+- A statement that completes keeps its completion's SQLSTATE and the
+  rows it changed.
+- A query is kept as its cursor is closed, with the rows fetched from it
+  and the SQLSTATE of a fetch that failed, else of the warning it opened
+  with, if any. A cursor closed without its rows read counts those read.
+- A statement prepared is kept each time it runs, with its text. Its
+  prepare is kept only if it is refused, so a statement prepared once and
+  run often is one entry a run.
+- The times are microseconds from 1970 by the database's clock, so a
+  test sets them.
+
+#### D2983. While no user's log is on, a statement asks one flag each snapshot published sets, and does nothing more
+
+A user whose log is off must pay nothing measurable. Each snapshot
+published sets a shared flag, whether any user's log is on
+(`Database::publish`). A statement asks it first, one atomic load, and
+runs as before while it is down. Only while some log is on does a
+session look its user up, once, in its own snapshot. The unit test
+`a_statement_with_no_log_on_takes_one_branch` shows the branch takes no
+snapshot.
+
+#### D2984. An entry is a log record of no transaction, appended under the checkpoint's gate and synced before its statement's reply, and one not kept fails the statement
+
+An entry is record kind 35 (statement logged), of no transaction, so it
+is replayed at once wherever it stands, by recovery and by every member
+of a group. It is appended under the checkpoint's gate, as every change
+a checkpoint writes is, and synced before the statement's reply, so a
+crash or a failover loses no entry of a statement that was answered.
+An entry that cannot be appended or synced replaces the statement's
+outcome with that error, so a client is never told a statement ran that
+the log does not hold. A cursor's entry, kept as it is closed, tells
+such a failure as an event, as a close returns nothing (D40). A
+database with no log keeps its entries in memory alone. A text past
+what a record holds is refused (SQLCODE -900).
+
+#### D2985. The entries are held in memory in order of their records' positions and at the end of each checkpoint's image, and a record is taken from the image's position on
+
+The entries are a store of the database, shared by its snapshots
+(`Ran::statement_log`, `db/users/statement_log/kept.rs`). Each is taken
+in at its record's position, in order, and the store keeps the least
+position a record replayed is taken at. A checkpoint shuts the gate, so
+its image holds each entry before the position it holds every change
+before and no other. Opened from that image, the store holds the
+image's entries, and a record replayed is taken only from that position
+on, so none is taken twice, by recovery or by a backup following from an
+export. The image keeps them last, after the future privileges (D3037)
+and the users the owner protects (D3063), with the users whose log is
+on before the entries. An image written before any of the sections at
+its end, or before the logs alone, reads whole, each section it lacks
+read as none, so the image's format stays at version 1 (`db/image.rs`).
+
+#### D2986. STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES bound the log, the database's settings, removing the oldest entries first
+
+STATEMENT_LOG.RETAIN_DAYS (key 110) keeps entries whose statement ended
+less than that many days ago by the database's clock, 30 by default, a
+month of audit. STATEMENT_LOG.RETAIN_BYTES (key 111) keeps the newest
+entries whose bytes fit, 16 MiB by default, small beside a database's
+memory, as every entry is held there. An entry counts its user's and its
+text's bytes and the 41 its other fields take in a record. Zero turns
+either bound off. They are the database's, logged and replicated, so
+every member removes the same entries. Retention is applied as an entry
+is taken in, as the log is read and as an image is made, oldest first.
+
+#### D2987. INFORMATION_SCHEMA.STATEMENT_LOG shows every entry to the owner and a holder those of the users it manages, and USERS shows whose log is on
+
+STATEMENT_LOG (`system/statement_log.rs`) has USER_NAME, ENTRY, PART,
+STATEMENT, BEGAN, ENDED, RETURNED_SQLSTATE and ROW_COUNT, the last two
+named as GET DIAGNOSTICS names them, as SQLSTATE is a reserved word. ENTRY is the position
+of the entry's record, which orders the entries. STATEMENT is a
+character string of at most 32767 characters, so a longer text is shown
+in several rows, numbered by PART from 1, in order. The owner sees every
+entry, and a holder of USER_ADMIN those of the users it manages, as
+USERS shows them (D2747). Any other user sees none, its own neither, as
+an audit is not the audited user's to read. USERS gains STATEMENT_LOG,
+YES or NO.
+
+#### D2988. A database that takes no change refuses a statement of a user whose log is on before it runs, as it keeps no entry
+
+A backup follows the log its primary writes and appends nothing to it,
+so it could keep no entry. A statement of a user whose log is on is
+refused there before it runs, as `taking_changes` refuses a change
+(SQLCODE -917, SQLSTATE 25000), so no statement escapes the log by being
+sent to a backup. The entry's append asks again under the gate, so a
+primary deposed meanwhile appends nothing.
+
+#### D2989. A log turned off, or of a user dropped, keeps its entries until retention removes them
+
+Turned off, a user's log takes no more entries, and those it has stay
+until STATEMENT_LOG.RETAIN_DAYS or STATEMENT_LOG.RETAIN_BYTES removes
+them, so an audit is not erased by its subject's administrator. A user
+dropped keeps its entries likewise.
+
+
 #### D3000. MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped
 
 A program that runs a database for its owner needs a monitoring user
@@ -40176,6 +40328,47 @@ and the ends of its connections, still finds it out of reach while it
 holds either role, so the holder gives a role and takes it back, but
 never signs in as the user that holds it.
 
+#### D3070. The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset
+
+On Linux the processors a database counts (D2520) were those its
+process's first thread may run on, read whatever thread asks (D682).
+Linux keeps an affinity for each thread, not for the process. A program
+that embeds the database may hold its first thread to one processor, and
+a tool that spreads a process's threads over processors holds each of
+them to one. The count then fell to one while the process ran on many,
+and EXECUTOR.WORKERS of 0 planned every statement after that setting
+change on one thread. A run of a bench under such a tool planned its
+joins in parallel or not by whether the tool had yet held the first
+thread when a setting changed, and its joins of tables many times their
+pool ran far slower when not. Joining what every thread may run on is
+not enough, as under such a tool the threads together may hold only a
+few processors.
+
+So a thread held to one processor is taken as placed there, which says
+nothing of what the process may use. The set counted is every processor
+any thread allowed more than one may run on. If every thread is held to
+one, it is the processors the process started on, as its first thread's
+affinity was first read, once in the life of the process, as the first
+database asks, before a program or a tool has held any thread. If that
+read found none, it is those the threads hold. The set is within the
+processors the control group's cpuset gives, of the nearest group that
+gives one, the process's own or a parent's, of version 2
+(`cpuset.cpus.effective`) or of version 1's cpuset hierarchy
+(`cpuset.effective_cpus`). Each processor is counted once, and the
+quota then bounds the count, as before (D2520). Each thread's status
+under `/proc/self/task` names its list (`Cpus_allowed_list`), and a
+thread that ends as they are read is passed over
+(`threads/processors/allowed.rs`).
+
+A cpuset or a quota changed, as a container's is, moves the count at
+once. An affinity given every thread, as `taskset -a -p` gives it, moves
+it when it is of more than one processor. A thread held to one, the
+first or a session's (D682), leaves it. An operator who holds a running
+server to one processor does so by its control group's cpuset or quota,
+which the count follows. The statuses cost a file a thread, read only
+as a setting changes or a program asks, never as a statement is planned
+(D405).
+
 
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 
@@ -40284,6 +40477,36 @@ update and delete rows and then collect, roll writes back, crash with
 writes committed and under way, and follow a primary on a replica, and
 compare the ranks before and after. Before this change the ranks after
 an update counted the documents it replaced until collection.
+
+#### D3083. A kind of type and a family are known by the identity each declares, never by the address of its static
+
+The spatial support types, the geometry types, the linear referencing
+types and the families of the first two were told apart by comparing
+the address of a kind's static with each of theirs. A static of no size
+has no address of its own, and VECTOR's is of no size, so a linker may
+place it where ST_Vector's or another support type's static is. In a
+binary laid out so, VECTOR(3) was taken as a spatial support type, and
+an ORDER BY of it raised its error with that type's hint. Another build
+of the same source never did, so the fault came and went with the
+layout of each test binary and not with any timing.
+
+Each kind now declares which it is (`SqlType::identity`). A kind built
+in beyond the standard says so, VECTOR, each geometry type, support type
+and linear referencing type, ST_TINElement, UUID, FULLTEXT and
+FT_PATTERN, each of its own (`value/types/identity.rs`). Any other kind
+is known by the name it is registered by, which no two kinds of a
+database share. Each family declares which it is too (`Family::identity`).
+Every check of a kind or a family compares those, never an address.
+
+A registry still asks whether a kind it holds is the very registration
+it is given, as a plug-in's type, installed again, is another object of
+the same name. That compares the registration, a reference of a size,
+not which kind of type it is.
+
+The test (`value/types/identity/tests.rs`) takes every kind built in and
+finds an identity for each that no other has, VECTOR no spatial kind,
+and the three families apart. The mutation that gives VECTOR ST_Vector's
+identity fails it.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
@@ -40663,6 +40886,106 @@ RECOVERED once the group does, and SUPERSEDED after the owner changed the
 noted password first, each again after that member restarts, all as a
 holder of MONITOR, while another member and a user of no such role show
 no row (`turboreld/test/recovery_outcome.rs`).
+
+#### D3250. GRANT and REVOKE on future objects take every schema, or every schema an identifier owns, those created later among them
+
+A grant on a schema's future objects (D3030) needs the schema, so a
+role meant to read what every user makes still needed a grant as each
+schema appeared, and a table in a new schema missed the role. So a
+`<schema object set>` takes a `<schema scope>`, SCHEMA `<schema name>` as
+before, ALL SCHEMAS, or SCHEMAS OWNED BY `<authorization identifier>`,
+whose BNF is Turborel's beside D3030's. The schemas of the last are
+those the identifier owns as each object is created, whenever the
+schema was made. Turborel has no statement that hands a schema to
+another owner, so a schema's owner is the one it was made for. ON ALL
+takes the objects every such schema holds now, as D3035 takes one
+schema's. The identifier need not be a user yet, as a grantee need not.
+
+#### D3251. The database's owner grants on many schemas' future objects, the identifier on its own schemas', and a grantee WITH GRANT OPTION, not a holder of USER_ADMIN
+
+A schema's owner grants on its future objects as it owns each of them
+(D3032). Every schema has no owner but the database's (D43), so the
+database's owner grants on every schema's future objects and on those
+of the schemas any identifier owns, and holds each grantably. The
+identifier grants on its own schemas' too, as it would on each of them.
+A grantee WITH GRANT OPTION grants on in turn, and one holding none is
+refused (SQLCODE -104). USER_ADMIN manages users, not data (D2741), and
+D3032 kept it from a schema's future objects, so it grants on no
+schema's here either. A database with no owner has none to grant on
+every schema's.
+
+#### D3252. An object takes a privilege of many schemas whose grantor grants it of its own right as granted by its schema's owner
+
+An object takes a privilege on its schema's future objects from a
+grantor that holds it on the object grantably (D3033). The database's
+owner holds nothing on another's objects, so its grants would grant
+nothing. So the object takes a privilege of many schemas whose grantor
+grants it of its own right (D3251) as granted by its own owner, the
+schema's, who holds each privilege on it grantably. That owner may then
+revoke it from the object as any it granted, and REVOKE's rules serve
+it unchanged. A grantee's grant of many schemas is granted by that
+grantee, in the rounds of D3033, once its own is. Two alike, of one
+schema and of many, are granted once. The tables, views and sequence
+generators of a `<schema definition>` take them too, once the schema is
+made, so a schema made after the grant with its tables is covered.
+
+#### D3253. INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope of each privilege, its schema or the owner of its schemas
+
+FUTURE_PRIVILEGES (D3038) gains SCHEMA_SCOPE, SCHEMA, ALL SCHEMAS or
+SCHEMAS OWNED BY as the statement writes them, and SCHEMA_OWNER, the
+identifier of the last. OBJECT_SCHEMA names the schema of the first and
+is null of the others, as SCHEMA_OWNER is null but of the last. Its
+rows are shown to the same grantees and grantors as before.
+
+#### D3254. The grants of many schemas the database's owner made pass to the next owner
+
+A grant of many schemas stands while its grantor grants it of its own
+right, or holds it grantably by one that stands (D3255). ALTER DATABASE
+OWNER TO, or a user made the owner as it is created, would leave the
+former owner's grants with no ground, and the tables made after would
+silently miss them. So those it made pass to the new owner as its
+grantor, in the same change, live and as the log replays it, and two
+then alike are one, grantable if either was. One the former owner made
+on its own schemas stays its own, as it still owns them.
+
+#### D3255. REVOKE of a privilege of many schemas takes it and what it abandons, and leaves what objects took
+
+REVOKE ON FUTURE of many schemas takes the descriptors as of one schema
+(D3034). A grant stands if its grantor grants it of its own right
+(D3251), or holds it grantably by one that stands, so what the revoked
+grant option held up is abandoned, RESTRICT refuses (2B000) and CASCADE
+takes it. The privileges objects took stay theirs.
+
+#### D3256. A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared
+
+A statement on one schema locks that schema (D3036). One on many would
+have to lock every schema, those made meanwhile too. So it locks
+DEFINITION_SCHEMA.FUTURE_PRIVILEGES exclusively, a name no object has,
+and each CREATE of a table, view or sequence generator holds it shared
+until it commits. No object is made between what such a statement saw
+and its commit, and a replay finds what it found. It is logged as its
+text, so it holds on every member of a group and after recovery.
+
+#### D3257. A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none
+
+The image's sections at its end come in the order each landed, sign-ins,
+default roles, the privileges of one schema in D3037's layout, unchanged,
+certificate cutoffs, protected users and logs of statements. A new
+section is appended, never put before one already there, so an image of
+each earlier shape still reads. So the privileges of many schemas come
+last, a list of their own with a scope tag on each, 0 for every schema
+or 1 and the owner of the schemas. An image that ends before them reads
+with none, and the format stays version 1. The definitions keep those of
+one schema first, each in its order, as the image reads them back, so
+an image read back is the same list.
+
+#### D3258. A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them
+
+A grant on the schemas a user owns would be left over a user dropped,
+and would hold again for a user made later of the same name. So DROP
+USER is refused while any is granted, as it is of the database's owner,
+until they are revoked. A role dropped takes the grants to and by it
+(D3034), and those on the schemas it owns with them.
 
 #### D3330. A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal
 

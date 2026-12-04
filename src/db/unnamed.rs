@@ -25,11 +25,12 @@ impl Session {
     ///
     /// Any error of the cursor specification or of reading its rows.
     pub fn open_cursor(&self, sql: &str) -> Result<Cursor> {
-        self.open_lexed(sql, None)
+        self.logged(sql, || self.open_lexed(sql, None))
     }
 
     /// `open_cursor` of `sql`, lexed whole as `lexed` gives it, if its
-    /// caller lexed it (`Session::direct`).
+    /// caller lexed it (`Session::direct`). Its entry in its user's log is
+    /// kept by its caller.
     pub(super) fn open_lexed(&self, sql: &str, lexed: Option<Result<Lexed>>) -> Result<Cursor> {
         self.wait_if_hinted(sql)?;
         // [ISO/IEC 9075:1992 §18.1 Table 22] It is a <direct select
@@ -112,7 +113,7 @@ impl Session {
             opened.paused();
         }
         self.replied(&tx, Ok(()))?;
-        Ok(Cursor { columns, rows, db: self.db.clone(), stop: Arc::clone(&self.stop), timed, zone: self.now.get().zone })
+        Ok(Cursor { columns, rows, db: self.db.clone(), stop: Arc::clone(&self.stop), timed, zone: self.now.get().zone, logged: None })
     }
 }
 

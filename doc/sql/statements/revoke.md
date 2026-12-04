@@ -136,7 +136,11 @@ alone, so objects created after it take those privileges no more. It
 leaves the privileges objects already took, which REVOKE ON ALL or a
 REVOKE naming the object takes. A grant on future objects made by the
 grant option lost is abandoned, so RESTRICT refuses and CASCADE takes
-it too.
+it too. IN ALL SCHEMAS and IN SCHEMAS OWNED BY take the grants on every
+schema's future objects, or on those of the schemas an identifier owns,
+in the same way, and leave what objects took. A user whose schemas'
+future objects are granted on is dropped only once those grants are
+revoked, and a role dropped takes the grants on its schemas' with it.
 
 REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 
@@ -147,8 +151,8 @@ REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 3. Of GRANTED BY CURRENT_USER, the session has a current user. Of
    GRANTED BY CURRENT_ROLE, it has set a role.
 4. The transaction is not READ ONLY.
-5. Of a schema object set, the schema exists and the privileges are
-   those GRANT takes of one.
+5. Of a schema object set, the schema exists, if it names one, and the
+   privileges are those GRANT takes of one.
 
 ## PRIVILEGES
 
@@ -169,7 +173,7 @@ owner or a holder of USER_ADMIN.
 | 23000 | -201 | A constraint no longer holds of the rows of a table reverted |
 | 25000 | -917 | The transaction is READ ONLY |
 | 3F000 | -103 | The schema of a schema object set does not exist |
-| 2B000 | -103 | RESTRICT, and a grant on a schema's future objects would be abandoned |
+| 2B000 | -103 | RESTRICT, and a grant on future objects, of one schema or of many, would be abandoned |
 | 01006 | 0 | Not an error: a privilege named was not granted, and is not taken |
 
 ## EXAMPLES
@@ -337,6 +341,55 @@ turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no SELECT privilege on ANN.MI
 PROJECTS keeps the privileges it took. MILESTONES came after the revoke,
 so it took none.
 
+### Privileges on every schema's future objects
+
+The examples go on from those of GRANT on every schema's future tables.
+ANN granted CAROL SELECT on them, and INSERT on those of BOB's schemas,
+and ORDERS, in BOB's schema LEDGER made after, took both. Run by ANN
+*(extension)*:
+
+```sql
+REVOKE INSERT ON FUTURE TABLES IN SCHEMAS OWNED BY BOB FROM CAROL RESTRICT;
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+Then by BOB:
+
+```sql
+CREATE TABLE LEDGER.RETURNS (ID INTEGER);
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+Then by CAROL:
+
+```sql
+INSERT INTO LEDGER.ORDERS VALUES (2, 'Desk');
+INSERT INTO LEDGER.RETURNS VALUES (1);
+SELECT COUNT(*) FROM LEDGER.RETURNS;
+```
+
+```
+OK
+turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no INSERT(ID) privilege on LEDGER.RETURNS [X3.135-1986 §8.7 SR1; X3.135-1986 §6.6 SR3] (at character 12)
+
+----------------------
+                    0
+(1 row)
+```
+
+ORDERS keeps the INSERT it took. RETURNS came after the revoke, so it
+took SELECT alone, from the grant on every schema's future tables.
+
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.37. Of a collation or a character set it is
@@ -352,7 +405,8 @@ Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
 (T332). The roles of every database, USER_ADMIN, REPLICATION_ADMIN,
 OPERATOR, MONITOR and BACKUP, and their revoke whoever granted them, are
-an extension, and so is REVOKE on a schema object set (RULES.md D3030).
+an extension, and so is REVOKE on a schema object set (RULES.md D3030), with its scopes of many schemas
+(RULES.md D3250).
 
 ## SEE ALSO
 

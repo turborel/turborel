@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER USER: give a user a new password, new limits, a default role, a new way of signing in or a certificate cutoff, allow it to create roles, or protect it *(extension)*
+ALTER USER: give a user a new password, new limits, a default role, a new way of signing in or a certificate cutoff, allow it to create roles, protect it, or turn a log of its statements on or off *(extension)*
 
 ## SYNOPSIS
 
@@ -16,6 +16,7 @@ ALTER USER: give a user a new password, new limits, a default role, a new way of
     | ALTER USER <authorization identifier> [ NOT ] PROTECTED
     | ALTER USER <authorization identifier> <user property>...
     | ALTER USER <authorization identifier> <certificate cutoff>
+    | ALTER USER <authorization identifier> SET STATEMENT LOG { ON | OFF }
 
 <sign-in mechanisms> ::=
       PASSWORD [ <character string literal> ] [ OR CERTIFICATE ]
@@ -30,8 +31,9 @@ ALTER USER: give a user a new password, new limits, a default role, a new way of
 
 A `<user property>`, a `<user limit>` or a `<default role>`, is as
 [CREATE USER](create-user.md) gives it. SIGN, CERTIFICATE, REFUSE,
-CERTIFICATES, ISSUED, BEFORE and PROTECTED are non-reserved words, and
-IN, BY, OR, NO, NOT, TIMESTAMP and CURRENT_TIMESTAMP key words.
+CERTIFICATES, ISSUED, BEFORE, PROTECTED, STATEMENT, LOG and OFF are
+non-reserved words, and IN, BY, OR, NO, NOT, TIMESTAMP,
+CURRENT_TIMESTAMP, SET and ON key words.
 
 ## DESCRIPTION
 
@@ -99,6 +101,17 @@ reach, and NOT PROTECTED takes it back in *(extension)*. Only the
 database's owner runs either. INFORMATION_SCHEMA.USERS shows it in
 PROTECTED ([Protected users](../../operator/05-users.md#protected-users)).
 
+ALTER USER ... SET STATEMENT LOG ON turns on a log of the user's
+statements, and OFF turns it off. While it is on, each statement the
+user's sessions send is kept whole, with its begin and end times, its
+SQLSTATE and the rows it changed or fetched, refused and failed
+statements among them. Turned off, the log takes no more entries and
+keeps those it has until STATEMENT_LOG.RETAIN_DAYS or
+STATEMENT_LOG.RETAIN_BYTES removes them. INFORMATION_SCHEMA.STATEMENT_LOG
+shows the entries, and INFORMATION_SCHEMA.USERS shows in STATEMENT_LOG
+whose log is on ([A user's log of
+statements](../../operator/05-users.md#a-users-log-of-statements)).
+
 A holder of USER_ADMIN, a role the owner grants *(extension)*, alters
 any user but the owner, the holders, itself, a user the owner protects,
 and a user that holds BACKUP, MONITOR or a role, a schema, the right to
@@ -131,6 +144,8 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    right to create roles or a privilege the holder does not hold.
 10. PROTECTED and NOT PROTECTED are run by the database's owner.
 
+9. Of SET STATEMENT LOG, the switch is ON or OFF.
+
 ## PRIVILEGES
 
 The database's owner, or a holder of USER_ADMIN, the role the owner
@@ -145,7 +160,7 @@ PROTECTED and NOT PROTECTED, the owner alone.
 | 0A000 | -900 | A limit is past 4294967295 |
 | 22007 | -301 | The timestamp string of a cutoff writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, PROTECTED after NOT, a whole `<user property>` or a whole `<certificate cutoff>` is not written |
+| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, PROTECTED after NOT, a whole `<user property>`, a whole `<certificate cutoff>`, or STATEMENT LOG and ON or OFF after SET is not written |
 | 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, a holder gives CREATE ROLE it may not use or makes USER_ADMIN or OPERATOR a default role, or PROTECTED or NOT PROTECTED is run by other than the owner |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR, itself, protected, or holds BACKUP, MONITOR or what rule 9 names |
@@ -292,12 +307,35 @@ OK
 turborel: SQLCODE -102 (SQLSTATE 42000): expected PROTECTED, found end of statement (at character 20)
 ```
 
+BOB's log of statements turned on, shown, and turned off:
+
+```sql
+ALTER USER BOB SET STATEMENT LOG ON;
+SELECT USER_NAME, STATEMENT_LOG FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'BOB';
+COMMIT;
+ALTER USER BOB SET STATEMENT LOG OFF;
+ALTER USER NOPE SET STATEMENT LOG ON;
+ALTER USER BOB SET STATEMENT LOG;
+```
+
+```
+OK
+ USER_NAME                                                    | STATEMENT_LOG
+--------------------------------------------------------------+---------------
+ BOB                                                          | YES
+(1 row)
+OK
+OK
+turborel: SQLCODE -103 (SQLSTATE 42000): there is no user NOPE (at character 11)
+turborel: SQLCODE -102 (SQLSTATE 42000): expected ON or OFF, found end of statement (at character 32)
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement that changes a
 user, nor a limit, a default role or a certificate cutoff of one, nor
-how it signs in, nor one that protects a user. Which identifiers are
-authorization identifiers is
+how it signs in, nor one that protects a user, nor a log of its
+statements. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO

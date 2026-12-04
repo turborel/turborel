@@ -278,6 +278,9 @@ pub struct Cursor {
     pub(super) stop: Arc<Stop>,
     /// Its work, timed, to tell if it is slow (`db/slow.rs`).
     pub(super) timed: Option<super::slow::Timed<String>>,
+    /// \[EXTENSION\] Its statement's entry in its user's log, kept as it is
+    /// closed (`db/users/statement_log/run.rs`).
+    pub(super) logged: Option<Box<super::users::Logged>>,
     /// Its session's time zone displacement as it was opened, its times
     /// and timestamps without time zone shown in [ISO/IEC 9075:1992 §6.1
     /// GR5].
@@ -291,6 +294,7 @@ impl Drop for Cursor {
             lock_builtin(&self.rows).take();
             timed.done(&self.db, &self.stop);
         }
+        self.log_closed();
     }
 }
 
@@ -313,6 +317,9 @@ impl Cursor {
         if let Some(timed) = self.timed.as_mut() {
             timed.paused();
             timed.rows(u64::from(matches!(next, Ok(Some(_)))));
+        }
+        if let Some(logged) = self.logged.as_mut() {
+            logged.fetched(&next);
         }
         let mut next = self.db.noted(next)?;
         if let Some(row) = next.as_mut() {

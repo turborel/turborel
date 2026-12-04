@@ -48,6 +48,12 @@ impl Session {
     /// not end a load. SQLCODE -910 if `p` is not such an INSERT. As
     /// `execute_prepared`.
     pub fn execute_prepared_rows(&self, p: &Prepared, rows: &[Row], load: Load) -> Result<Completion> {
+        self.logged(p.sql(), || self.rows_unlogged(p, rows, load))
+    }
+
+    /// `execute_prepared_rows`'s work, whose entry in its user's log it
+    /// keeps.
+    fn rows_unlogged(&self, p: &Prepared, rows: &[Row], load: Load) -> Result<Completion> {
         if p.kind != Kind::Statement {
             return Err(super::super::write::not_given());
         }
@@ -80,6 +86,12 @@ impl Session {
     /// As `execute_prepared_rows`. SQLSTATE 07001 if `lanes` has not a
     /// column for each parameter.
     pub fn execute_prepared_lanes(&self, p: &Prepared, lanes: Arc<Lanes>, load: Load) -> Result<Completion> {
+        self.logged(p.sql(), || self.lanes_unlogged(p, lanes, load))
+    }
+
+    /// `execute_prepared_lanes`'s work, whose entry in its user's log it
+    /// keeps.
+    fn lanes_unlogged(&self, p: &Prepared, lanes: Arc<Lanes>, load: Load) -> Result<Completion> {
         if p.kind != Kind::Statement {
             return Err(super::super::write::not_given());
         }

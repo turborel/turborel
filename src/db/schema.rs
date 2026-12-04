@@ -226,8 +226,9 @@ impl State {
         let routines_warned = self.schema_routines(&s, &owner)?;
         let modules_warned = self.schema_modules(&s, zone, (made, epochs), &mut built)?;
         self.schema_triggers(&s)?;
-        // [EXTENSION] Its node and edge tables' SYS_GRAPH (RULES.md D143).
-        self.refresh_sys_graphs()?;
+        // [EXTENSION] Its node and edge tables' SYS_GRAPH (RULES.md D143), and
+        // its objects' privileges on future objects (RULES.md D3252).
+        self.refresh_sys_graphs().and_then(|()| self.schema_takes_future(&s))?;
         let graphs_warned = self.schema_graphs_made(&s, &owner)?;
         let warned = warned.contains(&true) || routines_warned || modules_warned || graphs_warned;
         Ok((owner, descs.into_iter().map(|d| (d.name.ident, d.engine)).collect(), warned, asserted, built))
