@@ -102,7 +102,7 @@ fn a_pinned_users_sign_in_and_protection_are_refused_to_the_owner() {
     assert_eq!(failure(db.session("OWNER").run("ALTER USER svc RENAME TO other")).0, Code::Syntax, "no rename");
     assert_eq!(svc(&db), ["CERTIFICATE YES"], "nothing changed");
     assert!(db.is_user("SVC").unwrap());
-    committed(&db, "OWNER", &["REVOKE BACKUP FROM svc", "REVOKE MONITOR FROM svc"]);
+    committed(&db, "OWNER", &["REVOKE BACKUP FROM svc RESTRICT", "REVOKE MONITOR FROM svc RESTRICT"]);
     committed(&db, "OWNER", &["ALTER USER svc CONNECTION LIMIT 2", "ALTER USER svc PROTECTED", "ALTER USER svc NO CREATE ROLE"]);
     committed(&db, "OWNER", &["ALTER USER dan PASSWORD 'o'", "ALTER USER dan NOT PROTECTED", "DROP USER dan"]);
     assert!(!db.is_user("DAN").unwrap(), "a user not pinned dropped");
