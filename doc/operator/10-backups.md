@@ -365,7 +365,7 @@ opened, so no directory is made and nothing is written. Here BOB, granted
 BACKUP, names a store the list leaves out.
 
 ```
-turborel: SQLCODE -104 (SQLSTATE 42T02): [EXTENSION] RULES.md D3050: the backup target memory:elsewhere is under none of the node's BACKUP.TARGETS, nor ARCHIVE.TARGET
+turborel: SQLCODE -104 (SQLSTATE 42T02): the backup target memory:elsewhere is under none of the node's BACKUP.TARGETS, nor ARCHIVE.TARGET
 ```
 
 The owner sets ARCHIVE.TARGET by SQL, so SET DATABASE of an

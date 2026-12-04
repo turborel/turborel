@@ -45,11 +45,8 @@ fn refusal(s: &Session, sql: &str) -> (Code, SqlState) {
 const NOT_ALLOWED: (Code, SqlState) = (Code::Privilege, SqlState::TARGET_NOT_ALLOWED);
 
 /// What the refusal of `memory:elsewhere` says, as the Operator's Guide
-/// shows it.
-const TOLD: &str = concat!(
-    "[EXTENSION] RULES.md D3050: the backup target memory:elsewhere ",
-    "is under none of the node's BACKUP.TARGETS, nor ARCHIVE.TARGET"
-);
+/// shows it, the decision its source cites left out.
+const TOLD: &str = "the backup target memory:elsewhere is under none of the node's BACKUP.TARGETS, nor ARCHIVE.TARGET";
 
 /// The backups the history records, by state.
 fn recorded(s: &Session) -> Vec<String> {
