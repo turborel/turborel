@@ -501,11 +501,11 @@ COMMIT;
 ```
 
 ```
- USER_NAME                                                    | STATEMENT                                                    | RETURNED_SQLSTATE |             ROW_COUNT
+ USER_NAME                                                    | STATEMENT                                                    | RETURNED_SQLSTATE |            ROW_COUNT
 --------------------------------------------------------------+--------------------------------------------------------------+-------------------+----------------------
- CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000             |                     1
- CAROL                                                        | COMMIT                                                       | 00000             |                     0
- CAROL                                                        | VALUES (1 / 0)                                               | 22012             |                     0
+ CAROL                                                        | SELECT USER_NAME FROM INFORMATION_SCHEMA.USERS               | 00000             |                    1
+ CAROL                                                        | COMMIT                                                       | 00000             |                    0
+ CAROL                                                        | VALUES (1 / 0)                                               | 22012             |                    0
 (3 rows)
 OK
 OK
