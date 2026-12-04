@@ -14,8 +14,8 @@
 //! the member it last saw serve, so its client asks there next.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use turborel::disk::io::FileSystem;
 use turborel::error::{Result, SqlError, SqlState};

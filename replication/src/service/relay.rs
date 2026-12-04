@@ -151,8 +151,7 @@ impl RelayState {
         }
         let rest = body.strip_prefix(MAGIC.as_slice()).ok_or_else(|| malformed("no relay's state"))?;
         let mut r = Reader::new(rest, "a relay's state");
-        let state =
-            RelayState { epoch: r.u64()?, nonce: r.u64()?, leader: r.str()?, floor: Lsn(r.u64()?), through: Lsn(r.u64()?) };
+        let state = RelayState { epoch: r.u64()?, nonce: r.u64()?, leader: r.str()?, floor: Lsn(r.u64()?), through: Lsn(r.u64()?) };
         r.finish()?;
         Ok(state)
     }
