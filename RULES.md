@@ -1349,6 +1349,7 @@ as the core of its verification approach (§8).
 | D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
 | D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
 | D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
+| D3309 | A part's link counts what it holds of messages read in pieces as "replication part pieces", all parts' links within a sixteenth of the budget, past which the link ends as lost |
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
@@ -41737,6 +41738,28 @@ other members a view change holds. The reservation grows past the limit
 rather than refuse, as the log cannot let go a record the group needs,
 so the pools and work areas are refused first. The view shows it with
 the others, so what recovery holds is seen, and the test reads it there.
+
+#### D3309. A part's link counts what it holds of messages read in pieces as "replication part pieces", all parts' links within a sixteenth of the budget, past which the link ends as lost
+
+A part's link reads a long message in pieces (D3304), and held what it
+had read of one until its last piece came, up to MAX_MESSAGE on each
+link and counted nowhere, so a node asked many parts could hold far
+past MEMORY.BUDGET_BYTES. Now every part's link of a node counts those
+bytes in one counter, which the transport counts in its database's
+budget as "replication part pieces" once it serves. The counter holds
+no more than one part in PIECES_PART (16) of the budget's limit, all
+links together. A replica's window takes an eighth and its links to the
+members a quarter, and a part's messages are morsels a member sends one
+at a time as it reads, so a sixteenth of what the pools keep is ample.
+A piece that would take the counter past its share fails the read, and
+the link ends as lost, with SQLCODE -919, as a silent link does (D1519).
+The asking node then reads the part's morsels itself, so nothing is
+lost but the spread. What the link held is let go as it ends. A member's
+group link is not bounded so, as a view change must complete at any
+window size (D3304). The test sends a part's link one piece counted in
+the reservation and a second past the share, and sees the link lost and
+the reservation back at nothing
+(`server/src/replication/parts.rs`).
 
 #### D3320. Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's
 

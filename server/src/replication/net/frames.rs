@@ -140,12 +140,23 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, len: u32) -> io::Result
 pub(in crate::replication) struct Pieces<'a> {
     partial: Vec<u8>,
     counter: &'a Counter,
+    /// The part of its budget's limit the counter may hold, past which a
+    /// piece fails the read, if bounded (RULES.md D3309).
+    share: Option<usize>,
 }
 
 impl<'a> Pieces<'a> {
     /// None held yet, what is held counted in `counter`.
     pub(in crate::replication) fn new(counter: &'a Counter) -> Pieces<'a> {
-        Pieces { partial: Vec::new(), counter }
+        Pieces { partial: Vec::new(), counter, share: None }
+    }
+
+    /// \[DESIGN\] None held yet, what is held counted in `counter`, which
+    /// holds no more than one part in `part` of its budget's limit. A piece
+    /// that would take it past fails the read, and its link ends, what was
+    /// held let go (RULES.md D3309).
+    pub(in crate::replication) fn within(counter: &'a Counter, part: usize) -> Pieces<'a> {
+        Pieces { partial: Vec::new(), counter, share: Some(part) }
     }
 
     /// The next message or heartbeat read from `stream`, whole.
@@ -171,6 +182,12 @@ impl<'a> Pieces<'a> {
         let len = self.partial.len().saturating_add(piece.len());
         if len > MAX_MESSAGE {
             return Err(io::Error::other(format!("a message of more than {len} bytes, past {MAX_MESSAGE}")));
+        }
+        if let Some(part) = self.share {
+            let share = self.counter.limit().div_euclid(part.max(1));
+            if self.counter.bytes().saturating_add(piece.len()) > share {
+                return Err(io::Error::other(format!("pieces held past {share} bytes, one part in {part} of the memory budget")));
+            }
         }
         self.counter.add(piece.len());
         if self.partial.is_empty() {

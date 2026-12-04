@@ -1,10 +1,11 @@
 //! The mutations of a replica's log held to its memory budget (R-TEST-9,
-//! RULES.md D3300 to D3308). Of the count, the reservation never made and
+//! RULES.md D3300 to D3309). Of the count, the reservation never made and
 //! never resized. Of the share, a checkpoint never due for the records a
 //! log holds, a log that says it holds none, and retention past its share.
 //! Of the view change, a DOVIEWCHANGE encoded again at each heartbeat, and
 //! the logs below the best kept by the next primary. Of the links, every
-//! drop told, not once a minute.
+//! drop told, not once a minute, and a part's link holding pieces past
+//! its share.
 
 use super::super::super::{Mutation, Package};
 
@@ -16,7 +17,7 @@ const CHANGE: &str = "replication/src/vr/view_change.rs";
 const RESTARTED: &str = "recovered_memory::a_member_restarted_under_writes_stays_within_its_budget";
 
 /// The mutations of a replica's log held to its memory budget.
-pub const REPLICA_MEMORY: [Mutation; 8] = [
+pub const REPLICA_MEMORY: [Mutation; 9] = [
     Mutation {
         name: "replica-log-uncounted",
         package: Package::Server,
@@ -96,5 +97,15 @@ pub const REPLICA_MEMORY: [Mutation; 8] = [
         replacement: "if false && self.told.is_some_and(|at| now.saturating_duration_since(at) < TOLD_EVERY) {",
         integration: &[],
         unit: &["replication::net::queue::tests::a_frame_past_the_bound_is_dropped_and_the_first_drop_told"],
+    },
+    Mutation {
+        name: "part-pieces-unbounded",
+        package: Package::Server,
+        breaks: "a part's link holds pieces of a message past the parts' share of the budget",
+        file: "server/src/replication/parts.rs",
+        original: "let mut pieces = Pieces::within(&held.pieces, PIECES_PART);",
+        replacement: "let mut pieces = Pieces::new(&held.pieces);",
+        integration: &[],
+        unit: &["replication::parts::tests::a_part_links_pieces_are_counted_and_bounded_by_their_share"],
     },
 ];

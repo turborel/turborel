@@ -41,6 +41,8 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::parts::{Member, PartLink, Spreader};
 use turborel_replication::{Capabilities, ReplicaId, VrOptions};
 
+use turborel::memory::MemoryBudget;
+
 use super::net::{Counter, Pieces, TcpTransport, write_message};
 use super::shown::Links;
 
@@ -92,7 +94,22 @@ pub(super) struct Serving {
     served: Mutex<usize>,
     ended: Condvar,
     stopping: AtomicBool,
+    /// The bytes every part's link of the node holds of messages read in
+    /// pieces and not yet whole (`PIECES_RESERVATION`, RULES.md D3309).
+    pieces: Counter,
 }
+
+/// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes the parts' links
+/// hold of messages not yet whole (RULES.md D3309).
+pub(super) const PIECES_RESERVATION: &str = "replication part pieces";
+/// \[DESIGN\] The share of the memory budget the parts' links may hold of
+/// messages not yet whole, one part in this many, all links together
+/// (RULES.md D3309). A replica's window takes an eighth, its links to the
+/// members a quarter, and the pools what is left. A part's messages are
+/// morsels of rows a member sends as it reads, one at a time, so a part's
+/// link needs no more than a few, and it takes a sixteenth of the pools'
+/// quarter, the share the log's checkpoint is due at.
+pub(super) const PIECES_PART: usize = 16;
 
 impl Serving {
     /// Counts a part begun, unless the node is stopping.
@@ -127,6 +144,16 @@ impl Serving {
             }
             served = self.ended.wait_timeout(served, left).unwrap_or_else(PoisonError::into_inner).0;
         }
+    }
+
+    /// \[DESIGN\] Counts what the parts' links hold of messages not yet
+    /// whole in `budget` from now on (RULES.md D3309).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget is already past its limit.
+    pub(super) fn count_in(&self, budget: &Arc<MemoryBudget>) -> Result<()> {
+        self.pieces.count_in(budget, PIECES_RESERVATION)
     }
 
     /// Whether the node is stopping.
@@ -220,16 +247,16 @@ impl Wire {
                 }
             }
         });
+        let held = Arc::clone(&serving);
         let reader = runtime.spawn(async move {
             if let Some(message) = first.filter(|m| !m.is_empty())
                 && tell.send(Ok(message)).is_err()
             {
                 return;
             }
-            // What a part's link holds of a message not yet whole is that
-            // of one message, as a frame was before pieces.
-            let counter = Counter::default();
-            let mut pieces = Pieces::new(&counter);
+            // What the link holds of a message not yet whole is counted
+            // with every part's link of the node, within their share.
+            let mut pieces = Pieces::within(&held.pieces, PIECES_PART);
             loop {
                 let frame = match tokio::time::timeout(timing.lost, pieces.next(&mut reading)).await {
                     Ok(Ok(frame)) => Ok(frame),
@@ -318,11 +345,13 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    use tokio::io::AsyncWriteExt;
     use turborel::error::{Code, SqlError};
+    use turborel::memory::MemoryBudget;
     use turborel::parts::PartLink;
 
     use super::super::net::write_frame;
-    use super::{Serving, Timing, Wire};
+    use super::{PIECES_PART, PIECES_RESERVATION, Serving, Timing, Wire};
 
     /// Verifies: [EXTENSION] RULES.md D1512, D1515. A member waits a
     /// heartbeat and a tick to have applied through a part's position, and
@@ -387,5 +416,54 @@ mod tests {
         assert!(beating.is_finished(), "heartbeats keep it until the last: {then:?}");
         let held = runtime.block_on(beating).unwrap();
         assert!(held.is_some(), "the beating side wrote every heartbeat");
+    }
+
+    /// The bytes `budget` shows the parts' links holding, none if no
+    /// reservation is theirs.
+    fn held(budget: &MemoryBudget) -> Option<usize> {
+        budget.reservations().into_iter().find(|(what, _)| what == PIECES_RESERVATION).map(|(_, bytes)| bytes)
+    }
+
+    /// Whether `done` comes true within 5 seconds (R-TEST-5).
+    fn soon(mut done: impl FnMut() -> bool) -> bool {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(5) {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    /// Verifies: [DESIGN] RULES.md D3309, D3304. What a part's link holds
+    /// of a message read in pieces is counted in the database's budget as
+    /// `replication part pieces`. A piece that would take the parts' links
+    /// past their share, a sixteenth of the limit, ends the link as lost,
+    /// with SQLCODE -919, and what it held is counted no more. Regression
+    /// test (R-TEST-7). A part's link held up to the longest message in
+    /// pieces, counted nowhere.
+    #[test]
+    fn a_part_links_pieces_are_counted_and_bounded_by_their_share() {
+        const LIMIT: usize = 1 << 20;
+        const PIECE: usize = 40 << 10;
+        let runtime = crate::runtime::runtime(Some(1)).unwrap();
+        let timing = Timing::ticking(Duration::from_millis(200), (2, 10));
+        let budget = MemoryBudget::new(LIMIT);
+        let serving = Arc::new(Serving::default());
+        serving.count_in(&budget).unwrap();
+        let (near, mut far) = tokio::io::duplex(1_usize << 20);
+        let wire = Wire::over(near, (runtime.handle(), timing), Arc::clone(&serving));
+        let more = u32::try_from(PIECE).unwrap() | 0x8000_0000;
+        let piece = vec![7_u8; PIECE];
+        runtime.block_on(async { far.write_all(&more.to_le_bytes()).await.and(far.write_all(&piece).await) }).unwrap();
+        assert!(soon(|| held(&budget) == Some(PIECE)), "the first piece counted: {:?}", held(&budget));
+        assert!(PIECE.saturating_mul(2) > LIMIT.div_euclid(PIECES_PART), "the second passes the share");
+        runtime.block_on(async { far.write_all(&more.to_le_bytes()).await.and(far.write_all(&piece).await) }).unwrap();
+        let why = given_up(&wire).unwrap().unwrap_err();
+        assert_eq!(why.code, Code::Connection, "{why:?}");
+        assert!(why.msg.contains("pieces held past"), "{why:?}");
+        assert!(soon(|| held(&budget) == Some(0)), "let go as the link ended: {:?}", held(&budget));
+        drop(far);
     }
 }
