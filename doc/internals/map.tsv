@@ -73,7 +73,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	8d3642d7a19d3d6f	
+03-statements	chapter	-	98f6944fb7acf4b5	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -122,7 +122,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D32	516c593a297e6476	
 03-statements	decision	D3200	403b14853ddfcc3d	
 03-statements	decision	D3201	8b96eb96246fceac	
-03-statements	decision	D3202	1d54cdf5d22ab5e4	
+03-statements	decision	D3202	7f9ee16f5f4bf124	
 03-statements	decision	D34	e90ba851fb2d7c6b	
 03-statements	decision	D340	1578a356b5b5968b	
 03-statements	decision	D35	4f6e262f9659f0e5	
@@ -289,7 +289,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	2d17ef662f8a65d2	
+06-tables	chapter	-	fc36c665d110df21	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	d857f726d54ec0b0	
@@ -352,7 +352,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D3080	18b632262879e250	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	decision	D31	fa52b9a1fb8dadfe	
 06-tables	decision	D3200	403b14853ddfcc3d	
-06-tables	decision	D3202	1d54cdf5d22ab5e4	
+06-tables	decision	D3202	7f9ee16f5f4bf124	
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
