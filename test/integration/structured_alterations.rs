@@ -92,7 +92,7 @@ fn a_method_is_told_apart_from_a_function_11_51() {
     let (_db, a) = database();
     committed_each(&a, &[P, "CREATE FUNCTION F (S P, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
     let sub = "CREATE TYPE C UNDER P AS (Z INTEGER) NOT FINAL METHOD F (N INTEGER) RETURNS INTEGER CONTAINS SQL";
-    refused_by(&a, sub, "§11.51 SR9b xiv 11] method F of type A.C would not be told apart from function A.F_1");
+    refused_by(&a, sub, "§11.51 SR9b xiv 11] method F of type A.C would not be told apart from function A.F_2");
     refused_by(&a, "ALTER TYPE P ADD METHOD F (N INTEGER) RETURNS INTEGER", "§11.51 SR9b xiv 11");
     committed_each(&a, &[C, "CREATE FUNCTION G (S C, N INTEGER) RETURNS INTEGER CONTAINS SQL RETURN N"]);
     refused_by(&a, "ALTER TYPE P ADD METHOD G (N INTEGER) RETURNS INTEGER", "§11.51 SR9b xiv 11] method G of type A.P");

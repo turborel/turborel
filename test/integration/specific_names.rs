@@ -203,7 +203,7 @@ fn every_kind_keeps_its_name_and_skips_what_rolled_back() {
     let db = Database::new();
     let made = define(&db);
     assert_eq!(names(&db.session("ANN")), made.seen);
-    assert!(later(&db, "NEXT") > made.gone, "the number rolled back skipped");
+    assert!(later(&db, "ONWARD") > made.gone, "the number rolled back skipped");
 }
 
 /// Verifies: [DESIGN] RULES.md D3410, D3411. Eight sessions of one schema,
@@ -310,15 +310,15 @@ fn names_survive_restarts_and_numbers_go_on() {
     let next = {
         let db = opened(&dir);
         assert_eq!(names(&db.session("ANN")), made.seen, "read from the checkpoint's image");
-        later(&db, "NEXT")
+        later(&db, "ONWARD")
         // Left without a close, as a crash leaves it.
     };
     assert!(next > made.gone, "past the number rolled back");
     let db = opened(&dir);
     let replayed = names(&db.session("ANN"));
     assert!(made.seen.iter().all(|n| replayed.contains(n)), "replayed from the log: {replayed:?}");
-    assert_eq!(number(&specific_of(&db.session("ANN"), "NEXT")), next);
-    assert!(later(&db, "LAST") > next);
+    assert_eq!(number(&specific_of(&db.session("ANN"), "ONWARD")), next);
+    assert!(later(&db, "BEYOND") > next);
     db.close().unwrap();
 }
 

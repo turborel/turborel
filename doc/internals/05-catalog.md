@@ -133,8 +133,8 @@ What a change draws from outside its transaction is logged with it, so
 making it again gives the same. A sequence generator's epoch and the
 order of creation that ends a routine's generated specific name come
 from one counter that every snapshot shares and no transaction controls
-(D62, D3410). So a transaction's routine keeps the name it was given
-when its changes are made again on a newer copy, at commit, in recovery
+(D62, D3410). So a transaction's routine keeps its name when its
+changes are made again on a newer copy, at commit, in recovery
 and on every replica, and no two transactions are given one number. A
 statement made again for the locks it found it needs takes the numbers
 it took before, and a number that a failed statement or a rolled back

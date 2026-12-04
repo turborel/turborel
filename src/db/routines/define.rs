@@ -88,9 +88,7 @@ impl State {
             let types: Vec<DataType> = parameters.iter().map(|p| p.data_type.clone()).collect();
             self.told_apart_from_methods(&name, &types).or_at(r.name.at)?;
         }
-        // An older record numbers it after the routines alone (RULES.md D3412).
-        let created =
-            self.next_created(epochs, |st| st.catalog.routines().iter().map(|d| d.created).max().unwrap_or(0).saturating_add(1))?;
+        let created = self.next_created(epochs, State::counted_routine)?;
         let mut desc = SqlRoutineDesc {
             method: None,
             distance: r.distance.clone(),
@@ -131,6 +129,12 @@ impl State {
         let locks = desc.reads.iter().map(|t| (t.clone(), LockMode::Shared)).collect();
         self.put_routine(desc);
         Ok((Defined { locks, ..Defined::default() }, bound.grantable))
+    }
+
+    /// One past the greatest order of creation of the routines, which an
+    /// older record numbers a routine by (RULES.md D3412).
+    fn counted_routine(&self) -> u64 {
+        self.catalog.routines().iter().map(|d| d.created).max().unwrap_or(0).saturating_add(1)
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR20] That a routine `name` of kind

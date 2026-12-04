@@ -519,6 +519,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D62	e0462b5475668864	
 08-log	decision	D740	7161926bdf93d65e	
 08-log	decision	D921	78dd5b638834b22f	
+08-log	decision	D3410		
+08-log	decision	D3412		
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	

@@ -53,7 +53,9 @@ fn a_snapshot_reads_back_as_written() {
     assert_eq!(snapshot.routines.iter().map(|r| r.execute.len()).collect::<Vec<_>>(), [2, 1]);
     assert_eq!((snapshot.users.len(), snapshot.owner.as_deref()), (2, Some("ANN")));
     let q = QualifiedName { auth: "A".into(), ident: "Q".into() };
-    assert_eq!((snapshot.sequences.len(), snapshot.counters.clone()), (1, vec![(q, snapshot.epochs, 3)]));
+    // The sequence generator's epoch, then the two routines' orders of
+    // creation (RULES.md D3410).
+    assert_eq!((snapshot.sequences.len(), snapshot.counters.clone(), snapshot.epochs), (1, vec![(q, 1, 3)], 3));
     let mut bytes = Vec::new();
     snapshot.put(&mut bytes);
     let mut r = Reader::new(&bytes, "snapshot");
@@ -82,6 +84,6 @@ fn an_older_image_moves_the_counter_past_its_orders_of_creation() {
     assert!(created >= 3, "{created}");
     snapshot.epochs = 0;
     let opened = Database::new();
-    opened.change(|st| st.install(&snapshot)).unwrap();
+    opened.change(|st| st.install_counters(&snapshot)).unwrap();
     assert!(opened.snapshot().unwrap().sequences.epoch().unwrap() > created);
 }

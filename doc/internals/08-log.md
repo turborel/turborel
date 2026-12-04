@@ -90,7 +90,12 @@ create roles (D2796 to D2798).
 A definition is logged as its statement's text, with what the text alone
 would not tell a replay. That is the engine a table went to, its
 storage's generation, the statement's current timestamp and the epochs
-of any sequence counters it made (D25, D62). A user's certificate
+of any sequence counters it made (D25, D62), among them the orders of
+creation that end its routines' generated specific names. A byte of
+flags ends the record, bit 0 of XQuery typed statically and bit 1 of
+epochs that number its routines. An older record leaves bit 1 clear,
+and a replay numbers its routines after the catalog it meets (D3410,
+D3412). A user's certificate
 cutoff is logged in the user's own record, its verifier unchanged, so a
 replica and a replay alter the user as the primary did (D3022). That
 record's byte of flags has bit 0 of a verifier kept, bit 1 of a user
@@ -553,7 +558,7 @@ too (D1545).
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
   to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
-  D2793 to D2798 and D3022 in RULES.md.
+  D2793 to D2798, D3022, D3410 and D3412 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,
