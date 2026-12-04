@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use super::{Builtin, FamilyIdentity, Identity};
 use crate::geometry::support::{Support, support_kind};
 use crate::spatial::lr::sql::of_data_type as lr_of;
-use crate::value::types::family::assignable;
+use crate::value::types::family::{Family, assignable};
 use crate::value::types::{ExtensionType, TypeParams};
 use crate::value::{DataType, SqlType};
 
@@ -50,7 +50,7 @@ fn every_kind_built_in_declares_an_identity_of_its_own() {
     let st_vector = crate::geometry::support::kind_of(Support::Vector);
     assert_eq!(support_kind(*st_vector), Some(Support::Vector));
     assert_eq!(assignable(&typed(st_vector), &typed(vector)), None, "VECTOR is of no family");
-    let families: HashSet<FamilyIdentity> = all.iter().filter_map(|k| k.family()).map(|f| f.identity()).collect();
+    let families: HashSet<FamilyIdentity> = all.iter().filter_map(|k| k.family()).map(Family::identity).collect();
     let expected = [FamilyIdentity::Geometries, FamilyIdentity::Support(Support::SpatialRefSys), FamilyIdentity::Support(Support::Vector)];
     assert_eq!(families, expected.into_iter().collect::<HashSet<_>>());
 }
