@@ -193,6 +193,7 @@ fn a_replica_retires_the_documents_its_primary_retired() {
     let a = primary.session("A");
     let values: Vec<String> = (0_u32..400).map(|k| format!("({k}, 'row{k} grove{} birch', {})", k % 7, k % 3)).collect();
     a.run(&format!("INSERT INTO F VALUES {}", values.join(", "))).unwrap();
+    a.commit().unwrap();
     a.run("CREATE INDEX FB ON F (B) USING fulltext").unwrap();
     a.commit().unwrap();
     let replica = Database::new();
