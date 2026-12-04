@@ -9,12 +9,11 @@
 use turborel::db::Database;
 use turborel::error::Code;
 use turborel::log::HELD_LOG_SHARE;
-use turborel::value::{Decimal, Value};
 use turborel_replication::driver::LOG_HELD;
 use turborel_test_support::database::rows;
 
 use crate::common::Scratch;
-use crate::replication::{Node, eventually, on_primary, ports, start};
+use crate::replication::{Node, eventually, on_primary, ports, primary, start};
 
 /// The budget each member runs with, 8 MiB, so the rows written pass it
 /// and the peak its log may reach.
@@ -28,9 +27,20 @@ const BATCH: u64 = 10;
 /// The characters of each row's filler.
 const FILLER: usize = 2000;
 
-/// Gives `node` the budget.
-fn budgeted(node: &Node) {
-    node.db.set_setting("MEMORY.BUDGET_BYTES", &Value::Exact(Decimal::new(i128::try_from(BUDGET).unwrap(), 0))).unwrap();
+/// Gives the group of `nodes` the budget, by its owner on its primary,
+/// once each member follows it.
+fn budgeted(nodes: &[Node]) {
+    let first = primary(nodes, "X");
+    first.db.create_user("OWNER", b"x").unwrap();
+    first.db.set_owner("OWNER").unwrap();
+    let sql = format!("SET DATABASE MEMORY.BUDGET_BYTES = {BUDGET}");
+    on_primary(nodes, |db| db.session("OWNER").run(&sql).map(drop).map_err(|e| e.code));
+    assert!(eventually(|| nodes.iter().all(follows)), "each member follows the budget");
+}
+
+/// Whether `node` follows the budget.
+fn follows(node: &Node) -> bool {
+    node.db.memory().is_ok_and(|(limit, _)| limit == BUDGET)
 }
 
 /// The bytes `db`'s replica log holds, as MEMORY_RESERVATIONS shows them,
@@ -99,7 +109,7 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ports = ports(3);
     let mut nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, me == 1)).collect();
-    nodes.iter().for_each(budgeted);
+    budgeted(&nodes);
     on_primary(&nodes, |db| {
         db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE R (K INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)")
             .map(drop)
@@ -119,7 +129,7 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
         drop(stopped);
         next = written(&nodes, next);
         let again = start(&scratch, (me, &ports), None, &runtime, false);
-        budgeted(&again);
+        assert!(eventually(|| follows(&again)), "member {me} follows the budget again");
         nodes.insert(at, again);
         next = written(&nodes, next);
         assert!(eventually(|| holds(&nodes[at], next)), "member {me} catches up to {next} rows");
