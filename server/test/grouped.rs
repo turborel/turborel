@@ -234,8 +234,14 @@ fn a_single_database_grows_to_three_while_written() {
     let (db, kept, grown) = single(&scratch, &runtime, &[]);
     let (node, mut nodes, told) = grown_while_written((&scratch, &runtime), (&db, &grown), &ports);
     let first = Node { db, replica: node, kept };
+    // The first may be a backup now, the primary moved, so it comes to
+    // hold what the writer was told committed.
+    let holds_told = || {
+        let held = keys(&first.db);
+        held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k))
+    };
+    assert!(eventually(holds_told), "told {told:?}, held {:?}", keys(&first.db));
     let held = keys(&first.db);
-    assert!(held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k)), "told {told:?}, held {held:?}");
     for member in &nodes {
         assert!(eventually(|| keys(&member.db).len() >= held.len()), "{:?}", member.kept.all());
         assert!(told.iter().all(|k| keys(&member.db).contains(k)));
