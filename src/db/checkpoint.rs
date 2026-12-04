@@ -220,6 +220,8 @@ impl Database {
         }
         let through = files.catalog.last().and_then(|last| Image::clean_through(&last));
         self.close_every_file(&current);
+        // The handle is opened again, and its files with it.
+        current.files.open_again();
         lock(&files.held)?.take();
         Ok(through)
     }
