@@ -45,8 +45,8 @@ pub(super) fn clear_staged(fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<()> {
 }
 
 impl State {
-    /// Keeps its spill areas' files in `dir` of `fs` from now on, the spill
-    /// files a run before left removed.
+    /// Keeps its spill areas' files in `dir` of `fs` from now on, every file
+    /// a run before left there removed (RULES.md D3424).
     pub(super) fn keep_in(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<()> {
         self.work.set_temp(TempFiles::new(Arc::clone(fs), &dir.join(TEMP)))
     }

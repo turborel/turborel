@@ -91,9 +91,9 @@ fn areas_reserve_the_budget_and_remove_their_files() {
     assert_eq!((memory.reserved(), files(&fs)), (0, 0));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `TempFiles::clear`. The files of spill
-/// areas left in a directory are removed, and others kept. A directory not
-/// made is nothing to clear. `WorkAreas` makes its areas there once told.
+/// Verifies: [DESIGN] RULES.md D38, D3424, `TempFiles::clear`. Every file
+/// left in a directory is removed, a spill area's and any other. A
+/// directory not made is nothing to clear. `WorkAreas` makes its areas there once told.
 #[test]
 fn files_left_are_cleared() {
     let (fs, temp) = temp();
@@ -104,9 +104,9 @@ fn files_left_are_cleared() {
     }
     let work = WorkAreas::new(MemoryBudget::new(AREA << 1_i32));
     work.set_temp(TempFiles::new(Arc::clone(&fs), Path::new("/tmp"))).unwrap();
-    assert_eq!(fs.read_dir(Path::new("/tmp")).unwrap(), vec![Path::new("/tmp/keep").to_path_buf()]);
+    assert_eq!(fs.read_dir(Path::new("/tmp")).unwrap(), Vec::<std::path::PathBuf>::new());
     let area = work.area(asked()).unwrap();
-    assert_eq!(files(&fs), 2);
+    assert_eq!(files(&fs), 1);
     drop(area);
     assert!(format!("{work:?}").contains("/tmp"));
 }
