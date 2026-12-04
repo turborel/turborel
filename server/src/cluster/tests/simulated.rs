@@ -241,6 +241,7 @@ fn page_and_compute_nodes_converge_over_a_simulated_log() {
     let world = std::thread::spawn(move || moving.run());
     let store: Arc<dyn BackupTarget> = Arc::new(MemoryTarget::new("store"));
     let pages = page_node(&sim, &store);
+    assert!(eventually(|| pages.replayed(1).is_some()), "the page node opens range 1: {:?}", pages.failure(1));
     let (first, db) = compute_node(&sim, &pages);
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").unwrap();
     let committed = write(&db, &sim);

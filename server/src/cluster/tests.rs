@@ -37,7 +37,8 @@ pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
     for (name, text) in given {
-        db.set_setting(name, &value(text)).unwrap();
+        // A text setting given digits takes them as text.
+        db.set_setting(name, &value(text)).or_else(|_| db.set_setting(name, &Value::Char((*text).into()))).unwrap();
     }
     db
 }

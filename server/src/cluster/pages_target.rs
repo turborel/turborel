@@ -70,6 +70,10 @@ impl PagesTarget {
                     last = failed(&format!("page node {} keeps no range {}", asking.address(), self.range));
                 }
                 Ok(answer) => {
+                    if unopened(&answer) {
+                        last = refusal("a page node", &answer);
+                        continue;
+                    }
                     self.at.store(index, Ordering::Relaxed);
                     return Ok(answer);
                 }
@@ -96,6 +100,12 @@ impl PagesTarget {
         }
         Err(last)
     }
+}
+
+/// Whether `answer` tells of a range its page node keeps and has not
+/// opened yet, so another page node is asked.
+fn unopened(answer: &Answer) -> bool {
+    matches!(answer, Answer::Refused(Refusal::Failed(why)) if why.contains("is not open yet"))
 }
 
 /// The error of `answer` to `what`, which is not its own.

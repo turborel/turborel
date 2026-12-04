@@ -38483,7 +38483,10 @@ checkpoint needs. It serves the store's objects of each range, and pins
 the newest kept checkpoint for a compute node, answering its manifest.
 A page node killed and started again opens each range from its store and
 follows from there. One page node keeps a range, and its store is what
-makes the range's pages durable beside the log.
+makes the range's pages durable beside the log. A range kept and not
+open yet answers a status of a group not known, and refuses every other
+request saying why its last opening failed, so a compute node waiting to
+pin it reports the cause, and asks another page node meanwhile.
 
 A following database on a store kept no checkpoint, and let go of its
 log through every checkpoint. It now records each checkpoint kept, as a

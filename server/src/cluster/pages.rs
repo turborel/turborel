@@ -82,6 +82,8 @@ struct Range {
     number: u64,
     client: Arc<LogClient>,
     open: OnceLock<Open>,
+    /// Why it is not open yet, as its last attempt failed.
+    failed: Mutex<Option<String>>,
 }
 
 /// The ranges, and whether the node stops.
@@ -153,7 +155,7 @@ impl PageNode {
         config: PagesConfig,
         clients: BTreeMap<u64, Arc<LogClient>>,
     ) -> Result<PageNode> {
-        let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range { number, client, open: OnceLock::new() }));
+        let made = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range { number, client, open: OnceLock::new(), failed: Mutex::default() }));
         let kept = clients.into_iter().map(made).collect();
         let ranges = Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config });
         let mut threads = Vec::new();
@@ -179,6 +181,16 @@ impl PageNode {
     pub fn replayed(&self, range: u64) -> Option<Lsn> {
         let open = self.ranges.kept.get(&range)?.open.get()?;
         Some(Lsn(open.replayed.load(Ordering::Acquire)))
+    }
+
+    /// \[EXTENSION\] Why `range` is not open yet, if its last opening
+    /// failed and it is not.
+    pub fn failure(&self, range: u64) -> Option<String> {
+        let kept = self.ranges.kept.get(&range)?;
+        if kept.open.get().is_some() {
+            return None;
+        }
+        kept.failed.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// \[EXTENSION\] The database of `range`, if it opened it.
@@ -228,6 +240,9 @@ impl Ranges {
                 Ok(true) => {}
                 Ok(false) => std::thread::sleep(self.config.tick),
                 Err(e) => {
+                    if range.open.get().is_none() {
+                        *range.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(e.to_string());
+                    }
                     db.tell(&turborel::diagnostics::Event::Failed(e));
                     std::thread::sleep(self.config.tick.saturating_mul(10));
                 }
@@ -283,33 +298,42 @@ fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
     versions.checkpoints(&range_path(range))
 }
 
+/// The answer of `range`, kept and not open yet, to `request`: a status
+/// of a group not known, and else a refusal telling why it is not open.
+fn unopened(range: &Range, request: &Request) -> Answer {
+    match request {
+        Request::Status { .. } => Answer::Status(Status {
+            known: false,
+            serving: false,
+            committed: Lsn(0),
+            epoch: 0,
+            leader: String::new(),
+            nonce: 0,
+            floor: Lsn(0),
+        }),
+        Request::Create { .. }
+        | Request::Claim { .. }
+        | Request::Append { .. }
+        | Request::Sync { .. }
+        | Request::Read { .. }
+        | Request::Floor { .. }
+        | Request::Pin { .. }
+        | Request::Unpin { .. }
+        | Request::Get { .. }
+        | Request::List { .. }
+        | Request::Size { .. } => {
+            let failed = range.failed.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let why = failed.unwrap_or_else(|| "it is opening".to_owned());
+            Answer::Refused(Refusal::Failed(format!("[EXTENSION] RULES.md D3106: range {} is not open yet: {why}", range.number)))
+        }
+    }
+}
+
 impl Serve for Ranges {
     fn answer(&self, request: &Request) -> Answer {
         let group = request.group();
-        let Some(open) = self.kept.get(&group).and_then(|range| range.open.get()) else {
-            return match request {
-                Request::Status { .. } => Answer::Status(Status {
-                    known: false,
-                    serving: false,
-                    committed: Lsn(0),
-                    epoch: 0,
-                    leader: String::new(),
-                    nonce: 0,
-                    floor: Lsn(0),
-                }),
-                Request::Create { .. }
-                | Request::Claim { .. }
-                | Request::Append { .. }
-                | Request::Sync { .. }
-                | Request::Read { .. }
-                | Request::Floor { .. }
-                | Request::Pin { .. }
-                | Request::Unpin { .. }
-                | Request::Get { .. }
-                | Request::List { .. }
-                | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
-            };
-        };
+        let Some(range) = self.kept.get(&group) else { return Answer::Refused(Refusal::NoGroup) };
+        let Some(open) = range.open.get() else { return unopened(range, request) };
         answered(open, group, request).unwrap_or_else(|e| {
             // An object not there is told as such, as a target says it.
             let why = if e.code == Code::Api { format!("no such object: {}", e.msg) } else { e.to_string() };
