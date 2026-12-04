@@ -81,13 +81,13 @@ pub(super) fn made_floats(v: &Vector<'_>) -> Option<Vector<'static>> {
     let mut numbers = Vec::with_capacity(values.len());
     let mut nulls: Option<Mask> = None;
     for (n, value) in values.iter().enumerate() {
-        match value {
-            Value::Approx(f) => numbers.push(*f),
-            Value::Null => {
-                nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);
-                numbers.push(0.0_f64);
-            }
-            _ => return None,
+        if let Value::Approx(f) = value {
+            numbers.push(*f);
+        } else if matches!(value, Value::Null) {
+            nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);
+            numbers.push(0.0_f64);
+        } else {
+            return None;
         }
     }
     if nulls.as_ref().is_some_and(|nulls| nulls.count() == values.len()) {

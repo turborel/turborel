@@ -191,7 +191,7 @@ pub const EXPR: [Mutation; 17] = [
         package: Package::Core,
         breaks: "a column of approximate values computed as numbers loses its nulls, so a null row gives a number (RULES.md D2897)",
         file: "src/exec/batch/expr/floats.rs",
-        original: "                nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);\n",
+        original: "            nulls.get_or_insert_with(|| Mask::none(values.len())).set(n);\n",
         replacement: "",
         integration: &[],
         unit: &["exec::batch::expr::tests::approximate_values_are_computed_as_numbers"],
