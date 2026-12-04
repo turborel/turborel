@@ -449,12 +449,12 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     }
     early.iter().try_for_each(set)?;
     hosted::start(&db, config, &host_keys, false)?;
-    if replication::replicated(&db) {
+    if adopted(&db, config)? {
         presented.iter().try_for_each(set)?;
     }
-    let node = match &config.store {
-        Store::Dir(dir) => opened(&db, dir, hearing.map(|(runtime, _)| runtime), config.owner.is_some())?,
-        Store::Memory => None,
+    let (node, grown) = match &config.store {
+        Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
+        Store::Memory => (None, Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
         heard(retaken, &db, node.as_ref(), config);
@@ -463,7 +463,7 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         settled(config, &db, (node.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
     });
-    let stopped = node.as_ref().map_or(Ok(()), |node| node.stop(&db).map_err(|e| format!("cannot stop the replica: {e}")));
+    let stopped = stop_node(&db, node.as_ref(), &grown);
     let closed = match &config.store {
         Store::Dir(dir) => db.close().map_err(|e| format!("cannot close {}: {e}", dir.display())),
         Store::Memory => Ok(()),
@@ -588,7 +588,7 @@ mod users;
 
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 use hosted::noted;
-use opening::{opened, settled};
+use opening::{Grown, adopted, opened, settled, stop_node};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};
 pub use signals::signalled;

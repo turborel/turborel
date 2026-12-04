@@ -66,7 +66,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use turborel::error::Result;
 
 use self::asking::Asking;
-use self::frame::{Message, ViewState};
+use self::frame::Message;
+pub(crate) use self::frame::ViewState;
 pub use self::lease::LEASE_TICKS;
 use self::recovery::Recovering;
 pub use self::standing::Standing;

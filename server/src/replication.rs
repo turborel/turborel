@@ -26,8 +26,11 @@
 //! `transfer/`. A replica whose journal holds nothing recovers from the
 //! group (`Vr::restart`), and a reconfiguration changes the members linked
 //! (`Links::reconfigured`). A new member may be seeded from a backup and
-//! the archive first (`seed`, RULES.md D1492).
+//! the archive first (`seed`, RULES.md D1492). A database opened as itself
+//! is made a group of one in place by ALTER DATABASE REPLICATION MEMBERS
+//! (`grouped.rs`, RULES.md D2930).
 
+mod grouped;
 mod member_tls;
 mod net;
 mod parts;
@@ -36,6 +39,7 @@ mod shown;
 mod tests;
 mod wholes;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,6 +59,7 @@ use turborel_replication::{
     VrOptions, nonce, seed_member,
 };
 
+pub use self::grouped::{GROUPING, Keep, adopt, offer_grouping};
 use self::member_tls::{PRESENTED, Security};
 pub use self::net::{TcpTransport, members_of};
 pub use self::shown::{Links, Replicas};
@@ -195,12 +200,22 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     }
     let me = ReplicaId(u32::try_from(settings::count(db, REPLICA)).unwrap_or(u32::MAX));
     let members = members_of(&settings::text(db, MEMBERS))?;
+    let prepared = assemble(db, dir, (me, &members), new_group)?;
+    db.set_log_storage(Box::new(Shared(Arc::clone(&prepared.logs))))?;
+    Ok(Some(prepared))
+}
+
+/// \[EXTENSION\] The node `me` of `members` prepared as `prepare` prepares
+/// one, its database not yet given the group's log storage (RULES.md D57,
+/// D2933). A database made a group in place is given it as its log is
+/// changed (`grouped.rs`).
+fn assemble(db: &Database, dir: &Path, (me, members): (ReplicaId, &BTreeMap<ReplicaId, String>), new_group: bool) -> Result<Prepared> {
     let own =
         members.get(&me).cloned().ok_or_else(|| refused(&format!("REPLICATION.REPLICA {} is no member of REPLICATION.MEMBERS", me.0)))?;
     let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).unwrap_or(own);
     let tick = Duration::from_millis(u64::try_from(settings::count(db, TICK_MS)).unwrap_or(u64::MAX));
     let inbox = Arc::new(Inbox::default());
-    let links = Arc::new(Links::new(me, &members));
+    let links = Arc::new(Links::new(me, members));
     let transport =
         Arc::new(TcpTransport::new((me, members.clone()), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?);
     transport.remember();
@@ -233,8 +248,7 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
         Some(journal) => logs.with_journal(journal),
         None => logs,
     });
-    db.set_log_storage(Box::new(Shared(Arc::clone(&logs))))?;
-    Ok(Some(Prepared { logs, transport, links, tick, plugged: (plugs, inbox) }))
+    Ok(Prepared { logs, transport, links, tick, plugged: (plugs, inbox) })
 }
 
 /// \[EXTENSION\] Seeds a new member's directory `dir` from the backup and

@@ -37,6 +37,7 @@ use std::sync::RwLock;
 use super::Database;
 use super::catalog_file::CatalogFiles;
 use super::formats::FileFormats;
+use super::standby::Grouping;
 use crate::diagnostics::{Diagnostics, Event, Extension};
 use crate::disk::block::{BlockOptions, Owner};
 use crate::disk::encoding::Pipeline;
@@ -262,11 +263,21 @@ pub(super) struct Storages {
     catalog: RwLock<Arc<dyn CatalogStorage>>,
     /// None for the built-in, of `OpenOptions::log`.
     log: RwLock<Option<Arc<dyn LogStorage>>>,
+    /// \[EXTENSION\] What makes it, kept by no group, a group of one in
+    /// place, if set (`standby/grouped.rs`, RULES.md D2930).
+    grouping: RwLock<Option<Arc<dyn Grouping>>>,
 }
 
 impl Default for Storages {
     fn default() -> Storages {
-        Storages { catalog: RwLock::new(Arc::new(CatalogFiles)), log: RwLock::new(None) }
+        Storages { catalog: RwLock::new(Arc::new(CatalogFiles)), log: RwLock::new(None), grouping: RwLock::new(None) }
+    }
+}
+
+impl Storages {
+    /// Where what makes its database a group of one in place is kept.
+    pub(super) fn grouping(&self) -> &RwLock<Option<Arc<dyn Grouping>>> {
+        &self.grouping
     }
 }
 

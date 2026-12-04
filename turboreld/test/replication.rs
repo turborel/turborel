@@ -58,7 +58,7 @@ pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turbor
 }
 
 /// A connection to the node at `running`, as `user`, trusted.
-fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
+pub(crate) fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
     connection::connect(at, user, &mut Trust).unwrap()
 }
@@ -66,7 +66,7 @@ fn connect(running: &Running, user: &str) -> connection::Connection<std::net::Tc
 /// Runs `sql` at `running` as X until it is done, and says whether it was
 /// within `PATIENCE`. A node not serving refuses it meanwhile (SQLCODE
 /// -917).
-fn done_at(running: &Running, sql: &str) -> bool {
+pub(crate) fn done_at(running: &Running, sql: &str) -> bool {
     eventually(|| {
         let mut c = connect(running, "X");
         let outcome = c.query(sql);
@@ -87,7 +87,7 @@ fn told(scratch: &Scratch) -> String {
 }
 
 /// The rows of `sql` at `running`, as `user`.
-fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
+pub(crate) fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
     let mut c = connect(running, user);
     let found = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
     drop(c.terminate());
