@@ -42,22 +42,23 @@ A node setting, marked *node* in Appendix C, is the node's own. It is
 kept with the database but never logged, so each member of a group of
 replicas has its own value. STORAGE.MAX_BYTES, the limit of the
 database's bytes on disk, is one. DATABASE.READ_ONLY, which makes the
-database refuse every change, is the database's, and SET DATABASE still
-runs while it is ON, so it is turned off again
-([Databases](../../operator/03-databases.md#a-storage-limit)).
+database refuse every change, is the database's, logged so every member
+follows it, and SET DATABASE still runs while it is ON, so it is turned
+off again, by the owner or a holder of OPERATOR
+([Databases](../../operator/03-databases.md#a-read-only-database)).
 
 ## RULES
 
 1. Its user is the database's owner, or holds the role OPERATOR and the
-   setting is one of the operator's.
+   setting is one of the operator's, DATABASE.READ_ONLY among them.
 2. No transaction is active.
 3. The setting exists, and is not one fixed once the database is
    created, nor one fixed at creation of a database kept in memory that
    holds a schema.
 4. The value is of the setting's kind and range. A name it gives, of an
    engine, an index method, a hash function or encodings, is registered.
-5. The setting is not one the host alone gives, as DATABASE.HOLD and
-   BACKUP.TARGETS are
+5. The setting is not one the host alone gives, as DATABASE.HOLD,
+   DATABASE.HOLD_MESSAGE and BACKUP.TARGETS are, whoever its user is
    ([Appendix C](../../appendix/c-settings.md#the-databases-settings)).
 6. An ARCHIVE.TARGET given is empty, or a location the node's
    BACKUP.TARGETS allows, while it lists any
@@ -73,11 +74,11 @@ the role OPERATOR ([Running the database without the owner](../../operator/05-us
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
-| 42T01 | -104 | Its user holds OPERATOR, and the setting is not one of the operator's |
+| 42T01 | -104 | Its user holds OPERATOR, and the setting is neither one of the operator's nor one the host alone gives |
 | 25000 | -917 | A transaction is active |
 | 42000 | -103 | There is no such setting, or it is fixed once the database is created |
 | 22000 | -301 | The value is not of the setting's kind or range, or names what is not registered |
-| 42000 | -104 | The setting is one the host alone gives |
+| 42000 | -104 | The setting is one the host alone gives, and its user is the owner or holds OPERATOR |
 | 42T02 | -104 | The setting is ARCHIVE.TARGET, and the node's BACKUP.TARGETS does not allow the location |
 
 ## EXAMPLES

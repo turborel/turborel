@@ -158,8 +158,9 @@ The members change by SQL on the primary (D57). The primary appends the
 database's own record of the change as the last record of its epoch,
 marked with the next epoch's members, and takes no record after it. Once
 the mark is committed, the members of the new epoch begin it, newcomers
-join by the recovery protocol, and a member leaving serves nothing more
-once a record of the new epoch has committed (D1421, D1431). A member's
+join by the recovery protocol, and a member leaving serves no client
+from the moment it learns it leaves, though it answers the new members
+until they are normal in the epoch (D1421, D1431, D3330). A member's
 number is never given again, so a number names one member for the
 group's whole life (D1421). The owner changes the members and moves
 the primary, and so does a user the owner grants REPLICATION_ADMIN. The

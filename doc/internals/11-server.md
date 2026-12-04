@@ -338,8 +338,8 @@ arise.
 
 ## 11.7 A protocol that grows by capabilities
 
-The native protocol is version 1, and it stays 1 while Turborel's
-version is 0.y.z (D45, 2.13). It grows by
+The native protocol is version 1, and it stays 1 for as long as no
+change needs another (D45, 2.13). It grows by
 capabilities instead. A client names what it asks for in Hello, and
 Ready grants the part of that the server serves (D185). A name the
 server does not know is ignored, so a client and a server of different

@@ -6,7 +6,14 @@
 //!
 //! A `?` in a string context takes CHARACTER VARYING of the longest length,
 //! `MAX_CHARACTER_LENGTH` [§17.6 GR5b-d], and its value, cast to it, is kept
-//! as given, not padded.
+//! as given, not padded. So does a `?` compared with a string, or whose
+//! type §9.5 combines with one, as in IN, BETWEEN, CASE and COALESCE, and a
+//! binary string's takes BINARY VARYING of the longest length, so its value
+//! is compared or combined whole and never cut to the other operand's
+//! length (RULES.md D3360). No `?` takes a string type of length 0
+//! (RULES.md D3362). A value its type cuts, at an assigned site or past
+//! the longest length, is cast as CAST casts it, with the warning 01004
+//! (RULES.md D391, D3361).
 //!
 //! A statement bound to be kept between executions (RULES.md D45) binds
 //! each `?` its context types as a slot (`Expr::Dynamic`), whose value is
@@ -19,11 +26,11 @@ use std::sync::Arc;
 
 use super::Params;
 use crate::ast::{ParameterMode, TableName};
-use crate::error::{Code, Result, SqlError, SqlState};
+use crate::error::{Code, Result, SqlError, SqlState, fail_with};
 use crate::lexer::Lexed;
 use crate::parser::Parser;
 use crate::value::cast_warned;
-use crate::value::{CharUnits, DataType, MAX_CHARACTER_LENGTH, Value};
+use crate::value::{CharUnits, DataType, MAX_BINARY_LENGTH, MAX_CHARACTER_LENGTH, Value};
 
 /// [ISO/IEC 9075:1992 §17.6 GR5] The type a `?` takes from its context.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +49,79 @@ impl ParameterType {
             ParameterType::Varying => DataType::Varying { length: MAX_CHARACTER_LENGTH, units: CharUnits::Characters },
         }
     }
+
+    /// \[DESIGN\] (RULES.md D3360) The type a `?` takes where it is
+    /// compared with values of type `t`, or where §9.5 combines its type
+    /// with `t` [ISO/IEC 9075-2:2023 §20.7 GR5a xvi to xviii, xix 1 B, xxi to
+    /// xxiii]. A character string type is CHARACTER VARYING of the longest
+    /// length, in its units, as [GR5a xxv 2 A] gives a `?` of LIKE, and
+    /// a binary string type is BINARY VARYING of the longest length. Any
+    /// other is `t`. So a value is compared whole, never cut to a shorter
+    /// operand's length first, and '' or X'' gives no type of length 0.
+    /// Character strings compare as if the shorter were padded with spaces
+    /// [§8.2 GR3b], so the wider type changes no comparison. Binary strings
+    /// are not padded [§8.2 GR5c, IA219], so a `?` beside a BINARY column
+    /// compares as a binary literal of its octets does.
+    pub fn compared(t: DataType) -> ParameterType {
+        ParameterType::Of(compared_type(t))
+    }
+
+    /// \[DESIGN\] (RULES.md D3362) It, unless it is a string type of length
+    /// 0, which no `?` takes, and which is the type `compared` gives
+    /// instead. No column, parameter or CAST is of one, but a literal '' or
+    /// X'' is, so a context that gives a `?` a literal's type cannot give
+    /// it a length its value could only be cut to.
+    fn sized(self) -> ParameterType {
+        match self {
+            ParameterType::Of(t) => {
+                if empty(&t) {
+                    ParameterType::compared(t)
+                } else {
+                    ParameterType::Of(t)
+                }
+            }
+            ParameterType::Varying => ParameterType::Varying,
+        }
+    }
+}
+
+/// [ISO/IEC 9075-2:2023 §20.7 GR5a] (RULES.md D3360) The data type
+/// `ParameterType::compared` gives of `t`.
+pub(crate) fn compared_type(t: DataType) -> DataType {
+    match t {
+        DataType::Character { units, .. } | DataType::Varying { units, .. } => DataType::Varying { length: MAX_CHARACTER_LENGTH, units },
+        DataType::VarBinary { .. } | DataType::Binary { .. } => DataType::VarBinary { length: MAX_BINARY_LENGTH },
+        DataType::Exact { .. }
+        | DataType::Approximate { .. }
+        | DataType::DecFloat { .. }
+        | DataType::Lob { .. }
+        | DataType::Boolean
+        | DataType::Date
+        | DataType::Time { .. }
+        | DataType::Timestamp { .. }
+        | DataType::Interval(_)
+        | DataType::Array(_)
+        | DataType::Multiset(_)
+        | DataType::Row(_)
+        | DataType::Distinct(_)
+        | DataType::Structured(_)
+        | DataType::Reference(_)
+        | DataType::Json
+        | DataType::Xml(_)
+        | DataType::Extension(_) => t,
+    }
+}
+
+/// Whether `t` is a character or binary string type of length 0, the type
+/// of the literal '' or X'' [ISO/IEC 9075-2:2023 §5.3 SR17, SR20, NOTE 129].
+fn empty(t: &DataType) -> bool {
+    matches!(
+        t,
+        DataType::Character { length: 0, .. }
+            | DataType::Varying { length: 0, .. }
+            | DataType::Binary { length: 0 }
+            | DataType::VarBinary { length: 0 }
+    )
 }
 
 /// [ISO/IEC 9075-2:2023 §20.10 GR7] (RULES.md D977) A `<dynamic parameter
@@ -111,8 +191,43 @@ fn untyped() -> SqlError {
 /// to `to`'s data type, that type, and the warning the cast raises
 /// [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B], 01004 of a string cut to
 /// the type's length [§6.13 GR11d ii, GR12d ii, GR13] (RULES.md D391).
+///
+/// # Errors
+///
+/// CAST's, and \[DESIGN\] (RULES.md D3365) 07006 of a string longer than
+/// the longest of its kind cast to a type of that kind. No type of the
+/// implementation is its source type, so the CAST does not conform to its
+/// Syntax Rules [§20.11 GR6c ii 2 A, IL006, IL007], and it is never cut to
+/// the longest length and compared.
 pub(crate) fn conformed(value: Value, to: &DataType) -> Result<(Value, Option<SqlState>)> {
+    if beyond_longest(&value, to) {
+        return fail_with(
+            Code::Dynamic,
+            SqlState::RESTRICTED_DATA_TYPE,
+            format!("[ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A] a dynamic parameter's value is longer than any type of {to}'s kind"),
+        );
+    }
     cast_warned(value, to)
+}
+
+/// Whether `value` is a character string longer than `MAX_CHARACTER_LENGTH`
+/// in the units of `to`, a character string type, or a binary string
+/// longer than `MAX_BINARY_LENGTH` and `to` a binary string type.
+fn beyond_longest(value: &Value, to: &DataType) -> bool {
+    let longest = usize::try_from(MAX_CHARACTER_LENGTH).unwrap_or(usize::MAX);
+    if let (Value::Char(s), DataType::Character { units, .. } | DataType::Varying { units, .. }) = (value, to) {
+        // Its octets are at least its characters, which are counted only
+        // past the longest.
+        return s.len() > longest
+            && match units {
+                CharUnits::Characters => s.as_str().chars().count() > longest,
+                CharUnits::Octets => true,
+            };
+    }
+    if let (Value::Binary(b), DataType::Binary { .. } | DataType::VarBinary { .. }) = (value, to) {
+        return b.len() > MAX_BINARY_LENGTH;
+    }
+    false
 }
 
 impl Params {
@@ -288,6 +403,7 @@ impl Params {
     /// As `dynamic_value`.
     pub(crate) fn dynamic_warned(&self, index: usize, taken: Option<ParameterType>) -> Result<(Value, DataType, Option<SqlState>)> {
         let (Some(dynamic), Some(to)) = (&self.dynamic, taken) else { return Err(untyped()) };
+        let to = to.sized();
         if let Some(slot) = dynamic.types.borrow_mut().get_mut(index) {
             *slot = Some(to.clone());
         }
@@ -298,3 +414,6 @@ impl Params {
         Ok((value, t, warning))
     }
 }
+
+#[cfg(test)]
+mod tests;

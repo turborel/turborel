@@ -4,7 +4,7 @@ How Turborel's releases are numbered and named, and what each kind of
 release may change. The files a database is kept in and the wire protocol
 have version numbers of their own, and this file lists them.
 
-[Release numbers](#release-numbers) · [Before 1.0.0](#before-100) ·
+[Release numbers](#release-numbers) · [From 0.1.0](#from-010) ·
 [Compatibility](#compatibility) · [Codenames](#codenames) ·
 [Format and protocol versions](#format-and-protocol-versions) ·
 [Where the version is](#where-the-version-is) · [Cutting a release](#cutting-a-release) ·
@@ -21,35 +21,37 @@ library, the protocol, the client, the server, `turboreld`, the
 command-line client and the crates they rest on. They are released together, and a client and a
 server of the same release always work together.
 
-## Before 1.0.0
+## From 0.1.0
 
-The first release is 0.1.0. While the version is 0.y.z, a MINOR release
-(0.1.0 to 0.2.0) may change anything. SQL's behaviour, settings, the Rust
-API, the protocol and the files a database is kept in may all change. A
-renamed setting is renamed in place, with no alias. A database made by
-one minor release may not open with another, and is made again from its
-SQL. A PATCH release (0.1.0 to 0.1.1) only fixes what is wrong.
-
-The first stable release is 1.0.0.
+The first release is 0.1.0, and it is stable. A release of 0.y.z makes
+the same promise as a release of 1.y.z or of any later major version,
+which [Compatibility](#compatibility) states. What is built on 0.1.0
+keeps working with the releases after it.
 
 ## Compatibility
 
-From 1.0.0, what a release may change follows from its number:
+From 0.1.0, what a release may change follows from its number.
 
-- A PATCH release (1.0.0 to 1.0.1) fixes what is wrong. It adds nothing, and
+- A PATCH release (0.1.0 to 0.1.1) fixes what is wrong. It adds nothing, and
   changes no file format, no protocol version, nothing the Rust API
   offers, and no SQL that ran correctly before.
-- A MINOR release (1.0.1 to 1.1.0) adds, and keeps what was. That covers
-  SQL, settings, API items and protocol capabilities, which are exchanged
-  in Hello and Ready so that a client and a server agree on the ones both
+- A MINOR release (0.1.1 to 0.2.0) adds, and keeps what was. That covers
+  SQL that ran correctly, settings, Rust API items and protocol
+  capabilities, which are exchanged in Hello and Ready so that a client
+  and a server of any two releases from 0.1.0 agree on the ones both
   have. The links between a replica group's members likewise offer their
   capabilities in each link's first frame, so members of two releases
-  speak what both have (RULES.md D1680). A database kept by one release
-  of a major version opens with every later release of that major
-  version.
-- A MAJOR release (1.4.2 to 2.0.0) may change anything, whether a file
-  format, the protocol's version, the Rust API or how a statement behaves. Its release
-  says how a database is brought from the major version before to it.
+  speak what both have (RULES.md D1680).
+- A MAJOR release, which raises the first number, is the only one that
+  may take something away or change it incompatibly, and it need not.
+  If it changes a format so that a reader of the version before cannot
+  read it, it raises that format's version and says how a database is
+  brought to it.
+
+A database made by any release from 0.1.0 opens with every later release
+for as long as its formats stay at version 1, which they do through any
+number of releases and major versions until a change needs another
+(see [Format and protocol versions](#format-and-protocol-versions)).
 
 ## Codenames
 
@@ -73,11 +75,19 @@ what the command-line client prints as a typed session begins.
 
 Each format is written with its version where it is kept, and checked when
 read. A version a release doesn't know is refused, never guessed at.
-Before 1.0.0 every version is 1, and a format may change in a minor
-release without its version changing, so a database made by one minor
-release may not open with another. From 1.0.0 a change that a reader of the version before cannot read takes a new
-version, and comes with a major release (see
-[Compatibility](#compatibility)).
+Every format and protocol is version 1 from 0.1.0. A format's version is
+its own, not the release's, and it stays 1 through releases of 0.y.z,
+1.y.z and later major versions for as long as no change needs another. A
+format grows within version 1 only in ways an older reader is safe with.
+These are feature sets, those a reader must know and those it may pass
+over (RULES.md D1640), image sections an older image ends before, and
+flag bits an older record leaves clear. A release refuses a file that
+needs a feature it does not know, and never misreads it. A version is
+raised only when a reader of the version before cannot read a change,
+and only in a major release, if one ever needs it (see
+[Compatibility](#compatibility)). The nightly opens the databases
+releases made, and a database a nightly made may use a feature an
+earlier release refuses.
 
 | Format | Version | Where it is written | Defined in |
 |---|---|---|---|
