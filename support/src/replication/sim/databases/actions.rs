@@ -78,7 +78,9 @@ pub(super) fn manage_users(db: &Database, owner: &str, key: u64) {
     let _ = if replicated.is_ok() { o.commit() } else { o.rollback() };
     drop(o);
     let _ = db.session(ADMIN).run(if key.is_multiple_of(2) { "CREATE USER MANAGED CERTIFICATE" } else { "DROP USER MANAGED" });
-    if key % 6 == 0 || key % 6 == 3 {
-        let _ = db.session(owner).run(if key % 6 == 0 { "ALTER USER MANAGED PROTECTED" } else { "ALTER USER MANAGED NOT PROTECTED" });
+    if key.is_multiple_of(6) {
+        let _ = db.session(owner).run("ALTER USER MANAGED PROTECTED");
+    } else if key % 6 == 3 {
+        let _ = db.session(owner).run("ALTER USER MANAGED NOT PROTECTED");
     }
 }
