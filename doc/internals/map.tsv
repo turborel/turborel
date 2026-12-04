@@ -447,7 +447,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	8eb89c31881e9741	
+08-log	chapter	-	44a29f021f121de5	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -519,7 +519,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	7520348bd3842144	
+08-log	item	src/log/record.rs#Change	d029565dc3354e2a	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -655,7 +655,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	ae9731829ade9765	
+11-server	chapter	-	8d89679f7bf5c1d7	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -712,6 +712,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3021	9a301dcd00158846	
 11-server	decision	D3023	8d6bde01c1d5c714	
+11-server	decision	D3060	82b97713a65b91ff	
+11-server	decision	D3061	87a4fdb491a0dc4c	
+11-server	decision	D3062	cd158d27708cfbe6	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D3215	20e5101c7a4ca83d	
 11-server	decision	D335	f4b4ae963a31380d	

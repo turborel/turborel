@@ -113,7 +113,7 @@ impl Session {
                 let grant = matches!(r, RoleStatement::Grant { .. });
                 return Err(if grant { refused.with_state(SqlState::INVALID_ROLE_SPECIFICATION) } else { refused });
             }
-            if let Some(user) = grantees.iter().flatten().find(|user| !st.manages(&a, user)) {
+            if let Some(user) = grantees.iter().flatten().find(|user| !st.grants_well_known_to(&a, user)) {
                 let why = format!("RULES.md D3001: {a} grants and revokes {role} only for the users it manages, and not for {user}");
                 return Err(not_managed(&why).or_at(*at));
             }
