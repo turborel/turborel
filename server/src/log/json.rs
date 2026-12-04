@@ -140,7 +140,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::ConnectionsRefused { refused, limit } => counts(json, "connections_refused", &[("refused", *refused), ("limit", *limit)]),
         Event::Database { name, change } => database(json, name, change),
         Event::MemoryLimit { limit, source, budget, pool, refused } => {
-            memory_limit(json, (*limit, source), (*budget, *pool), refused.as_deref())
+            memory_limit(json, (*limit, source), (*budget, *pool), refused.as_deref());
         }
         // An event of a later database than this sink knows is kept whole.
         other => json.texts(&[("event", "other"), ("debug", &format!("{other:?}"))]),
