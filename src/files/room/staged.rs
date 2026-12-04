@@ -9,6 +9,12 @@
 //! as they are written, not only as the database next opens. A write
 //! refused leaves the transfer to wait (`turborel-replication`'s
 //! `transfer.rs`).
+//!
+//! A cluster log node's groups keep their journals and relays through the
+//! same wrapping made only to count (`Staging::counting`, RULES.md D3425).
+//! Their files are the node's own, so they count as written, but a member
+//! must hold what its group commits, so the node admits a client's append
+//! before the group takes it rather than refusing a member's write.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,12 +28,19 @@ use crate::error::Result;
 pub struct Staging {
     inner: Arc<dyn FileSystem>,
     registry: Arc<Registry>,
+    /// Whether a write that grows a file is admitted, or only counted.
+    admits: bool,
 }
 
 impl Staging {
     /// `inner`, its files counted in `registry`'s count.
     pub fn over(inner: Arc<dyn FileSystem>, registry: Arc<Registry>) -> Staging {
-        Staging { inner, registry }
+        Staging { inner, registry, admits: true }
+    }
+
+    /// `inner`, its files counted in `registry`'s count and never refused.
+    pub fn counting(inner: Arc<dyn FileSystem>, registry: Arc<Registry>) -> Staging {
+        Staging { inner, registry, admits: false }
     }
 }
 
@@ -37,7 +50,7 @@ impl FileSystem for Staging {
         if mode == OpenMode::CreateNew {
             self.registry.meter.outside(path, 0);
         }
-        Ok(Box::new(Staged { file, path: path.to_path_buf(), registry: Arc::clone(&self.registry) }))
+        Ok(Box::new(Staged { file, path: path.to_path_buf(), registry: Arc::clone(&self.registry), admits: self.admits }))
     }
     fn remove(&self, path: &Path) -> Result<()> {
         self.inner.remove(path)?;
@@ -82,6 +95,7 @@ struct Staged {
     file: Box<dyn DiskFile>,
     path: PathBuf,
     registry: Arc<Registry>,
+    admits: bool,
 }
 
 impl Staged {
@@ -89,7 +103,7 @@ impl Staged {
     /// length counted.
     fn admit(&self, end: u64) -> Result<u64> {
         let known = self.registry.meter.length_of(&self.path);
-        if end > known && self.registry.capped() {
+        if self.admits && end > known && self.registry.capped() {
             self.registry.admit_scratch(&self.path, end.saturating_sub(known))?;
         }
         Ok(known)

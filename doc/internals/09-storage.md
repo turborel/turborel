@@ -149,7 +149,12 @@ reserve, as a change is, so a recovery spilling a long log stops at the
 limit rather than past it (D3422). Its refusal is the condition a change
 past the limit gives, and an event tells it at most once a minute. A
 replica's staging is counted and admitted the same way through a file
-system the manager's count follows (D3423). Scratch files of every name,
+system the manager's count follows (D3423), a plug-in's transfer copying
+its export out through it as its fetch is done, so a refusal leaves the
+fetch to wait (D3426). A cluster log node's groups keep their files
+through the same file system made only to count, and the node admits a
+client's append before its group takes it, since a member must hold
+what its group commits (D3425). Scratch files of every name,
 and the staging, are cleared as the database first opens, so nothing a
 killed process left is counted (D3424).
 

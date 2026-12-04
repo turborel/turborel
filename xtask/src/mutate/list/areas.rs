@@ -43,6 +43,7 @@ mod memory_limit;
 mod mended_lookups;
 mod node_settings;
 mod open_time;
+mod outside_bounds;
 mod pinned_users;
 mod storage_bounds;
 mod write_costs;

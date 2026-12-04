@@ -1388,6 +1388,8 @@ as the core of its verification approach (§8).
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
 | D3423 | A state transfer's staged files count as they are written, a write is admitted with the install's copy, and a fetch refused room waits |
 | D3424 | Every file of `tmp/` and of `transfer/` is removed as a database first opens, so no file a killed process left takes room |
+| D3425 | A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it |
+| D3426 | A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room |
 
 ### The project
 
@@ -42405,8 +42407,9 @@ the install copies the export into place before the staging goes
 returned, so the fetch lets its staging go and waits
 `ROOM_WAIT_TICKS`, twice the ticks the serving replica keeps an idle
 export, before it begins again from the manifest. A transfer's staging
-is also let go as the fetch is dropped. A plug-in's transfer stages as
-its plug-in writes it, so the manual names it as outside this bound. The
+is also let go as the fetch is dropped. A plug-in's transfer stages
+through the same file system (D3426), and a log node's groups too
+(D3425). The
 tests stage under a limit and refuse a fetch room until it is lifted
 (`test/integration/storage_bounds.rs`, `turborel-replication`'s
 `test/storage_bounds.rs`).
@@ -42424,6 +42427,51 @@ itself, as the file manager's lock is not yet held. An opening in place
 (D3321) leaves `transfer/` alone, as the fetch that ends it may still be
 installing. The test leaves files in both and opens again
 (`test/integration/storage_bounds.rs`).
+
+#### D3425. A log node's groups count against its STORAGE.MAX_BYTES as written, and a client's append is admitted before the group takes it
+
+A cluster log node keeps each group's journal, relay and transfer
+staging in `cluster/g<N>` of its directory, the directory its own
+database opens from, but wrote them through the operating system's file
+system, outside the count. Two designs were weighed. A room of its own
+for `logs.rs` would split the node's limit in two, and so leave either
+part idle while the other filled, and it would need a second meter
+beside the one the database keeps. The groups instead keep their files
+through the database's file system made only to count
+(`Database::counted_file_system`, `Staging::counting`), so every byte is
+in the one count the limit bounds. A journal write is not refused there,
+as a member must hold what its group commits, and a refusal on a backup
+would halt its driver and cost the group a member. The bound is kept
+where records come in. The primary admits a client's append against the
+limit with the reserve, as a spill file's growth is admitted
+(`Database::admit_outside`), and refuses one with no room before the
+group takes any of it, with the refusal FULL of the service link, which
+the client gives as SQLSTATE 53100. FULL is a refusal kind the service
+link's version 1 had no use for, added as compatible growth, as no
+version 1 peer sends it and one reading it gives an error rather than a
+wrong answer. A group's transfer stages through the staging file system,
+admitted and waiting as a replica's does (D3423), what a fetch left is
+removed as the group opens, and the bytes a journal retains are held to
+`RETAINED_SHARE` of the limit (D3421). The test opens a log node's
+database from its directory, sees the journal counted, and has an
+append past the limit refused while smaller ones go on
+(`server/src/cluster/tests/storage.rs`).
+
+#### D3426. A plug-in's state transfer copies its export out through the staging file system as its fetch is done, and waits when refused room
+
+A plug-in's transfer staged what it copied out of its program through
+the database's plain file system, so its bytes counted only once the
+database opened again, and the manual named it as outside the bound. It
+stages through `Database::staging_file_system` as the built-in transfers
+do. The copy, made at `fetched` before, is made as the program says the
+fetch is done, so a refusal meets the fetch while it can still wait,
+rather than the install, which would halt the driver. A copy refused
+room lets what it copied go and waits `ROOM_WAIT_TICKS`, then asks its
+last request again, and the answer has it copy the export out again,
+as the program keeps it until the fetch ends. The test caps a node
+whose program serves a transfer, sees the copy refused and the fetch
+wait, and with the limit lifted sees the staging counted until it is let
+go (`turborel-replication`'s `test/processes.rs`).
 
 ## 2. Project layout
 

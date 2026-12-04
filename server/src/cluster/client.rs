@@ -188,10 +188,15 @@ impl LogClient {
     /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim,
     /// or its claim is not committed yet. SQLSTATE 08007 if the records may
     /// have been taken, its answer lost or the member failing part way.
+    /// SQLCODE -918, SQLSTATE 53100, if the primary's STORAGE.MAX_BYTES left
+    /// no room for them, so none was taken (RULES.md D3425).
     pub fn append(&self, (epoch, nonce): (u64, u64), records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
         let answer = self.ask(&Request::Append { group: self.group, epoch, nonce, records: records.to_vec() }, false)?;
         if let Answer::Refused(Refusal::Fenced(now)) = answer {
             return Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)));
+        }
+        if let Answer::Refused(Refusal::Full(why)) = &answer {
+            return Err(SqlError::new(Code::Resources, why.clone()).with_state(SqlState::DISK_FULL));
         }
         // A member that failed taking the records may have taken them, as a
         // journal write that failed may stand (RULES.md D3115).
@@ -291,7 +296,7 @@ fn short(at: Lsn, through: Lsn) -> SqlError {
 
 fn unexpected(what: &str, answer: &Answer) -> SqlError {
     let why = match answer {
-        Answer::Refused(Refusal::Failed(why)) => why.clone(),
+        Answer::Refused(Refusal::Failed(why) | Refusal::Full(why)) => why.clone(),
         Answer::Refused(Refusal::NoGroup) => "no node holds such a range".to_owned(),
         Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_) | Refusal::Unsettled(_))
         | Answer::Done

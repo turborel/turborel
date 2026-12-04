@@ -14,6 +14,15 @@
 //! made new only by a client's creation, which a client sends only when
 //! every log node answers that it holds none (`cluster/client.rs`). As
 //! the node starts, each group in its directory is opened again.
+//!
+//! A group's files are the node's own, under its directory, so its
+//! database counts them as they are written (RULES.md D3425). A member
+//! holds whatever its group commits, so the bound is kept where records
+//! come in. A client's append is admitted against the node's limit before
+//! the group takes it, and refused with SQLSTATE 53100 if it has no room.
+//! A state transfer stages through the database's staging file system,
+//! admitted and waiting as a replica's does, and the bytes a journal
+//! retains are held to their share of the limit.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -156,17 +165,25 @@ impl Groups {
         let config = &self.config;
         let (transport, inbox) = TcpTransport::hosted(&self.db, config.members.clone(), (config.tick, group))?;
         let dir = group_dir(&config.dir.join(GROUPS_DIR), group);
-        let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        let os: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+        let fs = self.db.counted_file_system(Arc::clone(&os))?;
+        // What a fetch staged before the process ended is let go, as no
+        // fetch of a group not held is under way (RULES.md D3424).
+        let staged = staging_dir(&dir);
+        if fs.exists(&staged)? {
+            fs.remove_tree(&staged)?;
+        }
         let joined = Joined {
             transport: Arc::<TcpTransport>::clone(&transport),
             inbox,
             ticker: Arc::new(Ticks::every(config.tick)),
             wait: Arc::new(Blocking { most: config.tick }),
             watch: Arc::new(Unwatched),
-            transfer: Arc::new(WholeFiles::new(Arc::clone(&fs), staging_dir(&dir))),
+            transfer: Arc::new(WholeFiles::new(self.db.staging_file_system(os)?, staging_dir(&dir))),
         };
         let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
-        let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
+        let retain_bytes = Standby::space(&self.db).map_or(config.retain_bytes, |space| space.retained(config.retain_bytes));
+        let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes };
         // A sync is held half a writer's wait at most, so it is answered
         // before the writer gives up and asks again.
         let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.hold));
@@ -181,11 +198,22 @@ impl Groups {
     }
 }
 
+impl Groups {
+    /// The refusal of `request` if it is an append whose records the
+    /// node's STORAGE.MAX_BYTES leaves no room for, as the module says.
+    fn admitted(&self, request: &Request) -> Option<Answer> {
+        let Request::Append { group, records, .. } = request else { return None };
+        let bytes = records.iter().fold(0_u64, |sum, r| sum.saturating_add(u64::try_from(r.len()).unwrap_or(u64::MAX)));
+        let dir = group_dir(&self.config.dir.join(GROUPS_DIR), *group);
+        self.db.admit_outside(&dir, bytes).err().map(|e| Answer::Refused(Refusal::Full(e.to_string())))
+    }
+}
+
 impl Serve for Groups {
     fn answer(&self, request: &Request) -> Answer {
         let group = request.group();
         if let Some(held) = self.held(group) {
-            return held.member.handle(request, true);
+            return self.admitted(request).unwrap_or_else(|| held.member.handle(request, true));
         }
         match request {
             Request::Create { .. } => match self.open(group, true) {

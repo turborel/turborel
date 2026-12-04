@@ -94,6 +94,36 @@ impl Database {
         Ok(Arc::new(Staging::over(inner, registry)))
     }
 
+    /// \[DESIGN\] The file system a cluster log node's groups keep their
+    /// files through, `inner` wrapped so they count against STORAGE.MAX_BYTES
+    /// as they are written, never refused (RULES.md D3425). The node admits
+    /// what its groups take before they take it.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn counted_file_system(&self, inner: Arc<dyn FileSystem>) -> Result<Arc<dyn FileSystem>> {
+        let registry = Arc::clone(&self.snapshot()?.files);
+        Ok(Arc::new(Staging::counting(inner, registry)))
+    }
+
+    /// \[DESIGN\] Admits `bytes` more of the files at `path`, which a
+    /// cluster log node's group is to take, against STORAGE.MAX_BYTES with
+    /// the reserve, as a spill file's growth is admitted, and tells a
+    /// refusal at most once a minute (RULES.md D3425).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918, SQLSTATE 53100, if the limit leaves no room; -910 if
+    /// the database is closed.
+    pub fn admit_outside(&self, path: &std::path::Path, bytes: u64) -> Result<()> {
+        let registry = Arc::clone(&self.snapshot()?.files);
+        if !registry.capped() {
+            return Ok(());
+        }
+        registry.admit_scratch(path, bytes)
+    }
+
     /// \[EXTENSION\] The keyrings host plug-ins serve (RULES.md D252),
     /// for the encryption that reads its keys from them.
     ///

@@ -24,6 +24,7 @@ mod follow;
 mod lost;
 mod nodes;
 mod simulated;
+mod storage;
 mod views;
 
 use super::client::LogClient;
