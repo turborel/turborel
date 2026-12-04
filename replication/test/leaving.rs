@@ -93,17 +93,17 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     let mut group = with_two_records();
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[2, 3]) });
     settle_without(&mut group, &[THREE]);
-    let one = group.node(ONE);
-    assert_eq!(epochs(&one.outputs), vec![(1, vec![2, 3])], "{:?}", one.outputs);
-    assert!(one.outputs.contains(&Output::Retire) && told_removed(&one.outputs) == 1, "{:?}", one.outputs);
+    let leaving = group.node(ONE);
+    assert_eq!(epochs(&leaving.outputs), vec![(1, vec![2, 3])], "{:?}", leaving.outputs);
+    assert!(leaving.outputs.contains(&Output::Retire) && told_removed(&leaving.outputs) == 1, "{:?}", leaving.outputs);
     run_apart(&mut group, (TWO, THREE), 40);
     for id in [TWO, THREE] {
         let node = group.node(id);
         assert_eq!(epochs(&node.outputs), vec![(1, vec![2, 3])], "{id:?} learns the epoch from the member leaving: {:?}", node.outputs);
     }
-    let one = group.node(ONE);
-    assert!(one.consensus.describe().contains("status: Removed"), "{}", one.consensus.describe());
-    assert_eq!(told_removed(&one.outputs), 1, "told once: {:?}", one.outputs);
+    let removed = group.node(ONE);
+    assert!(removed.consensus.describe().contains("status: Removed"), "{}", removed.consensus.describe());
+    assert_eq!(told_removed(&removed.outputs), 1, "told once: {:?}", removed.outputs);
     for _ in 0_u32..30_u32 {
         group.tick();
         group.settle();
