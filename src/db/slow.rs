@@ -174,7 +174,7 @@ impl Session {
         let slow = slow(st, text, (&user, &self.stop)).map(Box::new);
         let now = Instant::now();
         let metering = tallied.as_ref().map(|_| {
-            let mut metering = Metering::new(activity.sampled(now, st.ran.statements.cpu_every()));
+            let mut metering = Metering::new(activity.sampled(now, st.ran.statements.cpu_sampling()));
             metering.resumed(activity);
             metering
         });

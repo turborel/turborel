@@ -292,7 +292,7 @@ OK
  Project COUNT(*)
    Parallel  (degree=2, cut by rows of TICKETS_BODY)
      Aggregate group by [] computing [COUNT(*)]
-       Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100  (est. rows=0)
+       Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100  (est. rows=145)
          IndexScan ANN.TICKETS using TICKETS_BODY [fulltext]: CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN))  (est. rows=160, cost=1388.0)
 (17 rows)
 OK

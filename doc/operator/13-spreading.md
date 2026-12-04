@@ -202,7 +202,7 @@ OK
  Project COUNT(*), SUM(READINGS.READING)
    Parallel  (degree=2, cut by keys of READINGS_SENSOR, spread over up to 2 members)
      Aggregate group by [] computing [COUNT(*), SUM(READINGS.READING)]
-       Filter READINGS.READING < 50  (est. rows=66)
+       Filter READINGS.READING < 50  (est. rows=99)
          IndexScan OWNER.READINGS using READINGS_SENSOR [btree]: READINGS.SENSOR = 3  (est. rows=198, cost=1714.8)
 (17 rows)
 ```
@@ -269,7 +269,7 @@ OK
  Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
    Parallel  (degree=2, spread over up to 2 members)
      Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
-       Filter ORDERS.AMOUNT < 50  (est. rows=667)
+       Filter ORDERS.AMOUNT < 50  (est. rows=204)
          SeqScan OWNER.ORDERS  (rows=2000, cost=1866.7)
 (17 rows)
 ```
