@@ -15,7 +15,7 @@
 
 use super::super::{Database, State};
 use crate::error::{Code, Result, SqlError};
-use crate::settings::{self, STORAGE_CACHE_BYTES, USERS_PINNED, pinned_users};
+use crate::settings::{self, STORAGE_CACHE_BYTES, USERS_PINNED, column_names};
 use crate::threads::Follower;
 use crate::value::{Decimal, Value};
 
@@ -27,10 +27,7 @@ impl State {
     ///
     /// SQLCODE -910 of a list malformed; those of `room_taken`.
     pub(super) fn value_taken(&self, key: settings::Key, value: &Value) -> Result<()> {
-        if let Value::Char(list) = value
-            && key == USERS_PINNED
-            && pinned_users(list).is_none()
-        {
+        if let Value::Char(list) = value && key == USERS_PINNED && column_names(list).is_none() {
             let why = format!("[EXTENSION] RULES.md D3381: USERS.PINNED takes user names by commas, each as SQL writes it, not {list}");
             return Err(SqlError::new(Code::Api, why));
         }

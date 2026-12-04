@@ -17,11 +17,11 @@
 use crate::ast::UserStatement;
 use crate::db::State;
 use crate::error::{At, Code, Result, SqlError, SqlState};
-use crate::settings::{USERS_PINNED, pinned_users};
+use crate::settings::{USERS_PINNED, column_names};
 
 /// What a statement would change of a user the node pins, each refused
 /// with a SQLSTATE of its own (RULES.md D3383).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 enum Pinned {
     /// Its password, its sign-in or its certificate cutoff.
     SignIn,
@@ -34,8 +34,8 @@ enum Pinned {
 impl State {
     /// \[EXTENSION\] Whether the node's USERS.PINNED names the user `name`,
     /// which exists (RULES.md D3381, D3384).
-    pub(crate) fn pinned(&self, name: &str) -> bool {
-        self.users.exists(name) && pinned_users(self.settings.word(USERS_PINNED)).unwrap_or_default().iter().any(|p| p == name)
+    fn pinned(&self, name: &str) -> bool {
+        self.users.exists(name) && pinned_names(self.settings.word(USERS_PINNED)).unwrap_or_default().iter().any(|p| p == name)
     }
 
     /// \[EXTENSION\] Checks that `stmt` changes nothing USERS.PINNED keeps
@@ -62,6 +62,14 @@ impl State {
     }
 }
 
+/// \[EXTENSION\] The names of the users `list`, a value of USERS.PINNED,
+/// pins, or none if it is malformed (RULES.md D3381). Each is an
+/// `<identifier>` as SQL reads one, by commas, a regular one upper case and
+/// a delimited one as written [ISO/IEC 9075:1992 §5.2 SR10, SR13, SR14].
+fn pinned_names(list: &str) -> Option<Vec<String>> {
+    column_names(list)
+}
+
 /// The user `stmt` names and what it would change that USERS.PINNED keeps,
 /// if it is such a statement. ALTER USER ... PROTECTED keeps what is kept.
 fn pinned_change(stmt: &UserStatement) -> Option<(&(String, usize), Pinned)> {
@@ -83,5 +91,23 @@ fn pinned_change(stmt: &UserStatement) -> Option<(&(String, usize), Pinned)> {
         | UserStatement::Rescan { .. }
         | UserStatement::CreateCopy { .. }
         | UserStatement::DropCopy { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D3381. A list's names are read as SQL
+    /// reads identifiers, a regular one upper case, a delimited one as
+    /// written with a doubled quote one quote and a comma in it no
+    /// separator, and empty pins none. A list with an empty name, or a word
+    /// after a delimited name, is malformed.
+    #[test]
+    fn the_pinned_names_are_read_as_sql_reads_identifiers() {
+        assert_eq!(pinned_names(" svc , \"Ops, \"\"night\"\"\" ").unwrap(), ["SVC", "Ops, \"night\""]);
+        assert_eq!(pinned_names("").unwrap(), Vec::<String>::new());
+        assert_eq!(pinned_names("SVC,,OPS"), None);
+        assert_eq!(pinned_names("\"svc\" ops"), None);
     }
 }

@@ -13,7 +13,7 @@ mod pinned;
 
 use super::builtin::{DATABASE, at_least, defined, text, whole};
 use super::{Definition, Key, Kind, OFF, SWITCHES};
-pub use pinned::{USERS_PINNED, pinned_users};
+pub use pinned::USERS_PINNED;
 
 /// STORAGE.MAX_BYTES, at its key's place after the debugger's.
 pub const STORAGE_MAX_BYTES: Key = Key(98);
