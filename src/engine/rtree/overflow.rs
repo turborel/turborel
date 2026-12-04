@@ -174,7 +174,8 @@ pub(super) fn generation(overflow: &BLinkTree) -> Result<u64> {
 
 /// Drops the rows of `generation` of `bounds` from `overflow`.
 fn drop_in(overflow: &Arc<BLinkTree>, bounds: Bounds, generation: u64) -> Result<()> {
-    let rows: Vec<RowId> = rows_in(Arc::clone(overflow), bounds, generation, usize::MAX).map(|row| row.map(|(row, _)| row)).collect::<Result<_>>()?;
+    let read = rows_in(Arc::clone(overflow), bounds, generation, usize::MAX);
+    let rows: Vec<RowId> = read.map(|row| row.map(|(row, _)| row)).collect::<Result<_>>()?;
     rows.into_iter().try_for_each(|row| overflow.delete(&key(bounds, generation, row)).map(drop))
 }
 
