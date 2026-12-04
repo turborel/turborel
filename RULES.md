@@ -1179,6 +1179,13 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
+| D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
+| D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
+| D2953 | The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before |
+| D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
+| D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
+| D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
 
 ### The project
 
@@ -38347,6 +38354,112 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
+
+Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
+(D43, D57, D1490). An operator who runs a group for its owner, or whose
+owner's password changed since, could then neither replace a failed
+member, nor grow or shrink the group, nor move its primary before a
+machine is taken down, without the owner signing in. So the owner grants
+that power as a role, by the standard's own GRANT and REVOKE of roles,
+as it grants the power to manage users (D2740).
+
+The role is REPLICATION_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format, as
+USER_ADMIN is. `catalog::predefined` names both, and `Roles::is_role`
+knows them, so CREATE ROLE REPLICATION_ADMIN and CREATE USER
+REPLICATION_ADMIN are refused as any role's name is (§12.4 SR1), and
+DROP ROLE REPLICATION_ADMIN is refused (SQLCODE -103). The Definition
+Schema's USERS lists it among the authorization identifiers. Nothing is
+added to a format, and each stays 1.
+
+#### D2951. Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization
+
+D2741's rules hold for each predefined role alike, checked by the same
+code (`Session::predefined_access`, `predefined_granted`). A GRANT or
+REVOKE naming REPLICATION_ADMIN is checked as the statement runs to have
+the owner's user identifier as its grantor. A GRANT by another, a holder
+of either role among them, is refused SQLCODE -104 with SQLSTATE 0P000
+(§12.5 GR1), and a REVOKE by another SQLCODE -104 (§12.7 AR1b). WITH
+ADMIN OPTION, PUBLIC and a role as the grantee are refused (SQLCODE
+-103), so a holder is exactly a user the role is granted to, and no
+holder passes the role on. A REVOKE takes the grants to the grantees
+named whichever owner made them, so a new owner revokes its
+predecessor's.
+
+Each grant is a role authorization descriptor, logged with its
+statement's text and replayed as every statement of roles is. So it
+needs no record kind of its own, a checkpoint's image keeps it, and
+every replica, standby, backup and restore has it. It is shown in the
+Information Schema as any role's grant is, in APPLICABLE_ROLES to its
+holder and in the views of role authorizations.
+
+#### D2952. The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement
+
+ALTER DATABASE REPLICATION MEMBERS and ALTER DATABASE REPLICATION
+PRIMARY TO are the statements that change the group's membership or its
+primary, and a holder runs both, to add, remove or replace a member and
+to move the primary. The owner runs them with no grant, as before.
+`State::replication_admin` is whether a name is a user and has an
+authorization of REPLICATION_ADMIN to it, and
+`State::administers_replication` whether it is the owner or such a user.
+`Session::as_replication_admin` reads it from a snapshot of the
+definitions as the statement begins, as `as_owner` read the owner.
+`Database::holds_replication_admin` tells it to the host program.
+
+A revoke committed takes the power from the holder's next statement,
+even where its session set REPLICATION_ADMIN as its role, as D2742 says
+of USER_ADMIN. A change of the members is no change of the definitions,
+so no revoke can be ordered inside it. A revoke committed after the
+check finds the statement begun, and the statement after it refused.
+The grant reaches the backups as any role's does, so a holder is
+checked alike on every member, and a revoke reaches each as it applies
+the revoke's record. The owner's own password changes nothing of a
+holder, which signs in by its own.
+
+#### D2953. The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before
+
+The check is made in `Session::user_statement`, where `as_owner` checked
+these statements before, and before anything of the statement itself.
+So a user that is neither the owner nor a holder is refused with SQLCODE
+-104 and SQLSTATE 42000 as before, in a transaction with SQLCODE -917 as
+before, and nothing of the statement is read before. Its message names
+the owner and the holders. A holder's statement then meets each check
+the owner's meets, a malformed list (-103), a backup (-917), a member
+numbered too low or a member not caught up (-910), unchanged.
+
+#### D2954. A change of the members and a hand over of the primacy tell who asked, for an audit
+
+A change of the members is told as `reconfigured` (D57), and now tells
+who asked, `by`, the session user whose statement asked it, or none of
+the host program's API (`Event::Reconfigured`). A hand over of the
+primacy, told before by the replica's own events alone, is told as
+`handed_over` once the primary has given its view up, with the member
+and `by` (`Event::HandedOver`). So an operator reads from the event log
+which holder changed the group, as each grant and revoke of the role is
+in the log with its statement. A refusal tells nothing, as a refused
+statement of any other user does not.
+
+#### D2955. A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included
+
+INFORMATION_SCHEMA.REPLICAS shows the owner every member and its
+address, and a holder of MONITOR every row with ADDRESS null, as the
+addresses are the owner's to know (D2482). A holder of
+REPLICATION_ADMIN names the members' addresses in each change it makes,
+and needs the members, their epoch and their lag to choose one. So it
+sees REPLICAS as the owner does (`Seen::administers_replication`).
+
+#### D2956. REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other
+
+A holder of REPLICATION_ADMIN runs no ALTER DATABASE OWNER TO, no user
+statement, no SET DATABASE and nothing else of the owner's, and a holder
+of USER_ADMIN runs no statement of the group. A holder of USER_ADMIN
+grants neither role, and makes no user a holder by making it. So the
+owner grants each power apart, to whom it trusts with it. A holder can
+remove members until the group's majority is lost, or move the primary
+to a slow member, as the owner can, so the manual tells the owner to
+grant the role as it would its own power over the group.
 
 ## 2. Project layout
 

@@ -161,7 +161,11 @@ the mark is committed, the members of the new epoch begin it, newcomers
 join by the recovery protocol, and a member leaving serves nothing more
 once a record of the new epoch has committed (D1421, D1431). A member's
 number is never given again, so a number names one member for the
-group's whole life (D1421).
+group's whole life (D1421). The owner changes the members and moves
+the primary, and so does a user the owner grants REPLICATION_ADMIN. The
+power is read from the grants as each statement begins, on whichever
+member it runs, so a revoke refuses the holder's next statement once
+its record reaches that member (D2952).
 
 The primary moves to a member the operator names by a view change it
 starts itself (D1490). Views go round the members by number, so it
