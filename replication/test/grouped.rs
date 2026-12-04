@@ -71,7 +71,7 @@ fn serving_alone() -> Vr {
 fn a_journal_begun_alone_serves_where_the_log_ended() {
     let mut vr = serving_alone();
     let mut out = Vec::new();
-    vr.step(Input::Append(b"next".to_vec()), &mut out);
+    vr.step(Input::Append(b"next".as_slice().into()), &mut out);
     assert!(out.contains(&Output::Assigned(Lsn(5000))), "{out:?}");
 
     let (mut empty, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();

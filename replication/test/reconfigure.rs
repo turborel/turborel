@@ -64,7 +64,7 @@ fn with_two_records() -> Group {
 /// mark kept, and the first serves again.
 fn reconfigured_to_four() -> Group {
     let mut group = with_two_records();
-    let asked = group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3, 4]) });
+    let asked = group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2, 3, 4]) });
     assert!(asked.contains(&Output::Mark { at: Lsn(3), mark: mark(1, &[1, 2, 3, 4]) }), "{asked:?}");
     assert!(!asked.contains(&Output::Role(Role::Backup)), "serving on until the mark commits: {asked:?}");
     assert_eq!(group.node(ONE).journal.recovered().marks.get(&Lsn(3)), Some(&mark(1, &[1, 2, 3, 4])));
@@ -127,7 +127,7 @@ fn a_member_added_joins_the_next_epoch() {
 #[test]
 fn a_member_removed_leaves_and_is_retired() {
     let mut group = with_two_records();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     // The second member is cut off. The first alone is normal in the epoch,
     // no quorum of the new members, so the third leaves and waits.
     settle_without(&mut group, &[TWO]);
@@ -170,7 +170,7 @@ fn a_member_removed_that_missed_the_epoch_learns_it_and_is_removed() {
     // One leaving that missed EPOCHSTARTED asks, by a GETSTATE at its
     // heartbeat, and is answered EPOCHSTARTED.
     let mut again = with_two_records();
-    again.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    again.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     settle_without(&mut again, &[THREE]);
     for _ in 0_u32..3_u32 {
         again.tick();
@@ -198,7 +198,7 @@ fn a_member_removed_that_missed_the_epoch_learns_it_and_is_removed() {
 fn an_epoch_is_entered_only_as_its_mark_commits() {
     let mut group = with_two_records();
     group.step(ONE, Input::Append(record("c")));
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2, 3]) });
     // A PREPAREOK holds the tag, the epoch, the view, the op-number and
     // the replica. Those of the mark, at 4, are dropped.
     let of_mark = |f: &Frame| f.bytes[0] == 2_u8 && f.bytes[17..25] == 4_u64.to_le_bytes();
@@ -267,7 +267,7 @@ fn a_replica_behind_its_epoch_votes_in_no_view_change() {
 #[test]
 fn a_replica_behind_an_epoch_is_brought_into_it() {
     let mut group = with_two_records();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3, 4]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2, 3, 4]) });
     settle_without(&mut group, &[THREE]);
     for _ in 0_u32..3_u32 {
         group.tick();
@@ -305,7 +305,7 @@ fn a_replica_behind_an_epoch_is_brought_into_it() {
 fn a_mark_is_written_before_its_record_and_is_void_without_it() {
     let mut group = with_two_records();
     group.instant_disks = false;
-    let asked = group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3]) });
+    let asked = group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2, 3]) });
     let order = |outputs: &[Output]| {
         let marked = outputs.iter().position(|o| matches!(o, Output::Mark { at, .. } if *at == Lsn(3)));
         let written = outputs.iter().position(|o| matches!(o, Output::Persist { at, .. } if *at == Lsn(3)));
@@ -344,12 +344,12 @@ fn a_mark_is_written_before_its_record_and_is_void_without_it() {
 #[test]
 fn reconfigurations_out_of_place_are_refused_and_marks_survive_restarts() {
     let mut group = with_two_records();
-    let refused = group.step(TWO, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    let refused = group.step(TWO, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     assert_eq!(refused, [Output::Event(ReplicaEvent::AppendRefused)], "a backup");
-    let empty = group.step(ONE, Input::Reconfigure { record: record("r"), configuration: Vec::new() });
+    let empty = group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: Vec::new() });
     assert_eq!(empty, [Output::Event(ReplicaEvent::AppendRefused)], "no member");
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2, 3]) });
-    let twice = group.step(ONE, Input::Reconfigure { record: record("s"), configuration: members(&[1, 2]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2, 3]) });
+    let twice = group.step(ONE, Input::Reconfigure { record: record("s").to_vec(), configuration: members(&[1, 2]) });
     assert_eq!(twice, [Output::Event(ReplicaEvent::AppendRefused)], "reconfiguring already");
     group.settle();
     group.crash(TWO, usize::MAX);
@@ -379,7 +379,7 @@ fn reconfigurations_out_of_place_are_refused_and_marks_survive_restarts() {
 #[test]
 fn a_replica_restarted_out_of_its_epochs_configuration_is_leaving() {
     let mut group = with_two_records();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     group.settle();
     assert!(group.node(THREE).journal.recovered().state.is_some());
     group.crash(THREE, usize::MAX);
@@ -418,7 +418,7 @@ fn grown_and_shrunk() -> Group {
     group.step(ONE, Input::Append(record("a")));
     group.settle();
     for (ids, joining) in [(&[1, 2, 3, 4][..], Some(FOUR)), (&[1, 2, 3][..], None)] {
-        group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(ids) });
+        group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(ids) });
         group.settle();
         if let Some(id) = joining {
             group.add(id);
@@ -443,7 +443,7 @@ fn grown_and_shrunk() -> Group {
 #[test]
 fn a_member_number_given_before_is_never_given_again() {
     let mut group = grown_and_shrunk();
-    let again = group.step(ONE, Input::Reconfigure { record: record("s"), configuration: members(&[1, 2, 3, 4]) });
+    let again = group.step(ONE, Input::Reconfigure { record: record("s").to_vec(), configuration: members(&[1, 2, 3, 4]) });
     assert_eq!(again, [Output::Event(ReplicaEvent::AppendRefused)], "number 4 given before");
     let kept = group.node(TWO).applied.len();
     group.lose_journal(TWO, kept);
@@ -459,9 +459,9 @@ fn a_member_number_given_before_is_never_given_again() {
         group.settle();
     }
     assert!(served(&group.node(TWO).outputs).contains(&1), "the second serves view 1: {:?}", group.node(TWO).outputs);
-    let reused = group.step(TWO, Input::Reconfigure { record: record("s"), configuration: members(&[1, 2, 3, 4]) });
+    let reused = group.step(TWO, Input::Reconfigure { record: record("s").to_vec(), configuration: members(&[1, 2, 3, 4]) });
     assert_eq!(reused, [Output::Event(ReplicaEvent::AppendRefused)], "learned by the recovery");
-    let next = group.step(TWO, Input::Reconfigure { record: record("t"), configuration: members(&[1, 2, 3, 5]) });
+    let next = group.step(TWO, Input::Reconfigure { record: record("t").to_vec(), configuration: members(&[1, 2, 3, 5]) });
     assert!(next.iter().any(|o| matches!(o, Output::Mark { .. })), "the next number given: {next:?}");
 }
 
@@ -488,7 +488,7 @@ fn a_member_removed_hearing_few_new_members_is_removed_once_the_epoch_commits() 
     let mut group = serving(5);
     group.step(ONE, Input::Append(record("a")));
     group.settle();
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 3, 4, 5]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 3, 4, 5]) });
     for _ in 0_u32..6_u32 {
         settle_cut(&mut group, TWO, &[THREE, FOUR]);
         group.tick();

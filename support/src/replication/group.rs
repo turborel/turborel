@@ -40,7 +40,7 @@ pub struct Node {
     /// Its journal.
     pub journal: Journal,
     /// The records delivered to its database, in order.
-    pub applied: Vec<Vec<u8>>,
+    pub applied: Vec<turborel_replication::Record>,
     /// Every output it gave, in order.
     pub outputs: Vec<Output>,
 }
@@ -53,7 +53,7 @@ impl Node {
         while self.applied.len() < through {
             let next = Lsn(u64::try_from(self.applied.len()).unwrap() + 1);
             self.applied
-                .push(self.journal.record(next).unwrap_or_else(|| panic!("record {next:?} delivered is not in the journal")).to_vec());
+                .push(self.journal.record(next).unwrap_or_else(|| panic!("record {next:?} delivered is not in the journal")).clone());
         }
     }
 }

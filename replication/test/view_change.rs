@@ -262,7 +262,7 @@ fn messages_of_earlier_views_are_dropped() {
     vr.step(Input::Tick, &mut out);
     vr.step(Input::Append(record("z")), &mut out);
     let old: Vec<Vec<u8>> =
-        out.iter().filter_map(|o| if let Output::Send { frame, .. } = o { Some(frame.clone()) } else { None }).collect();
+        out.iter().filter_map(|o| if let Output::Send { frame, .. } = o { Some(frame.to_vec()) } else { None }).collect();
     for frame in old {
         assert_eq!(group.step(THREE, Input::Received { from: ONE, frame }), Vec::new());
     }

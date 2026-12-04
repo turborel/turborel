@@ -193,7 +193,7 @@ fn heartbeats() -> Vec<Vec<u8>> {
     for _ in 0..PAUSE {
         primary.step(Input::Tick, &mut out);
     }
-    out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame) } else { None }).collect()
+    out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame.to_vec()) } else { None }).collect()
 }
 
 /// The frames replica 3, a backup hearing nothing for the pause, sends
@@ -205,7 +205,7 @@ fn asked() -> Vec<Vec<u8>> {
     for _ in 0..PAUSE {
         alone.step(Input::Tick, &mut out);
     }
-    out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame) } else { None }).collect()
+    out.into_iter().filter_map(|o| if let Output::Send { to: ReplicaId(2_u32), frame } = o { Some(frame.to_vec()) } else { None }).collect()
 }
 
 /// A backup, replica 2, deposed first if `deposed`, whose driver did not
