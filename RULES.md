@@ -1179,6 +1179,7 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 
 ### The project
 
@@ -38347,6 +38348,30 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2890. An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation
+
+A scan, a join or nearest neighbours that met an entry standing for
+overflow rows (D2752) read them through a B-link scan of the overflow
+tree. That scan copies each entry it takes into its own buffer, and its
+iterator gave each row as a new key and a new value, two allocations
+and two copies a row, beside the scan's first reads of one entry and
+then sixteen. A window over rows sharing one rectangle so gave each of
+them several times slower than a window over as many ordinary entries,
+which the R-tree reads as one copy of each leaf.
+
+The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
+A turn is one probe from a key (`BLinkTree::first_from`, D859), from the
+generation's first row or the row after the last turn's last. It shows
+each entry under its leaf's latch, or from the thread's copy of the
+leaf, and the turn keeps the row and its count of each entry of the
+generation until it holds as many rows as an R-tree leaf holds. A turn
+holds no latch and no page after it returns, as a scan holds none
+between calls, and the rows a scan may still read stay until its pin
+ends (D2752), so a turn reads what a scan of the overflow tree would.
+The share is a leaf's, so the rows held are as many as the scan holds of
+its own leaf, however many rows share the rectangle. Dropping a
+generation reads all its rows in one turn, as it gathered them before.
 
 ## 2. Project layout
 
