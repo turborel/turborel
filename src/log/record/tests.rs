@@ -68,6 +68,19 @@ fn every_kind() -> Vec<Record> {
         user(Some(vec![]), everything()),
         user(Some(vec![]), UserMade::default()),
         user(None, UserMade::default()),
+        Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
+        Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
+        Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
+    ];
+    let all = changes.into_iter().chain(users()).chain(indexes()).chain(drops()).chain(definitions()).chain(spatial());
+    all.enumerate().map(|(n, change)| Record { tx: u64::try_from(n).unwrap().checked_add(1).unwrap(), change }).collect()
+}
+
+/// One record of each kind about a user but its creation: its owner,
+/// its leave to create roles, limits, default role, way of signing in,
+/// protection and log of statements, and an entry of that log.
+fn users() -> Vec<Change> {
+    vec![
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
@@ -92,12 +105,7 @@ fn every_kind() -> Vec<Record> {
             state: crate::error::SqlState::DIVISION_BY_ZERO,
             rows: u64::MAX,
         })),
-        Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
-        Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
-        Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
-    ];
-    let all = changes.into_iter().chain(indexes()).chain(drops()).chain(definitions()).chain(spatial());
-    all.enumerate().map(|(n, change)| Record { tx: u64::try_from(n).unwrap().checked_add(1).unwrap(), change }).collect()
+    ]
 }
 
 /// One record of each kind about an index: made, altered with no option

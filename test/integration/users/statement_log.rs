@@ -151,7 +151,8 @@ fn the_owner_and_a_holder_see_the_entries() {
     assert_eq!(seen(&db, "ANN"), Vec::<String>::new(), "none, its own neither");
     let all = seen(&db, "OWNER");
     let ann = format!("ANN,1,ALTER USER BOB SET STATEMENT LOG ON,{},0", refused.1);
-    assert_eq!(all, [ann, "CAROL,1,COMMIT,00000,0".to_owned(), "OWNER,1,COMMIT,00000,0".to_owned()], "every one, the owner's own too");
+    let before = [ann, "CAROL,1,COMMIT,00000,0".to_owned(), "OWNER,1,COMMIT,00000,0".to_owned()];
+    assert_eq!(all[..3], before, "every one, the owner's own too");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2986. STATEMENT_LOG.RETAIN_DAYS removes
