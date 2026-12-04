@@ -45,7 +45,8 @@
 //! database is closed, and when one comes due. One is due when a
 //! transaction ends after CHECKPOINT.AFTER_CHANGES row changes, or after
 //! CHECKPOINT.AFTER_BYTES written to the side file or the log (RULES.md
-//! D1137). A failed checkpoint leaves its changes counted. The ending
+//! D1137), or, under STORAGE.MAX_BYTES, once the log since the last and
+//! the side files take their share of the limit (D3420, `files/room.rs`). A failed checkpoint leaves its changes counted. The ending
 //! thread asks for the checkpoint job (`db/background.rs`), so no
 //! transaction waits for it. Checkpoints overdue are told (`overdue.rs`).
 //!
@@ -134,14 +135,16 @@ impl Database {
     /// the log (RULES.md D1137). The log is counted to `at`, a commit's
     /// record, or else to its end (RULES.md D1231). A log that holds its
     /// records in memory has it due too once they take their share of the
-    /// budget (RULES.md D3306).
+    /// budget (RULES.md D3306), and under STORAGE.MAX_BYTES once what it
+    /// gives back takes its share of the limit (RULES.md D3420).
     fn checkpoint_due(&self, at: Option<Lsn>) -> bool {
         let (Ok(Some(files)), Ok(current)) = (self.files(), self.snapshot()) else { return false };
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
         let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| log.end())));
         let written = files.shadows.pending_bytes().max(logged);
         let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current).max(1));
-        i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes || held
+        let owed = current.files.checkpoint_owed(logged);
+        i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes || held || owed
     }
 
     /// Asks for the checkpoint job if a checkpoint is due, the log counted

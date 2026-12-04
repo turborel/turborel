@@ -63,14 +63,27 @@
 //! \[DESIGN\] A database that is a member of a group is also bounded by
 //! the room the others report (RULES.md D1483, `Space`). Its driver
 //! gives it the least, which a change must fit as it fits its own.
+//!
+//! \[DESIGN\] What a node grows on its own, apart from any change, is
+//! bounded too (RULES.md D3420 to D3424). A checkpoint comes due once what
+//! it gives back takes a share of the limit (`Registry::checkpoint_owed`),
+//! retention keeps no more than a share of it before the checkpoint
+//! (`Space::retained`), and the spill files and a state transfer's staged
+//! files grow only as the room admits them (`room/scratch.rs`,
+//! `room/staged.rs`).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::Registry;
 use super::meter::Part;
+
+mod scratch;
+mod staged;
+
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::error::{Code, Result, SqlError, SqlState};
+pub use staged::Staging;
 
 /// How many times a checkpoint may hold the staged pages, the side files'
 /// and the pool's, once in the sealed side file and once more as its
@@ -80,6 +93,25 @@ const STAGED_COPIES: u64 = 2;
 /// \[DESIGN\] What `Space::allows` gives of a database whose files have
 /// no limit, a change of any size admitted (RULES.md D1483).
 pub const UNBOUNDED: u64 = u64::MAX;
+
+// The shares of STORAGE.MAX_BYTES that what checkpoints let grow may take,
+// as divisors (RULES.md D3420, D3421).
+
+/// \[DESIGN\] The share of the limit, as its divisor, past which what a
+/// checkpoint gives back makes one due (RULES.md D3420). That is the log
+/// since the last and the side files, counted as the limit counts them,
+/// once and thrice. A quarter, with retention's eighth, leaves the log and
+/// the side files with their reserve under three eighths of the limit, and
+/// the rest to the data file, the catalog, the pool's part of the reserve
+/// and the spill files.
+pub const CHECKPOINT_SHARE: u64 = 4;
+
+/// \[DESIGN\] The share of the limit, as its divisor, that retention may
+/// keep of the log before the last checkpoint, whatever
+/// REPLICATION.RETAIN_BYTES asks (RULES.md D3421). It is half the share
+/// that makes a checkpoint due, so the log a member keeps, retained and
+/// since the checkpoint, stands within three eighths of the limit.
+pub const RETAINED_SHARE: u64 = 8;
 
 /// \[DESIGN\] The room a database's files leave under STORAGE.MAX_BYTES,
 /// as a member of a group reports it to the others (RULES.md D1483).
@@ -102,6 +134,17 @@ impl Space {
             return UNBOUNDED;
         }
         self.max.checked_sub(self.used.saturating_add(self.reserve)).map_or(0, |left| left.saturating_add(1))
+    }
+
+    /// \[DESIGN\] The bytes of the log before the last checkpoint that
+    /// retention keeps of the `asked` REPLICATION.RETAIN_BYTES, held to
+    /// `RETAINED_SHARE` of the limit (RULES.md D3421). With no limit, all
+    /// asked.
+    pub fn retained(&self, asked: u64) -> u64 {
+        if self.max == 0 {
+            return asked;
+        }
+        asked.min(self.max.checked_div(RETAINED_SHARE).unwrap_or(0))
     }
 }
 
@@ -204,15 +247,20 @@ impl Registry {
         if allows != UNBOUNDED && extra >= allows {
             return Err(group_full());
         }
+        if self.fits_own(extra) { Ok(()) } else { Err(full()) }
+    }
+
+    /// Whether `extra` bytes more fit its own limit with the reserve, the
+    /// data file's free pages taken off only once the bytes alone would
+    /// not (RULES.md D1482). Anything fits no limit, or a database opened
+    /// from no directory.
+    fn fits_own(&self, extra: u64) -> bool {
         let max = self.room.max.load(Ordering::Acquire);
         if max == 0 || !self.meter.rooted() {
-            return Ok(());
+            return true;
         }
         let (used, reserve) = (self.meter.total().saturating_add(extra), self.reserve());
-        if used.saturating_add(reserve) <= max || used.saturating_sub(self.room.free_bytes()).saturating_add(reserve) <= max {
-            return Ok(());
-        }
-        Err(full())
+        used.saturating_add(reserve) <= max || used.saturating_sub(self.room.free_bytes()).saturating_add(reserve) <= max
     }
 
     /// \[DESIGN\] The room its files leave, which a member reports to its

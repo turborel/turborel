@@ -9,8 +9,10 @@
 //!                    (`disk/shadow.rs`)
 //! data.shadow0, 1    what was written to it since the last checkpoint
 //! log/               the log (`log/file.rs`)
-//! tmp/               the files of spill areas (`spill.rs`), removed when
-//!                    the database opens
+//! tmp/               the files of spill areas (`spill.rs`), all it holds
+//!                    removed when the database opens
+//! transfer/          a state transfer a replica stages, removed when the
+//!                    database first opens (`files/room/staged.rs`)
 //! lock               locked while a process has the database open
 //!                    (`FileSystem::lock`)
 //! undo/              the row store's older row versions
@@ -338,6 +340,7 @@ impl Database {
         // Its bytes on disk counted of the file system it was given (RULES.md D1480).
         registry.count_in(fs, dir);
         let managed: Arc<dyn FileSystem> = Arc::new(FileManager::over(Arc::clone(fs), registry));
+        reopening::clear_staged(fs, dir)?;
         self.keep_opening(FirstOpening { fs: Arc::clone(&managed), dir: dir.to_path_buf(), options: options.clone(), state })?;
         self.open_managed(&managed, dir, options, mode)
     }

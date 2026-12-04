@@ -12,18 +12,41 @@ use crate::db::State;
 use crate::disk::io::FileSystem;
 use crate::engine::rows::SegmentPlace;
 use crate::error::Result;
+use crate::files::TRANSFER;
 use crate::files::plugins::PLUGINS;
 use crate::index::{Index, IndexMethod};
 use crate::log::{FileLog, FileLogOptions, Log};
-use crate::spill::TempFiles;
+use crate::spill::{TempFiles, clear_dir};
 use crate::storage::{StorageEngine, TableStorage};
 use crate::value::DataType;
 
-use super::{TEMP, UNDO};
+use super::{LOCK, TEMP, UNDO};
+
+/// \[DESIGN\] Removes what a state transfer staged in `dir` of `fs`,
+/// `transfer/`, under the directory's lock, as the database first opens
+/// (RULES.md D3424). A process before staged it, and a fetch begins again
+/// from nothing, so it is of no use, and it would only take room
+/// STORAGE.MAX_BYTES counts, as the walk that follows would count it. It is
+/// not removed as the database opens again in place, as a fetch of this
+/// process may be staging there, and the lock is given back before the
+/// opening takes it, through `fs`, not the file manager, whose fence would
+/// take it given back for lost.
+///
+/// # Errors
+///
+/// SQLCODE -915 if another holds the lock, or an entry cannot be removed.
+pub(super) fn clear_staged(fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<()> {
+    let staged = dir.join(TRANSFER);
+    if !fs.exists(&staged)? {
+        return Ok(());
+    }
+    let _held = fs.lock(&dir.join(LOCK))?;
+    clear_dir(&**fs, &staged)
+}
 
 impl State {
-    /// Keeps its spill areas' files in `dir` of `fs` from now on, the spill
-    /// files a run before left removed.
+    /// Keeps its spill areas' files in `dir` of `fs` from now on, every file
+    /// a run before left there removed (RULES.md D3424).
     pub(super) fn keep_in(&self, fs: &Arc<dyn FileSystem>, dir: &Path) -> Result<()> {
         self.work.set_temp(TempFiles::new(Arc::clone(fs), &dir.join(TEMP)))
     }

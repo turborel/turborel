@@ -38,7 +38,7 @@ pub(super) struct Served {
 /// \[DESIGN\] The ticks an export served waits for the next request before
 /// it is let go, so a fetcher gone frees the checkpoints. It is a few
 /// heartbeats.
-const SOURCE_IDLE_TICKS: u64 = 20;
+pub(crate) const SOURCE_IDLE_TICKS: u64 = 20;
 
 impl Driver {
     /// \[EXTENSION\] Answers the state transfer requests pending, and

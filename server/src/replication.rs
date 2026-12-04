@@ -246,7 +246,7 @@ fn assemble(db: &Database, dir: &Path, (me, members): (ReplicaId, &BTreeMap<Repl
         return Err(refused("a member whose replication plug-ins serve is not taken out as a group of one"));
     }
     seed(db, dir, (new_group, plugs.journal.is_some()))?;
-    let (sending, transfer) = parts_of(&plugs, &transport, dir);
+    let (sending, transfer) = parts_of(db, &plugs, &transport, dir)?;
     let joined = Joined {
         transport: sending,
         inbox: Arc::clone(&inbox),
@@ -314,19 +314,27 @@ fn seed(db: &Database, dir: &Path, (new_group, plugin_journal): (bool, bool)) ->
     Ok(())
 }
 
+/// Its transport, and its state transfer.
+type Parts = (Arc<dyn turborel_replication::Transport>, Arc<dyn StateTransfer>);
+
 /// \[EXTENSION\] The transport and state transfer of a node. They are its
 /// host plug-ins' where those serve them (RULES.md D270), and otherwise TCP
-/// and the differences of pages.
-fn parts_of(plugs: &Plugged, tcp: &Arc<TcpTransport>, dir: &Path) -> (Arc<dyn turborel_replication::Transport>, Arc<dyn StateTransfer>) {
+/// and the differences of pages, staged where `db`'s STORAGE.MAX_BYTES
+/// counts and bounds them (RULES.md D3423).
+///
+/// # Errors
+///
+/// SQLCODE -910 if `db` is closed.
+fn parts_of(db: &Database, plugs: &Plugged, tcp: &Arc<TcpTransport>, dir: &Path) -> Result<Parts> {
     let sending: Arc<dyn turborel_replication::Transport> = match &plugs.transport {
         Some(plugin) => Arc::<turborel_replication::plugin::PluginTransport>::clone(plugin),
         None => Arc::<TcpTransport>::clone(tcp),
     };
     let transfer: Arc<dyn StateTransfer> = match &plugs.transfer {
         Some(plugin) => Arc::<turborel_replication::plugin::PluginTransfer>::clone(plugin),
-        None => Arc::new(PageDifferences::new(Arc::new(OsFileSystem), dir)),
+        None => Arc::new(PageDifferences::new(db.staging_file_system(Arc::new(OsFileSystem))?, dir)),
     };
-    (sending, transfer)
+    Ok((sending, transfer))
 }
 
 impl Prepared {

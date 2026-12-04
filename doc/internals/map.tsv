@@ -537,7 +537,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	01fa9a63d5b1aa50	
 08-log	tree	src/log	09c217566312adfc	
 08-log	tree	src/log/file	65aec4e60f539c53	
-09-storage	chapter	-	233e295a3166bd2b	
+09-storage	chapter	-	18d0519860dde404	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -580,6 +580,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D31	fa52b9a1fb8dadfe	
+09-storage	decision	D3420	a548a2aea353454e	D3420 reworded to state its finding without a tracker number, the decision unchanged
+09-storage	decision	D3422	575b0ddbc6192d31	
+09-storage	decision	D3423	7134da737dbb17f6	
+09-storage	decision	D3424	28b67fdf76b2ea32	
 09-storage	decision	D38	2274628ff1bacfe1	
 09-storage	decision	D460	073e3b1a27e53ee4	
 09-storage	decision	D471	d4aa66a97721f42b	
@@ -857,6 +861,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3333	a31ff1996582350f	
 12-replication	decision	D3401	41cfcfad777a8ab1	
 12-replication	decision	D3402	e4a87da8d85dd3c5	
+12-replication	decision	D3421	645fb39b9e739d31	
+12-replication	decision	D3423	7134da737dbb17f6	
+12-replication	decision	D3424	28b67fdf76b2ea32	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	

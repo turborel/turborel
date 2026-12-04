@@ -451,6 +451,7 @@ impl DiskFile for Managed {
         self.handle.registry.fenced(&self.handle.path)?;
         crate::threads::meter::wrote(data.len());
         let end = Moved::Reached(offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)));
+        self.handle.admitted(&end)?;
         self.handle.write(self.id, |f| self.handle.counted(f, f.write_all_at(data, offset), &end))
     }
     fn size(&self) -> Result<u64> {
@@ -592,9 +593,8 @@ mod told;
 
 pub use classes::{FileClass, FileKind, FileOwner, OPENED, TRANSFER};
 pub use noted::Noted;
-pub use room::{Space, UNBOUNDED};
+pub use room::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging, UNBOUNDED};
 
-// Unit tests of the limit kept by closing the file used least recently,
-// files opened again as used, and the counts (RULES.md R-TEST-1).
+// Unit tests of the limit, the files opened again as used, and the counts.
 #[cfg(test)]
 mod tests;

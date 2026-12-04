@@ -79,6 +79,7 @@ use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
 use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
+pub(crate) use self::transfer::SOURCE_IDLE_TICKS;
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
 use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};

@@ -19,10 +19,13 @@ A database kept in a directory holds these files there.
 | `log/` | the log, in segments |
 | `undo/` | older versions of rows, for readers of earlier snapshots |
 | `tmp/` | the spill files of large sorts, joins and groupings |
+| `transfer/` | on a replica, the files of a state transfer it is fetching, until it installs them |
 | `plugins/` | the files of plug-in engines and index methods, each in a directory of its name, made as one first keeps a file. A plug-in that declares its directory shadowed has its writes reach it at checkpoints, through side files `NAME.shadow0` and `NAME.shadow1`, so a crash leaves it as the last checkpoint did |
 | `lock` | held while a server, or a program, has the database open |
 
-`undo/` and `tmp/` are made anew each time the database opens. The
+`undo/` and `tmp/` are made anew each time the database opens, and
+`transfer/` is emptied as it first opens, so no file a process killed
+left there takes room. The
 files are opened only by a release that knows their format versions
 ([Appendix F: Versions](../appendix/f-versions.md)).
 
@@ -469,6 +472,33 @@ large objects are checked before they are written and only pages
 written back from the buffer pool are not. Those are at most the pool
 and the pages of one row, so while the pool holds a row's pages, as a
 pool of any use does, no statement takes the files past the limit.
+
+The files the database grows on its own stay within the limit too.
+
+- A checkpoint comes due once the log since the last and the side
+  files, counted three times as the room above counts them, take a
+  quarter of the limit, however far CHECKPOINT.AFTER_BYTES and
+  CHECKPOINT.AFTER_CHANGES are. So the log a recovery reads after a
+  crash is bounded by the limit, not by those settings.
+- A write that grows a spill file, of a query or of a recovery reading
+  the log, is admitted as a change is. One that would pass the limit is
+  refused with SQLSTATE 53100. The statement fails, and an opening fails
+  until the limit is raised or the files freed. A `storage_refused` event
+  names the file ([Diagnostics](08-diagnostics.md)).
+- A state transfer's staged files count as they are written, with room
+  for the install's copy of every byte staged. A fetch refused room lets
+  what it staged go, waits, and begins again, so a member waits for room
+  rather than stopping ([Replication](09-replication.md)).
+- On a replica, REPLICATION.RETAIN_BYTES is held to an eighth of the
+  limit, and a `storage_retained` event says so as it begins to hold.
+
+Two files lie outside this, each bounded by a setting of its own. The
+log's current segment may grow past LOG.SEGMENT_BYTES while a new one
+cannot be begun, by at most as much again, as above. A state transfer
+of a plug-in stages what it fetches as its plug-in writes it, counted
+only once the database opens again. It holds at most a copy of the
+primary's files, which the primary's own STORAGE.MAX_BYTES bounds, so a
+member keeps room for it by a limit at least twice the primary's.
 
 In a group of replicas each member tells the others the room its own
 limit leaves, and the primary refuses with the same SQLSTATE 53100 a

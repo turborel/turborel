@@ -581,12 +581,12 @@ fn durability() -> [Definition; 3] {
         defined(
             ("CHECKPOINT.AFTER_CHANGES", at_least(1), count(CHECKPOINT_AFTER)),
             DATABASE,
-            "The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.",
+            "The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.",
         ),
         defined(
             ("CHECKPOINT.AFTER_BYTES", at_least(1), count(CHECKPOINT_BYTES)),
             DATABASE,
-            "The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.",
+            "The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread. Under STORAGE.MAX_BYTES one is asked for sooner, once the log and the side files take a quarter of the limit.",
         ),
         defined(
             ("CATALOG.COMPACT_AFTER_IMAGES", Kind::Integer { min: 1, max: 1_000_000 }, count(COMPACT_AFTER)),

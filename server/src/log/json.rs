@@ -7,8 +7,8 @@ use std::fmt::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use turborel::db::Opened;
-use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange};
-use turborel::error::SqlError;
+use turborel::diagnostics::{CheckpointTook, DatabaseChange, Event, Level, Overdue, ReplicaChange, StorageBound};
+use turborel::error::{SqlError, SqlState};
 use turborel::threads::ThreadChange;
 use turborel::value::Value;
 
@@ -140,6 +140,7 @@ fn fields(json: &mut Json, event: &Event) {
         Event::SlowStatement { user, millis, statement, trace } => slow(json, (user, *millis), statement.as_deref(), trace.as_deref()),
         Event::FilesReopened { reopened, limit } => counts(json, "files_reopened", &[("reopened", *reopened), ("limit", *limit)]),
         Event::CheckpointOverdue { changes, cause } => overdue(json, *changes, cause),
+        Event::StorageBound { bound } => storage_bound(json, bound),
         Event::FormatsSettled { encodings, checksum_key } => {
             json.texts(&[("event", "formats_settled"), ("encodings", encodings), ("checksum_key", checksum_key)]);
         }
@@ -210,6 +211,21 @@ fn counts(json: &mut Json, event: &str, named: &[(&str, u64)]) {
     json.text("event", event);
     for (name, n) in named {
         json.number(name, *n);
+    }
+}
+
+/// \[DESIGN\] Where STORAGE.MAX_BYTES bound a file the database grows on
+/// its own (RULES.md D3421 to D3423). A write refused names its file and
+/// gives SQLSTATE 53100.
+fn storage_bound(json: &mut Json, bound: &StorageBound) {
+    match bound {
+        StorageBound::Refused { file, used, max } => {
+            counts(json, "storage_refused", &[("used", *used), ("max", *max)]);
+            json.texts(&[("file", file), ("sqlstate", &SqlState::DISK_FULL.to_string())]);
+        }
+        StorageBound::Retained { kept, asked, max } => {
+            counts(json, "storage_retained", &[("kept", *kept), ("asked", *asked), ("max", *max)]);
+        }
     }
 }
 

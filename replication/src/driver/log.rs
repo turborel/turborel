@@ -535,13 +535,15 @@ impl Core {
 
     /// \[EXTENSION\] The database holds every record before `before` in its
     /// files. The log may go through the last position past which the
-    /// records before `before` hold at least `retain_bytes` (RULES.md D57).
+    /// records before `before` hold at least `retain_bytes` (RULES.md D57),
+    /// held to their share of the database's limit (D3421).
     fn retain_before(&mut self, before: Lsn) -> Result<()> {
         // The export served is of the checkpoint before this one. It is let
         // go, so the next request takes a fresh one, which a fetcher behind
         // the window can take up the log from.
         self.source = None;
-        let (end, kept) = (self.index(before).unwrap_or(0).min(self.marks.len()), self.retained_bytes());
+        let kept = self.rooms.retained(self.retain_bytes).min(self.retained_bytes());
+        let end = self.index(before).unwrap_or(0).min(self.marks.len());
         // The last place from which the records to `end` hold the bytes
         // retained, found by halves, as their bytes fall as it moves on.
         let (mut low, mut high) = (0_usize, end);

@@ -435,23 +435,16 @@ impl TempFiles {
         &self.dir
     }
 
-    /// Removes the files of spill areas left in its directory by a process
-    /// that stopped before it could. These are the files of a database's
-    /// own directory, which one process opens at a time.
+    /// Removes whatever is left in its directory, the files of spill areas
+    /// a process that stopped before it could left among them
+    /// (`clear_dir`). These are the files of a database's own directory,
+    /// which one process opens at a time.
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if the directory cannot be read or a file removed.
+    /// SQLCODE -915 if the directory cannot be read or an entry removed.
     pub fn clear(&self) -> Result<()> {
-        if !self.fs.exists(&self.dir)? {
-            return Ok(());
-        }
-        for path in self.fs.read_dir(&self.dir)? {
-            if path.extension().is_some_and(|e| e == "spill") {
-                self.fs.remove(&path)?;
-            }
-        }
-        Ok(())
+        clear_dir(&*self.fs, &self.dir)
     }
 
     /// The path of a new file, used by no other.
@@ -464,6 +457,25 @@ impl TempFiles {
         let n = self.next.fetch_add(1, Ordering::Relaxed);
         Ok(self.dir.join(format!("{}-{n}.spill", self.prefix)))
     }
+}
+
+/// \[DESIGN\] Removes everything in `dir` of `fs`, a directory of scratch
+/// files only the database's process writes (RULES.md D3424). Whatever a
+/// process before left there, a spill file, a plug-in's scratch file of
+/// another name, or a state transfer's staged file, is of no use after it,
+/// and would only take room STORAGE.MAX_BYTES counts.
+///
+/// # Errors
+///
+/// SQLCODE -915 if the directory cannot be read or an entry removed.
+pub(crate) fn clear_dir(fs: &dyn FileSystem, dir: &Path) -> Result<()> {
+    if !fs.exists(dir)? {
+        return Ok(());
+    }
+    for path in fs.read_dir(dir)? {
+        if fs.read_dir(&path).is_ok() { fs.remove_tree(&path)? } else { fs.remove(&path)? }
+    }
+    Ok(())
 }
 
 /// The bytes `row` holds in memory, near enough to bound an operator's

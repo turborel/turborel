@@ -66,7 +66,7 @@ pub(in crate::db) use self::reopen::Opening;
 use super::export::StateSource;
 use super::recovery::{Definitions, RecoveryReport};
 use super::{Database, State, api};
-use crate::diagnostics::Event;
+use crate::diagnostics::{Event, StorageBound};
 use crate::error::{Result, SqlError};
 use crate::files::Space;
 use crate::log::record::{Change, Record};
@@ -172,6 +172,9 @@ pub trait Standby: Send + Sync {
     /// it takes must fit as it fits its own (RULES.md D1483). By default it
     /// is not held.
     fn hold_group(&self, _allows: u64) {}
+    /// \[DESIGN\] Tells `bound`, a bound STORAGE.MAX_BYTES set on what its
+    /// replica keeps on its own (RULES.md D3421). By default it is not told.
+    fn tell_bound(&self, _bound: StorageBound) {}
 }
 
 /// How following a log treats a record, as recovery's replay does. It is
@@ -241,6 +244,10 @@ impl Standby for Database {
         if let Ok(st) = self.snapshot() {
             st.files.hold_group(allows);
         }
+    }
+
+    fn tell_bound(&self, bound: StorageBound) {
+        self.emit(&Event::StorageBound { bound });
     }
 
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn> {
