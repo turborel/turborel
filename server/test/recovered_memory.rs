@@ -43,12 +43,12 @@ fn follows(node: &Node) -> bool {
     node.db.memory().is_ok_and(|(limit, _)| limit == BUDGET)
 }
 
-/// The bytes `db`'s replica log holds, as MEMORY_RESERVATIONS shows them,
+/// The bytes `db`'s replica log holds, as MEMORY_RESERVATIONS shows them to its owner,
 /// none if no reservation is the log's, or the refusal of a database not
 /// open to sessions yet.
 fn log_held(db: &Database) -> Result<Option<usize>, Code> {
     let sql = format!("SELECT BYTES FROM INFORMATION_SCHEMA.MEMORY_RESERVATIONS WHERE RESERVED_BY = '{LOG_HELD}'");
-    let rows = rows(&db.session("Y"), &sql)?;
+    let rows = rows(&db.session("OWNER"), &sql)?;
     Ok(rows.first().and_then(|b| b.parse().ok()))
 }
 
