@@ -151,10 +151,10 @@ fn a_crash_leaves_the_ranks_the_committed_writes_left() {
     a.run("UPDATE F SET B = 'grove2 grove2 grove5' WHERE G = 2").unwrap();
     a.run("DELETE FROM F WHERE K < 30").unwrap();
     assert_ne!(ranks(&a), updated, "the writes under way changed the ranks");
-    // Opened again while the first still runs, as after a crash, so the
-    // first's session neither commits nor writes again (RULES.md D56).
+    // The database goes first, so its session's transaction never
+    // commits, as after a crash (RULES.md D56).
+    drop((crashed, a));
     let db = open();
-    drop((a, crashed));
     let again = db.session("A");
     assert_eq!(committed(&again), updated, "opened again");
     db.maintain().unwrap();
