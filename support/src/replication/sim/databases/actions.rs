@@ -58,9 +58,9 @@ pub(super) fn pick(rng: &mut Rng) -> Action {
 
 /// \[EXTENSION\] The owner `owner` grants USER_ADMIN to ADMIN, or revokes
 /// it, and ADMIN then creates the user MANAGED, or drops it, each by `key`
-/// (RULES.md D2741, D2743). The owner then protects MANAGED, or protects it
-/// no more, by `key` too (RULES.md D3062), so a later drop is refused while
-/// it is protected. A statement refused, as by ADMIN holding the role no
+/// (RULES.md D2741, D2743). At one key in six the owner then protects
+/// MANAGED, and at another protects it no more (RULES.md D3062), so a later
+/// drop is refused while it is protected. Each is rare, as a definition is. A statement refused, as by ADMIN holding the role no
 /// more, MANAGED protected or not yet made, or a primary no longer
 /// serving, changes nothing and is in no log. No session stays open, so
 /// none ends as its database is opened again.
@@ -72,5 +72,7 @@ pub(super) fn manage_users(db: &Database, owner: &str, key: u64) {
     let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
     drop(o);
     let _ = db.session(ADMIN).run(if key.is_multiple_of(2) { "CREATE USER MANAGED CERTIFICATE" } else { "DROP USER MANAGED" });
-    let _ = db.session(owner).run(if key.is_multiple_of(3) { "ALTER USER MANAGED PROTECTED" } else { "ALTER USER MANAGED NOT PROTECTED" });
+    if key % 6 == 0 || key % 6 == 3 {
+        let _ = db.session(owner).run(if key % 6 == 0 { "ALTER USER MANAGED PROTECTED" } else { "ALTER USER MANAGED NOT PROTECTED" });
+    }
 }
