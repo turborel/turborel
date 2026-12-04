@@ -71,7 +71,6 @@ use turborel::db::{Database, Session};
 /// `expressions` and `weblog`. It also takes `bands` and `bands-large` for
 /// the two sizes of `bands.rs`. Unset, every workload runs but `costs`,
 /// `skipping`, `bands-large` and `weblog`.
-/// `skipping`, `bands-large` and `weblog`.
 const ONLY_VAR: &str = "TURBOREL_BENCH_ANALYTICS_ONLY";
 
 /// What `ONLY_VAR` holds for the queries of a web log (`analytics/weblog.rs`).

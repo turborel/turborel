@@ -53,15 +53,16 @@ const CLAIM_ROUNDS: u32 = 26;
 /// \[DESIGN\] The longest a claim waits for busy frames, however busy
 /// the pool is meanwhile.
 const CLAIM_MOST: Duration = Duration::from_millis(500);
-/// \[DESIGN\] Rounds `free_when_released` waits for a page latched by a
-/// read that hit by its hint, some 200 ms in all. That is longer than a
-/// claim's wait, as giving up fails the change that frees the page.
+/// \[DESIGN\] Rounds a free waits for a page latched, by a read that hit
+/// by its hint or by another thread looking at its frame, some 200 ms in
+/// all (RULES.md D2831). That is longer than a claim's wait, as giving up
+/// fails the change that frees the page.
 pub(super) const FREE_ROUNDS: u32 = 200;
-/// \[DESIGN\] Rounds `free_when_released` waits for a page pinned, some
-/// 1 s in all, as a reader holding its pin may wait for a frame for
-/// another page meanwhile (up to `CLAIM_MOST`). The wait is bounded because
-/// the pin may be the caller's own, a programming error that would
-/// otherwise wait for ever.
+/// \[DESIGN\] Rounds a free waits for a page pinned, by its reader or by
+/// another thread for a moment (RULES.md D2831), some 1 s in all, as a
+/// reader holding its pin may wait for a frame for another page meanwhile
+/// (up to `CLAIM_MOST`). The wait is bounded because the pin may be the
+/// caller's own, a programming error that would otherwise wait for ever.
 pub(super) const FREE_PIN_ROUNDS: u32 = 1000;
 
 /// Sleeps round `round` of waiting for frames held, if fewer than

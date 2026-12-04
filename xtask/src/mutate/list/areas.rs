@@ -56,6 +56,7 @@ mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
+mod held_frees;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
 mod client_memory;
 #[path = "estimates.rs"]
@@ -501,6 +502,7 @@ fn newest() -> [&'static [Mutation]; 12] {
         &tls_offer::TLS_OFFER,
         &tls_default::TLS_DEFAULT,
         &super::rtree_overflow::RTREE_OVERFLOW,
+        &held_frees::HELD_FREES,
     ]
 }
 
