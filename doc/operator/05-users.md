@@ -461,13 +461,15 @@ every member of a group removes the same entries.
 A user whose log is off pays nothing for the feature. While no log is
 on, a statement checks one flag and goes on.
 
-Run by ANN, which manages CAROL:
+Run by ANN, which manages CAROL, its transaction ended first:
 
 ```sql
+ROLLBACK;
 ALTER USER CAROL SET STATEMENT LOG ON;
 ```
 
 ```
+OK
 OK
 ```
 
