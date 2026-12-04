@@ -98,8 +98,13 @@ impl Database {
 
     /// The work of the job `turborel-memory`. It follows a change of the
     /// limit, or else settles what the last one left, and says to look
-    /// again in `WATCH` while a limit is followed or a grace held.
+    /// again in `WATCH` while a limit is followed or a grace held. While the
+    /// database is being opened again in place it leaves the limit to the
+    /// opening, which applies the settings, and looks again after.
     pub(in crate::db) fn watch_memory(&self) -> Result<Option<Duration>> {
+        if self.refuse_while_reopening().is_err() {
+            return Ok(Some(WATCH));
+        }
         let st = self.snapshot()?;
         if self.limit_read(&st) == st.memory.followed() {
             self.memory_settled(&st);
