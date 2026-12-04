@@ -16,16 +16,18 @@
 //! files, of one made as the database opens, its journal the file log in
 //! the directory's `log/`.
 
+mod storage;
+
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use turborel::db::{LogStorage, OpenedLog, StorePlace};
+use turborel::db::StorePlace;
 use turborel::disk::io::Durability;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
-use crate::storage::{journal_dir, told};
+use crate::storage::journal_dir;
 use crate::{Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
@@ -500,76 +502,8 @@ impl GroupLogs {
     }
 }
 
-/// Whether a journal recovered holds anything, a state, a record, or
-/// records let go.
-fn holds_any(recovered: &Recovered) -> bool {
-    recovered.state.is_some() || !recovered.records.is_empty() || recovered.first > Lsn(0)
-}
-
 /// The name of `GroupLogs`, for messages and events.
 pub const GROUP_LOGS: &str = "group";
-
-impl LogStorage for GroupLogs {
-    fn name(&self) -> &'static str {
-        GROUP_LOGS
-    }
-
-    fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        if let Some(driver) = self.driver() {
-            return Ok(Some(OpenedLog { log: driver.log(), cut: 0 }));
-        }
-        let Some(files) = &self.files else { return Ok(None) };
-        if let Some(open) = &self.journal {
-            let opened = self.plugin_journal(open)?;
-            if !holds_any(&opened.1) {
-                *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = Some(opened);
-                return Ok(None);
-            }
-            return Ok(Some(OpenedLog { log: self.made_of(opened, false)?.log(), cut: 0 }));
-        }
-        let dir = journal_dir(place);
-        if !FileLog::exists(&**place.fs, &dir)? {
-            return Ok(None);
-        }
-        // `place.through` counts in the group's positions, not the
-        // journal's, so every segment is checked.
-        let (journal, recovery) =
-            FileLog::open(Arc::clone(place.fs), &dir, &place.formats.hashes, &place.formats.encodings, files.options.clone())?;
-        let driver = self.made(told(journal, place), false)?;
-        self.keep_remake(files, place, files.options.clone());
-        Ok(Some(OpenedLog { log: driver.log(), cut: recovery.cut }))
-    }
-
-    /// On files, whether the directory holds the journal. Of a driver
-    /// given, it holds none, as the journal is the driver's.
-    fn exists(&self, place: &StorePlace<'_>) -> Result<bool> {
-        if self.files.is_none() || self.driver().is_some() {
-            return Ok(false);
-        }
-        if let Some(open) = &self.journal {
-            let opened = self.plugin_journal(open)?;
-            let held = holds_any(&opened.1);
-            *self.opened.lock().unwrap_or_else(PoisonError::into_inner) = Some(opened);
-            return Ok(held);
-        }
-        FileLog::exists(&**place.fs, &journal_dir(place))
-    }
-
-    fn create(&self, place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
-        if let Some(driver) = self.driver() {
-            return Ok(driver.log());
-        }
-        let files = self.files.as_ref().ok_or_else(|| misuse("the log storage has no driver"))?;
-        if let Some(open) = &self.journal {
-            return Ok(self.made_of(self.plugin_journal(open)?, true)?.log());
-        }
-        let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..files.options.clone() };
-        let journal = FileLog::create(Arc::clone(place.fs), &journal_dir(place), Arc::clone(&place.formats.hash), options.clone())?;
-        let log = self.made(told(journal, place), true)?.log();
-        self.keep_remake(files, place, options);
-        Ok(log)
-    }
-}
 
 impl Core {
     /// Steps the consensus with `input`, an append, and gives the position
