@@ -81,12 +81,33 @@ pub(super) fn pushed(sub: &Subquery, rows: &LogicalPlan) -> Option<Bound> {
 /// The rows D is made of, and `keys` over them. Of a product whose one
 /// side the keys read, they are that side's rows, each once if the other
 /// has any row, so D has the bindings of the product's rows without making it.
+///
+/// \[DESIGN\] (RULES.md D2840) Of a LEFT outer join whose left side alone
+/// the keys read, they are that side's rows, as the join keeps each of
+/// them. Of a projection whose columns the keys read are columns of its
+/// input, they are its input's rows. So the D of each subquery of a node
+/// after the first is made of the node's own rows, not of the joins the
+/// subqueries before it were unnested into, and each subquery adds one
+/// copy of those rows to the plan, not a copy of all the plan before it.
 fn narrowed(rows: &LogicalPlan, keys: Vec<Expr>) -> (LogicalPlan, Vec<Expr>) {
-    let LogicalPlan::Product { left, right } = rows else { return (rows.clone(), keys) };
     let mut read = Vec::new();
     for k in &keys {
         expr_columns(k, &mut read);
     }
+    if let LogicalPlan::OuterJoin { kind: OuterJoin::Left, left, .. } = rows
+        && read.iter().all(|&c| c < left.width())
+    {
+        return narrowed(left, keys);
+    }
+    if let LogicalPlan::Project { exprs, input } = rows {
+        let column = |c: usize| if let Some(Expr::Column(i)) = exprs.get(c) { Some(*i) } else { None };
+        if !read.iter().all(|&c| column(c).is_some()) {
+            return (rows.clone(), keys);
+        }
+        let keys = keys.into_iter().map(|k| map_expr_columns(k, &|c| column(c).unwrap_or(c))).collect();
+        return narrowed(input, keys);
+    }
+    let LogicalPlan::Product { left, right } = rows else { return (rows.clone(), keys) };
     let lw = left.width();
     let (side, other, keys) = if read.iter().all(|&c| c < lw) {
         (left, right, keys)
