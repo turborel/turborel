@@ -10,13 +10,13 @@
 //! claim, an append whose answer was lost or whose member failed part way
 //! told failed or left in doubt for
 //! its own sync alone, a writer that
-//! does not serve again after a failed try, and a whole number given a text setting on the command line (RULES.md
+//! does not serve again after a failed try or stops on a node behind, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114, D3115, D3116).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 20] = [
+pub const CLUSTER: [Mutation; 21] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -222,5 +222,15 @@ pub const CLUSTER: [Mutation; 20] = [
             "cluster::tests::lost::an_append_a_member_failed_part_way_is_settled",
             "cluster::tests::simulated::an_append_a_member_failed_part_way_is_made_once",
         ],
+    },
+    Mutation {
+        name: "cluster-stale-status-stops",
+        package: Package::Server,
+        breaks: "a status told by a log node behind the group, naming no claim of the node's, stops the node as if another writer held the range",
+        file: "server/src/cluster/compute.rs",
+        original: "        if status.nonce != self.nonce && status.epoch > claimed {",
+        replacement: "        if status.nonce != self.nonce {",
+        integration: &[],
+        unit: &["cluster::tests::simulated::a_writer_told_of_no_claim_by_a_node_behind_serves_again"],
     },
 ];

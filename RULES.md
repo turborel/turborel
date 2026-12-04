@@ -40921,7 +40921,10 @@ or the claim's commit is not answered. A database reopened stands
 following, so it reports no failed log, and the node does not wait on
 one. It notes whether its database writes, and a watch that finds it
 does not tries to serve again, until it serves or another writer holds
-the range.
+the range. Another writer holds it only when a log node tells of a claim
+of another's later than the node's own latest. A log node behind the
+group may tell of none, or of an earlier writer's, and its word is asked
+again rather than taken to stop the node.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

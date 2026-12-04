@@ -468,3 +468,12 @@ fn an_append_whose_fence_was_in_doubt_is_settled_by_asking_again() {
 fn an_append_a_member_failed_part_way_is_made_once() {
     converge(650_u64);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3116. The run of seed 761, where a log
+/// node behind the group tells a compute node serving again of no claim,
+/// has the node ask again and serve. Regression test (R-TEST-7): the node
+/// took the status for another writer's claim and stopped for good.
+#[test]
+fn a_writer_told_of_no_claim_by_a_node_behind_serves_again() {
+    converge(761_u64);
+}

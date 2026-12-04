@@ -19,7 +19,7 @@
 //! range since, the node stops, as the range is that writer's.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -28,7 +28,7 @@ use turborel::db::{Database, OpenOptions, Standby};
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::disk::store::{StoreFileSystem, StoreOptions};
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::{Lsn, ReplicaId};
 
 use super::client::LogClient;
@@ -81,6 +81,8 @@ struct Writer {
     /// Whether its database writes, promoted. A try to serve again that
     /// fails leaves it false, so the next watch tries again.
     serving: AtomicBool,
+    /// The latest claim of its own it knows, kept through a claim let go.
+    claimed: AtomicU64,
 }
 
 /// An error of the compute node's.
@@ -200,6 +202,7 @@ impl Writer {
             address: config.address.clone(),
             timing: waits,
             serving: AtomicBool::new(false),
+            claimed: AtomicU64::new(0),
         };
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
@@ -269,13 +272,19 @@ impl Writer {
     /// the node's.
     fn serve_again(&self) -> Result<()> {
         let status = self.log.client().status()?;
-        // A claim of its own whose answer was lost is its own still.
-        if status.nonce != self.nonce {
+        let claimed = self.claimed.fetch_max(self.log.epoch(), Ordering::AcqRel).max(self.log.epoch());
+        // A claim of its own whose answer was lost is its own still, and a
+        // log node behind the group may tell of none or an earlier one, so
+        // only a later claim of another's is that writer's (RULES.md D3116).
+        if status.nonce != self.nonce && status.epoch > claimed {
             return Err(refused(&format!(
                 "range {} was claimed by {} since, so it is that writer's",
                 self.log.client().group(),
                 status.leader
             )));
+        }
+        if status.nonce != self.nonce {
+            return Err(behind(status.epoch, claimed));
         }
         Standby::depose(&self.db)?;
         self.log.forget();
@@ -283,4 +292,13 @@ impl Writer {
         let holds = Standby::reopen(&self.db)?;
         self.serve_from(holds)
     }
+}
+
+/// The error of a status told by a log node behind the group, which knows
+/// no claim as late as the node's own, so the node tries again.
+fn behind(told: u64, claimed: u64) -> SqlError {
+    let why = format!(
+        "[EXTENSION] RULES.md D3116: a log node told of the claim at {told} only, behind the node's own at {claimed}, so it is asked again"
+    );
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
 }
