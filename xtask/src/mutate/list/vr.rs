@@ -14,7 +14,7 @@ const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
 /// The mutations of replication, in the order they run.
-pub const VR: [Mutation; 22] = [
+pub const VR: [Mutation; 23] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
