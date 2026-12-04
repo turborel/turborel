@@ -10,14 +10,14 @@ use super::invalid;
 
 /// How a connection over TCP uses TLS (RULES.md D204). A local
 /// connection, over a Unix socket or a named pipe, is private, and uses
-/// none whatever this says.
+/// none whatever this says. It is `VerifyFull` unless a weaker mode is
+/// chosen (RULES.md D3210).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TlsMode {
     /// Never, so plain TCP.
     Disable,
     /// TLS if the server takes it, else plain TCP. Its certificate is not
     /// checked.
-    #[default]
     Prefer,
     /// TLS or no connection. The server's certificate is not checked.
     Require,
@@ -26,11 +26,14 @@ pub enum TlsMode {
     VerifyCa,
     /// TLS, the server's certificate signed by an authority trusted and
     /// of the server's name.
+    #[default]
     VerifyFull,
 }
 
 /// Whether SCRAM binds its exchange to the TLS connection carrying it
-/// (RULES.md D204).
+/// (RULES.md D204). A mechanism made alone prefers a binding. Settings
+/// that name none require one over TLS whose certificate is verified
+/// (`Settings::binding_for`, RULES.md D3212).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChannelBinding {
     /// Never, so `scram-sha-256` even over TLS.
@@ -67,22 +70,32 @@ pub enum LoadBalance {
     Random,
 }
 
+/// The words of `TlsMode`, as a setting writes each.
+const DISABLE: &str = "disable";
+/// See `DISABLE`.
+const PREFER: &str = "prefer";
+/// See `DISABLE`.
+const REQUIRE: &str = "require";
+/// See `DISABLE`.
+const VERIFY_CA: &str = "verify-ca";
+/// See `DISABLE`.
+const VERIFY_FULL: &str = "verify-full";
 /// The words of `TlsMode`, in its order.
 const TLS_MODES: [(&str, TlsMode); 5] = [
-    ("disable", TlsMode::Disable),
-    ("prefer", TlsMode::Prefer),
-    ("require", TlsMode::Require),
-    ("verify-ca", TlsMode::VerifyCa),
-    ("verify-full", TlsMode::VerifyFull),
+    (DISABLE, TlsMode::Disable),
+    (PREFER, TlsMode::Prefer),
+    (REQUIRE, TlsMode::Require),
+    (VERIFY_CA, TlsMode::VerifyCa),
+    (VERIFY_FULL, TlsMode::VerifyFull),
 ];
 /// The words of `ChannelBinding`.
 const CHANNEL_BINDINGS: [(&str, ChannelBinding); 3] =
-    [("disable", ChannelBinding::Disable), ("prefer", ChannelBinding::Prefer), ("require", ChannelBinding::Require)];
+    [(DISABLE, ChannelBinding::Disable), (PREFER, ChannelBinding::Prefer), (REQUIRE, ChannelBinding::Require)];
 /// The words of `TargetRole`.
 const TARGET_ROLES: [(&str, TargetRole); 3] =
     [("any", TargetRole::Any), ("read-write", TargetRole::ReadWrite), ("read-only", TargetRole::ReadOnly)];
 /// The words of `LoadBalance`.
-const LOAD_BALANCES: [(&str, LoadBalance); 2] = [("disable", LoadBalance::Disable), ("random", LoadBalance::Random)];
+const LOAD_BALANCES: [(&str, LoadBalance); 2] = [(DISABLE, LoadBalance::Disable), ("random", LoadBalance::Random)];
 /// The words of a yes or no.
 const BOOLEANS: [(&str, bool); 2] = [("true", true), ("false", false)];
 
@@ -110,6 +123,17 @@ impl TlsMode {
         match self {
             TlsMode::VerifyCa | TlsMode::VerifyFull => true,
             TlsMode::Disable | TlsMode::Prefer | TlsMode::Require => false,
+        }
+    }
+
+    /// The word a setting writes it as, as `verify-full`.
+    pub fn word(self) -> &'static str {
+        match self {
+            TlsMode::Disable => DISABLE,
+            TlsMode::Prefer => PREFER,
+            TlsMode::Require => REQUIRE,
+            TlsMode::VerifyCa => VERIFY_CA,
+            TlsMode::VerifyFull => VERIFY_FULL,
         }
     }
 }

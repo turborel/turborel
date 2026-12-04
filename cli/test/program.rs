@@ -5,17 +5,24 @@ use std::process::{Command, Output};
 
 use turborel::db::Database;
 
+use turborel_cli::{TLS_MODE_VARIABLE, TLS_ROOTS_VARIABLE};
+
 use crate::common::{pki, secured, start};
 
-/// `turborel` run with `args`.
+/// `turborel` run with `args`, in an environment that names no password,
+/// mode of TLS or authority, so the test's options alone say each.
 fn program(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_turborel")).args(args).env_remove(turborel_cli::PASSWORD_VARIABLE).output().unwrap()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_turborel"));
+    command.args(args).env_remove(turborel_cli::PASSWORD_VARIABLE).env_remove(TLS_MODE_VARIABLE).env_remove(TLS_ROOTS_VARIABLE);
+    command.output().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D46. `turborel --help` prints its usage and
-/// succeeds, and `--version` the release. A wrong command line fails,
-/// saying why. So does a server not reached, at each of its host's
-/// addresses.
+/// Verifies: [DESIGN] RULES.md D46, D3213. `turborel --help` prints its
+/// usage and succeeds, and `--version` the release. A wrong command line
+/// fails, saying why. So does a server not reached, at each of its host's
+/// addresses, over plain TCP as asked. So does TLS of the default mode
+/// trusting no authority, saying how to trust one or to choose a weaker
+/// mode, before any server is reached.
 #[test]
 fn the_program_prints_its_usage_or_what_is_wrong() {
     let help = program(&["--help"]);
@@ -27,13 +34,19 @@ fn the_program_prints_its_usage_or_what_is_wrong() {
     let wrong = program(&["--verbose"]);
     assert!(!wrong.status.success());
     assert!(String::from_utf8(wrong.stderr).unwrap().starts_with("turborel: --verbose is not an option"));
-    let unreached = program(&["-p", "1", "-U", "X", "-c", "SELECT 1"]);
+    let unreached = program(&["-p", "1", "-U", "X", "--tls-mode", "disable", "-c", "SELECT 1"]);
     assert!(!unreached.status.success());
     assert!(String::from_utf8(unreached.stderr).unwrap().starts_with("turborel: "));
     // Of a host of more than one address, each address's failure is told.
     let addresses = std::net::ToSocketAddrs::to_socket_addrs(&("localhost", 1)).map_or(0, Iterator::count);
-    let each = String::from_utf8(program(&["-h", "localhost", "-p", "1", "-U", "X", "-c", "SELECT 1"]).stderr).unwrap();
+    let each =
+        String::from_utf8(program(&["-h", "localhost", "-p", "1", "-U", "X", "--tls-mode", "disable", "-c", "SELECT 1"]).stderr).unwrap();
     assert_eq!(each.matches("cannot connect").count(), addresses, "{each}");
+    let untrusting = program(&["-p", "1", "-U", "X", "-c", "SELECT 1"]);
+    assert_eq!(untrusting.status.code(), Some(1));
+    let told = String::from_utf8(untrusting.stderr).unwrap();
+    assert!(told.contains("no certificate authority is trusted") && told.contains("--tls FILE") && told.contains("--tls-mode"), "{told}");
+    assert!(!told.contains("cannot connect"), "refused before any server is reached: {told}");
 }
 
 /// `turborel` run with `args`, the platform's certificate authorities those
@@ -41,7 +54,8 @@ fn the_program_prints_its_usage_or_what_is_wrong() {
 /// what the platform trusts is the test's, whatever the machine's.
 fn trusting(roots: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_turborel"));
-    command.args(args).env_remove(turborel_cli::PASSWORD_VARIABLE).env_remove("SSL_CERT_DIR").env("SSL_CERT_FILE", roots);
+    command.args(args).env_remove(turborel_cli::PASSWORD_VARIABLE).env_remove(TLS_MODE_VARIABLE).env_remove(TLS_ROOTS_VARIABLE);
+    command.env_remove("SSL_CERT_DIR").env("SSL_CERT_FILE", roots);
     command.output().unwrap()
 }
 
@@ -79,19 +93,23 @@ fn the_platforms_authorities_are_trusted_when_asked() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46. The program
-/// runs its statements over a connection, shows their results, and exits
-/// successfully only if every one succeeded.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1]; [DESIGN] RULES.md D46,
+/// D3211. The program runs its statements over a connection, over TLS of
+/// the default mode, `verify-full`, its authority named by `--tls`, shows
+/// their results, and exits successfully only if every one succeeded.
 #[test]
 fn the_program_runs_statements() {
+    let pki = pki("cli-program-runs");
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    secured(&db, &pki, "REQUIRED");
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let run = program(&["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (7)", "-c", "SELECT K FROM T"]);
+    let authority = pki.authority.display().to_string();
+    let run = program(&["-p", &port, "-U", "X", "--tls", &authority, "-c", "INSERT INTO T VALUES (7)", "-c", "SELECT K FROM T"]);
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     assert!(String::from_utf8(run.stdout).unwrap().ends_with(" 7\n(1 row)\n"));
-    let failed = program(&["-p", &port, "-U", "X", "-c", "SELECT K FROM NOWHERE"]);
+    let failed = program(&["-p", &port, "-U", "X", "--tls", &authority, "-c", "SELECT K FROM NOWHERE"]);
     assert!(!failed.status.success());
     assert!(String::from_utf8(failed.stderr).unwrap().starts_with("turborel: SQLCODE -"));
 }
@@ -108,7 +126,8 @@ fn a_commit_that_fails_at_the_end_fails_the_run() {
     db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE U (K INTEGER UNIQUE DEFERRABLE INITIALLY DEFERRED)").unwrap();
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let run = program(&["-p", &port, "-U", "X", "-c", "INSERT INTO U VALUES (1)", "-c", "INSERT INTO U VALUES (1)"]);
+    let run =
+        program(&["-p", &port, "-U", "X", "--tls-mode", "disable", "-c", "INSERT INTO U VALUES (1)", "-c", "INSERT INTO U VALUES (1)"]);
     assert!(!run.status.success());
     let told = String::from_utf8(run.stderr).unwrap();
     assert!(told.starts_with("turborel: ") && told.contains("40002"), "{told}");
@@ -137,7 +156,8 @@ fn ctrl_c_cancels_the_statement_running() {
     db.session("X").run(spin).unwrap();
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let args = ["-p", &port, "-U", "X", "-c", "INSERT INTO T VALUES (1)", "-c", "CALL SPIN()", "-c", "SELECT 1 FROM T"];
+    let args =
+        ["-p", &port, "-U", "X", "--tls-mode", "disable", "-c", "INSERT INTO T VALUES (1)", "-c", "CALL SPIN()", "-c", "SELECT 1 FROM T"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_turborel"))
         .args(args)
         .stdout(std::process::Stdio::piped())
@@ -191,7 +211,7 @@ fn ctrl_c_cancels_each_job_of_an_import() {
     std::fs::write(&path, text).unwrap();
     let port = server.address.port().to_string();
     let file = path.display().to_string();
-    let args = ["-p", &port, "-U", "X", "--import", &file, "--table", "T", "--batch", "1", "--jobs", "3"];
+    let args = ["-p", &port, "-U", "X", "--tls-mode", "disable", "--import", &file, "--table", "T", "--batch", "1", "--jobs", "3"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_turborel"))
         .args(args)
         .stdout(std::process::Stdio::piped())

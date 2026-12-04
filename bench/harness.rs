@@ -8,7 +8,9 @@
 //! of bytes, and, at more than one thread, the speedup over the same
 //! operation on one. With `OUT_VAR` set, as `cargo xtask bench` sets it, it
 //! also appends each result to that file, which `cargo xtask bench --save`
-//! keeps and `--compare` compares against.
+//! keeps and `--compare` compares against. With `CASE_VAR` set, only the
+//! cases whose operation and threads, as `operation@threads`, hold its
+//! text are measured, so a profile of one case is of that case.
 //!
 //! Files go to a directory of the system's temporary directory, removed
 //! when the benchmark ends. A benchmark measures and does not test. Its
@@ -52,6 +54,13 @@ pub mod results;
 pub const RUNS: usize = 5;
 /// The file each result is appended to, if set (`cargo xtask bench`).
 pub const OUT_VAR: &str = "TURBOREL_BENCH_OUT";
+/// The variable naming the text of the cases measured, all if unset.
+const CASE_VAR: &str = "TURBOREL_BENCH_CASE";
+
+/// Whether `case` is one `CASE_VAR` leaves measured.
+fn chosen(case: &Case) -> bool {
+    env::var(CASE_VAR).map_or(true, |text| format!("{}@{}", case.operation, case.threads).contains(&text))
+}
 /// A prime, coprime to every count the benchmarks use, so `scatter` visits
 /// each of `0..count` once, out of order.
 pub const SCATTER: u64 = 7919;
@@ -151,6 +160,9 @@ impl Bench {
     ///
     /// The benchmark measured the same case before.
     pub fn measure_fresh<S>(&self, case: Case, mut setup: impl FnMut() -> S, mut run: impl FnMut(S) -> u64) {
+        if !chosen(&case) {
+            return;
+        }
         let key = (case.operation.clone(), case.threads, case.bytes);
         assert!(self.measured.borrow_mut().insert(key), "{} measures {:?} twice: results are matched by name", self.name, case.operation);
         let mut rates = Vec::with_capacity(RUNS);
@@ -288,6 +300,9 @@ impl Bench {
     /// warmup. They are printed and saved as `@latency` metadata in the
     /// same TSV as the throughput results, in microseconds.
     pub fn measure_sampled(&self, case: Case, mut run: impl FnMut() -> Vec<std::time::Duration>) {
+        if !chosen(&case) {
+            return;
+        }
         let key = (case.operation.clone(), case.threads, case.bytes);
         assert!(self.measured.borrow_mut().insert(key), "duplicate measurement");
         let mut rates = Vec::with_capacity(RUNS);

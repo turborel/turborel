@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use turborel::db::Database;
-use turborel_client::settings::{Options, Settings};
+use turborel_client::settings::{ChannelBinding, HOST, Options, Settings, TlsMode, USER};
 use turborel_client::target::Target;
 use turborel_server::auth::Authenticator;
 use turborel_server::password::Pbkdf2;
@@ -101,4 +101,82 @@ fn a_password_file_and_bound_scram_and_the_key_cache() {
     assert_eq!(clear.sqlstate, "28000");
     let trusted = settings(&format!("turborel://X@{at}/?tls_mode=require&channel_binding=require")).connect().unwrap_err();
     assert_eq!(trusted.sqlstate, "28000");
+}
+
+/// Verifies: [DESIGN] RULES.md D3210, D3213. Settings that name no
+/// `tls_mode` verify the server's certificate, and reach a server whose
+/// authority they trust, of the name asked, over TLS. They refuse one of an
+/// authority not trusted, and one not of the name asked, each failure
+/// saying to trust its authority by `tls_roots` or to choose a weaker
+/// `tls_mode` knowingly. Trusting no authority is refused before any
+/// connection, saying the same. A server offering no TLS is refused,
+/// saying how to reach it over plain TCP knowingly.
+#[test]
+fn verify_full_is_the_default() {
+    let (ours, theirs) = (pki("client-tls-default"), pki("client-tls-default-other"));
+    let (_db, server) = served(&ours, "ON");
+    let at = server.address;
+    let trusting = |authority: &Pki, rest: &str| settings(&format!("turborel://X@{at}/?tls_roots={}{rest}", authority.authority.display()));
+    let verified = trusting(&ours, "&server_name=localhost");
+    assert_eq!(verified.tls_mode, TlsMode::VerifyFull);
+    assert!(secure(&verified));
+    let advised = |message: &str| message.contains("does not verify") && message.contains("tls_roots") && message.contains("--tls-mode");
+    let untrusted = trusting(&theirs, "&server_name=localhost").connect().unwrap_err();
+    assert!(advised(&untrusted.message), "{}", untrusted.message);
+    let misnamed = trusting(&ours, "").connect().unwrap_err();
+    assert!(advised(&misnamed.message) && misnamed.message.contains("handshake"), "of 127.0.0.1, not localhost: {}", misnamed.message);
+    let none = settings(&format!("turborel://X@{at}")).connect().unwrap_err();
+    let said = "no certificate authority is trusted, and tls_mode verify-full verifies the server's certificate";
+    assert!(none.message.contains(said) && none.message.contains("tls_roots") && none.message.contains("disable"), "{}", none.message);
+    let plain_db = Database::new();
+    let plain = start(&plain_db, &[]);
+    let roots = ours.authority.display();
+    let offered_none = settings(&format!("turborel://X@{}/?tls_roots={roots}&server_name=localhost", plain.address)).connect().unwrap_err();
+    let told = offered_none.message.as_str();
+    assert!(told.contains("offers no TLS") && told.contains("tls_mode disable or prefer"), "{told}");
+    assert!(!secure(&settings(&format!("turborel://X@{}/?tls_mode=disable", plain.address))), "disable chosen knowingly");
+}
+
+/// Verifies: [DESIGN] RULES.md D3210. A Unix socket, or on Windows a named
+/// pipe, takes no TLS, so settings that name no `tls_mode` nor any
+/// authority reach a server at one.
+#[cfg(any(unix, windows))]
+#[test]
+fn a_local_socket_takes_no_tls_whatever_the_default() {
+    let scratch = crate::common::Scratch::new("client-tls-default-socket");
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    let socket = scratch.socket("s");
+    turborel_server::settings::declare(&db).unwrap();
+    db.set_setting(turborel_server::settings::SOCKET, &turborel::value::Value::Char(socket.display().to_string().into())).unwrap();
+    let _server = start(&db, &[]);
+    let mut options = Options::new();
+    options.set(HOST, &socket.display().to_string()).unwrap().set(USER, "X").unwrap();
+    let local = Settings::resolve_in(&options, |_| None).unwrap();
+    assert_eq!(local.tls_mode, TlsMode::VerifyFull);
+    let mut connection = local.connect().unwrap();
+    assert!(!connection.target().is_some_and(Target::is_tls));
+    assert_eq!(rows(&connection.query("SELECT COUNT(*) FROM T").unwrap()), ["0"]);
+}
+
+/// Verifies: [DESIGN] RULES.md D3212. Over TLS the mode verifies, a
+/// password's SCRAM binds its channel by default, and the server takes it
+/// bound. A user proved by no password is not refused for want of a
+/// binding, as `channel_binding=require` named refuses it (SQLSTATE
+/// 28000). Under `require`, which does not verify, a password is proved
+/// as before.
+#[test]
+fn a_binding_is_required_by_default_where_tls_is_verified() {
+    let pki = pki("client-binding-default");
+    let (_db, server) = served(&pki, "ON");
+    let at = server.address;
+    let verified = format!("turborel://ann:ann's@{at}/?tls_roots={}&server_name=localhost", pki.authority.display());
+    let bound = settings(&verified);
+    assert_eq!(bound.channel_binding, None);
+    assert_eq!(bound.binding_for((true, true)), ChannelBinding::Require);
+    assert_eq!(bound.connect().unwrap().authorization(), "ANN");
+    let trusted = format!("turborel://X@{at}/?tls_roots={}&server_name=localhost", pki.authority.display());
+    assert_eq!(settings(&trusted).connect().unwrap().authorization(), "X", "trust binds nothing, and is not refused");
+    assert_eq!(settings(&format!("{trusted}&channel_binding=require")).connect().unwrap_err().sqlstate, "28000");
+    assert_eq!(settings(&format!("turborel://ann:ann's@{at}/?tls_mode=require")).connect().unwrap().authorization(), "ANN");
 }

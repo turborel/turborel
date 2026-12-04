@@ -5,7 +5,6 @@
 //! what it commits. INFORMATION_SCHEMA.REPLICAS shows the group. Its node
 //! stopped, another serves. Opened again from its files, it rejoins.
 
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,6 +16,9 @@ use turborel_replication::{ReplicaId, Transport};
 use turborel_server::replication::{self, Replication};
 use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, REPLICATION_TLS, TICK_MS};
 use turborel_test_support::database::rows;
+// Each member's port comes from below the system's own range, held until
+// its node starts (RULES.md D3230).
+pub(crate) use turborel_test_support::ports::{ports, release};
 use turborel_test_support::replication::contract::check_transport;
 
 use crate::common::{Kept, Pki, Scratch, pki, secured};
@@ -26,54 +28,20 @@ use crate::common::{Kept, Pki, Scratch, pki, secured};
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether `done` comes true within `PATIENCE`.
-pub(crate) fn eventually(mut done: impl FnMut() -> bool) -> bool {
-    let began = Instant::now();
-    while began.elapsed() < PATIENCE {
+pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
+    within(PATIENCE, done)
+}
+
+/// Whether `done` comes true within `PATIENCE` and `more` past it.
+pub(crate) fn within(more: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let (began, patience) = (Instant::now(), PATIENCE.saturating_add(more));
+    while began.elapsed() < patience {
         if done() {
             return true;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     done()
-}
-
-/// The first port `ports` gives, below the range the system gives a
-/// listener of port 0 from on the three platforms, so no other test's
-/// server takes a member's port between its choosing and its node's start.
-const FIRST_PORT: u16 = 20_000;
-
-/// The ports `ports` gives a process from, apart from another test
-/// process's, as the process number spreads them.
-const PORTS_EACH: u16 = 12_000;
-
-/// The port `ports` tries next, in this process.
-static NEXT_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
-
-/// The ports `ports` gave and no node listens on yet, each held by a
-/// listener of the test's until its node starts (`start`).
-static HELD: std::sync::Mutex<Vec<TcpListener>> = std::sync::Mutex::new(Vec::new());
-
-/// Ports free now, one for each member. They are tried in turn from a place of
-/// this process's below the system's own range, each never given twice in
-/// the process, and held until its node starts, so no other test, nor
-/// another test process, takes a member's port before its node listens.
-pub(crate) fn ports(count: usize) -> Vec<u16> {
-    let spread = u16::try_from(std::process::id() % 97).unwrap() * 120;
-    let mut found = Vec::new();
-    while found.len() < count {
-        let n = NEXT_PORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let port = FIRST_PORT + spread.wrapping_add(n) % PORTS_EACH;
-        if let Ok(held) = TcpListener::bind(("127.0.0.1", port)) {
-            HELD.lock().unwrap().push(held);
-            found.push(port);
-        }
-    }
-    found
-}
-
-/// Lets go of `port`, held since `ports` gave it, for its node to listen.
-pub(crate) fn release(port: u16) {
-    HELD.lock().unwrap().retain(|l| l.local_addr().is_ok_and(|a| a.port() != port));
 }
 
 /// A node of a group, started.

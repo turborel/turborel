@@ -249,10 +249,14 @@ impl Client {
             return extensions::ran(rest, scratch);
         }
         let port = self.server.address.port().to_string();
+        // The port and plain TCP are the runner's, as the manual's server
+        // offers no TLS, so what its examples show of the server's TLS
+        // settings holds. A reader's own connection takes the default.
+        let reached = ["-p", port.as_str(), "--tls-mode", "disable"];
         let line: Vec<String> = match args.strip_prefix("admin ") {
             // An administrative command's words follow its options.
-            Some(rest) => ["admin", "-p", &port].into_iter().chain(rest.split_whitespace()).map(str::to_owned).collect(),
-            None => args.split_whitespace().chain(["-p", &port]).map(str::to_owned).collect(),
+            Some(rest) => ["admin"].into_iter().chain(reached).chain(rest.split_whitespace()).map(str::to_owned).collect(),
+            None => args.split_whitespace().chain(reached).map(str::to_owned).collect(),
         };
         let parsed = turborel_cli::parse(&line, &|_| None);
         if let Ok(Command::Admin(invocation)) = parsed {

@@ -89,6 +89,7 @@ version, and comes with a major release (see
 | Log record, the changes of an index's structure among its kinds (kind 30, RULES.md D1584) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION` |
 | Log record of a user, whether it owns the database in its flags byte's second bit, which an older record leaves clear (kind 16, RULES.md D2791) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
 | Log record of a user, its limits, way of signing in and default role after its verifier as its flags byte's bits 2 to 4 say, which an older record leaves clear (kind 16, RULES.md D2793 to D2795) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
+| Log record of a user, its default role taken away as its flags byte's bit 5 says, which an older record leaves clear (kind 16, RULES.md D2796, D2797) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/made.rs` |
 | Log record of whether a user's log of statements is on, and of an entry of that log, among its kinds (kinds 34 and 35, RULES.md D2981, D2984) | 1 | each record's first byte | `log/record.rs`, `RECORD_VERSION`; `db/users/statement_log.rs` |
 | IVF trained state, its centroids and codec as a log record carries it | 1 | the record's version | `engine/ivf/logged.rs` |
 | Row store table | 1 | its meta page | `engine/rows/meta.rs`, `TABLE_FORMAT` |

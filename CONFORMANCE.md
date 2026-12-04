@@ -4444,6 +4444,21 @@ The ID is from INFORMATION_SCHEMA.CONNECTIONS. The server reaches them through
 a `ServedConnections` it registers (`Database::set_served_connections`). CANCEL
 is no key word.
 
+### A client's TLS
+
+No standard defines these (RULES.md D204, D3210 to D3215). Over TCP a
+client verifies the server by default, `tls_mode` `verify-full`, the
+server's certificate signed by an authority it trusts and of the name it
+connects to. So it refuses a server whose certificate does not verify
+and one that offers no TLS, saying why and how to trust the server
+(`tls_roots`, TURBOREL_TLS_ROOTS, `--tls`) or name a weaker mode
+knowingly (`disable`, `prefer`, `require` or `verify-ca`, by `tls_mode`,
+TURBOREL_TLS_MODE or `--tls-mode`). A Unix socket or a named pipe takes
+no TLS. `channel_binding` is `require` by default where the TLS is
+verified and SCRAM proves the password, and `prefer` elsewhere.
+`turboreld --dir PATH tls init` makes a database a certificate authority
+of its own and its server's certificate, and turns SERVER.TLS ON.
+
 ### A server's databases
 
 No standard defines these (RULES.md D1551, D1552). A server serves its
@@ -4508,6 +4523,7 @@ RESCAN BACKUP TARGET 'target'
 | Recovery to a point in time (D164) | To a time, a position, a restore point or the archive's end. A target not reached, or reached only before the backup's own records end, or a time before the backup began, is SQLSTATE TBB02, known before any work (D1591, D1593). |
 | Timelines (D165) | A restore through the archive begins a timeline past every one the archive holds, and never writes over another's segments. Writing its history claims the number before the restore's work, so restores at once each take one of their own (D1592). A database restored with no archive named, or a copy made while its parent did not archive, claims its timeline as it first archives, and archives nothing under another database's history of it, SQLSTATE TBB03 (D1597). SET DATABASE refuses ARCHIVE.TIMELINE, which only a restore or a copy begins (D1597). A member promoted begins no timeline, as its log goes on with its group's, and lists the archive and claims its timeline again before it archives (D1599). A timeline taken is refused a round each, told once as an event, and shown in INFORMATION_SCHEMA.ARCHIVE_STATUS (D1615). A history names the timeline's ancestry and when it began (D1598). |
 | Targets (D166) | `BackupTarget` (and `ArchiveTarget`, the same trait) and `TargetProvider`, object-safe, of strings, integers and byte chunks. The `dir` and `memory` providers are built in. |
+| Targets allowed (D3050 to D3055) | The node's BACKUP.TARGETS lists the locations, or prefixes, BACKUP DATABASE and RESCAN BACKUP TARGET may name, the owner held too. A directory is compared resolved through its links, a scheme whole, and a `..` step is refused. Any other target is SQLSTATE 42T02 before anything is written, and so is SET DATABASE of an ARCHIVE.TARGET it does not hold. ARCHIVE.TARGET is always allowed, and an empty list allows every target. SQL never sets it, SIGHUP takes it again from the configuration file, and INFORMATION_SCHEMA.SERVER shows it. |
 | History (D166) | Durable, in the database's directory. INFORMATION_SCHEMA.BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS show it to the owner, and a non-owner sees no rows. RESCAN BACKUP TARGET rebuilds it from a target. |
 
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key

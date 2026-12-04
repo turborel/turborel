@@ -18,10 +18,10 @@ pub const STORAGE_MAX_BYTES: Key = Key(98);
 pub const DATABASE_READ_ONLY: Key = Key(99);
 
 /// STATEMENT_LOG.RETAIN_DAYS, after DATABASE.HOLD_MESSAGE.
-pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(108);
+pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(109);
 
 /// STATEMENT_LOG.RETAIN_BYTES, after STATEMENT_LOG.RETAIN_DAYS.
-pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(109);
+pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(110);
 
 /// \[DESIGN\] The days an entry of the log of statements is kept by
 /// default, a month, as an audit is commonly read back (RULES.md D2986).

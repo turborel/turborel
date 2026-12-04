@@ -4,7 +4,7 @@
 use super::kinds::COMMIT;
 use super::*;
 use crate::bytes::Reader;
-use crate::db::UserMade;
+use crate::db::{RoleMade, UserLimits, UserMade};
 use crate::error::Code;
 use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
@@ -38,10 +38,16 @@ fn user(verifier: Option<Vec<u8>>, made: UserMade) -> Change {
 fn everything() -> UserMade {
     UserMade {
         owns: true,
-        limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
+        limits: Some(UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) }),
         sign_in: Some(crate::db::SignIn::Certificate),
-        role: Some("R".into()),
+        role: RoleMade::To("R".into()),
     }
+}
+
+/// What a user's record gives a user changed with each of its limits and
+/// its default role taken away (RULES.md D2796, D2797).
+fn taken() -> UserMade {
+    UserMade { limits: Some(UserLimits::default()), role: RoleMade::Taken, ..UserMade::default() }
 }
 
 /// One record of every kind.
@@ -66,7 +72,7 @@ fn every_kind() -> Vec<Record> {
         user(Some(vec![0, 255, 7]), UserMade::default()),
         user(Some(vec![0, 255, 7]), UserMade { owns: true, ..UserMade::default() }),
         user(Some(vec![]), everything()),
-        user(Some(vec![]), UserMade::default()),
+        user(Some(vec![]), taken()),
         user(None, UserMade::default()),
         Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
         Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
@@ -84,11 +90,8 @@ fn users() -> Vec<Change> {
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
-        Change::UserLimits {
-            name: "ANN".into(),
-            limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
-        },
-        Change::UserLimits { name: "ANN".into(), limits: crate::db::UserLimits::default() },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) } },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits::default() },
         Change::UserRole { name: "ANN".into(), role: Some("CLERK".into()) },
         Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },

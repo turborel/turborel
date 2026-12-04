@@ -20,6 +20,7 @@ mod offer;
 /// times (RULES.md D2561).
 pub use turborel_protocol::der::{Described, Time};
 
+use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::Arc;
@@ -257,7 +258,30 @@ pub(crate) fn secured(tcp: TcpStream, (name, config): (&str, &Arc<ClientConfig>)
     let within = tcp.read_timeout().map_err(|e| failed(&format!("[DESIGN] cannot set the connection up: {e}")))?;
     let mut patient = Patient::bounded(tcp, limit::<TcpStream>, within)?;
     while session.is_handshaking() {
-        session.complete_io(&mut patient).map_err(|e| failed(&format!("[DESIGN] the TLS handshake failed: {e}")))?;
+        session.complete_io(&mut patient).map_err(|e| failed(&format!("[DESIGN] the TLS handshake failed: {e}{}", advice(&e))))?;
     }
     Ok(StreamOwned::new(session, patient.into_inner()))
+}
+
+/// \[DESIGN\] What a client whose handshake failed by `e` may do, named as
+/// the settings and the command's options name it, so the first
+/// connection a default of `verify-full` refuses says how to go on
+/// (RULES.md D3213). A certificate refused is trusted by naming its
+/// authority, or a weaker mode chosen knowingly. A server that answers
+/// the handshake with no TLS, or ends it unanswered, as a server offering
+/// none does, is reached over plain TCP only by a mode chosen knowingly.
+/// Another failure, as of no group in common, has no advice.
+fn advice(e: &std::io::Error) -> &'static str {
+    let refused = e.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
+    if matches!(refused, Some(rustls::Error::InvalidCertificate(_))) {
+        return "; the server's certificate does not verify: trust the authority that signed it by tls_roots (the turborel \
+                command's --tls FILE), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without \
+                verifying";
+    }
+    let unanswered = matches!(e.kind(), ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted);
+    if unanswered || matches!(refused, Some(rustls::Error::InvalidMessage(_))) {
+        return "; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP knowingly, by \
+                tls_mode disable or prefer (the turborel command's --tls-mode)";
+    }
+    ""
 }
