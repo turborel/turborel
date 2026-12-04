@@ -196,8 +196,8 @@ fn held(db: &Database) -> Option<Vec<u64>> {
 }
 
 /// The keys `db` holds, in order, or why they cannot be read.
-fn holding(db: &Database) -> Result<Vec<u64>, String> {
-    let read = rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").map_err(|e| e.to_string())?;
+fn holding(db: &Database) -> std::result::Result<Vec<u64>, String> {
+    let read = rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").map_err(|e| format!("{e:?}"))?;
     Ok(read.iter().filter_map(|k| k.trim().parse().ok()).collect())
 }
 
