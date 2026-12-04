@@ -42,14 +42,14 @@ fn a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed()
     assert!(began.elapsed() < wait, "the member answers within its bound: {:?}", began.elapsed());
     let Ok(Answer::Synced(committed)) = answer else { panic!("a sync answered: {answer:?}") };
     assert!(committed < at[0], "answered short, through {committed:?}");
-    let began = Instant::now();
+    let syncing = Instant::now();
     let doubt = client.sync(at[0], then).unwrap_err();
-    assert!(began.elapsed() < wait.saturating_mul(3), "the writer gives up within its wait: {:?}", began.elapsed());
+    assert!(syncing.elapsed() < wait.saturating_mul(3), "the writer gives up within its wait: {:?}", syncing.elapsed());
     assert!(doubt.msg.contains("in doubt"), "{doubt}");
 
-    for n in 0..3_usize {
-        if running[n].is_none() {
-            running[n] = Some(log_node(&scratch, &runtime, (u32::try_from(n + 1).unwrap(), &nodes)));
+    for (me, slot) in (1_u32..).zip(running.iter_mut()) {
+        if slot.is_none() {
+            *slot = Some(log_node(&scratch, &runtime, (me, &nodes)));
         }
     }
     let after = vec![b"after".to_vec()];
