@@ -107,7 +107,8 @@ fn holds(node: &Node, count: u64) -> bool {
 /// member started again catches up, and every member holds every row.
 /// Without the count no reservation shows the log, and without the share
 /// the log holds every row written since the last checkpoint, past the
-/// budget. It is the regression test of issue 108 (RULES.md R-TEST-7).
+/// budget. It is the regression test of a member's memory growing past
+/// its budget once restarted under writes (RULES.md R-TEST-7).
 #[test]
 fn a_member_restarted_under_writes_stays_within_its_budget() {
     let scratch = Scratch::new("recovered_memory");

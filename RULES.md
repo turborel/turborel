@@ -41527,7 +41527,7 @@ until they are revoked. A role dropped takes the grants to and by it
 
 #### D3300. A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds
 
-Issue 108 found a member's memory far past MEMORY.BUDGET_BYTES once it
+A member's memory was found far past MEMORY.BUDGET_BYTES once it
 was stopped and started again under writes. The cause was the log a
 replica holds in memory. Its window ran from the record retention keeps
 to the last, which a checkpoint let go only after 1 GiB or four million
@@ -41605,8 +41605,8 @@ does not rely on the copy dropped. A primary sends again at every
 heartbeat the records past each backup's acknowledgement, and the backup
 acknowledges again at each COMMIT. A queue that blocked its sender
 instead would stall the consensus on the slowest link, and one that kept
-every PREPARE would collect them again for a member down, the growth of
-issue 108. The bytes waiting in all queues are counted in one
+every PREPARE would collect them again for a member down, the growth
+found after a restart. The bytes waiting in all queues are counted in one
 reservation, "replication sends", each frame once, made when the
 transport serves. A plug-in consensus's frame whose first byte is in the
 set is replaced the same way, which the transport contract allows as a
