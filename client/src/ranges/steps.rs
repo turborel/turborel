@@ -248,8 +248,8 @@ pub(super) fn decide(c: &mut Connection<TcpStream>, schema: &str, tx: &str, at: 
                 run(c, &format!("UPDATE {schema}.TXNS SET STATUS = 'C', TS = {at} WHERE TX = {}", quoted(tx)))?;
                 Ok(Status::Committed)
             }
-            Some((status, _)) => Ok(status),
-            None => Ok(Status::Aborted),
+            Some((Status::Committed, _)) => Ok(Status::Committed),
+            Some((Status::Aborted, _)) | None => Ok(Status::Aborted),
         },
     )
 }
@@ -273,7 +273,8 @@ pub(super) fn expire(c: &mut Connection<TcpStream>, schema: &str, tx: &str, now:
                 run(c, &format!("UPDATE {schema}.TXNS SET STATUS = 'A' WHERE TX = {}", quoted(tx)))?;
                 Ok(Status::Aborted)
             }
-            Some((status, _)) => Ok(status),
+            Some((Status::Committed, _)) => Ok(Status::Committed),
+            Some((Status::Aborted, _)) => Ok(Status::Aborted),
             None => {
                 run(c, &format!("INSERT INTO {schema}.TXNS VALUES ({}, 'A', 0, 0)", quoted(tx)))?;
                 Ok(Status::Aborted)
