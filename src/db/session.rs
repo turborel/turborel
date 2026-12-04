@@ -375,7 +375,7 @@ impl Session {
     /// of the setting `name`, any setting, becomes the value of `value`,
     /// or, for none (DEFAULT), its default again. Only the owner runs it,
     /// and a holder of OPERATOR for the operator's settings (RULES.md
-    /// D3003), outside a transaction, as `Database::set_setting` sets it,
+    /// D3003, D3350), outside a transaction, as `Database::set_setting` sets it,
     /// and it is kept with the definitions.
     ///
     /// # Errors
@@ -389,13 +389,18 @@ impl Session {
     /// `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
         self.may_define()?;
-        self.as_operator("SET DATABASE", crate::db::operator_setting(name))?;
         let settings = &st.settings;
-        let Some(definition) = settings.key(name).and_then(|k| settings.definition(k)) else {
+        let found = settings.key(name).and_then(|k| settings.definition(k));
+        // [EXTENSION] A setting the host alone gives, as the hold, passes a
+        // holder of OPERATOR on to the refusal the owner meets, as SQL sets
+        // it for no one (RULES.md D3351).
+        let host = found.is_some_and(|d| settings.host_only(&d.name));
+        self.as_operator("SET DATABASE", host || crate::db::operator_setting(name))?;
+        let Some(definition) = found else {
             return fail(Code::SyntaxRule, format!("[DESIGN] there is no setting {name}"));
         };
-        if settings.host_only(&definition.name) {
-            return fail(Code::Privilege, format!("[DESIGN] {} is the node's, which the host sets; SQL may not", definition.name));
+        if host {
+            return fail(Code::Privilege, host_set(&definition.name));
         }
         if let Some(refused) =
             (definition.effect == crate::settings::Effect::Creation).then(|| st.creation_refused(&definition.name)).flatten()
@@ -425,6 +430,17 @@ impl Session {
     pub fn default_schema(&self) -> String {
         self.schema.borrow().clone()
     }
+}
+
+/// \[DESIGN\] The refusal of SET DATABASE of `name`, a setting the host
+/// alone gives, to the owner and a holder of OPERATOR alike. It says where
+/// the setting is given, as the node's own stop and bounds are set from the
+/// host and never by SQL (RULES.md D2485, D3351).
+fn host_set(name: &str) -> String {
+    format!(
+        "[DESIGN] RULES.md D3351: {name} is the node's own, which SQL sets for no one; \
+         its operator gives it by turboreld's --set or configuration file, which SIGHUP reads again"
+    )
 }
 
 /// SQLCODE -917 of `stmt`, refused by `rule` in a READ ONLY transaction.

@@ -536,11 +536,20 @@ TLS_CLIENT_CA = '/etc/turborel/clients.pem'
 
 DATABASE.READ_ONLY ON makes the database refuse every change its
 sessions ask for, with SQLSTATE 25006, until it is turned OFF. Its owner
-turns it on and off with SET DATABASE as the database runs. It is the
-database's setting, so it is logged and kept. It holds across a restart,
-and on every member of a group of replicas, a backup promoted among
-them. Each session is told SERVER_READ_ONLY YES while it is ON
+turns it on and off with SET DATABASE as the database runs, and so does
+a user granted OPERATOR, with no session of the owner's
+([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
+SET DATABASE runs while the switch is ON, so whoever turned it on turns
+it off again. It is the database's setting, so it is logged and kept,
+and each change of it is told in the event log as `setting_changed`. It
+holds across a restart, and on every member of a group of replicas, a
+backup promoted among them, as each follows it through the log. Each
+session is told SERVER_READ_ONLY YES while it is ON
 ([The Protocol](../client/05-protocol.md)).
+
+A grant and a revocation are changes too, so grant OPERATOR while the
+database takes changes. While it is read only, the owner can neither
+grant the role nor revoke it.
 
 A change is a row of a persistent table inserted, updated, merged,
 deleted or truncated, any definition, a grant and a revocation among
@@ -575,10 +584,14 @@ OK
 ## A hold on a database
 
 DATABASE.HOLD is the node operator's hold on the database, OFF, READ_ONLY
-or REFUSED. Where the owner's DATABASE.READ_ONLY is the database's, the
-hold is the node's, given by `--set` or the configuration file, never
-logged or kept, and never set by SQL, so the owner it holds cannot lift
-it. A change takes effect at once. SIGHUP reads the configuration file
+or REFUSED. Where DATABASE.READ_ONLY is the database's, set by the owner
+or a holder of OPERATOR, the hold is the node's, given by `--set` or the
+configuration file, never logged or kept, and never set by SQL, so the
+owner it holds cannot lift it. It is the node's own stop switch, set
+from the host, and SQL sets it for no one. A holder of OPERATOR is
+refused it as the owner is, SQLSTATE 42000, told where it is set, since
+the owner grants that role to whom it chooses and a hold a holder could
+lift would be one the owner could lift through it. A change takes effect at once. SIGHUP reads the configuration file
 again and takes the hold and its message from it, for the default and
 for each database served beside it, so a hold is put on and lifted with
 no restart ([turboreld](02-turboreld.md)). It holds across a restart as
@@ -597,8 +610,8 @@ SQLSTATE 25006, and the database runs its queries and its maintenance.
 The two combine as either. A change is refused while one of them holds,
 and the hold is named first. Its message names DATABASE.HOLD and says
 the change is refused whatever DATABASE.READ_ONLY says, so the owner
-knows its own switch will not lift it. Once the hold is OFF, the owner's
-switch alone decides.
+and a holder of OPERATOR know the switch will not lift it. Once the hold
+is OFF, the switch alone decides.
 
 REFUSED holds the database read only too, and turns its clients away. A
 login is refused once its credentials are proved, with SQLSTATE 08T01,
@@ -617,7 +630,8 @@ Each member of a group of replicas has its own hold, as each has its own
 operator, and a member's hold holds its own clients alone. A backup
 promoted to primary is held as its own node's setting says, not as the
 old primary's was. To hold a whole group, its operator holds each
-member.
+member, or, signed in as a holder of OPERATOR, turns DATABASE.READ_ONLY
+ON once for every member.
 
 ## Several databases in one server *(extension)*
 

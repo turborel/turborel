@@ -17,7 +17,7 @@ use crate::ast::{Correspondence, QueryExpression, RowElement, SetOperation, SetO
 use crate::catalog::{ColumnDesc, QualifiedName, SequenceDesc};
 use crate::error::{At, Result};
 use crate::logical::{Expr, LogicalPlan, SetOp};
-use crate::params::ParameterType;
+use crate::params::{ParameterType, compared_type};
 use crate::value::collation::CollationRef;
 use crate::value::{DataType, Value};
 
@@ -247,8 +247,9 @@ impl Binder<'_> {
     /// the other rows hold, so a value bound to it is never cut to a
     /// shorter literal's length (RULES.md D390). Else it is the type §9.5
     /// gives the column's values \[xix 1 B\], taken as the first row's
-    /// whose value there is not one [ISO/IEC 9075:1992 §17.6 GR5o, p]; none
-    /// if each is \[GR4j\].
+    /// whose value there is not one [ISO/IEC 9075:1992 §17.6 GR5o, p], a
+    /// string's widened to the longest (`ParameterType::compared`, RULES.md
+    /// D3360); none if each is \[GR4j\].
     pub(super) fn dynamic_types(&self, rows: &[ValuesRow], objects: Option<&[ObjectColumn]>) -> Result<Vec<Option<DataType>>> {
         let degree = rows.iter().map(|r| r.elements.len()).max().unwrap_or(0);
         let scope = Scope::Rows("[X3.135-1986 §5.8 SR1] a set function needs an argument source");
@@ -267,7 +268,7 @@ impl Binder<'_> {
                 taken.push(Some(object.desc.data_type.clone()));
                 continue;
             }
-            taken.push(deciding(rows, k).map(|v| self.value_expression(v, scope)).transpose()?.map(|(_, t)| t));
+            taken.push(deciding(rows, k).map(|v| self.value_expression(v, scope)).transpose()?.map(|(_, t)| compared_type(t)));
         }
         Ok(taken)
     }

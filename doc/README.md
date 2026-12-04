@@ -14,8 +14,8 @@ implemented, clause by clause and feature by feature, is in
 [CONFORMANCE.md](../CONFORMANCE.md). The other parts of SQL and of SQL/MM
 that Turborel implements are cited by their editions where they apply.
 
-These manuals describe Turborel 0.1.0. Until 1.0.0 what they describe may
-change in a minor release ([Versions](appendix/f-versions.md)). Each change
+These manuals describe Turborel 0.1.0. A later patch or minor release
+keeps what they describe, and may add to it ([Versions](appendix/f-versions.md)). Each change
 updates the pages it touches, so the manuals describe the release they
 come with.
 

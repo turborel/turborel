@@ -15,8 +15,9 @@ same for both. The [Operator's Guide](../operator/README.md) is of
 running the server, and the [Client Reference](../client/README.md) is
 of the programs that connect to it.
 
-This guide is of Turborel 0.1.0. Until 1.0.0 its SQL, its programs and
-its files may change in a minor release ([Versions](../appendix/f-versions.md)).
+This guide is of Turborel 0.1.0. A later patch or minor release keeps
+its SQL, its programs and its files, and may add to them
+([Versions](../appendix/f-versions.md)).
 
 ## The SQL it speaks
 

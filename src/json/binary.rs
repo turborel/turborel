@@ -55,9 +55,9 @@ pub use write::encode;
 use super::{Item, MAX_NESTING, beyond};
 use crate::error::{Code, Result, SqlError};
 
-/// The version of the format, the first octet of every document. It stays
-/// 1 before 1.0.0, as every format's does (VERSIONING.md), and a change to it
-/// needs no migration (RULES.md D89).
+/// The version of the format, the first octet of every document. It is 1,
+/// as every format's is from 0.1.0 (VERSIONING.md), and the format grows
+/// only in ways an older reader is safe with (RULES.md D89, D3400).
 pub const FORMAT_VERSION: u8 = 1;
 
 /// \[DESIGN\] The most octets a document holds, 256 MiB. Its offsets are

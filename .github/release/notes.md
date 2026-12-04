@@ -16,7 +16,7 @@
 
 ## What may break
 
-<!-- Edit. Anything that a database, a setting or a program made for the release before must change. Before 1.0.0 a database made by one minor release may not open with another. -->
+<!-- Edit. Anything that a database, a setting or a program made for the release before must change. A patch or minor release keeps what the releases before made, so this lists only what a fix changes. -->
 
 ## Downloads
 
