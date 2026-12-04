@@ -1,5 +1,5 @@
 //! The mutations of what each statement spent and when the statistics
-//! views' counts began (RULES.md D2540 to D2547, D2550): the thread's
+//! views' counts began (RULES.md D2540 to D2547, D2550, D2892): the thread's
 //! meter, the waits by kind, the CPU clock's sampling and estimate, the
 //! latency's buckets, the plan identifier, and the times the counts began.
 
@@ -17,11 +17,13 @@ const PLAN: &str = "statement_metering::the_same_plan_has_the_same_identifier";
 const CPU: &str = "statement_metering::the_cpu_clock_is_read_of_few_statements";
 /// The core's test of the CPU estimate.
 const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_cpu";
+/// The unit test of a new session's first countdown.
+const LEARNT: &str = "txn::stop::activity::sampling::tests::a_new_session_draws_from_the_mean_the_database_learnt";
 /// The core's test of when the counts began.
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 14] = [
+pub const METERING: [Mutation; 16] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -71,6 +73,26 @@ pub const METERING: [Mutation; 14] = [
         replacement: "        let read = true;\n",
         integration: &[CPU],
         unit: &["txn::stop::activity::sampling::tests::a_session_reads_about_one_statement_each_interval"],
+    },
+    Mutation {
+        name: "metering-session-mean-unlearnt",
+        package: Package::Core,
+        breaks: "a new session reads its first statement whatever mean the database learnt",
+        file: "src/txn/stop/activity/sampling.rs",
+        original: "            self.countdown(learnt.min(MOST_MEAN));\n",
+        replacement: "",
+        integration: &[],
+        unit: &[LEARNT],
+    },
+    Mutation {
+        name: "metering-slow-session-unread",
+        package: Package::Core,
+        breaks: "a session slower than the mean it drew from is not drawn again from its own rate",
+        file: "src/txn/stop/activity/sampling.rs",
+        original: "        self.countdown(u64::try_from(own).unwrap_or(u64::MAX).clamp(1, MOST_MEAN));\n",
+        replacement: "",
+        integration: &[],
+        unit: &[LEARNT],
     },
     Mutation {
         name: "metering-cpu-read-eagerly",
