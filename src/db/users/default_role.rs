@@ -8,7 +8,9 @@
 //!
 //! It is a definition, kept with the user, made outside any transaction,
 //! logged as a record of its own kind, USER_ROLE, of the user's name and
-//! the role's, and kept by a checkpoint at its image's end. So it is
+//! the role's, or in the user's record where the statement gives the user
+//! more (RULES.md D2793, D2796), and kept by a checkpoint at its image's
+//! end. So it is
 //! replayed, reaches every replica, and is in every backup, as the users
 //! are. A user dropped loses it.
 //!
@@ -24,7 +26,7 @@
 
 use std::sync::Arc;
 
-use super::{Act, Asker, Given, Users, refused};
+use super::{Act, Asker, Given, RoleMade, UserMade, Users, refused};
 use crate::ast::{DefaultRole, UserLimit};
 use crate::bytes::{Put, Reader, count_of};
 use crate::db::{Database, Session, State};
@@ -48,6 +50,15 @@ impl<'a> RoleChange<'a> {
         match self {
             RoleChange::Kept => None,
             RoleChange::To(role) => role,
+        }
+    }
+
+    /// What a user's record does to its default role, as this says.
+    fn made(self) -> RoleMade {
+        match self {
+            RoleChange::Kept => RoleMade::Kept,
+            RoleChange::To(Some(role)) => RoleMade::To(role.to_owned()),
+            RoleChange::To(None) => RoleMade::Taken,
         }
     }
 }
@@ -187,8 +198,9 @@ impl Database {
 
     /// \[EXTENSION\] Sets the limits of the user `name` that `changes`
     /// names, as ALTER USER does, the others as they are, and its default
-    /// role as `role` says, in one change (RULES.md D1485, D2601). The role
-    /// is checked before anything is logged.
+    /// role as `role` says, in one record of the user with its verifier as
+    /// it is (RULES.md D1485, D2601, D2796). The role is checked before
+    /// anything is logged.
     ///
     /// # Errors
     ///
@@ -202,14 +214,15 @@ impl Database {
                 st.known_role(name, named)?;
             }
             st.may_give(asker, name, Given { creator: None, role: role.role() })?;
-            if !changes.is_empty() {
-                let limits = st.users.limits_of(name).with(changes);
-                st.define_limits(name, limits)?;
+            // So a log cut after it, by a crash or a view change, never
+            // holds the limits changed and not the role, or the other way.
+            let limits = (!changes.is_empty()).then(|| st.users.limits_of(name).with(changes));
+            let made = UserMade { limits, role: role.made(), ..UserMade::default() };
+            if made == UserMade::default() {
+                return Ok(());
             }
-            match role {
-                RoleChange::Kept => Ok(()),
-                RoleChange::To(role) => st.define_default_role(name, role),
-            }
+            let verifier = st.users.verifiers.get(name).cloned();
+            st.define_user(name, verifier.as_deref(), (Act::Change, made))
         })
     }
 }
