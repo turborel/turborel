@@ -439,6 +439,7 @@ mod spatial_systems;
 mod spatial_topology;
 mod spatial_topology_access;
 mod spatial_types;
+mod specific_names;
 mod spill_encodings;
 mod spilled_actions;
 mod spilled_checks;
