@@ -453,7 +453,7 @@ impl Txn {
     /// database's log is its replica's, which may serve again in a later
     /// view for the database opened again (RULES.md D57). The primary
     /// promoted there aborts each transaction its log leaves open. Nor is it
-    /// written after its records' write was answered in doubt (D3401).
+    /// written after its records' write was answered in doubt (RULES.md D3401).
     ///
     /// \[DESIGN\] It names the commit timestamp the transaction took, if a
     /// participant refused its commit or its commit record could not be
