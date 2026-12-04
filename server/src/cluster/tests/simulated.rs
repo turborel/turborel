@@ -457,3 +457,14 @@ fn a_writer_whose_try_to_serve_again_failed_serves_at_its_next_watch() {
 fn an_append_whose_fence_was_in_doubt_is_settled_by_asking_again() {
     converge(31_u64);
 }
+
+/// Verifies: [EXTENSION] RULES.md D3115. The run of seed 650, where a
+/// member whose journal write failed answers an append failed though the
+/// record stands, settles the append, so its schema is made once and the
+/// writer serves on. Regression test (R-TEST-7): the append was told
+/// failed, the schema was made again, and the writer could never replay
+/// the log.
+#[test]
+fn an_append_a_member_failed_part_way_is_made_once() {
+    converge(650_u64);
+}

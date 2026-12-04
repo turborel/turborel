@@ -186,11 +186,17 @@ impl LogClient {
     /// # Errors
     ///
     /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim,
-    /// or its claim is not committed yet.
+    /// or its claim is not committed yet. SQLSTATE 08007 if the records may
+    /// have been taken, its answer lost or the member failing part way.
     pub fn append(&self, (epoch, nonce): (u64, u64), records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
         let answer = self.ask(&Request::Append { group: self.group, epoch, nonce, records: records.to_vec() }, false)?;
         if let Answer::Refused(Refusal::Fenced(now)) = answer {
             return Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)));
+        }
+        // A member that failed taking the records may have taken them, as a
+        // journal write that failed may stand (RULES.md D3115).
+        if let Answer::Refused(Refusal::Failed(_)) = &answer {
+            return Err(unexpected("an append", &answer).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN));
         }
         let Answer::Appended { view, positions } = answer else { return Err(unexpected("an append", &answer)) };
         Ok((view, positions))

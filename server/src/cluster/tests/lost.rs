@@ -9,7 +9,7 @@ use std::time::Duration;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::Log;
 use turborel_replication::Lsn;
-use turborel_replication::service::{Answer, Request};
+use turborel_replication::service::{Answer, Refusal, Request};
 use turborel_test_support::Scratch;
 
 use super::{addresses, eventually, free_ports, log_node};
@@ -23,6 +23,8 @@ struct Losing {
     inner: Asking,
     armed: AtomicBool,
     taken: bool,
+    /// Whether the loss is told as the member's failure, not a lost answer.
+    failed: bool,
     /// Whether a claim is refused once the append is lost, as by a group
     /// choosing its primary.
     unclaimed: AtomicBool,
@@ -44,6 +46,9 @@ impl Ask for Losing {
             }
         }
         self.armed.store(false, Ordering::Release);
+        if self.failed {
+            return Ok(Answer::Refused(Refusal::Failed("[TOOL] the simulated disk failed".to_owned())));
+        }
         Err(SqlError::new(Code::Connection, "[TOOL] the answer was lost").with_state(SqlState::CONNECTION_FAILURE))
     }
     fn address(&self) -> &str {
@@ -68,6 +73,9 @@ enum Loss {
     Taken,
     /// Its request is lost, so the group never takes it.
     Dropped,
+    /// The group takes it, and the member answers that it failed, as one
+    /// whose journal write failed and yet stands.
+    Failed,
     /// The group takes it, its answer is lost, and every claim after is
     /// refused.
     Unsettled,
@@ -76,7 +84,7 @@ enum Loss {
 /// Runs an append over three log nodes whose links lose it once as `how`
 /// tells. Another append follows it, and its sync.
 fn lose_once(name: &str, how: Loss) -> Lost {
-    let (taken, unclaimed) = (how != Loss::Dropped, how == Loss::Unsettled);
+    let (taken, unclaimed, failed) = (how != Loss::Dropped, how == Loss::Unsettled, how == Loss::Failed);
     let scratch = Scratch::new(name);
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
@@ -84,7 +92,7 @@ fn lose_once(name: &str, how: Loss) -> Lost {
     let wait = (Duration::from_secs(2), Duration::from_millis(20));
     let losing = |address: &String| {
         let inner = Asking::new(address.clone(), None, wait.0);
-        Arc::new(Losing { inner, armed: AtomicBool::new(false), taken, unclaimed: AtomicBool::new(false) })
+        Arc::new(Losing { inner, armed: AtomicBool::new(false), taken, failed, unclaimed: AtomicBool::new(false) })
     };
     let links: BTreeMap<u32, Arc<Losing>> = nodes.iter().map(|(id, address)| (id.0, losing(address))).collect();
     let asks: BTreeMap<u32, Arc<dyn Ask>> =
@@ -144,4 +152,19 @@ fn an_append_that_cannot_be_settled_leaves_every_later_sync_in_doubt() {
     appended.unwrap();
     assert!(synced.is_err_and(|e| e.msg.contains("in doubt") && e.state == Some(SqlState::CONNECTION_FAILURE)));
     assert!(later.is_err_and(|e| e.msg.contains("could not be settled")), "a later sync is in doubt too");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3115. An append the group took whose
+/// member answered that it failed, as one whose journal write failed and
+/// yet stands, is settled as a lost answer is, and told done. Regression
+/// test (R-TEST-7): the failure was told to the database, which rolled
+/// back a transaction the log committed, and the client made its schema
+/// again.
+#[test]
+fn an_append_a_member_failed_part_way_is_settled() {
+    let (appended, synced, later, held) = lose_once("lost_failed", Loss::Failed);
+    appended.unwrap();
+    synced.unwrap();
+    later.unwrap();
+    assert_eq!(held.iter().filter(|bytes| bytes.as_slice() == b"the commit record").count(), 1_usize, "taken once");
 }

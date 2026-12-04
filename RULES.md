@@ -40714,8 +40714,9 @@ claims again after a commit in doubt.
 #### D3115. An append whose answer was lost is settled before the database is told
 
 A writer's append is asked of the primary once, as a record taken twice
-would stand twice in the log. If its answer is lost the primary may have
-taken the records, and a database told the append failed rolls the
+would stand twice in the log. If its answer is lost, or the primary
+answers that it failed part way, as when a journal write fails that may
+yet stand, the primary may have taken the records, and a database told the append failed rolls the
 transaction back, while a commit record the group took commits it for
 every node that reads the log. So the append is settled first. The
 writer fences it by taking its claim again, when the claim in force is

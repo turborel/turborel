@@ -7,7 +7,8 @@
 //! a sync answered short taken as committed, a group a peer's link opens,
 //! its refusal told at each try, a record of an ended view taken as
 //! committed by a later view's commit, a writer promoted short of its
-//! claim, an append whose answer was lost told failed or left in doubt for
+//! claim, an append whose answer was lost or whose member failed part way
+//! told failed or left in doubt for
 //! its own sync alone, a writer that
 //! does not serve again after a failed try, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114, D3115, D3116).
@@ -15,7 +16,7 @@
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 19] = [
+pub const CLUSTER: [Mutation; 20] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -208,5 +209,18 @@ pub const CLUSTER: [Mutation; 19] = [
         replacement: "        if doubt == 0 || through.0 > doubt {",
         integration: &[],
         unit: &["cluster::tests::lost::an_append_that_cannot_be_settled_leaves_every_later_sync_in_doubt"],
+    },
+    Mutation {
+        name: "cluster-failed-append-failed",
+        package: Package::Server,
+        breaks: "an append a member failed part way is told failed though its record may stand, so the database rolls back what the log commits",
+        file: "server/src/cluster/client.rs",
+        original: "        if let Answer::Refused(Refusal::Failed(_)) = &answer {",
+        replacement: "        if let Answer::Refused(Refusal::NoGroup) = &answer {",
+        integration: &[],
+        unit: &[
+            "cluster::tests::lost::an_append_a_member_failed_part_way_is_settled",
+            "cluster::tests::simulated::an_append_a_member_failed_part_way_is_made_once",
+        ],
     },
 ];
