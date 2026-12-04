@@ -121,10 +121,10 @@ fn a_transfer_refused_room_lets_its_staging_go_and_waits() {
         let mut export = source.export().unwrap();
         let start = behind.bytes_on_disk().unwrap();
         let mut fetch = fetching.begin(ReplicaId(1)).unwrap();
-        let request = refused(&mut *fetch, serving_too, &mut *export, &told);
+        let first = refused(&mut *fetch, serving_too, &mut *export, &told);
         assert_eq!(behind.bytes_on_disk().unwrap(), start, "what it staged let go, by pages {by_pages}");
-        behind.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
-        let (mut done, mut next) = (false, Some(request));
+        behind.set_setting("STORAGE.MAX_BYTES", &number(0_u64)).unwrap();
+        let (mut done, mut next) = (false, Some(first));
         while !done {
             let Some(request) = next.take().or_else(|| fetch.request()) else {
                 fetch.waited();
@@ -150,8 +150,8 @@ fn refused(fetch: &mut dyn Fetching, serving: &dyn StateTransfer, export: &mut d
     assert!(matches!(told.bounds()[0], StorageBound::Refused { .. }), "{:?}", told.bounds());
     let mut idle = 0_u32;
     let request = loop {
-        if let Some(request) = fetch.request() {
-            break request;
+        if let Some(asked) = fetch.request() {
+            break asked;
         }
         fetch.waited();
         idle += 1;

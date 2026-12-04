@@ -781,7 +781,11 @@ Each node keeps the group's log only as far back as its own database
 needs it. A checkpoint lets the records it holds go, except for
 REPLICATION.RETAIN_BYTES of them, so a backup replica down for a while catches
 up from the log of the others as it comes back. The log's segments in
-`log/` are dropped as records go. Each node syncs a record to `log/`
+`log/` are dropped as records go. Under the node's STORAGE.MAX_BYTES it
+keeps at most an eighth of the limit so, whatever REPLICATION.RETAIN_BYTES
+asks, and tells a `storage_retained` event as that bound begins to hold,
+so a member further behind fetches the state instead
+([A storage limit](03-databases.md#a-storage-limit)). Each node syncs a record to `log/`
 before it acknowledges it to the group, whatever LOG.DURABILITY says,
 since that setting bears on a database alone.
 
@@ -798,6 +802,16 @@ changes meanwhile, and a checkpoint due waits until the transfer is
 done. Nothing stops on either node. The primary serves clients, and the
 node fetching serves reads of what it held until the install. Started
 again with a database far behind, a node fetches the state the same way.
+
+What a node fetches counts against its own STORAGE.MAX_BYTES as it is
+written, with room for the install's copy of it. A write that would pass
+the limit is refused and told as a `storage_refused` event. The node
+then lets what it fetched go, waits forty ticks, twice what the primary
+keeps a transfer no one asks of, and begins the fetch again, so it waits
+for room, as an operator raises the limit or frees files, rather than
+stopping. A transfer of a plug-in stages as its plug-in writes it, and
+is counted once the database opens again. Whatever a killed node left in
+`transfer/` is removed as it starts.
 
 ## Seeding a new member
 

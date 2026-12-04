@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use super::super::super::{FileManager, Registry};
 use super::super::{CHECKPOINT_SHARE, RETAINED_SHARE, Space, Staging};
 use crate::diagnostics::{Diagnostics, Event, StorageBound};
-use crate::disk::io::{DiskFile, FileSystem, OpenMode};
+use crate::disk::io::{FileSystem, OpenMode};
 use crate::disk::memory::MemoryFileSystem;
 use crate::error::{Code, SqlState};
 
@@ -66,7 +66,7 @@ fn a_checkpoint_is_owed_once_the_log_and_side_files_take_their_share() {
     shadow.write_all_at(&[1; 100], 0).unwrap();
     let max = 4_000;
     registry.set_room(max, 0, 0);
-    let share = max / CHECKPOINT_SHARE;
+    let share = max.checked_div(CHECKPOINT_SHARE).unwrap();
     assert!(registry.checkpoint_owed(share - 300), "the side files count thrice");
     assert!(!registry.checkpoint_owed(share - 301), "a byte short");
     assert!(!Registry::default().checkpoint_owed(0), "a database of no directory");
@@ -80,7 +80,7 @@ fn a_checkpoint_is_owed_once_the_log_and_side_files_take_their_share() {
 fn retention_keeps_no_more_than_its_share_of_the_limit() {
     let max = 8_000;
     let space = Space { used: 10, reserve: 10, max };
-    assert_eq!(space.retained(u64::MAX), max / RETAINED_SHARE, "held to the share");
+    assert_eq!(space.retained(u64::MAX), max.checked_div(RETAINED_SHARE).unwrap(), "held to the share");
     assert_eq!(space.retained(5), 5, "less than the share, as asked");
     assert_eq!(Space { max: 0, ..space }.retained(u64::MAX), u64::MAX, "no limit");
 }

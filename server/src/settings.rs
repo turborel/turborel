@@ -263,7 +263,7 @@ pub fn replication() -> [Definition; 5] {
             RETAIN_BYTES,
             Kind::Integer { min: 0, max: i128::from(i64::MAX) },
             whole(DEFAULT_RETAIN_BYTES),
-            "The bytes of the group's log the replica keeps before its database's last checkpoint at least. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
+            "The bytes of the group's log the replica keeps before its database's last checkpoint at least, held to an eighth of its STORAGE.MAX_BYTES under a limit. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
         ),
     ]
 }

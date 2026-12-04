@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Standby};
 use turborel::diagnostics::{Event, StorageBound};
-use turborel::disk::io::{DiskFile, FileSystem, OpenMode, OsFileSystem};
+use turborel::disk::io::{OpenMode, OsFileSystem};
 use turborel::error::{Code, SqlError};
 use turborel::value::Value;
 
@@ -97,7 +97,7 @@ fn checkpointed(db: &Database) -> bool {
 fn a_checkpoint_comes_due_as_the_log_takes_its_share_of_the_limit() {
     let scratch = Scratch::new("bounds-checkpoint");
     let dir = scratch.path("db");
-    let max = 16 << 20;
+    let max = 16_i64 << 20_i64;
     let kept = Kept::default();
     let db = opened(&dir, &kept, &[("STORAGE.MAX_BYTES", number(max))]).unwrap();
     define(&db);
@@ -148,7 +148,7 @@ fn a_spill_past_the_limit_is_refused() {
     define(&db);
     fill(&db, 0, 3_000);
     db.checkpoint().unwrap();
-    db.set_setting("MEMORY.WORK_BYTES", &number(65_536)).unwrap();
+    db.set_setting("MEMORY.WORK_BYTES", &number(65_536_i64)).unwrap();
     let s = db.session("APP");
     let space = db.space().unwrap();
     let max = space.used + space.reserve + 8192;
@@ -158,7 +158,7 @@ fn a_spill_past_the_limit_is_refused() {
     assert_eq!(refusals(&kept), 1, "told");
     assert!(walked(&dir) <= max, "{} bytes, of {max}", walked(&dir));
     assert_eq!(walked(&dir.join("tmp")), 0, "the spill files removed");
-    db.set_setting("STORAGE.MAX_BYTES", &number(0)).unwrap();
+    db.set_setting("STORAGE.MAX_BYTES", &number(0_i64)).unwrap();
     assert_eq!(rows(&s, "SELECT V, K FROM T ORDER BY V DESC").unwrap().len(), 3_000);
 }
 
@@ -176,13 +176,14 @@ fn a_recovery_that_cannot_spill_within_the_limit_is_refused() {
     let kept = Kept::default();
     let crashed = opened(&dir, &kept, &[("JOBS.POLICY", Value::Char("MANUAL".into()))]).unwrap();
     define(&crashed);
-    crashed.set_setting("MEMORY.WORK_BYTES", &number(65_536)).unwrap();
+    crashed.set_setting("MEMORY.WORK_BYTES", &number(65_536_i64)).unwrap();
     crashed.checkpoint().unwrap();
     fill(&crashed, 0, 4_000);
     let space = crashed.space().unwrap();
     let max = walked(&dir) + space.reserve + 65536;
-    let given = [("STORAGE.MAX_BYTES", number(max)), ("MEMORY.WORK_BYTES", number(65_536)), ("JOBS.POLICY", Value::Char("MANUAL".into()))];
-    let e = opened(&dir, &kept, &given).err().expect("refused");
+    let given =
+        [("STORAGE.MAX_BYTES", number(max)), ("MEMORY.WORK_BYTES", number(65_536_i64)), ("JOBS.POLICY", Value::Char("MANUAL".into()))];
+    let Err(e) = opened(&dir, &kept, &given) else { panic!("refused") };
     assert_eq!((e.code, e.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{e}");
     assert_eq!(refusals(&kept), 1, "told");
     assert!(walked(&dir) <= max, "{} bytes, of {max}", walked(&dir));
