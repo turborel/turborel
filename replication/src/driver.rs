@@ -225,7 +225,6 @@ struct Core {
     counted: Option<memory::Counted>,
 }
 
-
 impl Driver {
     /// \[EXTENSION\] A driver of `parts`, not yet joined to its database.
     pub fn new(parts: Parts) -> Arc<Driver> {
