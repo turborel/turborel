@@ -17,6 +17,8 @@ use turborel::value::{Decimal, Value};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
+mod nodes;
+
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};
 use super::{Role, log_config, ranges, role};
@@ -29,7 +31,7 @@ fn value(s: &str) -> Value {
 }
 
 /// A database with the node's settings declared, and `given` set.
-fn configured(given: &[(&str, &str)]) -> Database {
+pub(super) fn configured(given: &[(&str, &str)]) -> Database {
     let db = Database::new();
     settings::declare_replication(&db).unwrap();
     settings::declare(&db).unwrap();
@@ -63,18 +65,18 @@ fn a_node_is_what_its_settings_say() {
 }
 
 /// Ports free now, `count` of them.
-fn free_ports(count: usize) -> Vec<u16> {
+pub(super) fn free_ports(count: usize) -> Vec<u16> {
     let held: Vec<TcpListener> = (0..count).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
     held.iter().map(|l| l.local_addr().unwrap().port()).collect()
 }
 
 /// Three log nodes' addresses, by number.
-fn addresses(ports: &[u16]) -> BTreeMap<ReplicaId, String> {
+pub(super) fn addresses(ports: &[u16]) -> BTreeMap<ReplicaId, String> {
     ports.iter().zip(1_u32..).map(|(port, n)| (ReplicaId(n), format!("127.0.0.1:{port}"))).collect()
 }
 
 /// Log node `me` of `nodes`, kept under `scratch`, on `runtime`.
-fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
+pub(super) fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<ReplicaId, String>)) -> (LogNode, Database) {
     let db = configured(&[(REPLICATION_TLS, "OFF")]);
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     db.open_files(&fs, std::path::Path::new("/db"), &OpenOptions::default()).unwrap();
@@ -89,7 +91,7 @@ fn log_node(scratch: &Scratch, runtime: &Runtime, (me, nodes): (u32, &BTreeMap<R
 }
 
 /// Whether `done` comes true within 30 seconds.
-fn eventually(mut done: impl FnMut() -> bool) -> bool {
+pub(super) fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(30) {
         if done() {

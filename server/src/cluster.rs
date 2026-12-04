@@ -27,7 +27,11 @@
 //! (`turborel_replication::service`), protocol version 1.
 
 pub mod client;
+pub mod compute;
 pub mod logs;
+pub mod pages;
+pub mod pages_target;
+pub mod service_log;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -37,7 +41,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel_replication::ReplicaId;
 
 use crate::replication::members_of;
-use crate::settings::cluster::{ADDRESS, COMPUTE, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, RANGES, ROLE};
+use crate::settings::cluster::{ADDRESS, COMPUTE, KEEP_SECONDS, LISTEN, LOG, LOG_NODES, NODE, PAGE_NODES, PAGES, RANGES, ROLE, STORE};
 use crate::settings::{self, RETAIN_BYTES, TICK_MS};
 
 /// \[EXTENSION\] What a node is of the cluster.
@@ -156,10 +160,21 @@ pub fn listen(db: &Database) -> Result<String> {
     Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).ok_or_else(|| refused("CLUSTER.LISTEN names no address for the page node"))
 }
 
+/// \[DESIGN\] The bytes of the store's cache of each range a page node
+/// keeps, and of a compute node's.
+const CACHE_BYTES: usize = 64 << 20;
+/// \[DESIGN\] The ticks a compute node waits for the log and page nodes as
+/// it starts, a minute at the default tick.
+const PATIENCE_TICKS: u32 = 600;
+
 /// \[EXTENSION\] A node of a cluster started.
 pub enum Node {
     /// A log node.
     Log(logs::LogNode),
+    /// A page node.
+    Pages(pages::PageNode),
+    /// A compute node.
+    Compute(compute::ComputeNode),
 }
 
 impl Node {
@@ -170,11 +185,11 @@ impl Node {
     /// As the node's stop.
     pub fn stop(&self, _db: &Database) -> Result<()> {
         match self {
-            Node::Log(node) => {
-                node.stop();
-                Ok(())
-            }
+            Node::Log(node) => node.stop(),
+            Node::Pages(node) => node.stop(),
+            Node::Compute(node) => node.stop(),
         }
+        Ok(())
     }
 }
 
@@ -189,8 +204,48 @@ pub fn start(db: &Database, dir: &std::path::Path, runtime: &tokio::runtime::Han
     match role(db) {
         Role::None => Ok(None),
         Role::Log => Ok(Some(Node::Log(logs::LogNode::start(db, runtime, log_config(db, dir)?)?))),
-        Role::Pages | Role::Compute => Err(refused("this build serves no page or compute node yet")),
+        Role::Pages => {
+            let store = pages::store_of(db, dir, &settings::text(db, STORE))?;
+            Ok(Some(Node::Pages(pages::PageNode::start(db, runtime, store, pages_config(db)?)?)))
+        }
+        Role::Compute => Ok(Some(Node::Compute(compute::ComputeNode::start(db, &compute_config(db)?)?))),
     }
+}
+
+/// \[EXTENSION\] How `db`'s settings make a page node.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the settings are wrong.
+pub fn pages_config(db: &Database) -> Result<pages::PagesConfig> {
+    Ok(pages::PagesConfig {
+        listen: listen(db)?,
+        ranges: ranges(db)?,
+        log_nodes: log_nodes(db)?,
+        tick: tick(db),
+        keep_seconds: u64::try_from(settings::count(db, KEEP_SECONDS)).unwrap_or(u64::MAX),
+        cache_bytes: CACHE_BYTES,
+    })
+}
+
+/// \[EXTENSION\] How `db`'s settings make a compute node.
+///
+/// # Errors
+///
+/// SQLCODE -910 if the settings are wrong, as CLUSTER.RANGES names other
+/// than one range.
+pub fn compute_config(db: &Database) -> Result<compute::ComputeConfig> {
+    let named = ranges(db)?;
+    let &[range] = named.as_slice() else { return Err(refused("CLUSTER.RANGES names the one range a compute node writes")) };
+    Ok(compute::ComputeConfig {
+        range,
+        log_nodes: log_nodes(db)?,
+        page_nodes: page_nodes(db)?,
+        address: address(db),
+        tick: tick(db),
+        patience: tick(db).saturating_mul(PATIENCE_TICKS),
+        cache_bytes: CACHE_BYTES,
+    })
 }
 
 #[cfg(test)]

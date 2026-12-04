@@ -1,0 +1,104 @@
+//! The three kinds of node of a cluster in one process (RULES.md D3106,
+//! D3107): three log nodes, a page node keeping two ranges, and compute
+//! nodes writing them, each range on its own.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use turborel::backup::{BackupTarget, DirectoryTarget};
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel_test_support::Scratch;
+use turborel_test_support::database::rows;
+
+use super::super::compute::{ComputeConfig, ComputeNode};
+use super::super::pages::{PageNode, PagesConfig};
+use super::{addresses, configured, eventually, free_ports, log_node};
+use crate::settings::REPLICATION_TLS;
+
+/// The tick of the nodes.
+const TICK: Duration = Duration::from_millis(20);
+
+/// A compute node writing `range` over `log_nodes` and `page`, and its
+/// database.
+fn compute(
+    range: u64,
+    log_nodes: &std::collections::BTreeMap<turborel_replication::ReplicaId, String>,
+    page: &str,
+) -> (ComputeNode, Database) {
+    let db = configured(&[(REPLICATION_TLS, "OFF")]);
+    let config = ComputeConfig {
+        range,
+        log_nodes: log_nodes.clone(),
+        page_nodes: vec![page.to_owned()],
+        address: format!("compute{range}:7400"),
+        tick: TICK,
+        patience: Duration::from_secs(30),
+        cache_bytes: 16 << 20,
+    };
+    (ComputeNode::start(&db, &config).unwrap(), db)
+}
+
+/// Verifies: [EXTENSION] RULES.md D3105, D3106, D3107. A page node keeps
+/// two ranges, each made in the log service, followed and checkpointed.
+/// A compute node for each opens its range from the page node and writes
+/// it, each committing on its own. The writer of range 1 stopped, another
+/// started in its place holds every row committed, with nothing moved but
+/// the pages it reads, and writes on. The page node follows both ranges.
+#[test]
+fn compute_nodes_write_ranges_kept_by_a_page_node() {
+    let scratch = Scratch::new("compute_nodes");
+    let runtime = crate::runtime::runtime(Some(2)).unwrap();
+    let ports = free_ports(4);
+    let log_nodes = addresses(&ports[..3]);
+    let logs: Vec<_> = (1..=3).map(|me| log_node(&scratch, &runtime, (me, &log_nodes))).collect();
+    let page_db = configured(&[(REPLICATION_TLS, "OFF")]);
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    page_db.open_files(&fs, std::path::Path::new("/pages"), &OpenOptions::default()).unwrap();
+    let root = scratch.path("store");
+    let store: Arc<dyn BackupTarget> = Arc::new(DirectoryTarget::new("store", &root).unwrap());
+    let listen = format!("127.0.0.1:{}", ports[3]);
+    let config = PagesConfig {
+        listen: listen.clone(),
+        ranges: vec![1, 2],
+        log_nodes: log_nodes.clone(),
+        tick: TICK,
+        keep_seconds: 3600,
+        cache_bytes: 16 << 20,
+    };
+    let pages = PageNode::start(&page_db, runtime.handle(), store, config).unwrap();
+    assert!(eventually(|| pages.replayed(1).is_some() && pages.replayed(2).is_some()), "both ranges are opened");
+
+    let (one, one_db) = compute(1, &log_nodes, &listen);
+    let (two, two_db) = compute(2, &log_nodes, &listen);
+    for (db, n) in [(&one_db, 1), (&two_db, 2)] {
+        db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
+        let s = db.session("APP");
+        s.run(&format!("INSERT INTO T VALUES ({n}), ({n}0)")).unwrap();
+        s.commit().unwrap();
+    }
+    assert_eq!(rows(&two_db.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["2", "20"]);
+    let epoch = one.epoch();
+    one.stop();
+    drop(one_db.close());
+
+    let (again, again_db) = compute(1, &log_nodes, &listen);
+    assert!(again.epoch() > epoch);
+    let s = again_db.session("APP");
+    assert_eq!(rows(&s, "SELECT K FROM T ORDER BY K").unwrap(), ["1", "10"]);
+    s.run("INSERT INTO T VALUES (100)").unwrap();
+    s.commit().unwrap();
+    assert!(
+        eventually(|| { pages.database(1).is_some_and(|db| rows(&db.session("APP"), "SELECT COUNT(*) FROM T").is_ok_and(|r| r == ["3"])) }),
+        "the page node follows range 1"
+    );
+    again.stop();
+    two.stop();
+    drop(again_db.close());
+    drop(two_db.close());
+    pages.stop();
+    for (node, _) in &logs {
+        node.stop();
+    }
+}

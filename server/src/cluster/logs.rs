@@ -102,7 +102,7 @@ impl LogNode {
         for group in kept {
             groups.open(group, false)?;
         }
-        let serve: Arc<dyn Serve> = Arc::clone(&groups) as Arc<dyn Serve>;
+        let serve: Arc<dyn Serve> = Arc::<Groups>::clone(&groups);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
         hub.serve(runtime, db)?;
         Ok(LogNode { groups, hub })
@@ -122,8 +122,8 @@ impl LogNode {
     /// drivers.
     pub fn stop(&self) {
         self.hub.stop();
-        let held = std::mem::take(&mut *self.groups.held.lock().unwrap_or_else(PoisonError::into_inner));
-        for held in held.values() {
+        let taken = std::mem::take(&mut *self.groups.held.lock().unwrap_or_else(PoisonError::into_inner));
+        for held in taken.values() {
             held.transport.stop();
             held.member.driver().settle(refused("the log node stopped"));
             // A relay retired lets its log go, so nothing holds it after.
@@ -150,7 +150,7 @@ impl Groups {
         let dir = group_dir(&config.dir.join(GROUPS_DIR), group);
         let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
         let joined = Joined {
-            transport: Arc::clone(&transport) as Arc<dyn turborel_replication::Transport>,
+            transport: Arc::<TcpTransport>::clone(&transport),
             inbox,
             ticker: Arc::new(Ticks::every(config.tick)),
             wait: Arc::new(Blocking { most: config.tick }),
@@ -160,7 +160,7 @@ impl Groups {
         let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
         let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
         let member = Arc::new(LogMember::open(group, &files, joined)?);
-        let relay: Arc<dyn Standby> = Arc::clone(member.relay()) as Arc<dyn Standby>;
+        let relay: Arc<dyn Standby> = Arc::<turborel_replication::service::Relay>::clone(member.relay());
         let job = DriverJob::add_over(&self.db, member.driver(), config.tick, relay)?;
         transport.serve_hosted(&self.runtime, &self.db, self.db.job_asker(job));
         self.db.request_job(job, Duration::ZERO);

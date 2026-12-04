@@ -1,0 +1,346 @@
+//! \[EXTENSION\] A page node (RULES.md D3106). It keeps the pages of each
+//! range of CLUSTER.RANGES, as a database that follows the range's log.
+//! The database is on a store (RULES.md D1530), the target CLUSTER.STORE
+//! names or a directory in the node's own, at the range's path
+//! (`range_path`), so its checkpoints are kept as objects naming the files
+//! as they stood (RULES.md D1537). A compute node opens the range from the
+//! newest of them, read object by object over the node's links
+//! (`cluster/pages_target.rs`).
+//!
+//! Each range has a thread of its own. It makes the range's group if no
+//! log node holds it, opens the database to follow the range's log
+//! (`cluster/service_log.rs`), and then replays the records the group
+//! commits as they come. The database checkpoints as its settings say,
+//! each checkpoint kept for CLUSTER.KEEP_SECONDS, and the thread tells the
+//! log nodes the floor, the start of the oldest checkpoint kept, below
+//! which no record is needed. The files the database never syncs, its
+//! spill and older versions, are in memory, as a crash loses them anyway.
+//!
+//! A range is kept by one page node. Its store and the log together hold
+//! it, so a page node lost with its disk is replaced by one over the same
+//! store, which claims the range's space (RULES.md D1534).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use tokio::runtime::Handle;
+use turborel::backup::{BackupTarget, DirectoryTarget};
+use turborel::db::{Database, OpenOptions, Standby};
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::disk::store::{KeptCheckpoint, StoreFileSystem, StoreOptions, space_name};
+use turborel::error::{Code, Result, SqlError};
+use turborel::value::{Decimal, Value};
+use turborel_replication::service::{Answer, Pinned, Refusal, Request, Status};
+use turborel_replication::{Lsn, ReplicaId};
+
+use super::client::LogClient;
+use super::service_log::{ServiceLog, ServiceLogs};
+use crate::replication::{Hub, Serve, TcpTransport, client_tls};
+
+/// \[DESIGN\] The bytes of records a page node replays at once.
+const REPLAY_BYTES: u32 = 4 << 20;
+
+/// \[EXTENSION\] The path of range `range`'s database, the same in every
+/// store and on every node, so its objects are named alike.
+pub fn range_path(range: u64) -> PathBuf {
+    PathBuf::from(format!("/turborel/range{range}"))
+}
+
+/// \[EXTENSION\] How a page node is made.
+pub struct PagesConfig {
+    /// The address it takes links at.
+    pub listen: String,
+    /// The ranges it keeps.
+    pub ranges: Vec<u64>,
+    /// The log nodes, by number.
+    pub log_nodes: BTreeMap<ReplicaId, String>,
+    /// The time between its ticks.
+    pub tick: Duration,
+    /// The seconds each checkpoint is kept.
+    pub keep_seconds: u64,
+    /// The bytes of its store's cache, for each range.
+    pub cache_bytes: usize,
+}
+
+/// A range opened.
+struct Open {
+    db: Database,
+    store: Arc<dyn BackupTarget>,
+    /// The store's file system its database is on.
+    fs: Arc<dyn FileSystem>,
+    replayed: AtomicU64,
+    floor: AtomicU64,
+}
+
+/// A range as the node keeps it.
+struct Range {
+    range: u64,
+    client: Arc<LogClient>,
+    open: OnceLock<Open>,
+}
+
+/// The ranges, and whether the node stops.
+struct Ranges {
+    ranges: BTreeMap<u64, Arc<Range>>,
+    store: Arc<dyn BackupTarget>,
+    stopping: AtomicBool,
+    config: PagesConfig,
+}
+
+/// \[EXTENSION\] A page node started.
+pub struct PageNode {
+    ranges: Arc<Ranges>,
+    hub: Arc<Hub>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
+}
+
+/// An error of the page node's.
+fn refused(why: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D3106: {why}"))
+}
+
+/// \[EXTENSION\] The store of a page node kept in `dir`: the target at
+/// `location` if one is named, opened by `db`, else a directory target in
+/// `dir`'s `cluster/store`.
+///
+/// # Errors
+///
+/// As the target is opened or made.
+pub fn store_of(db: &Database, dir: &Path, location: &str) -> Result<Arc<dyn BackupTarget>> {
+    if location.is_empty() {
+        let root = dir.join(super::logs::GROUPS_DIR).join("store");
+        return Ok(Arc::new(DirectoryTarget::new(&root.display().to_string(), &root)?));
+    }
+    db.open_target(location)
+}
+
+impl PageNode {
+    /// \[EXTENSION\] Starts the page node `config` says over `store`, its
+    /// hub listening on `runtime`, each range on a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// As the hub fails to listen, or a thread cannot be made.
+    pub fn start(db: &Database, runtime: &Handle, store: Arc<dyn BackupTarget>, config: PagesConfig) -> Result<PageNode> {
+        let tls = client_tls(db)?;
+        let wait = config.tick.saturating_mul(100);
+        let ranges = config
+            .ranges
+            .iter()
+            .map(|&range| {
+                let client = Arc::new(LogClient::new(range, &config.log_nodes, tls.as_ref(), (wait, config.tick)));
+                (range, Arc::new(Range { range, client, open: OnceLock::new() }))
+            })
+            .collect();
+        let (listen, tick) = (config.listen.clone(), config.tick);
+        let ranges = Arc::new(Ranges { ranges, store, stopping: AtomicBool::new(false), config });
+        let serve: Arc<dyn Serve> = Arc::<Ranges>::clone(&ranges);
+        let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
+        hub.serve(runtime, db)?;
+        let mut threads = Vec::new();
+        for range in ranges.ranges.values() {
+            let (keeping, of) = (Arc::clone(&ranges), Arc::clone(range));
+            let telling = db.clone();
+            let thread = std::thread::Builder::new()
+                .name(format!("turborel-pages-{}", range.range))
+                .spawn(move || keeping.keep(&of, &telling))
+                .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3106: no thread for a range: {e}")))?;
+            threads.push(thread);
+        }
+        Ok(PageNode { ranges, hub, threads: Mutex::new(threads) })
+    }
+
+    /// \[EXTENSION\] Through where it replayed `range`, if it opened it.
+    pub fn replayed(&self, range: u64) -> Option<Lsn> {
+        let open = self.ranges.ranges.get(&range)?.open.get()?;
+        Some(Lsn(open.replayed.load(Ordering::Acquire)))
+    }
+
+    /// \[EXTENSION\] The database of `range`, if it opened it.
+    pub fn database(&self, range: u64) -> Option<Database> {
+        Some(self.ranges.ranges.get(&range)?.open.get()?.db.clone())
+    }
+
+    /// \[EXTENSION\] Stops the node: its hub, then each range's thread,
+    /// then each range's database, closed.
+    pub fn stop(&self) {
+        self.hub.stop();
+        self.ranges.stopping.store(true, Ordering::Release);
+        for thread in self.threads.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+            // A thread that panicked has nothing more to stop.
+            let _ended = thread.join();
+        }
+        for range in self.ranges.ranges.values() {
+            if let Some(open) = range.open.get() {
+                // A database that fails to close is left as a crash leaves it.
+                let _closed = open.db.close();
+            }
+        }
+    }
+}
+
+impl Ranges {
+    /// Whether the node stops.
+    fn stopping(&self) -> bool {
+        self.stopping.load(Ordering::Acquire)
+    }
+
+    /// Keeps `range` until the node stops: made, opened, then followed. A
+    /// failure is told through `db` and tried again a tick later.
+    fn keep(&self, range: &Range, db: &Database) {
+        while !self.stopping() {
+            let kept = match range.open.get() {
+                Some(open) => self.follow(range, open),
+                None => self.open(range).map(|open| {
+                    // The thread alone opens it, so it is never set before.
+                    let _first = range.open.set(open);
+                    true
+                }),
+            };
+            match kept {
+                Ok(true) => {}
+                Ok(false) => std::thread::sleep(self.config.tick),
+                Err(e) => {
+                    db.tell(&turborel::diagnostics::Event::Failed(e));
+                    std::thread::sleep(self.config.tick.saturating_mul(10));
+                }
+            }
+        }
+    }
+
+    /// `range`'s database, made in the group if new, opened to follow.
+    fn open(&self, range: &Range) -> Result<Open> {
+        if !range.client.create()? {
+            return Err(refused(&format!("the log nodes do not all answer, so range {} is not made yet", range.range)));
+        }
+        let db = Database::new();
+        let seconds = i128::try_from(self.config.keep_seconds).unwrap_or(i128::MAX);
+        db.set_setting("STORAGE.RETAIN_SECONDS", &Value::Exact(Decimal::new(seconds, 0)))?;
+        let log = Arc::new(ServiceLog::new(Arc::clone(&range.client)));
+        db.set_log_storage(Box::new(ServiceLogs(log)))?;
+        let local: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+        let options = StoreOptions { cache_bytes: self.config.cache_bytes, local, budget: None };
+        let fs: Arc<dyn FileSystem> = Arc::new(StoreFileSystem::new(Arc::clone(&self.store), options)?);
+        let holds = db.open_following(&fs, &range_path(range.range), &OpenOptions::default())?;
+        Ok(Open { db, store: Arc::clone(&self.store), fs, replayed: AtomicU64::new(holds.0), floor: AtomicU64::new(0) })
+    }
+
+    /// Replays the records `range`'s group committed past those replayed,
+    /// and tells the floor if it rose. Whether there were any.
+    fn follow(&self, range: &Range, open: &Open) -> Result<bool> {
+        let from = Lsn(open.replayed.load(Ordering::Acquire).saturating_add(1));
+        let (_, records) = range.client.read(from, REPLAY_BYTES)?;
+        let any = !records.is_empty();
+        if any {
+            let last = Standby::replay(&open.db, &mut records.into_iter().map(Ok))?;
+            open.replayed.fetch_max(last.0, Ordering::AcqRel);
+        }
+        let held = kept(open, range.range)?;
+        if held.is_empty() {
+            // A range new, or opened from no kept checkpoint, takes one so a
+            // compute node may pin it. One refused now is taken later.
+            let _later = open.db.checkpoint();
+        }
+        let floor = held.iter().map(|k| k.start).min().unwrap_or(0);
+        if floor > open.floor.load(Ordering::Acquire) {
+            range.client.floor(Lsn(floor))?;
+            open.floor.store(floor, Ordering::Release);
+        }
+        Ok(any)
+    }
+}
+
+/// The checkpoints of range `range` its store keeps, as `open` holds it.
+fn kept(open: &Open, range: u64) -> Result<Vec<KeptCheckpoint>> {
+    let versions = open.fs.versions().ok_or_else(|| refused("the range's file system keeps no versions"))?;
+    versions.checkpoints(&range_path(range))
+}
+
+impl Serve for Ranges {
+    fn answer(&self, request: &Request) -> Answer {
+        let group = request.group();
+        let Some(open) = self.ranges.get(&group).and_then(|range| range.open.get()) else {
+            return match request {
+                Request::Status { .. } => Answer::Status(Status {
+                    known: false,
+                    serving: false,
+                    committed: Lsn(0),
+                    epoch: 0,
+                    leader: String::new(),
+                    floor: Lsn(0),
+                }),
+                Request::Create { .. }
+                | Request::Claim { .. }
+                | Request::Append { .. }
+                | Request::Sync { .. }
+                | Request::Read { .. }
+                | Request::Floor { .. }
+                | Request::Pin { .. }
+                | Request::Unpin { .. }
+                | Request::Get { .. }
+                | Request::List { .. }
+                | Request::Size { .. } => Answer::Refused(Refusal::NoGroup),
+            };
+        };
+        answered(open, group, request).unwrap_or_else(|e| {
+            // An object not there is told as such, as a target says it.
+            let why = if e.code == Code::Api { format!("no such object: {}", e.msg) } else { e.to_string() };
+            Answer::Refused(Refusal::Failed(why))
+        })
+    }
+
+    fn transport(&self, _group: u64) -> Option<Arc<TcpTransport>> {
+        None
+    }
+}
+
+/// The answer of `open`, range `range`'s database, to `request`.
+fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
+    let store = &*open.store;
+    match request {
+        Request::Status { .. } => Ok(Answer::Status(Status {
+            known: true,
+            serving: true,
+            committed: Lsn(open.replayed.load(Ordering::Acquire)),
+            epoch: 0,
+            leader: String::new(),
+            floor: Lsn(open.floor.load(Ordering::Acquire)),
+        })),
+        Request::Pin { .. } => newest(open, range),
+        Request::Unpin { .. } => Ok(Answer::Done),
+        Request::Get { name, offset, most, .. } => Ok(Answer::Bytes(store.read(within(range, name)?, *offset, *most)?)),
+        Request::List { prefix, .. } => {
+            let space = format!("{}/", space_name(&range_path(range)));
+            let names = store.list(prefix)?.into_iter().filter(|name| name.starts_with(&space)).collect();
+            Ok(Answer::Names(names))
+        }
+        Request::Size { name, .. } => Ok(Answer::Size(store.size(within(range, name)?)?)),
+        Request::Create { .. }
+        | Request::Claim { .. }
+        | Request::Append { .. }
+        | Request::Sync { .. }
+        | Request::Read { .. }
+        | Request::Floor { .. } => Err(refused("a page node keeps no log, so ask a log node")),
+    }
+}
+
+/// `name`, if it is an object of range `range`'s space or a prefix of one.
+fn within<'n>(range: u64, name: &'n str) -> Result<&'n str> {
+    let space = space_name(&range_path(range));
+    if name.strip_prefix(&space).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')) {
+        return Ok(name);
+    }
+    Err(refused(&format!("{name} is no object of range {range}")))
+}
+
+/// The newest checkpoint of `range` kept, as a compute node pins it.
+fn newest(open: &Open, range: u64) -> Result<Answer> {
+    let newest = kept(open, range)?.into_iter().max_by_key(|k| (k.through, k.manifest));
+    let k = newest.ok_or_else(|| refused(&format!("range {range} has no checkpoint kept yet")))?;
+    Ok(Answer::Pinned(Pinned { manifest: k.manifest, start: Lsn(k.start), through: Lsn(k.through) }))
+}

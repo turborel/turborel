@@ -143,21 +143,21 @@ impl Asking {
         };
         let mut hello = SERVICE_HELLO.to_vec();
         hello.extend_from_slice(&0_u32.to_le_bytes());
-        let stream = link.stream();
-        stream.write_all(&hello).and_then(|()| stream.flush()).map_err(timed)?;
+        let linked = link.stream();
+        linked.write_all(&hello).and_then(|()| linked.flush()).map_err(timed)?;
         Ok(link)
     }
 }
 
 /// Writes `frame` and reads the answer's.
 fn exchange(stream: &mut dyn ReadWrite, frame: &[u8]) -> std::io::Result<Vec<u8>> {
-    let len = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a request too long"))?;
-    stream.write_all(&len.to_le_bytes())?;
+    let sent = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a request too long"))?;
+    stream.write_all(&sent.to_le_bytes())?;
     stream.write_all(frame)?;
     stream.flush()?;
-    let mut len = [0_u8; 4];
-    stream.read_exact(&mut len)?;
-    let len = usize::try_from(u32::from_le_bytes(len)).unwrap_or(usize::MAX);
+    let mut header = [0_u8; 4];
+    stream.read_exact(&mut header)?;
+    let len = usize::try_from(u32::from_le_bytes(header)).unwrap_or(usize::MAX);
     if len > MAX_ANSWER {
         return Err(std::io::Error::other(format!("an answer of {len} bytes, past {MAX_ANSWER}")));
     }

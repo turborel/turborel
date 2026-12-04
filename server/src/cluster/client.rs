@@ -76,19 +76,18 @@ impl LogClient {
             let node = self.primary.load(Ordering::Relaxed);
             let asking = self.nodes.get(&node).ok_or_else(|| refused("CLUSTER.LOG_NODES names no log node"))?;
             let failed = match asking.ask(request) {
-                Ok(Answer::Refused(Refusal::NotPrimary(named))) => {
+                Ok(answer) => {
+                    let Answer::Refused(Refusal::NotPrimary(named)) = answer else { return Ok(answer) };
                     let next = named.filter(|n| self.nodes.contains_key(n) && *n != node).unwrap_or_else(|| self.after(node));
                     self.primary.store(next, Ordering::Relaxed);
                     format!("log node {node} serves as no primary of range {}", self.group)
                 }
-                Ok(answer) => return Ok(answer),
-                Err(e) if again => {
-                    self.primary.store(self.after(node), Ordering::Relaxed);
-                    e.msg
-                }
                 Err(e) => {
                     self.primary.store(self.after(node), Ordering::Relaxed);
-                    return Err(e);
+                    if !again {
+                        return Err(e);
+                    }
+                    e.msg
                 }
             };
             if Instant::now() >= deadline {
@@ -105,11 +104,10 @@ impl LogClient {
         self.nodes
             .iter()
             .map(|(id, asking)| {
-                let status = match asking.ask(&request) {
-                    Ok(Answer::Status(status)) => Ok(status),
-                    Ok(other) => Err(refused(&format!("log node {id} answered a status with {other:?}"))),
-                    Err(e) => Err(e),
-                };
+                let status = asking.ask(&request).and_then(|answer| {
+                    let Answer::Status(status) = answer else { return Err(unexpected(&format!("log node {id}'s status"), &answer)) };
+                    Ok(status)
+                });
                 (*id, status)
             })
             .collect()
@@ -133,9 +131,9 @@ impl LogClient {
             return Ok(false);
         }
         for (id, asking) in &self.nodes {
-            match asking.ask(&Request::Create { group: self.group })? {
-                Answer::Done => {}
-                other => return Err(refused(&format!("log node {id} answered a creation with {other:?}"))),
+            let answer = asking.ask(&Request::Create { group: self.group })?;
+            if answer != Answer::Done {
+                return Err(unexpected(&format!("log node {id}'s creation"), &answer));
             }
         }
         Ok(true)
@@ -147,10 +145,9 @@ impl LogClient {
     ///
     /// As `ask`, or SQLCODE -919 if the group is held by none.
     pub fn status(&self) -> Result<Status> {
-        match self.ask(&Request::Status { group: self.group }, true)? {
-            Answer::Status(status) => Ok(status),
-            other => Err(unexpected("a status", &other)),
-        }
+        let answer = self.ask(&Request::Status { group: self.group }, true)?;
+        let Answer::Status(status) = answer else { return Err(unexpected("a status", &answer)) };
+        Ok(status)
     }
 
     /// \[EXTENSION\] Claims the group's log for the writer `nonce` taking
@@ -174,13 +171,12 @@ impl LogClient {
     ///
     /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim.
     pub fn append(&self, epoch: u64, records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
-        match self.ask(&Request::Append { group: self.group, epoch, records: records.to_vec() }, false)? {
-            Answer::Appended { view, positions } => Ok((view, positions)),
-            Answer::Refused(Refusal::Fenced(now)) => {
-                Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)))
-            }
-            other => Err(unexpected("an append", &other)),
+        let answer = self.ask(&Request::Append { group: self.group, epoch, records: records.to_vec() }, false)?;
+        if let Answer::Refused(Refusal::Fenced(now)) = answer {
+            return Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)));
         }
+        let Answer::Appended { view, positions } = answer else { return Err(unexpected("an append", &answer)) };
+        Ok((view, positions))
     }
 
     /// \[EXTENSION\] Waits until the record at `through`, appended in
@@ -190,9 +186,19 @@ impl LogClient {
     ///
     /// As `ask`; SQLCODE -919 if the view ended, so the record is in doubt.
     pub fn sync(&self, through: Lsn, view: u64) -> Result<Lsn> {
-        match self.ask(&Request::Sync { group: self.group, through, view }, true)? {
-            Answer::Synced(at) if at >= through => Ok(at),
-            other => Err(unexpected("a sync", &other)),
+        let answer = self.ask(&Request::Sync { group: self.group, through, view }, true)?;
+        match answer {
+            Answer::Synced(at) => (at >= through).then_some(at).ok_or_else(|| unexpected("a sync", &answer)),
+            Answer::Done
+            | Answer::Status(_)
+            | Answer::Claimed { .. }
+            | Answer::Appended { .. }
+            | Answer::Records { .. }
+            | Answer::Pinned(_)
+            | Answer::Bytes(_)
+            | Answer::Names(_)
+            | Answer::Size(_)
+            | Answer::Refused(_) => Err(unexpected("a sync", &answer)),
         }
     }
 
@@ -202,11 +208,10 @@ impl LogClient {
     /// # Errors
     ///
     /// As `ask`; SQLCODE -919 if the records from `from` were let go.
-    pub fn read(&self, from: Lsn, most: u32) -> Result<(Lsn, Vec<(Lsn, Vec<u8>)>)> {
-        match self.ask(&Request::Read { group: self.group, from, most }, true)? {
-            Answer::Records { committed, records } => Ok((committed, records)),
-            other => Err(unexpected("a read", &other)),
-        }
+    pub fn read(&self, from: Lsn, most: u32) -> Result<Read> {
+        let answer = self.ask(&Request::Read { group: self.group, from, most }, true)?;
+        let Answer::Records { committed, records } = answer else { return Err(unexpected("a read", &answer)) };
+        Ok((committed, records))
     }
 
     /// \[EXTENSION\] Tells the group the records before `through` may go.
@@ -215,10 +220,11 @@ impl LogClient {
     ///
     /// As `ask`.
     pub fn floor(&self, through: Lsn) -> Result<()> {
-        match self.ask(&Request::Floor { group: self.group, through }, true)? {
-            Answer::Done => Ok(()),
-            other => Err(unexpected("a floor", &other)),
+        let answer = self.ask(&Request::Floor { group: self.group, through }, true)?;
+        if answer != Answer::Done {
+            return Err(unexpected("a floor", &answer));
         }
+        Ok(())
     }
 }
 
@@ -226,8 +232,22 @@ impl LogClient {
 fn unexpected(what: &str, answer: &Answer) -> SqlError {
     let why = match answer {
         Answer::Refused(Refusal::Failed(why)) => why.clone(),
-        Answer::Refused(Refusal::NoGroup) => "the log nodes hold no such range".to_owned(),
-        other => format!("{other:?}"),
+        Answer::Refused(Refusal::NoGroup) => "no node holds such a range".to_owned(),
+        Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_))
+        | Answer::Done
+        | Answer::Status(_)
+        | Answer::Claimed { .. }
+        | Answer::Appended { .. }
+        | Answer::Synced(_)
+        | Answer::Records { .. }
+        | Answer::Pinned(_)
+        | Answer::Bytes(_)
+        | Answer::Names(_)
+        | Answer::Size(_) => format!("{answer:?}"),
     };
     refused(&format!("{what} was answered so: {why}"))
 }
+
+/// \[EXTENSION\] Records read, each its position and bytes, and through
+/// where the log is committed.
+pub type Read = (Lsn, Vec<(Lsn, Vec<u8>)>);

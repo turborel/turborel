@@ -27,6 +27,9 @@ pub const RANGES: &str = "CLUSTER.RANGES";
 pub const ADDRESS: &str = "CLUSTER.ADDRESS";
 /// \[EXTENSION\] The seconds a page node keeps each checkpoint.
 pub const KEEP_SECONDS: &str = "CLUSTER.KEEP_SECONDS";
+/// \[EXTENSION\] The location of the target a page node keeps its ranges
+/// in, or empty for a directory in its own.
+pub const STORE: &str = "CLUSTER.STORE";
 
 /// \[EXTENSION\] The roles of a node.
 pub const ROLES: &[&str] = &[NONE, LOG, PAGES, COMPUTE];
@@ -43,7 +46,7 @@ pub const COMPUTE: &str = "COMPUTE";
 const DEFAULT_KEEP_SECONDS: usize = 86_400;
 
 /// The cluster's settings, as `declare_replication` declares them.
-pub(super) fn definitions() -> [Definition; 8] {
+pub(super) fn definitions() -> [Definition; 9] {
     let text = Kind::Text { max: MAX_TEXT };
     let empty = || Value::Char(String::new().into());
     [
@@ -89,6 +92,12 @@ pub(super) fn definitions() -> [Definition; 8] {
             Kind::Integer { min: 1, max: i128::from(u32::MAX) },
             whole(DEFAULT_KEEP_SECONDS),
             "The seconds a page node keeps each checkpoint of a range, so a compute node opened from one reads its pages for that long; the logs keep the records the oldest needs.",
+        ),
+        node(
+            STORE,
+            Kind::Text { max: MAX_TEXT },
+            empty(),
+            "The location of the backup target a page node keeps its ranges' pages in, as a backup's is named; empty, the directory cluster/store in its own.",
         ),
     ]
 }
