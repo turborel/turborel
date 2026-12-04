@@ -472,7 +472,7 @@ impl Binder<'_> {
     /// result, NULL if none, and the ELSE result `otherwise`, NULL if none.
     /// At least one result is not NULL. The type is theirs [§9.3], each cast
     /// to it. A `?` result takes `taken`, else the type of the others, none
-    /// of all `?`s [ISO/IEC 9075-2:2023 §20.7 GR5a xvii, GR5b] (D3363).
+    /// of all `?`s [ISO/IEC 9075-2:2023 §20.7 GR5a xvii, GR5b] (RULES.md D3363).
     fn results(
         &self,
         whens: Vec<(Cond, Option<&ValueExpression>)>,
