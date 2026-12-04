@@ -8,7 +8,7 @@
 
 use std::sync::Mutex;
 
-use turborel::db::{Database, FileLogs, OpenOptions};
+use turborel::db::{Database, FileLogs, LogStorage, OpenOptions};
 use turborel::error::{Code, SqlError};
 use turborel::log::{FileLogOptions, Lsn};
 
@@ -16,7 +16,7 @@ use crate::common::{Scratch, os, rows};
 
 /// The group's log storage the tests give, never opened as their
 /// directories are not changed.
-fn storage() -> Box<FileLogs> {
+fn storage() -> Box<dyn LogStorage> {
     Box::new(FileLogs { options: FileLogOptions::default() })
 }
 
@@ -44,7 +44,7 @@ fn a_database_whose_directory_cannot_change_serves_as_it_was() {
         Err(SqlError::new(Code::Io, "[DESIGN] the directory cannot change"))
     };
     let failed = db.regroup(storage(), &failing).unwrap_err();
-    assert_eq!(failed.code, Code::Io);
+    assert_eq!(failed.code, Code::Io, "{failed}");
     assert!(asked.lock().unwrap().is_some_and(|through| through > Lsn(0)));
     assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
     let again = db.session("APP");

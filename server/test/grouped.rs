@@ -23,6 +23,16 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Scratch};
 use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
 
+/// Tells a writer to stop as it is dropped, so a test that fails while one
+/// writes ends, not waiting for it.
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// The node a database made a group in place starts, once it is made.
 type Grown = Arc<Mutex<Option<Replication>>>;
 
@@ -99,6 +109,7 @@ fn grown_while_written(
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let writer = scope.spawn(|| write_until(db, 100, &done));
+        let stops = Stops(&done);
         let owner = db.session("OWNER");
         release(ports[0]);
         owner.run(alter).unwrap();
@@ -107,7 +118,7 @@ fn grown_while_written(
         assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
         let nodes: Vec<Node> = (2..=3).map(|me| start(scratch, (me, ports), None, runtime, false)).collect();
         assert!(eventually(|| keys(db).len() > 10), "writes go on once a member joins");
-        done.store(true, Ordering::SeqCst);
+        drop(stops);
         let told = writer.join().unwrap();
         let node = grown.lock().unwrap().take().expect("the node made in place");
         (node, nodes, told)
@@ -215,12 +226,13 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     let done = AtomicBool::new(false);
     let told = std::thread::scope(|scope| {
         let writer = scope.spawn(|| write_until(&serving.db, 1, &done));
+        let stops = Stops(&done);
         assert!(eventually(|| keys(&serving.db).len() > 3));
         let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
         serving.db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'")).unwrap();
         let before = keys(&serving.db).len();
         assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
-        done.store(true, Ordering::SeqCst);
+        drop(stops);
         writer.join().unwrap()
     });
     for left in nodes.iter().filter(|n| n.replica.transport().me().0 != kept) {
