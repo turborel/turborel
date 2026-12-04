@@ -4,7 +4,8 @@
 //! leaf, a count of rows not kept, overflow rows skipped by a scan, a look
 //! up, nearest neighbours, a join, a packed load or an estimate, a load's
 //! old generation dropped at once, an overflow tree the meta page does not
-//! name, and generations given twice.
+//! name, generations given twice, and rows read in turns that stop at the
+//! first (D2890).
 
 use super::{Mutation, Package};
 
@@ -19,10 +20,11 @@ const JOIN: &str = "engine::rtree::tests::overflow_reads::a_join_pairs_every_ove
 const PACK: &str = "engine::rtree::tests::overflow_reads::a_packed_load_makes_long_runs_overflow_rows";
 const LOAD: &str = "engine::rtree::tests::overflow_reads::a_load_over_overflow_rows_keeps_them";
 const ESTIMATE: &str = "engine::rtree::tests::overflow_reads::estimates_count_overflow_rows";
+const TURNS: &str = "engine::rtree::tests::overflow_reads::overflow_rows_are_read_in_turns_each_once";
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 15] = [
+pub const RTREE_OVERFLOW: [Mutation; 16] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -172,5 +174,15 @@ pub const RTREE_OVERFLOW: [Mutation; 15] = [
         replacement: "let next = given.checked_add(0)",
         integration: &[],
         unit: &[LOAD],
+    },
+    Mutation {
+        name: "rtree-overflow-one-turn",
+        package: Package::Core,
+        breaks: "the rows of a generation stop at the first turn, so a scan misses those past a leaf's share",
+        file: "src/engine/rtree/overflow.rs",
+        original: "self.from = held.last().and_then(|(row, _)| row.checked_add(1));",
+        replacement: "self.from = None;",
+        integration: &[],
+        unit: &[TURNS],
     },
 ];

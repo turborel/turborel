@@ -339,7 +339,7 @@ fn proofs() -> [Definition; 4] {
             text,
             Value::Char(String::new().into()),
             Effect::Connection,
-            "The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty.",
+            "The PEM file of the authorities whose certificates a TLS client may present to log in by; none asked for if empty. SIGHUP takes it again from the configuration file if the file names it.",
         ),
         setting(
             SCRAM_WITHOUT_TLS,

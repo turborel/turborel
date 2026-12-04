@@ -21,8 +21,10 @@ as a table as they come, and each statement's outcome.
 | `-h`, `--host HOST` | the server's host, localhost by default |
 | `-p`, `--port PORT` | its port, 7422 by default |
 | `--socket PATH` | the server's Unix socket instead, or on Windows its named pipe, as `\\.\pipe\turborel` |
-| `--tls FILE` | connect over TLS, trusting the certificates of the PEM file FILE |
-| `--tls-system-roots` | connect over TLS, trusting the platform's certificate authorities too, or alone without `--tls` |
+| `--tls-mode MODE` | how TLS is used over TCP, `disable` (plain TCP), `prefer`, `require`, `verify-ca` or `verify-full`, by default TURBOREL_TLS_MODE's or `verify-full` ([TLS by mode](#tls-by-mode)) |
+| `--tls FILE` | trust the certificate authorities of the PEM file FILE, by default TURBOREL_TLS_ROOTS's |
+| `--tls-system-roots` | trust the platform's certificate authorities too, or alone without `--tls` |
+| `--channel-binding MODE` | whether a password's SCRAM binds the TLS carrying it, `disable`, `prefer` or `require`, by default `require` where the mode verifies the server and `prefer` elsewhere |
 | `--server-name NAME` | the name the server's certificate is checked against, the host by default |
 | `--certificate FILE` | over TLS, present the certificate chain of the PEM file FILE |
 | `--key FILE` | the private key of that certificate, in the PEM file FILE |
@@ -72,6 +74,32 @@ pipe. Over plain TCP it refuses to begin, and connects to nothing
 (SQLSTATE 28000). Over a named pipe, `--read-timeout` does not apply,
 and once the pipe is open the client waits on it as long as it must.
 
+## TLS by mode
+
+Over TCP the client verifies the server by default. It connects over TLS
+and checks that the server's certificate is signed by an authority it
+trusts and is of the name it connects to, the mode `verify-full`.
+`--tls-mode`, or TURBOREL_TLS_MODE, names a weaker mode knowingly, as
+the client library's `tls_mode` does
+([TLS by mode](04-library-connections.md#tls-by-mode)). `require`
+encrypts without checking who signed the certificate, `prefer` falls
+back to plain TCP when the server offers no TLS, and `disable` is plain
+TCP. A Unix socket or a named pipe takes no TLS whatever the mode.
+
+A server whose certificate does not verify, or that offers no TLS, is
+refused, and so is a client that trusts no authority. Each refusal says
+what to do.
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: invalid peer certificate: UnknownIssuer; the server's certificate does not verify: trust the authority that signed it by tls_roots (the turborel command's --tls FILE), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without verifying
+```
+
+A server of one's own gets a certificate a client verifies from
+`turboreld --dir DB tls init`, and the client trusts it by `--tls
+DB/tls/ca.pem` ([TLS](../operator/06-network.md#tls)). The typed
+session's banner says "over TLS" of a connection that is. The manual's
+other examples leave out the options that reach the server.
+
 Over TLS the client trusts the authorities of the file `--tls` names,
 and only them, unless `--tls-system-roots` asks for the platform's too.
 These are the keychain's on macOS, the system store's on Windows, and
@@ -93,10 +121,10 @@ first, then the curves alone. `--tls-least-version 1.2` lets it take TLS
 1.2 of a server that has no TLS 1.3, and `--tls-key-exchange` names the
 groups it offers, as `MLKEM1024` alone for a server that takes only
 ML-KEM-1024. Like `--server-name`, `--certificate` and `--key`, each is
-of TLS and needs `--tls` or `--tls-system-roots`.
+of TLS, and is refused with `--tls-mode disable` or `--socket`.
 
 Without a password, a certificate presented by `--certificate` and
-`--key` together, with `--tls` or `--tls-system-roots`, proves the user
+`--key` together, over TLS, proves the user
 its common name names, to a server that asks for one
 ([Certificates](../operator/05-users.md#certificates)). With a password,
 the password proves the user, and the certificate is still presented.
@@ -119,7 +147,7 @@ turborel 0.1.0, the command-line client
 Copyright 2026, Turborel Inc.
 Distributed under the BSD-2-Clause Plus Patent License.
 
-Connected to turborel 0.1.0 at localhost:7422, as ANN.
+Connected to turborel 0.1.0 at localhost:7422 over TLS, as ANN.
 End each statement with a semicolon; end of input (Ctrl-D) quits.
 
 turborel> SELECT ID, NAME
@@ -417,7 +445,7 @@ and 2 if the connection was lost. `turborel extension` exits with 0 if
 its command succeeded and 1 if it failed.
 
 ```
-$ turborel -p 1 -U ann -c "VALUES 1"
+$ turborel -p 1 -U ann --tls ca.pem -c "VALUES 1"
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot connect: Connection refused (os error 61)
 $ echo $?
 1

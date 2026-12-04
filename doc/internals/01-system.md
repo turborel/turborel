@@ -24,7 +24,8 @@ database, with the same plans, the same files and the same errors.
 The core depends on nothing beyond the standard library (D3). Every line
 it runs can be read and reviewed in the tree, and no supply chain has to
 be qualified. Cryptography comes only from vetted crates, in the server,
-the client, the protocol crate and plug-ins, and never in the core (D26). Compression comes
+the client, the protocol crate, the program's `tls init` and plug-ins,
+and never in the core (D26, D3215). Compression comes
 the same way, as plug-ins (D48). The core holds no unsafe code. The two
 crates that need it, the kernels on vector instructions and Turborel's
 own binding of the vendored allocator, sit outside it, each block under a rule of its own
@@ -283,7 +284,7 @@ volume is wrong and is fixed (R-DOC-10).
 ## See also
 
 - Decisions D3, D15, D25, D26, D27, D29, D31, D32, D34, D35, D39, D42,
-  D30, D48, D57, D296 and D1601, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
+  D30, D48, D57, D296, D1601 and D3215, and rules R-SAFE-1, R-SAFE-3 and R-DOC-10, in
   RULES.md.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod`, `Index`,
   `Log`, `FileSystem` and `Rule`.

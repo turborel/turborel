@@ -29,6 +29,14 @@ is the text 7423. A number's setting keeps the number, and a choice takes
 the digits only if they are one of its words. In SQL a text setting takes
 a character literal.
 
+BACKUP.TARGETS, the locations BACKUP DATABASE and RESCAN BACKUP TARGET
+may name, is the node operator's too. It is given by `--set` or the
+configuration file, SIGHUP takes it again from the file, and SQL never
+sets it, so it holds the owner as it holds every user. Empty allows every
+target. SET DATABASE of an ARCHIVE.TARGET it does not hold is refused
+with SQLSTATE 42T02
+([Where backups may go](10-backups.md#where-backups-may-go)).
+
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
 SET DATABASE SERVER.MAX_CONNECTIONS TO 512;
@@ -130,7 +138,21 @@ A change of a setting taken at the next start waits for that start.
 STARTED_VALUE shows the value the server, or the database as it opened,
 started with, and IS_PENDING is YES while the value set differs from it.
 Of a setting not taken so, or not started yet, STARTED_VALUE is null and
-IS_PENDING is NO.
+IS_PENDING is NO. A node's setting given as the node runs, as
+BACKUP.TARGETS is, takes effect at once and is never pending. Until the
+operator gives it, it shows its default, empty.
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'BACKUP.TARGETS';
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------
+ BACKUP.TARGETS                                               |                                                              | DEFAULT
+(1 row)
+```
 
 ```sql
 COMMIT;

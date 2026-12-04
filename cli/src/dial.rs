@@ -14,7 +14,7 @@ use turborel_client::Failure;
 use turborel_client::agent::{Connected, Connector};
 
 use crate::args::{DEFAULT_PORT, Options, Server, Tls, socket_server};
-use crate::{Unreached, mechanism, offer, reach};
+use crate::{Unreached, mechanism, offer, reach, ways};
 
 /// What reads a password typed.
 pub type Ask = Box<dyn FnMut() -> std::io::Result<String>>;
@@ -51,7 +51,8 @@ impl Dialer {
     }
 
     /// The server `address` names. It is secured by TLS as the default
-    /// server is, its certificate checked against the host named.
+    /// server is, of its mode, its certificate checked against the host
+    /// named.
     fn server(&self, address: &str) -> Result<Server, String> {
         if address.starts_with(LOCAL_PREFIX) {
             return socket_server(PathBuf::from(address));
@@ -109,12 +110,13 @@ fn dialed(
     user: Option<&str>,
     typed: impl FnOnce() -> std::io::Result<String>,
 ) -> turborel_client::connection::Result<Connected> {
-    let mut mechanism = mechanism(&options.credentials, typed).map_err(|why| unreachable(&why))?;
+    let ways = ways(server).map_err(|why| unreachable(&why))?;
+    let mut mechanism = mechanism(&options.credentials, server.channel_binding(), typed).map_err(|why| unreachable(&why))?;
     // The role named is set by a connection of the run's own user, and not
     // by one of a user named in its place (RULES.md D2605).
     let role = if user.is_some() { None } else { options.role.as_deref() };
     let offer = offer(options.database.as_deref(), role);
-    reach(server, (user.unwrap_or(&options.user), mechanism.as_mut()), (options.timeouts, offer)).map_err(|unreached| match unreached {
+    reach(ways, (user.unwrap_or(&options.user), mechanism.as_mut()), (options.timeouts, offer)).map_err(|unreached| match unreached {
         Unreached::Address(why) => unreachable(&why),
         Unreached::Refused(failure) => failure,
     })

@@ -12,7 +12,7 @@
 use super::super::{Mutation, Package};
 
 /// Each rule of access broken alone, and the tests that fail.
-pub const ACCESS: [Mutation; 22] = [
+pub const ACCESS: [Mutation; 21] = [
     Mutation {
         name: "explain-prepared",
         package: Package::Core,
@@ -84,16 +84,6 @@ pub const ACCESS: [Mutation; 22] = [
         unit: &[],
     },
     Mutation {
-        name: "grant-role-missing",
-        package: Package::Turboreld,
-        breaks: "`user grant` grants a role the owner never created, so the grant fails",
-        file: "turboreld/src/users.rs",
-        original: "    if !session.owner_made_role(&role) {",
-        replacement: "    if session.owner_made_role(&role) {",
-        integration: &["users::an_operator_grants_monitor_and_backup_offline"],
-        unit: &[],
-    },
-    Mutation {
         name: "hold-not-read-only",
         package: Package::Core,
         breaks: "DATABASE.HOLD holds nothing read only, so changes go on under it",
@@ -118,8 +108,8 @@ pub const ACCESS: [Mutation; 22] = [
         package: Package::Core,
         breaks: "the owner lifts the node's hold by SET DATABASE",
         file: "src/settings/plugins.rs",
-        original: "\"PLUGINS.HOST\", \"DATABASE.HOLD\", \"DATABASE.HOLD_MESSAGE\"];",
-        replacement: "\"PLUGINS.HOST\", \"PLUGINS.HOST\", \"DATABASE.HOLD_MESSAGE\"];",
+        original: "    \"DATABASE.HOLD\",\n",
+        replacement: "    \"PLUGINS.HOST\",\n",
         integration: &["read_only_database::the_nodes_hold_refuses_changes_over_the_owners_switch"],
         unit: &[],
     },
@@ -218,8 +208,8 @@ pub const ACCESS: [Mutation; 22] = [
         package: Package::Turboreld,
         breaks: "a reload sets what `--set` gave as the file says, so the command line no longer wins (RULES.md D2488)",
         file: "turboreld/src/held.rs",
-        original: "        let own = HOLD.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));",
-        replacement: "        let own = HOLD.iter();",
+        original: "        let own = RETAKEN.iter().filter(|h| !self.set.iter().any(|(n, _)| h.eq_ignore_ascii_case(n.trim())));",
+        replacement: "        let own = RETAKEN.iter();",
         integration: &[],
         unit: &["held::tests::a_reload_takes_the_hold_from_the_file_as_it_is"],
     },

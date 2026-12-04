@@ -78,7 +78,7 @@ fn large_objects_are_exported_and_imported_by_the_program() {
         native.display()
     );
     std::fs::write(&script, commands).unwrap();
-    let exported = program(&["-p", &port, "-U", "X", "-f", &script.display().to_string()]);
+    let exported = program(&["-p", &port, "-U", "X", "--tls-mode", "disable", "-f", &script.display().to_string()]);
     assert!(exported.status.success(), "{}", String::from_utf8_lossy(&exported.stderr));
     assert_eq!(String::from_utf8(exported.stdout).unwrap(), "OK, 4 rows exported\nOK, 3 rows exported\nOK, 4 rows exported\n");
     let written = read(&csv);
@@ -94,13 +94,14 @@ fn large_objects_are_exported_and_imported_by_the_program() {
     let (_, rows) = turborel_client::export::read_native(&mut std::fs::File::open(&native).unwrap()).unwrap();
     let Value::Lob(back) = &rows[2][1] else { panic!("{:?}", rows[2]) };
     assert_eq!(back.inline(), Some(long.as_bytes()), "native rows hold it whole");
-    let imported = program(&["-p", &port, "-U", "X", "--import", &csv.display().to_string(), "--table", "U", "--header"]);
+    let imported =
+        program(&["-p", &port, "-U", "X", "--tls-mode", "disable", "--import", &csv.display().to_string(), "--table", "U", "--header"]);
     assert!(imported.status.success(), "{}", String::from_utf8_lossy(&imported.stderr));
     let same = "SELECT COUNT(*) FROM T JOIN U ON T.K = U.K WHERE T.C = U.C AND T.B = U.B AND T.N = U.N";
     assert_eq!(count(&db, same), "3", "each value as it was");
     assert_eq!(count(&db, "SELECT COUNT(*) FROM U WHERE K = 4 AND C IS NULL AND B IS NULL AND N IS NULL"), "1");
     std::fs::write(&script, format!("\\export (SELECT C FROM T WHERE K = 3) {} text delimiter ,\n", text.display())).unwrap();
-    let refused = program(&["-p", &port, "-U", "X", "-f", &script.display().to_string()]);
+    let refused = program(&["-p", &port, "-U", "X", "--tls-mode", "disable", "-f", &script.display().to_string()]);
     assert!(!refused.status.success());
     assert!(String::from_utf8(refused.stderr).unwrap().contains("text cannot hold it"));
 }

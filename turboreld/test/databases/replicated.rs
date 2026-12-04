@@ -3,7 +3,7 @@
 //! configuration file `turboreld.toml` of its directory, so three programs,
 //! each serving an unreplicated default, replicate SALES among them.
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,7 @@ use turborel_test_support::tls::{Pki, pki};
 use turboreld::Owner;
 
 use crate::program::{Running, config, running};
+use crate::replication::past_reopen;
 
 /// How long a node is given to serve, or a backup to hold what the primary
 /// does, as in `replication.rs`.
@@ -41,6 +42,8 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
 fn own_file(dir: &Path, (me, ports): (usize, &[u16]), pki: &Pki) {
     std::fs::create_dir_all(dir).unwrap();
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    // Its port is let go as its node is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[me - 1]);
     let text = format!(
         "[SERVER]\nTRUST_LOCAL = 'ON'\nTLS_CERTIFICATE = '{}'\nTLS_KEY = '{}'\n\n[REPLICATION]\nREPLICA = {me}\nMEMBERS = '{}'\nCA = '{}'\nTICK_MS = 50\n",
         pki.chain.display(),
@@ -56,7 +59,7 @@ fn own_file(dir: &Path, (me, ports): (usize, &[u16]), pki: &Pki) {
 fn to(running: &Running, user: &str, database: Option<&str>) -> connection::Result<Connection<TcpStream>> {
     let at: SocketAddr = running.0[0].parse().unwrap();
     let offer = database.map_or_else(Offer::default, |d| Offer::default().database(d));
-    let mut c = Connection::open_offering(TcpStream::connect(at).unwrap(), (user, &mut Trust), offer)?;
+    let mut c = past_reopen(|| Connection::open_offering(TcpStream::connect(at).unwrap(), (user, &mut Trust), offer.clone()))?;
     c.set_autocommit(true);
     Ok(c)
 }
@@ -81,9 +84,7 @@ fn done_in_sales(running: &Running, sql: &str) -> bool {
 fn a_served_database_replicates_on_its_own() {
     let scratch = Scratch::new("turboreld-databases-replicated");
     let pki = pki("turboreld-databases-replicated-pki");
-    let held: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(3);
     let nodes: Vec<Running> = (1..=3)
         .map(|me| {
             let dir = scratch.path(&format!("sales{me}"));

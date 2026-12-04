@@ -49,4 +49,5 @@ mod program;
 mod scripts;
 mod sessions;
 mod subcommands;
+mod tls_modes;
 mod typed;

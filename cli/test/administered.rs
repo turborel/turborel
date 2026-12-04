@@ -31,7 +31,10 @@ struct Asked<'a> {
 /// answers. It gives what it wrote, or why it failed.
 fn admin(server: &Running, words: &[&str], mut asked: Asked<'_>) -> Result<String, String> {
     let port = server.address.port().to_string();
-    let mut line: Vec<String> = ["admin", "-U", "X", "-p", port.as_str()].iter().map(|a| (*a).to_owned()).collect();
+    // Plain TCP, chosen, as the test's server offers no TLS and these
+    // tests are of the commands, not of TLS (`tls_modes.rs`).
+    let mut line: Vec<String> =
+        ["admin", "-U", "X", "-p", port.as_str(), "--tls-mode", "disable"].iter().map(|a| (*a).to_owned()).collect();
     line.extend(words.iter().map(|w| (*w).to_owned()));
     let Ok(Command::Admin(invocation)) = turborel_cli::parse(&line, &|_| None) else { panic!("{line:?}") };
     let connection = turborel_cli::connect(&invocation.options, || Ok(String::new())).unwrap();

@@ -55,6 +55,7 @@
 | node | A running server, or a program that embeds Turborel, with the databases it opens. A host is a machine, and a node runs on one. [The System as a Whole](../internals/01-system.md). |
 | non-reserved word | A key word that may also be a name. It is read as a key word only where the syntax puts it. [Appendix B](b-key-words.md). |
 | null value | No value, as of a column not given one, or of a set function of no rows. |
+| OPERATOR *(extension)* | The role of every database whose holders, the users the owner grants it to, set the operator's settings, move a group's primary and make and drop copies, never signing in as the owner. [Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner). |
 | owner | Of a schema, the authorization identifier it is of. Of the database, the user who manages its users and settings, and grants USER_ADMIN to others who manage users. It is its first user unless another is made it, as `turboreld --owner` or `user add NAME --owner` makes one. [Users and Authentication](../operator/05-users.md). |
 | page node *(extension)* | A node of a cluster that follows ranges from the log nodes and keeps their pages in a store. [The Cluster](../operator/14-cluster.md). |
 | password file *(extension)* | A file whose whole content, but for one line end at its close, is a password `turboreld` reads by `--password-file`. On Unix it is refused if others may read it. [Passwords from a file](../operator/05-users.md#passwords-from-a-file). |

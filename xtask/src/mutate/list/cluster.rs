@@ -137,8 +137,8 @@ pub const CLUSTER: [Mutation; 13] = [
         package: Package::Server,
         breaks: "a hub opens a group on an I/O thread, so the links its members need to commit go unread",
         file: "server/src/replication/net/hub.rs",
-        original: "        let found = tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!(\"the link's thread ended: {e}\"))?;",
-        replacement: "        let found = serve.transport(group);",
+        original: "            tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!(\"the link's thread ended: {e}\"))?;",
+        replacement: "            serve.transport(group);",
         integration: &[],
         unit: &[
             "cluster::tests::three_log_nodes_serve_a_writer_through_a_failure",

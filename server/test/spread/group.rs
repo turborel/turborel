@@ -25,7 +25,7 @@ use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_CA, TICK_MS}
 use turborel_test_support::database::rows;
 
 use crate::common::{Kept, Pki, Scratch, secured};
-use crate::replication::{eventually, ports};
+use crate::replication::{eventually, ports, within};
 
 /// The tries `Group::on_primary` gives its work, each cut short by a view
 /// change at most.
@@ -165,6 +165,9 @@ pub(crate) struct Group {
     /// The file system each member's files are on.
     disks: Vec<Arc<dyn FileSystem>>,
     pub(crate) nodes: Vec<Node>,
+    /// How long every try of work on a primary took together, which a
+    /// member chosen primary later may take to apply (RULES.md D3081).
+    wrote: Mutex<Duration>,
 }
 
 impl Group {
@@ -197,7 +200,7 @@ impl Group {
             }
             lists.push(list.join(","));
         }
-        let mut group = Group { scratch, pki, runtime, own, relays, lists, disks, nodes: Vec::new() };
+        let mut group = Group { scratch, pki, runtime, own, relays, lists, disks, nodes: Vec::new(), wrote: Mutex::default() };
         for me in 0..count {
             let node = group.started(me, (true, &[]));
             group.nodes.push(node);
@@ -290,15 +293,29 @@ impl Group {
         self.nodes[me] = self.started(me, (false, set));
     }
 
-    /// The place of the member serving as primary, once one serves.
+    /// Whether `done` comes true within the time a member may take to
+    /// apply what the work on a primary wrote, `PATIENCE` past the time
+    /// every try of it took (RULES.md D3081).
+    pub(crate) fn applied(&self, done: impl FnMut() -> bool) -> bool {
+        within(*self.wrote.lock().unwrap(), done)
+    }
+
+    /// The place of the member serving as primary, once one serves. A
+    /// member chosen in a view change serves once its database holds the
+    /// whole log it took over, so it may first apply every record the work
+    /// on a primary wrote, as an index built on one thread. A slow host
+    /// takes about as long to apply them as to write them, so the wait is
+    /// `PATIENCE` past the time every try of that work took (RULES.md
+    /// D3081).
     pub(crate) fn primary(&self) -> usize {
         let mut found = None;
+        let wrote = *self.wrote.lock().unwrap();
         assert!(
-            eventually(|| {
+            self.applied(|| {
                 found = self.nodes.iter().position(Node::serves);
                 found.is_some()
             }),
-            "no member serves: {:?}",
+            "no member serves within {wrote:?} past the patience: {:?}",
             self.nodes.iter().map(|n| n.kept.all()).collect::<Vec<_>>()
         );
         found.unwrap()
@@ -318,7 +335,11 @@ impl Group {
         let (began, mut tries) = (std::time::Instant::now(), Vec::new());
         for _ in 0..TRIES {
             let at = self.primary();
+            let this_try = std::time::Instant::now();
             let outcome = work(&self.nodes[at].db);
+            let mut wrote = self.wrote.lock().unwrap();
+            *wrote = wrote.saturating_add(this_try.elapsed());
+            drop(wrote);
             tries.push(format!("{outcome:?} on member {at} at {} ms", began.elapsed().as_millis()));
             match outcome.map_err(|e| e.code()) {
                 Ok(()) => return,

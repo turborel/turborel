@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::measure::Codec;
-use super::nodes::{Fields, Links, Nodes, Words};
+use super::nodes::{Fields, Links, Nodes, VECTOR_CELL_BYTES, Words};
 use crate::hash::xxhash::{Xxh3Map, xxh3_64_words};
 use crate::sync::lock_builtin;
 use crate::vector::kernels::squared_norm;
@@ -211,7 +211,7 @@ impl Graph {
     /// reservation of the memory budget.
     pub fn node_bytes(&self, level: u8) -> usize {
         let vector = match &self.codec {
-            None => self.dims.saturating_mul(F32_BYTES),
+            None => self.dims.saturating_mul(F32_BYTES).saturating_add(VECTOR_CELL_BYTES),
             Some(codec) => codec.code_bytes(),
         };
         let lists = self.m0.saturating_add(1).saturating_add(self.m.saturating_add(1).saturating_mul(usize::from(level)));

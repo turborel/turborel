@@ -2,12 +2,13 @@
 //! around it (RULES.md D2900 to D2909) cover a hash table's chain told from
 //! its slots whether a key of it may pass a page, and a sampled statement
 //! reading the CPU clock in its first spans alone, and a full-text block
-//! rewritten from its bytes in place.
+//! rewritten from its bytes in place, and an HNSW node's vector shared by a
+//! widened copy, and a B-link tree's value read where it lies.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const KEPT_COSTS: [Mutation; 3] = [
+pub const KEPT_COSTS: [Mutation; 5] = [
     Mutation {
         name: "hash-chain-bound-widest-page",
         package: Package::Core,
@@ -40,5 +41,25 @@ pub const KEPT_COSTS: [Mutation; 3] = [
         replacement: "let left = if let Some(bytes) = whole.filter(|bytes| bytes.len() <= room.saturating_mul(2)) {",
         integration: &[],
         unit: &["index::fulltext::tests::blocks::a_block_is_rewritten_from_its_bytes_in_place"],
+    },
+    Mutation {
+        name: "hnsw-vector-copied-not-shared",
+        package: Package::Core,
+        breaks: "a widened copy of an HNSW graph's arrays copies each node's vector instead of sharing it",
+        file: "src/engine/hnsw/nodes.rs",
+        original: "let _first = to.set(Arc::clone(vector));",
+        replacement: "let _first = to.set(Arc::from(&**vector));",
+        integration: &[],
+        unit: &["engine::hnsw::tests::arrays::a_nodes_vector_is_read_in_place_and_shared_by_a_copy"],
+    },
+    Mutation {
+        name: "tree-value-read-in-place-lost",
+        package: Package::Core,
+        breaks: "a B-link tree's value read where it lies is never handed to its reader",
+        file: "src/engine/tree/write.rs",
+        original: "Ok(at) => leaf.value(at).and_then(read).map(Some),",
+        replacement: "Ok(at) => leaf.value(at).and_then(read).map(|_| None),",
+        integration: &[],
+        unit: &["engine::tree::tests::read_in_place::a_value_is_read_where_it_lies_as_get_gives_it"],
     },
 ];

@@ -198,7 +198,7 @@ mod range;
 mod sorted;
 mod value;
 
-use entries::{Borrowed, Held};
+use entries::{Borrowed, Held, Keys};
 use range::{Range, after, from_after, within};
 use value::{count_of, hint_for, hint_of, noted, put_value_of};
 
@@ -541,8 +541,7 @@ impl Index for BLinkIndex {
         };
         // The index moved into what the search holds, its count not moved.
         let range = self.range(probe);
-        let found = Self::entries_within(Held(self), (probe, range), (true, direction));
-        Box::new(found.map(|found| found.and_then(|(key, row)| Ok((key.ok_or_else(corrupt)?, row)))))
+        Box::new(Keys(Self::entries_within(Held(self), (probe, range), (true, direction))))
     }
 
     /// Its tree's (`BLinkTree::pin`).
@@ -571,8 +570,7 @@ impl Index for BLinkIndex {
     fn ranges_at(self: Arc<Self>, probe: &Probe, cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
         let parts = range::cut_at(self.range(probe)?, cuts)?;
         let each = parts.into_iter().map(|part| -> Entries {
-            let found = Self::entries_within(Held(Arc::clone(&self)), (probe, Some(part)), (true, Direction::Forward));
-            Box::new(found.map(|found| found.and_then(|(key, row)| Ok((key.ok_or_else(corrupt)?, row)))))
+            Box::new(Keys(Self::entries_within(Held(Arc::clone(&self)), (probe, Some(part)), (true, Direction::Forward))))
         });
         Some(each.collect())
     }

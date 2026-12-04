@@ -9,7 +9,9 @@ SERVER.HOST, by commas, 127.0.0.1 by default, on SERVER.PORT, 7422 by
 default. Port 0 lets the system choose one, which the server says as it
 starts.
 SERVER.HOST empty takes no TCP connection. Over TCP, a password is proved
-only once TLS secures the connection ([Passwords](05-users.md#passwords)).
+only once TLS secures the connection ([Passwords](05-users.md#passwords)),
+and a client verifies the server's certificate unless it names a weaker
+mode ([TLS](#tls)).
 
 ## Unix sockets and named pipes
 
@@ -52,11 +54,32 @@ does not apply to a named pipe.
 SERVER.TLS ON offers TLS on the TCP port, and REQUIRED takes TCP
 connections over TLS alone. SERVER.TLS_CERTIFICATE names the PEM file of
 the server's certificate chain, and SERVER.TLS_KEY that of its private
-key. A client trusts the certificates of the PEM file it is given by
-`--tls`, and the platform's authorities only if asked by
-`--tls-system-roots` ([The turborel Command](../client/01-turborel.md)).
-It checks the server's certificate against the host it names, or against
+key. A client verifies the server by default, `verify-full`, unless it
+names a weaker mode ([TLS by mode](../client/01-turborel.md#tls-by-mode)).
+It trusts the certificates of the PEM file it is given by `--tls`, and
+the platform's authorities only if asked by `--tls-system-roots`. It
+checks the server's certificate against the host it names, or against
 `--server-name`.
+
+`turboreld --dir DB tls init`, on a database no server holds, makes the
+database a certificate authority of its own, and a certificate it signs
+for the server, of `localhost`, 127.0.0.1 and ::1 and of each `--name
+NAME` given, valid ten years. It writes the authority's certificate,
+the server's and the server's key into DB/tls, the key readable by its
+owner alone on Unix, and sets SERVER.TLS ON, SERVER.TLS_CERTIFICATE and
+SERVER.TLS_KEY to them. The authority's key signs once and is never
+written. A client trusting DB/tls/ca.pem then verifies the server by
+name or by address. Files already there are never written over, so new
+certificates are made by removing DB/tls first.
+
+```
+$ turboreld --dir db tls init --name db.example
+SERVER.TLS is ON, by a certificate of localhost, 127.0.0.1, ::1, db.example. A client trusts the authority of /srv/db/tls/ca.pem, as by --tls /srv/db/tls/ca.pem or tls_roots.
+$ turboreld --dir db
+$ turborel -h db.example -U ann -W --tls /srv/db/tls/ca.pem
+```
+
+A server certified by another authority names its files itself.
 
 ```
 $ turboreld --dir db --set SERVER.TLS=REQUIRED \
@@ -69,7 +92,14 @@ trust the certificate.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08004): this server takes TCP connections over TLS only
-turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: invalid peer certificate: UnknownIssuer
+turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: invalid peer certificate: UnknownIssuer; the server's certificate does not verify: trust the authority that signed it by tls_roots (the turborel command's --tls FILE), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without verifying
+```
+
+A client of the default mode refuses a server that offers no TLS, saying
+so.
+
+```
+turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: received corrupt message of type InvalidContentType; the server offers no TLS here: offer it by the server's SERVER.TLS, or connect over plain TCP knowingly, by tls_mode disable or prefer (the turborel command's --tls-mode)
 ```
 
 The server's certificate must be one a certificate authority issued,
@@ -235,6 +265,15 @@ Over TLS the place is given back before the server's closing message
 (close_notify) is sent. A client that does not take that message keeps
 its socket open, outside the limit, for SERVER.IDLE_TIMEOUT_MS at most,
 or until the server hurries to stop if that is 0.
+
+Once it has shut down its side, the server reads what the client still
+sends, until the client closes, 64 KiB are read or a second passes, and
+only then closes the socket. A socket closed with bytes unread resets
+the connection, and on Windows the client would lose the reply it had
+not read yet, a refusal among them ([The end of a
+connection](../client/05-protocol.md#the-end-of-a-connection)). A client
+that sends past that or keeps its socket open longer is closed anyway,
+and holds no place meanwhile.
 
 ## What a connection holds
 

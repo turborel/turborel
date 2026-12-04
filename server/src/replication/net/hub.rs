@@ -159,7 +159,8 @@ impl Hub {
         // files and waiting for another opening it, so it runs on a
         // blocking thread and holds no I/O thread the links need.
         let serve = Arc::clone(&self.serve);
-        let found = tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
+        let found =
+            tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
         let transport = found.ok_or_else(|| format!("this node is a member of no group {group}"))?;
         self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
         transport.hosted_frames(stream, from, offered).await

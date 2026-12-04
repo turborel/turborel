@@ -36,7 +36,7 @@ fn owned() -> Database {
 /// running a statement its text and when it began, and one idle neither.
 /// It shows a connection with a transaction open when it began. The
 /// database's owner sees every connection. Another user sees their own
-/// alone, until granted the role MONITOR the owner created.
+/// alone, until granted the role MONITOR.
 #[test]
 fn a_connection_shows_its_statement_and_its_transaction() {
     let db = owned();
@@ -53,7 +53,6 @@ fn a_connection_shows_its_statement_and_its_transaction() {
     );
     assert_eq!(rows(&x.query("SELECT ID FROM INFORMATION_SCHEMA.CONNECTIONS").unwrap()), ["2"], "its own alone");
     owner.query("ROLLBACK").unwrap();
-    owner.query("CREATE ROLE MONITOR").unwrap();
     owner.query("GRANT MONITOR TO X").unwrap();
     owner.query("COMMIT").unwrap();
     assert_eq!(rows(&x.query("SELECT ID FROM INFORMATION_SCHEMA.CONNECTIONS ORDER BY ID").unwrap()), ["1", "2"], "granted MONITOR");

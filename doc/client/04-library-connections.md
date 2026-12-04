@@ -51,8 +51,8 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `port` | The port of each host that carries none, one for all or one each, comma-separated | 7422 |
 | `user` | The user to connect as | none, so it must be given |
 | `password` | The user's password | the password file's |
-| `tls_mode` | `disable`, `prefer`, `require`, `verify-ca` or `verify-full` | `prefer` |
-| `channel_binding` | `disable`, `prefer` or `require` | `prefer` |
+| `tls_mode` | `disable`, `prefer`, `require`, `verify-ca` or `verify-full` | `verify-full` |
+| `channel_binding` | `disable`, `prefer` or `require` | `require` over TLS `verify-ca` or `verify-full` with SCRAM, else `prefer` |
 | `application_name` | The program's name | none |
 | `connect_timeout` | Whole seconds each step of connecting waits, or 0 for no limit | 30 |
 | `service` | The section of the service file to read | none |
@@ -86,7 +86,7 @@ let settings = Settings::resolve(&options)?;
 ```
 
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
-TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE,
+TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE, TURBOREL_TLS_ROOTS,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
 TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE, TURBOREL_DATABASE and
 TURBOREL_ROLE, each
@@ -249,8 +249,10 @@ let primary = Settings::from_uri("turborel://ann@db1.example,db2.example,db3.exa
 
 ## TLS by mode
 
-`tls_mode` says how a connection over TCP uses TLS. A Unix socket or a
-named pipe, which only its machine reaches, uses none.
+`tls_mode` says how a connection over TCP uses TLS, `verify-full` unless
+the settings name another. A Unix socket or a named pipe, which only its
+machine reaches, uses none whatever the mode, and settings of such
+alone trust no authority.
 
 | Mode | TLS | The server's certificate |
 |---|---|---|
@@ -267,14 +269,31 @@ and `verify-full` need the authorities trusted, by `tls_roots`, or by
 `server_name`, or else the host's. Under `prefer`, a server reached
 whose TLS handshake fails is connected to again over plain TCP, and one
 that cannot be reached is not tried twice. Without the feature `tls`,
-only `disable` and `prefer` connect, and `prefer` always over plain TCP.
+only `disable` and `prefer` connect, and `prefer` always over plain TCP,
+so such a client names one of them.
+
+So by default a client refuses a server whose certificate does not
+verify for its name, and one that offers no TLS. Each refusal says why
+and what to do, trust the server's authority by `tls_roots`, or name a
+weaker mode knowingly. A test, or a server on a network the operator
+trusts, names `disable`, `prefer` or `require`. `turboreld --dir DB tls
+init` gives a server a certificate a client verifies by the default
+([TLS](../operator/06-network.md#tls)).
+
+```text
+[DESIGN] no certificate authority is trusted, and tls_mode verify-full verifies the server's certificate: name the PEM file of the authority that signed it by tls_roots (the turborel command's --tls FILE), or trust the platform's by tls_system_roots (--tls-system-roots), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts without verifying, or disable, which is plain TCP
+```
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
 connection carrying it, so a server in the middle cannot relay it
 ([Passwords](../operator/05-users.md#passwords)). `prefer` binds where the connection has
 a binding, and `disable` binds nothing. `require` refuses, before any
 connection, settings whose mechanism binds nothing, a connection not
-over TLS, or a password not proved by SCRAM (SQLSTATE 28000).
+over TLS, or a password not proved by SCRAM (SQLSTATE 28000). Named by
+none, it is `require` for SCRAM over TLS that `verify-ca` or
+`verify-full` verifies, so a server in the middle that offers SCRAM
+unbound is refused, and `prefer` elsewhere. `Settings::binding_for`
+gives the mode a connection takes.
 `Scram::channel_binding` sets the same of a mechanism the program makes.
 
 ## Versions and key exchange

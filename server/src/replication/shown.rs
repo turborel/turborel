@@ -1,9 +1,10 @@
 //! \[EXTENSION\] What a replica shows of its group (RULES.md D57). It is
 //! INFORMATION_SCHEMA.REPLICAS, a row a member, shown to the database's
 //! owner, to a holder of REPLICATION_ADMIN as to the owner (RULES.md
-//! D2955), and to a user granted the role MONITOR the owner created. A
-//! monitor sees ADDRESS null, as a member's address is the owner's to know
-//! (RULES.md D2482), while a holder, which names the addresses, sees them.
+//! D2955), and to a user granted the role MONITOR or a holder of OPERATOR
+//! (RULES.md D3008). A monitor or an operator sees ADDRESS null, as a
+//! member's address is the owner's to know (RULES.md D2482), while a
+//! holder of REPLICATION_ADMIN, which names the addresses, sees them.
 //! A row holds the member's number and address, whether it is this node,
 //! its role in the view this node knows, and the view's number. It holds
 //! whether this node's link to it is up, and how long ago a frame from it
@@ -128,8 +129,10 @@ impl SystemTable for Replicas {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
+        // [EXTENSION] A holder of OPERATOR sees the members it moves the
+        // primary among, as a monitor does (RULES.md D3008).
         let owner = seen.administers_replication();
-        if !owner && !seen.may_monitor() {
+        if !owner && !seen.may_monitor() && !seen.operates() {
             return Ok(Vec::new());
         }
         let yes = |is: bool| Value::Char(if is { "YES" } else { "NO" }.into());
