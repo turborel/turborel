@@ -439,7 +439,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	086cd0d24d41f5ec	
+08-log	chapter	-	5cdff2b08f442d7e	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -490,9 +490,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D2793	51ef698f13a4f19c	
 08-log	decision	D2794	08f9ef197eeccd00	
 08-log	decision	D2795	9aaf110d3eced136	
-08-log	decision	D2796	0000000000000000	
-08-log	decision	D2797	0000000000000000	
-08-log	decision	D2798	0000000000000000	
+08-log	decision	D2796	ae295398db118280	
+08-log	decision	D2797	4da2e631f794cc0f	
+08-log	decision	D2798	54ca2c61ce821eb0	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -694,7 +694,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	91ccf70d48cdc96f	
-11-server	decision	D43	ecd7a00b4d88b386	D43 now says a user created takes its limits, way of signing in and default role in its record, a fact of the log chapter, and what this chapter says of users and the owner stays true
+11-server	decision	D43	f433c9d056d11390	D43 now names the ALTER USER record and the drop that takes the leave to create roles, facts of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	
 11-server	decision	D450	59e6b499c3d1ec9c	
