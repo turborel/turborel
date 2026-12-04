@@ -327,7 +327,11 @@ kept, as undoing it would be the same change run backwards with nothing
 gained (D2934). The commands on a stopped member's directory read the
 member file without settling the directory, which they hold only after,
 so a group made in place is taken out or has its owner's password
-recovered as any member (D2937).
+recovered as any member (D2937). A change of members whose sync fails
+once the group is asked it is answered as a connection lost, its
+outcome unknown, and an abort of a transaction with no record that the
+log refuses as the epoch ends stops nothing, as it leaves nothing open
+there (D2938).
 
 ## 12.6 Reads
 
@@ -637,6 +641,16 @@ not when the driver makes it again from its files after a failure of
 the disk, and it is removed once the node serves (D2915). The highest
 member number the group gave is kept, so the group grows again by the
 usual reconfiguration with numbers no old member had (D2916).
+
+The request is removed once decided, so the member keeps the
+recovery's outcome apart from it, in a file of its own written whole as
+the request is (D3272). The command writes it after the request, and the
+node writes each step before the request's removal, so a crash between
+leaves a request to decide again and never an outcome of none. The node
+learns the change by its own database holding the new verifier, so the
+position it keeps is the one its database had applied then, at or after
+the record. Only the member that staged the recovery noted the verifier
+it replaces, so only it decides and shows the outcome (D3276).
 
 ## See also
 

@@ -581,3 +581,7 @@ fn a_change_after_a_sync_refused_as_a_connection_lost_is_refused_so() {
 // Unit tests that the ends of transactions note tables for the maintenance
 // job and ask for it (RULES.md D29, D2810, R-TEST-1).
 mod maintenance;
+
+// Unit tests of an abort record its log refuses as a connection lost
+// (RULES.md D1618, D2938, R-TEST-1).
+mod refused;

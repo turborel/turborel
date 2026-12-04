@@ -438,7 +438,7 @@ SELECT WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD FRO
 SERVER counts the database's transactions too, committed and rolled
 back, since it was opened, of every session, served or embedded. Each is
 counted as GET DIAGNOSTICS counts its session's. Of the server above, the
-owner's two earlier statements committed, after a rollback.
+owner's five earlier statements committed, after a rollback.
 
 ```sql
 ROLLBACK;
@@ -449,7 +449,7 @@ SELECT COMMITTED, ROLLED_BACK FROM INFORMATION_SCHEMA.SERVER;
 OK
             COMMITTED |          ROLLED_BACK
 ----------------------+----------------------
-                    2 |                    1
+                    5 |                    1
 (1 row)
 ```
 

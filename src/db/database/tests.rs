@@ -66,7 +66,7 @@ fn a_change_is_refused_only_for_a_call_of_a_service_ended() {
     }
     assert_eq!(state(db.refuse_unadmitted()), None, "a call in its service");
     db.0.reopening.store(true, Ordering::Release);
-    assert_eq!(state(db.refuse_unadmitted()), Some(crate::error::SqlState::CONNECTION_REJECTED), "being opened again");
+    assert_eq!(state(db.refuse_unadmitted()), Some(crate::error::SqlState::REOPENING), "being opened again");
     db.0.reopening.store(false, Ordering::Release);
     db.0.service.fetch_add(1, Ordering::AcqRel);
     let set = db.set_setting("DIAGNOSTICS.LEVEL", &Value::Char("WARNING".into()));

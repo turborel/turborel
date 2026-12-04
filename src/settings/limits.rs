@@ -18,10 +18,10 @@ pub const STORAGE_MAX_BYTES: Key = Key(98);
 pub const DATABASE_READ_ONLY: Key = Key(99);
 
 /// STATEMENT_LOG.RETAIN_DAYS, after DATABASE.HOLD_MESSAGE.
-pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(109);
+pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(110);
 
 /// STATEMENT_LOG.RETAIN_BYTES, after STATEMENT_LOG.RETAIN_DAYS.
-pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(110);
+pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(111);
 
 /// \[DESIGN\] The days an entry of the log of statements is kept by
 /// default, a month, as an audit is commonly read back (RULES.md D2986).
@@ -32,11 +32,12 @@ const RETAIN_DAYS: i128 = 30;
 /// (RULES.md D2986).
 const RETAIN_BYTES: i128 = 16 << 20;
 
-/// The settings of the storage, the spreading of parts, the hold and the
-/// log of statements, in the order of their keys, after `definitions`'.
+/// The settings of the storage, the spreading of parts, the hold, the
+/// memory and the log of statements, in the order of their keys, after
+/// `definitions`'.
 pub(super) fn later() -> impl Iterator<Item = Definition> {
     let storage = super::storage::definitions().into_iter().chain(super::spread::definitions());
-    storage.chain(super::hold::definitions()).chain(statement_log())
+    storage.chain(super::hold::definitions()).chain(super::memory::definitions()).chain(statement_log())
 }
 
 /// The bounds of the log of statements, the database's (RULES.md D2986).

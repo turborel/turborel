@@ -40,13 +40,13 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08004) while it is being opened again.
+    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again.
     pub fn refuse_while_reopening(&self) -> Result<()> {
         if !self.0.reopening.load(Ordering::Acquire) {
             return Ok(());
         }
         let msg = "[DESIGN] RULES.md D57, D1413: the database is being opened again, so connect again once it is open";
-        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED))
+        Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING))
     }
 
     /// \[DESIGN\] The service a login begins in, refused while the database
@@ -55,7 +55,7 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08004) while it is being opened again.
+    /// SQLCODE -919 (SQLSTATE 08T02) while it is being opened again.
     pub fn login_service(&self) -> Result<u64> {
         let service = self.service();
         self.refuse_while_reopening()?;
@@ -69,12 +69,12 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -919 (SQLSTATE 08004) if the database was or is being opened
+    /// SQLCODE -919 (SQLSTATE 08T02) if the database was or is being opened
     /// again since the login began.
     pub fn refuse_reopened_since(&self, of: u64) -> Result<()> {
         if of != self.service() {
             let msg = "[DESIGN] RULES.md D1427: the database was opened again while the login was checked, so connect again";
-            return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::CONNECTION_REJECTED));
+            return Err(SqlError::new(Code::Connection, msg).with_state(SqlState::REOPENING));
         }
         self.refuse_while_reopening()
     }

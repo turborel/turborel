@@ -72,7 +72,7 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -919, with SQLSTATE 08006 if the database was opened again
-    /// since the call began, or 08004 while it is being opened again.
+    /// since the call began, or 08T02 while it is being opened again.
     pub(in crate::db) fn refuse_unadmitted(&self) -> Result<()> {
         let Some((address, service)) = ADMITTED.with(Cell::get) else { return Ok(()) };
         if address != self.address() {

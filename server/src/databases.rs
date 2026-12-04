@@ -28,6 +28,7 @@
 
 mod entered;
 mod listed;
+mod memory;
 mod operated;
 mod served;
 mod table;
@@ -129,6 +130,9 @@ struct Registry {
     /// The server's runtime, once it serves, on whose threads that may
     /// wait a database whose node stopped is failed.
     runtime: Mutex<Option<Handle>>,
+    /// The share of the memory limit each database follows, once the
+    /// server follows one (`databases/memory.rs`).
+    memory: Mutex<Option<Arc<dyn turborel::memory::LimitSource>>>,
 }
 
 /// \[EXTENSION\] The databases a server serves beside its default, a
@@ -166,6 +170,7 @@ impl Databases {
             opener: Mutex::default(),
             listed: watch::Sender::new(String::new()),
             runtime: Mutex::default(),
+            memory: Mutex::default(),
         };
         let databases = Databases(Arc::new(registry));
         home.register_system_table(Box::new(table::Table(Arc::downgrade(&databases.0))))?;
@@ -237,7 +242,9 @@ impl Databases {
         }
         let served = Served::named(&name, opened)?;
         self.halting(&name, &served.db);
+        let db = served.db.clone();
         self.entries().insert(name.clone(), Entry { directory: None, state: State::Open(served) });
+        self.share_memory(&db);
         self.tell(&name, DatabaseChange::Opened);
         Ok(())
     }
@@ -257,14 +264,7 @@ impl Databases {
     /// (RULES.md D2520). A database that cannot count, as one closing, is
     /// passed by.
     pub fn reread_processors(&self) {
-        let served: Vec<Database> = self
-            .entries()
-            .values()
-            .filter_map(|e| match &e.state {
-                State::Open(served) => Some(served.db.clone()),
-                State::Closed | State::Failed(_) | State::Busy(_) => None,
-            })
-            .collect();
+        let served = self.served_beside();
         for db in std::iter::once(&self.0.home).chain(&served) {
             drop(db.reread_processors());
         }
@@ -309,6 +309,7 @@ impl Databases {
         };
         self.settle(name, state);
         let db = opened?;
+        self.share_memory(&db);
         if let Some(opener) = self.opener() {
             opener.served(name, &db);
         }

@@ -184,6 +184,12 @@ impl Seen<'_> {
         may_monitor(self.state, self.auth)
     }
 
+    /// \[DESIGN\] The memory limit the database follows and what is sized
+    /// of it now, as INFORMATION_SCHEMA.SERVER shows them (RULES.md D2963).
+    pub fn memory(&self) -> crate::memory::MemoryShown {
+        self.state.memory_shown()
+    }
+
     /// \[DESIGN\] Whether the statement's user takes the database's backups
     /// and sees the views of them (RULES.md D2481). The owner does, and so
     /// does a user for whom the predefined role BACKUP is applicable.

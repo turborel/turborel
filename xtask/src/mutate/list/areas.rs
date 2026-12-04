@@ -40,6 +40,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod memory_limit;
 mod mended_lookups;
 mod open_time;
 mod write_costs;
@@ -498,10 +499,11 @@ fn grouping() -> [&'static [Mutation]; 43] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 19] {
+fn newest() -> [&'static [Mutation]; 20] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
+        &memory_limit::MEMORY_LIMIT,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,
