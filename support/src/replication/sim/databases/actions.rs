@@ -57,8 +57,10 @@ pub(super) fn pick(rng: &mut Rng) -> Action {
 }
 
 /// \[EXTENSION\] The owner `owner` grants USER_ADMIN to ADMIN, or revokes
-/// it, and ADMIN then creates the user MANAGED, or drops it, each by `key`
-/// (RULES.md D2741, D2743). A statement refused, as by ADMIN holding the
+/// it, and turns the log of ADMIN's statements on or off, and ADMIN then
+/// creates the user MANAGED, or drops it, each by `key` (RULES.md D2741,
+/// D2743, D2980). ADMIN's statement, refused or not, is then kept in its
+/// log while that is on (D2982). A statement refused, as by ADMIN holding the
 /// role no more or a primary no longer serving, changes nothing and is in
 /// no log. No session stays open, so none ends as its database is opened
 /// again.
@@ -67,6 +69,9 @@ pub(super) fn manage_users(db: &Database, owner: &str, key: u64) {
     let o = db.session(owner);
     let ran = o.run(if granting { "GRANT USER_ADMIN TO ADMIN" } else { "REVOKE USER_ADMIN FROM ADMIN CASCADE" });
     // Refused, it is rolled back, and nothing of it is logged.
+    let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
+    let switch = if key % 6 < 3 { "ALTER USER ADMIN SET STATEMENT LOG ON" } else { "ALTER USER ADMIN SET STATEMENT LOG OFF" };
+    let ran = o.run(switch);
     let _ = if ran.is_ok() { o.commit() } else { o.rollback() };
     drop(o);
     let _ = db.session(ADMIN).run(if key.is_multiple_of(2) { "CREATE USER MANAGED CERTIFICATE" } else { "DROP USER MANAGED" });

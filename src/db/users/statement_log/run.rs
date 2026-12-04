@@ -188,14 +188,18 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is closed; the log's, if it cannot
-    /// append or sync the record.
+    /// SQLCODE -910 if the database is closed; as `taking_changes`; the
+    /// log's, if it cannot append or sync the record.
     pub(in crate::db) fn keep(&self, logged: Logged) -> Result<()> {
         let st = self.snapshot()?;
         let log = st.log.as_deref();
         let entry = LoggedStatement { ended: st.clock.now(), ..logged.entry };
         let at = {
             let _gate = st.tx.gate.enter();
+            // A database deposed since its statement began logs nothing more.
+            if log.is_some() {
+                st.tx.taking_changes()?;
+            }
             st.ran.statement_log.append(log, entry, st.statement_retention())?
         };
         match log.zip(at) {
@@ -205,18 +209,19 @@ impl Database {
     }
 }
 
-impl Cursor {
-    /// \[EXTENSION\] Counts in its entry, if it keeps one, the row `next`
-    /// fetched, or the SQLSTATE of the failure it is (RULES.md D2982).
-    pub(in crate::db) fn log_fetched(&mut self, next: &Result<Option<Row>>) {
-        let Some(logged) = self.logged.as_mut() else { return };
+impl Logged {
+    /// \[EXTENSION\] Counts in a cursor's entry the row `next` fetched, or
+    /// the SQLSTATE of the failure it is (RULES.md D2982).
+    pub(in crate::db) fn fetched(&mut self, next: &Result<Option<Row>>) {
         match next {
-            Ok(Some(_)) => logged.entry.rows = logged.entry.rows.saturating_add(1),
+            Ok(Some(_)) => self.entry.rows = self.entry.rows.saturating_add(1),
             Ok(None) => {}
-            Err(e) => logged.entry.state = e.sqlstate(),
+            Err(e) => self.entry.state = e.sqlstate(),
         }
     }
+}
 
+impl Cursor {
     /// \[EXTENSION\] Keeps its entry, if it has one, as it is closed
     /// (RULES.md D2982). A close returns nothing, so a failure to keep it
     /// is told as an event, as a failed fetch's is (RULES.md D40).

@@ -42,6 +42,7 @@ mod retention;
 mod seeded;
 mod simulation;
 mod stalls;
+mod statement_log;
 mod stuck;
 mod transfer;
 mod transfer_frames;

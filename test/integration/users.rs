@@ -11,6 +11,7 @@ use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
 mod default_roles;
 mod sign_in;
+mod statement_log;
 mod user_admin;
 
 /// A credentials plug-in, `reversed`, whose verifier is the user's name, a

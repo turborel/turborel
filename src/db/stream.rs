@@ -318,7 +318,9 @@ impl Cursor {
             timed.paused();
             timed.rows(u64::from(matches!(next, Ok(Some(_)))));
         }
-        self.log_fetched(&next);
+        if let Some(logged) = self.logged.as_mut() {
+            logged.fetched(&next);
+        }
         let mut next = self.db.noted(next)?;
         if let Some(row) = next.as_mut() {
             show_in(row, self.zone);
