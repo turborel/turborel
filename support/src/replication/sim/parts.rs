@@ -133,7 +133,7 @@ impl turborel_replication::Journal for SimJournal {
     fn persist(&mut self, at: Lsn, record: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
         disk.room()?;
-        disk.journal.persist(at, record.to_vec())?;
+        disk.journal.persist(at, turborel_replication::Record::from(record))?;
         disk.write()
     }
 
