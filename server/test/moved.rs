@@ -252,7 +252,7 @@ fn links_heard_from_no_more_are_made_again() {
 /// the group of the first and the second. The third enters the epoch,
 /// which only the first is normal in, no quorum of its two members. It is
 /// told `removed` all the same, and refuses a read with SQLCODE -917 and
-/// SQLSTATE TBR04, while the first refuses nothing of the kind.
+/// SQLSTATE TBR04, while the first refuses nothing as removed.
 ///
 /// Regression test (R-TEST-7). The member removed was told nothing until
 /// a quorum of the new members was normal, so with the second down it
@@ -277,9 +277,11 @@ fn a_member_removed_after_moving_to_a_new_address_stops_serving() {
     let refused = third.db.session("OWNER").run("SELECT COUNT(*) FROM INFORMATION_SCHEMA.REPLICAS").err();
     let refused = refused.map(|e| (e.code, e.sqlstate()));
     assert_eq!(refused, Some((Code::TransactionState, SqlState::REMOVED)), "removed: not even a read");
+    // The first, a member still, refuses nothing as removed, though with
+    // the second down it may refuse a read for want of a quorum.
     let first = group.nodes[0].as_ref().unwrap();
-    let reads = || rows(&first.db.session("OWNER"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.REPLICAS").is_ok();
-    assert!(eventually(reads), "the first serves on");
+    let state = first.db.session("OWNER").run("SELECT COUNT(*) FROM INFORMATION_SCHEMA.REPLICAS").err().map(|e| e.sqlstate());
+    assert_ne!(state, Some(SqlState::REMOVED), "the first is no member removed");
     for node in group.nodes.into_iter().flatten() {
         node.stop();
     }
