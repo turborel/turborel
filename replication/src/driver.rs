@@ -282,14 +282,13 @@ impl Driver {
             handed: Handed::Idle,
             spoken: spoken::Spoken::default(),
         };
-        let applying = Mutex::new(None);
         Arc::new(Driver {
             core: Mutex::new(core),
             changed: Condvar::new(),
             inbox: parts.inbox,
             ticker: parts.ticker,
             wait: parts.wait,
-            applying,
+            applying: Mutex::new(None),
             applied: Condvar::new(),
             syncing: Mutex::new(()),
             durable,
