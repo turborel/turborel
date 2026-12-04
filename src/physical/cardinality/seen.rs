@@ -137,7 +137,17 @@ pub(crate) fn named(t: &str) -> QualifiedName {
 #[cfg(test)]
 pub(crate) fn scanned(t: &str) -> crate::physical::Plan {
     let (rows, cost, order, most) = (0, 0.0_f64, Vec::new(), None);
-    crate::physical::Plan::SeqScan { table: named(t), columns: vec![0, 1], rows, cost, order, backward: false, most, located: false }
+    crate::physical::Plan::SeqScan {
+        watch: crate::physical::Watch::default(),
+        table: named(t),
+        columns: vec![0, 1],
+        rows,
+        cost,
+        order,
+        backward: false,
+        most,
+        located: false,
+    }
 }
 
 // Unit tests of one statement's statistics asked once (RULES.md R-TEST-1,

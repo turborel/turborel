@@ -26,8 +26,9 @@
 //!
 //! A morsel's rows may take several rows messages, and end with its done
 //! message, which carries what its counted steps counted (RULES.md D378),
-//! the tally of a morsel of a nearest read in rounds (RULES.md D1580),
-//! and the error it ended with, if it failed. A member runs no morsel more
+//! then the rows the part's scans read on the member so far (RULES.md
+//! D2645), the tally of a morsel of a nearest read in rounds (RULES.md
+//! D1580), and the error it ended with, if it failed. A member runs no morsel more
 //! than twice its threads past the ones the gathering node released.
 
 use crate::bytes::{Put, Reader, count_of};
@@ -93,8 +94,9 @@ pub enum Message {
     Started(u32),
     /// Rows of a morsel, in order.
     Rows(u32, Vec<Row>),
-    /// A morsel ended, with its counts, its tally if it has one, and its
-    /// error, if it failed.
+    /// A morsel ended, with its counts, its counted steps' and then its
+    /// part's rows read, its tally if it has one, and its error, if it
+    /// failed.
     Done(u32, Vec<u64>, Option<Tally>, Option<SqlError>),
 }
 

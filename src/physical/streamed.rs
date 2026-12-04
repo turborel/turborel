@@ -154,7 +154,7 @@ impl PhysicalPlanner<'_> {
         let mut keys = inner.to_vec();
         keys.extend(g.keys.iter().filter(|&&k| !inner.iter().any(|i| i.column == k)).map(|&k| SortKey::ascending(k)));
         let detail = self.described(g.input, |names| render_keys(&keys, names));
-        let sorted = Plan::Sort { keys, detail, input: Box::new(b.plan), most: None };
+        let sorted = Plan::Sort { watch: crate::physical::Watch::default(), keys, detail, input: Box::new(b.plan), most: None };
         Built { plan: make(sorted, true), ordered: true }
     }
 

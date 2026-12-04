@@ -65,7 +65,7 @@ pub(super) fn morsel_rows(pipeline: &Arc<Pipeline>, n: usize, runner: Runner) ->
         let morsels = of.split.morsels();
         if at < morsels {
             let tally = of.steps.iter().any(|s| matches!(s, Step::Count(_))).then(|| vec![0_u64; of.steps.len()]);
-            let read = of.split.morsel(at);
+            let read = crate::exec::progress::told_read(of.split.morsel(at), of.read.as_ref());
             let pipeline = Arc::clone(pipeline);
             return Ok(Box::new(MorselRows { pipeline, branch, read, runner, waiting: Vec::new(), tally, ended: false }));
         }

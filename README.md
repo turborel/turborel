@@ -37,7 +37,8 @@ its command-line client.
   again here.
 - Indexes by B-link trees and hash tables, over expressions too,
   R-trees over coordinates and geometries, and indexes of words, JSON
-  and XML documents, vectors and graphs, each built on many threads.
+  and XML documents, vectors and graphs, each
+  [built in parallel](doc/operator/04-settings.md#parallel-queries).
 - Analytic SQL with window functions, grouping sets, recursive queries and
   row pattern recognition.
 - Exact numbers of up to 38 digits, DECFLOAT, arrays, multisets, row,

@@ -152,13 +152,30 @@ impl Filling<'_> {
             est,
             cost,
             located,
+            ..
         } = plan
         else {
             return fail(Code::Api, "[DESIGN] a kept plan holds an index join no kept plan holds");
         };
-        let (left, cond) = (self.boxed(*left)?, cond.map(|c| self.cond(c)).transpose()?);
+        let (left, cond) = (self.boxed(*left)?, cond.map(|c| self.cond(*c).map(Box::new)).transpose()?);
         let outer = Preserved::Inner;
-        Ok(Plan::IndexJoin { outer, spatial: None, left, table, index, method, probe, cond, width, columns, detail, est, cost, located })
+        Ok(Plan::IndexJoin {
+            watch: crate::physical::Watch::default(),
+            outer,
+            spatial: None,
+            left,
+            table,
+            index,
+            method,
+            probe,
+            cond,
+            width,
+            columns,
+            detail,
+            est,
+            cost,
+            located,
+        })
     }
 
     /// Rows of values, each expression filled (RULES.md D793).
@@ -220,7 +237,9 @@ impl Filling<'_> {
                 Ok(Plan::Aggregate { groups, collations, aggs, seeds, detail, input: Box::new(self.plan(*input)?), est, streamed, first })
             }
             Plan::Distinct { input, est, streamed } => Ok(Plan::Distinct { input: Box::new(self.plan(*input)?), est, streamed }),
-            Plan::Sort { keys, detail, input, most } => Ok(Plan::Sort { keys, detail, input: Box::new(self.plan(*input)?), most }),
+            Plan::Sort { keys, detail, input, most, .. } => {
+                Ok(Plan::Sort { watch: crate::physical::Watch::default(), keys, detail, input: Box::new(self.plan(*input)?), most })
+            }
             Plan::Limit { limit, input, est } => {
                 let offset = limit.offset.map(|e| self.expr(e)).transpose()?;
                 let fetch = limit.fetch.map(|f| Ok::<_, SqlError>(Fetch { count: self.expr(f.count)?, ..f })).transpose()?;

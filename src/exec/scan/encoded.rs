@@ -9,14 +9,15 @@ use super::{Probed, read_row};
 use crate::exec::entries::{Reading, fetch_encoded};
 use crate::exec::{Db, RowIter, failed};
 use crate::index::{Encoded, EncodedEntry, Using};
-use crate::txn::{TxId, checked, counted};
+use crate::physical::Watch;
+use crate::txn::{TxId, checked, counted_for};
 
 /// The rows of the entries `found` of the index `probed` reads, of the
 /// columns `needed` alone, each followed by its id if `located`. Each
 /// entry is lent by the search and compared before the next is asked for,
-/// and counted as the index's (RULES.md D522) and as a read that a cancel
-/// stops (D44).
-pub(super) fn rows(probed: Probed, mut found: Encoded, (needed, located): (&[usize], bool), db: &Db, tx: TxId) -> RowIter {
+/// and counted as the index's (RULES.md D522), as a read that a cancel
+/// stops (D44) and as the node's rows read (D2642).
+pub(super) fn rows(probed: Probed, mut found: Encoded, (needed, located, watch): (&[usize], bool, &Watch), db: &Db, tx: TxId) -> RowIter {
     let Probed { storage, ix, uses, read, pruning, .. } = probed;
     if let Err(e) = read.record(&*storage, tx) {
         return failed(e);
@@ -37,7 +38,7 @@ pub(super) fn rows(probed: Probed, mut found: Encoded, (needed, located): (&[usi
         let row = fetch_encoded(&*storage, &ix, &mut reading, (tx, id), (key, types));
         Some(row.map(|row| row.map(|row| read_row(located, (id, row)))))
     });
-    let rows = counted(entries, db.tx.stop_of(tx), |_| 1).filter_map(Result::transpose);
+    let rows = counted_for(entries, (db.tx.stop_of(tx), watch.counted().cloned()), |_| 1).filter_map(Result::transpose);
     Box::new(checked(rows, db.tx.stop_of(tx)))
 }
 

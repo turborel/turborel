@@ -589,7 +589,7 @@ pub const GEOMETRY: [Mutation; 58] = [
         package: Package::Core,
         breaks: "an envelope join returns candidates without checking the original shapes and ON condition",
         file: "src/physical/indexed/probed.rs",
-        original: "        cond: condition,",
+        original: "        cond: condition.map(Box::new),",
         replacement: "        cond: None,",
         integration: &[
             "geometry::index::joins::geometry_joins_refine_candidates_and_equal_products",

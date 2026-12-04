@@ -48,7 +48,7 @@ impl Plan {
             Plan::IndexJoin { spatial, outer, left, cond, .. } => {
                 let proved = spatial.is_some() && matches!(outer, super::Preserved::Inner);
                 let raises = |c: &Cond| if proved { residual_raises(c) } else { c.can_raise() };
-                left.can_raise() || cond.as_ref().is_some_and(raises)
+                left.can_raise() || cond.as_deref().is_some_and(raises)
             }
             Plan::Distinct { input, .. } | Plan::Sort { input, .. } => input.can_raise(),
             Plan::MergeAppend { inputs, .. } => inputs.iter().any(Plan::can_raise),

@@ -344,6 +344,7 @@ mod tests {
     /// A scan of table `T` by index `index`, `probe`, read `reverse`ly if so.
     fn scan(index: &str, probe: Probe, reverse: bool) -> Plan {
         Plan::IndexScan {
+            watch: crate::physical::Watch::default(),
             table: QualifiedName { auth: "A".into(), ident: "T".into() },
             index: index.into(),
             method: String::new(),
@@ -412,6 +413,7 @@ mod tests {
     #[test]
     fn operators_over_one_shape_have_it_if_alike() {
         let sorted = |descending: bool| Plan::Sort {
+            watch: crate::physical::Watch::default(),
             keys: vec![SortKey::new(0, SortOrder::of(descending, None))],
             detail: String::new(),
             input: Box::new(scan("I", Probe::All, false)),

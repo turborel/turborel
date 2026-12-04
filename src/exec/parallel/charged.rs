@@ -454,6 +454,7 @@ mod tests {
     /// The scan of column K of table `t` of schema A.
     fn scan(t: &str) -> Box<Plan> {
         Box::new(Plan::SeqScan {
+            watch: crate::physical::Watch::default(),
             table: QualifiedName { auth: "A".into(), ident: t.into() },
             columns: vec![0],
             rows: 0,

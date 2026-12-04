@@ -226,6 +226,11 @@ morsels the members gave, and `rerun here`, those placed on a member and
 read on the query's own instead. A nearest read searched in rounds notes
 `rounds`, how many it took
 ([EXPLAIN](../sql/statements/explain.md)).
+While the query runs, INFORMATION_SCHEMA.STATEMENT_PROGRESS shows the
+rows the part's scan has read, a row for the query's own member and one
+for each member that read some of its morsels, as each member tells
+with each morsel it gives
+([Monitoring](11-monitoring.md#how-far-a-statement-has-gone)).
 
 A part spread over the two other members of a group of three, its
 morsels of 256 rows read on two threads, over a table ORDERS of 2,000
