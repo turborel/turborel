@@ -15,16 +15,16 @@ use turborel_test_support::database::rows;
 use crate::common::Scratch;
 use crate::replication::{Node, eventually, on_primary, ports, primary, start};
 
-/// The budget each member runs with, 8 MiB, so the rows written pass it
+/// The budget each member runs with, 32 MiB, so the rows written pass it
 /// and the peak its log may reach.
-const BUDGET: usize = 8 << 20;
-/// The buffer pool each member runs with, 1 MiB, an eighth of the
+const BUDGET: usize = 32 << 20;
+/// The buffer pool each member runs with, 4 MiB, an eighth of the
 /// budget, as its default under a container's limit is.
-const POOL: usize = 1 << 20;
+const POOL: usize = 4 << 20;
 /// The rounds of a member stopped and started again.
 const ROUNDS: u64 = 4;
 /// Transactions written in each phase of a round.
-const PHASE: u64 = 60;
+const PHASE: u64 = 150;
 /// Rows a transaction inserts, as the issue's workload does.
 const BATCH: u64 = 10;
 /// The characters of each row's filler.
