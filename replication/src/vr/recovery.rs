@@ -29,13 +29,60 @@
 //! * A replica whose journal holds records but no state is treated as
 //!   having lost it. The state is written first, as the replica is opened
 //!   (`vr/normal.rs`, `opened`).
+//! * \[DESIGN\] A member taken out of its group, stopped, starts again
+//!   as a new group of one from what its journal holds ([`Vr::taken_out`],
+//!   RULES.md D2914). It needs no other member, as one recovering alone
+//!   does.
 
 use std::collections::BTreeMap;
 
-use super::frame::{Message, PrimaryLog, Recovery, RecoveryResponse};
+use turborel::error::Result;
+
+use super::frame::{Message, PrimaryLog, Recovery, RecoveryResponse, ViewState};
 use super::window::Window;
 use super::{Change, Lead, Status, Vr};
-use crate::{Lsn, Output, ReplicaEvent, ReplicaId};
+use crate::{Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, misuse};
+
+impl Vr {
+    /// \[DESIGN\] What `recovered`, the journal of member `me` stopped,
+    /// holds, made the start of a new group of `me` alone (RULES.md D2914,
+    /// D2915, D2916). Its state enters the epoch after its own, of `me`
+    /// alone, beginning at the last record held. Every record held is then
+    /// committed, as the group's one member has them all durably, and the
+    /// database delivered them as it starts. The view is 0, which the
+    /// replica, its primary, leaves for the next by a view change of one
+    /// as it opens (`restart`). The highest number the group gave is kept,
+    /// so a member added later takes a number no old member had. A state
+    /// that names `me` alone already is kept, so asking twice enters one
+    /// epoch. It gives the epoch entered, if one was.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the journal holds no state, as a member that never
+    /// joined has none, and -916 if the state is malformed.
+    pub fn taken_out(recovered: &mut Recovered, me: &Member) -> Result<Option<u64>> {
+        let bytes = recovered.state.as_deref().ok_or_else(|| misuse("the member's journal holds no state of a group to take it out of"))?;
+        let state = ViewState::decode(bytes)?;
+        if state.configuration.iter().map(|m| m.id).eq([me.id]) {
+            return Ok(None);
+        }
+        let held = u64::try_from(recovered.records.len()).unwrap_or(u64::MAX);
+        let op = recovered.first.0.saturating_add(held);
+        let epoch = state.epoch.saturating_add(1);
+        let taken = ViewState {
+            epoch,
+            began: op,
+            configuration: vec![me.clone()],
+            highest: state.highest.max(me.id.0),
+            view: 0,
+            normal_view: 0,
+            commit: op,
+            removed: false,
+        };
+        recovered.state = Some(taken.encode());
+        Ok(Some(epoch))
+    }
+}
 
 /// What a replica recovering keeps.
 #[derive(Debug, Default)]

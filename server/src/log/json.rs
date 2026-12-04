@@ -253,6 +253,12 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("position", *position);
         }
         ReplicaChange::Foreign { position } => positioned(json, "foreign", *position),
+        ReplicaChange::OwnerRecovered => json.text("change", "owner_recovered"),
+        ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
+        ReplicaChange::TakenOut { epoch } => {
+            json.text("change", "taken_out");
+            json.number("epoch", *epoch);
+        }
     }
 }
 

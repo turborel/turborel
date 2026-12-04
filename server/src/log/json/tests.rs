@@ -161,6 +161,9 @@ fn a_replicas_events_are_lines_of_json() {
             r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
         ),
         (ReplicaChange::Foreign { position: 42 }, r#""level":"error","event":"replica","change":"foreign","position":42}"#),
+        (ReplicaChange::OwnerRecovered, r#""level":"info","event":"replica","change":"owner_recovered"}"#),
+        (ReplicaChange::OwnerRecoverySuperseded, r#""level":"warning","event":"replica","change":"owner_recovery_superseded"}"#),
+        (ReplicaChange::TakenOut { epoch: 3 }, r#""level":"info","event":"replica","change":"taken_out","epoch":3}"#),
     ];
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));

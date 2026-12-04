@@ -47,10 +47,13 @@ pub const WHOLE_RUNS: Capability = Capability { bit: 2, name: "whole runs" };
 /// (RULES.md D1680). A member whose link lacks it, of a build before
 /// offers, is never sent an offer on a part's link, which would refuse it.
 pub const OFFERS: Capability = Capability { bit: 3, name: "offers" };
+/// \[DESIGN\] A member's ask that the primary log the owner recovery
+/// staged in its directory (RULES.md D2913).
+pub const OWNER_RECOVERIES: Capability = Capability { bit: 4, name: "owner recoveries" };
 
 /// \[DESIGN\] Every capability this build has, each once, in the order of
 /// their bits.
-pub const KNOWN: [Capability; 4] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS];
+pub const KNOWN: [Capability; 5] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES];
 
 /// \[DESIGN\] The first bytes of the group link's frames. The consensus's
 /// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
@@ -99,6 +102,10 @@ pub mod tags {
     /// (RULES.md D1680). A member of a build before offers takes it as a
     /// frame of no message and refuses it, an event told and nothing else.
     pub const OFFER: u8 = 0xF3;
+    /// \[DESIGN\] A member's ask that the primary log the owner recovery
+    /// staged in its directory, which its node answers and never hands the
+    /// consensus (RULES.md D2913).
+    pub const OWNER_RECOVERY: u8 = 0xF4;
 }
 
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
@@ -124,7 +131,7 @@ const fn gated(tag: u8, name: &'static str, needs: Capability) -> Tag {
 }
 
 /// \[DESIGN\] Every tag of the group's link (TBREPL), each once.
-pub const LINK_TAGS: [Tag; 19] = [
+pub const LINK_TAGS: [Tag; 20] = [
     base(tags::PREPARE, "PREPARE"),
     base(tags::PREPARE_OK, "PREPAREOK"),
     base(tags::COMMIT, "COMMIT"),
@@ -144,6 +151,7 @@ pub const LINK_TAGS: [Tag; 19] = [
     base(tags::ANSWER, "ANSWER"),
     base(tags::ROOM, "ROOM"),
     base(tags::OFFER, "OFFER"),
+    gated(tags::OWNER_RECOVERY, "OWNERRECOVERY", OWNER_RECOVERIES),
 ];
 
 /// \[DESIGN\] Every kind of a part's messages (TBPART), each once, as
