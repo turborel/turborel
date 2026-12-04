@@ -79,7 +79,7 @@ fn retention_keeps_its_share_of_the_limit_and_says_so() {
     let db = capped(&fs, "/db", &told, max);
     let kept = Arc::new(Mutex::new(Vec::new()));
     let mut held = parts(Box::new(Retained(Arc::clone(&kept))), Arc::new(Stepping), Arc::new(Unwatched));
-    (held.records, held.retain_bytes) = (vec![vec![0_u8; 10]; 4], 99);
+    (held.records, held.retain_bytes) = (vec![turborel_replication::Record::from(vec![0_u8; 10]); 4], 99);
     let driver = Driver::new(held);
     driver.share_room(&db);
     driver.log().truncate_before(Lsn(5)).unwrap();
