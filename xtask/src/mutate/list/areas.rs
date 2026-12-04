@@ -446,8 +446,7 @@ fn closing() -> [&'static [Mutation]; 45] {
     ]
 }
 
-/// The newer areas, in order, in a list of their own as `closing` holds
-/// no more.
+/// The newer areas, in order, in a list of their own as `closing` holds no more.
 fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
