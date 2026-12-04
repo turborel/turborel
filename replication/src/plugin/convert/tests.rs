@@ -14,12 +14,12 @@ fn members() -> Configuration {
 #[test]
 fn each_input_crosses_and_comes_back() {
     let inputs = [
-        Input::Append(vec![1]),
+        Input::Append(vec![1].into()),
         Input::Received { from: ReplicaId(2), frame: vec![3] },
         Input::Tick,
         Input::Persisted(Lsn(4)),
         Input::Applied(Lsn(5)),
-        Input::Installed { holds: Lsn(6), records: vec![vec![7]] },
+        Input::Installed { holds: Lsn(6), records: vec![vec![7].into()] },
         Input::Retain(Lsn(8)),
         Input::Reconfigure { record: vec![9], configuration: members() },
         Input::Opened(Lsn(10)),
@@ -57,11 +57,11 @@ fn each_output_crosses_and_comes_back() {
     ];
     let mut outputs = vec![
         Output::Assigned(Lsn(1)),
-        Output::Persist { at: Lsn(2), record: vec![3] },
+        Output::Persist { at: Lsn(2), record: vec![3].into() },
         Output::Truncate { after: Lsn(4) },
         Output::Retain { through: Lsn(5) },
         Output::PersistState(vec![6]),
-        Output::Send { to: ReplicaId(1), frame: vec![7] },
+        Output::Send { to: ReplicaId(1), frame: vec![7].into() },
         Output::Committed(Lsn(8)),
         Output::Deliver { through: Lsn(9) },
         Output::Outcome { at: Lsn(10), kept: Some(true) },
@@ -91,7 +91,7 @@ fn each_output_crosses_and_comes_back() {
 #[test]
 fn what_a_journal_recovered_crosses_and_comes_back() {
     let marks = BTreeMap::from([(Lsn(5), Mark { epoch: 2, configuration: members() })]);
-    let recovered = Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4], vec![5]], marks, delivered: Lsn(0) };
+    let recovered = Recovered { state: Some(vec![1]), first: Lsn(3), records: vec![vec![4].into(), vec![5].into()], marks, delivered: Lsn(0) };
     let held = recovered_to(&recovered, true);
     assert!(held.durable);
     assert_eq!(recovered_from(held), recovered);

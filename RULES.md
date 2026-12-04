@@ -1284,6 +1284,12 @@ as the core of its verification approach (§8).
 | D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
 | D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
 | D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
+| D3300 | A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds |
+| D3301 | A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it |
+| D3302 | A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best |
+| D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
+| D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
+| D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
 
 ### The project
 
@@ -40388,6 +40394,89 @@ RECOVERED once the group does, and SUPERSEDED after the owner changed the
 noted password first, each again after that member restarts, all as a
 holder of MONITOR, while another member and a user of no such role show
 no row (`turboreld/test/recovery_outcome.rs`).
+
+#### D3300. A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds
+
+Issue 108 found a member's memory far past MEMORY.BUDGET_BYTES once it
+was stopped and started again under writes. The cause was the log a
+replica holds in memory. Its window ran from the record retention keeps
+to the last, which a checkpoint let go only after 1 GiB or four million
+changes, and retention kept 256 MiB before that. It was held twice, once
+by the consensus and once by the driver, and each message that carries a
+log, DOVIEWCHANGE above all, encoded another copy into a link's queue at
+each heartbeat. None of it was counted, so nothing refused the pools for
+it and nothing let it go sooner. A window past the frame limit was also
+refused by every receiver, so the view change never ended and the copies
+went on.
+
+Now the window is held once (D3301), each message of it is encoded once
+(D3302), the window is counted in a reservation (D3308), and checkpoints
+and retention hold it to its share (D3306). The share is derived, not
+guessed. A view change holds at most three more copies of a window
+beside the window itself, the frame its member sends, a frame taken from
+another and the log decoded from it. So a window of an eighth of the
+budget, half since the checkpoint and half retained, peaks at half the
+budget, which leaves the other half to the pools and work areas, as the
+planner leaves half of what standing reservations leave to work grants
+(D683). The test kills and restarts members of a group in turn, the
+primary among them, while rows of more than the budget are written, and
+checks each member's log and reservations within that peak throughout
+(`server/test/recovered_memory.rs`).
+
+#### D3301. A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it
+
+A record is `Record`, an `Arc<[u8]>`. The driver makes it once as it is
+appended or decoded, and the VR window, the driver's records, PERSIST
+and SEND outputs and a member's journal share its bytes. The log's
+readers still take owned bytes, copied from a snapshot of shared counts
+one record at a time as each is read, so no read holds a second window.
+Reconfiguration and frames received keep their owned bytes, as each is
+used once.
+
+#### D3302. A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best
+
+A backup sends its DOVIEWCHANGE again at each heartbeat until the view
+starts. It encodes it once, keeps the frame with the view change, and
+sends the same shared bytes each time, so a long view change holds one
+encoded window, not one for each heartbeat. A message sent to several
+members is encoded once and its frame shared. The new primary can only
+choose a log of the largest normal view and op, so as each DOVIEWCHANGE
+comes it lets go the log of every candidate below the best, and holds
+one other member's window at most beside its own. The tests send a
+DOVIEWCHANGE again and find the same frame, and gather a shorter log
+that the next primary lets go (`replication/test/view_change_memory.rs`).
+
+#### D3306. A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it
+
+`turborel::log::HELD_LOG_SHARE` is 16. A log that holds its records in
+memory says so (`Log::holds_records`), and on such a log a checkpoint
+comes due once the bytes logged since the last reach the budget's limit
+divided by the share, besides the change and byte settings. Retention
+keeps before the checkpoint REPLICATION.RETAIN_BYTES, held to the same
+sixteenth once the driver counts its memory. The two halves make the
+eighth of D3300. A member far behind is then given a state transfer
+sooner, which costs a transfer, not memory. The share follows the limit
+as it is set, so a database whose budget is raised keeps more. The
+reservation stands up to the window's share, so the planner leaves it
+that room. The operator manual's settings chapter gives the derivation.
+
+#### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
+
+Recovery handed the window to the driver and to the consensus as
+copies, and a read of the log from a position cloned the whole window
+from it. Now the recovered records are shared, and a read takes the
+shared counts and copies a record only as the database replays it. So a
+member started again holds its window once while it catches up.
+
+#### D3308. INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window
+
+The driver reserves `LOG_HELD`, "replication log", in its database's
+budget as the node starts, and resizes it after each step to the bytes
+of its window, a few words of overhead for each record, and the logs of
+other members a view change holds. The reservation grows past the limit
+rather than refuse, as the log cannot let go a record the group needs,
+so the pools and work areas are refused first. The view shows it with
+the others, so what recovery holds is seen, and the test reads it there.
 
 ## 2. Project layout
 

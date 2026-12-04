@@ -17,8 +17,8 @@ fn mark() -> Mark {
 }
 
 /// A log of two records after 4, marked at 6.
-fn log() -> (Vec<Vec<u8>>, Marks) {
-    (vec![vec![1], vec![2, 3]], Marks::from([(6, mark())]))
+fn log() -> (Vec<crate::Record>, Marks) {
+    (vec![vec![1].into(), vec![2, 3].into()], Marks::from([(6, mark())]))
 }
 
 /// A RECOVERYRESPONSE of view 2 echoing `nonce`, from `replica`, with `log`.
@@ -31,8 +31,8 @@ fn every_message() -> Vec<Message> {
     let (records, marks) = log();
     let primary = PrimaryLog { after: 4, log: records.clone(), marks: marks.clone(), op: 6, commit: 5 };
     vec![
-        Message::Prepare(Prepare { view: 1, record: vec![9], op: 7, commit: 6, mark: Some(mark()) }),
-        Message::Prepare(Prepare { view: 1, record: Vec::new(), op: 8, commit: 6, mark: None }),
+        Message::Prepare(Prepare { view: 1, record: vec![9].into(), op: 7, commit: 6, mark: Some(mark()) }),
+        Message::Prepare(Prepare { view: 1, record: Vec::new().into(), op: 8, commit: 6, mark: None }),
         Message::PrepareOk(PrepareOk { view: 1, op: 7, replica: ReplicaId(2), beat: 4 }),
         Message::Commit(Commit { view: 1, number: 7, beat: 4 }),
         Message::StartViewChange(StartViewChange { view: 2, replica: ReplicaId(1) }),
@@ -118,7 +118,7 @@ fn a_frame_of_wrong_numbers_is_refused() {
     let mut no_tag = Message::Commit(Commit { view: 1, number: 1, beat: 1 }).encode(1);
     no_tag[0] = 99;
     assert!(Message::decode(&no_tag).is_err());
-    let mut flagged = Message::Prepare(Prepare { view: 1, record: Vec::new(), op: 1, commit: 0, mark: None }).encode(1);
+    let mut flagged = Message::Prepare(Prepare { view: 1, record: Vec::new().into(), op: 1, commit: 0, mark: None }).encode(1);
     *flagged.last_mut().unwrap() = 2;
     assert!(Message::decode(&flagged).is_err(), "a flag of 2");
     let (records, marks) = log();

@@ -47,7 +47,7 @@ fn log_held(db: &Database) -> Result<Option<usize>, Code> {
 /// reservations within the limit and that peak, as the log alone may pass
 /// the limit.
 fn within_budget(nodes: &[Node]) {
-    let peak = BUDGET / HELD_LOG_SHARE * 8;
+    let peak = BUDGET.div_euclid(HELD_LOG_SHARE).saturating_mul(8);
     for node in nodes {
         let Ok(held) = log_held(&node.db) else { continue };
         let held = held.expect("the replica's log is counted in MEMORY_RESERVATIONS");

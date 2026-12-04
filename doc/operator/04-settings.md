@@ -563,6 +563,35 @@ spills sooner. Each change of the limit is told in the event log,
 limit could not be read. The job `turborel-memory` reads the limit again
 each second while one is followed.
 
+## A replica's log in memory
+
+A member of a replica group holds the records of its log in memory, from
+the first that retention keeps to the last. Each record is held once,
+shared by the consensus, the log and the frames that carry it. The bytes
+held are counted against MEMORY.BUDGET_BYTES in the reservation
+`replication log`, which INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows
+with the logs of other members a view change holds. It grows past the
+budget rather than refuse, as the group may need every record, so the
+buffer pools and work areas are refused first.
+
+Two bounds hold the log to its share. A checkpoint comes due once the
+records logged since the last reach a sixteenth of the budget, whatever
+CHECKPOINT.AFTER_BYTES and CHECKPOINT.AFTER_CHANGES say,
+and retention keeps before the checkpoint no more than another
+sixteenth, however much REPLICATION.RETAIN_BYTES asks. The log then holds
+an eighth of the budget at most between checkpoints. A view change holds
+at most three more copies of a window beside it, the DOVIEWCHANGE its
+member sends, one taken from another member and the log decoded from
+it, so the log peaks at half the budget. The other half is left to the
+pools and work areas. Both bounds follow the budget as it is set. A
+member that falls behind past what retention keeps is given a state
+transfer, as it would be past REPLICATION.RETAIN_BYTES.
+
+Beyond the bytes of its records, each record held costs a few words, its
+shared count and its place in the window, and the reservation counts
+them. A member restarted reads its log as shared records and copies each
+only as it is applied, so catching up holds the window once.
+
 ## Settings of plug-ins
 
 The manifest of an installed extension

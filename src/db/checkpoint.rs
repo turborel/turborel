@@ -140,7 +140,7 @@ impl Database {
         let (changes, bytes) = (current.settings.integer(CHECKPOINT_AFTER_CHANGES), current.settings.integer(CHECKPOINT_AFTER_BYTES));
         let logged = current.log.as_deref().map_or(0, |log| current.tx.bytes_since_checkpoint(log, at.unwrap_or_else(|| log.end())));
         let written = files.shadows.pending_bytes().max(logged);
-        let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current));
+        let held = current.log.as_deref().is_some_and(|log| log.holds_records() && logged >= held_share(&current).max(1));
         i128::from(current.tx.since_checkpoint()) >= changes || i128::from(written) >= bytes || held
     }
 
