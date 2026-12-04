@@ -330,7 +330,9 @@ impl Answer {
             }
             Answer::Appended(positions) => {
                 out.put_u32(turborel::bytes::count_of(positions.len()));
-                positions.iter().for_each(|at| out.put_u64(at.0));
+                for at in positions {
+                    out.put_u64(at.0);
+                }
             }
             Answer::Synced(at) => out.put_u64(at.0),
             Answer::Records { committed, records } => put_records(&mut out, *committed, records)?,
@@ -342,7 +344,9 @@ impl Answer {
             Answer::Bytes(bytes) => out.put_counted(bytes)?,
             Answer::Names(names) => {
                 out.put_u32(turborel::bytes::count_of(names.len()));
-                names.iter().for_each(|name| out.put_str(name));
+                for name in names {
+                    out.put_str(name);
+                }
             }
             Answer::Size(size) => out.put_u64(*size),
             Answer::Refused(refusal) => put_refusal(&mut out, refusal),
