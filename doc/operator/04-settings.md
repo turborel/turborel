@@ -31,20 +31,6 @@ with SQLSTATE 42T02
 ([Where backups may go](10-backups.md#where-backups-may-go)).
 
 ```sql
-SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
-    WHERE SETTING_NAME = 'BACKUP.TARGETS';
-COMMIT;
-```
-
-```
- SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
---------------------------------------------------------------+--------------------------------------------------------------+--------------
- BACKUP.TARGETS                                               |                                                              | DEFAULT
-(1 row)
-OK
-```
-
-```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
 SET DATABASE SERVER.MAX_CONNECTIONS TO 512;
 SET DATABASE LOCKS.WAIT = DEFAULT;
@@ -136,7 +122,21 @@ A change of a setting taken at the next start waits for that start.
 STARTED_VALUE shows the value the server, or the database as it opened,
 started with, and IS_PENDING is YES while the value set differs from it.
 Of a setting not taken so, or not started yet, STARTED_VALUE is null and
-IS_PENDING is NO.
+IS_PENDING is NO. A node's setting given as the node runs, as
+BACKUP.TARGETS is, takes effect at once and is never pending. Until the
+operator gives it, it shows its default, empty.
+
+```sql
+SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'BACKUP.TARGETS';
+```
+
+```
+ SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------
+ BACKUP.TARGETS                                               |                                                              | DEFAULT
+(1 row)
+```
 
 ```sql
 COMMIT;
