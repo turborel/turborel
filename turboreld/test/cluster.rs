@@ -83,6 +83,8 @@ struct Cluster {
     logs: Vec<Child>,
     pages: Child,
     compute: Vec<Child>,
+    /// The directory of each range's compute node now, by range.
+    serving: [String; 2],
 }
 
 /// The program run with `line`, as a process.
@@ -105,7 +107,7 @@ impl Cluster {
         let logs = (1..=3).map(|n| spawn(&nodes.log_line(n))).collect();
         let pages = spawn(&nodes.pages_line());
         let compute = (1..=2).map(|range| spawn(&nodes.compute_line(range, &format!("compute{range}")))).collect();
-        Cluster { nodes, logs, pages, compute }
+        Cluster { nodes, logs, pages, compute, serving: ["compute1".into(), "compute2".into()] }
     }
 
     /// A client of the cluster's ranges, `me` its number.
@@ -139,13 +141,15 @@ impl Cluster {
         }
     }
 
-    /// Whether each of the nodes `names` says it listens for clients.
-    fn listening(&self, names: &[&str]) -> bool {
-        let says = |name: &&str| {
+    /// Waits for each range's compute node now to say it listens for
+    /// clients. A compute node listens only once its range takes writes
+    /// (RULES.md D3111), so a first try at each range then commits.
+    fn ready(&self) {
+        let says = |name: &String| {
             let told = std::fs::read_to_string(self.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
             told.contains("turboreld: listening at")
         };
-        names.iter().all(says)
+        assert!(eventually(|| self.serving.iter().all(says)), "every compute node listens:\n{}", self.told());
     }
 
     /// Every node's diagnostics, for a test that fails.
@@ -222,7 +226,8 @@ fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
         match *round % 4 {
             0 => {
                 Cluster::kill(&mut cluster.compute[0]);
-                cluster.compute[0] = spawn(&cluster.nodes.compute_line(1, &format!("compute1-{round}")));
+                cluster.serving[0] = format!("compute1-{round}");
+                cluster.compute[0] = spawn(&cluster.nodes.compute_line(1, &cluster.serving[0]));
             }
             1 => {
                 for link in &cluster.nodes.cut {
@@ -263,14 +268,15 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut cluster = Cluster::start();
     let mut round = 0u32;
     let first = cluster.client(0);
-    // A compute node listens only once its range takes writes (RULES.md
-    // D3111), so once both listen a first try at each range commits.
-    assert!(eventually(|| cluster.listening(&["compute1", "compute2"])), "every compute node listens:\n{}", cluster.told());
+    cluster.ready();
     if let Err(e) = first.prepare_ranges(&[1, 2]) {
         panic!("the ranges are made at the first try: {e}\n{}", cluster.told());
     }
     cluster.writes_at_once(&first);
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
+        // The faults of the workload before may have left range 1's
+        // compute node new and starting.
+        cluster.ready();
         let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
         cluster.writes_at_once(&ranges);
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
