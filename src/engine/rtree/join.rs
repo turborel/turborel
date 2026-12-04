@@ -95,13 +95,15 @@ impl Leaves {
         }
     }
 
-    /// The next pair of entries of the two leaves that meet.
+    /// The next pair of entries of the two leaves that meet. The entries
+    /// are read in place and copied only once they meet, so the loop
+    /// compares each pair as a plain tree's join did.
     fn next_meeting(&mut self) -> Option<(Entry, Entry)> {
-        while let Some(&left) = self.left.get(self.i) {
-            if let Some(&right) = self.right.get(self.j) {
+        while let Some(left) = self.left.get(self.i) {
+            if let Some(right) = self.right.get(self.j) {
                 self.j = self.j.saturating_add(1);
                 if left.bounds.intersects(right.bounds) {
-                    return Some((left, right));
+                    return Some((*left, *right));
                 }
             } else {
                 self.i = self.i.saturating_add(1);
