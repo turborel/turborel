@@ -38816,8 +38816,10 @@ record is of the node as its parse found it, as scans alone read it and
 they read parsed nodes. A loop that kept the window and the stripe in
 locals, or searched the leaf for the next entry held, did more work a
 call than the plain loop, as most entries a window reads are given. The
-loop of D2752 is kept out of line, since set inline its state was made
-ready at every call, a plain leaf's too. An intersection join pairs two
+call reads a plain leaf alone inline, and all else, the next leaf and
+the loop of D2752, out of line. Set inline, that loop's state was made
+ready at every call, a plain leaf's too, and the call grew past what a
+consumer takes into its own loop, as it took a plain tree's scan. An intersection join pairs two
 leaves of none so too, by the loop it had before D2752, and any other
 pair by the loop that gives the rows of each entry standing for overflow
 rows, kept out of line. A

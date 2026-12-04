@@ -63,9 +63,6 @@ impl Scan {
 
     /// The next row of a leaf that holds an entry standing for overflow
     /// rows, each of those rows in turn, or none once the leaf is done.
-    /// Kept out of `next`, whose every call would otherwise set up the
-    /// state of this loop before it reads a plain leaf (RULES.md D2894).
-    #[inline(never)]
     fn next_overflowing(&mut self) -> Option<Result<(Bounds, RowId)>> {
         #[cfg(test)]
         OVERFLOWING_READS.with(|n| n.set(n.get().saturating_add(1)));
@@ -99,22 +96,46 @@ impl Scan {
 impl Iterator for Scan {
     type Item = Result<(Bounds, RowId)>;
 
-    /// A plain leaf is read by the loop here, entry by entry against the
-    /// window, as a tree of no stripe and no overflow rows needs, and any
-    /// other by `next_overflowing` (RULES.md D2894).
+    /// A plain leaf's next entry the window holds, read here, and all else
+    /// out of line in `next_leaf`, so a consumer of the scan may take this
+    /// loop into its own as it took a plain tree's (RULES.md D2894).
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
+        if self.plain
+            && let Some(entry) = self.next_plain()
+        {
+            return Some(Ok((entry.bounds, entry.id)));
+        }
+        self.next_leaf()
+    }
+}
+
+impl Scan {
+    /// The next entry of a plain leaf that the window holds, the place
+    /// moved past it.
+    #[inline]
+    fn next_plain(&mut self) -> Option<Entry> {
+        while let Some(&entry) = self.entries.get(self.at) {
+            self.at = self.at.saturating_add(1);
+            if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The next entry or row once the plain leaf in hand, if any, is done:
+    /// of a leaf that is not plain, or of the leaves read after it.
+    #[inline(never)]
+    fn next_leaf(&mut self) -> Option<Result<(Bounds, RowId)>> {
         if self.failed {
             return None;
         }
         loop {
             if self.plain
-                && let Some(&entry) = self.entries.get(self.at)
+                && let Some(entry) = self.next_plain()
             {
-                self.at = self.at.saturating_add(1);
-                if self.walk.bounds.is_none_or(|b| b.intersects(entry.bounds)) {
-                    return Some(Ok((entry.bounds, entry.id)));
-                }
-                continue;
+                return Some(Ok((entry.bounds, entry.id)));
             }
             if !self.plain
                 && let Some(found) = self.next_overflowing()
@@ -126,7 +147,7 @@ impl Iterator for Scan {
                 Ok(Some(overflowing)) => (self.at, self.plain) = (0, !overflowing && self.walk.tree.stripe().is_none()),
                 Ok(None) => return None,
                 Err(error) => {
-                    self.failed = true;
+                    (self.failed, self.plain) = (true, false);
                     return Some(Err(error));
                 }
             }
