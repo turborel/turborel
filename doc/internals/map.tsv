@@ -827,7 +827,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2914	e12134f1197637a9	
 12-replication	decision	D2915	c0c5c5a73922191d	
 12-replication	decision	D2916	53762bd458a7d60d	
-12-replication	decision	D2918	0000000000000000	
+12-replication	decision	D2918	6807bfb4c1365ed4	D2918 is newly mapped, and the chapter already tells its 08T02 for a login while a database is made a group
 12-replication	decision	D2930	883cb5d20496def9	
 12-replication	decision	D2931	cfa00eae501c9e23	
 12-replication	decision	D2932	31580ce118b9ee0c	
