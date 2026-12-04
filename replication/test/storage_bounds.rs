@@ -105,7 +105,7 @@ fn a_transfer_refused_room_lets_its_staging_go_and_waits() {
     let source = filled(&fs, "/source", 3000_i32);
     let serving = PageDifferences::new(Arc::clone(&fs), Path::new("/serving"));
     let whole = WholeFiles::new(Arc::clone(&fs), "/serving".into());
-    for (n, by_pages) in [(0, true), (1, false)] {
+    for (n, by_pages) in [(0_u8, true), (1_u8, false)] {
         let told = Told::default();
         let dir = format!("/behind{n}");
         let behind = capped(&fs, &dir, &told, 0);

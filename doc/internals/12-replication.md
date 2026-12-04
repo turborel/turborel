@@ -300,8 +300,8 @@ made durable before the database installs anything.
 
 The built-in transfers stage through a file system the database gives,
 which counts each staged byte as it is written and admits each write
-with the install's copy of all staged (D3423). A write refused would
-halt the driver were it returned, so the fetch lets its staging go and
+with the install's copy of all staged (D3423). A refusal returned
+would halt the driver, so the fetch lets its staging go and
 waits, longer than the primary keeps an export no one asks of, before
 it begins again from the manifest. A staging a killed process left is
 removed as the database first opens (D3424).
