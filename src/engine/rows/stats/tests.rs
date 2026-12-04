@@ -112,10 +112,10 @@ fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
     assert_eq!(table.gathered.passes(), 1);
     assert!(table.statistics_first().is_some());
     assert_eq!(table.gathered.passes(), 1, "made once");
-    let value = |v: u64| Value::Exact(Decimal::new(i128::from(v), 0));
+    let number = |v: u64| Value::Exact(Decimal::new(i128::from(v), 0));
     let more = |rows: u64| {
         for n in 0..rows {
-            table.insert(NO_TRANSACTION, vec![value(n), value(n % 10), value(0)]).unwrap();
+            table.insert(NO_TRANSACTION, vec![number(n), number(n % 10), number(0)]).unwrap();
         }
     };
     more(40);
