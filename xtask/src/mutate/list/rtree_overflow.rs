@@ -5,8 +5,9 @@
 //! up, nearest neighbours, a join, a packed load or an estimate, a load's
 //! old generation dropped at once, an overflow tree the meta page does not
 //! name, generations given twice, rows read in turns that stop at the
-//! first (D2890), and a leaf read for overflow rows that holds none or not
-//! read for them though it holds some (D2894).
+//! first (D2890), a leaf read for overflow rows that holds none or not
+//! read for them though it holds some (D2894), and a nearest search's
+//! overflow rows named by another rectangle's place (D2896).
 
 use super::{Mutation, Package};
 
@@ -28,7 +29,7 @@ const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWE
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 18] = [
+pub const RTREE_OVERFLOW: [Mutation; 19] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -208,5 +209,15 @@ pub const RTREE_OVERFLOW: [Mutation; 18] = [
         replacement: "        self.overflowing = false;\n",
         integration: &[],
         unit: &[ONLY, PAST],
+    },
+    Mutation {
+        name: "rtree-overflow-nearest-place",
+        package: Package::Core,
+        breaks: "a nearest search names every overflow entry by the first one's place, so another rectangle's rows are sought",
+        file: "src/engine/rtree/nearest.rs",
+        original: "                Item::Rows(overflowed.len().saturating_sub(1), 0)\n",
+        replacement: "                Item::Rows(0, 0)\n",
+        integration: &[],
+        unit: &["engine::rtree::tests::overflow_reads::nearest_neighbours_keep_each_rectangles_overflow_rows_apart"],
     },
 ];

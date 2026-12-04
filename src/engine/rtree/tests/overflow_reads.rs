@@ -178,3 +178,30 @@ fn only_a_leaf_holding_overflow_rows_is_read_for_them() {
     assert_eq!(rows.len(), 300);
     assert!(scan::overflowing_leaves() > before, "the leaf holding the overflow rows is read for them");
 }
+
+/// Verifies: [DESIGN] D2896, D2752. Of two rectangles each standing for
+/// overflow rows, nearest neighbours give each rectangle's rows with its
+/// own rectangle, in the order an exhaustive sort gives, as each item of
+/// the search names its rectangle and generation by their place beside
+/// the queue.
+#[test]
+fn nearest_neighbours_keep_each_rectangles_overflow_rows_apart() {
+    let other = Bounds::new([300.0_f64, 300.0_f64], [305.0_f64, 310.0_f64]).unwrap();
+    let tree = with_shared(0..300);
+    for row in 0..300_u64 {
+        tree.insert(other, 20_000_u64.saturating_add(row)).unwrap();
+    }
+    assert_eq!(markers(&tree).len(), 2);
+    let budget = MemoryBudget::new(usize::MAX);
+    let query = Bounds::point([200.0_f64, 205.0_f64]).unwrap();
+    let mut expected: Vec<(f64, u64, Bounds)> = (0..2_000).map(|i| (query.distance(point(i)), u64::from(i), point(i))).collect();
+    expected.extend((10_000..10_300).map(|row| (query.distance(shared()), row, shared())));
+    expected.extend((20_000..20_300).map(|row| (query.distance(other), row, other)));
+    expected.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let found: Vec<(f64, u64, Bounds)> = tree.nearest(query, &budget).unwrap().map(|e| e.map(|(d, b, row)| (d, row, b)).unwrap()).collect();
+    assert_eq!(found.len(), expected.len());
+    assert!(
+        found.iter().zip(&expected).all(|(f, e)| f.1 == e.1 && f.2 == e.2 && f.0.total_cmp(&e.0).is_eq()),
+        "each row with its rectangle"
+    );
+}

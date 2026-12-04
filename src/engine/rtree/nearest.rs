@@ -15,7 +15,10 @@
 //! it seeks its first row from there and queues that row, and the row
 //! popped queues the rows after it. So its rows meet the rectangle's other
 //! entries in row-id order, one seek each, and none is held before it is
-//! due.
+//! due. Its rectangle and generation are kept once, beside the queue, and
+//! its items name them by their place there, so no item is larger than an
+//! entry's and the queue's items are as small as a tree of no overflow
+//! rows needs (RULES.md D2896).
 
 mod runs;
 
@@ -45,6 +48,10 @@ pub struct Nearest {
     /// The node read last, its entries' allocation kept for the next.
     scratch: Node,
     held: Reservation,
+    /// The rectangle and generation of each entry standing for overflow
+    /// rows that was queued, by its place, and the memory they hold.
+    overflowed: Vec<(Bounds, u64)>,
+    overflowed_held: Reservation,
     failed: bool,
     visits: Visits,
     /// An insertion may enlarge a branch whose old bound is queued. Its
@@ -93,12 +100,16 @@ impl Metric {
 enum Item {
     Page(Visit),
     Entry(Bounds, RowId),
-    /// The overflow rows of a rectangle and generation from a row on,
-    /// not yet sought.
-    Rows(Bounds, u64, RowId),
-    /// An overflow row of a rectangle and generation, found.
-    Row(Bounds, u64, RowId),
+    /// The overflow rows from a row on of the rectangle and generation at
+    /// a place of `Nearest::overflowed`, not yet sought.
+    Rows(usize, RowId),
+    /// An overflow row of the rectangle and generation at a place of
+    /// `Nearest::overflowed`, found.
+    Row(usize, RowId),
 }
+
+// An item is no larger than an entry's and its tag (RULES.md D2896).
+const _: () = assert!(size_of::<Item>() <= size_of::<(Bounds, RowId)>() + size_of::<u64>());
 
 #[derive(Clone, Copy)]
 struct Queued {
@@ -110,7 +121,7 @@ impl Queued {
     fn tie(self) -> (u8, u64) {
         match self.item {
             Item::Page(visit) => (0, visit.id.0),
-            Item::Entry(_, row) | Item::Rows(_, _, row) | Item::Row(_, _, row) => (1, row),
+            Item::Entry(_, row) | Item::Rows(_, row) | Item::Row(_, row) => (1, row),
         }
     }
 }
@@ -180,6 +191,7 @@ impl Nearest {
 
     fn from_root(tree: RTree, root: Visit, query: Bounds, budget: &Arc<MemoryBudget>, metric: Metric) -> Result<Nearest> {
         let held = budget.reserve(0, "the R-tree nearest-neighbour frontier")?;
+        let overflowed_held = budget.reserve(0, "the R-tree nearest-neighbour frontier")?;
         let scratch = Node::empty(0, 0);
         let mut nearest = Nearest {
             _pin: tree.pin(),
@@ -189,6 +201,8 @@ impl Nearest {
             queue: Runs::new(),
             scratch,
             held,
+            overflowed: Vec::new(),
+            overflowed_held,
             failed: false,
             visits: Visits::default(),
             last: None,
@@ -217,12 +231,21 @@ impl Nearest {
             None
         };
         let (metric, query, leaf) = (self.metric, self.query, node.level == 0);
+        if node.overflowing {
+            let more = node.entries.iter().filter(|entry| entry.overflowed()).count();
+            let places = self.overflowed.len().checked_add(more).ok_or_else(exhausted)?;
+            let bytes = places.checked_mul(size_of::<(Bounds, u64)>()).ok_or_else(exhausted)?;
+            self.overflowed_held.resize(bytes)?;
+            self.overflowed.try_reserve_exact(more).map_err(|_| exhausted())?;
+        }
         let level = node.level.saturating_sub(1);
         let count = node.entries.len().saturating_add(usize::from(sibling.is_some()));
+        let overflowed = &mut self.overflowed;
         let entries = node.entries.iter().map(|entry| {
             let priority = metric.distance(entry.bounds, query, leaf);
             let item = if leaf && entry.overflowed() {
-                Item::Rows(entry.bounds, entry.id, 0)
+                overflowed.push((entry.bounds, entry.id));
+                Item::Rows(overflowed.len().saturating_sub(1), 0)
             } else if leaf {
                 Item::Entry(entry.bounds, entry.id)
             } else {
@@ -284,12 +307,12 @@ impl Iterator for Nearest {
             };
             let (bounds, row) = match queued.item {
                 Item::Entry(bounds, row) => (bounds, row),
-                Item::Row(bounds, generation, row) => match self.queue_rows(queued.distance, (bounds, generation), row.checked_add(1)) {
-                    Ok(()) => (bounds, row),
+                Item::Row(place, row) => match self.queue_rows(queued.distance, place, row) {
+                    Ok(bounds) => (bounds, row),
                     Err(error) => return Some(Err(self.fail(error))),
                 },
-                Item::Rows(bounds, generation, from) => {
-                    if let Err(error) = self.seek_row(queued.distance, (bounds, generation), from) {
+                Item::Rows(place, from) => {
+                    if let Err(error) = self.seek_row(queued.distance, place, from) {
                         return Some(Err(self.fail(error)));
                     }
                     continue;
@@ -311,20 +334,28 @@ impl Iterator for Nearest {
 }
 
 impl Nearest {
-    /// Queues the overflow rows of `bounds` and `generation` from `from`,
-    /// if a row may be left there.
-    fn queue_rows(&mut self, distance: f64, (bounds, generation): (Bounds, u64), from: Option<RowId>) -> Result<()> {
-        let Some(from) = from else { return Ok(()) };
-        let queued = Queued { distance, item: Item::Rows(bounds, generation, from) };
-        self.queue.add(1, std::iter::once(queued), &mut self.held)
+    /// The rectangle and generation at `place` of `overflowed`.
+    fn overflowed(&self, place: usize) -> Result<(Bounds, u64)> {
+        self.overflowed.get(place).copied().ok_or_else(|| corrupt("a nearest-neighbour overflow item names no entry"))
     }
 
-    /// Queues the first overflow row of `bounds` and `generation` at or
-    /// after `from`, if there is one.
-    fn seek_row(&mut self, distance: f64, (bounds, generation): (Bounds, u64), from: RowId) -> Result<()> {
+    /// Queues the overflow rows after `row` of the entry at `place`, if a
+    /// row may be left there, and gives the entry's rectangle.
+    fn queue_rows(&mut self, distance: f64, place: usize, row: RowId) -> Result<Bounds> {
+        let (bounds, _) = self.overflowed(place)?;
+        let Some(from) = row.checked_add(1) else { return Ok(bounds) };
+        let queued = Queued { distance, item: Item::Rows(place, from) };
+        self.queue.add(1, std::iter::once(queued), &mut self.held)?;
+        Ok(bounds)
+    }
+
+    /// Queues the first overflow row at or after `from` of the entry at
+    /// `place`, if there is one.
+    fn seek_row(&mut self, distance: f64, place: usize, from: RowId) -> Result<()> {
+        let (bounds, generation) = self.overflowed(place)?;
         let marker = Entry { bounds, id: generation, value: 0 };
         let Some(row) = self.tree.overflow_from(&marker, from)? else { return Ok(()) };
-        let queued = Queued { distance, item: Item::Row(bounds, generation, row) };
+        let queued = Queued { distance, item: Item::Row(place, row) };
         self.queue.add(1, std::iter::once(queued), &mut self.held)
     }
 

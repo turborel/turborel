@@ -1197,6 +1197,7 @@ as the core of its verification approach (§8).
 | D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
 | D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a leaf of none by a loop that looks for none |
 | D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
+| D2896 | A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -38852,6 +38853,26 @@ equality's operands in either order, and that one of other constants
 shares none. Another holds conditions the same or not part by part, and
 one that a probe's `?` placed by a constant of another form, or by a call
 of a routine bound again, is not the same.
+
+#### D2896. A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place
+
+D2752 queues an entry standing for overflow rows as those rows from a
+row on, and each row found as itself, and each such item held the
+entry's rectangle, its generation and a row. That made every item of
+the queue larger than an ordinary entry's, so a search of a tree of no
+overflow rows moved and compared larger items too, and its queue held
+more memory for the same entries.
+
+So the rectangle and generation of each such entry the search queues are
+kept once, in a list beside the queue, charged to the query's memory as
+the queue is, and its items name them by their place in that list with
+the row. No item is then larger than an ordinary entry and its tag,
+which a check at compile time holds, so the queue of a tree of no
+overflow rows is as small as before D2752. The list is filled only from
+a leaf whose parse found such an entry (D2894), and its room is reserved
+before the leaf's entries are queued. A unit test queues the rows of two
+rectangles standing for overflow rows and holds that each row is given
+with its own rectangle in the order an exhaustive sort gives.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
