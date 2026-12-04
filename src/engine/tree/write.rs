@@ -78,6 +78,25 @@ impl BLinkTree {
         Ok(value)
     }
 
+    /// \[DESIGN\] What `read` makes of the value of `key`, if it is in the
+    /// tree. It is handed the value where it lies in its leaf, under the
+    /// leaf's latch, so a caller that only decodes it copies nothing out
+    /// and allocates nothing (RULES.md D2906).
+    ///
+    /// # Errors
+    ///
+    /// As `get`, and `read`'s.
+    pub fn get_with<R>(&self, key: &[u8], read: impl FnOnce(&[u8]) -> Result<R>) -> Result<Option<R>> {
+        let op = self.epochs.guard();
+        let mut path = Path { tallied: true, ..Path::default() };
+        let found = |leaf: &Node<'_>| match leaf.search(key)? {
+            Ok(at) => leaf.value(at).and_then(read).map(Some),
+            Err(_) => Ok(None),
+        };
+        let (_, value) = self.descend((op.within(), Target::Key(key)), 0, &mut path, found)?;
+        Ok(value)
+    }
+
     /// \[DESIGN\] As `get`, for a write over the value found
     /// (`replace_found`), which then starts from the leaf this read
     /// reached (RULES.md D446). A table's row is read from the leaf noted

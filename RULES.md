@@ -1193,6 +1193,7 @@ as the core of its verification approach (§8).
 | D2903 | An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place |
 | D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
 | D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
+| D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38684,6 +38685,20 @@ of the directory is now a call of its own, cold and out of line
 (`slots_read` in `engine/hash/heads.rs`), and the three steps are
 inlined. What is read is as before, so no test tells the two apart, and
 the benchmark of absent keys is its check.
+
+#### D2906. A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated
+
+A search of a full-text index gives each document it finds by its
+number's entry, a look up in the index's tree. Each look up built its
+key in a new vector, copied the entry's value out into another, and
+decoded the copy, so a search of a common word made two allocations and
+two frees for each of the thousands of documents it gave, and they were
+a tenth of its time. The tree now has `get_with`, which hands a reader
+the value where it lies in its leaf, under the leaf's latch, and gives
+what the reader makes of it (`engine/tree/write.rs`). A search builds
+the key on the stack and decodes the entry in place
+(`index/fulltext/search.rs`), and allocates nothing for it. What is
+given is as before.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
