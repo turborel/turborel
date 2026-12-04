@@ -10,7 +10,7 @@
 //!
 //! INFORMATION_SCHEMA.OWNER_RECOVERY shows it, a row or none, to the
 //! owner, to a holder of REPLICATION_ADMIN and to a user granted the role
-//! MONITOR the owner created, and to no other user. It holds no password
+//! MONITOR, and to no other user. It holds no password
 //! or verifier. Only the member that staged the recovery decides its
 //! outcome, so only it shows a row.
 

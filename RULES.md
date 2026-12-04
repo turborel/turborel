@@ -1230,6 +1230,13 @@ as the core of its verification approach (§8).
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3270 | A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting |
+| D3271 | A recovery's outcome is STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and, when recovered, the log position its database had applied as it first held the new verifier |
+| D3272 | The outcome is a file of version 1 beside the request, written whole, after the request by the command and before the request's removal by the node |
+| D3273 | A node reads the outcome as it starts, so it survives a restart, and a later recovery staged replaces it |
+| D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
+| D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
+| D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
 
 ### The project
 
@@ -39312,6 +39319,80 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3270. A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting
+
+`turboreld user recover` stages a request on a stopped member, and its
+node removes the request once its database holds the new verifier or
+another (D2913). The outcome was told only in the event log, so a
+program could not tell from SQL a request superseded from one still
+waiting, as neither leaves the request and neither signs in by the
+password asked for. The member now keeps the outcome after the request
+is gone, until the next recovery staged replaces it.
+
+#### D3271. A recovery's outcome is STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and, when recovered, the log position its database had applied as it first held the new verifier
+
+STAGED is written by the command, ASKED as the node first notes the
+owner's verifier and asks, and RECOVERED or SUPERSEDED as it decides,
+with when that was. The node learns of the change by its own database
+holding the new verifier, not by the primary's answer, so it cannot name
+the record's own position. It keeps the position its database had
+applied as it first saw the change, which the node looks at each tick,
+so the record that set the verifier is at or before it. No password or
+verifier is kept or shown.
+
+#### D3272. The outcome is a file of version 1 beside the request, written whole, after the request by the command and before the request's removal by the node
+
+The file `owner-recovery-outcome` holds its format, 1, the state's byte,
+then a flag and a value for each of the staged time, the ended time and
+the position. It is written as the request is, beside its name, synced,
+renamed into place and the directory synced (D2910). The command writes
+it after the request, so a crash between leaves a request and no
+outcome, which the node shows staged at no known time, never an outcome
+of a request not there. The node writes its outcome before it removes
+the request, so a crash between decides the request again and the
+outcome stands. A step already kept is not written again. VERSIONING.md
+lists the request and the outcome.
+
+#### D3273. A node reads the outcome as it starts, so it survives a restart, and a later recovery staged replaces it
+
+The node loads the outcome as it starts, before it asks, and keeps it in
+memory beside the file for the view. So a member stopped and started
+again shows the outcome it had, ASKED again until it decides, and an
+ended outcome with the same times and position.
+
+#### D3274. INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER
+
+The outcome belongs to a replica's node, like REPLICAS, and has a
+state, two times and a position, which as columns of SERVER would be
+null on every database of no group. So it is a view of its own,
+INFORMATION_SCHEMA.OWNER_RECOVERY, of one row or none, with STATE,
+STAGED_AT, ENDED_AT and RECOVERED_LSN, registered as the node starts, as
+REPLICAS is. A database of no group has no such view, as `user recover`
+sets its owner's password at once.
+
+#### D3275. The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none
+
+After a recovery superseded the requested password does not sign in, so
+a view the owner alone could read could not be read then. The view shows
+its row to the owner, to a holder of REPLICATION_ADMIN, who runs the
+group for the owner (D2952), and to a holder of MONITOR, and any other
+user sees no row, as every view MONITOR opens
+shows none to them (D520). It names nothing of a node's layout, so a
+monitor sees it whole.
+
+#### D3276. Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row
+
+Superseded is decided on the member that staged the request, which
+alone noted the verifier it replaces, and the change it asked for is the
+group's like any change of a user. So only that member keeps an outcome
+and shows a row. Every other member shows none, and its USERS and a
+sign-in show the owner's password as the group logged it. The test
+stages a recovery on one member, reads ASKED with no primary to log it,
+RECOVERED once the group does, and SUPERSEDED after the owner changed the
+noted password first, each again after that member restarts, all as a
+holder of MONITOR, while another member and a user of no such role show
+no row (`turboreld/test/recovery_outcome.rs`).
 
 ## 2. Project layout
 

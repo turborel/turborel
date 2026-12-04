@@ -116,6 +116,7 @@ version, and comes with a major release (see
 | Linear referencing values | 1 | the value's first byte | `spatial/lr/codec.rs` |
 | Encrypted page sealing | 1 | the sealed header | `aes/src/sealer.rs` |
 | Replication state in the journal | 1 | its first byte | `replication/src/vr/frame.rs`, `STATE_FORMAT` |
+| Requests in a stopped member's directory, an owner recovery (`owner-recovery`) and a take-out (`alone`), and the recovery's outcome (`owner-recovery-outcome`) (RULES.md D2910, D2914, D3272) | 1 | each file's first byte | `server/src/replication/staged.rs`, `FORMAT`; `server/src/replication/outcome.rs`, `FORMAT` |
 | Replication connection, its hello and the offer after it of capabilities, a group and the threads a member gives a part, an offer cut short stating no threads, and the first bytes of its frames (RULES.md D1680, D1518) | 1, a capability added without a new version | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `net/hello.rs`; `replication/src/capabilities.rs` |
 | Replication connection, an ask for a run of an index's whole structure among its frames (tag 13, RULES.md D1584) | 1 | its hello, `TBREPL\0\x01` | `server/src/replication/net.rs`, `server/src/replication/wholes.rs` |
 | Connection of a query's parts between members, and its messages (RULES.md D1515, D1680) | 1, a capability added without a new version | its hello, `TBPART\0\x01` | `server/src/replication/parts.rs`, `HELLO`; `parts/wire.rs` |

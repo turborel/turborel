@@ -6,7 +6,10 @@
 //! uncommitted, the member taken out again though alone, the numbers the
 //! group gave forgotten, and the request never removed. Of the commands,
 //! the directory written while a server holds it, and a directory of no
-//! journal taken.
+//! journal taken. Of the outcome (RULES.md D3270 to D3276), its end and
+//! its asking left unkept, its position dropped, its file not read as the
+//! node starts nor written by the command, any flag read as set, and its
+//! row shown to every user.
 
 use super::super::{Mutation, Package};
 
@@ -26,11 +29,17 @@ const ALONE: &str = "vr::recovery::tests::a_member_taken_out_enters_the_next_epo
 const KEPT: &str = "vr::recovery::tests::a_member_alone_already_is_kept_and_one_of_no_state_refused";
 /// The program's test of a group recovering its owner's password.
 const RECOVERS: &str = "recovered::a_group_recovers_its_owners_lost_password";
+/// The test of an outcome's file.
+const READS_BACK: &str = "replication::outcome::tests::an_outcome_reads_back";
+/// The program's test of the outcome kept and shown.
+const SHOWN: &str = "recovery_outcome::a_recovery_outcome_is_kept_and_shown";
+/// The outcome's file and view.
+const OUTCOME: &str = "server/src/replication/outcome.rs";
 /// The program's test of a member taken out and grown back.
 const GROWS: &str = "taken_out::a_member_taken_out_grows_back_to_three";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OWNER_RECOVERY: [Mutation; 10] = [
+pub const OWNER_RECOVERY: [Mutation; 17] = [
     Mutation {
         name: "owner-recovery-replaces-any",
         package: Package::Server,
@@ -129,6 +138,76 @@ pub const OWNER_RECOVERY: [Mutation; 10] = [
         original: "if !fs.exists(&dir.join(JOURNAL)).map_err(failed)? {",
         replacement: "if false {",
         integration: &["recovered::user_recover_alone_and_on_no_member", "taken_out::alone_is_refused_but_on_a_member_that_ran"],
+        unit: &[],
+    },
+    Mutation {
+        name: "outcome-end-unkept",
+        package: Package::Server,
+        breaks: "a recovery recovered or superseded is not kept as its outcome before its request is removed",
+        file: OWNER,
+        original: "stepped(shown, (fs, dir), state, lsn)?;",
+        replacement: "",
+        integration: &[],
+        unit: &[STEPS],
+    },
+    Mutation {
+        name: "outcome-asked-unkept",
+        package: Package::Server,
+        breaks: "a recovery asked of the primary is not kept as ASKED",
+        file: OWNER,
+        original: "stepped(shown, (fs, dir), State::Asked, None)?;",
+        replacement: "",
+        integration: &[],
+        unit: &[STEPS],
+    },
+    Mutation {
+        name: "outcome-position-dropped",
+        package: Package::Turboreld,
+        breaks: "a recovery recovered shows no position of the log",
+        file: OWNER,
+        original: "(State::Recovered, db.applied_position()?)",
+        replacement: "(State::Recovered, None)",
+        integration: &[SHOWN],
+        unit: &[],
+    },
+    Mutation {
+        name: "outcome-unread",
+        package: Package::Turboreld,
+        breaks: "a node started again forgets the outcome its member kept",
+        file: OWNER,
+        original: "Shown::of(super::outcome::kept(&fs, &dir)?)",
+        replacement: "Shown::of(None)",
+        integration: &[SHOWN],
+        unit: &[],
+    },
+    Mutation {
+        name: "outcome-unstaged",
+        package: Package::Turboreld,
+        breaks: "`user recover` keeps no outcome STAGED, so when it was staged is not known",
+        file: MEMBER,
+        original: "outcome::keep(fs, dir, &outcome::Outcome::staged_now()).map_err(|e| e.to_string())?;",
+        replacement: "",
+        integration: &[SHOWN],
+        unit: &[],
+    },
+    Mutation {
+        name: "outcome-flag-loose",
+        package: Package::Server,
+        breaks: "a flag of an outcome's file other than 0 or 1 is read as set, not refused as corrupt",
+        file: OUTCOME,
+        original: "        _ => Err(r.corrupt(\"its flag is neither 0 nor 1\")),",
+        replacement: "        _ => Ok(true),",
+        integration: &[],
+        unit: &[READS_BACK],
+    },
+    Mutation {
+        name: "outcome-shown-to-all",
+        package: Package::Turboreld,
+        breaks: "a user holding neither MONITOR nor REPLICATION_ADMIN sees the outcome",
+        file: OUTCOME,
+        original: "if !seen.administers_replication() && !seen.may_monitor() {",
+        replacement: "if false {",
+        integration: &[SHOWN],
         unit: &[],
     },
 ];

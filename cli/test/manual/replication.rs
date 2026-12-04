@@ -108,7 +108,7 @@ pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
     false
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D57. The examples of the
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D57, D3274. The examples of the
 /// chapter of replication run as printed, by OWNER, the database's owner,
 /// on member 1 as it serves view 0, its links to the others up. The
 /// members the pages name `dbN.example.com:7423` are reached at their own
@@ -147,7 +147,7 @@ fn the_replication_examples_run_as_printed() {
         let shown = owner.shown(&run);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 3, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 4, "it shows its examples' output");
     drop(owner);
     for m in group {
         m.replica.stop(&m.db).unwrap();
