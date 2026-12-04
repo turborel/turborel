@@ -578,15 +578,20 @@ fn the_spatial_network_examples_run_as_printed() {
     assert!(Client::of(&db, "ANN").page("sql/18-spatial-networks.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8. The SQL Reference Manual's
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D473. The SQL Reference Manual's
 /// chapters of full-text search and its patterns, and the guide to it,
 /// each in a database of its own, run as printed, as ANN, each file a
-/// page shows made imported.
+/// page shows made imported. The pages' plans are estimated without the
+/// statistics the maintenance gathers once a plan has read a table, so
+/// the maintenance is left to be asked for. Run in the background, it
+/// could gather them between a query and the EXPLAIN after it, and the
+/// plan show another estimate.
 #[test]
 fn the_fulltext_examples_run_as_printed() {
     let scratch = Scratch::new("manual-fulltext");
     for page in ["sql/08-fulltext.md", "sql/09-fulltext-patterns.md", "data/01-fulltext.md"] {
         let db = Database::new();
+        db.set_job_policy(turborel::threads::JobPolicy::Manual).unwrap();
         assert!(Client::of(&db, "ANN").run(page, &examples(page), Some(&scratch)) > 0, "{page} shows its examples' output");
     }
 }
