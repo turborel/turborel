@@ -93,7 +93,7 @@ fn distinct_set_functions_are_regrouped_by_their_part() {
             "SELECT G, COUNT(DISTINCT N) FROM {t} GROUP BY G",
             "SELECT G, COUNT(DISTINCT N), SUM(N), COUNT(*), MAX(K) FROM {t} GROUP BY G",
             "SELECT H, COUNT(DISTINCT N), SUM(DISTINCT G) FROM {t} GROUP BY H",
-            "SELECT H, N, COUNT(DISTINCT K / 1000) FROM {t} GROUP BY H, N",
+            "SELECT H, N, COUNT(DISTINCT FLOOR(K / 1000)) FROM {t} GROUP BY H, N",
             "SELECT G, COUNT(DISTINCT N) FROM {t} GROUP BY G HAVING COUNT(DISTINCT N) > 8",
             "SELECT H, AVG(DISTINCT N) FROM {t} WHERE K < 5000 GROUP BY H",
         ] {
@@ -206,10 +206,10 @@ fn a_second_grouping_made_in_a_table_gives_the_plans_groups() {
     for sql in [
         "SELECT B, COUNT(DISTINCT N) FROM T GROUP BY B",
         "SELECT B, V, COUNT(DISTINCT N), COUNT(*) FROM T GROUP BY B, V",
-        "SELECT B, COUNT(DISTINCT K / 2), SUM(N) FROM T GROUP BY B",
-        "SELECT V, SUM(DISTINCT K / 3), AVG(DISTINCT N) FROM T GROUP BY V",
+        "SELECT B, COUNT(DISTINCT FLOOR(K / 2)), SUM(N) FROM T GROUP BY B",
+        "SELECT V, SUM(DISTINCT FLOOR(K / 3)), AVG(DISTINCT N) FROM T GROUP BY V",
         "SELECT B, MAX(DISTINCT V), COUNT(DISTINCT V), MIN(F) FROM T GROUP BY B",
-        "SELECT N, COUNT(DISTINCT B), SUM(DISTINCT K / 5) FROM T GROUP BY N HAVING COUNT(DISTINCT B) > 2",
+        "SELECT N, COUNT(DISTINCT B), SUM(DISTINCT FLOOR(K / 5)) FROM T GROUP BY N HAVING COUNT(DISTINCT B) > 2",
     ] {
         let (alone, together, shown) = both(&a, sql);
         assert!(regrouped_part(&shown), "{sql}\n{shown}");
@@ -318,7 +318,7 @@ fn parts_merged_from_their_columns_give_the_plans_groups() {
     }
     let (_texts, t) = texts();
     for sql in [
-        "SELECT B, MAX(V), SUM(N), COUNT(*), COUNT(DISTINCT K / 2) FROM T GROUP BY B",
+        "SELECT B, MAX(V), SUM(N), COUNT(*), COUNT(DISTINCT FLOOR(K / 2)) FROM T GROUP BY B",
         "SELECT B, SUM(F), COUNT(N), COUNT(DISTINCT N) FROM T GROUP BY B",
         "SELECT B, SUM(N), COUNT(DISTINCT N), COUNT(DISTINCT V) FROM T GROUP BY B",
     ] {

@@ -24,9 +24,9 @@ silicon and Intel) and Windows (x86-64), and published as the release
 | Windows, x86-64 | [turborel-0.1.0-x86_64-pc-windows-msvc.zip](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.zip) | [turborel-0.1.0-x86_64-pc-windows-msvc.msi](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.msi) |
 
 Each archive holds the two programs [What is installed](#what-is-installed)
-describes, with the license and the README. Before 1.0.0 a database made
-by one minor release may not open with another
-([VERSIONING.md](../../VERSIONING.md#before-100)).
+describes, with the license and the README. A database made by an
+earlier release from 0.1.0 opens with it
+([VERSIONING.md](../../VERSIONING.md#compatibility)).
 
 The macOS package installs both programs in `/usr/local/bin`, which is on
 the path of every shell. It is opened from the Finder, or installed from
@@ -163,8 +163,9 @@ The nightly is not a release. It is for trying what main has before the
 next release. Each change on main that passes every check is built for
 the same platforms and published as the pre-release
 [nightly](https://github.com/turborel/turborel/releases/tag/nightly). Each build replaces the one
-before, so its files keep their addresses. A nightly may not open a
-database another build made. Its `SHA256SUMS` and attestations are
+before, so its files keep their addresses. A nightly opens the
+databases releases made, and a database a nightly made may use a feature
+an earlier release refuses. Its `SHA256SUMS` and attestations are
 checked as a release's are, and it is signed by no certificate.
 
 | Platform | File |

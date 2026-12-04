@@ -8,19 +8,18 @@ A release is numbered MAJOR.MINOR.PATCH. One number covers the library,
 the server, the client and the command-line client, which work together
 when they are of one release. Each major release has a codename, as may
 a minor or patch release that marks a large step. Any other release
-carries its predecessor's. A release before 1.0.0 has none.
+carries its predecessor's. A release of 0.y.z has none.
 
 | Release | Codename |
 |---|---|
 | 0.y.z | none |
 | 1.0.0 | Sprout |
 
-The current release is 0.1.0. While the version is 0.y.z, a minor release
-may change SQL, API, protocol and files, and a database made by one minor
-release may not open with another. A patch release, as 0.1.0 to 0.1.1,
-only fixes. From 1.0.0 a patch fixes, a minor adds,
-and only a major release takes away. [VERSIONING.md](../../VERSIONING.md)
-says what each may change.
+The current release is 0.1.0, and it is stable. A patch release, as
+0.1.0 to 0.1.1, only fixes. A minor release, as 0.1.1 to 0.2.0, adds and
+keeps what was. Only a major release may take something away, and it
+need not. Releases of 0.y.z and of 1.y.z make the same promise.
+[VERSIONING.md](../../VERSIONING.md) says what each may change.
 
 The programs print their release.
 
@@ -38,9 +37,9 @@ terminal.
 
 The files a database is kept in, the values and index structures stored
 in them, and the protocols have version numbers of their own. A version a
-release does not know is refused. Before 1.0.0 every one is 1, and a
-format may change in a minor release without its version changing, so a
-database made by one minor release may not open with another
+release does not know is refused. Every one is 1 from 0.1.0, and stays 1
+for as long as no change needs another, whatever the release's number,
+so a database made by one release opens with every later one
 ([VERSIONING.md](../../VERSIONING.md#format-and-protocol-versions) lists
 each, with where it is written).
 

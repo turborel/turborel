@@ -158,8 +158,9 @@ The members change by SQL on the primary (D57). The primary appends the
 database's own record of the change as the last record of its epoch,
 marked with the next epoch's members, and takes no record after it. Once
 the mark is committed, the members of the new epoch begin it, newcomers
-join by the recovery protocol, and a member leaving serves nothing more
-once a record of the new epoch has committed (D1421, D1431). A member's
+join by the recovery protocol, and a member leaving serves no client
+from the moment it learns it leaves, though it answers the new members
+until they are normal in the epoch (D1421, D1431, D3330). A member's
 number is never given again, so a number names one member for the
 group's whole life (D1421). The owner changes the members and moves
 the primary, and so does a user the owner grants REPLICATION_ADMIN. The
@@ -187,6 +188,18 @@ stops the database's changes, each refused after as a connection lost
 (D1618). A sync of a record its service left in doubt is a connection
 lost too, even once the member rejoined and the log of a later view no
 longer reaches the record (D2792).
+
+A replica that serves again does so in a new service, and its start
+counts the log it took over committed. A commit of the earlier service
+still waiting on its sync is not answered by that count, as the later
+view may hold another's record at that position. The driver numbers its
+services as they begin and keeps, in memory alone, the position committed
+at the end of each. A promoted database writes through a log of
+its own service, so a sync through it is answered by what that service
+committed once it ended, and the log takes no record once a later
+service began (`driver/services.rs`, D3112). A record committed just
+before the service ended, as a reconfiguration's is, is still answered
+committed.
 
 ## 12.4 A database that follows
 

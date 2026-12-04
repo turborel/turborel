@@ -10,6 +10,7 @@ use turborel::params::ParameterType;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Value};
 
+mod compared;
 mod specialization;
 
 fn text(s: &str) -> Value {
@@ -73,8 +74,8 @@ fn a_prepared_query_is_described_and_opened_with_values() {
 /// COALESCE's first operand [j], of the first WHEN operand [k] and of
 /// NULLIF's other [l]; in LIKE, CHARACTER VARYING of the longest length
 /// [s]. Its value cast to it [§17.9 GR5g], unpadded, a number as its
-/// literal, a string past 32767 characters cut [§6.10 GR6c ii], the
-/// warning not raised.
+/// literal, and a string past 32767 characters refused with 07006, not cut
+/// to the longest length (RULES.md D3365).
 #[test]
 fn a_parameter_takes_its_type_from_where_it_stands() {
     let (_db, s) = session();
@@ -92,7 +93,9 @@ fn a_parameter_takes_its_type_from_where_it_stands() {
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ? ORDER BY K", &[text("%O%")]), ["2", "3"]);
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[int(5)]).len(), 0, "a number, as its literal");
     assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[Value::Null]).len(), 0, "unknown");
-    assert_eq!(query(&s, "SELECT K FROM T WHERE N LIKE ?", &[text(&format!("{}B", "%".repeat(32_767)))]).len(), 3, "cut: the B gone");
+    let like = s.prepare("SELECT K FROM T WHERE N LIKE ?").unwrap();
+    let past = s.open_prepared(&like, &[text(&format!("{}B", "%".repeat(32_767)))]).map(|_| ()).unwrap_err();
+    assert_eq!(past.sqlstate().as_str(), "07006", "never cut, the B gone");
     assert_eq!(query(&s, "SELECT K FROM T WHERE (K, N) = (?, ?)", &[int(1), text("ANN")]), ["1"]);
 }
 
@@ -199,9 +202,10 @@ fn prepared_writes_take_their_columns_types() {
 /// of a comparison or BETWEEN [i], as a table value constructor's value in
 /// every row outside an INSERT [j], as IN's value and its list's first
 /// [k], as both of POSITION's operands [l], of UPPER [n], TRIM [o] and
-/// SUBSTRING's string [p]; and where GR5 gives none, as a CASE result and a
-/// setting's value. BIT_LENGTH's is CHARACTER VARYING; beside a binary
-/// string, one of || is BINARY VARYING.
+/// SUBSTRING's string [p]; and where GR5 gives none, as every result of a
+/// CASE and a setting's value. BIT_LENGTH's is CHARACTER VARYING; beside a
+/// binary string, one of || is BINARY VARYING; a CASE result beside a
+/// string result is CHARACTER VARYING (RULES.md D3363).
 #[test]
 fn a_parameter_with_no_type_is_refused() {
     let (_db, s) = session();
@@ -222,7 +226,7 @@ fn a_parameter_with_no_type_is_refused() {
         "SELECT TRIM(?) FROM T",
         "SELECT SUBSTRING(? FROM 1) FROM T",
         "SELECT ? || ? FROM T",
-        "SELECT CASE WHEN K = 1 THEN ? ELSE 'b' END FROM T",
+        "SELECT CASE WHEN K = 1 THEN ? ELSE ? END FROM T",
         "SET LOCKS.WAIT = ?",
     ];
     for sql in refused {
@@ -235,6 +239,10 @@ fn a_parameter_with_no_type_is_refused() {
     assert_eq!(bits.inputs(), [ParameterType::Varying]);
     let joined = s.prepare("SELECT X'AB' || ? FROM T").unwrap();
     assert_eq!(joined.inputs(), [ParameterType::Of(DataType::VarBinary { length: turborel::value::MAX_BINARY_LENGTH })]);
+    // [ISO/IEC 9075-2:2023 §20.7 GR5a xvii] (RULES.md D3363) A CASE's `?`
+    // result takes the other results' type, widened; all `?`s take none.
+    let result = s.prepare("SELECT CASE WHEN K = 1 THEN ? ELSE 'b' END FROM T").unwrap();
+    assert_eq!(result.inputs(), [ParameterType::Of(DataType::varying(turborel::value::MAX_CHARACTER_LENGTH))]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.2 SR2, §17.6 GR4a, §17.9

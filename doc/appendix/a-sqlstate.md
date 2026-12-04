@@ -54,7 +54,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 07003 | Dynamic SQL error: a cursor specification cannot be executed |
 | 07004 | Dynamic SQL error: a USING clause is needed for the dynamic parameters |
 | 07005 | Dynamic SQL error: a prepared statement is no cursor specification |
-| 07006 | Dynamic SQL error: restricted data type attribute violation: a value of a type not cast to its parameter's or item's |
+| 07006 | Dynamic SQL error: restricted data type attribute violation: a value of a type not cast to its parameter's or item's, or a string longer than the longest of its kind given for a dynamic parameter |
 | 07007 | Dynamic SQL error: an INTO clause is needed for the columns |
 | 07008 | Dynamic SQL error: invalid descriptor count: COUNT less than 0 or more than the occurrences |
 | 07009 | Dynamic SQL error: invalid descriptor index: an item number not of the occurrences |
@@ -336,6 +336,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS |
 | TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 |
 | TBR03 | A hand-over of a replica group's primacy, by ALTER DATABASE REPLICATION PRIMARY TO, is refused, its member no member, this node, or not caught up within a view timeout. The primary serves on. SQLCODE -910 |
+| TBR04 | A statement on a member removed from its replica group, which learned it entered an epoch that does not name it. Its database serves nothing, not even a read, until its server is stopped. A backup's refusal of a change is 25000. SQLCODE -917 |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

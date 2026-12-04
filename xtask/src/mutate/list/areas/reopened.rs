@@ -34,7 +34,7 @@ pub const REOPENED: [Mutation; 6] = [
         name: "primary-committed-not-journaled",
         package: Package::Replication,
         breaks: "a primary's driver keeps no record in its journal of the records its database wrote that the group committed",
-        file: "replication/src/driver.rs",
+        file: "replication/src/driver/steps.rs",
         original: "            self.journal.delivered(delivered)?;\n",
         replacement: "",
         integration: &["driver::a_primary_opened_again_holds_what_its_group_committed"],
