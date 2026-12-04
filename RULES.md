@@ -1179,6 +1179,7 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 | D3100 | A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log |
 | D3101 | A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position |
 | D3102 | A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt |
@@ -35196,7 +35197,8 @@ names that timestamp (`stamped`, `db/image.rs`), a primary's latest
 commit and a following database's highest timestamp a followed log
 named. At open it is the image's, or a commit's the log names after the
 image. Recovery writes the log to its end, so the log is read to there.
-A following database's files hold no change past where its newest table
+It reads those commits as its replay reads the log, so the log is read
+once, not once for them and again for the replay. A following database's files hold no change past where its newest table
 is durable (`TableStorage::durable_through`), so the log is read to
 there. The clock then holds the timestamp as named, so the next image
 names none lower.
@@ -38357,6 +38359,29 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
+
+The end of a transaction that leaves a table with maintenance due notes
+it, and asked for the maintenance job (D31, D55). Asking takes the job's
+lock and its thread's, and wakes the thread. A busy table has maintenance
+due at nearly every end, as its statistics are due long before their
+pass is spaced enough to be made (D407). So nearly every end asked, and
+the job ran a round every few commits that found nothing it could do
+yet, and looked again at once as the next end asked.
+
+So the database keeps whether the job was asked for since it last took
+the tables noted (`Transactions::ask_maintenance`). An end asks only if
+it was not, and taking the tables makes it so again, under the lock of
+the tables noted. A table noted after the job took them is either seen by
+an end that then asks, or noted before the take and taken. A round that
+did no work while a table is still due looks again a second later, as
+before, and counts as asked until then
+(`Transactions::maintenance_looks_again`). So the ends meanwhile do not
+ask. Work an end notes meanwhile waits for that second at most, which no
+transaction waits on. The pass collecting garbage is asked for as before
+(D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
+as no thread looks again by itself.
 
 ### The cluster
 
