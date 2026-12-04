@@ -119,7 +119,7 @@ fn a_served_database_replicates_on_its_own() {
     }
     let limited = format!("{CAP},NODE");
     for node in &nodes {
-        assert_eq!(sales_rows(node, "X", LIMIT), [limited.clone()], "each member's own limit");
+        assert_eq!(sales_rows(node, "X", LIMIT), std::slice::from_ref(&limited), "each member's own limit");
     }
     let shown = "SELECT MEMBER, IS_SELF, ROLE FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER";
     assert!(eventually(|| sales_rows(&nodes[0], "OWNER", shown) == ["1,YES,PRIMARY", "2,NO,BACKUP", "3,NO,BACKUP"]), "the owner made");
