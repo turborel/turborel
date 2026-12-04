@@ -35,6 +35,9 @@ mod backup;
 #[cfg(target_os = "linux")]
 mod closed;
 mod config_file;
+// Control groups of version 2 are Linux's.
+#[cfg(target_os = "linux")]
+mod contained;
 mod databases;
 mod geometry;
 mod held;
