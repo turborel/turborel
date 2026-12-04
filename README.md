@@ -7,16 +7,18 @@
 
 > Turborel 0.1.0 is the first release, built for Linux, macOS and
 > Windows as [v0.1.0](https://github.com/turborel/turborel/releases/tag/v0.1.0)
-> and as the image `ghcr.io/turborel/turborel:0.1.0`. Before 1.0.0 a
-> minor release may change SQL, API, protocol and files alike, as
+> and as the image `ghcr.io/turborel/turborel:0.1.0`. It is stable.
+> A patch release only fixes and a minor release adds, keeping the SQL,
+> settings, API, protocol and databases of the releases before, as
 > [VERSIONING.md](VERSIONING.md) says.
 
-Turborel (TUR-boh-rel) is a relational database system written in
-Rust. Embed it as a library, or run it as a server,
+Turborel (TUR-boh-rel) is a complete relational database system. Embed
+it in a program, run it as a server,
 <img src="artwork/turboreld-icon.svg" alt="" height="20" align="top"> `turboreld`,
-for many clients at once, and query it in SQL with
+for many clients at once, or replicate and distribute it across nodes.
+Query it in SQL with
 <img src="artwork/turborel-icon.svg" alt="" height="20" align="top"> `turborel`,
-its command-line client.
+its command-line client. It is written in Rust.
 
 ## What it has
 
