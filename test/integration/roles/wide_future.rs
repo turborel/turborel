@@ -59,13 +59,13 @@ fn every_schemas_future_objects_are_granted_in_schemas_made_later() {
 /// Verifies: [EXTENSION] RULES.md D3250, D3251, D3252. A grant on the
 /// future tables of the schemas B owns covers B's schema and one made for
 /// B later, and no other. B grants on its own schemas' future views too,
-/// and C, who owns none of them, may not (-104).
+/// and A, who owns none of them and holds nothing there, may not (-104).
 #[test]
 fn the_schemas_one_owns_take_its_grants_those_made_later_too() {
     let db = owned();
     committed(&db, "OWNER", &["GRANT SELECT, INSERT ON FUTURE TABLES IN SCHEMAS OWNED BY B TO C"]);
     committed(&db, "B", &["GRANT SELECT ON FUTURE VIEWS IN SCHEMAS OWNED BY B TO C"]);
-    assert_eq!(exec(&db.session("C"), "GRANT SELECT ON FUTURE TABLES IN SCHEMAS OWNED BY B TO OWNER"), Err(Code::Privilege));
+    assert_eq!(exec(&db.session("A"), "GRANT SELECT ON FUTURE TABLES IN SCHEMAS OWNED BY B TO OWNER"), Err(Code::Privilege));
     db.schema("CREATE SCHEMA LATER AUTHORIZATION B").unwrap();
     committed(&db, "B", &["CREATE TABLE B.X (K INTEGER)", "CREATE TABLE LATER.Y (K INTEGER)", "CREATE VIEW B.V AS SELECT K FROM B.X"]);
     committed(&db, "A", &["CREATE TABLE U (K INTEGER)"]);
