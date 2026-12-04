@@ -1,6 +1,7 @@
 // Unit tests of a link's frames and pieces, a service link's among them
 // (RULES.md R-TEST-1, D57, D3102, D3304).
 
+use super::blocking::write_pieces_blocking;
 use super::*;
 
 /// A runtime of one thread.

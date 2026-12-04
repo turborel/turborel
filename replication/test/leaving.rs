@@ -145,7 +145,7 @@ fn a_state_transfer_installed_once_leaving_delivers_nothing() {
     group.crash(THREE, 0);
     let opened = group.step(THREE, Input::Opened(Lsn(0)));
     assert!(opened.contains(&Output::FetchState { from: ONE }), "its database behind the window: {opened:?}");
-    group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
+    group.step(ONE, Input::Reconfigure { record: record("r").to_vec(), configuration: members(&[1, 2]) });
     for _ in 0_u32..20_u32 {
         settle_without(&mut group, &[THREE]);
         if !epochs(&group.node(TWO).outputs).is_empty() {

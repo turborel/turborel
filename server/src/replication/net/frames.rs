@@ -36,7 +36,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use turborel::error::Result;
 
-pub(in crate::replication) use self::blocking::{read_message_blocking, write_message_blocking, write_pieces_blocking};
+pub(in crate::replication) use self::blocking::{read_message_blocking, write_message_blocking};
 use super::queue::Counter;
 use super::refused;
 
