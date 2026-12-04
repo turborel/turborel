@@ -767,6 +767,63 @@ turborel: SQLCODE -104 (SQLSTATE 42T01): the database's owner protects ERIN from
 turborel: SQLCODE -104 (SQLSTATE 42T01): the database's owner protects ERIN from every holder of USER_ADMIN (at character 10)
 ```
 
+## Pinned users
+
+A node's operator pins users by USERS.PINNED, so that no SQL statement
+changes how they sign in or takes their protection away, the owner's
+included. A service that runs Turborel for others signs in as its own
+user, by certificate, holding MONITOR and BACKUP. Protected, it is out
+of every holder's reach, and pinned, it is out of the owner's too, so
+neither a mistake nor a script locks the service out. The owner still
+grants and revokes its roles and privileges and sets its limits, so it
+keeps the say over what the user may do, not over who it is.
+
+USERS.PINNED is a list of user names by commas, each written as SQL
+writes it, so `svc` names SVC and `"Svc"` names Svc. It is the node's,
+like BACKUP.TARGETS ([Settings](04-settings.md)), given by `--set` or the
+configuration file and never by SQL, and SIGHUP takes it again from the
+file. A change holds at once. Each member of a replica group pins by its
+own setting, so the operator gives every member's file the same list. Of
+a user it names, these are refused to every session, the owner's among
+them.
+
+| Statement | SQLSTATE |
+|---|---|
+| ALTER USER ... PASSWORD, SIGN IN BY, REFUSE CERTIFICATES ISSUED BEFORE or REFUSE NO CERTIFICATES | 42T03 |
+| ALTER USER ... NOT PROTECTED | 42T04 |
+| DROP USER | 42T05 |
+
+Each is SQLCODE -104, and its message names USERS.PINNED. ALTER USER ...
+PROTECTED goes on, and so do the user's limits, its default role,
+CREATE ROLE, its log of statements, and GRANT and REVOKE. Pinning does
+not protect a user, so the owner protects it as before. A name no user
+has pins nothing until a user of that name is made, and the user is
+pinned from then on, so the list may name the service's user before the
+database has it. Turborel renames no user, so a pinned user keeps its
+name. The host program's API still manages a pinned user, as it manages
+every user, and is the operator's repair.
+
+A configuration file that pins ERIN.
+
+```toml
+[USERS]
+PINNED = 'ERIN'
+```
+
+Run by BOB, the owner, ERIN refused:
+
+```sql
+ALTER USER ERIN SIGN IN BY PASSWORD 'new';
+ALTER USER ERIN NOT PROTECTED;
+DROP USER ERIN;
+```
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42T03): the node's USERS.PINNED pins the user ERIN, so its password, its sign-in and its certificate cutoff are kept (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 42T04): the node's USERS.PINNED pins the user ERIN, so it stays protected (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 42T05): the node's USERS.PINNED pins the user ERIN, so it is not dropped (at character 10)
+```
+
 ## A user's log of statements
 
 The owner, or a holder of USER_ADMIN of a user it manages, turns on a

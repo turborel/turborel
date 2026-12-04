@@ -265,10 +265,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
-05-catalog	chapter	-	cf21de148f63d32e	
+05-catalog	chapter	-	3c2c1b4690e4699c	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
+05-catalog	decision	D3381	fcc97132f62bf580	
 05-catalog	decision	D34	e90ba851fb2d7c6b	The catalog chapter cites D15 and D34 for what a scan reads, which the inessential rule leaves as written
 05-catalog	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
@@ -291,7 +292,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	c01de6c9f06fdf1d	
+05-catalog	tree	src/settings	29744653b238dc54	
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	94ee44d134ed4490	
 06-tables	decision	D100	843615caa252f0ff	

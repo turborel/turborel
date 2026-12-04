@@ -37,6 +37,12 @@ target. SET DATABASE of an ARCHIVE.TARGET it does not hold is refused
 with SQLSTATE 42T02
 ([Where backups may go](10-backups.md#where-backups-may-go)).
 
+USERS.PINNED, the users whose sign-in and protection no SQL statement
+changes, is the node operator's alike. It is given by `--set` or the
+configuration file, SIGHUP takes it again from the file, and SQL never
+sets it, so the owner cannot unpin a user. Empty pins none. A change holds
+at once ([Pinned users](05-users.md#pinned-users)).
+
 ```sql
 SET DATABASE LOCKS.WAIT = 'OFF';
 SET DATABASE SERVER.MAX_CONNECTIONS TO 512;

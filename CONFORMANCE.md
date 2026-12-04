@@ -4432,7 +4432,13 @@ CERTIFICATE_CUTOFF (RULES.md D3020 to D3024). Rust has
 `certificate_issued_in_time`. ALTER USER ... PROTECTED, the owner's
 alone, puts a user out of every holder's reach, shown in USERS'
 PROTECTED, and Rust has `set_protected` and `is_protected` (RULES.md
-D3062 to D3064).
+D3062 to D3064). Of a user the node's USERS.PINNED names, given by
+`--set` or the configuration file and never by SQL, ALTER USER of its
+password, sign-in or certificate cutoff is refused to every session, the
+owner's too, with SQLSTATE 42T03, NOT PROTECTED with 42T04 and DROP USER
+with 42T05, while its roles, privileges and limits change as before. A
+name no user has pins nothing until it is made (RULES.md D3380 to
+D3385).
 SET STATEMENT LOG ON keeps each statement of the user, refused and
 failed ones too, with its text, times, SQLSTATE and rows, logged and
 synced before the reply, so every replica holds it. The owner and a

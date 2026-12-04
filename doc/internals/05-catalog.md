@@ -222,7 +222,10 @@ A node's value is never logged or imaged, because replicas share their
 logs and images. So every member of a group sets its node's values as it
 starts, whatever its role, and a database opened again in place, which
 begins from its first opening and takes its definitions from its image
-and log, keeps the node's values it held before.
+and log, keeps the node's values it held before. A few of the node's
+settings bound the owner, as the targets backups may name and the users
+whose sign-in and protection no statement changes, so SQL never sets
+them and the operator alone does (D3381).
 
 When a change takes effect is part of the declaration. It may be the
 next statement, the next transaction, the next connection, the next
