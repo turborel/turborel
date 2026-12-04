@@ -1179,6 +1179,16 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D3100 | A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log |
+| D3101 | A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position |
+| D3102 | A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt |
+| D3103 | Log and page nodes take every link at one listener, routed by the offer's group and kind |
+| D3104 | A node's part, peers and addresses are node settings, its links secured as a replica group's |
+| D3105 | A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim |
+| D3106 | A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS |
+| D3107 | A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing |
+| D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
+| D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
 
 ### The project
 
@@ -38347,6 +38357,168 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+### The cluster
+
+#### D3100. A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log
+
+Issue 84's range design (`doc/internals`, the cluster's chapter) splits a
+database's work in three. A log node keeps the logs of the cluster's
+ranges, each a VR group (D57) of the log nodes, whose members keep only
+the log. A page node follows ranges and keeps their pages in a store
+(D1530). A compute node writes one range and keeps nothing of its own.
+No format or protocol version changes, as what is new is frames on a
+link of its own and records a VR log already carries.
+
+#### D3101. A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position
+
+A member of a range's log group is the replica driver (D1635) whose
+standby is a relay (`replication/service/relay.rs`), which holds no
+database. Each record of the group's log is tagged as a client's record,
+a claim or a floor. A claim names its writer's nonce and the address
+clients find it at, and its position is its epoch. The relay appends a
+writer's records only under the epoch in force, and refuses others as
+fenced, so a writer once claimed past appends nothing more. A floor is
+the position below which a page node holds the records in a checkpoint,
+and the journal lets go records before it and REPLICATION.RETAIN_BYTES.
+The relay keeps the claim in force, the floor and the position through
+which it was given the log in its file, digested by XXH3, written again
+as each changes, so a member opened again knows them without reading its
+journal through. As a backup it is given the committed records and
+takes the claims and floors among them.
+
+#### D3102. A writer's sync names the view its records were appended in, and a primary of another refuses it as in doubt
+
+A writer appends records to the primary and is told their positions and
+the view. It then asks for them to be committed. A primary of a later
+view may have replaced records the old primary appended and never
+committed, so a position alone does not say the record there is the
+writer's. A sync names its view, and only the primary of that view
+answers it. Any other refuses it as in doubt, and the writer's database
+holds the commit in doubt as a replica's does (D25), resolving it by
+reading the log again after it claims again. Appends are asked once,
+since asked again they might be appended twice. Status, reads and syncs
+are asked again within the writer's wait, of each log node in turn,
+starting at the primary last named.
+
+#### D3103. Log and page nodes take every link at one listener, routed by the offer's group and kind
+
+A log node takes the links of every group it holds, and the requests of
+writers and page nodes, at CLUSTER.LISTEN, by default its own address in
+CLUSTER.LOG_NODES. A link's offer (D1621) names its group, so a member's
+link is handed to that group's transport. A service link begins with its
+own greeting and carries requests and answers, each framed by its
+length, each handled on a blocking thread so a sync that waits holds no
+I/O thread. A page node takes service links alone. The groups a log node
+holds are those its page nodes made, each made only if every log node
+answers that it holds none, so a group is never made twice by nodes
+that disagree. A group's journal is in `cluster/g<N>` of the node's
+directory.
+
+#### D3104. A node's part, peers and addresses are node settings, its links secured as a replica group's
+
+CLUSTER.ROLE names a node's part, NONE by default, which is a database
+as before, LOG, PAGES or COMPUTE. CLUSTER.LOG_NODES, CLUSTER.PAGE_NODES,
+CLUSTER.NODE, CLUSTER.LISTEN, CLUSTER.RANGES, CLUSTER.ADDRESS,
+CLUSTER.KEEP_SECONDS and CLUSTER.STORE say the rest. They are node
+settings, taken as a database opens and never kept (D36), so a node is
+what its command line and configuration file say. A log or page node's
+own database is opened from its directory as any is, holding its users
+and settings. A compute node's database is its range's, opened by its
+node. The links between nodes are the replication protocol's (D1621),
+secured as a replica group's members are (REPLICATION.TLS,
+REPLICATION.CA, the server's certificate), and each node ticks every
+REPLICATION.TICK_MS.
+
+#### D3105. A writer's log is the log service, through a client that follows its primary, and clients find a range's writer by its claim
+
+A compute node's database writes to a log over the log service
+(`cluster/service_log.rs`), the core's log seam. It reads nothing until
+it claims, holds its appended records until they are committed, and
+reads committed records from the service and its own after. Its client
+(`cluster/client.rs`) asks the primary it last knew and is redirected by
+a member that names another. The address in a claim is CLUSTER.ADDRESS
+of the compute node that made it. A log node's status of a group names
+it, so a client asking any log node finds the range's writer, and a
+writer started elsewhere is found once it claims.
+
+#### D3106. A page node follows each range from the log service and keeps it in a store, checkpoints kept as long as CLUSTER.KEEP_SECONDS
+
+A page node opens each range of CLUSTER.RANGES as a following database
+on a store file system (D1530) whose objects are in CLUSTER.STORE, by
+default the directory `cluster/store` of its own, under the path
+`/turborel/range<N>`. Its local files are in memory, so it keeps nothing
+the store does not. It replays the range's committed records from the
+log service as they come, through the core's standby seam, and takes a
+checkpoint of a range that has none kept. A following database's
+checkpoint is kept as a primary's is (D1537), STORAGE.RETAIN_SECONDS being
+CLUSTER.KEEP_SECONDS. It tells the log service the floor, the start of
+the oldest checkpoint it keeps, so the logs keep every record a kept
+checkpoint needs. It serves the store's objects of each range, and pins
+the newest kept checkpoint for a compute node, answering its manifest.
+A page node killed and started again opens each range from its store and
+follows from there. One page node keeps a range, and its store is what
+makes the range's pages durable beside the log.
+
+A following database on a store kept no checkpoint, and let go of its
+log through every checkpoint. It now records each checkpoint kept, as a
+primary does, and lets go only before the oldest start a kept checkpoint
+needs. A kept checkpoint names its manifest, which a pin answers.
+
+#### D3107. A compute node claims its range, opens it from the page nodes and the logs, and serves, keeping nothing
+
+A compute node starts so. It waits for the log service to know its
+range, claims it, which fences the writer before, and pins the newest
+checkpoint a page node keeps. It opens the range's database to follow
+from a store over the page nodes (`cluster/pages_target.rs`), reading
+each object of the pinned manifest from a page node as first needed,
+and every object it writes in memory. It replays the log through its
+claim and is promoted, its log the log service's
+(`cluster/service_log.rs`). So a node is started, stopped or replaced
+with no data moved, and adding or removing one moves nothing but the
+pages it reads. A sync that fails leaves the database refusing changes
+(D25). If the claim in force is still the node's, it claims again,
+reopens in place, replays and serves. If another writer claimed since,
+it stops, as the range is that writer's. Its store's objects are those
+of the pinned checkpoint for as long as CLUSTER.KEEP_SECONDS, so a
+compute node living longer than that without a checkpoint of its own
+must be started again.
+
+#### D3108. A range is a database of its own, written by one compute node, and routing a key to its range is the client's
+
+A range is a group of the log service and a database written by one
+compute node at a time. Nothing in a range's path differs from a
+database alone, so a single-range cluster is a database whose log and
+pages are on other nodes. The client of several ranges says which range
+holds a key (`turborel_client::ranges`, `Route`), and connects to that
+range's writer (`Connect`). The ranges' spaces are tables of a schema
+of each range, RANGES by default.
+
+#### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
+
+A transaction over ranges is the protocol of issue 84's design, section
+4, run by the client. It takes a timestamp from the client's hybrid
+clock, past every timestamp it has seen, its low bits naming the client.
+A key holds its value, the timestamps of its write and of its latest
+read, and at most one intent. A read at a timestamp below the key's
+write is refused, and raises the key's read timestamp. An intent of
+another transaction at or before the read is resolved first by its
+anchor's record. The commit records the transaction PENDING at its
+anchor, the first range written, then prepares each range written, its
+intents written only at a timestamp past the key's write and read. A
+range that read a key past the timestamp pushes the transaction, which
+reads every key again at a new timestamp and prepares again if each
+holds what it read, and else is refused (SQLSTATE 40001). The anchor
+then records it COMMITTED, and the client is answered. Intents are
+resolved after, and by any reader that meets one. A record PENDING past
+its deadline is aborted by the first reader that meets it, so a dead
+coordinator blocks no one for longer, and only the anchor decides. Each
+step on a range is one SERIALIZABLE transaction of its database, so the
+steps of two transactions on one key are ordered. A conflict on a key
+orders two transactions as their timestamps do, or one is refused, so
+the transactions committed are serializable in timestamp order. The
+history checker finds no anomaly in histories over ranges, also with
+nodes killed (`server/test/ranges.rs`, `turboreld/test/cluster.rs`).
 
 ## 2. Project layout
 

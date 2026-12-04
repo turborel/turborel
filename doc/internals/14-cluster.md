@@ -1,0 +1,193 @@
+# 14. The Cluster
+
+A Turborel cluster splits a database's work over three kinds of node.
+Log nodes keep the log, page nodes keep the pages, and compute nodes run
+the statements and keep nothing of their own. A database written this
+way is a range, and a cluster holds many ranges, each with one writer,
+so writes to different ranges commit on different nodes. This chapter
+says what each kind of node holds, how a writer is fenced and its
+commits kept honest, how a compute node starts with no data moved, how
+a transaction over several ranges stays serializable, and how the whole
+is tested.
+
+## 14.1 Three kinds of node
+
+The split follows issue 84's range design, its section 4 (D3100). Each
+node is a `turboreld` whose node settings name its part (D3104).
+CLUSTER.ROLE is LOG, PAGES or COMPUTE, and NONE, the default, leaves a
+database as chapter 12 describes it. The settings are node settings,
+taken as the database opens and never kept, so a node is what its
+command line says and two nodes never disagree about a kept value.
+
+A log node holds one VR group (12.3) for each range, its members the
+log nodes CLUSTER.LOG_NODES names. A member holds the log and nothing
+else. A page node follows ranges and keeps each in a store (9.9). A
+compute node writes one range. Its database is the range's, opened from
+the page nodes and the log nodes, and its own files are in memory.
+
+The nodes speak the replication protocol (D1621), secured as a replica
+group's members are, and no format or protocol version changes. What is
+new is frames on a service link and three kinds of record a VR log
+carries as it carries any bytes (12.1).
+
+## 14.2 The log service
+
+A member of a range's group is the replica driver (12.2) over a relay,
+its standby (D3101). The relay holds no database. Each record of the
+group's log is tagged. A client's record is a compute node's log record,
+opaque here as everywhere. A claim names a writer's nonce and the
+address clients find it at. A floor is a position below which a page
+node holds the range in a checkpoint. The claim's position is its epoch,
+so epochs are ordered as the log is and no counter is kept beside it.
+
+The relay appends a writer's records only under the epoch in force and
+refuses the others as fenced. Since the claim and the append are ordered
+by the one log, a writer once claimed past appends nothing more, which
+is the fencing a range needs and the reason the claim is a record and
+not a message. The relay keeps the claim in force, the floor and the
+position it holds the log through in a file of its own, so a member
+opened again knows them without reading its journal through. As a
+backup it is given the committed records and takes the claims and floors
+among them.
+
+A log node takes every link at one listener (D3103). A member's link is
+handed to its group's transport by the group its offer names, and a
+service link carries requests and answers, each handled on a blocking
+thread, so a sync that waits holds no I/O thread. A group is made only
+when every log node answers that it holds none, so two nodes that
+disagree never make it twice.
+
+## 14.3 Writers, syncs and doubt
+
+A compute node's database writes to a log over the service
+(`cluster/service_log.rs`), the core's log contract (8.1), so the core
+neither knows nor cares where its log is (D3105). It appends to the
+primary and is told the positions and the view. It then asks for the
+records to be committed.
+
+A position alone does not say whose record is there. A primary of a
+later view may have replaced records the old primary appended and never
+committed. So a sync names its view, and only the primary of that view
+answers it (D3102). Any other refuses it as in doubt, and the database
+holds the commit in doubt as a replica holds one (D25), refusing changes
+until its node resolves it by claiming again and reading the log. An
+append is asked once, since asked again it could be appended twice.
+Status, reads and syncs are asked again within the writer's wait, of
+each node in turn.
+
+A client finds a range's writer by the claim. A log node's status of a
+group names the address of the claim in force, so a writer started
+elsewhere is found once it claims.
+
+## 14.4 The page service
+
+A page node opens each of its ranges as a following database (12.4) on
+a store file system whose objects are in its store (D3106). Its local
+files are in memory, so it keeps nothing the store does not. It replays
+each range's committed records through the core's standby contract, the
+one replay of chapter 8, and checkpoints as any following database
+does. A following database on a store keeps its checkpoints as a primary
+keeps them (9.9), for CLUSTER.KEEP_SECONDS, and lets go of its log only
+before the oldest one kept. The page node tells the log service the
+floor, the start of that oldest checkpoint, so the logs keep every record
+a kept checkpoint needs and no more.
+
+It serves the store's objects of each range and pins the newest kept
+checkpoint for a compute node, answering its manifest. Killed and
+started again, it opens each range from its store and follows from
+there. A range's pages are durable in its store, and every change after
+the newest checkpoint is durable in the log, so neither needs the other
+to be replicated twice.
+
+## 14.5 Stateless compute
+
+A compute node claims its range, which fences the writer before it, and
+pins the newest checkpoint a page node keeps (D3107). It opens the
+database to follow from a store over the page nodes
+(`cluster/pages_target.rs`), which reads each object of the pinned
+manifest from a page node as the database first needs it, and keeps
+every object it writes in memory. A list leaves out every manifest after
+the pinned one, so the node's own claim of the space (9.9) begins past
+it, and no object of the page node's is changed or removed. It replays
+the log through its claim and is promoted, its log the service's.
+
+So a compute node starts, serves and stops with no local state, and one
+is added, removed or replaced with nothing moved but the pages it reads.
+A sync that fails leaves the database refusing changes. If the claim in
+force is still the node's, it claims again, reopens in place, replays
+and serves. If another writer claimed since, the range is that writer's
+and the node stops.
+
+The objects a compute node reads are kept by its page node for
+CLUSTER.KEEP_SECONDS after a newer checkpoint, so a writer that lives
+longer than that reads pages that may be gone. Its node is started again
+within that time.
+
+## 14.6 Ranges and transactions over them
+
+A range is a database of its own, written by one compute node (D3108).
+Nothing on a single range's path differs from a database alone, so a
+transaction within one range commits as chapter 7 describes. Routing a
+key to its range, and connecting to that range's writer, are the
+client's (`turborel_client::ranges`).
+
+A transaction over several ranges is the protocol of issue 84's design,
+run by its client (D3109). It takes a timestamp from the client's hybrid
+clock, past every timestamp the client has seen. A key holds its value,
+the timestamps of its last write and its latest read, and at most one
+intent. A read below the key's write is refused, and a read raises the
+key's read timestamp. The commit records the transaction PENDING at its
+anchor, the first range written, then prepares each range written,
+whose intents are written only at a timestamp past each key's write and
+read. A range that read a key later pushes the transaction, which reads
+every key again at a later timestamp and prepares again if each holds
+what it read, and else is refused. The anchor then records it COMMITTED
+and the client is answered. Intents are resolved after, and by any
+reader that meets one, by the anchor's record. A record left PENDING
+past its deadline is aborted by the first reader that meets it, so a
+coordinator that dies blocks no one for longer, and only the anchor
+decides.
+
+Each step on a range is one SERIALIZABLE transaction of its database, so
+two steps on one key are ordered by the certification of 7.8. A
+conflict on a key orders two transactions as their timestamps do, or one
+of them is refused, so the transactions committed are serializable in
+the order of their timestamps. That is the argument of the design's
+section 4, with the push standing for the rule that a range never
+validates below a timestamp it has already read at.
+
+## 14.7 Failures
+
+A log node lost leaves its groups serving while a quorum stands, as
+chapter 12 says. A page node lost leaves compute nodes serving the pages
+they hold in their caches, and reads of others fail until it is back.
+A compute node lost leaves its range unwritten until another claims it.
+Its commits whose syncs were answered are in the log, and those in
+flight are in doubt to their clients. A transaction whose coordinator
+died after its anchor recorded it holds its intents until a reader
+aborts it past its deadline, or finds it committed and applies them.
+
+## 14.8 How it is tested
+
+The log service runs in the simulator of 12.9, each replica the real
+driver over the real relay, writers speaking through the real wire and
+the real handler with requests and answers lost. Every record told
+synced must be committed once, none twice, each after its writer's claim
+with no other between (`simulate_service`). The nodes run in one process
+over loopback, and as processes killed outright and started again while
+clients run transactions over ranges, whose histories the checker of
+12.9 reads for every anomaly SERIALIZABLE excludes.
+
+## See also
+
+- Decisions D25, D1621 and D3100 to D3109 in RULES.md.
+- The contracts `Standby` and `Log`.
+- The modules `replication/src/service` for the member, its relay and
+  its wire, `server/src/cluster` for the nodes, `client/src/ranges` for
+  transactions over ranges, and `support/` for the simulator.
+- The Cluster in the Operator's Guide, for the topology, the settings
+  and the failures as an operator meets them.
+- Chapter 8 for the log contract, 9.9 for stores, chapter 12 for the
+  groups and the following database.
+
+Previous, [Plug-ins](13-plugins.md).

@@ -150,6 +150,13 @@ impl LogMember {
         Ok(LogMember { group, driver, relay, primary })
     }
 
+    /// \[EXTENSION\] The member of `group` over a driver and relay made
+    /// elsewhere, as a simulator makes them. It names no primary it saw,
+    /// as it watches none.
+    pub fn over(group: u64, driver: Arc<Driver>, relay: Arc<Relay>) -> LogMember {
+        LogMember { group, driver, relay, primary: Arc::new(AtomicU32::new(0)) }
+    }
+
     /// \[EXTENSION\] Its group.
     pub fn group(&self) -> u64 {
         self.group

@@ -145,7 +145,7 @@ pub struct Status {
     pub floor: Lsn,
 }
 
-/// \[EXTENSION\] A checkpoint pinned for a compute node (RULES.md D3110).
+/// \[EXTENSION\] A checkpoint pinned for a compute node (RULES.md D3106).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pinned {
     /// The number of the store manifest that names its files.

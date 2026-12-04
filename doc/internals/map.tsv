@@ -856,3 +856,21 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
+14-cluster	chapter	-		
+14-cluster	decision	D1621		
+14-cluster	decision	D25		
+14-cluster	decision	D3100		
+14-cluster	decision	D3101		
+14-cluster	decision	D3102		
+14-cluster	decision	D3103		
+14-cluster	decision	D3104		
+14-cluster	decision	D3105		
+14-cluster	decision	D3106		
+14-cluster	decision	D3107		
+14-cluster	decision	D3108		
+14-cluster	decision	D3109		
+14-cluster	item	src/db/standby.rs#Standby		
+14-cluster	item	src/log.rs#Log		
+14-cluster	tree	client/src/ranges		
+14-cluster	tree	replication/src/service		
+14-cluster	tree	server/src/cluster		

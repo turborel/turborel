@@ -13,6 +13,7 @@ mod character_sets;
 mod check_rebind;
 mod cli;
 mod client;
+mod cluster;
 mod collations;
 mod compiled_points;
 mod composite;

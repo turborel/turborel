@@ -28,6 +28,7 @@ pub mod plans;
 mod plugged;
 mod rng;
 mod seeding;
+mod service;
 mod speech;
 mod world;
 
@@ -49,6 +50,7 @@ pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
 pub use plugged::{ALL_PARTS, Part, Plug, Plugging};
 pub use rng::{PER_MILLE, Rng};
+pub use service::{Relays, ServiceReport, simulate_service};
 pub use speech::Speech;
 pub use world::{Moved, World};
 

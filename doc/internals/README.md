@@ -27,8 +27,8 @@ setting or the decision that holds one.
 
 Chapters 1 and 2 are the map and the rules every part keeps. Read them
 first. Chapters 3 to 10 then follow a statement down from its text to
-the disk, and chapters 11 to 13 go out to the server, replication and
-plug-ins, so each part is met in the order the work reaches it. A reader
+the disk, and chapters 11 to 14 go out to the server, replication,
+plug-ins and the cluster, so each part is met in the order the work reaches it. A reader
 with one area in mind may go from chapter 2 straight to its chapter.
 
 A section is cited by its number, as 8.3 is section 3 of chapter 8. A
@@ -68,6 +68,8 @@ Reference.
     Replication and a database that follows.
 13. [Plug-ins](13-plugins.md), three tiers, calls a batch at a time, and
     what the database checks.
+14. [The Cluster](14-cluster.md), log, page and compute nodes, writers
+    fenced by claims, and transactions over ranges.
 
 ## Terms of the volume
 

@@ -3,8 +3,8 @@
 //! by turn. It answers a writer's claim, appends and syncs, reads the
 //! committed records without the service's own, and lets go the records
 //! below a floor. Opened again from its files, it knows the claim and the
-//! floor. Groups of three, under faults, run in the simulator
-//! (`cluster.rs`).
+//! floor. Groups of three, under faults, run in the simulator, the real
+//! member behind its network (`simulate_service`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use turborel_replication::driver::{Joined, Ticker, Unwatched, Wait};
 use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Relay, Request};
 use turborel_replication::{Driver, ReplicaId, Transport, WholeFiles};
 use turborel_test_support::replication::configuration;
+use turborel_test_support::replication::sim::{ServiceReport, plans, simulate_service};
 
 /// A transport of a group of one. It sends nothing.
 struct Alone;
@@ -157,4 +158,37 @@ fn a_member_keeps_its_claim_and_floor() {
     assert!(later.0 > epoch);
     let fenced = again.handle(&Request::Append { group: 1, epoch, records }, false);
     assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later.0)));
+}
+
+/// Runs `seeds` of `plan` through the log service in the simulator, and
+/// fails naming every seed that failed.
+fn sweep(plan: &turborel_test_support::replication::sim::Plan, seeds: std::ops::Range<u64>) -> Vec<ServiceReport> {
+    let make: turborel_test_support::replication::Make = Arc::new(crate::common::make_vr);
+    let (mut reports, mut failures) = (Vec::new(), Vec::new());
+    for seed in seeds {
+        match simulate_service(seed, plan, &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert_eq!(failures.len(), 0, "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    reports
+}
+
+/// Verifies: [EXTENSION] RULES.md D3100, D3101, D3102. Groups of three log
+/// members, each the real driver over the real relay, meet lost, doubled
+/// and late frames, partitions, crashes and failing disks, in calm runs
+/// and in storms. Two writers claim the group in turn and append and sync
+/// through the real wire and handler, requests and answers lost. Every
+/// record told synced is committed once, none twice, each after its
+/// writer's claim with no other between, and a read gives them all in
+/// order. Across the seeds, writers are fenced and syncs held in doubt.
+#[test]
+fn the_log_service_stays_safe_under_faults() {
+    let mut reports = sweep(&plans::three(), 0..60);
+    reports.extend(sweep(&plans::storm(), 100..130));
+    assert!(reports.iter().all(|r| r.claims > 0 && r.committed > 0), "{reports:?}");
+    assert!(reports.iter().map(|r| r.synced).sum::<u64>() > 1000, "{reports:?}");
+    assert!(reports.iter().any(|r| r.fenced > 0), "a writer is fenced");
+    assert!(reports.iter().any(|r| r.doubted > 0), "a sync is held in doubt");
 }
