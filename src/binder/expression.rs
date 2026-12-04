@@ -19,7 +19,7 @@ use crate::functions::{
     regex_function, trim_named, width_bucket,
 };
 use crate::lexer::kw;
-use crate::logical::{AggCall, Expr, Slot, render_expr, warned};
+use crate::logical::{AggCall, Expr, Slot, render_expr};
 use crate::params::ParameterType;
 use crate::value::{DataType, Value, collation::CollationRef};
 
@@ -51,11 +51,10 @@ impl Binder<'_> {
             return Ok((Expr::Const(empty), t.clone()));
         }
         if let Some((index, at)) = dynamic_of(e) {
-            let (value, t, warning) = self.params.dynamic_warned(index, Some(taken)).or_at(at)?;
+            let (value, t) = self.params.dynamic_typed(index, Some(taken)).or_at(at)?;
             // Of a statement to be kept it is a slot its value fills as each
-            // execution begins (RULES.md D45). Else it is its value, with
-            // the warning its cast raised (RULES.md D391).
-            let bound = if self.params.slots() { Expr::Dynamic(Slot { index, data_type: t.clone(), at }) } else { warned(value, warning) };
+            // execution begins (RULES.md D45). Else it is its value.
+            let bound = if self.params.slots() { Expr::Dynamic(Slot { index, data_type: t.clone(), at }) } else { Expr::Const(value) };
             return Ok((bound, t));
         }
         self.value_expression(e, scope)
@@ -63,17 +62,18 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075:1992 §17.6 GR5h, m] Two operands of one operator, or
     /// of a comparison, bound. A `<dynamic parameter specification>` among
-    /// them takes the other's type. If both are, neither takes one \[GR4c,
-    /// i\].
+    /// them takes the other's type, a string's widened to the longest
+    /// (`ParameterType::compared`, RULES.md D3360). If both are, neither
+    /// takes one \[GR4c, i\].
     pub(super) fn pair(&self, (a, b): (&ValueExpression, &ValueExpression), scope: Scope<'_>) -> Result<[(Expr, DataType); 2]> {
         match (dynamic_of(a), dynamic_of(b)) {
             (Some(_), None) => {
                 let y = self.value_expression(b, scope)?;
-                Ok([self.typed(a, ParameterType::Of(y.1.clone()), scope)?, y])
+                Ok([self.typed(a, ParameterType::compared(y.1.clone()), scope)?, y])
             }
             (None, Some(_)) => {
                 let x = self.value_expression(a, scope)?;
-                let y = self.typed(b, ParameterType::Of(x.1.clone()), scope)?;
+                let y = self.typed(b, ParameterType::compared(x.1.clone()), scope)?;
                 Ok([x, y])
             }
             (Some(_), Some(_)) | (None, None) => Ok([self.value_expression(a, scope)?, self.value_expression(b, scope)?]),

@@ -430,10 +430,12 @@ impl Binder<'_> {
         self.search_condition(&SearchCondition::Predicate(Box::new(comparison), at), scope)
     }
 
-    /// `v` bound, a `?` taking the type `taken`, if any [§17.6 GR5j, k, l].
+    /// `v` bound, a `?` taking the type `taken`, if any [§17.6 GR5j, k, l],
+    /// a string's widened to the longest (`ParameterType::compared`,
+    /// RULES.md D3360).
     pub(super) fn typed_by(&self, v: &ValueExpression, taken: Option<DataType>, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match taken {
-            Some(t) => self.typed(v, ParameterType::Of(t), scope),
+            Some(t) => self.typed(v, ParameterType::compared(t), scope),
             None => self.value_expression(v, scope),
         }
     }
@@ -444,8 +446,8 @@ impl Binder<'_> {
     fn equal(&self, a: &ValueExpression, b: &ValueExpression, b_taken: Option<DataType>, scope: Scope<'_>) -> Result<(Cond, DataType)> {
         let [(x, xt), (y, yt)] = match (b_taken, dynamic_of(b)) {
             (Some(t), Some(_)) => {
-                let y = self.typed(b, ParameterType::Of(t), scope)?;
-                [self.typed(a, ParameterType::Of(y.1.clone()), scope)?, y]
+                let y = self.typed(b, ParameterType::compared(t), scope)?;
+                [self.typed(a, ParameterType::compared(y.1.clone()), scope)?, y]
             }
             (Some(_), None) | (None, _) => self.pair((a, b), scope)?,
         };
@@ -469,16 +471,27 @@ impl Binder<'_> {
     /// [§6.9 SR5-SR7, GR2] The CASE of conditions `whens`, each with its
     /// result, NULL if none, and the ELSE result `otherwise`, NULL if none.
     /// At least one result is not NULL. The type is theirs [§9.3], and each
-    /// is cast to it.
+    /// is cast to it. A `?` result takes `taken`, else the type of the
+    /// others [ISO/IEC 9075-2:2023 §20.7 GR5a xvii] (RULES.md D3363).
     fn results(
         &self,
         whens: Vec<(Cond, Option<&ValueExpression>)>,
         (otherwise, taken): (Option<&ValueExpression>, Option<DataType>),
         scope: Scope<'_>,
     ) -> Result<(Expr, DataType)> {
+        let written: Vec<_> = whens.iter().map(|(_, r)| *r).chain(std::iter::once(otherwise)).collect();
         let mut bound = Vec::new();
-        for result in whens.iter().map(|(_, r)| *r).chain(std::iter::once(otherwise)) {
-            bound.push(result.map(|v| self.typed_by(v, taken.clone(), scope)).transpose()?);
+        for result in &written {
+            bound.push(result.filter(|v| dynamic_of(v).is_none()).map(|v| self.typed_by(v, taken.clone(), scope)).transpose()?);
+        }
+        let others: Vec<DataType> = bound.iter().flatten().map(|(_, t)| t.clone()).collect();
+        let taken = taken.or_else(|| set_type(&others, "§6.9 SR7").ok());
+        for (slot, v) in bound.iter_mut().zip(&written) {
+            if slot.is_none()
+                && let Some(v) = v
+            {
+                *slot = Some(self.typed_by(v, taken.clone(), scope)?);
+            }
         }
         let types: Vec<DataType> = bound.iter().flatten().map(|(_, t)| t.clone()).collect();
         if types.is_empty() {

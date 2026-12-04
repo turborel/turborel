@@ -131,32 +131,57 @@ fn a_set_function_that_eliminates_a_null_warns_6_5() {
     a.rollback().unwrap();
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §6.13 GR12d ii,
-/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D391, D15. A cursor of a prepared
-/// query whose `?`, compared with a VARCHAR(4) column, its cast cuts
-/// completes with 01004 whether or not the query orders its rows, read row
-/// by row and by batches, executed again from its kept plan too; a value
-/// that fits raises nothing. Regression test. Without ORDER BY the cursor
-/// once read its rows as it was fetched, after its completion was taken,
-/// and the warning was lost.
+/// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xxi,
+/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D3360, D15. A cursor of a prepared
+/// query whose `?` is compared with a VARCHAR(4) column, whether or not
+/// the query orders its rows, read row by row and by batches, executed
+/// again from its kept plan too, compares a longer value whole, so finds
+/// no row and raises no warning; a value that fits finds its row.
+/// Regression test (R-TEST-7). The value was cut to the column's length,
+/// with 01004, and found the row it began.
 #[test]
-fn a_cursor_compared_with_a_parameter_cut_warns_with_or_without_order_by() {
+fn a_cursor_compared_with_a_longer_parameter_finds_no_row_with_or_without_order_by() {
     let db = warned_db();
     let s = db.session("A");
     for batches in ["OFF", "ON"] {
         exec(&s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
         for sql in ["SELECT K FROM W WHERE N = ?", "SELECT K FROM W WHERE N = ? ORDER BY K"] {
             let p = s.prepare(sql).unwrap();
-            for (given, warned) in
-                [("ABCDEF", Some(SqlState::STRING_TRUNCATED)), ("ABCDEF", Some(SqlState::STRING_TRUNCATED)), ("AB", None)]
-            {
+            for given in ["ABCDEF", "ABCDEF", "AB"] {
                 let mut cursor = s.open_prepared(&p, &[Value::Char(given.into())]).unwrap();
                 let mut keys = Vec::new();
                 while let Some(row) = cursor.fetch().unwrap() {
                     keys.push(row[0].to_string());
                 }
-                assert_eq!((keys.len(), s.warning()), (usize::from(given == "AB"), warned), "{batches} {sql} {given}");
+                assert_eq!((keys.len(), s.warning()), (usize::from(given == "AB"), None), "{batches} {sql} {given}");
             }
+        }
+    }
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §9.11 GR3] [ISO/IEC 9075:1992
+/// §3.3.4.1] RULES.md D15. A cursor whose rows hold an expression that
+/// warns each time it is evaluated, XMLMAP of a table with a column it
+/// cannot map, completes with the warning 01010 whether or not the query
+/// orders its rows, read row by row and by batches. Without ORDER BY the
+/// cursor reads its rows at OPEN, as such an expression counts as raising,
+/// so the warning is not lost after the completion is taken.
+#[test]
+fn a_cursor_of_an_expression_that_warns_tells_its_warning() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, X XML) CREATE TABLE U (K INTEGER)").unwrap();
+    let s = db.session("A");
+    s.run("INSERT INTO U VALUES (1), (2)").unwrap();
+    s.commit().unwrap();
+    for batches in ["OFF", "ON"] {
+        exec(&s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
+        for sql in ["SELECT K, XMLMAP(TABLE T) FROM U", "SELECT K, XMLMAP(TABLE T) FROM U ORDER BY K"] {
+            let mut cursor = s.open_cursor(sql).unwrap();
+            let mut read = 0_usize;
+            while let Some(_row) = cursor.fetch().unwrap() {
+                read = read.saturating_add(1);
+            }
+            assert_eq!((read, s.warning()), (2, Some(SqlState::COLUMN_CANNOT_BE_MAPPED)), "{batches} {sql}");
         }
     }
 }

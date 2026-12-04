@@ -40,7 +40,7 @@ use crate::value::codec::put_value;
 use crate::value::collation::{CollationRef, Pad};
 use crate::value::types::TypeRegistry;
 use crate::value::types::tags::{data_type, put_type};
-use crate::value::{DataType, Value, cast_warned};
+use crate::value::{DataType, Value};
 
 /// \[DESIGN\] The deepest arrays, rows and multisets of a value a part
 /// holds nest (RULES.md R-CF-6), as the codec reads them.
@@ -57,7 +57,7 @@ impl Writer<'_> {
 
     /// Writes the value the statement gave the `?` `slot`, as its
     /// evaluation gives it. None if it has none, or if casting it to its
-    /// type raises an error or a warning, which its rows would raise.
+    /// type raises an error, which its rows would raise.
     pub(super) fn slot(&mut self, slot: &Slot) -> Option<()> {
         let given = self.slot_value(slot)?;
         self.value(&given)
@@ -70,8 +70,7 @@ impl Writer<'_> {
         if crate::value::held(given, &slot.data_type) {
             return Some(given.clone());
         }
-        let (cast, warning) = cast_warned(given.clone(), &slot.data_type).ok()?;
-        warning.is_none().then_some(cast)
+        crate::params::conformed(given.clone(), &slot.data_type).ok()
     }
 
     /// Writes `t`. None if a plug-in made a kind of it.

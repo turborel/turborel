@@ -2,8 +2,8 @@
 //! `?` is of the object column's type whatever the other rows hold
 //! [§20.7 GR5a xix 1 A]. A row's value is kept whole when another row's is
 //! shorter or longer. Assignment past a column's length is refused [§9.2].
-//! A `?` cut by its cast is warned of [§20.11 GR6c ii 2 B] (RULES.md D390,
-//! D391).
+//! A `?` its cast would cut is refused with 22001 (RULES.md D390,
+//! D3361).
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::SqlState;
@@ -119,34 +119,33 @@ fn assignment_past_the_length_is_refused_9_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §20.7 GR5a xxx,
-/// §6.13 GR12d ii, GR13b ii] RULES.md D391. A `?`'s value longer than its
-/// type is cast to it, cut, with the warning string data, right truncation
-/// (01004), in a row of one or of several, executed again from its kept
-/// plan too, and as a CALL's argument, of its parameter's type, so the cut
-/// is never silent. One that fits raises none. Regression test
-/// (R-TEST-7). The warning was dropped.
+/// §9.2 GR3b v, ix] RULES.md D3361. A `?`'s value longer than its type by
+/// more than spaces is refused with 22001, in a row of one or of several,
+/// executed again from its kept plan too, and as a CALL's argument, of
+/// its parameter's type, so nothing is cut or stored. One that fits, or is
+/// longer by spaces alone, is stored. Regression test (R-TEST-7). The value
+/// was cut with the warning 01004 and stored.
 #[test]
-fn a_parameter_cut_by_its_cast_is_warned_of_20_11() {
+fn a_parameter_its_cast_would_cut_is_refused_20_11() {
     let db = scans();
     let s = db.session("A");
-    let warned = Completion::Warning(SqlState::STRING_TRUNCATED);
+    let refused = |e: turborel::error::SqlError| e.sqlstate();
     let p = s.prepare("INSERT INTO SCANS (ID, V) VALUES (1, ?)").unwrap();
     for value in ["abcdef", "uvwxyz"] {
-        assert_eq!(s.execute_prepared(&p, &[Value::Char(value.into())]).unwrap(), warned, "each execution");
+        assert_eq!(s.execute_prepared(&p, &[Value::Char(value.into())]).map_err(refused), Err(SqlState::STRING_DATA_RIGHT_TRUNCATION));
     }
     let p = s.prepare("INSERT INTO SCANS (ID, VB) VALUES (2, X'01'), (3, ?)").unwrap();
-    assert_eq!(s.execute_prepared(&p, &[Value::Binary(Binary::new(vec![1, 2, 3, 4]))]).unwrap(), warned);
+    let four = Value::Binary(Binary::new(vec![1, 2, 3, 4]));
+    assert_eq!(s.execute_prepared(&p, &[four]).map_err(refused), Err(SqlState::STRING_DATA_RIGHT_TRUNCATION));
     // A CALL's argument is bound as a constant, the procedure's parameter
     // of its type [ISO/IEC 9075-2:2023 §20.7 GR5a xxx].
     s.run("CREATE PROCEDURE P (IN X VARCHAR(3)) MODIFIES SQL DATA INSERT INTO SCANS (ID, V) VALUES (0, X)").unwrap();
     let p = s.prepare("CALL P(?)").unwrap();
-    assert_eq!(s.execute_prepared(&p, &[Value::Char("klmnop".into())]).unwrap(), warned, "a CALL's argument");
+    assert_eq!(s.execute_prepared(&p, &[Value::Char("klmnop".into())]).map_err(refused), Err(SqlState::STRING_DATA_RIGHT_TRUNCATION));
     let p = s.prepare("INSERT INTO SCANS (ID, V) VALUES (4, ?)").unwrap();
     assert_eq!(s.execute_prepared(&p, &[Value::Char("ab".into())]).unwrap(), Completion::Success);
-    assert_eq!(
-        rows(&s, "SELECT ID, V, OCTET_LENGTH(VB) FROM SCANS ORDER BY ID, V").unwrap(),
-        ["0,klm,NULL", "1,abc,NULL", "1,uvw,NULL", "2,NULL,1", "3,NULL,3", "4,ab,NULL"]
-    );
+    assert_eq!(s.execute_prepared(&p, &[Value::Char("abc   ".into())]).unwrap(), Completion::Success, "spaces are cut");
+    assert_eq!(rows(&s, "SELECT ID, V, OCTET_LENGTH(VB) FROM SCANS ORDER BY ID, V").unwrap(), ["4,ab,NULL", "4,abc,NULL"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.11, §7.17] the `<query expression>`

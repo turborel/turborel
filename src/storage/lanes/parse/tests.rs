@@ -18,7 +18,8 @@ fn lane(cells: &[Option<&str>]) -> Lane {
 }
 
 /// The records the rows give of `cells`, each a row's character string
-/// cast as a dynamic parameter of `t`, refused if the cast warns,
+/// cast as a dynamic parameter of `t`, refused with 22001 if the cast
+/// would cut it (RULES.md D3361),
 /// assigned to a column of `t` and encoded, or the first error. It is the
 /// reference a lane's parse must equal, written apart from it.
 fn by_rows(t: &DataType, cells: &[Option<&str>]) -> Result<Records> {
@@ -26,10 +27,7 @@ fn by_rows(t: &DataType, cells: &[Option<&str>]) -> Result<Records> {
     for (n, cell) in cells.iter().enumerate() {
         let value = match cell {
             None => Value::Null,
-            Some(text) => match conformed(Value::Char(CharString::from((*text).to_owned())), t)? {
-                (value, None) => assign(value, t, "ISO/IEC 9075:1992 §13.8 GR4b iii")?,
-                (_, Some(_)) => return Err(SqlError::new(Code::Api, "[DESIGN] a value given with others warns as it is cast")),
-            },
+            Some(text) => assign(conformed(Value::Char(CharString::from((*text).to_owned())), t)?, t, "ISO/IEC 9075:1992 §13.8 GR4b iii")?,
         };
         if value.is_null() {
             set_null(&mut out.nulls, n);
@@ -196,8 +194,8 @@ fn approximate_numbers_parse_as_rows_give_them() {
 /// GR6c, §9.2 GR3b, GR3e]. CHARACTER and CHARACTER VARYING, of a length
 /// in characters or octets, parse as their rows give them. The cases are
 /// strings shorter, exactly the length, and longer by spaces alone, which
-/// the row cuts. A string longer by other characters warns, so the lane is
-/// refused as a row with others is. They include trailing and leading
+/// the row cuts. A string longer by other characters is refused with 22001,
+/// as a row with others is (RULES.md D3361). They include trailing and leading
 /// spaces, empty strings and characters of many octets.
 #[test]
 fn strings_parse_as_rows_give_them() {
@@ -211,7 +209,7 @@ fn strings_parse_as_rows_give_them() {
     }
     let char3 = DataType::character(3);
     assert!(fast(&char3, "ab "));
-    assert!(!fast(&char3, "abcd"), "longer than the length, the row cuts or warns");
+    assert!(!fast(&char3, "abcd"), "longer than the length, the row cuts or refuses");
     let mut out = Vec::new();
     assert!(Fast::of(&char3).write("a  ", &mut out));
     assert_eq!(out, b"a", "a CHARACTER's record has no trailing spaces");

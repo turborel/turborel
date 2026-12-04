@@ -78,10 +78,10 @@ pub const CALL_FLOOR: [Mutation; 11] = [
     Mutation {
         name: "call-direct-uncast-argument",
         package: Package::Core,
-        breaks: "an argument of a CALL run straight is not cast to its parameter's type, and one cast with a warning is given",
+        breaks: "an argument of a CALL run straight is not cast to its parameter's type, and one its type would cut is given",
         file: "src/db/routines/call.rs",
-        original: "                let (value, warning) = conformed(slots.get(*index)?.clone(), to).ok()?;\n",
-        replacement: "                let (value, warning) = (slots.get(*index)?.clone(), None::<crate::error::SqlState>);\n",
+        original: "                let value = conformed(slots.get(*index)?.clone(), to).ok()?;\n",
+        replacement: "                let value = slots.get(*index)?.clone();\n",
         integration: &[],
         unit: &["db::routines::direct::tests::a_value_cast_to_a_settled_type_is_assigned_unchanged"],
     },
