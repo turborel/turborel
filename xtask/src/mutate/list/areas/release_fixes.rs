@@ -7,12 +7,15 @@
 //! program lets go of its database and its log as it returns. The first
 //! user owns the database in the record that makes it, and a log that
 //! holds it apart from its ownership replays it as the owner. A sync of a
-//! record a later view took from the log is a connection lost.
+//! record a later view took from the log is a connection lost. The builder
+//! of a malformed stored field's error is cold, so the reads of a field
+//! stay small enough to inline, and a stored line's points are read in one
+//! pass, each in its byte order (D2880).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 12] = [
+pub const RELEASE_FIXES: [Mutation; 14] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -135,5 +138,25 @@ pub const RELEASE_FIXES: [Mutation; 12] = [
         replacement: "        if through > core.op() {\n            return Some(Err(misuse(\"no such position\")));\n        }\n        if core.committed >= through {",
         integration: &["driver::ended::a_sync_of_a_record_a_later_view_took_is_a_connection_lost"],
         unit: &[],
+    },
+    Mutation {
+        name: "corrupt-not-cold",
+        package: Package::Core,
+        breaks: "the builder of a malformed stored field's error is not cold, so it is inlined into each read of a field (D2880)",
+        file: "src/bytes.rs",
+        original: "    #[cold]\n    #[inline(never)]\n    pub fn corrupt(",
+        replacement: "    #[inline(never)]\n    pub fn corrupt(",
+        integration: &[],
+        unit: &["bytes::tests::every_builder_of_an_error_is_cold"],
+    },
+    Mutation {
+        name: "wkb-points-order",
+        package: Package::Core,
+        breaks: "a stored line's points, read in one pass, are read in the other byte order (D2880)",
+        file: "src/geometry/wkb.rs",
+        original: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, little))).collect();",
+        replacement: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, !little))).collect();",
+        integration: &[],
+        unit: &["geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite"],
     },
 ];
