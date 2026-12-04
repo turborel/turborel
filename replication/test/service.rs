@@ -9,13 +9,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use turborel::db::Standby;
 use turborel::disk::io::FileSystem;
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 use turborel::log::Lsn;
 use turborel_replication::driver::{Joined, Ticker, Unwatched, Wait};
-use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Request};
+use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Relay, Request};
 use turborel_replication::{Driver, ReplicaId, Transport, WholeFiles};
 use turborel_test_support::replication::configuration;
 
@@ -84,9 +83,9 @@ fn member(fs: &Arc<dyn FileSystem>, new: bool) -> LogMember {
 
 /// `count` turns of `member`'s driver over its relay.
 fn turns(member: &LogMember, count: u32) {
-    let relay: Arc<dyn Standby> = Arc::clone(member.relay());
+    let relay: &Relay = member.relay();
     for _ in 0..count {
-        member.driver().turn(&*relay).unwrap();
+        member.driver().turn(relay).unwrap();
     }
 }
 
