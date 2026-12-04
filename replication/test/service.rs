@@ -140,7 +140,10 @@ fn a_member_keeps_its_claim_and_floor() {
     let member = member(&fs, true);
     let (_, epoch) = claimed(&member);
     let records = vec![b"one".to_vec(), b"two".to_vec()];
-    assert!(matches!(member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false), Answer::Appended { .. }));
+    assert!(matches!(
+        member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false),
+        Answer::Appended { .. }
+    ));
     let floor = Lsn(epoch + 2);
     assert_eq!(member.handle(&Request::Floor { group: 1, through: floor }, false), Answer::Done);
     turns(&member, 3);

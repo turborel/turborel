@@ -68,7 +68,7 @@ pub(super) fn lost(why: &str) -> RangeError {
 fn of(failure: Failure) -> RangeError {
     // Two steps making one key's row at once is a conflict too.
     // A row another transaction changed unseen asks the step run again.
-    if failure.sqlstate.starts_with("40") || failure.sqlstate.starts_with("23") || failure.sqlcode == -911 {
+    if failure.sqlstate.starts_with("40") || failure.sqlstate.starts_with("23") || failure.sqlcode == -911_i32 {
         return RangeError::Conflict(failure.message);
     }
     if failure.sqlstate.starts_with("08") {
