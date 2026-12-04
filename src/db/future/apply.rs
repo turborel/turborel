@@ -163,3 +163,48 @@ impl State {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::MemoryCatalog;
+
+    /// SELECT on schema S's future tables, granted by `grantor` to
+    /// `grantee`, grantably if `grantable`.
+    fn grant(grantor: &str, grantee: &str, grantable: bool) -> FutureGrant {
+        FutureGrant {
+            grantor: grantor.into(),
+            grantee: Some(grantee.into()),
+            schema: "S".into(),
+            kind: SchemaObjects::Tables,
+            action: FutureAction::Select,
+            grantable,
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3034. A grant stands if its grantor
+    /// owns the schema, or holds the privilege grantably by one standing.
+    /// MC/DC of `supported`. The owner's stands on the first condition
+    /// alone. B's stands by the owner's grant, grantable, of the same
+    /// privilege to B; C's falls as B's grant to C is not grantable; D's
+    /// falls as the grant to it is of another privilege. E's and F's grant
+    /// each other, grantably, and fall together, as no owner's grant is
+    /// under them.
+    #[test]
+    fn grants_stand_from_the_owner_up() {
+        let mut catalog = MemoryCatalog::default();
+        catalog.create_schema("S", "S", Vec::new());
+        let other = FutureGrant { action: FutureAction::Insert, ..grant("S", "D", true) };
+        let grants = [
+            grant("S", "B", true),
+            grant("B", "C", false),
+            grant("C", "X", false),
+            other,
+            grant("D", "Y", false),
+            grant("E", "F", true),
+            grant("F", "E", true),
+        ];
+        assert_eq!(standing(&catalog, &grants), [true, true, false, true, false, false, false]);
+        assert!(standing(&catalog, &[]).is_empty());
+    }
+}

@@ -149,8 +149,8 @@ impl State {
             return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::INVALID_SCHEMA_NAME).or_at(set.at));
         }
         let made = match s {
-            SchemaPrivileges::Grant(set, p) => self.grant_on_set(cell, set, p),
-            SchemaPrivileges::Revoke(set, r) => {
+            SchemaPrivileges::Grant(_, p) => self.grant_on_set(cell, set, p),
+            SchemaPrivileges::Revoke(_, r) => {
                 let a = self.cell_grantor(cell, r.grantor)?;
                 let asked = asked(set.kind, r.actions.as_deref())?;
                 if set.future { self.revoke_future(&a, set, (r, &asked)) } else { self.revoke_all(&a, set, r) }

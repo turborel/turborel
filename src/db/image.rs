@@ -335,12 +335,37 @@ mod tests {
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
         let none = image(true).encode().unwrap();
-        for cut in [4, 8] {
+        for cut in [4, 8, 12] {
             let older = &none[..none.len() - cut];
             let old = Image::decode(older, &TypeRegistry::default()).unwrap();
             let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
             assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
         }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3037. The privileges on schemas'
+    /// future objects are kept at an image's end, after the default roles,
+    /// and read back. An image that ends before them, as one written before
+    /// there were any, reads whole with none.
+    #[test]
+    fn an_image_keeps_the_future_privileges_at_its_end() {
+        let mut kept = image(true);
+        kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
+        kept.snapshot.future = vec![crate::catalog::FutureGrant {
+            grantor: "ANN".into(),
+            grantee: None,
+            schema: "ANN".into(),
+            kind: crate::ast::SchemaObjects::Views,
+            action: crate::catalog::FutureAction::Trigger,
+            grantable: true,
+        }];
+        let read = Image::decode(&kept.encode().unwrap(), &TypeRegistry::default()).unwrap();
+        assert_eq!((&read.snapshot.future, &read.snapshot.default_roles), (&kept.snapshot.future, &kept.snapshot.default_roles));
+        kept.snapshot.future.clear();
+        let none = kept.encode().unwrap();
+        let older = &none[..none.len() - 4];
+        let old = Image::decode(older, &TypeRegistry::default()).unwrap();
+        assert!(old.snapshot.future.is_empty() && old.snapshot.default_roles == kept.snapshot.default_roles, "it reads whole");
     }
 
     /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count

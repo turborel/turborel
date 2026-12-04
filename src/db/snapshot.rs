@@ -167,12 +167,11 @@ impl Snapshot {
         let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let schemas = schemas_of(st);
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
-            schemas,
+            schemas: schemas_of(st),
             domains: st.catalog.domains().into_iter().cloned().collect(),
             collations: st.catalog.collations().into_iter().cloned().collect(),
             collation_versions: st.collation_versions(),
