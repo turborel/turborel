@@ -1318,6 +1318,7 @@ as the core of its verification approach (§8).
 | D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
+| D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
 
 ### The project
 
@@ -4496,8 +4497,9 @@ only message is Cancel with that key cancels what the session runs
 Capabilities are exchanged by Hello and Ready, so later ones need no new
 version.
 
-The protocol is version 1. While Turborel's version is 0.y.z, a change to
-the protocol is made in place (VERSIONING.md). It carries large objects
+The protocol is version 1. It grows by capabilities and by kinds a peer
+that asked for none never receives, so it stays 1 for as long as no
+change needs another (D3400). It carries large objects
 (D79) and multisets (D80).
 
 - A large object is sent whole, or as its locator with its lengths.
@@ -5548,7 +5550,7 @@ access anyway.
 On the wire a JSON value is its stored form, type tag 25, which a client
 shows as its JSON text. In the self-describing codec of the log it is tag
 20, and in the catalog's type tags it is 29. The format is version 1, and
-while Turborel's version is 0.y.z it changes in place (VERSIONING.md).
+it grows only in ways an older reader is safe with (D3400).
 
 #### D90. JSON_TABLE is a collection derived table, its plan a cursor of one tree
 
@@ -6491,8 +6493,8 @@ one pass, in document order, as Pal et al. store XML.
 - A typing's atomic types, those of a typed value's items, name their
   user-defined types too, from the item's table of names.
 
-Its fields are D30's. The format is version 1, and while Turborel's
-version is 0.y.z it changes in place (VERSIONING.md). A node below the
+Its fields are D30's. The format is version 1, and it grows
+only in ways an older reader is safe with (D3400). A node below the
 root of its tree is stored as a copy, an element declaring every binding
 in its scope. The XML indexes read the stored form (below).
 
@@ -32653,8 +32655,8 @@ or image of the earlier layout is not read, as none was released.
 A query's parallel part may run on another member of its replica group
 (D1511). It goes there as a fragment, its pipeline in bytes
 (`spread/fragment.rs`). The fragment is a message of the parts protocol,
-version 1, and like every format it changes in place, never by a new
-version. It holds the tables the part reads, its plan, and the cuts of its
+version 1, and like every format it grows within that version only in
+ways an older reader is safe with (D3400). It holds the tables the part reads, its plan, and the cuts of its
 morsels (D1508). Its fields are written through `bytes.rs`, its values as
 `value/codec.rs` writes them, and its data types as the catalog writes
 them (`value/types/tags.rs`), so it is the same on every platform.
@@ -41015,6 +41017,37 @@ and would hold again for a user made later of the same name. So DROP
 USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
+
+#### D3400. From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with
+
+The user wants 0.1.0 used as a stable release, with nobody told that
+what is built on it will change. So from 0.1.0 a release's number says
+what it may change (VERSIONING.md). A patch release only fixes. A minor
+release adds, and keeps SQL that ran correctly, settings, Rust API items
+and protocol capabilities. Only a major release may take something away
+or change it incompatibly, and it need not. A release of 0.y.z makes the
+same promise as a release of 1.y.z.
+
+Every format and protocol is version 1 from 0.1.0. A format's version is
+its own, not the release's, and stays 1 through any number of releases
+and major versions for as long as no change needs another. A format
+grows within version 1 only in ways an older reader is safe with. It
+adds feature bits a reader must know or may pass over (D1640), image
+sections an older image ends before, or flag bits an older record
+leaves clear. An older release refuses a file that needs a feature it
+does not know, and never misreads it. A version is raised only when a
+reader of the version before cannot read a change, and then only in a
+major release.
+
+So a database made by any release from 0.1.0 opens with every later
+release while its formats stay version 1. A client and a server of any
+two releases from 0.1.0 work together through the capabilities Hello
+and Ready exchange (D185), and a replica group's members through those
+their links offer (D1680). The nightly opens the databases releases
+made, and a database a nightly made may use a feature an earlier
+release refuses. This replaces the rule that a format changed in place
+while Turborel's version was 0.y.z, which D45, D89, D106 and D1507
+stated.
 
 ## 2. Project layout
 
