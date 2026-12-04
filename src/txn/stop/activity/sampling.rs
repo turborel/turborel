@@ -284,7 +284,8 @@ mod tests {
         let early = (1_000_000..1_000_032).filter(|&t| next.sampled(at(t), every, &learnt)).count();
         assert_eq!(early, 0, "none of the first statements of a session after it");
         let slow = Sampling::default();
-        let reads: Vec<bool> = (0..20_u64).map(|t| slow.sampled(at(t.saturating_mul(2_000).saturating_add(2_000_000)), every, &learnt)).collect();
+        let reads: Vec<bool> =
+            (0..20_u64).map(|t| slow.sampled(at(t.saturating_mul(2_000).saturating_add(2_000_000)), every, &learnt)).collect();
         let found = reads.iter().position(|&r| r).unwrap_or(reads.len());
         assert!(found <= 4 && reads.iter().skip(found).all(|&r| r), "a slow session read soon, {reads:?}");
     }
