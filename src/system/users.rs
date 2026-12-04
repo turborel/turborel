@@ -10,19 +10,34 @@
 //! none (RULES.md D1485). SIGN_IN is how it signs in, PASSWORD,
 //! CERTIFICATE or PASSWORD OR CERTIFICATE (RULES.md D2730). DEFAULT_ROLE is
 //! the role its sessions start with, null where it has none (RULES.md
-//! D2604). PROTECTED tells whether the owner protects it from every holder
-//! of USER_ADMIN (RULES.md D3064).
+//! D2604). CERTIFICATE_CUTOFF is the instant before which its certificates
+//! were issued that sign it in no more, in UTC, null where it keeps none
+//! (RULES.md D3024). PROTECTED tells whether the owner protects it from
+//! every holder of USER_ADMIN (RULES.md D3064).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
-use crate::value::Value;
+use crate::value::datetime::{Moment, utc_of_unix};
+use crate::value::{DataType, Datetime, Value};
+
+/// The column of a user's certificate cutoff.
+const CUTOFF: &str = "CERTIFICATE_CUTOFF";
+/// The digits of the seconds' fraction of a cutoff shown, to the
+/// microsecond it is kept to.
+const PRECISION: u8 = 6;
+
+/// A cutoff's value, `micros` from the Unix epoch, as a TIMESTAMP WITH TIME
+/// ZONE in UTC.
+fn instant(micros: i64) -> Value {
+    Value::Datetime(Datetime { moment: Moment::Timestamp, utc: utc_of_unix(micros), zone: 0, zoned: true, precision: PRECISION })
+}
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
-/// create a role, its limits, how it signs in, its default role and
-/// whether the owner protects it.
+/// create a role, its limits, how it signs in, its default role, its
+/// certificate cutoff and whether the owner protects it.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -40,6 +55,7 @@ impl SystemTable for Users {
             counted("WORKER_LIMIT", false),
             text_column(("SIGN_IN", crate::db::SignIn::LONGEST), true),
             identifier("DEFAULT_ROLE", false),
+            ColumnDesc { data_type: DataType::Timestamp { precision: u32::from(PRECISION), zoned: true }, ..counted(CUTOFF, false) },
             text_column(("PROTECTED", 3), true),
         ]
     }
@@ -63,6 +79,7 @@ impl SystemTable for Users {
                     limit(limits.workers),
                     users.sign_in_of(name).map_or(Value::Null, |w| text(w.words())),
                     users.default_role(name).map_or(Value::Null, text),
+                    users.cutoff_of(name).map_or(Value::Null, instant),
                     yes(users.protected(name)),
                 ]
             })

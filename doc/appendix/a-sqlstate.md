@@ -183,6 +183,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 27000 | Triggered data change violation: a row changed twice by referential actions |
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
 | 28000 | Invalid authorization specification |
+| 28T01 | Invalid authorization specification: a client's certificate, verified and of the user named, was issued before the user's certificate cutoff, ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE. SQLCODE -919 |
 | 2B000 | Dependent privilege descriptors still exist |
 | 2D000 | Invalid transaction termination: COMMIT or ROLLBACK while an ATOMIC compound statement runs |
 | 2E000 | Invalid connection name |

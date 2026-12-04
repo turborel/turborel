@@ -378,8 +378,7 @@ pub enum Change {
         /// Its value, or none for its default again.
         value: Option<Value>,
     },
-    /// \[EXTENSION\] A user created, or given a new verifier; or, with
-    /// none, dropped (`db/users.rs`). Made outside any transaction.
+    /// \[EXTENSION\] A user created, altered, or with no verifier dropped (`db/users.rs`), outside any transaction.
     User {
         /// Its authorization identifier.
         name: String,
@@ -388,8 +387,7 @@ pub enum Change {
         /// What it gives the user with its verifier (RULES.md D2793).
         made: crate::db::UserMade,
     },
-    /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
-    /// any transaction.
+    /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside any transaction.
     Owner {
         /// The owner's authorization identifier.
         name: String,

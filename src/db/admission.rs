@@ -118,6 +118,7 @@ impl Change {
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::Properties { .. }
+            | UserStatement::Cutoff { .. }
             | UserStatement::SignIn { .. }
             | UserStatement::RoleCreator { .. }
             | UserStatement::Protected { .. } => Change::Adds,

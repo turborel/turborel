@@ -61,6 +61,9 @@ pub(crate) enum UndoEntry {
     /// The entry of `key` for row `id` removed from `index`, inserted again
     /// to undo it.
     IndexRemoved { table: QualifiedName, index: Arc<dyn Index>, key: Key, id: RowId },
+    /// \[DESIGN\] The entry of `key` for row `id` retired in `index`, put
+    /// back to undo it (`Index::retire`, RULES.md D3082).
+    IndexRetired { table: QualifiedName, index: Arc<dyn Index>, key: Key, id: RowId },
     /// \[DESIGN\] The entries of rows inserted together, each as an
     /// `IndexInserted` of its own, in order. It is one entry a batch, not
     /// one a row (RULES.md D531).
@@ -87,6 +90,7 @@ pub(super) fn apply_undo(tx: TxId, entries: Vec<UndoEntry>) -> Vec<UndoFailure> 
             UndoEntry::Updated { table, storage, id, old } => (table, storage.update(tx, id, old), true),
             UndoEntry::IndexInserted { table, index, key, id } => (table, index.remove(&key, id), false),
             UndoEntry::IndexRemoved { table, index, key, id } => (table, index.insert(key, id), false),
+            UndoEntry::IndexRetired { table, index, key, id } => (table, index.retire(&key, id, false).map(drop), false),
             UndoEntry::IndexInsertedRows { table, index, entries: made } => (table, removed(&*index, &made), false),
             UndoEntry::Escrowed { table, escrow, id, column } => {
                 escrow.take_back(tx, id, column);
@@ -155,7 +159,9 @@ impl ListItem for UndoEntry {
             UndoEntry::Inserted { .. } | UndoEntry::Escrowed { .. } => 0,
             UndoEntry::Deleted { row, .. } | UndoEntry::Updated { old: row, .. } => row_bytes(row),
             UndoEntry::Folded { delta, .. } => row_bytes(&vec![delta.clone()]),
-            UndoEntry::IndexInserted { key, .. } | UndoEntry::IndexRemoved { key, .. } => row_bytes(&key.0),
+            UndoEntry::IndexInserted { key, .. } | UndoEntry::IndexRemoved { key, .. } | UndoEntry::IndexRetired { key, .. } => {
+                row_bytes(&key.0)
+            }
             UndoEntry::IndexInsertedRows { entries, .. } => entries
                 .iter()
                 .fold(0_usize, |sum, (key, _)| sum.saturating_add(row_bytes(&key.0)).saturating_add(size_of::<(Key, RowId)>())),
@@ -265,6 +271,7 @@ fn encoded(targets: &mut Vec<Target>, entry: &UndoEntry) -> Vec<u8> {
         UndoEntry::Updated { table, storage, id, old } => (2, Target::Storage(table.clone(), Arc::clone(storage)), *id, Some(old)),
         UndoEntry::IndexInserted { table, index, key, id } => (3, Target::Index(table.clone(), Arc::clone(index)), *id, Some(&key.0)),
         UndoEntry::IndexRemoved { table, index, key, id } => (4, Target::Index(table.clone(), Arc::clone(index)), *id, Some(&key.0)),
+        UndoEntry::IndexRetired { table, index, key, id } => (RETIRED, Target::Index(table.clone(), Arc::clone(index)), *id, Some(&key.0)),
         UndoEntry::IndexInsertedRows { table, index, entries } => {
             return rows_record(target(targets, Target::Index(table.clone(), Arc::clone(index))), entries);
         }
@@ -301,6 +308,9 @@ const ESCROWED: u8 = 6;
 /// column's place, the columns it guards, then its increment as a row of
 /// one value.
 const FOLDED: u8 = 7;
+/// The kind of record of an `IndexRetired`. It holds its target, its row
+/// id, then its key.
+const RETIRED: u8 = 8;
 
 /// The record of an `IndexInsertedRows` of `entries`, of the target at
 /// `place`. It holds its kind and target, its entries' count in place of a
@@ -340,6 +350,7 @@ fn entry_of((targets, types): (&[Target], &TypeRegistry), record: &[u8]) -> Resu
         (2, Target::Storage(table, storage)) => UndoEntry::Updated { table, storage, id, old: values()? },
         (3, Target::Index(table, index)) => UndoEntry::IndexInserted { table, index, key: Key(values()?), id },
         (4, Target::Index(table, index)) => UndoEntry::IndexRemoved { table, index, key: Key(values()?), id },
+        (RETIRED, Target::Index(table, index)) => UndoEntry::IndexRetired { table, index, key: Key(values()?), id },
         (INSERTED_ROWS, Target::Index(table, index)) => {
             UndoEntry::IndexInsertedRows { table, index, entries: entries_of(rest, id, types)? }
         }

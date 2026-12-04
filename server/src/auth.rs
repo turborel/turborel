@@ -38,6 +38,11 @@ pub struct Peer {
     /// (`certificate.rs`); none if it presented none, or one without a
     /// single common name.
     pub certificate: Option<String>,
+    /// \[EXTENSION\] When that certificate was issued, its notBefore in
+    /// seconds from the Unix epoch, which `certificate.rs` compares with
+    /// its user's cutoff (RULES.md D3021); none with no certificate, or one
+    /// whose validity could not be read.
+    pub issued: Option<i64>,
     /// The channel binding `tls-server-end-point` of the connection [RFC
     /// 5929 §4]. It is the hash of the certificate the server presented in
     /// its TLS handshake (`turborel_protocol::scram::end_point`), which
@@ -54,18 +59,18 @@ pub struct Peer {
 impl Peer {
     /// A TCP client at `address`, not secured yet.
     pub fn tcp(address: SocketAddr) -> Peer {
-        Peer { origin: Origin::Tcp(address), secure: false, certificate: None, end_point: None, exporter: None }
+        Peer { origin: Origin::Tcp(address), secure: false, certificate: None, issued: None, end_point: None, exporter: None }
     }
 
     /// A client of a Unix socket or a named pipe, which is secure.
     pub fn local() -> Peer {
-        Peer { origin: Origin::Local, secure: true, certificate: None, end_point: None, exporter: None }
+        Peer { origin: Origin::Local, secure: true, certificate: None, issued: None, end_point: None, exporter: None }
     }
 
     /// A client a host plug-in relays without naming its address. It is not
     /// secure, as nothing says how its bytes came.
     pub fn relayed() -> Peer {
-        Peer { origin: Origin::Relayed, secure: false, certificate: None, end_point: None, exporter: None }
+        Peer { origin: Origin::Relayed, secure: false, certificate: None, issued: None, end_point: None, exporter: None }
     }
 
     /// Where from, as the server shows and tells it. That is its address,
@@ -100,6 +105,10 @@ pub enum Step {
     /// Not proven, with why, for the client (SQLSTATE 28000). It should not
     /// say which part failed, so as not to help a guesser.
     Refuse(String),
+    /// \[EXTENSION\] Not proven, as the certificate presented, though
+    /// verified and of the user named, was issued before the user's cutoff
+    /// (SQLSTATE 28T01, RULES.md D3023), with why, for the client.
+    Superseded(String),
 }
 
 /// \[DESIGN\] One client's exchange with an `Authenticator`.

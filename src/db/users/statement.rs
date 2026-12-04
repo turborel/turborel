@@ -31,7 +31,8 @@ impl Session {
     /// not manage, or a holder of OPERATOR runs an ALTER DATABASE it does
     /// not permit; -910 if no `Credentials` plug-in is set to make a
     /// verifier; those of `Database::create_user`, `set_verifier`,
-    /// `drop_user`, `Session::set_owner`, `reconfigure`, `hand_over`.
+    /// `drop_user`, `refuse_certificates_before`, `Session::set_owner`,
+    /// `reconfigure`, `hand_over`.
     pub(in crate::db) fn user_statement(&self, stmt: &UserStatement) -> Result<Completion> {
         if let Some(done) = self.backup_statement(stmt)? {
             return Ok(done);
@@ -96,6 +97,7 @@ impl Session {
                     })
                     .or_at(*at)
             }
+            UserStatement::Cutoff { name: (name, at), cutoff } => self.cutoff_statement(asker, name, cutoff.as_ref()).or_at(*at),
             UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
@@ -120,6 +122,7 @@ impl Session {
             UserStatement::Create { .. }
             | UserStatement::SignIn { .. }
             | UserStatement::Properties { .. }
+            | UserStatement::Cutoff { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
             | UserStatement::Protected { .. }
@@ -141,6 +144,7 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         UserStatement::Create { name, .. } => Some((name, Act::Create)),
         UserStatement::SignIn { name, .. }
         | UserStatement::Properties { name, .. }
+        | UserStatement::Cutoff { name, .. }
         | UserStatement::Alter { name, .. }
         | UserStatement::RoleCreator { name, .. }
         | UserStatement::Protected { name, .. } => Some((name, Act::Change)),

@@ -4401,6 +4401,7 @@ CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [WITH] PASSWORD 'literal'
 ALTER USER name SIGN IN BY { PASSWORD ['literal'] [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [NO] CREATE ROLE
+ALTER USER name REFUSE { CERTIFICATES ISSUED BEFORE { TIMESTAMP 'literal' | CURRENT_TIMESTAMP } | NO CERTIFICATES }
 ALTER USER name [NOT] PROTECTED
 DROP USER name
 ALTER DATABASE OWNER TO name
@@ -4415,10 +4416,15 @@ keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
 password, by certificate or by either, shown in USERS' SIGN_IN, and a
 user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
 Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`, and
-`holds_user_admin` tells whether a user holds USER_ADMIN. ALTER USER ...
-PROTECTED, the owner's alone, puts a user out of every holder's reach,
-shown in USERS' PROTECTED, and Rust has `set_protected` and
-`is_protected` (RULES.md D3062 to D3064).
+`holds_user_admin` tells whether a user holds USER_ADMIN. A user may keep
+a certificate cutoff, and its certificates issued before it, by their
+notBefore, are refused at sign-in with SQLSTATE 28T01, shown in USERS'
+CERTIFICATE_CUTOFF (RULES.md D3020 to D3024). Rust has
+`refuse_certificates_before`, `certificate_cutoff` and
+`certificate_issued_in_time`. ALTER USER ... PROTECTED, the owner's
+alone, puts a user out of every holder's reach, shown in USERS'
+PROTECTED, and Rust has `set_protected` and `is_protected` (RULES.md
+D3062 to D3064).
 
 ### A server's connections
 
@@ -4488,10 +4494,13 @@ ALTER DATABASE REPLICATION PRIMARY TO member
 ```
 
 A member added is numbered above every number the group has given
-(D1421). The primary is handed to a member caught up by one view change
-(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's. Each
-change is told as `reconfigured` or `handed_over` with the user who ran
-it (D2954). Rust has `Database::holds_replication_admin`.
+(D1421), and a change keeps at least half the members it names, rounded
+up, so its new members can join (D2935). A database a server serves
+alone is made a group of one in place by the same statement, and its
+second member added (D2930). The primary is handed to a member caught up
+by one view change (D1490). The view is INFORMATION_SCHEMA.REPLICAS, a
+server's. Each change is told as `reconfigured` or `handed_over` with
+the user who ran it (D2954). Rust has `Database::holds_replication_admin`.
 
 ### Backups and recovery to a point in time
 

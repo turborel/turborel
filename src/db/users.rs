@@ -13,13 +13,15 @@
 //! [ISO/IEC 9075-2:2023 §12.4, IW141]. Here it is the owner and each user it
 //! allows (`creators`). A user's limits on what its sessions hold are kept
 //! with it (`users/limits.rs`, RULES.md D1485), and so are how it signs
-//! in (`users/sign_in.rs`, RULES.md D2730) and the role its sessions start
-//! with (`users/default_role.rs`, RULES.md D2601). The owner protects a
-//! user from every holder of USER_ADMIN (`users/protected.rs`, RULES.md
-//! D3062), and a holder reaches no user that holds more than it does
-//! (`users/reach.rs`, RULES.md D3060).
+//! in (`users/sign_in.rs`, RULES.md D2730), the role its sessions start
+//! with (`users/default_role.rs`, RULES.md D2601) and the cutoff before
+//! which its certificates were issued that sign it in no more
+//! (`users/cutoff.rs`, RULES.md D3020). The owner protects a user from
+//! every holder (`users/protected.rs`, RULES.md D3062), and a holder
+//! reaches no user that holds more (`users/reach.rs`, RULES.md D3060).
 
 mod admin;
+mod cutoff;
 mod default_role;
 mod limits;
 mod made;
@@ -40,6 +42,8 @@ use crate::log::record::{Change, Record};
 
 use admin::Given;
 pub(in crate::db) use admin::{Asker, not_managed};
+pub use cutoff::CutoffChange;
+pub(crate) use cutoff::{cutoffs, put_cutoffs};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
@@ -91,6 +95,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The default role of each user that has one (RULES.md
     /// D2601).
     default_roles: Arc<BTreeMap<String, String>>,
+    /// \[EXTENSION\] The certificate cutoff of each user that keeps one,
+    /// microseconds from the Unix epoch (RULES.md D3020).
+    cutoffs: Arc<BTreeMap<String, i64>>,
     /// \[EXTENSION\] The users the owner protects from every holder of
     /// USER_ADMIN (RULES.md D3062).
     protected: Arc<BTreeSet<String>>,
@@ -114,8 +121,8 @@ impl Users {
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
     /// it signs in, its default role, its leave to create roles and its
-    /// protection, as a log record says (RULES.md D2798). The record was
-    /// checked when it was made.
+    /// certificate cutoff and its protection, as a log record says (RULES.md
+    /// D2798, D3022). The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -126,6 +133,7 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
+            self.replay_cutoff(name, CutoffChange::Taken);
             if self.creators.contains(name) {
                 Arc::make_mut(&mut self.creators).remove(name);
             }
@@ -271,7 +279,7 @@ impl Database {
             // (RULES.md D2791, D2793).
             let first = act == Act::Create && st.users.owner().is_none();
             let role = role.map_or(RoleMade::Kept, |role| RoleMade::To(role.to_owned()));
-            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role };
+            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role, ..UserMade::default() };
             st.define_user(name, verifier, (act, made))?;
             Ok(first)
         })?;
@@ -392,13 +400,16 @@ impl Database {
     /// ALTER DATABASE REPLICATION MEMBERS). The record of it is appended as
     /// the last of the group's epoch (`Log::reconfigure`) and synced, which
     /// waits for the group to commit it. The next epoch's primary then
-    /// serves.
+    /// serves. A database kept by no group is first made a group of one in
+    /// place by the grouping its server set, if one was (RULES.md D2930,
+    /// `standby/grouped.rs`).
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if `members` is malformed, with a number 0 or twice or
     /// an address not `host:port`; -910 if the database is kept by no group
-    /// or does not serve as its primary; -917 while it takes no change;
+    /// and no grouping was set, or it does not serve as its primary; as
+    /// `Grouping::group`; -917 while it takes no change;
     /// -919 if a session's call makes it and its database was or is being
     /// opened again since the call began (RULES.md D1413).
     pub fn reconfigure(&self, members: &str) -> Result<()> {
@@ -410,11 +421,21 @@ impl Database {
     /// host program's API if none.
     fn reconfigure_as(&self, members: &str, by: Option<&str>) -> Result<()> {
         let parsed = parse_members(members)?;
+        if let Some(grouping) = self.grouping_of_none()? {
+            self.admitted_snapshot()?.tx.taking_changes()?;
+            return self.group_in_place(&*grouping, (members, &parsed), by);
+        }
+        self.reconfigure_parsed((members, &parsed), by)
+    }
+
+    /// `reconfigure` of the group keeping the database, `members` as
+    /// written and as `parsed`, asked by `by`.
+    pub(super) fn reconfigure_parsed(&self, (members, parsed): (&str, &[(u32, String)]), by: Option<&str>) -> Result<()> {
         let st = self.admitted_snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
         st.tx.taking_changes()?;
         let record = Record { tx: crate::txn::NO_TRANSACTION, change: Change::Reconfiguration { members: members.to_owned() } }.encode();
-        let lsn = log.reconfigure(&record, &parsed)?;
+        let lsn = log.reconfigure(&record, parsed)?;
         // Committed, the record ends the epoch and the database is deposed,
         // maybe before this sync begins (RULES.md D57).
         st.tx.sync_appended(&*log, lsn)?;

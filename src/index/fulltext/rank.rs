@@ -20,11 +20,12 @@
 //! because a mask may match many terms.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use super::FullTextIndex;
 use super::document::term_of;
 use super::matcher::positive_matchers;
+use super::{FullTextIndex, Weights};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::pattern::Pattern;
 use crate::fulltext::rank::{Corpus, InDocument, Ranking, Statistics, TermStats};
@@ -191,6 +192,18 @@ impl Statistics for Snapshot {
 }
 
 impl FullTextIndex {
+    /// \[EXTENSION\] The ranking its Rank uses, as FULLTEXT.RANKING names
+    /// it now.
+    pub fn ranking(&self) -> Arc<dyn Ranking> {
+        Arc::clone(&lock_builtin(&self.ranking))
+    }
+
+    /// The weights it ranks by, as its options set them now.
+    pub fn weights(&self) -> Weights {
+        let [k1, b] = &self.weights;
+        Weights { k1: f64::from_bits(k1.load(Ordering::Acquire)), b: f64::from_bits(b.load(Ordering::Acquire)) }
+    }
+
     /// \[EXTENSION\] A snapshot of its statistics for one statement. Its
     /// totals and options are read now, and each term's when first asked.
     ///
