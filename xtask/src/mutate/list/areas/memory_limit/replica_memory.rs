@@ -22,7 +22,7 @@ pub const REPLICA_MEMORY: [Mutation; 8] = [
         package: Package::Server,
         breaks: "a replica's log is never reserved, and MEMORY_RESERVATIONS shows nothing of it",
         file: "server/src/replication.rs",
-        original: "        driver.count_in(&db.memory_budget()?)?;\n",
+        original: "        driver.count_in(&budget)?;\n",
         replacement: "",
         integration: &[RESTARTED],
         unit: &[],

@@ -274,7 +274,13 @@ and a reader copies a record only as it reads it, so a member started
 again holds its window once as it catches up (D3301, D3307). A message
 that carries a log is encoded once and its frame shared, a DOVIEWCHANGE
 sent again at each heartbeat is the same bytes, and the next primary
-lets go every log it gathers but the best (D3302). The window is held to
+lets go every log it gathers but the best (D3302). A link's queue holds
+its frames shared, the newest only of a kind a newer one makes useless,
+and drops a PREPARE past its share of the budget, told and counted, as
+the primary sends again what a backup has not acknowledged (D3303). A
+message longer than a frame crosses in pieces between nodes that offer
+them, so a view change ends at any window (D3304). The inbox keeps every
+frame, past its share only the newest of a replaceable kind (D3305). The window is held to
 an eighth of the budget, a checkpoint asked once the records since the
 last take a sixteenth and retention keeping no more than another before
 it. A view change holds at most three more copies beside it, so the log
