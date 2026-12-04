@@ -40207,6 +40207,7 @@ any other fails as a connection lost (D1618). An append through it once
 a later service began is refused alike. The numbers are kept in memory
 alone. No journal, record, frame or other format holds them, so every
 format and protocol stays at version 1.
+
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 
 A table made in this run had no statistics until the maintenance thread
