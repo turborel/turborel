@@ -235,11 +235,11 @@ fn a_chain_tells_from_its_slots_whether_a_key_outgrew_a_page() {
     for n in 0..300_u64 {
         plain.insert(HOT, &n.to_le_bytes()).unwrap();
     }
-    let head = plain.head(0).unwrap();
-    let pages = plain.chain(head).unwrap().0;
-    assert_eq!(pages.len(), 2, "the key's entries over two pages");
-    assert!(plain.may_outgrow(head).unwrap(), "a key over two pages may pass one");
-    assert_eq!(plain.heavy(&pages, None).unwrap().len(), 1);
+    let hot_head = plain.head(0).unwrap();
+    let hot_pages = plain.chain(hot_head).unwrap().0;
+    assert_eq!(hot_pages.len(), 2, "the key's entries over two pages");
+    assert!(plain.may_outgrow(hot_head).unwrap(), "a key over two pages may pass one");
+    assert_eq!(plain.heavy(&hot_pages, None).unwrap().len(), 1);
 }
 
 /// Verifies: [DESIGN] RULES.md D2751. A table not of rows, a spill area's,
