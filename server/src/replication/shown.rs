@@ -1,11 +1,13 @@
 //! \[EXTENSION\] What a replica shows of its group (RULES.md D57). It is
 //! INFORMATION_SCHEMA.REPLICAS, a row a member, shown to the database's
-//! owner and to a user granted the role MONITOR the owner created. A
+//! owner, to a holder of REPLICATION_ADMIN as to the owner (RULES.md
+//! D2955), and to a user granted the role MONITOR the owner created. A
 //! monitor sees ADDRESS null, as a member's address is the owner's to know
-//! (RULES.md D2482). A row holds the member's number and address, whether it is this
-//! node, its role in the view this node knows, and the view's number. It
-//! holds whether this node's link to it is up, and how long ago a frame
-//! from it arrived. The transport and the driver's watch keep what it shows
+//! (RULES.md D2482), while a holder, which names the addresses, sees them.
+//! A row holds the member's number and address, whether it is this node,
+//! its role in the view this node knows, and the view's number. It holds
+//! whether this node's link to it is up, and how long ago a frame from it
+//! arrived. The transport and the driver's watch keep what it shows
 //! (`Links`). A primary that knows them shows each member's lag behind it,
 //! in positions of the log and in milliseconds, as its driver measures them
 //! (`Driver::lags`, RULES.md D1489), and its own as none. Any other node
@@ -126,10 +128,10 @@ impl SystemTable for Replicas {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.may_monitor() {
+        let owner = seen.administers_replication();
+        if !owner && !seen.may_monitor() {
             return Ok(Vec::new());
         }
-        let owner = seen.is_owner();
         let yes = |is: bool| Value::Char(if is { "YES" } else { "NO" }.into());
         let shown = |s: &str| Value::Char(s.into());
         let links = self.0.known.lock().unwrap_or_else(PoisonError::into_inner).clone();

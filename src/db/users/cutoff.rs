@@ -9,13 +9,13 @@
 //! The cutoff is kept in the user's entry, an instant in microseconds from
 //! the Unix epoch, and logged as an alter of the user. That is the user's
 //! record, its verifier as it was, with a flag saying a cutoff follows or
-//! is taken away (D3022). So it is replayed, reaches every replica and survives a
-//! restart as the user does. A checkpoint's image keeps the cutoffs at its
-//! end, after the default roles, so an older image reads whole with none.
+//! is taken away (D3022). So it is replayed, reaches every replica and
+//! survives a restart as the user does. A checkpoint's image keeps the
+//! cutoffs at its end, so an older image reads whole with none.
 
 use std::sync::Arc;
 
-use super::{Act, Asker, Database, State, Users, refused};
+use super::{Act, Asker, Database, State, UserMade, Users, refused};
 use crate::ast::CutoffTime;
 use crate::bytes::{Put, Reader, count_of};
 use crate::db::Session;
@@ -25,7 +25,7 @@ use crate::error::Result;
 use crate::log::record::Change;
 use crate::value::datetime::MICROS_PER_SECOND;
 
-/// The flag of a user's record whose cutoff follows its verifier, its bit 5
+/// The flag of a user's record whose cutoff follows the rest, its bit 5
 /// (RULES.md D3022).
 const CUTOFF_SET: u8 = 32;
 /// The flag of a user's record that takes its cutoff away, its bit 6.
@@ -58,7 +58,7 @@ impl CutoffChange {
         }
     }
 
-    /// Writes the cutoff a record of `Set` keeps after its verifier.
+    /// Writes the cutoff a record of `Set` keeps after the rest.
     pub(crate) fn put(self, out: &mut Vec<u8>) {
         if let CutoffChange::Set(micros) = self {
             out.put_u64(micros.cast_unsigned());
@@ -66,7 +66,7 @@ impl CutoffChange {
     }
 
     /// What a user's record of `flags` does to the cutoff, read by `r`
-    /// after its verifier.
+    /// after the rest of the record.
     ///
     /// # Errors
     ///
@@ -116,14 +116,6 @@ impl Users {
         self.cutoffs.iter()
     }
 
-    /// Sets `name`'s verifier and owner as `replay_created` does, then does
-    /// `cutoff` to its cutoff, as a user's log record says (RULES.md D2791,
-    /// D3022).
-    pub(crate) fn replay_altered(&mut self, name: &str, verifier: Option<Vec<u8>>, owns: bool, cutoff: CutoffChange) {
-        self.replay_created(name, verifier, owns);
-        self.replay_cutoff(name, cutoff);
-    }
-
     /// Does `change` to the cutoff of `name`, as a log record or an image
     /// says. The record was checked when it was made.
     pub(crate) fn replay_cutoff(&mut self, name: &str, change: CutoffChange) {
@@ -157,8 +149,9 @@ impl State {
             return Err(refused(&format!("there is no user {name}")));
         };
         let change = cutoff.map_or(CutoffChange::Taken, CutoffChange::Set);
-        self.users.replay_altered(name, Some(verifier.clone()), false, change);
-        self.log_definition(None, Change::User { name: name.to_owned(), verifier: Some(verifier), owns: false, cutoff: change })
+        let made = UserMade { cutoff: change, ..UserMade::default() };
+        self.users.replay_created(name, Some(verifier.clone()), &made);
+        self.log_definition(None, Change::User { name: name.to_owned(), verifier: Some(verifier), made })
     }
 }
 
@@ -243,7 +236,7 @@ mod tests {
             change.put(&mut out);
             assert_eq!(CutoffChange::read(&mut Reader::new(&out, "user"), change.flag()).unwrap(), change);
         }
-        assert_eq!(CutoffChange::FLAGS & 1, 0, "apart from the verifier's flag");
+        assert_eq!(CutoffChange::FLAGS & 31, 0, "apart from the verifier's, the owner's and what follows the verifier");
         let both = CutoffChange::read(&mut Reader::new(&[0; 8], "user"), CutoffChange::FLAGS);
         assert_eq!(both.unwrap_err().code, Code::Corrupt);
         assert_eq!(CutoffChange::read(&mut Reader::new(&[0; 7], "user"), CUTOFF_SET).unwrap_err().code, Code::Corrupt);

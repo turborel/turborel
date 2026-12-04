@@ -44,6 +44,7 @@ impl Snapshot {
             self.creators.len(),
             self.user_limits.len(),
             self.default_roles.len(),
+            self.future.len(),
             self.cutoffs.len(),
             self.modules.len(),
             self.structured_types.len(),

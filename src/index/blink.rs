@@ -202,6 +202,8 @@ use entries::{Borrowed, Held};
 use range::{Range, after, from_after, within};
 use value::{count_of, hint_for, hint_of, noted, put_value_of};
 
+#[cold]
+#[inline(never)]
 fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] an index entry is malformed")
 }

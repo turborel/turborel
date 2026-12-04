@@ -95,7 +95,7 @@ pub use batch::{
 pub use definitions::DropTarget;
 use definitions::{
     create_index, defined, dropped, options, put_altered, put_create_index, put_creator, put_defined, put_dropped, put_schema,
-    put_sequence, put_user, schema, sequence, user,
+    put_sequence, schema, sequence,
 };
 use fields::put_row_change;
 pub(super) use fields::{now, put_now, put_table, table, zone};
@@ -384,10 +384,8 @@ pub enum Change {
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
-        /// Whether it owns the database, its first user (RULES.md D2791).
-        owns: bool,
-        /// What it does to the user's certificate cutoff (RULES.md D3022).
-        cutoff: crate::db::CutoffChange,
+        /// What it gives the user with its verifier (RULES.md D2793).
+        made: crate::db::UserMade,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside any transaction.
     Owner {
@@ -522,7 +520,7 @@ impl Record {
                 out.put_str(name);
                 put_value(out, value.as_ref().unwrap_or(&Value::Null));
             }
-            Change::User { name, verifier, owns, cutoff } => put_user(out, name, verifier.as_deref(), *owns, *cutoff),
+            Change::User { name, verifier, made } => crate::db::put_user(out, name, verifier.as_deref(), made),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
@@ -577,7 +575,7 @@ impl Record {
             }
             // No setting takes the null value, which stands for the default.
             SETTING => Change::Setting { name: r.str()?, value: Some(value(&mut r)?).filter(|v| !v.is_null()) },
-            USER => user(&mut r)?,
+            USER => crate::db::user_change(&mut r)?,
             OWNER => Change::Owner { name: r.str()? },
             ROLE_CREATOR => Change::RoleCreator { name: r.str()?, allowed: r.u8()? != 0 },
             USER_LIMITS => Change::UserLimits { name: r.str()?, limits: crate::db::user_limits(&mut r)? },

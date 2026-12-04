@@ -8,6 +8,7 @@ use turborel::error::Code;
 
 use crate::common::{exec, failure, rows};
 
+mod future;
 mod revoke;
 mod session;
 mod settle;

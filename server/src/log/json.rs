@@ -87,6 +87,32 @@ fn setting_changed(json: &mut Json, name: &str, value: Option<&Value>) {
     }
 }
 
+/// That the group of replicas was reconfigured to `members`, asked by the
+/// session user `by`, or by the host program's API if none (RULES.md
+/// D2954), written to `json`.
+fn reconfigured(json: &mut Json, members: &str, by: Option<&str>) {
+    json.texts(&[("event", "reconfigured"), ("members", members)]);
+    asked_by(json, by);
+}
+
+/// That the primacy was handed to `member`, asked by the session user
+/// `by`, or by the host program's API if none (RULES.md D2954), written to
+/// `json`.
+fn handed_over(json: &mut Json, member: u32, by: Option<&str>) {
+    json.text("event", "handed_over");
+    json.number("member", u64::from(member));
+    asked_by(json, by);
+}
+
+/// Who asked for a change of the group of replicas, the session user
+/// `by`, or null if the host program's API did, written to `json`.
+fn asked_by(json: &mut Json, by: Option<&str>) {
+    match by {
+        Some(user) => json.text("by", user),
+        None => json.raw("by", "null"),
+    }
+}
+
 /// That the user `name` was made or changed, or `dropped`, written to
 /// `json`.
 fn user_changed(json: &mut Json, name: &str, dropped: bool) {
@@ -106,7 +132,8 @@ fn fields(json: &mut Json, event: &Event) {
         Event::OwnerChanged { name } => json.texts(&[("event", "owner_changed"), ("name", name)]),
         Event::OwnerKept { name, owner } => json.texts(&[("event", "owner_kept"), ("name", name), ("owner", owner)]),
         Event::RolePassedOver { user, role } => json.texts(&[("event", "role_passed_over"), ("user", user), ("role", role)]),
-        Event::Reconfigured { members } => json.texts(&[("event", "reconfigured"), ("members", members)]),
+        Event::Reconfigured { members, by } => reconfigured(json, members, by.as_deref()),
+        Event::HandedOver { member, by } => handed_over(json, *member, by.as_deref()),
         Event::Registered { kind, name } => json.texts(&[("event", "registered"), ("kind", &format!("{kind:?}")), ("name", name)]),
         Event::Failed(e) => failed(json, e),
         Event::Thread { label, change } => thread(json, label, change),
@@ -214,10 +241,7 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("view", *view);
             json.number("primary", u64::from(*primary));
         }
-        ReplicaChange::Serving { view } => {
-            json.text("change", "serving");
-            json.number("view", *view);
-        }
+        ReplicaChange::Serving { view } => numbered(json, "serving", ("view", *view)),
         ReplicaChange::Stopped => json.text("change", "stopped"),
         ReplicaChange::FrameRefused { from, why } => {
             json.text("change", "frame_refused");
@@ -253,13 +277,22 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.number("position", *position);
         }
         ReplicaChange::Foreign { position } => positioned(json, "foreign", *position),
+        ReplicaChange::OwnerRecovered => json.text("change", "owner_recovered"),
+        ReplicaChange::OwnerRecoverySuperseded => json.text("change", "owner_recovery_superseded"),
+        ReplicaChange::TakenOut { epoch } => numbered(json, "taken_out", ("epoch", *epoch)),
     }
 }
 
 /// The fields of a replica's change `change` that names a log position.
 fn positioned(json: &mut Json, change: &str, position: u64) {
+    numbered(json, change, ("position", position));
+}
+
+/// The fields of a replica's change `change` that names one number, its
+/// field `name` of `value`.
+fn numbered(json: &mut Json, change: &str, (name, value): (&str, u64)) {
     json.text("change", change);
-    json.number("position", position);
+    json.number(name, value);
 }
 
 /// The fields of checkpoints overdue, the log keeping `changes` row

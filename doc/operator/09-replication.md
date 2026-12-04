@@ -247,7 +247,9 @@ REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
 null of the node itself. A holder of MONITOR sees every row and column
 of REPLICAS, but ADDRESS, which is NULL to it
-([Monitoring](11-monitoring.md#who-sees-what)).
+([Monitoring](11-monitoring.md#who-sees-what)). A holder of
+REPLICATION_ADMIN sees all of it, ADDRESS too, as the owner does
+([Who changes the group](#who-changes-the-group)).
 
 On the primary REPLICAS shows how far each member lags it. LAG_LSN is
 the positions of the log the member lacks of those the primary holds, as
@@ -258,8 +260,9 @@ its true lag, and of one that falls behind it grows. Both are 0 of a
 member that lacks nothing and of the primary itself. On any other node,
 and of a consensus plug-in that does not tell them, they are null.
 
-It is the owner's to read. A commit on the primary returns once a
-majority holds the change, so while fewer nodes are up, commits wait.
+It is the owner's to read, and a holder's of REPLICATION_ADMIN. A commit
+on the primary returns once a majority holds the change, so while fewer
+nodes are up, commits wait.
 
 The primary serves a statement only while a majority has lately
 confirmed that it follows the primary's view. Each heartbeat the backup
@@ -349,7 +352,8 @@ A replicated database is managed through its primary, in SQL.
   [SET DATABASE](../sql/statements/set-database.md)
   ([Encryption](07-encryption.md)).
 - The group's members are changed by ALTER DATABASE REPLICATION MEMBERS,
-  and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below.
+  and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below,
+  by the owner or a holder of REPLICATION_ADMIN.
 - The group is made read only by SET DATABASE DATABASE.READ_ONLY = 'ON'
   at the primary. It is logged, so every member holds it, and a backup
   promoted still refuses changes until it is turned off
@@ -365,7 +369,11 @@ A replicated database is managed through its primary, in SQL.
   ([A storage limit](03-databases.md#a-storage-limit)).
 
 The commands on a database's directory, `user`, `reseal` and `rekey`,
-refuse one that is replicated.
+refuse one that is replicated, but two that work on a member stopped.
+`user recover` gives the owner a new password through the group's log
+([Recovering the owner's password](#recovering-the-owners-password)),
+and `alone` takes a member out as a group of one
+([Taking a member out as a group of one](#taking-a-member-out-as-a-group-of-one)).
 
 A replicated database holds only tables whose state is in its directory
 and its log, which is what a node fetching the primary's database
@@ -378,9 +386,10 @@ table is dropped. The built-in engines' tables are all carried.
 
 ## Changing the members
 
-The group's members are changed while it runs, by the owner, on the
-primary ([ALTER DATABASE](../sql/statements/alter-database.md)), outside
-a transaction.
+The group's members are changed while it runs, by the owner or a holder
+of REPLICATION_ADMIN ([Who changes the group](#who-changes-the-group)),
+on the primary ([ALTER DATABASE](../sql/statements/alter-database.md)),
+outside a transaction.
 
 ```sql
 COMMIT;
@@ -424,14 +433,126 @@ group after that.
 
 Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at
-once may not go on until one of them has caught up.
+once may not go on until one of them has caught up. A failed member is
+replaced in two changes, one that removes it and one that adds the new
+node under the next number.
+
+Each change is told to the event log as `reconfigured`, with the
+members and `by`, the user who ran it
+([Diagnostics](08-diagnostics.md)).
+
+## Who changes the group
+
+The owner changes the members and moves the primary, and so does each
+user the owner grants the role REPLICATION_ADMIN, which every database
+has. An operator who runs the group for its owner, or whose owner's
+password changed, so replaces a failed member, grows the group or
+shrinks it, and moves the primary, signing in as itself. The owner
+holds the power with no grant.
+
+The role is granted and revoked as any role, by
+[GRANT](../sql/statements/grant.md) and
+[REVOKE](../sql/statements/revoke.md), by the owner alone, to users
+alone and without the admin option. The grant is logged, so every
+member holds it, and a holder is let run the statements on whichever
+member serves. A holder's power is read from the grants as each
+statement begins, so once a revoke has reached a member, the holder's
+next statement there is refused, though its session set the role. The
+role permits ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO and
+nothing else of the owner's. A user without it, a holder of USER_ADMIN
+among them, is refused with SQLCODE -104, SQLSTATE 42000
+([Users and Authentication](05-users.md#managing-replication-without-the-owner)).
+
+A holder can remove members until the group loses its majority, or move
+the primary to a member far from its clients, as the owner can. Grant
+the role as you would the owner's power over the group.
+
+## Recovering the owner's password
+
+The owner manages the group's members and its users, so a group whose
+owner's password is lost cannot be changed in SQL. `turboreld user
+recover` gives the owner a new password through the group's log, so
+every member agrees and no row is lost.
+
+1. Stop the group, or at least the member to run the command on. The
+   primary is best, as it holds every change committed.
+2. Run `user recover` on that member's directory, with the settings it
+   is started with, the new password typed or read from standard input
+   or `--password-file`. It is refused while a server holds the
+   directory, and for a directory holding no journal of the group, as of
+   a member that never ran. It writes the request into the directory and
+   changes nothing else there.
+
+   ```
+   $ turboreld --dir /var/db --config /etc/turborel/db1.toml --password-file /run/secrets/owner user recover
+   the owner's new password is staged: the group's primary logs it once this member runs again
+   ```
+
+3. Start the members again. Once the group serves, the member that holds
+   the request asks its primary to log the new password, or logs it
+   itself as primary. Every member applies it from the log, and a member
+   down meanwhile applies it as it catches up. The member tells
+   `owner_recovered` and removes the request, and the owner signs in by
+   the new password at every member.
+
+The member notes, as it first runs, the password its own database held
+for the owner, the one lost. The primary takes the new one only in its
+place. So a request asked again, as after a crash of the member, never
+undoes a password the owner set since. If the member finds the owner's
+password changed past the one it noted, it drops the request, telling
+`owner_recovery_superseded`, and the command is run again.
+
+A member may be stopped and started again while it asks, and asks again
+until its own database holds the new password. The request is the
+member's own, so a member started again from another directory knows
+nothing of it.
+
+The recovery material is the member's directory, which the command takes
+only while no server holds it and only if it holds the member's journal,
+and the member's own place in the group, as its node presents its
+certificate to the other members. Whoever holds both holds every row of
+the group, and could serve as its primary, so nothing more is asked.
+
+## Taking a member out as a group of one
+
+A group may be rebuilt from one member, its others lost or retired.
+`turboreld alone` takes a member, stopped, out of its group, as a new
+group of one that keeps its data, with no owner's session.
+
+```
+$ turboreld --dir /var/db --config /etc/turborel/db1.toml alone
+the member starts as a new group of one as it next runs, REPLICATION.MEMBERS naming it alone
+```
+
+The member is then started with REPLICATION.MEMBERS naming it alone,
+under its number. As it starts, its log enters the epoch after its own,
+of it alone, and every change its log holds is committed. It serves as
+primary once it has held a view change of one, tells `taken_out` with
+the epoch, and removes the request. A member of a group of one already
+is kept as it is, and only its request removed. It is refused for a
+directory holding no journal of the group, and for a node whose
+replication plug-ins serve.
+
+The group of one takes changes, and grows again as any group does, by
+ALTER DATABASE REPLICATION MEMBERS and new members joining
+([Changing the members](#changing-the-members)). It keeps the highest
+number its old group gave, so the members it grows to take numbers no
+old member had.
+
+The other members are of the old group still. One started again over
+its directory links no member of the new group, which does not link it,
+and serves nothing unless a majority of the old group runs. Run so, the
+old group goes on apart, as another database. Retire their directories
+once the group is rebuilt.
 
 ## Moving the primary
 
 The primary is moved to a member of the operator's choice, before its
-machine is taken down or to put it near its clients, by the owner, on
-the primary ([ALTER DATABASE](../sql/statements/alter-database.md)),
-outside a transaction. The member is named by its number.
+machine is taken down or to put it near its clients, by the owner or a
+holder of REPLICATION_ADMIN, on the primary
+([ALTER DATABASE](../sql/statements/alter-database.md)), outside a
+transaction. The member is named by its number. It is told to the event
+log as `handed_over`, with the member and the user who ran it.
 
 ```sql
 ALTER DATABASE REPLICATION PRIMARY TO 2;

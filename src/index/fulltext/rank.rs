@@ -208,18 +208,20 @@ impl FullTextIndex {
         Ok(Arc::new(Snapshot { index: Arc::clone(self), corpus, ranking, terms: Mutex::new((HashMap::new(), reservation)) }))
     }
 
-    /// \[DESIGN\] (RULES.md D1578) The statistics a part sent to another
-    /// member carries for Rank of `patterns`, a snapshot's of every term
-    /// each pattern's words not under NOT expand to in each language of
-    /// the index (`Shipped`). A null pattern, or one Contains refuses,
-    /// expands to none. None if they are more than `MOST_TERMS`, or its
-    /// ranking is not built in.
+    /// \[DESIGN\] (RULES.md D1578, D3080) The statistics a part sent to
+    /// another member carries for Rank of `patterns`, those `statistics`,
+    /// the statement's own snapshot, give of every term each pattern's
+    /// words not under NOT expand to in each language of the index
+    /// (`Shipped`). A fresh snapshot would not do, as the index may have
+    /// taken in or given up documents since the statement's parts here
+    /// read theirs. A null pattern, or one Contains refuses, expands to
+    /// none. None if they are more than `MOST_TERMS`, or its ranking is
+    /// not built in.
     ///
     /// # Errors
     ///
-    /// As `snapshot`, and as listing the terms.
-    pub fn shipped(self: &Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
-        let statistics = self.snapshot()?;
+    /// As reading `statistics`, and as listing the terms.
+    pub fn shipped(self: &Arc<Self>, patterns: &[Value], statistics: &dyn Statistics) -> Result<Option<Shipped>> {
         let mut terms = BTreeSet::new();
         for pattern in patterns {
             let Some(matchers) = self.matchers_of(pattern)? else { continue };
@@ -230,7 +232,7 @@ impl FullTextIndex {
                 }
             }
         }
-        Shipped::of(&*statistics, terms)
+        Shipped::of(statistics, terms)
     }
 
     /// \[EXTENSION\] The rank of `document`, a FullText value or a

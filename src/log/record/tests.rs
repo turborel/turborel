@@ -2,6 +2,7 @@
 //! and what is not a record is refused (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
+use crate::db::UserMade;
 use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 use crate::value::{DataType, Decimal, Value};
@@ -25,6 +26,22 @@ fn edge_row() -> Row {
     ]
 }
 
+/// A record of user ANN, of `verifier`, giving it `made`.
+fn user(verifier: Option<Vec<u8>>, made: UserMade) -> Change {
+    Change::User { name: "ANN".into(), verifier, made }
+}
+
+/// All a user's record may give a user created (RULES.md D2793).
+fn everything() -> UserMade {
+    UserMade {
+        owns: true,
+        limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
+        sign_in: Some(crate::db::SignIn::Certificate),
+        role: Some("R".into()),
+        cutoff: crate::db::CutoffChange::Set(-1),
+    }
+}
+
 /// One record of every kind.
 fn every_kind() -> Vec<Record> {
     let changes = [
@@ -44,11 +61,13 @@ fn every_kind() -> Vec<Record> {
         Change::LobStale { through: Lsn(u64::MAX), table: table(), ids: vec![0, 9, u64::MAX] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
-        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]), owns: false, cutoff: crate::db::CutoffChange::Kept },
-        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]), owns: true, cutoff: crate::db::CutoffChange::Kept },
-        Change::User { name: "ANN".into(), verifier: Some(vec![]), owns: true, cutoff: crate::db::CutoffChange::Set(-1) },
-        Change::User { name: "ANN".into(), verifier: Some(vec![9]), owns: false, cutoff: crate::db::CutoffChange::Taken },
-        Change::User { name: "ANN".into(), verifier: None, owns: false, cutoff: crate::db::CutoffChange::Kept },
+        user(Some(vec![0, 255, 7]), UserMade::default()),
+        user(Some(vec![0, 255, 7]), UserMade { owns: true, ..UserMade::default() }),
+        user(Some(vec![]), everything()),
+        user(Some(vec![]), UserMade::default()),
+        user(None, UserMade::default()),
+        user(Some(vec![9]), UserMade { cutoff: crate::db::CutoffChange::Taken, ..UserMade::default() }),
+        user(Some(vec![]), UserMade { owns: true, cutoff: crate::db::CutoffChange::Set(7), ..UserMade::default() }),
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
@@ -374,7 +393,7 @@ fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
     let mut verifier = Vec::new();
     verifier.put_bytes(b"v");
     let read = |flags: u8, rest: &[u8]| match decoded(&user_record(flags, rest)) {
-        Ok(Change::User { verifier: kept, owns, cutoff, .. }) => Ok((kept, owns, cutoff)),
+        Ok(Change::User { verifier: kept, made, .. }) => Ok((kept, made.owns, made.cutoff)),
         other => Err(other.err()),
     };
     let v = || Some(b"v".to_vec());

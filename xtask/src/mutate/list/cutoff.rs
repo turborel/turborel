@@ -6,9 +6,8 @@
 //! cutoffs left unread. Of the statement, CURRENT_TIMESTAMP read as the
 //! epoch, a timestamp string's zone ignored, and REFUSE NO CERTIFICATES
 //! read as no change. Of the wire, the refusal told as SQLSTATE 28000.
-//! Of the user's record that also owns the database (D2791), the owner's
-//! flag left unread beside the cutoff's, and a record replayed without
-//! the owner a created user's record sets.
+//! Of the user's record that also gives what follows its verifier
+//! (D2793), the cutoff's flags refused and the cutoff written unflagged.
 
 use super::{Mutation, Package};
 
@@ -24,6 +23,10 @@ const WIRE: &str = "certificate_cutoff::a_certificate_issued_before_the_cutoff_i
 const REPLICAS: &str = "cutoff_replicated::every_replica_refuses_certificates_issued_before_the_cutoff";
 /// The test of an owner's record and its cutoff through the log.
 const OWNER: &str = "users::logged::an_owner_with_a_cutoff_round_trips_through_the_log";
+/// The file of what a user's record gives it.
+const MADE: &str = "src/db/users/made.rs";
+/// The unit test of a user's record's flags.
+const FLAGS: &str = "log::record::tests::a_users_record_says_in_its_flags_what_it_does_to_the_cutoff";
 /// The unit test of the comparison.
 const IN_TIME: &str = "db::users::cutoff::tests::a_certificate_is_in_time_from_its_users_cutoff";
 
@@ -63,9 +66,9 @@ pub const CUTOFFS: [Mutation; 12] = [
         name: "cutoff-replayed-kept",
         package: Package::Core,
         breaks: "a user's record replayed from the log leaves its cutoff as it was",
-        file: "src/db/recovery.rs",
-        original: "Change::User { name, verifier, owns, cutoff } => st.users.replay_altered(name, verifier.clone(), *owns, *cutoff),",
-        replacement: "Change::User { name, verifier, owns, cutoff: _ } => st.users.replay_created(name, verifier.clone(), *owns),",
+        file: MADE,
+        original: "        self.replay_cutoff(name, made.cutoff);\n",
+        replacement: "",
         integration: &[KEPT, REPLICAS],
         unit: &[],
     },
@@ -130,23 +133,23 @@ pub const CUTOFFS: [Mutation; 12] = [
         unit: &[],
     },
     Mutation {
-        name: "cutoff-owner-flag-unread",
+        name: "cutoff-flags-refused",
         package: Package::Core,
-        breaks: "a user's record read from the log owns nothing though its flags say it owns the database",
-        file: "src/log/record/definitions.rs",
-        original: "owns: flags & OWNS != 0, cutoff: CutoffChange::read(r, flags)?",
-        replacement: "owns: false, cutoff: CutoffChange::read(r, flags)?",
-        integration: &[],
-        unit: &["log::record::tests::a_users_record_says_in_its_flags_what_it_does_to_the_cutoff"],
+        breaks: "a user's record that sets or takes away a cutoff is refused as corrupt, its flags unknown",
+        file: MADE,
+        original: "if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE | CutoffChange::FLAGS) != 0 ||",
+        replacement: "if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE) != 0 ||",
+        integration: &[OWNER],
+        unit: &[FLAGS],
     },
     Mutation {
-        name: "cutoff-replayed-without-owner",
+        name: "cutoff-written-unflagged",
         package: Package::Core,
-        breaks: "a user's record replayed with a cutoff leaves the owner it names unset",
-        file: CUTOFF,
-        original: "        self.replay_created(name, verifier, owns);\n        self.replay_cutoff(name, cutoff);",
-        replacement: "        self.replay_user(name, verifier);\n        let _ = owns;\n        self.replay_cutoff(name, cutoff);",
+        breaks: "a user's record writes its cutoff without the flag that says it follows, so it reads as kept",
+        file: MADE,
+        original: ".fold(made.cutoff.flag(), |all, (_, bit)| all | bit)",
+        replacement: ".fold(0, |all, (_, bit)| all | bit)",
         integration: &[OWNER],
-        unit: &[],
+        unit: &["log::record::tests::every_kind_of_record_reads_back_as_written"],
     },
 ];

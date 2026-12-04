@@ -80,6 +80,8 @@ pub(super) const ENTRY_OVERHEAD: usize = 1 + MOST_ORDINAL + ROW + 1;
 const SIGN: u64 = 0x8000_0000_0000_0000;
 
 /// The error of a key that is no key of this format.
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] an XML index's key is malformed (RULES.md D106)")
 }

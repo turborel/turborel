@@ -3,6 +3,9 @@
 //! §12.2, §12.3, §12.7] the `<grant privilege statement>` and the
 //! `<revoke statement>` of privileges, with WITH HIERARCHY OPTION and
 //! SELECT of a `<privilege method list>` of a table of a structured type.
+//! \[EXTENSION\] Those on a `<schema object set>` are in `objects.rs`.
+
+mod objects;
 
 use super::Parser;
 use crate::ast::{Action, PrivilegeDefinition, PrivilegeObject, RevokeStatement, RoutineDesignator, TableName, TypeName};

@@ -269,8 +269,9 @@ fn a_copy_ahead_ranks_by_the_statistics_carried_to_it() {
     let held = |found: NeighbourEntries| ranks(found).into_iter().filter(|(_, row)| *row < ROWS).collect::<Vec<_>>();
     for pattern in [r#""common""#, r#""rare" | "kind3""#, r#""kind%" & "words""#] {
         let value = Value::Char(pattern.into());
-        let shipped = Arc::new(index.shipped(std::slice::from_ref(&value)).unwrap().expect("sent"));
-        let query = ranking(pattern, Some(index.snapshot().unwrap()));
+        let statement = index.snapshot().unwrap();
+        let shipped = Arc::new(index.shipped(std::slice::from_ref(&value), &*statement).unwrap().expect("sent"));
+        let query = ranking(pattern, Some(statement));
         let carried = ranking(pattern, Some(Frozen::of(ahead.snapshot().unwrap(), Arc::clone(&shipped))));
         let own = ranking(pattern, Some(ahead.snapshot().unwrap()));
         let cuts = index.nearest_cuts(&query, 6).unwrap();
@@ -284,7 +285,7 @@ fn a_copy_ahead_ranks_by_the_statistics_carried_to_it() {
         }
         assert!(differ, "{pattern}: the copy's own statistics rank otherwise");
     }
-    let wildcard = index.shipped(&[Value::Char(r#""kind%""#.into())]).unwrap().expect("sent");
+    let wildcard = index.shipped(&[Value::Char(r#""kind%""#.into())], &*index.snapshot().unwrap()).unwrap().expect("sent");
     let kinds: Vec<String> = (0_u32..11).map(|k| format!("kind{k}")).collect();
     assert!(kinds.iter().all(|kind| wildcard.terms.get(kind).is_some_and(|t| t.documents > 0)), "{:?}", wildcard.terms.keys());
 }
