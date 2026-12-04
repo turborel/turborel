@@ -238,7 +238,11 @@ watch looks at a copy of the connection's socket while a worker has the
 stream, and a client gone has its statement canceled and its session
 rolled back (D335). TCP keepalive finds a machine that is gone without
 closing anything (D42). A client that closes its side after its requests
-still hears every reply (D234).
+still hears every reply (D234). The server ends its own side the same
+way. Every connection it closes is shut down first and then read a
+bounded while, until its client closes, so the close resets nothing and
+the client reads the last reply, a refusal among them, on every platform
+(D3090).
 
 An operator ends or cancels a connection by its id (D42). A cancel from
 the client comes on a second connection that carries only the key Ready
