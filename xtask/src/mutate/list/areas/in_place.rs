@@ -1,5 +1,5 @@
 //! The mutations of a database made a group in place (RULES.md R-TEST-9,
-//! D2930 to D2938). The journal begun alone lets go of the positions the
+//! D2930 to D2939). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
@@ -8,12 +8,13 @@
 //! stopped lets its export go; a node started again, or a command on its
 //! stopped directory, takes the member its directory names; an abort of no
 //! record refused between epochs stops nothing; and a change whose sync
-//! fails is answered as a connection lost.
+//! fails is answered as a connection lost, and one naming the members
+//! the group has is done.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 13] = [
+pub const IN_PLACE: [Mutation; 14] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -142,6 +143,16 @@ pub const IN_PLACE: [Mutation; 13] = [
         original: "st.tx.sync_appended(&*log, lsn).map_err(|e| crate::db::standby::outcome_unknown(&e))?;",
         replacement: "st.tx.sync_appended(&*log, lsn)?;",
         integration: &["grouped::a_change_of_members_whose_sync_fails_is_answered_as_a_connection_lost"],
+        unit: &[],
+    },
+    Mutation {
+        name: "same-members-asked-again-refused",
+        package: Package::Server,
+        breaks: "a change naming the members the group has, asked again after an outcome unknown, is refused",
+        file: "src/db/users/group.rs",
+        original: "if crate::db::standby::already_members(&*log, parsed) {",
+        replacement: "if false {",
+        integration: &["grouped::a_single_database_grows_to_three_while_written"],
         unit: &[],
     },
 ];

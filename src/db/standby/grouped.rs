@@ -211,3 +211,15 @@ pub(in crate::db) fn outcome_unknown(failed: &SqlError) -> SqlError {
     );
     SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
 }
+
+/// \[DESIGN\] Whether `parsed`, the members a change names, are the
+/// members of the epoch of the group keeping `log`, numbers and addresses
+/// alike, in any order (RULES.md D2939). Such a change is done already,
+/// as when a client asks again a change answered as a connection lost.
+pub(in crate::db) fn already_members(log: &dyn crate::log::Log, parsed: &[(u32, String)]) -> bool {
+    let Some(mut members) = log.members() else { return false };
+    let mut named = parsed.to_vec();
+    members.sort_unstable();
+    named.sort_unstable();
+    members == named
+}

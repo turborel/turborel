@@ -741,7 +741,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	fbcce2378615b1b7	
+12-replication	chapter	-	83accfb1bb0b5e22	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -827,7 +827,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2934	161b2028008de12b	
 12-replication	decision	D2935	c6523ed168529860	
 12-replication	decision	D2937	d062c698d8165a7c	
-12-replication	decision	D2938	89378d60a74494bc	
+12-replication	decision	D2938	4d05e0192a69277b	
+12-replication	decision	D2939	b61884b07735c6ea	
 12-replication	decision	D2952	0e5a3f0adac06222	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
