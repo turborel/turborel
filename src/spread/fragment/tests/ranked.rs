@@ -10,11 +10,12 @@ use super::{decode, encode, found, name, planned};
 use crate::bytes::Put;
 use crate::db::{Database, Session};
 use crate::error::{Code, SqlState};
-use crate::exec::Db;
+use crate::exec::{Db, Runner, Subqueries};
 use crate::fulltext::rank::{BM25, Corpus};
 use crate::fulltext::shipped::Shipped;
 use crate::logical::{Expr, Slot};
 use crate::physical::Plan;
+use crate::txn::NO_TRANSACTION;
 use crate::value::{DataType, Value};
 
 /// The query whose nearest read ranks F's rows by FB.
@@ -200,4 +201,30 @@ fn a_member_weighs_by_the_statistics_carried() {
     assert!(carried.as_shipped(&index, None).is_none(), "none of an index it has none of");
     let none = Db::of(st.state()).shipping(Arc::new(std::collections::BTreeMap::new()));
     assert_eq!(none.as_shipped(&index, Some(own)).expect("statistics").corpus().documents, 400, "none carried");
+}
+
+/// Verifies: [DESIGN] RULES.md D3080, D1578. Every part of one statement
+/// weighs by the statistics the statement took first: a part read by
+/// another runner here, as on another thread, and the part sent to a
+/// member, though the index took in a hundred documents more after the
+/// first part read its statistics and a snapshot taken now counts them.
+#[test]
+fn every_part_of_a_statement_weighs_by_the_statistics_it_took_first() {
+    let (_db, a) = database();
+    let (st, nearest, index, _) = ranked(&a);
+    let first = Runner::new(&st, NO_TRANSACTION).ranking_statistics(&index).unwrap().expect("the first part's");
+    assert_eq!(first.corpus().documents, 400);
+    let more: Vec<String> = (400_u32..500).map(|k| format!("({k}, 'row{k} grove2 grove5 birch', 0)")).collect();
+    a.run(&format!("INSERT INTO F VALUES {}", more.join(", "))).unwrap();
+    a.commit().unwrap();
+    let now = Arc::clone(st.index_of(&index).unwrap()).ranking_statistics().unwrap().expect("a snapshot now");
+    assert_eq!(now.corpus().documents, 500, "the index took them in");
+    let other = Runner::new(&st, NO_TRANSACTION).ranking_statistics(&index).unwrap().expect("another part's");
+    assert_eq!(other.corpus(), first.corpus(), "another part here");
+    let part = decode(&encode(&nearest, &st, &[]).expect("Rank's read goes"), &st).unwrap();
+    let sent = part.shipped.get(&index).expect("its index's statistics");
+    assert_eq!(sent.corpus, first.corpus(), "the part a member is sent");
+    for term in ["grove2", "grove5"] {
+        assert_eq!(sent.terms.get(term).copied(), Some(first.term(term).unwrap()), "{term}");
+    }
 }
