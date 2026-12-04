@@ -96,6 +96,8 @@ mod undo;
 mod write;
 #[cfg(feature = "test-hooks")]
 pub use write::on_row_logged;
+#[cfg(feature = "test-hooks")]
+pub(crate) use write::row_logged;
 pub(crate) mod writing;
 
 pub(crate) use begin::Origin;

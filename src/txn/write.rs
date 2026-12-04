@@ -21,6 +21,8 @@ use escrowed::Guarded;
 mod entries;
 #[cfg(feature = "test-hooks")]
 pub use entries::on_row_logged;
+#[cfg(feature = "test-hooks")]
+pub(crate) use entries::row_logged;
 mod escrowed;
 mod noted;
 

@@ -212,9 +212,9 @@ A replica's database stands as its replica stands (D57).
 
 The changes a database that follows refuses are those it would log, as
 a failed sync refuses them (8.7). Reads and rollbacks go on. A
-session's change of a logged table is refused as its statement first
-writes the table, before any row is written. Written first and undone
-after, the row stood meanwhile at the row id its primary gave a row of
+session's change is refused as its statement begins, before it touches
+storage, and so is a sequence's next value. Written first and undone
+after, a row stood meanwhile at the row id its primary gave a row of
 its own, and a replay then met a version of a transaction that could
 never commit (D2940).
 

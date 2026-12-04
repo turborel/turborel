@@ -306,6 +306,8 @@ impl State {
     /// Logs the group of `table` of the rows `ids`, whose extent `extent`
     /// is its record (RULES.md D1146).
     fn log_extent(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], extent: &[u8]) -> Result<()> {
+        #[cfg(feature = "test-hooks")]
+        crate::txn::row_logged();
         let span = (ids.first().copied().unwrap_or_default(), ids.last().copied().unwrap_or_default());
         let head = group_record_head(tx.id, (table, self.generation_of(table)), span, extent.len());
         tx.log_parts(&[&head, extent], u64::try_from(ids.len()).unwrap_or(u64::MAX))
@@ -313,6 +315,8 @@ impl State {
 
     /// Logs `rows` of `table`, of the ids `ids`, as one record.
     fn log_rows(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], rows: &[Row]) -> Result<()> {
+        #[cfg(feature = "test-hooks")]
+        crate::txn::row_logged();
         // Checked before the record is encoded, as `Record::sized` checks.
         crate::bytes::fits(rows.len(), "a record's rows")?;
         rows.iter().try_for_each(|row| crate::value::codec::sized(row))?;

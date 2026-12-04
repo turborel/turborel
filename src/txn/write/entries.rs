@@ -118,9 +118,7 @@ impl State {
             return Ok(());
         }
         #[cfg(feature = "test-hooks")]
-        if let Some(hook) = ROW_LOGGED.with(std::cell::Cell::take) {
-            hook();
-        }
+        row_logged();
         images.iter().try_for_each(|row| crate::value::codec::sized(row))?;
         let generation = writing.generation;
         match &writing.seal {
@@ -194,6 +192,15 @@ std::thread_local! {
 /// the next row change a transaction makes is logged, its row written to
 /// its table by then, for a test. Returns the hook set before, if it never
 /// ran.
+/// Runs what `on_row_logged` set on this thread, if anything, as a row
+/// change is logged, its rows written.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn row_logged() {
+    if let Some(hook) = ROW_LOGGED.with(std::cell::Cell::take) {
+        hook();
+    }
+}
+
 #[cfg(feature = "test-hooks")]
 #[must_use]
 pub fn on_row_logged(hook: Option<Box<dyn FnOnce()>>) -> Option<Box<dyn FnOnce()>> {

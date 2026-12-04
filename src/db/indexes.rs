@@ -377,8 +377,16 @@ impl Database {
 
     /// `create_index`'s work, and CREATE INDEX's (`db/index_statements.rs`).
     pub(super) fn make_index(&self, spec: &IndexSpec) -> Result<()> {
+        let current = self.snapshot()?;
+        // [DESIGN] RULES.md D2940. A database held refuses an index of a
+        // persistent table before it is built.
+        if !current.catalog.table(&spec.table).is_some_and(|t| t.temporary.is_some()) {
+            current.tx.taking_changes()?;
+        }
         // [EXTENSION] An index of a partitioned table is a template (RULES.md D158).
-        if self.snapshot()?.catalog.partitioning().is_partitioned(&spec.table) {
+        let partitioned = current.catalog.partitioning().is_partitioned(&spec.table);
+        drop(current);
+        if partitioned {
             return self.make_template(spec);
         }
         self.build_index(spec, &|st, tx| {
