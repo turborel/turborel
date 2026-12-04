@@ -355,9 +355,11 @@ impl Prepared {
                 let _closed = stopping.stop_node(&why.msg);
             }));
         }
-        // What the driver holds is counted against the database's budget
-        // (RULES.md D3308).
-        driver.count_in(&db.memory_budget()?)?;
+        // What the driver and its inbox hold is counted against the
+        // database's budget (RULES.md D3305, D3308).
+        let budget = db.memory_budget()?;
+        driver.count_in(&budget)?;
+        inbox.count_in(budget)?;
         driver.join(holds)?;
         // A driver whose journal failed, as of a full disk, is started
         // again from its files (RULES.md D1429); one of host plug-ins

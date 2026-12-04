@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
 use turborel::db::Database;
 use turborel::threads::BackgroundJob;
 use turborel_replication::capabilities::{ASKED_CHANGES, HEARTBEATS, tags};
@@ -19,6 +18,7 @@ use turborel_replication::vr::{HEARTBEAT_TICKS, VIEW_TIMEOUT_TICKS};
 use turborel_replication::{Capabilities, ReplicaId, SILENT_TICKS, Transport};
 
 use super::super::hello::{self, ONE_GROUP, Offer};
+use super::super::queue::{Counter, Queue};
 use super::super::sockets::Names;
 use super::super::{HELLO, RETRY_TICKS, TcpTransport, read_frame, write_frame};
 use super::{carry, hear};
@@ -30,6 +30,12 @@ const TICK: Duration = Duration::from_millis(20);
 /// How long a link may hear nothing, `SILENT_TICKS` ticks of `TICK`.
 fn silence() -> Duration {
     TICK.saturating_mul(u32::try_from(SILENT_TICKS).unwrap())
+}
+
+/// A link's queue, twice, one to put frames in and one for the link.
+fn queued() -> (Arc<Queue>, Arc<Queue>) {
+    let queue = Queue::new(Arc::default());
+    (Arc::clone(&queue), queue)
 }
 
 /// A runtime of one thread, with its I/O and timers.
@@ -56,8 +62,8 @@ fn a_link_found_dead_is_made_again_within_a_view_timeout() {
 fn a_link_made_beats_and_ends_once_silent() {
     runtime().block_on(async {
         let (near, mut far) = tokio::io::duplex(1 << 16);
-        let (tx, mut queue) = mpsc::channel(8);
-        let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, Capabilities::built())).await });
+        let (queue, carrying) = queued();
+        let carried = tokio::spawn(async move { carry(near, &carrying, (TICK, Capabilities::built())).await });
         let mut empties = 0_u32;
         while empties < 3 {
             let frame = read_frame(&mut far).await.unwrap();
@@ -65,7 +71,7 @@ fn a_link_made_beats_and_ends_once_silent() {
             empties = empties.saturating_add(1);
             write_frame(&mut far, &[]).await.unwrap();
         }
-        tx.send(b"frame".to_vec()).await.unwrap();
+        queue.push(Arc::from(b"frame".to_vec()), usize::MAX);
         let mut frame = read_frame(&mut far).await.unwrap();
         while frame.is_empty() {
             frame = read_frame(&mut far).await.unwrap();
@@ -89,8 +95,9 @@ fn a_link_taken_beats_back_and_ends_once_silent() {
         let (near, mut far) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard =
-            tokio::spawn(async move { hear(near, (TICK, Capabilities::built()), |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard = tokio::spawn(async move {
+            hear(near, (TICK, Capabilities::built()), &Counter::default(), |frame| keeping.lock().unwrap().push(frame)).await
+        });
         write_frame(&mut far, b"one").await.unwrap();
         write_frame(&mut far, &[]).await.unwrap();
         assert!(read_frame(&mut far).await.unwrap().is_empty(), "a heartbeat back");
@@ -114,8 +121,9 @@ fn a_link_counts_its_own_stall_as_one_tick() {
         let (near, mut far) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard =
-            tokio::spawn(async move { hear(near, (TICK, Capabilities::built()), |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard = tokio::spawn(async move {
+            hear(near, (TICK, Capabilities::built()), &Counter::default(), |frame| keeping.lock().unwrap().push(frame)).await
+        });
         tokio::time::sleep(TICK / 2).await;
         std::thread::sleep(silence().saturating_mul(3));
         tokio::time::sleep(TICK / 2).await;
@@ -154,8 +162,8 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
             TcpTransport::new((ReplicaId(1), members), ("127.0.0.1:0".to_owned(), TICK), None, (Arc::new(Inbox::default()), links))
                 .unwrap();
         transport.names = names;
-        let (tx, queue) = mpsc::channel(8);
-        let linking = tokio::spawn(Arc::new(transport).link(ReplicaId(2), queue, Database::new()));
+        let (queue, carrying) = queued();
+        let linking = tokio::spawn(Arc::new(transport).link(ReplicaId(2), carrying, Database::new()));
         let (mut silent, _) = old.accept().await.unwrap();
         assert_eq!(hello(&mut silent).await, 1);
         *at.lock().unwrap() = new.local_addr().unwrap();
@@ -163,7 +171,7 @@ fn a_silent_link_is_made_again_at_the_address_its_name_gives_now() {
         let (mut again, _) = tokio::time::timeout(within, new.accept()).await.expect("made again in time").unwrap();
         assert_eq!(hello(&mut again).await, 1);
         assert!(asked.load(Ordering::SeqCst) >= 2, "the name resolved at each attempt");
-        tx.send(b"after".to_vec()).await.unwrap();
+        queue.push(Arc::from(b"after".to_vec()), usize::MAX);
         let mut frame = read_frame(&mut again).await.unwrap();
         while frame.is_empty() {
             frame = read_frame(&mut again).await.unwrap();
@@ -228,10 +236,10 @@ fn a_link_withholds_tags_13_and_14_from_a_member_without_them() {
     for (spoken, expected) in [(quiet.without(ASKED_CHANGES), vec![tagged(tags::PREPARE), tagged(tags::ROOM)]), (quiet, frames.to_vec())] {
         let read = runtime().block_on(async {
             let (near, mut far) = tokio::io::duplex(1 << 16);
-            let (tx, mut queue) = mpsc::channel(8);
-            let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, spoken)).await });
+            let (queue, carrying) = queued();
+            let carried = tokio::spawn(async move { carry(near, &carrying, (TICK, spoken)).await });
             for frame in &frames {
-                tx.send(frame.clone()).await.unwrap();
+                queue.push(Arc::from(frame.clone()), usize::MAX);
             }
             let read = read_until(&mut far, tags::ROOM).await;
             carried.abort();
@@ -252,18 +260,21 @@ fn a_link_without_heartbeats_beats_none_and_is_never_dropped_for_silence() {
     let spoken = Capabilities::built().without(HEARTBEATS);
     runtime().block_on(async {
         let (near, mut far) = tokio::io::duplex(1 << 16);
-        let (tx, mut queue) = mpsc::channel(8);
-        let carried = tokio::spawn(async move { carry(near, &mut queue, (TICK, spoken)).await });
+        let (queue, carrying) = queued();
+        let carried = tokio::spawn(async move { carry(near, &carrying, (TICK, spoken)).await });
         tokio::time::sleep(silence().saturating_mul(3)).await;
         assert!(!carried.is_finished(), "a link made, kept through the silence");
-        tx.send(b"frame".to_vec()).await.unwrap();
+        queue.push(Arc::from(b"frame".to_vec()), usize::MAX);
         assert_eq!(read_frame(&mut far).await.unwrap(), b"frame", "no heartbeat before it");
         carried.abort();
 
         let (hearing, mut speaker) = tokio::io::duplex(1 << 16);
         let taken = Arc::new(Mutex::new(Vec::new()));
         let keeping = Arc::clone(&taken);
-        let heard = tokio::spawn(async move { hear(hearing, (TICK, spoken), |frame| keeping.lock().unwrap().push(frame)).await });
+        let heard =
+            tokio::spawn(
+                async move { hear(hearing, (TICK, spoken), &Counter::default(), |frame| keeping.lock().unwrap().push(frame)).await },
+            );
         tokio::time::sleep(silence().saturating_mul(3)).await;
         assert!(!heard.is_finished(), "a link taken, kept through the silence");
         write_frame(&mut speaker, b"one").await.unwrap();
@@ -293,14 +304,14 @@ fn a_transport_speaks_to_an_older_member_without_what_it_lacks() {
                 .unwrap(),
         );
         assert_eq!(transport.capabilities(ReplicaId(2)), None, "no hello yet");
-        let (tx, queue) = mpsc::channel(8);
-        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
+        let (queue, carrying) = queued();
+        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), carrying, Database::new()));
         let (mut older, _) = listener.accept().await.unwrap();
         let older_offers = Capabilities::built().without(ASKED_CHANGES).without(HEARTBEATS);
         let (from, theirs, _) = answer_as(&mut older, (older_offers, ONE_GROUP)).await;
         assert_eq!((from, theirs), (1, Some(Offer { offers: Capabilities::built(), group: ONE_GROUP, threads: None })));
         for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
-            tx.send(tagged(tag)).await.unwrap();
+            queue.push(Arc::from(tagged(tag)), usize::MAX);
         }
         assert_eq!(read_until(&mut older, tags::COMMIT).await, [tagged(tags::PREPARE), tagged(tags::COMMIT)]);
         assert_eq!(transport.capabilities(ReplicaId(2)), Some(older_offers));
@@ -351,8 +362,8 @@ fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
                 .unwrap(),
         );
         transport.linked.lock().unwrap().offered(ReplicaId(2), (false, None));
-        let (tx, queue) = mpsc::channel(8);
-        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), queue, Database::new()));
+        let (queue, carrying) = queued();
+        let linking = tokio::spawn(Arc::clone(&transport).link(ReplicaId(2), carrying, Database::new()));
         let (mut elder, _) = listener.accept().await.unwrap();
         let mut bytes = [0_u8; hello::LEN];
         elder.read_exact(&mut bytes).await.unwrap();
@@ -360,7 +371,7 @@ fn a_transport_speaks_nothing_to_a_member_that_never_answers_its_offer() {
         let offered = read_frame(&mut elder).await.unwrap();
         assert_eq!(offered.first(), Some(&tags::OFFER), "an offer, which this member refuses");
         for tag in [tags::ASK_CHANGE, tags::PREPARE, tags::CHANGE_ANSWER, tags::COMMIT] {
-            tx.send(tagged(tag)).await.unwrap();
+            queue.push(Arc::from(tagged(tag)), usize::MAX);
         }
         let read = tokio::time::timeout(silence().saturating_mul(10), read_until(&mut elder, tags::COMMIT)).await.unwrap();
         assert_eq!(read, [tagged(tags::PREPARE), tagged(tags::COMMIT)]);

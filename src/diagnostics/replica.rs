@@ -70,6 +70,17 @@ pub enum ReplicaChange {
         /// Why.
         why: String,
     },
+    /// \[DESIGN\] The transport's link to a member starts dropping frames,
+    /// as those waiting for it that a newer frame cannot replace would pass
+    /// its bound of `bound` bytes (RULES.md D3303). It is told once each
+    /// time the link starts dropping. The consensus sends again what it
+    /// needs.
+    SendsDropped {
+        /// The member.
+        member: u32,
+        /// The link's bound, in bytes.
+        bound: u64,
+    },
     /// A connection to the transport's listener was not taken. Its TLS
     /// failed, it began with no hello, or it named no other member.
     ConnectionRefused {
@@ -136,6 +147,7 @@ impl ReplicaChange {
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused
             | ReplicaChange::Disconnected { .. }
+            | ReplicaChange::SendsDropped { .. }
             | ReplicaChange::ConnectionRefused { .. }
             | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,
             ReplicaChange::Foreign { .. } => Level::Error,

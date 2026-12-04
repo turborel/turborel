@@ -1299,6 +1299,9 @@ as the core of its verification approach (§8).
 | D3300 | A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds |
 | D3301 | A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it |
 | D3302 | A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best |
+| D3303 | A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped |
+| D3304 | A link both ends of which offer FRAGMENTS writes a message longer than MAX_FRAME as pieces, so a log of any size crosses |
+| D3305 | The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox" |
 | D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
 | D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
 | D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
@@ -40718,6 +40721,76 @@ comes it lets go the log of every candidate below the best, and holds
 one other member's window at most beside its own. The tests send a
 DOVIEWCHANGE again and find the same frame, and gather a shorter log
 that the next primary lets go (`replication/test/view_change_memory.rs`).
+
+#### D3303. A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped
+
+A frame waiting for a member's link is held as shared bytes, so a frame
+sent to several members or sent again is held once. The frames a newer
+one of the same tag makes useless are COMMIT, STARTVIEWCHANGE,
+DOVIEWCHANGE, STARTVIEW, GETSTATE, NEWSTATE, NEEDSTATE, RECOVERY,
+RECOVERYRESPONSE, EPOCHSTARTED, ASKCHANGE, CHANGEANSWER, REQUEST, ANSWER
+and ROOM (`capabilities::REPLACEABLE`, each justified there). For these a
+queue holds the newest only. It removes the older as the newer arrives
+and puts the newer at the end, so it keeps its order after the frames
+before it, and such a frame is queued whatever its size, as a view
+change waits on it. PREPARE is never replaced, as each carries another
+position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
+and would replace one echoing a COMMIT's beat, which the lease waits on
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+
+Every other frame counts against the link's bound and against QUEUE
+frames. The bound is one part in SENDS_PART (8) of the memory budget
+split among the links. No size can be derived, as a record has no bound
+but a message's and what a link drains in a heartbeat depends on its
+network. A frame past the bound is dropped unless the queue holds none,
+so any one frame crosses, and the drop is told as `sends_dropped` once
+each time a link starts dropping. It is never silent, and the protocol
+does not rely on the copy dropped. A primary sends again at every
+heartbeat the records past each backup's acknowledgement, and the backup
+acknowledges again at each COMMIT. A queue that blocked its sender
+instead would stall the consensus on the slowest link, and one that kept
+every PREPARE would collect them again for a member down, the growth of
+issue 108. The bytes waiting in all queues are counted in one
+reservation, "replication sends", each frame once, made when the
+transport serves. A plug-in consensus's frame whose first byte is in the
+set is replaced the same way, which the transport contract allows as a
+loss. The tests replace an older frame of a kind and drop and tell a
+frame past the bound (`server/src/replication/net/queue/tests.rs`).
+
+#### D3304. A link both ends of which offer FRAGMENTS writes a message longer than MAX_FRAME as pieces, so a log of any size crosses
+
+A message carrying a window past MAX_FRAME was refused by every
+receiver, so a view change over it never ended. Now a link whose two
+ends both offer FRAGMENTS (capability bit 5) writes a message longer
+than PIECE, which is MAX_FRAME, as consecutive pieces. Each piece is a
+frame of at most MAX_FRAME, and every piece but the last has the top bit
+of its length word set (MORE). No length within MAX_FRAME sets that bit,
+so the protocol's version stays 1. A build without fragments refuses
+such a word as a frame past MAX_FRAME, as before, and a link without
+fragments withholds a message longer than MAX_FRAME. The reader joins
+the pieces and gives the message whole as its last arrives. A heartbeat
+between pieces is heard as one, and every byte read counts as heard, so
+keepalive and silence hold while a long message crosses. The bytes of a
+message not yet whole are counted in "replication frames taken" and
+released as it completes or the connection ends. A message past
+MAX_MESSAGE, the most a frame's length could count before pieces, drops
+the connection, as an oversized frame does. The tests send a message of
+MAX_FRAME and one byte and read it back whole
+(`server/src/replication/net/frames/tests.rs`).
+
+#### D3305. The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox"
+
+The inbox is bounded in bytes by one part in INBOX_PART (8) of the
+memory budget, or of the default budget before the node counts it. It is
+a share, as what arrives between two turns depends on load and windows.
+Under the bound every frame is kept. A frame arriving past it removes
+the older frames of its tag from the same member if the tag is
+replaceable (D3303), and is appended. Any other frame, a PREPARE among
+them, is kept past the bound, as the driver drains the inbox at each
+turn, so the excess lasts one turn, while a PREPARE dropped would cost a
+resend. No frame is dropped unseen. The node counts the inbox's bytes in
+"replication inbox" as it starts the driver
+(`replication/src/driver/seams/inbox/tests.rs`).
 
 #### D3306. A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it
 
