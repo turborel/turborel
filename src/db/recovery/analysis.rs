@@ -106,6 +106,8 @@ impl Analysis {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
             | Change::Reconfiguration { .. }
             | Change::Sequence { .. }
             | Change::RestorePoint { .. }

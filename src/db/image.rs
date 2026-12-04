@@ -39,7 +39,9 @@
 //!         indexes u32, each name (str), its table's generation u32,
 //!           locator (bytes),
 //!         sign-ins u32, each user (str), way u8,
-//!         default roles u32, each user (str), role (str)
+//!         default roles u32, each user (str), role (str),
+//!         statement logs u32, each user (str), statement log entries
+//!           u32, each position u64, entry (`db/users/statement_log.rs`)
 //! ```
 //!
 //! \[EXTENSION\] How each user whose way is kept signs in comes after the
@@ -48,7 +50,10 @@
 //! (`db/users/sign_in.rs`, RULES.md D2731). Each user's default role comes
 //! last, so an image written before there were any ends before them and
 //! reads whole, its users with none (`db/users/default_role.rs`, RULES.md
-//! D2602).
+//! D2602). The users whose log of statements is on and the log's entries
+//! come after them, so an older image reads whole with none, and a
+//! record of the log is replayed into it from its `through` on (RULES.md
+//! D2985).
 //!
 //! Fields are written through `bytes.rs`: integers little-endian, strings
 //! and bytes after their length.
@@ -169,6 +174,8 @@ impl Image {
         }
         crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
+        let (logs, entries, _) = &self.snapshot.statement_logs;
+        crate::db::users::put_kept(&mut out, logs, entries);
         Ok(out)
     }
 
@@ -249,6 +256,8 @@ impl Image {
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
+        let (logs, entries) = crate::db::users::statement_logs(&mut r)?;
+        snapshot.statement_logs = (logs, entries, through.0);
         r.finish()?;
         Ok(Image {
             features,

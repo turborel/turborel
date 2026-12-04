@@ -30,6 +30,11 @@ impl Session {
     /// in a transaction. SQLCODE -104 for a schema of another authorization
     /// identifier. SQLCODE -917 for one in a READ ONLY transaction.
     pub fn direct(&self, sql: &str) -> Result<Direct> {
+        self.logged(sql, || self.direct_unlogged(sql))
+    }
+
+    /// `direct`'s work, whose entry in its user's log `direct` keeps.
+    fn direct_unlogged(&self, sql: &str) -> Result<Direct> {
         // It is told apart by its first tokens, and lexed whole only as it
         // is parsed. A property statement, whose parenthesis may be long,
         // is lexed whole here.

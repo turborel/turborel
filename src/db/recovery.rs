@@ -289,6 +289,8 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserStatementLog { .. }
+            | Change::StatementLogged(_)
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
@@ -328,10 +330,16 @@ impl Database {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserStatementLog { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
             | Change::Linked { .. }) => self.definition_at((lsn, tx), definition, replaying, report)?,
+            // [EXTENSION] RULES.md D2985. Taken in unless the image holds it.
+            Change::StatementLogged(entry) => {
+                let st = self.snapshot()?;
+                st.ran.statement_log.replayed(lsn, &entry, st.statement_retention());
+            }
             definition @ (Change::Drop { .. } | Change::AlterTable { .. } | Change::Defined { .. } | Change::Spatial(_)) => {
                 replaying.pending.entry(tx).or_default().push((lsn, definition));
             }
@@ -426,6 +434,7 @@ impl Database {
                 Change::UserLimits { name, limits } => st.users.replay_limits(name, *limits),
                 Change::UserRole { name, role } => st.users.replay_default_role(name, role.as_deref()),
                 Change::UserSignIn { name, sign_in } => st.users.replay_sign_in(name, Some(*sign_in)),
+                Change::UserStatementLog { name, on } => st.users.replay_statement_log(name, *on),
                 // It is the group's, not the database's, and the replica knows it.
                 Change::Reconfiguration { .. } => {}
                 // [DESIGN] RULES.md D1580. Its lists made anew of what it trained.
@@ -448,6 +457,7 @@ impl Database {
                 | Change::Abort { .. }
                 | Change::Checkpoint
                 | Change::RestorePoint { .. }
+                | Change::StatementLogged(_)
                 | Change::Stale { .. }
                 | Change::LobPut { .. }
                 | Change::LobStale { .. }

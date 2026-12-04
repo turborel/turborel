@@ -21,6 +21,7 @@ mod default_role;
 mod limits;
 mod sign_in;
 mod statement;
+mod statement_log;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
@@ -38,6 +39,9 @@ pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
+pub use statement_log::{LoggedStatement, StatementLog};
+pub(crate) use statement_log::{Positioned, logged, put_kept, put_logged, put_statement_log, statement_log_change, statement_logs};
+pub(in crate::db) use statement_log::{Logged, Logging};
 
 /// \[EXTENSION\] What makes a user's verifier of a password, an extension
 /// point (RULES.md D43).
@@ -81,6 +85,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The default role of each user that has one (RULES.md
     /// D2601).
     default_roles: Arc<BTreeMap<String, String>>,
+    /// \[EXTENSION\] The users whose log of statements is on (RULES.md
+    /// D2981).
+    statement_logs: Arc<BTreeSet<String>>,
 }
 
 impl Users {
@@ -100,7 +107,8 @@ impl Users {
     }
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
-    /// it signs in and its default role, as a log record says. The record
+    /// it signs in, its default role and its log of statements, whose
+    /// entries stay, as a log record says. The record
     /// was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
@@ -112,6 +120,7 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
+            self.replay_statement_log(name, false);
         }
     }
 

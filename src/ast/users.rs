@@ -60,6 +60,15 @@ pub enum UserStatement {
         /// The `<default role>`, if written.
         role: Option<DefaultRole>,
     },
+    /// `<alter user statement>` ::= ALTER USER `<authorization identifier>`
+    /// SET STATEMENT LOG { ON | OFF }. The log of the user's statements is
+    /// turned on or off (RULES.md D2980).
+    StatementLog {
+        /// The `<authorization identifier>`, and where it begins.
+        name: (String, usize),
+        /// Whether ON is written.
+        on: bool,
+    },
     /// `<drop user statement>` ::= DROP USER `<authorization identifier>`
     Drop {
         /// The `<authorization identifier>`, and where it begins.

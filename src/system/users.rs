@@ -10,7 +10,8 @@
 //! none (RULES.md D1485). SIGN_IN is how it signs in, PASSWORD,
 //! CERTIFICATE or PASSWORD OR CERTIFICATE (RULES.md D2730). DEFAULT_ROLE is
 //! the role its sessions start with, null where it has none (RULES.md
-//! D2604).
+//! D2604). STATEMENT_LOG tells whether the log of its statements is on
+//! (RULES.md D2987).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -20,7 +21,8 @@ use crate::value::Value;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
-/// create a role, its limits, how it signs in and its default role.
+/// create a role, its limits, how it signs in, its default role and whether
+/// its log of statements is on.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -38,6 +40,7 @@ impl SystemTable for Users {
             counted("WORKER_LIMIT", false),
             text_column(("SIGN_IN", crate::db::SignIn::LONGEST), true),
             identifier("DEFAULT_ROLE", false),
+            text_column(("STATEMENT_LOG", 3), true),
         ]
     }
 
@@ -60,6 +63,7 @@ impl SystemTable for Users {
                     limit(limits.workers),
                     users.sign_in_of(name).map_or(Value::Null, |w| text(w.words())),
                     users.default_role(name).map_or(Value::Null, text),
+                    yes(users.logs_statements(name)),
                 ]
             })
             .collect())

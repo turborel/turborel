@@ -65,6 +65,8 @@ impl Snapshot {
             self.embeddings.models.len(),
             self.embeddings.pipelines.len(),
             self.extensions.len(),
+            self.statement_logs.0.len(),
+            self.statement_logs.1.len(),
         ];
         catalog.into_iter().chain(shared).try_for_each(|n| fits(n, "a snapshot's list"))?;
         self.settings.iter().try_for_each(|(_, v)| sized(std::slice::from_ref(v)))

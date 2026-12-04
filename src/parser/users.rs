@@ -13,6 +13,7 @@
 //!     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
 //!     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
 //!     | ALTER USER <authorization identifier> <user property>...
+//!     | ALTER USER <authorization identifier> SET STATEMENT LOG { ON | OFF }
 //! <user property> ::= <user limit> | <default role>
 //! <default role> ::=
 //!       DEFAULT ROLE <role name>
@@ -34,10 +35,12 @@
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
 //! PASSWORD, OWNER, REPLICATION, MEMBERS, ROLE, STATEMENT, WORKER, LIMIT,
-//! CERTIFICATE and SIGN are `<non-reserved word>`s of these extensions. A
+//! CERTIFICATE, SIGN, LOG and OFF are `<non-reserved word>`s of these
+//! extensions. A
 //! `<user limit>` names each resource at most once (RULES.md D1485), and a
 //! `<default role>` is written at most once (RULES.md D2600). How a user
-//! signs in is RULES.md D2734 and D2735.
+//! signs in is RULES.md D2734 and D2735, and a user's log of statements
+//! RULES.md D2980.
 
 use super::Parser;
 use crate::ast::{DefaultRole, LimitedResource, SignInBy, SqlStatement, UserLimit, UserStatement};
@@ -69,6 +72,11 @@ const LIMIT: &str = "LIMIT";
 const PASSWORD: &str = "PASSWORD";
 const CERTIFICATE: &str = "CERTIFICATE";
 const SIGN: &str = "SIGN";
+
+/// The `<non-reserved word>`s of a user's log of statements, after SET
+/// STATEMENT (RULES.md D2980).
+const LOG: &str = "LOG";
+const OFF: &str = "OFF";
 
 /// What a statement of users sets beside how the user signs in, its `<user
 /// limit>`s and its `<default role>` if written.
@@ -106,6 +114,9 @@ impl Parser {
             let by = self.sign_in_mechanisms()?;
             return Ok(SqlStatement::User(UserStatement::SignIn { name, by }));
         }
+        if self.accept_kw(kw::SET) {
+            return self.statement_log(name);
+        }
         let allowed = !self.accept_kw(kw::NO);
         if self.accept_kw(kw::CREATE) {
             if !self.accept_word(ROLE) {
@@ -119,6 +130,25 @@ impl Parser {
         self.accept_kw(kw::WITH);
         let password = self.password(PASSWORD)?;
         Ok(SqlStatement::User(UserStatement::Alter { name, password }))
+    }
+
+    /// `STATEMENT LOG { ON | OFF }`, after SET of an `<alter user
+    /// statement>` naming the user `name` (RULES.md D2980).
+    fn statement_log(&mut self, name: (String, usize)) -> Result<SqlStatement> {
+        if !self.accept_word(STATEMENT) {
+            return Err(self.syntax("expected STATEMENT LOG"));
+        }
+        if !self.accept_word(LOG) {
+            return Err(self.syntax("expected LOG"));
+        }
+        let on = if self.accept_kw(kw::ON) {
+            true
+        } else if self.accept_word(OFF) {
+            false
+        } else {
+            return Err(self.syntax("expected ON or OFF"));
+        };
+        Ok(SqlStatement::User(UserStatement::StatementLog { name, on }))
     }
 
     /// `<alter database statement>`, after ALTER DATABASE.

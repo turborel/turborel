@@ -3,7 +3,10 @@
 //! on disk, and is the node's, as each node's disk is its own.
 //! DATABASE.READ_ONLY refuses every change while it is ON, and is the
 //! database's, logged and replayed, so every member of a group of replicas
-//! holds it alike.
+//! holds it alike. STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES
+//! bound the log of statements (`db/users/statement_log.rs`, RULES.md
+//! D2986), and are the database's too, so every member removes the same
+//! entries.
 
 use super::builtin::{DATABASE, at_least, defined, text, whole};
 use super::{Definition, Key, Kind, OFF, SWITCHES};
@@ -13,6 +16,44 @@ pub const STORAGE_MAX_BYTES: Key = Key(98);
 
 /// DATABASE.READ_ONLY, after STORAGE.MAX_BYTES.
 pub const DATABASE_READ_ONLY: Key = Key(99);
+
+/// STATEMENT_LOG.RETAIN_DAYS, after DATABASE.HOLD_MESSAGE.
+pub const STATEMENT_LOG_RETAIN_DAYS: Key = Key(108);
+
+/// STATEMENT_LOG.RETAIN_BYTES, after STATEMENT_LOG.RETAIN_DAYS.
+pub const STATEMENT_LOG_RETAIN_BYTES: Key = Key(109);
+
+/// \[DESIGN\] The days an entry of the log of statements is kept by
+/// default, a month, as an audit is commonly read back (RULES.md D2986).
+const RETAIN_DAYS: i128 = 30;
+
+/// \[DESIGN\] The bytes the log of statements holds by default, 16 MiB,
+/// small beside a database's memory, as every entry is held in it
+/// (RULES.md D2986).
+const RETAIN_BYTES: i128 = 16 << 20;
+
+/// The settings of the storage, the spreading of parts, the hold and the
+/// log of statements, in the order of their keys, after `definitions`'.
+pub(super) fn later() -> impl Iterator<Item = Definition> {
+    let storage = super::storage::definitions().into_iter().chain(super::spread::definitions());
+    storage.chain(super::hold::definitions()).chain(statement_log())
+}
+
+/// The bounds of the log of statements, the database's (RULES.md D2986).
+fn statement_log() -> [Definition; 2] {
+    [
+        defined(
+            ("STATEMENT_LOG.RETAIN_DAYS", at_least(0), whole(RETAIN_DAYS)),
+            DATABASE,
+            "The days an entry of a user's log of statements is kept after its statement ended, by the database's clock, before it is removed, oldest first. Zero means no bound by age. It is logged and kept, so every member of a group of replicas removes the same entries.",
+        ),
+        defined(
+            ("STATEMENT_LOG.RETAIN_BYTES", at_least(0), whole(RETAIN_BYTES)),
+            DATABASE,
+            "The most bytes the entries of the users' logs of statements may hold, each its user's and its text's bytes and 41 more, past which the oldest are removed. Zero means no bound by size. It is logged and kept, so every member of a group of replicas removes the same entries.",
+        ),
+    ]
+}
 
 /// The settings of the operator's bounds, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 2] {

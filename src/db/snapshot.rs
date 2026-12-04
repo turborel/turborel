@@ -115,6 +115,11 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The users whose log of statements is on, and the log's
+    /// entries, which its image keeps at its end, with the position the
+    /// log's records are replayed from, its image's (`db/image.rs`,
+    /// RULES.md D2985).
+    pub(super) statement_logs: (Vec<String>, Vec<crate::db::users::Positioned>, u64),
     /// The SQL-server modules, oldest first.
     modules: Vec<ModuleDesc>,
     /// The structured types, by name.
@@ -191,6 +196,7 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            statement_logs: (st.users.all_statement_logs().cloned().collect(), st.ran.statement_log.all(st.statement_retention()), 0),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
             casts: st.catalog.casts().into_iter().cloned().collect(),
@@ -368,6 +374,7 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            statement_logs: (Vec::new(), Vec::new(), 0),
         })
     }
 }
@@ -473,6 +480,9 @@ impl State {
         snapshot.creators.iter().for_each(|c| self.users.replay_creator(c, true));
         snapshot.user_limits.iter().for_each(|(n, l)| self.users.replay_limits(n, *l));
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
+        let (logs, entries, floor) = &snapshot.statement_logs;
+        logs.iter().for_each(|n| self.users.replay_statement_log(n, true));
+        self.ran.statement_log.install(entries, *floor);
         catalog.set_roles(snapshot.roles.clone());
         self.catalog = Arc::from(catalog);
         Ok(())

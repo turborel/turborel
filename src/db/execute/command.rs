@@ -196,6 +196,7 @@ fn user_command(u: &UserStatement) -> Command {
         UserStatement::Alter { .. }
         | UserStatement::SignIn { .. }
         | UserStatement::RoleCreator { .. }
+        | UserStatement::StatementLog { .. }
         | UserStatement::Properties { .. } => commands::ALTER_USER,
         UserStatement::Drop { .. } => commands::DROP_USER,
         UserStatement::Owner { .. } | UserStatement::Members { .. } | UserStatement::Primary { .. } => commands::ALTER_DATABASE,

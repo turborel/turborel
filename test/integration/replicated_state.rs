@@ -70,7 +70,7 @@ struct Writer {
 /// For every kind of record, a statement that writes it. Records that are
 /// not synced as written (an abort record) are followed by a commit, whose
 /// sync makes them durable.
-const WRITERS: [Writer; 31] = [
+const WRITERS: [Writer; 33] = [
     Writer { kind: 1, run: |db| committed(db, &["INSERT INTO T VALUES (100, 'new')"]) },
     Writer { kind: 2, run: |db| committed(db, &["UPDATE T SET V = 'changed' WHERE K = 1"]) },
     Writer { kind: 3, run: |db| committed(db, &["DELETE FROM T WHERE K = 2"]) },
@@ -213,6 +213,23 @@ const WRITERS: [Writer; 31] = [
             db.set_sign_in("F", SignIn::PasswordOrCertificate, None).unwrap();
         },
     },
+    Writer {
+        kind: 33,
+        run: |db| {
+            db.create_user("G", b"verifier").unwrap();
+            db.set_statement_log("G", true).unwrap();
+        },
+    },
+    Writer {
+        kind: 34,
+        run: |db| {
+            db.create_user("H", b"verifier").unwrap();
+            db.set_statement_log("H", true).unwrap();
+            let s = db.session("H");
+            s.run("ROLLBACK").unwrap();
+            assert!(s.run("DELETE FROM NOWHERE").is_err(), "refused, and kept");
+        },
+    },
 ];
 
 /// An IVF index built of enough rows to train, so what it trained is
@@ -278,12 +295,15 @@ fn large_object(db: &Database, name: &str) {
 }
 
 /// What the database holds, as its users see it, through a session of each
-/// of `READERS`, and each user's limits, how it signs in and its default
-/// role (RULES.md D1485, D2602, D2730).
+/// of `READERS`, and each user's limits, how it signs in, its default
+/// role and whether its log of statements is on (RULES.md D1485, D2602,
+/// D2730, D2981), and the entries of the log (D2985).
 fn state(db: &Database) -> Vec<String> {
     let mut found = contents(db, &READERS);
+    found.extend(db.statement_log().unwrap().iter().map(|(at, entry)| format!("entry {at}: {entry:?}")));
     for user in db.users().unwrap() {
-        let user_held = (db.user_limits(&user).unwrap(), db.sign_in(&user).unwrap(), db.default_role(&user).unwrap());
+        let logs = db.logs_statements(&user).unwrap();
+        let user_held = (db.user_limits(&user).unwrap(), db.sign_in(&user).unwrap(), db.default_role(&user).unwrap(), logs);
         found.push(format!("user {user}: {user_held:?}"));
     }
     found
