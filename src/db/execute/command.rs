@@ -31,6 +31,15 @@ pub(super) fn diagnostics_statement(sql: &str) -> bool {
     matches!(tokens.as_slice(), [Token { tok: Tok::KeyWord(kw::GET), .. }, Token { tok: Tok::KeyWord(kw::DIAGNOSTICS), .. }, ..])
 }
 
+/// \[EXTENSION\] RULES.md D3030 How COMMAND_FUNCTION names statement `s`
+/// on a schema object set, as the GRANT or REVOKE it is.
+const fn set_command(s: &SchemaPrivileges) -> Command {
+    match s {
+        SchemaPrivileges::Grant(..) => commands::GRANT,
+        SchemaPrivileges::Revoke(..) => commands::REVOKE,
+    }
+}
+
 /// How COMMAND_FUNCTION names schema statement `s` (`command_of`).
 fn schema_command(s: &SchemaStatement) -> Command {
     match s {
@@ -40,8 +49,9 @@ fn schema_command(s: &SchemaStatement) -> Command {
         SchemaStatement::AlterDomain(_) => commands::ALTER_DOMAIN,
         SchemaStatement::Table(_) => commands::CREATE_TABLE,
         SchemaStatement::View(_) => commands::CREATE_VIEW,
-        SchemaStatement::Grant(_) | SchemaStatement::SchemaPrivileges(SchemaPrivileges::Grant(..)) => commands::GRANT,
-        SchemaStatement::Revoke(_) | SchemaStatement::SchemaPrivileges(SchemaPrivileges::Revoke(..)) => commands::REVOKE,
+        SchemaStatement::Grant(_) => commands::GRANT,
+        SchemaStatement::Revoke(_) => commands::REVOKE,
+        SchemaStatement::SchemaPrivileges(s) => set_command(s),
         SchemaStatement::Role(RoleStatement::Create { .. }) => commands::CREATE_ROLE,
         SchemaStatement::Role(RoleStatement::Grant { .. }) => commands::GRANT_ROLE,
         SchemaStatement::Role(RoleStatement::Revoke { .. }) => commands::REVOKE_ROLE,

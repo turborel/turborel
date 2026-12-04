@@ -322,7 +322,7 @@ impl State {
     /// The `<privileges>` a GRANT or REVOKE of `actions` on the object
     /// `name` writes, none for ALL PRIVILEGES, as of a temporary table
     /// (`passed_over`).
-    fn written(&self, name: &QualifiedName, actions: Option<&[Action]>) -> Option<Vec<Action>> {
+    fn set_actions(&self, name: &QualifiedName, actions: Option<&[Action]>) -> Option<Vec<Action>> {
         let temporary = self.catalog.table(name).is_some_and(|t| t.temporary.is_some());
         actions.filter(|_| !temporary).map(<[Action]>::to_vec)
     }
@@ -343,7 +343,8 @@ impl State {
                 warned = true;
                 continue;
             }
-            let one = PrivilegeDefinition { actions: self.written(&name, p.actions.as_deref()), table: named(&name, set.at), ..p.clone() };
+            let one =
+                PrivilegeDefinition { actions: self.set_actions(&name, p.actions.as_deref()), table: named(&name, set.at), ..p.clone() };
             warned |= matches!(self.grant(a, &set.schema, &one)?.completion, Completion::Warning(_));
             defined.locks.push((name, LockMode::Exclusive));
         }
@@ -368,7 +369,7 @@ impl State {
                 warned = true;
                 continue;
             }
-            let one = RevokeStatement { actions: self.written(&name, r.actions.as_deref()), table: named(&name, set.at), ..r.clone() };
+            let one = RevokeStatement { actions: self.set_actions(&name, r.actions.as_deref()), table: named(&name, set.at), ..r.clone() };
             let made = self.revoke((a, &set.schema), &one)?;
             warned |= matches!(made.completion, Completion::Warning(_));
             defined.dropped.absorb(made.dropped);
