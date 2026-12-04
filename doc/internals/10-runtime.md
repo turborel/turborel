@@ -219,7 +219,9 @@ CPU of a cursor's later fetches is scaled from theirs by their time
 A random countdown of statements chooses which, its mean from the
 session's rate averaged over a window, so the time read,
 scaled to every call, estimates the statement's CPU without bias
-(D2546, D2547). A session times its waits for locks and
+(D2546, D2547). A new session draws its first countdown from the mean
+the database last learnt, so many short sessions read the clock about
+as rarely as a long one (D2892). A session times its waits for locks and
 for the log's sync as it wakes, and a server tells it how long its
 request waited for a worker (D2543). The tally keeps each statement's
 calls in fixed buckets of latency, and the identifier of its plan, a

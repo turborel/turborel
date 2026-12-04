@@ -374,7 +374,9 @@ The families are these, and `src/index` holds the authoritative list.
   holds move to a B-link tree in the same file, one leaf entry standing
   for them, so a look up of one row is one exact search and one seek
   however many rows share the rectangle (D2752). A search reads those
-  rows a leaf's share at a time, each entry where it lies (D2890).
+  rows a leaf's share at a time, each entry where it lies (D2890). That
+  is a trade kept by decision, cheap inserts, joins and nearest reads of
+  such rows for a decode of each entry a window reads of them.
 - Text and documents. Inverted indexes of a text column's words and of
   JSON documents' paths and values, each in one B-link tree (D86, D91).
 - XML. B-link trees of an XML column's paths, values and nodes, after

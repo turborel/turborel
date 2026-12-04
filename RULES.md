@@ -1191,6 +1191,7 @@ as the core of its verification approach (§8).
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
+| D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -37053,8 +37054,9 @@ uniform from 1 to twice its mean less 1, by SplitMix64
 (`vector/random.rs`), seeded by the time of the session's first
 statement. Its mean is the statements the session runs in a CPU_EVERY
 by its rate averaged over the last 16 seconds, and at most twice the
-last mean and 1 more, so a new session's first reads come quickly and
-its rate is learnt in a few. The rate is computed as each countdown is
+last mean and 1 more, so its rate is learnt in a few reads. A new
+session's first countdown is drawn from the mean the database last
+learnt (D2892). The rate is computed as each countdown is
 drawn (`Sampling::averaged`), each span between reads weighing by its
 time and at most the whole window, so a burst of one second moves it by
 a sixteenth of its difference and a session that slows for good is
@@ -37065,8 +37067,8 @@ share of the window. Every statement is then as likely to be read as
 the one before it, whatever came before it, and a session reads about
 one a second. Each call that is tallied counts one in the countdown, in
 CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
-the shares are of the same calls. A session's first two statements are read, as its rate is
-not yet known. A library's test sets the interval shorter
+the shares are of the same calls. A session of a database that learnt
+no mean reads its first two statements, as its rate is not yet known. A library's test sets the interval shorter
 (`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
 since the interval follows from the read's cost and not from a
 workload.
@@ -38082,6 +38084,14 @@ generation as a collapse does. Generations come from a counter kept in
 the overflow tree under a key no row has, so the two trees never repeat
 one.
 
+This is a trade, kept by decision. Rows that share one rectangle are
+read from the overflow tree, so their inserts, their joins and the
+nearest reads among them cost far less than when they filled leaf after
+leaf. A window that reads many such rows pays for it, as each row comes
+from a B-link entry decoded in turn, where an ordinary entry is read
+from its leaf as it lies (D2890). A window over rows of distinct
+rectangles reads them as before.
+
 The meta page names the overflow tree, made with the first rectangle
 that overflows. An open reads only the meta page, and the overflow tree
 is opened as an entry that names it is first read, so the open stays
@@ -38656,7 +38666,7 @@ tree. That scan copies each entry it takes into its own buffer, and its
 iterator gave each row as a new key and a new value, two allocations
 and two copies a row, beside the scan's first reads of one entry and
 then sixteen. A window over rows sharing one rectangle so gave each of
-them several times slower than a window over as many ordinary entries,
+them more slowly than a window over as many ordinary entries,
 which the R-tree reads as one copy of each leaf.
 
 The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
@@ -38671,6 +38681,39 @@ ends (D2752), so a turn reads what a scan of the overflow tree would.
 The share is a leaf's, so the rows held are as many as the scan holds of
 its own leaf, however many rows share the rectangle. Dropping a
 generation reads all its rows in one turn, as it gathered them before.
+
+#### D2892. A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one
+
+A session learnt its rate from nothing (D2546). Its first two statements
+read the CPU clock, and each countdown after was at most twice the last
+and 1 more, so a session of a few dozen statements read it at several
+of them, each read a system call and the kernel's formatting at the
+first spans of the statement's work (D2901). A database of many short
+sessions, a pool's connections or the threads of an embedded caller,
+so read it at a share of its statements that no long session pays, and
+the cost was a session's count of statements and not its time, which
+D2542 bounds.
+
+So each mean a session learns of its rate is left to the database
+(`Statements::cpu_sampling`), and a new session's first statement draws
+its first countdown from the last one left (`Sampling::begun`). A
+session of a busy database is then read about as often as one of its
+long sessions is, a statement in each CPU_EVERY of its rate, and its
+growth from that mean is as D2546 says. Of a database that learnt none,
+or learnt 1, the first statement is read as before. A session slower
+than the one that left the mean would wait long for its first read, so
+one read at none for an interval draws its countdown again from its own
+rate since it began, the statements it ran over the time they took
+(`Sampling::unread`). It is read then within a countdown of about its
+statements in an interval. Every countdown is still drawn uniform, so
+every statement of a session is as likely to be read as the one before
+it, and CPU_MICROS scaled by CALLS over CPU_CALLS estimates as D2547
+says. The mean is one word stored and loaded relaxed, and a session
+that stores it as another loads it leaves one of two learnt means, so
+no lock is taken. A unit test runs a session for a second, holds that
+its mean is left, that a new session of a database that learnt a large
+mean reads none of its first statements, and that a slow one is read
+within a few statements and then at each.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
