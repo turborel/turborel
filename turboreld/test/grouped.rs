@@ -43,20 +43,17 @@ fn stop(node: Running) {
 }
 
 /// Runs `sql`, a change of members, at `running` as OWNER until it is
-/// done or answered as a connection lost, its outcome unknown (SQLSTATE
-/// 08006, RULES.md D2938), a node not yet serving refusing it meanwhile.
-/// Answered so it is not asked again, as the group may hold it.
+/// done. A node not yet serving refuses it meanwhile, and asked again after
+/// an outcome unknown, or once done, it is done and changes nothing
+/// (RULES.md D2939).
 fn owned(running: &Running, sql: &str) -> bool {
     eventually(|| {
         let mut owner = connect(running, "OWNER");
-        let ran = owner.query(sql);
+        let done = owner.query(sql).is_ok();
         drop(owner.terminate());
-        ran.is_ok() || ran.is_err_and(|failure| failure.sqlstate == LOST)
+        done
     })
 }
-
-/// The SQLSTATE of a connection lost.
-const LOST: &str = "08006";
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2932, D2933, D2935. A program
 /// serving its database as itself, with rows and a client connected, is

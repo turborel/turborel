@@ -23,21 +23,29 @@ use turborel_test_support::database::rows;
 use crate::common::{Kept, Scratch};
 use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
 
-/// A writer at a database on a thread of its own, told to stop as it is
-/// dropped. It is not joined then, so a test that fails while a commit
-/// waits ends, not waiting for it.
+/// A writer at the databases of a group on a thread of its own, told to
+/// stop as it is dropped. It is not joined then, so a test that fails
+/// while a commit waits ends, not waiting for it.
 struct Writer {
     done: Arc<AtomicBool>,
     told: mpsc::Receiver<Vec<i64>>,
+    at: Arc<Mutex<Vec<Database>>>,
 }
 
 impl Writer {
-    /// Inserts keys from `from` up at `db`, as `write_until` does.
+    /// Inserts keys from `from` up at `db`, and at each database added,
+    /// as `write_until` does.
     fn at(db: &Database, from: i64) -> Writer {
         let (done, (tell, told)) = (Arc::new(AtomicBool::new(false)), mpsc::channel());
-        let (db, stop) = (db.clone(), Arc::clone(&done));
-        std::thread::spawn(move || drop(tell.send(write_until(&db, from, &stop))));
-        Writer { done, told }
+        let at = Arc::new(Mutex::new(vec![db.clone()]));
+        let (dbs, stop) = (Arc::clone(&at), Arc::clone(&done));
+        std::thread::spawn(move || drop(tell.send(write_until(&dbs, from, &stop))));
+        Writer { done, told, at }
+    }
+
+    /// Writes at `db` too, a member added, once the primary moves there.
+    fn also(&self, db: &Database) {
+        self.at.lock().unwrap().push(db.clone());
     }
 
     /// Stops it, and gives the keys whose commits returned.
@@ -105,11 +113,9 @@ fn changed(db: &Database, sql: &str) {
     assert!(answered(&ran), "{ran:?}");
 }
 
-/// Whether `ran`, a change of members, was done or answered as a
-/// connection lost, its outcome unknown (SQLSTATE 08006, RULES.md D2938).
-/// A change answered so is not asked again, as the group may hold it, and
-/// asked again it would be refused as adding a member numbered no higher
-/// than the group has given.
+/// Whether `ran`, a change of members asked once, was done or answered
+/// as a connection lost, its outcome unknown (SQLSTATE 08006, RULES.md
+/// D2938). What the change did is tested after.
 fn answered<T>(ran: &turborel::error::Result<T>) -> bool {
     ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE)
 }
@@ -137,24 +143,39 @@ fn logged_in(db: &Database) -> Session {
     }
 }
 
-/// Inserts keys from `from` up at `db` as Y, each committed on its own,
-/// until `done`. A statement refused, as the database is opened again or
-/// a member changed, has the writer log in again, as a client connects
+/// Inserts keys from `from` up as Y, each committed on its own, until
+/// `done`, at the first of the databases `at` holds. A statement refused,
+/// as the database is opened again, a member changed or the primary
+/// moved, has the writer log in again at the next, as a client connects
 /// again, and go on with the next key. Gives the keys whose commits
 /// returned.
-fn write_until(db: &Database, from: i64, done: &AtomicBool) -> Vec<i64> {
-    let (mut told, mut k, mut session) = (Vec::new(), from, logged_in(db));
+fn write_until(at: &Mutex<Vec<Database>>, from: i64, done: &AtomicBool) -> Vec<i64> {
+    let next = |n: usize| {
+        let dbs = at.lock().unwrap();
+        dbs[n % dbs.len()].clone()
+    };
+    let (mut told, mut k, mut n) = (Vec::new(), from, 0_usize);
+    let mut session = logged_in(&next(n));
     while !done.load(Ordering::SeqCst) {
         let wrote = session.run(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| session.commit());
         if wrote.is_ok() {
             told.push(k);
         } else {
             std::thread::sleep(Duration::from_millis(10));
-            session = logged_in(db);
+            n = n.wrapping_add(1);
+            session = logged_in(&next(n));
         }
         k += 1;
     }
     told
+}
+
+/// Asks `sql`, a change of members, of whichever of `dbs` serves as
+/// primary until one answers it done. Asked again after an outcome
+/// unknown, or once done, it is done and changes nothing (RULES.md D2939),
+/// and a backup refuses it (SQLCODE -917).
+fn asked(dbs: &[&Database], sql: &str) -> bool {
+    eventually(|| dbs.iter().any(|db| db.session("OWNER").run(sql).is_ok()))
 }
 
 /// The database `db` made a group of two in place, as OWNER, and then of
@@ -178,24 +199,16 @@ fn grown_while_written(
     let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
     assert!(eventually(|| joined(&nodes[0])), "member 2 joins: {:?}", nodes[0].kept.all());
     assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins: {:?}", nodes[0].kept.all());
+    writer.also(&nodes[0].db);
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
-    // Asked again only while refused before the group took it, as member
-    // 2 not yet caught up.
-    assert!(eventually(|| answered(&db.session("OWNER").run(&third))), "member 3 is asked for");
+    assert!(asked(&[db, &nodes[0].db], &third), "member 3 is added");
     assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
-    // Asked again once done, as after an outcome unknown, the change is
-    // done and changes nothing (RULES.md D2939).
-    let mut last = None;
-    let again = eventually(|| {
-        let ran = db.session("OWNER").run(&third);
-        let done = ran.is_ok();
-        last = Some(ran);
-        done
-    });
-    assert!(again, "the change asked again once done: {last:?} {:?}", shown(db));
-    assert_eq!(shown(db), ["1", "2", "3"]);
+    // Asked again once done, as after an outcome unknown (RULES.md D2939).
+    assert!(asked(&[db, &nodes[0].db], &third), "the change asked again once done");
+    assert!(eventually(|| shown(db) == ["1", "2", "3"]), "and changes nothing: {:?}", shown(db));
     nodes.push(start(scratch, (3, ports), None, runtime, false));
     assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
+    writer.also(&nodes[1].db);
     let before = keys(db).len();
     assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins: {:?}", nodes[1].kept.all());
     let told = writer.stopped();
