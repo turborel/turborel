@@ -42,12 +42,12 @@ fn following(limit: usize) -> (Database, Arc<GivenLimit>) {
 
 /// A table A.T of `rows` rows of 100 characters each, made by doubling.
 fn filled(db: &Database, rows: u32) {
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, PAD CHAR(100))").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, FILL CHAR(100))").unwrap();
     let s = db.session("A");
     s.run(&format!("INSERT INTO T VALUES (1, '{}')", "p".repeat(100))).unwrap();
     let mut held: u32 = 1;
     while held < rows {
-        s.run(&format!("INSERT INTO T SELECT K + {held}, PAD FROM T")).unwrap();
+        s.run(&format!("INSERT INTO T SELECT K + {held}, FILL FROM T")).unwrap();
         held = held.saturating_mul(2);
     }
     s.commit().unwrap();
@@ -150,7 +150,7 @@ fn load(db: &Database, t: usize) -> Result<()> {
     let s = db.session("A");
     s.run("SET MEMORY.WORK_BYTES = 65536")?;
     for round in 0..LOAD_ROUNDS {
-        let sorted = fetched(&s, "SELECT K, PAD FROM T ORDER BY PAD DESC, K")?;
+        let sorted = fetched(&s, "SELECT K, FILL FROM T ORDER BY FILL DESC, K")?;
         if sorted < 1024 {
             return Err(SqlError::new(Code::Api, format!("[DESIGN] a sort gave {sorted} rows")));
         }
@@ -183,7 +183,7 @@ impl StorageEngine for Holder {
 
 /// The insert that doubles A.T, growing the file in memory that keeps it,
 /// whose bytes are reserved of the budget.
-const DOUBLED: &str = "INSERT INTO T SELECT K + 100000, PAD FROM T";
+const DOUBLED: &str = "INSERT INTO T SELECT K + 100000, FILL FROM T";
 
 /// Verifies: [DESIGN] RULES.md D2962. A limit that falls below what is
 /// reserved keeps the budget's limit before as a grace for the transactions
