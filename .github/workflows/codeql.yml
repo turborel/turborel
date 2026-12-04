@@ -1,0 +1,43 @@
+# Code scanning of the Rust sources and of these workflows. It runs on main
+# once a change is merged, on each pull request, and weekly, as the default
+# setup it replaces did.
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+# A newer push to main or to a pull request replaces the scan still running,
+# so only the latest commit is scanned and no runner minutes go to a commit
+# already replaced.
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# The scan reads the tree and uploads its findings, nothing more.
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, rust]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}
