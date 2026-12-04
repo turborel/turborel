@@ -281,6 +281,11 @@ impl Index for HybridIndex {
         }
         Err(error)
     }
+    /// Its text part's, whose statistics Rank weighs by.
+    fn retire(&self, key: &Key, row: RowId, retiring: bool) -> Result<bool> {
+        let (text, _) = split(key)?;
+        single(text).map_or(Ok(false), |t| self.text.retire(&t, row, retiring))
+    }
     /// Of a key, the rows of its text, or of its vector if its text is
     /// null. Of the projected key, every row.
     fn rows(&self, key: &Key) -> Result<Vec<RowId>> {

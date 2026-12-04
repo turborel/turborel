@@ -196,6 +196,7 @@ mod graph_native;
 mod graph_table;
 mod group_commit;
 mod group_tables;
+mod grouped;
 mod grouping_sets;
 mod held_lobs;
 mod held_records;

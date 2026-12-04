@@ -10,6 +10,8 @@
 //! plug-in is called under the lock (RULES.md R-ERR-4). A failed insert's
 //! undo reads no document. It takes back the terms the insert kept as it
 //! counted them, with their stems, in a list that spills to the work area.
+//! A count a write retired is left out of the statistics until it is
+//! taken (`retired.rs`, RULES.md D3082).
 //!
 //! A document is numbered by its row when first counted, under the row's
 //! stripe lock, the least sequence the row's other documents leave free
@@ -41,12 +43,14 @@ use super::keys::{
 };
 use super::numbers::Found;
 use super::postings::{Event, Read, Runs, read, stemmed};
+use super::retired::Retired;
 use crate::engine::tree::Update;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::{Language, stem};
 use crate::index::Key;
 use crate::spill::{ListItem, ListSpace, SpillList};
 use crate::storage::RowId;
+use crate::sync::lock_builtin;
 use crate::value::Value;
 
 /// A change to a count: one more, or one less.
@@ -158,7 +162,7 @@ impl FullTextIndex {
     /// # Errors
     ///
     /// As `read_document` and `stem_of`.
-    fn prepared(&self, value: &Value) -> Result<Read> {
+    pub(super) fn prepared(&self, value: &Value) -> Result<Read> {
         if !matches!(self.reading.language, Language::Served(_)) {
             return self.read_document(value);
         }
@@ -186,9 +190,12 @@ impl FullTextIndex {
         let value = single(key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(()) };
         let doc = Doc { row, hash };
-        // A count only raised needs no read. One whose entry went since is
-        // read, and tried again.
-        let read = if self.tree.get(&document_key(doc))?.is_some() { None } else { Some(self.prepared(value)?) };
+        // A count only raised needs no read, unless it counts again a
+        // document wholly retired (`retired.rs`). One whose entry went, or
+        // that was wholly retired, since is read, and tried again.
+        let held = self.tree.get(&document_key(doc))?.map(|old| DocumentValue::decode(&old, doc.row)).transpose()?;
+        let live = held.is_some_and(|found| lock_builtin(&self.retired).of(doc) < found.count);
+        let read = if live { None } else { Some(self.prepared(value)?) };
         self.add_read((value, doc), read)
     }
 
@@ -241,7 +248,17 @@ impl FullTextIndex {
         let entry = document_key(doc);
         let docno = match self.found(doc)? {
             Found::Counted(found) => {
+                // A count added to a document wholly retired counts it again
+                // (`retired.rs`).
+                let mut held = lock_builtin(&self.retired);
+                let again = held.of(doc) == found.count;
+                if again && read.is_none() {
+                    return Ok(false);
+                }
                 self.tree.update(&entry, |_| Ok(Update::Put(DocumentValue { count: found.count.saturating_add(1), ..found }.encode())))?;
+                if let (true, Some(read)) = (again, read) {
+                    self.left_out(&mut held, read, Step::Down)?;
+                }
                 return Ok(true);
             }
             Found::Fresh(docno) => docno,
@@ -454,42 +471,57 @@ impl FullTextIndex {
     /// As `retract`; the tree's.
     fn take_held(&self, doc: Doc, read: Option<Read>) -> Result<bool> {
         let _row = self.row_lock(doc.row)?;
-        let (readable, unread, last) = (read.is_some(), Cell::new(false), Cell::new(None));
+        let (readable, unread, last, count) = (read.is_some(), Cell::new(false), Cell::new(None), Cell::new(0));
         self.tree.update(&document_key(doc), |old| {
             let Some(old) = old else { return Ok(Update::Keep) };
             let found = DocumentValue::decode(old, doc.row)?;
             if found.count > 1 {
+                count.set(found.count);
                 return Ok(Update::Put(DocumentValue { count: found.count.saturating_sub(1), ..found }.encode()));
             }
             if !readable {
                 unread.set(true);
                 return Ok(Update::Keep);
             }
+            count.set(found.count);
             last.set(Some(found));
             Ok(Update::Remove)
         })?;
         if unread.get() {
             return Ok(false);
         }
+        // A retired count is taken first. A document wholly retired leaves
+        // the statistics and what they leave out under one lock
+        // (`retired.rs`).
+        let mut held = lock_builtin(&self.retired);
+        let whole = count.get() != 0 && Self::collected(&mut held, doc, count.get());
         let (Some(found), Some(read)) = (last.get(), read) else { return Ok(true) };
+        let mut held = whole.then_some(held);
         self.tree.delete(&hashed_key(doc))?;
         self.tree.delete(&number_key(found.docno))?;
         self.count_totals(Step::Down, found.length)?;
-        self.retract(read, found.docno).map(|()| true)
+        if let Some(held) = held.as_deref_mut() {
+            held.total(Step::Down, found.length);
+        }
+        self.retract(read, found.docno, held.as_deref_mut()).map(|()| true)
     }
 
     /// Takes back the postings of each term of `read` numbered `docno`, and the
-    /// document from their statistics. A term's errors do not stop the
+    /// document from their statistics, and from what `held` leaves out of
+    /// them, of a document wholly retired. A term's errors do not stop the
     /// others'.
     ///
     /// # Errors
     ///
     /// The first of reading the runs and the tree's.
-    fn retract(&self, read: Read, docno: DocNo) -> Result<()> {
+    fn retract(&self, read: Read, docno: DocNo, mut held: Option<&mut Retired>) -> Result<()> {
         let mut first = Ok(());
         for event in self.runs(read) {
             let taken = match event? {
                 Event::End(term, _, _, stem) => {
+                    if let Some(held) = held.as_deref_mut() {
+                        held.term(&term, Step::Down);
+                    }
                     self.unpost(&term, docno).and_then(|()| self.count_term(&term, Step::Down, 0, stem.as_deref()))
                 }
                 Event::Overflow(..) => Ok(()),

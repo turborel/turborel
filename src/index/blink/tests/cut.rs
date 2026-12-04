@@ -1,7 +1,8 @@
 //! Unit tests of a B-link index's cuts (RULES.md D297, D1508, D1570): its
 //! morsels hold what its search finds, and a copy filled in another order,
 //! whose tree splits otherwise, cut where it was cut holds the same
-//! entries morsel by morsel.
+//! entries morsel by morsel. A range's lower bound has room for an
+//! entry's key (RULES.md D2908).
 
 use super::*;
 use crate::index::Index;
@@ -39,4 +40,26 @@ fn a_b_link_index_cuts_each_kind_of_probe_as_its_method_says() {
     let probes = crate::index::cut_check::every_kind(&exact(120, 0), vec![crate::index::cut_check::any_call()]);
     let cut = crate::index::cut_check::agrees(&filled(0..4_000), BTREE_METHOD, &probes);
     assert_eq!(cut, probes.len() - 3, "all but the call and the two XML queries");
+}
+
+/// Verifies: [DESIGN] RULES.md D2908. The lower bound of an equality
+/// probe's range, of a prefix's, and of a prefix's then a comparison has
+/// room for an entry's row id after its key, so a search that bounds its
+/// scan past the entries it took writes their key there and grows nothing.
+#[test]
+fn a_ranges_lower_bound_has_room_for_an_entrys_key() {
+    let made = index(&[MONEY, MONEY]);
+    let probes = [
+        Probe::Compare { op: CompOp::Eq, value: exact(1_000, 2) },
+        Probe::Prefix { equal: vec![exact(1_000, 2)], then: None },
+        Probe::Prefix { equal: vec![exact(1_000, 2)], then: Some((CompOp::Ge, exact(5, 2))) },
+    ];
+    for probe in &probes {
+        let range = made.range(probe).unwrap();
+        let room = match &range.lower {
+            Bound::Included(lower) => lower.capacity().saturating_sub(lower.len()),
+            Bound::Excluded(_) | Bound::Unbounded => 0,
+        };
+        assert!(room >= ROW_ID, "{probe:?} leaves {room} bytes");
+    }
 }

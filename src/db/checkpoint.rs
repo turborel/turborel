@@ -193,6 +193,43 @@ impl Database {
         if matches!(current.tx.held(), Some(crate::txn::Held::Following | crate::txn::Held::Deposed)) {
             return self.close_held(&files, &current);
         }
+        self.checkpoint_closing(&files, &current)?;
+        self.mark_closed();
+        self.close_every_file(&current);
+        // Another may open it now.
+        lock(&files.held)?.take();
+        Ok(())
+    }
+
+    /// \[EXTENSION\] Closes its files as `close` does, but leaves the
+    /// handle open, so its service is begun again in place over its
+    /// directory changed (`standby/grouped.rs`, RULES.md D2931). Returns
+    /// the position before which its files hold every record of its log,
+    /// if the checkpoint it took was clean.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it was not opened from its files, or a transaction
+    /// is open; as `close`'s checkpoint.
+    pub(in crate::db) fn close_in_place(&self) -> Result<Option<Lsn>> {
+        let files = self.files()?.ok_or_else(|| api("[DESIGN] only a database opened from its files is closed in place"))?;
+        let current = self.snapshot()?;
+        {
+            let _turn = files.checkpointer.taking.take("a checkpoint")?;
+            self.checkpoint_closing(&files, &current)?;
+        }
+        let through = files.catalog.last().and_then(|last| Image::clean_through(&last));
+        self.close_every_file(&current);
+        // The handle is opened again, and its files with it.
+        current.files.open_again();
+        lock(&files.held)?.take();
+        Ok(through)
+    }
+
+    /// The checkpoint a clean close takes, of `current`, its image durable
+    /// and its run ended (RULES.md D1164). A close with index entries
+    /// still owed is not clean, and logs them.
+    fn checkpoint_closing(&self, files: &DatabaseFiles, current: &State) -> Result<()> {
         // The gate is shut after the turn is taken, because a definition
         // holds the gate while it waits for the turn.
         let _shut = current.tx.gate.shut();
@@ -225,15 +262,10 @@ impl Database {
             if !clean {
                 st.log_stale(&st.hold_stale(), image.through)?;
             }
-            st.counted_if(st.complete_checkpoint(&files, image), counted)
+            st.counted_if(st.complete_checkpoint(files, image), counted)
         })?;
         // [DESIGN] RULES.md D1164. The image is durable, so the run ends.
-        files.ended()?;
-        self.mark_closed();
-        self.close_every_file(&current);
-        // Another may open it now.
-        lock(&files.held)?.take();
-        Ok(())
+        files.ended()
     }
 
     /// \[DESIGN\] Closes a replica's database (RULES.md D57). Its changes

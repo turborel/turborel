@@ -93,7 +93,7 @@ struct Watched {
 impl Exchange for Watched {
     fn step(&mut self, input: &[u8]) -> Step {
         let step = self.inner.step(input);
-        if let Step::Refuse(why) = &step {
+        if let Step::Refuse(why) | Step::Superseded(why) = &step {
             let Login { user, peer, mechanism } = &self.login;
             let (user, peer, mechanism) = (user.clone(), peer.clone(), (*mechanism).to_owned());
             self.db.tell(&Event::LoginFailed { user, peer, mechanism, message: why.clone() });

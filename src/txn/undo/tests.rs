@@ -61,6 +61,10 @@ impl Index for Recorder {
         self.note(format!("index remove {row} {:?}", key.0));
         Ok(())
     }
+    fn retire(&self, key: &Key, row: RowId, retiring: bool) -> Result<bool> {
+        self.note(format!("index retire {row} {:?} {retiring}", key.0));
+        Ok(true)
+    }
     fn rows(&self, _key: &Key) -> Result<Vec<RowId>> {
         Ok(Vec::new())
     }
@@ -187,6 +191,24 @@ fn entries_of_rows_inserted_together_spill_and_are_undone_newest_first() {
     assert!(log.list.held() < bytes, "some written");
     assert!(log.take_from(0).unwrap().apply(9).is_empty());
     let expected = ["index remove 3 [Null]", "index remove 2 [Char(\"b\"), Null]", "index remove 1 [Char(\"a\")]"];
+    assert_eq!(*lock_builtin(&calls), expected.map(str::to_owned));
+}
+
+/// Verifies: [DESIGN] RULES.md D38, D3082. An entry a write retired, its
+/// undo entry written to a run and read back like any other, is put back
+/// as it is undone, after the entry inserted after it is removed.
+#[test]
+fn an_entry_retired_spills_and_is_put_back() {
+    let calls = Calls::default();
+    let ix: Arc<dyn Index> = Arc::new(Recorder(Arc::clone(&calls)));
+    let name = QualifiedName { auth: "A".into(), ident: "T".into() };
+    let retired = UndoEntry::IndexRetired { table: name.clone(), index: Arc::clone(&ix), key: Key(vec![Value::Char("a".into())]), id: 6 };
+    let inserted = UndoEntry::IndexInserted { table: name, index: ix, key: Key(vec![Value::Char("b".into())]), id: 6 };
+    let bytes = retired.bytes().saturating_add(inserted.bytes());
+    let mut log = pushed(Arc::new(Held { broken: false }), vec![retired, inserted]);
+    assert!(log.list.held() < bytes, "some written");
+    assert!(log.take_from(0).unwrap().apply(9).is_empty());
+    let expected = ["index remove 6 [Char(\"b\")]", "index retire 6 [Char(\"a\")] false"];
     assert_eq!(*lock_builtin(&calls), expected.map(str::to_owned));
 }
 
