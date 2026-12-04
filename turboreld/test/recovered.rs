@@ -14,17 +14,20 @@ use turborel_test_support::tls::pki;
 use turboreld::{Command, UserCommand};
 
 use crate::program::{Running, config, running};
-use crate::replication::{done_at, done_at_once, eventually, line, rows_at};
+use crate::replication::{done_at, done_at_once, eventually, line, past_reopen, rows_at};
 
 /// Settings each member is given beside its group's: SCRAM-SHA-256 over
 /// loopback TCP, so a test signs in by password, and verifiers quick to
 /// make.
 pub(crate) const PASSWORD_SETTINGS: [&str; 4] = ["--set", "SERVER.SCRAM_WITHOUT_TLS=ON", "--set", "SERVER.PASSWORD_ITERATIONS=10000"];
 
-/// Whether the owner signs in at `running` by `password`.
+/// Whether the owner signs in at `running` by `password`, once its
+/// database is not being opened again, as a refusal then says nothing of
+/// the password.
 pub(crate) fn signs_in(running: &Running, password: &str) -> bool {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
-    connection::connect(at, "OWNER", &mut Scram::new(password).in_the_clear()).is_ok_and(|c| c.terminate().is_ok())
+    let signed = past_reopen(|| connection::connect(at, "OWNER", &mut Scram::new(password).in_the_clear()));
+    signed.is_ok_and(|c| c.terminate().is_ok())
 }
 
 /// Stops `running` and waits for its program to end well.
