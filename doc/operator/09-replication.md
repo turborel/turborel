@@ -529,14 +529,17 @@ as it first held the new password, the record that set it at or before.
 No password or verifier is shown.
 
 Only the member that staged the recovery decides it, so only it shows a
-row. Every other member, and a member that staged none, shows none.
+row. Every other member, and a member that staged none, shows none, as
+here.
 
 ```sql
 SELECT STATE, STAGED_AT, ENDED_AT, RECOVERED_LSN FROM INFORMATION_SCHEMA.OWNER_RECOVERY;
 ```
 
 ```
-PLACEHOLDER
+ STATE      | STAGED_AT                        | ENDED_AT                         |        RECOVERED_LSN
+------------+----------------------------------+----------------------------------+----------------------
+(0 rows)
 ```
 
 A superseded recovery's password does not sign in, so the owner may not
