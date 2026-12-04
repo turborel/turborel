@@ -276,7 +276,10 @@ A replica keeps a window of the group's log, bounded by a setting, and
 lets go of records its database already holds in its files (D57). A
 backup replica behind by less than the window catches up from the log. A
 backup replica behind by more takes the primary's state, by state
-transfer.
+transfer. Under its database's limit on bytes the window is held to a
+share of that limit, read from the room its driver shares, and the
+database is told once as the share begins to bind (D3421), so the log
+never takes the room the limit leaves.
 
 The state is an export of the primary's database. It holds the last
 checkpoint's image, its durable files as that checkpoint left them, and
@@ -293,6 +296,14 @@ installs it only once all of it is there. Its old files are replaced,
 and the catalog's image is written last, so a crash midway leaves no
 state that looks whole, and the next start fetches again. Its journal is
 made durable before the database installs anything.
+
+The built-in transfers stage through a file system the database gives,
+which counts each staged byte as it is written and admits each write
+with the install's copy of all staged (D3423). A write refused would
+halt the driver were it returned, so the fetch lets its staging go and
+waits, longer than the primary keeps an export no one asks of, before
+it begins again from the manifest. A staging a killed process left is
+removed as the database first opens (D3424).
 
 The built-in transfer takes the export's files in pieces, a request at a
 time. The node's transfer goes further. It hashes the export's files in

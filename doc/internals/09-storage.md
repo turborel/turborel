@@ -139,6 +139,20 @@ They are at most the pool and one row's pages, which the reserve's
 second count of the pool covers. A member of a group also fits what the
 others told of their room (D1483).
 
+What the database grows on its own is held within the limit by the same
+count. A checkpoint is owed once the log since the last and the side
+files, as the reserve counts them, take a share of the limit, since a
+checkpoint alone gives that room back and the settings that time it may
+lie past the limit (D3420). A write growing a scratch file past what the
+count holds is admitted against the database's own limit with the
+reserve, as a change is, so a recovery spilling a long log stops at the
+limit rather than past it (D3422). Its refusal is the condition a change
+past the limit gives, and an event tells it at most once a minute. A
+replica's staging is counted and admitted the same way through a file
+system the manager's count follows (D3423). Scratch files of every name,
+and the staging, are cleared as the database first opens, so nothing a
+killed process left is counted (D3424).
+
 ## 9.4 Two forms of file
 
 Turborel writes files in two forms only. What is appended and read in
