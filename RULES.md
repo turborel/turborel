@@ -1190,6 +1190,7 @@ as the core of its verification approach (§8).
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -38646,6 +38647,30 @@ reads a finite one back
 (`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
 and the mutation `wkb-points-order` reads the points in the other byte
 order.
+
+#### D2890. An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation
+
+A scan, a join or nearest neighbours that met an entry standing for
+overflow rows (D2752) read them through a B-link scan of the overflow
+tree. That scan copies each entry it takes into its own buffer, and its
+iterator gave each row as a new key and a new value, two allocations
+and two copies a row, beside the scan's first reads of one entry and
+then sixteen. A window over rows sharing one rectangle so gave each of
+them several times slower than a window over as many ordinary entries,
+which the R-tree reads as one copy of each leaf.
+
+The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
+A turn is one probe from a key (`BLinkTree::first_from`, D859), from the
+generation's first row or the row after the last turn's last. It shows
+each entry under its leaf's latch, or from the thread's copy of the
+leaf, and the turn keeps the row and its count of each entry of the
+generation until it holds as many rows as an R-tree leaf holds. A turn
+holds no latch and no page after it returns, as a scan holds none
+between calls, and the rows a scan may still read stay until its pin
+ends (D2752), so a turn reads what a scan of the overflow tree would.
+The share is a leaf's, so the rows held are as many as the scan holds of
+its own leaf, however many rows share the rectangle. Dropping a
+generation reads all its rows in one turn, as it gathered them before.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
