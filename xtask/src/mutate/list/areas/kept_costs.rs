@@ -3,12 +3,13 @@
 //! its slots whether a key of it may pass a page, and a sampled statement
 //! reading the CPU clock in its first spans alone, and a full-text block
 //! rewritten from its bytes in place, and an HNSW node's vector shared by a
-//! widened copy, and a B-link tree's value read where it lies.
+//! widened copy, and a B-link tree's value read where it lies, and a hash
+//! table's tree scan boxed.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism broken alone, and the tests that fail.
-pub const KEPT_COSTS: [Mutation; 5] = [
+pub const KEPT_COSTS: [Mutation; 6] = [
     Mutation {
         name: "hash-chain-bound-widest-page",
         package: Package::Core,
@@ -61,5 +62,15 @@ pub const KEPT_COSTS: [Mutation; 5] = [
         replacement: "Ok(at) => leaf.value(at).and_then(read).map(|_| None),",
         integration: &[],
         unit: &["engine::tree::tests::read_in_place::a_value_is_read_where_it_lies_as_get_gives_it"],
+    },
+    Mutation {
+        name: "hash-tree-scan-not-boxed",
+        package: Package::Core,
+        breaks: "a hash table's reader of a key's values holds its tree's scan in place, as large as the scan",
+        file: "src/engine/hash/values.rs",
+        original: "type TreeScan = Box<Scan<Arc<BLinkTree>>>;",
+        replacement: "type TreeScan = Scan<Arc<BLinkTree>>;",
+        integration: &[],
+        unit: &["engine::hash::values::tests::a_keys_values_hold_its_trees_scan_boxed"],
     },
 ];

@@ -1194,6 +1194,7 @@ as the core of its verification approach (§8).
 | D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
 | D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
 | D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
+| D2907 | A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38699,6 +38700,17 @@ what the reader makes of it (`engine/tree/write.rs`). A search builds
 the key on the stack and decodes the entry in place
 (`index/fulltext/search.rs`), and allocates nothing for it. What is
 given is as before.
+
+#### D2907. A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one
+
+D2751 gave a key whose entries outgrow a page a B-link tree, and the
+reader of a key's values (`engine/hash/values.rs`) a place for the scan
+of it. That place held the scan itself, several hundred bytes, so every
+look up of a key built, moved and freed a reader that large, though few
+keys have a tree. A UNIQUE check looks up a key that is absent and costs
+little else, so it paid for the space. The scan is now boxed, made only
+when a key's chain names a tree, and the reader of a key with none is
+small. The reader's steps are inlined. What is read is as before.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
