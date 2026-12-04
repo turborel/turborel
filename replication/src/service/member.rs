@@ -25,7 +25,7 @@ use turborel::log::{FileLog, FileLogOptions, Log};
 use super::relay::{Relay, Taken, Wrapped, not_serving, unwrap};
 use super::wire::{Answer, Refusal, Request, Status};
 use crate::driver::{Joined, Watch};
-use crate::{Configuration, Consensus, Driver, LogJournal, Lsn, Parts, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions, misuse};
+use crate::{Configuration, Consensus, Driver, LogJournal, Lsn, Parts, Record, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions, misuse};
 
 /// The directory of a member's journal within its own.
 const JOURNAL: &str = "log";
@@ -68,7 +68,7 @@ struct Seen {
 }
 
 impl Watch for Seen {
-    fn committed(&self, window: (Lsn, Lsn), log: &[Vec<u8>]) {
+    fn committed(&self, window: (Lsn, Lsn), log: &[Record]) {
         self.told.committed(window, log);
     }
     fn serving(&self, view: u64) {
