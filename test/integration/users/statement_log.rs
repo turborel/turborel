@@ -127,9 +127,10 @@ fn turned_off_a_log_keeps_its_entries() {
 
 /// Verifies: [EXTENSION] RULES.md D2980, D2987. A holder of USER_ADMIN
 /// turns on the log of a user it manages and sees that user's entries,
-/// but not the owner's, whose log it may not turn on (42T01). A user that
-/// is neither may turn no log on (-104), its refusal kept, and sees no
-/// entry, its own neither.
+/// but not the owner's, whose log it may not turn on (42T01), nor those of
+/// ANN, a schema's owner and so out of its reach (D3060). A user that is
+/// neither may turn no log on (-104), its refusal kept, and sees no entry,
+/// its own neither.
 #[test]
 fn the_owner_and_a_holder_see_the_entries() {
     let db = users(&Arc::new(FixedClock::at(DAY)));
@@ -146,12 +147,11 @@ fn the_owner_and_a_holder_see_the_entries() {
     ann.rollback().unwrap();
     exec(&db.session("CAROL"), "COMMIT").unwrap();
     exec(&db.session("OWNER"), "COMMIT").unwrap();
-    let managed = [format!("ANN,1,ALTER USER BOB SET STATEMENT LOG ON,{},0", refused.1), "CAROL,1,COMMIT,00000,0".to_owned()];
-    assert_eq!(seen(&db, "ADM"), managed, "the users it manages, not the owner");
+    assert_eq!(seen(&db, "ADM"), ["CAROL,1,COMMIT,00000,0"], "the users it manages, not the owner nor ANN, a schema's owner");
     assert_eq!(seen(&db, "ANN"), Vec::<String>::new(), "none, its own neither");
     let all = seen(&db, "OWNER");
-    assert_eq!(all[..2], managed);
-    assert_eq!(all[2], "OWNER,1,COMMIT,00000,0", "and the owner's own");
+    let ann = format!("ANN,1,ALTER USER BOB SET STATEMENT LOG ON,{},0", refused.1);
+    assert_eq!(all, [ann, "CAROL,1,COMMIT,00000,0".to_owned(), "OWNER,1,COMMIT,00000,0".to_owned()], "every one, the owner's own too");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2986. STATEMENT_LOG.RETAIN_DAYS removes

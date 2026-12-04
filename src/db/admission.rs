@@ -120,8 +120,8 @@ impl Change {
             | UserStatement::Properties { .. }
             | UserStatement::SignIn { .. }
             | UserStatement::RoleCreator { .. }
-            | UserStatement::Protected { .. } => Change::Adds,
-            UserStatement::StatementLog { .. } => Change::Adds,
+            | UserStatement::Protected { .. }
+            | UserStatement::StatementLog { .. } => Change::Adds,
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
             | UserStatement::Primary { .. }

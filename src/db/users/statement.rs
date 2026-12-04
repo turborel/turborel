@@ -146,8 +146,8 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         | UserStatement::Properties { name, .. }
         | UserStatement::Alter { name, .. }
         | UserStatement::RoleCreator { name, .. }
-        | UserStatement::Protected { name, .. } => Some((name, Act::Change)),
-        UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
+        | UserStatement::Protected { name, .. }
+        | UserStatement::StatementLog { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }
