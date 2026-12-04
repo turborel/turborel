@@ -1342,6 +1342,10 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
+| D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
+| D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
+| D3326 | A fall of the memory limit with no transaction open holds no grace, and ends one held before |
 | D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
 | D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
 | D3332 | A state transfer installed after its replica began leaving delivers its database nothing |
@@ -41554,6 +41558,69 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
+
+A change of the limit is followed by whichever caller swaps the limit
+followed first (`follow_limit`), and only that caller sizes the budgets
+anew and tells the change. Setting MEMORY.LIMIT_BYTES changes the
+settings and then applies them, so the job `turborel-memory`, which reads
+the limit each second, could see the new setting in between, swap it, and
+tell it on its own thread. The set then found nothing changed and
+returned before the change was told or the budget sized, and a test read
+the events too soon now and then. The job follows the source a program
+gives. So it now leaves a mismatch where the limit read or the limit
+followed comes from the setting, and the set or reset, which applies the
+settings next, follows it and tells it once before it returns. Every
+other change of the setting goes through that same apply. The test runs
+the job's work through a hook placed after the setting changed and
+before the limit is followed, and checks that the job left the change
+and that the set told it (`test/integration/memory_limit.rs`).
+
+#### D3324. A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it
+
+The limit followed is swapped first and the budgets sized after, so a
+reread or an apply of the settings on another thread that found the limit
+already swapped returned while the budget was still the old limit's. A
+test read the old budget after a reread now and then. Worse, an apply that
+lost the race took its snapshot before the claimer set the defaults that
+follow the limit, and could size the budget of no limit after the claimer
+had sized the new one, so the budget could be left at no limit's. Each thread that
+finds a change now claims it before it swaps the limit
+(`Follow::claim`), and holds the claim until the settings are applied and
+the change told. A thread that finds the change followed already waits
+for every claim of another thread to end (`Follow::wait_for_claims`). It
+waits on a condition variable, so no lock is held while the claimer's
+settings reach plug-ins (R-ERR-4), and a claim of its own thread is not
+waited for, so a plug-in told the settings may set one again. Two tests
+hold a claimer through a hook after its claim. One checks that a reread
+on another thread shows the new limit's budget, the other that a setting
+set on another thread does not return while the claim is held and leaves
+the new limit's budget (`test/integration/memory_limit.rs`).
+
+#### D3325. A job's run is counted once it ends, so a test that sees what a run did waits for the count
+
+INFORMATION_SCHEMA.JOBS counts a job's runs as they end, with the error
+of the last, and its STATE says RUNNING while one is under way. What a run does
+shows while it runs, as a pool grown in place shows before the run that
+grew it returns. Counting a run as it begins would count one whose
+outcome is not known yet, so the count stays where it is, and a test that
+saw the run's effect waits within its patience for the count, as the test
+of a raised limit now does (`test/integration/memory_limit.rs`).
+
+
+#### D3326. A fall of the memory limit with no transaction open holds no grace, and ends one held before
+
+A fall holds the budget's limit before as a grace for the transactions
+open then (D2962), and the job ends it once they have all ended. The first
+limit followed is a fall from none, so it held 1 GiB, and a fall before
+the job next ran kept that 1 GiB as its grace, as the grace is the
+greater of the two. A test of a transaction under way saw it once. A fall
+now keeps the transactions held by the fall before that are still open
+with those open now. With none, it holds no grace and ends one held
+before, else it holds the limit just before it. The test follows a limit
+with no job to settle it and checks each grace
+(`test/integration/memory_limit.rs`).
 
 #### D3330. A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal
 
