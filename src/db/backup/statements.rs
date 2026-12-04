@@ -99,6 +99,7 @@ impl Session {
             UserStatement::Create { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Protected { .. }
             | UserStatement::Properties { .. }
             | UserStatement::Cutoff { .. }
             | UserStatement::SignIn { .. }

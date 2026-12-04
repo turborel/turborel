@@ -448,7 +448,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	8eb89c31881e9741	
+08-log	chapter	-	44a29f021f121de5	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -520,7 +520,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	7520348bd3842144	
+08-log	item	src/log/record.rs#Change	d029565dc3354e2a	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -596,7 +596,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	2b757be1fc08f3b9	
+10-runtime	chapter	-	24be7de601a6d64b	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -607,7 +607,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D222	803277ed116f5dc5	D222 gives each database served its own sink, and a sink still only queues and never waits on a process as the chapter says
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
-10-runtime	decision	D2520	e7d7e055cea8c3f6	
+10-runtime	decision	D2520	1c12592b08c07ab9	
 10-runtime	decision	D2521	94003f5c316bb107	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
@@ -629,6 +629,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
+10-runtime	decision	D3070	538fd1bd17cd0955	
 10-runtime	decision	D38	2274628ff1bacfe1	
 10-runtime	decision	D40	073ebb54372ea65e	D40 says a setting change is told once, a fact of the events the chapter does not state
 10-runtime	decision	D405	e3f01a47c7bf4bba	
@@ -637,7 +638,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D55	1f02fdd3cdc4d082	
 10-runtime	decision	D56	450b654a7fedc868	
 10-runtime	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-10-runtime	decision	D682	4743d2d9b42a7b16	
+10-runtime	decision	D682	810cb625c20c2ff4	
 10-runtime	decision	D683	2e4a04c49c8a1791	
 10-runtime	decision	D746	736b5d3aa68a2e6a	
 10-runtime	decision	D765	047a7c07ecff1be7	
@@ -656,7 +657,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	bca4bfc620a1f83a	
+11-server	chapter	-	8d89679f7bf5c1d7	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -687,7 +688,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D234	2e930636268ac15f	
 11-server	decision	D235	b35b60bd5fa5204f	
 11-server	decision	D2486	063abc2883d409a6	
-11-server	decision	D2520	e7d7e055cea8c3f6	
+11-server	decision	D2520	1c12592b08c07ab9	the server follows the count as before, only how the affinity is read changed (D3070)
 11-server	decision	D254	60adeabba9632a61	
 11-server	decision	D2543	2d3105aa1344e436	
 11-server	decision	D255	7a6208e48f282aee	
@@ -713,6 +714,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3021	9a301dcd00158846	
 11-server	decision	D3023	8d6bde01c1d5c714	
+11-server	decision	D3060	82b97713a65b91ff	
+11-server	decision	D3061	87a4fdb491a0dc4c	
+11-server	decision	D3062	cd158d27708cfbe6	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D3215	20e5101c7a4ca83d	
 11-server	decision	D335	f4b4ae963a31380d	

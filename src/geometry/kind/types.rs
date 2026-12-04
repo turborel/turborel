@@ -10,6 +10,7 @@ use super::{FAMILY, GEOMETRY, Geometries, GeometryType, check, geometry, geometr
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::value::types::family::Family;
+use crate::value::types::{Builtin, FamilyIdentity, Identity};
 use crate::value::types::{Descriptor, ExtensionValue, Kind as TypeKind};
 use crate::value::{Bucket, DataType, SqlType, Value};
 
@@ -57,6 +58,10 @@ fn unkeyed(t: &DataType) -> SqlError {
 impl SqlType for GeometryType {
     fn name(&self) -> &str {
         self.kind.type_name()
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::Geometry(self.kind))
     }
 
     fn family(&self) -> Option<&'static dyn Family> {
@@ -194,5 +199,9 @@ impl Family for Geometries {
 
     fn kinds(&self) -> &'static [TypeKind] {
         kinds()
+    }
+
+    fn identity(&self) -> FamilyIdentity {
+        FamilyIdentity::Geometries
     }
 }
