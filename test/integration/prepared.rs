@@ -201,9 +201,10 @@ fn prepared_writes_take_their_columns_types() {
 /// of a comparison or BETWEEN [i], as a table value constructor's value in
 /// every row outside an INSERT [j], as IN's value and its list's first
 /// [k], as both of POSITION's operands [l], of UPPER [n], TRIM [o] and
-/// SUBSTRING's string [p]; and where GR5 gives none, as a CASE result and a
-/// setting's value. BIT_LENGTH's is CHARACTER VARYING; beside a binary
-/// string, one of || is BINARY VARYING.
+/// SUBSTRING's string [p]; and where GR5 gives none, as every result of a
+/// CASE and a setting's value. BIT_LENGTH's is CHARACTER VARYING; beside a
+/// binary string, one of || is BINARY VARYING; a CASE result beside a
+/// string result is CHARACTER VARYING (RULES.md D3363).
 #[test]
 fn a_parameter_with_no_type_is_refused() {
     let (_db, s) = session();
@@ -224,7 +225,7 @@ fn a_parameter_with_no_type_is_refused() {
         "SELECT TRIM(?) FROM T",
         "SELECT SUBSTRING(? FROM 1) FROM T",
         "SELECT ? || ? FROM T",
-        "SELECT CASE WHEN K = 1 THEN ? ELSE 'b' END FROM T",
+        "SELECT CASE WHEN K = 1 THEN ? ELSE ? END FROM T",
         "SET LOCKS.WAIT = ?",
     ];
     for sql in refused {
@@ -237,6 +238,10 @@ fn a_parameter_with_no_type_is_refused() {
     assert_eq!(bits.inputs(), [ParameterType::Varying]);
     let joined = s.prepare("SELECT X'AB' || ? FROM T").unwrap();
     assert_eq!(joined.inputs(), [ParameterType::Of(DataType::VarBinary { length: turborel::value::MAX_BINARY_LENGTH })]);
+    // [ISO/IEC 9075-2:2023 §20.7 GR5a xvii] (RULES.md D3363) A CASE's `?`
+    // result takes the other results' type, widened; all `?`s take none.
+    let result = s.prepare("SELECT CASE WHEN K = 1 THEN ? ELSE 'b' END FROM T").unwrap();
+    assert_eq!(result.inputs(), [ParameterType::Of(DataType::varying(turborel::value::MAX_CHARACTER_LENGTH))]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.2 SR2, §17.6 GR4a, §17.9
