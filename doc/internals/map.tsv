@@ -930,6 +930,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 14-cluster	decision	D3109	8be5f4cdd9986551	
 14-cluster	decision	D3113	0000000000000000	
 14-cluster	decision	D3114	0000000000000000	
+14-cluster	decision	D3115	0000000000000000	
+14-cluster	decision	D3116	0000000000000000	
 14-cluster	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 14-cluster	item	src/log.rs#Log	c4c0f054503450a3	
 14-cluster	tree	client/src/ranges	42a9b65c6100431f	

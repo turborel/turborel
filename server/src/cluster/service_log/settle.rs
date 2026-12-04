@@ -38,12 +38,12 @@ impl ServiceLog {
         let fence = self.fence().map_err(|e| unknown(&e))?;
         let (clock, wait, tick) = self.client.timing();
         let mut log = Vec::new();
-        let read = |next: Lsn| self.client.read(next, LOOK_BYTES);
+        let reading = |next: Lsn| self.client.read(next, LOOK_BYTES);
         let keep = |read: Vec<(Lsn, Vec<u8>)>| {
             log.extend(read);
             Ok(())
         };
-        follow::caught_up((fence, from), (clock, wait, tick), read, keep).map_err(|e| unknown(&e))?;
+        follow::caught_up((fence, from), (clock, wait, tick), reading, keep).map_err(|e| unknown(&e))?;
         self.committed_through(fence);
         let Some(positions) = found(&log, records) else { return Err(lost) };
         let mut unsynced = self.unsynced.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
