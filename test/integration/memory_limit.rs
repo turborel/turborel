@@ -281,9 +281,7 @@ fn a_change_of_the_limit_setting_is_followed_by_what_set_it() {
     assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
     let seen = job_between(&db, || db.reset_setting("MEMORY.LIMIT_BYTES").unwrap());
     assert_eq!((seen.followed.limit, seen.followed.source), (Some(8 * MIB), SOURCE_SETTING), "left to the reset");
-    let all = told(&kept);
-    assert_eq!(all.len(), 3, "{all:?}");
-    assert_eq!(all.last(), Some(&(Level::Warning, None, true)));
+    assert_eq!(told(&kept), [(Level::Warning, None, true)], "told once since the set");
     assert_eq!(db.memory_followed().unwrap().followed.source, SOURCE_CONTAINER);
 }
 
