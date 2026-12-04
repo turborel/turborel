@@ -90,8 +90,9 @@ mod tests {
     use crate::files;
 
     /// Verifies: [TOOL] R-DOC-11 a citation of an issue by number, with or
-    /// without a space or a `#`, plural, capitalized or possessive, of a
-    /// GitHub issue, of a pull request, and of `PR #` is found by its line;
+    /// without a space or a `#`, plural, capitalized or possessive, of one
+    /// on the hosted tracker, of a pull request, and of the short name and
+    /// `#` is found by its line;
     /// a Unicode report's number, a word that holds the letters, an issue
     /// with no number and a bare short name are not.
     #[test]
