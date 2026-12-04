@@ -171,9 +171,11 @@ impl Vr {
             out.push(Output::Event(ReplicaEvent::Reconfigured { epoch, configuration: m.configuration.clone() }));
             if !self.members.contains(&self.me) {
                 // No member of the epoch, it is leaving it, with nothing to
-                // recover, until the members are normal in it.
+                // recover, until the members are normal in it, told so at
+                // once (RULES.md D3330).
                 self.status = Status::Leaving;
                 self.persist_state(out);
+                super::reconfigure::leave(out);
                 return;
             }
         }

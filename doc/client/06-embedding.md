@@ -376,6 +376,49 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
+Each `?` takes the type of where it stands. Assigned to a column by an
+INSERT or an UPDATE, or to a procedure's parameter, it is that column's
+or parameter's type. Compared with a character string, by a comparison,
+IN, BETWEEN, a simple CASE or a join's condition, or a result beside
+other results of a CASE, COALESCE or the rows of VALUES, it is CHARACTER
+VARYING(32767), so its value is compared whole, never cut to the length
+of the other operand first. So `? = ''` is true only of a value that is
+empty or spaces. Beside a binary string it is BINARY VARYING(32767). A
+value is cast to its `?`'s type, so one longer than its column is cut to
+it, and the statement completes with the warning 01004. A string longer
+than the longest of its kind, 32767 characters or octets, is refused
+with SQLSTATE 07006, never cut to that length.
+
+```rust
+use turborel::db::{Completion, Database};
+use turborel::error::SqlState;
+use turborel::value::{DataType, MAX_CHARACTER_LENGTH, Value};
+
+fn main() -> Result<(), turborel::error::SqlError> {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (ORGANIZATION VARCHAR(20), N INTEGER)")?;
+    let ann = db.session("ANN");
+    ann.run("INSERT INTO T VALUES ('a', 1), ('b', 2), ('c', 3)")?;
+    let any = ann.prepare("SELECT N FROM T WHERE ? = '' OR ORGANIZATION = ? ORDER BY N")?;
+    let types: Vec<DataType> = any.inputs().iter().map(|t| t.clone().data_type()).collect();
+    assert_eq!(types, [DataType::varying(MAX_CHARACTER_LENGTH), DataType::varying(MAX_CHARACTER_LENGTH)]);
+    let rows = |given: &str| -> Result<Vec<String>, turborel::error::SqlError> {
+        let mut cursor = ann.open_prepared(&any, &[Value::Char(given.into()), Value::Char("b".into())])?;
+        let mut out = Vec::new();
+        while let Some(row) = cursor.fetch()? {
+            out.push(row[0].to_string());
+        }
+        Ok(out)
+    };
+    assert_eq!(rows("b")?, ["2"]);
+    assert_eq!(rows("")?, ["1", "2", "3"]);
+    let insert = ann.prepare("INSERT INTO T VALUES (?, 4)")?;
+    let long = ann.execute_prepared(&insert, &[Value::Char("an organization too long".into())])?;
+    assert_eq!(long, Completion::Warning(SqlState::STRING_TRUNCATED));
+    Ok(())
+}
+```
+
 Each `?` of a CALL has the mode and the ordinal position of the
 procedure's parameter whose argument holds it, IN, OUT or INOUT, and
 `procedure` gives the procedure's specific name. Several `?` marks of

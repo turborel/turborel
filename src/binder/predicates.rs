@@ -266,13 +266,15 @@ impl Binder<'_> {
     }
 
     /// `values`, a row, bound. A `<dynamic parameter specification>` among
-    /// them takes the type in the same place of `taken` [§17.6 GR5m, q, t].
+    /// them takes the type in the same place of `taken` [§17.6 GR5m, q, t],
+    /// a string's widened to the longest (`ParameterType::compared`,
+    /// RULES.md D3360).
     pub(super) fn row_as(&self, values: &RowValue, taken: &[DataType], scope: Scope<'_>) -> Result<BoundRow> {
         if is_row_subquery(values) {
             return self.row(values, scope);
         }
         let typed = |(i, v): (usize, &ValueExpression)| match taken.get(i) {
-            Some(t) => self.typed(v, ParameterType::Of(t.clone()), scope),
+            Some(t) => self.typed(v, ParameterType::compared(t.clone()), scope),
             None => self.value_expression(v, scope),
         };
         values.iter().enumerate().map(typed).collect()
@@ -327,13 +329,13 @@ impl Binder<'_> {
             let by_low = dynamic_of(a).is_some() && dynamic_of(b).is_none() && dynamic_of(c).is_none();
             let (tested, from) = if by_low {
                 let from = self.value_expression(b, scope)?;
-                (self.typed(a, ParameterType::Of(from.1.clone()), scope)?, from)
+                (self.typed(a, ParameterType::compared(from.1.clone()), scope)?, from)
             } else {
                 let tested = self.value_expression(a, scope)?;
-                let from = self.typed(b, ParameterType::Of(tested.1.clone()), scope)?;
+                let from = self.typed(b, ParameterType::compared(tested.1.clone()), scope)?;
                 (tested, from)
             };
-            highs.push(self.typed(c, ParameterType::Of(tested.1.clone()), scope)?);
+            highs.push(self.typed(c, ParameterType::compared(tested.1.clone()), scope)?);
             values.push(tested);
             lows.push(from);
         }
@@ -352,7 +354,7 @@ impl Binder<'_> {
         let x = match (lone, list.first().filter(|v| dynamic_of(v).is_none())) {
             (Some(v), Some(first)) => {
                 let (_, d) = self.value_expression(first, scope)?;
-                vec![self.typed(v, ParameterType::Of(d), scope)?]
+                vec![self.typed(v, ParameterType::compared(d), scope)?]
             }
             (Some(_), None) | (None, _) => self.row(value, scope)?,
         };
@@ -363,7 +365,7 @@ impl Binder<'_> {
         let mut any = Vec::new();
         for v in list {
             let (e, t) = match &d {
-                Some(d) => self.typed(v, ParameterType::Of(d.clone()), scope)?,
+                Some(d) => self.typed(v, ParameterType::compared(d.clone()), scope)?,
                 None => self.value_expression(v, scope)?,
             };
             let other = special(vec![(e, t)], x.len());

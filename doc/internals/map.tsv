@@ -172,7 +172,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/lexer	4dbfa4f21dcbf937	
 03-statements	tree	src/logical	c2b9e330bc8fd55e	
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
-03-statements	tree	src/params	9cf579aca9c052d5	
+03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
 03-statements	tree	src/parser	7b2fe6f9d20c0934	src/parser reads GRANT and REVOKE on a schema object set as one more schema statement, parsed and logged as the others are
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
@@ -743,7 +743,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	4e1083b7f3aecc2c	
+12-replication	chapter	-	cd1ec1f4941411d3	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -835,6 +835,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
+12-replication	decision	D3330	56c57461f31f5b36	
 12-replication	decision	D3401	41cfcfad777a8ab1	
 12-replication	decision	D3402	e4a87da8d85dd3c5	
 12-replication	decision	D38	2274628ff1bacfe1	

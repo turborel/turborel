@@ -235,7 +235,7 @@ impl Binder<'_> {
             if let [one] = value.as_slice() { one.clone() } else { ValueExpression::Composite(Box::new(Composite::Row(value.clone())), 0) };
         let (xe, xt, mve, element) = if dynamic_of(&x).is_some() && dynamic_of(multiset).is_none() {
             let (mve, _, element) = self.multiset_operand(multiset, None, "MEMBER", scope)?;
-            let (xe, xt) = self.typed(&x, ParameterType::Of(element.clone()), scope)?;
+            let (xe, xt) = self.typed(&x, ParameterType::compared(element.clone()), scope)?;
             (xe, xt, mve, element)
         } else {
             let (xe, xt) = self.value_expression(&x, scope)?;

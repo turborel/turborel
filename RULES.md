@@ -1322,6 +1322,18 @@ as the core of its verification approach (§8).
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
+| D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
+| D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
+| D3350 | A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds |
+| D3351 | DATABASE.HOLD and DATABASE.HOLD_MESSAGE stay the host's, and SET DATABASE of either refuses a holder of OPERATOR as it refuses the owner |
+| D3352 | No grant or revoke of OPERATOR is taken while the database is read only, so the owner grants the role before the switch is needed |
+| D3353 | A user without OPERATOR refused the switch keeps SQLCODE -104 and SQLSTATE 42000, as 42T01 tells a holder its role does not reach |
+| D3360 | A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside a binary string the longest BINARY VARYING |
+| D3361 | A `?` assigned keeps its site's type, and a value longer is cut by CAST with 01004, not refused with 22001 |
+| D3362 | No `?` takes a string type of length 0 |
+| D3363 | A `?` result of a CASE takes the type of the other results |
+| D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
+| D3365 | A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest |
 | D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
 | D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
 
@@ -13740,6 +13752,10 @@ without. A value that fits raises nothing.
 The cast stays a cast and not a store assignment, as the standard says.
 So 22001 is raised only by the assignment of a value longer than its
 column, as a literal's is.
+
+D3360 narrows this. A compared `?` takes a type that does not cut its
+value, so the cut and its warning arise only where a `?` is assigned to a
+shorter site or given more than the longest string (D3361).
 
 #### D392. A character large object a client writes is checked as each Append comes
 
@@ -39811,9 +39827,11 @@ FILES.MAX_OPEN), its threads and maintenance (EXECUTOR.WORKERS,
 SERVER.WORKERS, JOBS.POLICY), what it tells (DIAGNOSTICS), its
 connections and their time limits, and the TLS its clients meet. A
 setting that changes what is kept or how, as the archive, encryption,
-the formats, the log and DATABASE.READ_ONLY, is the owner's, as is a
-setting of SQL a session may set too. The node's own settings, the
-plug-ins' and the hold, stay outside SQL as before (D2485).
+the formats and the log, is the owner's, as is a setting of SQL a
+session may set too. DATABASE.READ_ONLY, which stops changes and
+changes nothing kept, is the operator's too (D3350). The node's own
+settings, the plug-ins' and the hold, stay outside SQL as before (D2485,
+D3351).
 
 #### D3004. A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01
 
@@ -41082,6 +41100,222 @@ as primary, so a file that differs from the group's value changes it at
 the next failover to that node. The manual says so beside the node's
 settings, which hold on every member at once (D3320), so nothing a
 backup's file gives is left unexplained.
+
+#### D3330. A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal
+
+A replica that learns of an epoch whose members do not name it, whether
+it enters that epoch as the mark commits, adopts it from behind, or
+learns it from a member's answer in its recovery, leaves the group. It
+was told `removed`, and its database retired, only once a quorum of the
+new members was normal in the epoch, or one it reached had seen a change
+of the epoch committed (D1421). A group that lost its majority as the
+change committed, its new members partly down or cut off, never reached
+either, so the member leaving served reads on, ever staler, while the
+others went on without it. That is how a member removed just after it
+was started again at a new address kept serving in a run of the fault
+suite, with one new member partitioned and another down. Now it is told
+and retired at once, the retirement before the event (D1431), and no
+record is delivered to its database after. It stays leaving in the
+consensus, answering GETSTATE, RECOVERY and the state transfers the new
+members fetch out of its log and its retired database's export, which a
+retirement leaves working, until a quorum of them is normal. It is then
+removed and told nothing more. Its state says it leaves, so as it starts
+again its database is retired again and it is told again, while a
+deposition as it begins leaving tells nothing twice. The epoch a removed
+primary's change began is still begun when its new members can learn it
+only from the member leaving
+(`replication/test/leaving.rs`, `replication/test/reconfigure.rs`), and a
+member removed after it moved to a new address stops serving with one
+new member down (`server/test/moved.rs`).
+
+#### D3331. A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000
+
+A retired database refused statements with SQLCODE -917 and SQLSTATE
+25000, the state a backup refuses a change with, so a client could not
+tell a member removed, which will never serve again, from a backup,
+which a client leaves for the primary. A retired database's refusal is
+now SQLSTATE TBR04, of Turborel's replication class, SQLCODE -917 still,
+so programs testing the SQLCODE see no change. The core's test retires a
+following database and reads TBR04 where a backup's change reads 25000,
+and imports the retired one's export into a new member's database
+(`test/integration/following_disk_full.rs`).
+
+#### D3350. A holder of OPERATOR sets DATABASE.READ_ONLY, the group's logged switch, and turns it off while it holds
+
+Making a database read only is a step its operator takes without the
+owner, before maintenance or for a database past its bounds. The switch
+stops every change and changes nothing kept, so it is in
+`OPERATOR_SETTINGS` with the bounds of D3003. SET DATABASE is a
+statement of the database itself, which the switch never refuses
+(D1481), so a holder that turned it ON turns it OFF again while it holds.
+It stays the database's setting, logged and replayed (D1483), so every
+member of a group follows it through the log, it holds across a restart,
+and a backup promoted keeps it. Its change is told as `setting_changed`,
+as every operator's setting is. The owner keeps it too, so either turns
+it off, and the hold, which the owner cannot lift, stays the node's
+(D3351). The tests are `test/integration/users/operator_read_only.rs`
+and `server/test/operator_replicated.rs`.
+
+#### D3351. DATABASE.HOLD and DATABASE.HOLD_MESSAGE stay the host's, and SET DATABASE of either refuses a holder of OPERATOR as it refuses the owner
+
+The hold binds the owner (D2485). The owner grants OPERATOR to whom it
+chooses, itself through a user it makes, so a hold a holder could lift
+in SQL would be one the owner lifts too, and binds no one. So SQL sets
+neither for anyone, and the node's operator holds a member by its
+configuration file and SIGHUP, and a whole group by each member's, or
+by DATABASE.READ_ONLY (D3350). SET DATABASE of a setting the host alone
+gives lets a holder of OPERATOR past the role's check to the refusal the
+owner meets, SQLCODE -104 and SQLSTATE 42000, which names the host, as
+the role is not what it lacks. A user holding nothing is refused as
+before (D3353).
+
+#### D3352. No grant or revoke of OPERATOR is taken while the database is read only, so the owner grants the role before the switch is needed
+
+A grant and a revocation are changes, which a read-only database
+refuses (D1481), so the owner grants OPERATOR while the database takes
+changes, and a revoke waits until the switch is OFF. A holder of
+USER_ADMIN manages no holder of OPERATOR (D3005) and grants the role to
+no one (D3001), so it reaches the switch through no user. The manual
+says to grant the role before it is needed.
+
+#### D3353. A user without OPERATOR refused the switch keeps SQLCODE -104 and SQLSTATE 42000, as 42T01 tells a holder its role does not reach
+
+D3004 and D2748 keep 42T01 for a holder refused a statement its role
+does not reach, and leave a user that holds nothing the codes it had.
+DATABASE.READ_ONLY now being the operator's, a user without OPERATOR,
+whatever else it holds, is refused it as it is refused any operator's
+setting, with 42000 and a message naming the owner and OPERATOR, and a
+program tells from the code that it lacks a role, not that its role
+falls short.
+
+#### D3360. A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside a binary string the longest BINARY VARYING
+
+A `?` takes the type of the other operand of a comparison, of the other
+predicands of IN, BETWEEN, DISTINCT and a quantified comparison, and the
+type §9.5 gives the other operands of a simple CASE, the results of a
+CASE, COALESCE, NULLIF and GREATEST, and the rows of VALUES outside an
+INSERT [ISO/IEC 9075-2:2023 §20.7 GR5a xvi to xviii, xix 1 B, xxi to
+xxiii]. Its value is then cast to that type [§20.11 GR6c ii 2 B]. Taken
+as it stands, that rule types the `?` of `? = ''` as CHARACTER(0), the
+type of '' [§5.3 SR17, NOTE 129]. Every value was cut to '', with only
+the warning 01004, and `? = ''` was true of any value, so a filter that
+should select some rows selected all of them (issue 112). A `?` compared
+with 'ab' was cut to two characters, so 'abc' equalled 'ab', and one
+compared with a VARCHAR(20) column was cut to twenty.
+
+Where that type is a character string type, the `?` takes CHARACTER
+VARYING of the longest length, `MAX_CHARACTER_LENGTH`, in the type's
+units, as [§20.7 GR5a xxv 2 A] types a `?` of LIKE. Character strings
+compare as if the shorter were padded with spaces [§8.2 GR3b], so the
+wider type changes no comparison but that of a value the narrower one
+would cut, which is now compared whole. Where the type is a binary
+string type, the `?` takes BINARY VARYING of `MAX_BINARY_LENGTH`. Binary
+strings do not pad [§8.2 GR5c, IA219], so a `?` beside a BINARY column
+compares as a binary literal of its octets does, and a longer value is
+never cut to the column's length to match it. It is an
+implementation-defined choice of the type of a dynamic parameter, made
+in `ParameterType::compared` (`params/dynamic.rs`) and used by every
+binding of such a context (`binder/expression.rs`, `binder/predicates.rs`,
+`binder/case.rs`, `binder/set_operations.rs`, `binder/multisets.rs`,
+`binder/hypothetical.rs`, `binder/window/nested.rs`).
+
+A context that assigns the `?`, an INSERT's or an UPDATE's column, a
+routine's parameter or a CAST's target, still gives it that type
+[§20.7 GR5a xv, xix 1 A, xxvi, xxx], so DESCRIBE tells a program what the
+site holds, and D3361 keeps the cast of a value too long for it. Rejected was
+comparing at the value's own length with the other operand's type kept.
+DESCRIBE would then tell a type the value need not fit, and a kept plan's
+slot (D45) would hold values of no one type.
+
+The tests run every statement of issue 112, `? = ''`, `'' = ?` and
+`? <> ''` alone and in CASE, IN, BETWEEN, DISTINCT, a quantified
+comparison, COALESCE, NULLIF, GREATEST, joins and VALUES, a value longer
+than a literal or a column, and binary strings, each executed three
+times so a kept plan runs them, prepared, by PREPARE and EXECUTE USING,
+and over a connection (`test/integration/prepared/compared.rs`,
+`server/test/prepared.rs`).
+
+#### D3361. A `?` assigned keeps its site's type, and a value longer is cut by CAST with 01004, not refused with 22001
+
+A `?`'s value is cast to its type [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2
+B], which in SQL:2023 is still `CAST ( SV AS TDT )`, as in ISO/IEC
+9075:1992 §17.9 GR5g. CAST of a string to a shorter string cuts it, with
+the warning 01004 when what is cut is more than spaces [§6.13 GR11d ii,
+GR12d ii, GR13a ii, GR13b ii]. No rule of Part 2 makes a `?`'s input a
+store assignment, whose cut of more than spaces is the exception 22001
+[§9.2 GR3b ii, v, ix]. So a `?` assigned to an INSERT's or an UPDATE's
+column, a procedure's parameter or a CAST's target keeps that type
+[§20.7 GR5a xv, xix 1 A, xxvi, xxx], and a value too long for it is cut
+with 01004, as D391 says (`params::conformed`). The column then stores
+the cut value, which fits.
+
+The three cases stay as the standard has them. An explicit CAST cuts a
+string with 01004. A store assignment of a literal or an expression too
+long for its column is 22001, spaces past it cut silently. A retrieval
+assignment, of a value given back to a host parameter, an output `?` of
+a CALL or a target of FETCH, cuts it with 01004 [§9.1 GR7b, GR7e, GR7g]
+(`db/assignment.rs`).
+
+Rejected was refusing a `?` too long for its type with 22001. It would
+depart from §20.11 for strings, and is not needed for issue 112. The
+wrong rows came of a compared `?` typed so that every value was cut,
+which D3360 and D3362 end, so no comparison or join cuts a value. A cut
+remains only where the `?` is assigned, or past the longest string, and
+the warning tells it.
+
+#### D3362. No `?` takes a string type of length 0
+
+A literal '' is CHARACTER(0) and X'' BINARY(0) [ISO/IEC 9075-2:2023
+§5.3 SR17, SR20, NOTE 129], though no column, parameter or CAST may be
+declared so. A context that gives a `?` a literal's type could give it
+one, and every value but the empty string would be cut to it. D3360 keeps
+the contexts that compare or combine from doing so, and as a `?` is
+typed, a string type of length 0 is replaced by the type D3360 gives it
+(`ParameterType::sized`). So none is ever described or cast to, whatever
+context gave it.
+
+#### D3363. A `?` result of a CASE takes the type of the other results
+
+A `?` that is a result of a CASE takes the type §9.5 gives the other
+results [ISO/IEC 9075-2:2023 §20.7 GR5a xvii], widened by D3360. Before,
+only a COALESCE's and a NULLIF's `?` took one, and a CASE's was refused
+as taking no type (42000). It is taken in `binder/case.rs`, the results
+that are not `?`s bound first. A CASE whose results are all `?`s still
+gives none a type [GR5b].
+
+#### D3364. A `?` compared with a number, a datetime or an interval keeps the other operand's type
+
+D3360 widens strings alone. A `?` compared with a number keeps its exact
+or approximate type, so an index and a kept probe place the value as it
+is (D911), and a value of more digits is cast as CAST casts it, leading
+digits lost being 22003 [ISO/IEC 9075-2:2023 §6.13 GR8]. Widening it to
+DECFLOAT would lose that placement and the point reads of a kept probe.
+A datetime and an interval keep their types too, whose casts lose no
+field silently.
+
+#### D3365. A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest
+
+D3360 widens a compared `?` to the longest string, 32767 characters
+(`MAX_CHARACTER_LENGTH`, IL006) or octets (`MAX_BINARY_LENGTH`, IL007).
+A value longer still would be cut to it with 01004 and compared, so one
+whose first 32767 characters are a column's would equal it, a wrong
+result again with only a warning. No character string type of the
+implementation holds such a value, so none is the source type SDT of
+`CAST ( SV AS TDT )`, which then does not conform to the Syntax Rules of
+§6.13, and the input is the exception 07006, restricted data type
+attribute violation [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 A]. A host
+parameter declared longer than the longest is refused alike
+(`Params::validate`). So a character string value longer than
+`MAX_CHARACTER_LENGTH` in the target's units, cast to a character string
+type, and a binary string longer than `MAX_BINARY_LENGTH`, cast to a
+binary string type, are 07006 wherever the `?` stands
+(`params::conformed`). A value cast to a large object type is not, as
+those hold it. Rejected was comparing at the value's own length. The
+`?`'s type is then not the type it is described with, and a kept plan's
+slot (D45) would hold a value of no type of the implementation. The
+tests give a value one character past the longest whose prefix is a
+column's, and a LIKE pattern past it (`test/integration/prepared/compared.rs`,
+`test/integration/prepared.rs`, `params/dynamic/tests.rs`).
 
 #### D3401. An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed
 

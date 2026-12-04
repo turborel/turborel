@@ -133,7 +133,7 @@ a user's granted the role OPERATOR
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 25000 | -917 | The session has a transaction open, or, of REPLICATION MEMBERS or PRIMARY TO, this node is a backup replica or was removed from the group |
+| 25000 | -917 | The session has a transaction open, or, of REPLICATION MEMBERS or PRIMARY TO, this node is a backup replica |
 | 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on. Of REPLICATION MEMBERS, the change was asked of the group and its outcome is not known, as the replica halted or its epoch ended first, so connect again and ask it again, which is done at once if it was made |
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
@@ -142,6 +142,7 @@ a user's granted the role OPERATOR
 | TB910 | -910 | REPLICATION MEMBERS of a database kept by no group that no server can make a group, as one embedded in a program, one whose node's links' TLS is not named, one named more than two members, or one whose replica does not serve in time; REPLICATION MEMBERS keeping fewer than half its members, rounded up, of the group's; PRIMARY TO of a database kept by no group of replicas; adding a member numbered no higher than every number the group has given; or PRIMARY TO while a change of the members or a hand-over is pending |
 | TB915 | -915 | Of REPLICATION MEMBERS of a database kept by no group, its node cannot listen at the address of its member, or its directory cannot be changed |
 | TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
+| TBR04 | -917 | This node was removed from its group, so its database serves no statement |
 
 ## EXAMPLES
 
