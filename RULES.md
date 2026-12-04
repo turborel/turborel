@@ -1195,7 +1195,7 @@ as the core of its verification approach (§8).
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
-| D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a leaf of none by a loop that looks for none |
+| D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree |
 | D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
 | D2896 | A nearest search keeps the rectangle and generation of an entry standing for overflow rows beside its queue, and its items name them by place |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
@@ -38794,28 +38794,31 @@ its mean is left, that a new session of a database that learnt a large
 mean reads none of its first statements, and that a slow one is read
 within a few statements and then at each.
 
-#### D2894. A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a leaf of none by a loop that looks for none
+#### D2894. A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a plain leaf by the loop of a plain tree
 
 The scan of D2752 asked at each entry it read, whatever the tree held,
 whether rows of an overflow tree were being given, read again the stripe
 it keeps (D1573), and tested the entry's count for the bit that marks
-overflow rows. Its loop so kept its place, its window and the leaf's
-length in memory, loaded again at every entry, and a window over a tree
-of no duplicated rectangle, nearly every tree, read each entry more
-slowly than it did before D2752. Even a tree of duplicated rectangles
-holds an entry standing for overflow rows in few of its leaves.
+overflow rows. A window over a tree of no duplicated rectangle, nearly
+every tree, so did more work at each entry, and at each call that gave
+one, than it did before D2752. Even a tree of duplicated rectangles holds
+an entry standing for overflow rows in few of its leaves.
 
 So the parse of a node gathers the counts of its entries as it reads
 them, and records of a leaf whether one has that bit
-(`Node::overflowing`). A scan takes the record with the leaf. A leaf of
-none is read by a loop that tests each entry against the window and the
-stripe alone, both read once a call, so the loop keeps them and its place
-in registers. A leaf that holds one is read by the loop of D2752, which
-gives the rows of each such entry in turn. The record is of the node as
-its parse found it, as scans alone read it and they read parsed nodes. A
+(`Node::overflowing`). A scan takes the record with the leaf, and a leaf
+of none, of a tree of no stripe, is plain. A plain leaf is read by the
+loop a scan had before D1573 and D2752, which tests each entry against the
+window alone and gives it, with one test of a flag a call beside it. Any
+other leaf is read by the loop of D2752, which tests the stripe too and
+gives the rows of each entry standing for overflow rows in turn. The
+record is of the node as its parse found it, as scans alone read it and
+they read parsed nodes. A loop that kept the window and the stripe in
+locals, or searched the leaf for the next entry held, did more work a
+call than the plain loop, as most entries a window reads are given. A
 unit test scans a tree of distinct points, whole and by a window, and
-holds that no leaf is read by the loop for overflow rows, and that a tree
-of a duplicated rectangle reads its leaf by that loop and gives every row.
+holds that the loop for overflow rows is never entered, and that a tree
+of a duplicated rectangle enters it and gives every row.
 
 #### D2895. The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part
 
