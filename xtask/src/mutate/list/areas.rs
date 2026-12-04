@@ -501,6 +501,7 @@ fn newest() -> [&'static [Mutation]; 12] {
         &tls_offer::TLS_OFFER,
         &super::rtree_overflow::RTREE_OVERFLOW,
         &held_frees::HELD_FREES,
+        &super::replication_admin::REPLICATION_ADMIN,
     ]
 }
 

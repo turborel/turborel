@@ -31,8 +31,8 @@ DROP ROLE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
-1. The role exists, and is not USER_ADMIN, a role of every database
-   that no one drops *(extension)*.
+1. The role exists, and is not USER_ADMIN or REPLICATION_ADMIN, roles
+   of every database that no one drops *(extension)*.
 2. It owns no schema, so a schema it owns is dropped first.
 3. With RESTRICT, it granted no privilege and no role, and nothing is
    abandoned.
@@ -47,7 +47,7 @@ role it has set, or to a role applicable for that role.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -103 | There is no such role, or it is USER_ADMIN |
+| 42000 | -103 | There is no such role, or it is USER_ADMIN or REPLICATION_ADMIN |
 | 2B000 | -103 | The role owns a schema; or, with RESTRICT, it granted a privilege or a role, or something would be abandoned |
 | 42000 | -104 | No identifier the session has enabled holds the role WITH ADMIN OPTION |
 | 25000 | -917 | The transaction is READ ONLY |
