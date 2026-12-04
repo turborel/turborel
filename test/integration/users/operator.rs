@@ -199,3 +199,26 @@ fn a_holder_makes_and_drops_a_copy() {
     db.session("OPS").run(&drop_copy).unwrap();
     assert_eq!(rows(&db.session("OPS"), shown).unwrap(), Vec::<String>::new());
 }
+
+/// Verifies: [EXTENSION] RULES.md D3010. OPERATOR and REPLICATION_ADMIN
+/// share ALTER DATABASE REPLICATION PRIMARY TO, which a database kept by
+/// no group refuses for that alone (-910), and MEMBERS is
+/// REPLICATION_ADMIN's, refused a holder of OPERATOR alone (42T01). A
+/// holder of REPLICATION_ADMIN sets no operator's setting (42000). A
+/// holder of USER_ADMIN manages neither holder (42T01).
+#[test]
+fn operator_and_replication_admin_share_the_move_of_the_primary_alone() {
+    let db = operated();
+    committed(&db, "OWNER", &["GRANT REPLICATION_ADMIN TO carol"]);
+    let (ops, carol, adm) = (db.session("OPS"), db.session("CAROL"), db.session("ADM"));
+    for s in [&ops, &carol] {
+        assert_eq!(refusal(s, "ALTER DATABASE REPLICATION PRIMARY TO 2").0, Code::Api, "past the check, no group");
+    }
+    let members = "ALTER DATABASE REPLICATION MEMBERS '1=a:1'";
+    assert_eq!(refusal(&ops, members), not_permitted(), "REPLICATION_ADMIN's");
+    assert_eq!(refusal(&carol, members).0, Code::Api, "past the check, no group");
+    assert_eq!(refusal(&carol, "SET DATABASE STORAGE.MAX_BYTES = 1"), not_owner(), "OPERATOR's");
+    for target in ["ops", "carol"] {
+        assert_eq!(refusal(&adm, &format!("ALTER USER {target} CONNECTION LIMIT 1")), not_permitted(), "{target}");
+    }
+}

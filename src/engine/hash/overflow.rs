@@ -193,6 +193,9 @@ impl HashTable {
     /// The walk of a table of rows goes on to the end, for the key's marker
     /// and the entries it keeps.
     pub(super) fn take_out(&self, (key, value): (&[u8], &[u8]), h: u64, head: PageId) -> Result<Taken> {
+        if !self.rows {
+            return self.take_first((key, value), h, head);
+        }
         let (f, mut taken) = (bucket::fragment(h), Taken::default());
         let mut at = Some(head);
         while let Some(p) = at.take() {
@@ -210,13 +213,32 @@ impl HashTable {
             }
             if !taken.chain && values.iter().any(|v| v == value) {
                 let mut page = self.pool.write(self.file, p)?;
-                taken.chain = bucket::remove(&mut page, (key, value), f)?;
+                taken.chain = bucket::remove(&mut page, (key, value), f)?.0;
                 taken.emptied = bucket::is_empty(&page)?;
                 taken.kept = taken.kept.saturating_sub(u64::from(taken.chain));
             }
-            if taken.chain && !self.rows {
+        }
+        Ok(taken)
+    }
+
+    /// `take_out` of a table not of rows. Such a table keeps no tree and
+    /// counts no key's entries, so each page is held once, for writing,
+    /// and the walk stops at the entry. Reading a page before holding it
+    /// for writing would hold the page of the entry twice and compare its
+    /// entries twice for each remove (RULES.md D2751).
+    fn take_first(&self, (key, value): (&[u8], &[u8]), h: u64, head: PageId) -> Result<Taken> {
+        let (f, mut taken) = (bucket::fragment(h), Taken::default());
+        let mut at = Some(head);
+        while let Some(p) = at.take() {
+            let mut page = self.pool.write(self.file, p)?;
+            let (removed, compared) = bucket::remove(&mut page, (key, value), f)?;
+            taken.compared = taken.compared.saturating_add(compared);
+            if removed {
+                taken.chain = true;
+                taken.emptied = bucket::is_empty(&page)?;
                 break;
             }
+            at = bucket::next(&page)?;
         }
         Ok(taken)
     }
@@ -313,7 +335,7 @@ impl HashTable {
             gained = gained.saturating_add(signed(&key, &value));
             kept.push(hash(&key), (key, value))?;
         }
-        kept.finish()?.iter().try_for_each(|p| self.pool.free_when_released(self.file, *p))?;
+        kept.finish()?.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
         Ok(gained)
     }
 
@@ -362,7 +384,7 @@ impl HashTable {
                     chain.push(h, (key.to_vec(), value.clone()))?;
                 }
             }
-            chain.finish()?.iter().try_for_each(|p| self.pool.free_when_released(self.file, *p))?;
+            chain.finish()?.iter().try_for_each(|p| self.pool.free(self.file, *p))?;
             lock_builtin(&self.trees).remove(&meta.0);
             tree.free()?;
             Ok(gained)

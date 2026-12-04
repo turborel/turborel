@@ -200,6 +200,14 @@ impl Seen<'_> {
         self.state.manages(self.auth, name)
     }
 
+    /// \[EXTENSION\] Whether the statement's user changes the members of
+    /// the group of replicas and moves its primary, as the owner or a
+    /// holder of REPLICATION_ADMIN, so it sees the group in REPLICAS as the
+    /// owner does (RULES.md D2952, D2955).
+    pub fn administers_replication(&self) -> bool {
+        self.state.administers_replication(self.auth)
+    }
+
     /// \[EXTENSION\] The limits of the user `name`, none of each if it has
     /// none (RULES.md D1485), as a server's CONNECTIONS shows them.
     pub fn user_limits(&self, name: &str) -> crate::db::UserLimits {

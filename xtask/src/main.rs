@@ -71,8 +71,9 @@ const TEST_ARGS: [&str; 8] = ["test", "--workspace", "--features", SIMULATOR, "-
 const DOC_TEST_ARGS: [&str; 6] = ["test", "--workspace", "--features", SIMULATOR, "--doc", "--quiet"];
 /// Builds the examples, which `TEST_ARGS` leaves out, before the tests
 /// run, because the plug-in tests start the example plug-in as a program
-/// of its own, from the build directory.
-const EXAMPLE_ARGS: [&str; 6] = ["build", "--workspace", "--features", SIMULATOR, "--examples", "--quiet"];
+/// of its own, from the build directory. They are built with the tests'
+/// profile, so the tree the tests use is built once (RULES.md D2842).
+const EXAMPLE_ARGS: [&str; 8] = ["build", "--workspace", "--features", SIMULATOR, "--examples", "--profile", "test", "--quiet"];
 /// The support crate's simulator, a feature of its own so the core's own
 /// tests may use the crate without it. It is built and linted with the
 /// workspace, its `simulate` binary among them (RULES.md D57).

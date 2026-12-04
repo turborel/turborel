@@ -69,8 +69,9 @@ acts as the user it connected as. A schema belongs to one authorization
 identifier, and privileges are granted to them. One user is the
 database's owner, who manages the users
 ([Users and Authentication](../operator/05-users.md)), and grants the
-role USER_ADMIN to users who manage the others too, and OPERATOR to
-users who run the node's operations for it. The owner may
+role USER_ADMIN to users who manage the others too, REPLICATION_ADMIN
+to users who change the group of replicas, and OPERATOR to users who run
+the node's operations for it. The owner may
 also bound what one user takes of the database at once, its connections,
 its statements and the workers serving them, so one user cannot crowd
 out the others ([Limits of a user](../operator/05-users.md#limits-of-a-user)).

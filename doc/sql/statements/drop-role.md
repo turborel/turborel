@@ -31,11 +31,11 @@ DROP ROLE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
 
-1. The role exists, and is not USER_ADMIN, OPERATOR, MONITOR or BACKUP,
-   the roles of every database, which no one drops *(extension)*. A
-   role MONITOR or BACKUP created by CREATE ROLE before they were roles
-   of every database is dropped as any role, and the role of every
-   database stays.
+1. The role exists, and is not USER_ADMIN, REPLICATION_ADMIN, OPERATOR,
+   MONITOR or BACKUP, the roles of every database, which no one drops
+   *(extension)*. A role MONITOR or BACKUP created by CREATE ROLE before
+   they were roles of every database is dropped as any role, and the
+   role of every database stays.
 2. It owns no schema, so a schema it owns is dropped first.
 3. With RESTRICT, it granted no privilege and no role, and nothing is
    abandoned.

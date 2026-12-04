@@ -456,6 +456,73 @@ the role of every database gives. A role of the name another user
 created gives nothing. Once its creator drops it, the role of every
 database is there in its place.
 
+## Managing replication without the owner
+
+REPLICATION_ADMIN is a role of every database, as USER_ADMIN is, made
+with it, which no one creates or drops. The owner grants it to a user,
+and revokes it, by [GRANT](../sql/statements/grant.md) and
+[REVOKE](../sql/statements/revoke.md). A holder changes the members of
+the group of replicas keeping the database and moves its primary, by
+[ALTER DATABASE](../sql/statements/alter-database.md) REPLICATION
+MEMBERS and PRIMARY TO, as the owner does. So an operator replaces a
+failed member, grows the group or shrinks it, signing in as itself,
+whether or not it knows the owner's password
+([Who changes the group](09-replication.md#who-changes-the-group)). The
+owner holds the power with no grant.
+
+Only the owner grants and revokes REPLICATION_ADMIN, to users alone,
+without the admin option, and never to PUBLIC or to a role, as for
+USER_ADMIN. The grant is kept, logged and replicated as every role's
+is, and shown in the Information Schema as any role's, to its holder in
+APPLICABLE_ROLES. A holder's power is read from the grant as each
+statement begins, so once the owner revokes it, the holder's next
+statement is refused, though its session set REPLICATION_ADMIN as its
+role. Each change a holder makes is told to the event log with its
+name, as `reconfigured` or `handed_over`
+([Diagnostics](08-diagnostics.md)).
+
+The role permits those two statements and nothing else of the owner's.
+A holder runs no ALTER DATABASE OWNER TO, no user statement and no SET
+DATABASE. Neither USER_ADMIN nor REPLICATION_ADMIN gives the other, and
+a user that holds neither is refused the statements of the group with
+SQLCODE -104, SQLSTATE 42000. A holder sees INFORMATION_SCHEMA.REPLICAS
+as the owner does, the members' addresses included. It can remove
+members until the group loses its majority, as the owner can, so grant
+the role as you would the owner's power over the group.
+
+Run by BOB, the owner, who makes CAROL a holder:
+
+```sql
+GRANT REPLICATION_ADMIN TO CAROL;
+COMMIT;
+```
+
+```
+OK
+OK
+```
+
+Run by CAROL, which sees its grant, and is refused what stays the
+owner's:
+
+```sql
+SELECT GRANTEE, ROLE_NAME FROM INFORMATION_SCHEMA.APPLICABLE_ROLES ORDER BY 2;
+COMMIT;
+ALTER DATABASE OWNER TO CAROL;
+GRANT REPLICATION_ADMIN TO ANN;
+```
+
+```
+ GRANTEE                                                      | ROLE_NAME
+--------------------------------------------------------------+--------------------------------------------------------------
+ CAROL                                                        | AUDITOR
+ CAROL                                                        | REPLICATION_ADMIN
+(2 rows)
+OK
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs ALTER DATABASE, and CAROL is not it
+turborel: SQLCODE -104 (SQLSTATE 0P000): only the database's owner grants and revokes REPLICATION_ADMIN, and CAROL is not it (at character 6)
+```
+
 ## Running the database without the owner
 
 OPERATOR is a role of every database, made with it, which no one creates
@@ -467,7 +534,8 @@ these, which are the owner's alone otherwise:
 - SET DATABASE of the operator's settings, below;
 - [ALTER DATABASE REPLICATION PRIMARY TO](../sql/statements/alter-database.md),
   which moves a group's primary
-  ([Moving the primary](09-replication.md#moving-the-primary));
+  ([Moving the primary](09-replication.md#moving-the-primary)), as a
+  holder of REPLICATION_ADMIN does too;
 - [CREATE DATABASE COPY](../sql/statements/create-database-copy.md) and
   [DROP DATABASE COPY](../sql/statements/drop-database-copy.md).
 
@@ -475,8 +543,11 @@ It sees the rows of INFORMATION_SCHEMA.DATABASE_COPIES, and of REPLICAS
 with each member's address the null value, as a monitor sees them. Any
 other statement of the owner's is refused it, SQLSTATE 42T01. Those are
 any other setting, the rest of ALTER DATABASE, and the statements of
-users and backups. Grant it BACKUP too for its backups, and MONITOR to
-watch the sessions.
+users and backups. OPERATOR does not change the group's members, which
+is REPLICATION_ADMIN's, as a node's operator moves the primary among the
+machines it runs while who keeps the data is the owner's to choose.
+Grant it BACKUP too for its backups, MONITOR to watch the sessions, and
+REPLICATION_ADMIN to replace members.
 
 The operator's settings bound what the node gives the database, its
 disk, memory, files, threads and connections, the maintenance it runs,

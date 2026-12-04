@@ -247,7 +247,9 @@ REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
 null of the node itself. A holder of MONITOR or OPERATOR sees every row
 and column of REPLICAS, but ADDRESS, which is NULL to it
-([Monitoring](11-monitoring.md#who-sees-what)).
+([Monitoring](11-monitoring.md#who-sees-what)). A holder of
+REPLICATION_ADMIN sees all of it, ADDRESS too, as the owner does
+([Who changes the group](#who-changes-the-group)).
 
 On the primary REPLICAS shows how far each member lags it. LAG_LSN is
 the positions of the log the member lacks of those the primary holds, as
@@ -258,8 +260,9 @@ its true lag, and of one that falls behind it grows. Both are 0 of a
 member that lacks nothing and of the primary itself. On any other node,
 and of a consensus plug-in that does not tell them, they are null.
 
-It is the owner's to read. A commit on the primary returns once a
-majority holds the change, so while fewer nodes are up, commits wait.
+It is the owner's to read, and a holder's of REPLICATION_ADMIN. A commit
+on the primary returns once a majority holds the change, so while fewer
+nodes are up, commits wait.
 
 The primary serves a statement only while a majority has lately
 confirmed that it follows the primary's view. Each heartbeat the backup
@@ -356,7 +359,8 @@ A replicated database is managed through its primary, in SQL.
   [SET DATABASE](../sql/statements/set-database.md)
   ([Encryption](07-encryption.md)).
 - The group's members are changed by ALTER DATABASE REPLICATION MEMBERS,
-  and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below.
+  and its primary moved by ALTER DATABASE REPLICATION PRIMARY TO, below,
+  by the owner or a holder of REPLICATION_ADMIN.
 - The group is made read only by SET DATABASE DATABASE.READ_ONLY = 'ON'
   at the primary. It is logged, so every member holds it, and a backup
   promoted still refuses changes until it is turned off
@@ -385,9 +389,10 @@ table is dropped. The built-in engines' tables are all carried.
 
 ## Changing the members
 
-The group's members are changed while it runs, by the owner, on the
-primary ([ALTER DATABASE](../sql/statements/alter-database.md)), outside
-a transaction.
+The group's members are changed while it runs, by the owner or a holder
+of REPLICATION_ADMIN ([Who changes the group](#who-changes-the-group)),
+on the primary ([ALTER DATABASE](../sql/statements/alter-database.md)),
+outside a transaction.
 
 ```sql
 COMMIT;
@@ -431,17 +436,51 @@ group after that.
 
 Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at
-once may not go on until one of them has caught up.
+once may not go on until one of them has caught up. A failed member is
+replaced in two changes, one that removes it and one that adds the new
+node under the next number.
+
+Each change is told to the event log as `reconfigured`, with the
+members and `by`, the user who ran it
+([Diagnostics](08-diagnostics.md)).
+
+## Who changes the group
+
+The owner changes the members and moves the primary, and so does each
+user the owner grants the role REPLICATION_ADMIN, which every database
+has. An operator who runs the group for its owner, or whose owner's
+password changed, so replaces a failed member, grows the group or
+shrinks it, and moves the primary, signing in as itself. The owner
+holds the power with no grant.
+
+The role is granted and revoked as any role, by
+[GRANT](../sql/statements/grant.md) and
+[REVOKE](../sql/statements/revoke.md), by the owner alone, to users
+alone and without the admin option. The grant is logged, so every
+member holds it, and a holder is let run the statements on whichever
+member serves. A holder's power is read from the grants as each
+statement begins, so once a revoke has reached a member, the holder's
+next statement there is refused, though its session set the role. The
+role permits ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO and
+nothing else of the owner's. A user without it, a holder of USER_ADMIN
+among them, is refused with SQLCODE -104, SQLSTATE 42000
+([Users and Authentication](05-users.md#managing-replication-without-the-owner)).
+
+A holder can remove members until the group loses its majority, or move
+the primary to a member far from its clients, as the owner can. Grant
+the role as you would the owner's power over the group.
 
 ## Moving the primary
 
 The primary is moved to a member of the operator's choice, before its
 machine is taken down or to put it near its clients, by the owner or a
-user granted the role OPERATOR, on the primary
+holder of REPLICATION_ADMIN or OPERATOR, on the primary
 ([ALTER DATABASE](../sql/statements/alter-database.md)), outside a
-transaction. The member is named by its number. A holder of OPERATOR
-moves it with no password of the owner's, and sees the members in
-REPLICAS, each address the null value
+transaction. The member is named by its number. It is told to the event
+log as `handed_over`, with the member and the user who ran it. A holder
+of OPERATOR moves it with no password of the owner's, and sees the
+members in REPLICAS, each address the null value, though it changes no
+member
 ([Running the database without the owner](05-users.md#running-the-database-without-the-owner)).
 
 ```sql

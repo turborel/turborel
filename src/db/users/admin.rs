@@ -8,7 +8,7 @@
 //! committed before the change refuses it and one after finds it made.
 
 use super::{Act, refused};
-use crate::catalog::{OPERATOR, delegated, predefined};
+use crate::catalog::{OPERATOR, REPLICATION_ADMIN, delegated, predefined};
 use crate::db::roles::granted_to;
 use crate::db::{Database, State};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -49,7 +49,7 @@ impl State {
 
     /// \[EXTENSION\] Why the holder `by` does not manage `target`, if it
     /// does not: it is the owner, itself, a holder, or a holder of OPERATOR
-    /// (RULES.md D2743, D3005).
+    /// or REPLICATION_ADMIN (RULES.md D2743, D3005, D3010).
     fn unmanaged(&self, by: &str, target: &str) -> Option<&'static str> {
         if self.users.owner() == Some(target) {
             Some("the database's owner")
@@ -61,6 +61,10 @@ impl State {
             // [EXTENSION] A holder would otherwise sign in as the operator
             // and run what the owner alone grants (RULES.md D3005).
             Some("a holder of OPERATOR")
+        } else if self.catalog.roles().holds_predefined(REPLICATION_ADMIN, target) {
+            // [EXTENSION] Nor would it sign in as one that changes the
+            // group's members (RULES.md D3010).
+            Some("a holder of REPLICATION_ADMIN")
         } else {
             None
         }

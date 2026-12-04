@@ -4,7 +4,7 @@
 //! and IVF searches re-ranked give the rows decoding gave, at no less
 //! recall.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::*;
 use crate::engine::hnsw::scored::{CodeScore, Gauge, Scorer};
@@ -162,6 +162,43 @@ fn ivf_of(flat: &[f32], quantizer: Arc<dyn Quantizer>) -> (Ivf, Arc<MemoryBudget
     (ivf, budget)
 }
 
+/// The indexes of one quantizer that the searches by codes and by
+/// decoding are compared on, and their budgets, kept as long.
+struct Indexes {
+    name: &'static str,
+    hnsw: Hnsw,
+    hnsw_decoded: Hnsw,
+    ivf: Ivf,
+    ivf_decoded: Ivf,
+    _budgets: [Arc<MemoryBudget>; 4],
+}
+
+/// The vectors indexed, and the indexes of each quantizer.
+struct Built {
+    flat: Vec<f32>,
+    sets: Vec<Indexes>,
+}
+
+/// The vectors and indexes the nearest and range searches below share,
+/// built once for both, as each would build the same twelve.
+fn built_once() -> &'static Built {
+    static BUILT: OnceLock<Built> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let flat = clustered(2_000, DIMS, 20, 17);
+        let sets = [SQ8, PQ, BQ]
+            .into_iter()
+            .map(|name| {
+                let scored = quantizer(name);
+                let decoded: Arc<dyn Quantizer> = Arc::new(Decoding(quantizer(name)));
+                let ((hnsw, a), (hnsw_decoded, b)) = (hnsw_of(&flat, Arc::clone(&scored)), hnsw_of(&flat, Arc::clone(&decoded)));
+                let ((ivf, c), (ivf_decoded, d)) = (ivf_of(&flat, scored), ivf_of(&flat, decoded));
+                Indexes { name, hnsw, hnsw_decoded, ivf, ivf_decoded, _budgets: [a, b, c, d] }
+            })
+            .collect();
+        Built { flat, sets }
+    })
+}
+
 /// Verifies: [DESIGN] RULES.md D2790, [EXTENSION] vector_standard R7.1.
 /// HNSW and IVF searches re-ranked exactly, measuring codes by their
 /// codec's measure of the query's codes, give for SQ8 and PQ the rows
@@ -169,19 +206,16 @@ fn ivf_of(flat: &[f32], quantizer: Arc<dyn Quantizer>) -> (Ivf, Arc<MemoryBudget
 /// least the share of the true ten nearest that decoding finds.
 #[test]
 fn searches_by_codes_give_the_rows_decoding_gave_d2790() {
-    let flat = clustered(2_000, DIMS, 20, 17);
-    for name in [SQ8, PQ, BQ] {
-        let scored = quantizer(name);
-        let decoded: Arc<dyn Quantizer> = Arc::new(Decoding(quantizer(name)));
-        let ((hnsw, _a), (hnsw_decoded, _b)) = (hnsw_of(&flat, Arc::clone(&scored)), hnsw_of(&flat, Arc::clone(&decoded)));
-        let ((ivf, _c), (ivf_decoded, _d)) = (ivf_of(&flat, scored), ivf_of(&flat, decoded));
-        let by = |index: &Nearest<'_>| searched(&flat, &|q, exact| index(q, Search { exact: Some(exact), ..Search::default() }).unwrap());
+    let Built { flat, sets } = built_once();
+    for Indexes { name, hnsw, hnsw_decoded, ivf, ivf_decoded, .. } in sets {
+        let (name, flat) = (*name, flat.as_slice());
+        let by = |index: &Nearest<'_>| searched(flat, &|q, exact| index(q, Search { exact: Some(exact), ..Search::default() }).unwrap());
         let pairs = [
             ("hnsw", by(&|q, s| hnsw.nearest(q, 10, s)), by(&|q, s| hnsw_decoded.nearest(q, 10, s))),
             ("ivf", by(&|q, s| ivf.nearest(q, 10, s)), by(&|q, s| ivf_decoded.nearest(q, 10, s))),
         ];
         for (method, codes, decoding) in pairs {
-            let (now, before) = (recall_of(&flat, &codes), recall_of(&flat, &decoding));
+            let (now, before) = (recall_of(flat, &codes), recall_of(flat, &decoding));
             assert!(now >= before, "{method} {name}: recall@10 {now} by codes, {before} decoding");
             if name != BQ {
                 assert_eq!(codes, decoding, "{method} {name}");
@@ -221,14 +255,11 @@ fn ranged(flat: &[f32], range: &Ranging<'_>) -> Vec<Vec<u64>> {
 /// every code give, BQ's too, whose Hamming distances only rank.
 #[test]
 fn range_searches_by_codes_give_the_rows_decoding_gave_d2790() {
-    let flat = clustered(2_000, DIMS, 20, 17);
-    for name in [SQ8, PQ, BQ] {
-        let scored = quantizer(name);
-        let decoded: Arc<dyn Quantizer> = Arc::new(Decoding(quantizer(name)));
-        let ((hnsw, _a), (hnsw_decoded, _b)) = (hnsw_of(&flat, Arc::clone(&scored)), hnsw_of(&flat, Arc::clone(&decoded)));
-        let ((ivf, _c), (ivf_decoded, _d)) = (ivf_of(&flat, scored), ivf_of(&flat, decoded));
-        assert_eq!(ranged(&flat, &|q, r, s| hnsw.range(q, r, s)), ranged(&flat, &|q, r, s| hnsw_decoded.range(q, r, s)), "hnsw {name}");
-        assert_eq!(ranged(&flat, &|q, r, s| ivf.range(q, r, s)), ranged(&flat, &|q, r, s| ivf_decoded.range(q, r, s)), "ivf {name}");
+    let Built { flat, sets } = built_once();
+    for Indexes { name, hnsw, hnsw_decoded, ivf, ivf_decoded, .. } in sets {
+        let flat = flat.as_slice();
+        assert_eq!(ranged(flat, &|q, r, s| hnsw.range(q, r, s)), ranged(flat, &|q, r, s| hnsw_decoded.range(q, r, s)), "hnsw {name}");
+        assert_eq!(ranged(flat, &|q, r, s| ivf.range(q, r, s)), ranged(flat, &|q, r, s| ivf_decoded.range(q, r, s)), "ivf {name}");
     }
 }
 

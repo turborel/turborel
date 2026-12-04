@@ -99,6 +99,32 @@ fn it_reopens_and_frees() {
     again.free().unwrap();
 }
 
+/// Verifies: [DESIGN] `HashTable::remove` (RULES.md D2751). A remove from
+/// a table not of rows holds each page of the chain it walks once, so
+/// taking an entry from a bucket of one page, and missing one there, each
+/// hold one page of the pool. A regression test, it fails without the fix,
+/// where the walk read the page of the entry and then held it again for
+/// writing, two holds a remove.
+#[test]
+fn a_remove_holds_each_page_once() {
+    let (pool, file) = pool(16);
+    let table = HashTable::create(Arc::clone(&pool), file).unwrap();
+    for n in 0..3_u64 {
+        table.insert(&key(n), &n.to_le_bytes()).unwrap();
+    }
+    assert_eq!(table.buckets(), 1);
+    let held = |remove: &dyn Fn() -> bool| {
+        let before = pool.counts();
+        let removed = remove();
+        let after = pool.counts();
+        (removed, after.hits.saturating_add(after.misses).saturating_sub(before.hits.saturating_add(before.misses)))
+    };
+    assert_eq!(held(&|| table.remove(&key(1), &1_u64.to_le_bytes()).unwrap()), (true, 1), "an entry taken");
+    assert_eq!(held(&|| table.remove(&key(1), &1_u64.to_le_bytes()).unwrap()), (false, 1), "an entry missed");
+    assert_eq!(table.get(&key(2)).unwrap(), vec![2_u64.to_le_bytes().to_vec()]);
+    assert_eq!(table.len(), 2);
+}
+
 /// Verifies: [DESIGN] `HashTable`, concurrency. Writers on eight threads,
 /// each with its own keys, while the table splits under them, leave each
 /// key with its values in order.

@@ -48,7 +48,8 @@ It is run on the primary, and returns once the group has committed it.
 The change is a record of the database's log, the last of the group's
 epoch. The next epoch's primary, the first of the new members by
 number, serves from then on. The statement is logged for the group's
-replicas and told to the event log as `reconfigured`. It is made at
+replicas and told to the event log as `reconfigured`, with the user who
+ran it. It is made at
 once, apart from any transaction, so no ROLLBACK undoes it. Sessions of
 the primary before go on only if it is the next epoch's primary too.
 Otherwise they are ended as the service ends, as a view change ends
@@ -67,13 +68,24 @@ as a view change ends them, so their clients connect again. A change
 asked meanwhile fails the same way. A member that stops answering
 before the view change completes is passed over, as in any view change,
 and the next member by view serves. INFORMATION_SCHEMA.REPLICAS shows
-which serves, and the statement may be run again there.
+which serves, and the statement may be run again there. The hand-over is
+told to the event log as `handed_over`, with the member and the user who
+ran it.
+
+The owner runs ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO, and
+so does a user the owner granted the role REPLICATION_ADMIN
+*(extension)*, so an operator changes the group without the owner's
+password ([Managing replication without the
+owner](../../operator/05-users.md#managing-replication-without-the-owner)).
+The holder's power is read as each statement begins, so a revoke
+refuses its next one. ALTER DATABASE OWNER TO stays the owner's alone.
 
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner, or, of REPLICATION PRIMARY TO, holds
-   the role OPERATOR.
+2. Its user is the database's owner, or of REPLICATION MEMBERS and
+   PRIMARY TO a holder of REPLICATION_ADMIN, or of PRIMARY TO a holder of
+   OPERATOR.
 3. Of OWNER TO, the `<authorization identifier>` is a user.
 4. Of REPLICATION MEMBERS, the literal names each member once, by a
    number above 0 and a host and port.
@@ -91,8 +103,10 @@ which serves, and the statement may be run again there.
 
 ## PRIVILEGES
 
-The database's owner's, and of REPLICATION PRIMARY TO a user's granted the
-role OPERATOR ([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
+The database's owner, of REPLICATION MEMBERS and PRIMARY TO a holder of
+REPLICATION_ADMIN, a role the owner grants, and of REPLICATION PRIMARY TO
+a user's granted the role OPERATOR
+([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
@@ -102,8 +116,8 @@ role OPERATOR ([Running the database without the owner](../../operator/05-users.
 | 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on |
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
-| 42000 | -104 | Its user is not the database's owner, nor of REPLICATION PRIMARY TO a holder of OPERATOR |
-| 42T01 | -104 | Its user holds OPERATOR, and the statement is OWNER TO or REPLICATION MEMBERS |
+| 42000 | -104 | Its user is not the database's owner, nor of REPLICATION MEMBERS or PRIMARY TO a holder of REPLICATION_ADMIN, nor of PRIMARY TO a holder of OPERATOR |
+| 42T01 | -104 | Its user holds OPERATOR, and the statement is OWNER TO, or REPLICATION MEMBERS and it holds no REPLICATION_ADMIN |
 | TB910 | -910 | REPLICATION MEMBERS or PRIMARY TO of a database kept by no group of replicas, adding a member numbered no higher than every number the group has given, or PRIMARY TO while a change of the members or a hand-over is pending |
 | TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
 
@@ -181,11 +195,22 @@ ALTER DATABASE OWNER TO ANN;
 turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs ALTER DATABASE, and ANN is not it
 ```
 
+Nor may it move the primary, as it holds neither REPLICATION_ADMIN nor OPERATOR:
+
+```sql
+ALTER DATABASE REPLICATION PRIMARY TO 2;
+```
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner, a holder of REPLICATION_ADMIN and a holder of OPERATOR run ALTER DATABASE REPLICATION PRIMARY TO, and ANN is none of them
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement of a database's
 owner, or one of replication. Which identifiers are authorization
-identifiers is implementation-defined [§5.4; Annex B, item 41].
+identifiers is implementation-defined [§5.4; Annex B, item 41]. The
+role REPLICATION_ADMIN is an extension too.
 
 ## SEE ALSO
 

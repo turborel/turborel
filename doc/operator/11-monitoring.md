@@ -63,7 +63,10 @@ owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
 and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
 user granted MONITOR with no session, creating the role as the owner if
-it is not there ([Users](05-users.md#managing-users-from-turboreld)).
+it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
+holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
+too, as it names the members' addresses
+([Users](05-users.md#managing-replication-without-the-owner)).
 
 A holder of MONITOR may also see the plan of any statement by
 [EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege

@@ -21,6 +21,11 @@ use crate::catalog::SYSTEM_GRANTOR;
 /// it, with no role descriptor stored, so no one creates or drops it.
 pub const USER_ADMIN: &str = "USER_ADMIN";
 
+/// \[EXTENSION\] The predefined role whose holders change the members of
+/// the group of replicas keeping the database and move its primary
+/// (RULES.md D2950). Every database has it, as it has USER_ADMIN.
+pub const REPLICATION_ADMIN: &str = "REPLICATION_ADMIN";
+
 /// \[EXTENSION\] The predefined role whose holders run a node's operations
 /// for the owner, its operator's settings, a move of the primary and the
 /// database's copies (RULES.md D3002). Every database has it, as it has
@@ -38,12 +43,12 @@ pub const BACKUP: &str = "BACKUP";
 
 /// \[EXTENSION\] The predefined roles of every database, none stored, each
 /// with whether a holder of USER_ADMIN grants and revokes it for the users
-/// it manages as well as the owner (RULES.md D2740, D3000, D3001). The
-/// owner alone grants the others.
-const PREDEFINED: [(&str, bool); 4] = [(USER_ADMIN, false), (OPERATOR, false), (MONITOR, true), (BACKUP, true)];
+/// it manages as well as the owner (RULES.md D2740, D2951, D3000, D3001).
+/// The owner alone grants the others.
+const PREDEFINED: [(&str, bool); 5] = [(USER_ADMIN, false), (REPLICATION_ADMIN, false), (OPERATOR, false), (MONITOR, true), (BACKUP, true)];
 
 /// \[EXTENSION\] Whether `name` is a predefined role, granted to users alone
-/// and without the admin option (RULES.md D2741, D3001).
+/// and without the admin option (RULES.md D2741, D2951, D3001).
 pub fn predefined(name: &str) -> bool {
     PREDEFINED.iter().any(|(role, _)| *role == name)
 }
@@ -355,6 +360,19 @@ mod tests {
         assert!(owners.gives_well_known("OWN", "M", MONITOR), "the owner's");
         let others = roles(&["MONITOR"], vec![made_by("Z"), granted(MONITOR, Some("M"))]);
         assert!(!others.gives_well_known("OWN", "M", MONITOR) && !others.gives_well_known("OWN", "Z", MONITOR), "another's");
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2950, D2952. REPLICATION_ADMIN is a
+    /// predefined role of every set of roles, as USER_ADMIN is, and a name
+    /// holds it only by an authorization of it to that name itself. A
+    /// holder of one predefined role holds not the other.
+    #[test]
+    fn replication_admin_is_a_role_held_only_by_its_own_grant() {
+        let r = roles(&[], vec![granted(REPLICATION_ADMIN, Some("OPS")), granted(USER_ADMIN, Some("ADM"))]);
+        assert!(Roles::default().is_role(REPLICATION_ADMIN) && predefined(REPLICATION_ADMIN) && predefined(USER_ADMIN));
+        assert!(!predefined("OPS") && !Roles::default().is_role("OPS"));
+        assert!(r.holds_predefined(REPLICATION_ADMIN, "OPS") && !r.holds_predefined(REPLICATION_ADMIN, "ADM"));
+        assert!(!r.holds_user_admin("OPS") && r.holds_user_admin("ADM"));
     }
 
     /// Verifies: [DESIGN] RULES.md D75, ISO/IEC 9075-2:2023 §12.1 GR2: the
