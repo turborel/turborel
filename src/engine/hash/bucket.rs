@@ -261,12 +261,10 @@ pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -
     // The heap past the entry moved down by its bytes, and so do the
     // offsets of the slots that point there, read a slot at a time.
     let table = page.get_mut(slots..).ok_or_else(|| corrupt("a slot is cut short"))?;
-    for s in table.chunks_exact_mut(SLOT) {
-        if let Some(field) = s.last_chunk_mut::<2>() {
-            let o = usize::from(u16::from_le_bytes(*field));
-            if o > offset {
-                *field = u16::try_from(o.saturating_sub(gone)).unwrap_or(0).to_le_bytes();
-            }
+    for [.., o0, o1] in table.as_chunks_mut::<SLOT>().0 {
+        let o = usize::from(u16::from_le_bytes([*o0, *o1]));
+        if o > offset {
+            [*o0, *o1] = u16::try_from(o.saturating_sub(gone)).unwrap_or(0).to_le_bytes();
         }
     }
     let count = u16::try_from(count.saturating_sub(1)).unwrap_or(0);
