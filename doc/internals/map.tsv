@@ -73,7 +73,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-ERR-4	5a903bb24db0afcf	
 02-invariants	rule	R-SAFE-1	7b71b084a106f1d1	
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
-03-statements	chapter	-	6137951941ac5260	
+03-statements	chapter	-	bb99606f96042a84	
 03-statements	decision	D105	dcc30fe3cc9567f8	
 03-statements	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XQuery is still planned as the chapter says
 03-statements	decision	D1086	cec1ea4b7148384c	
@@ -100,6 +100,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D275	57030eff45a3dc5f	
 03-statements	decision	D276	fbff0f9794c6a32f	
 03-statements	decision	D277	3d243e89ea02c81e	
+03-statements	decision	D2840	943e649c252e07f4	
 03-statements	decision	D291	5b4375b9e4b1c335	
 03-statements	decision	D300	d6688dc1a4166c01	
 03-statements	decision	D301	b2e23cc7124d7b8c	
@@ -597,7 +598,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2544	bf45583942ea9356	
 10-runtime	decision	D2545	1e1c5672bd49cb41	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 10-runtime	decision	D2546	fc98c4d3ba370df6	
-10-runtime	decision	D2547	3c78d40608c1b75f	
+10-runtime	decision	D2547	24937730db972d46	D2547 changed only in how its test sets the rate of reads
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
