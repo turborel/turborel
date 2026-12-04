@@ -294,7 +294,7 @@ fn approximate_values_are_computed_as_numbers() {
     let square = arith(less(), ArithOp::Mul, less());
     let rows: Vec<Value> = by_rows(&square, &batch, None).into_iter().map(Result::unwrap).collect();
     assert_eq!(of(square.clone(), &batch), Some(shown(&rows)));
-    assert_eq!(rows.get(1), Some(&Value::Null));
+    assert!(matches!(rows.get(1), Some(Value::Null)), "null of the null");
     let made = Program::of(square, vec![0]).column(&batch, None, &NoSubqueries);
     assert!(matches!(made, Some(Column::Floats(_))), "computed as numbers");
 }
