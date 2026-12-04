@@ -65,7 +65,7 @@ impl Session {
             made.discard();
             return Err(e);
         }
-        let change = Change::Schema { sql: sql.to_owned(), owner, engines, now, epochs: epochs.given(), typed };
+        let change = Change::Schema { sql: sql.to_owned(), owner, engines, now, epochs: epochs.given(), typed, numbered: true };
         self.stage(&fresh, tx, Changed { next, change, made: Some(made) })?;
         Ok(schema_done(sql, warned))
     }
@@ -103,7 +103,7 @@ impl Database {
             let checked = st.check_new_assertions(&asserted)?;
             // Logged before it is published (RULES.md D25), and before the
             // totals its assertions keep, whose tables it makes.
-            let change = Change::Schema { sql: sql.into(), owner, engines, now, epochs: epochs.given(), typed };
+            let change = Change::Schema { sql: sql.into(), owner, engines, now, epochs: epochs.given(), typed, numbered: true };
             let logged = st.log_definition(None, change);
             if let Some((probe, tx)) = checked {
                 if logged.is_ok() { probe.commit(&tx)? } else { probe.rollback(&tx)? }
@@ -119,19 +119,20 @@ impl State {
     /// as CURRENT_TIMESTAMP was `now`. Each table is placed in the engine
     /// `engines` gives it, and given what `made` holds for it, if given, so
     /// a transaction's rows written in it are kept. Each sequence generator
-    /// takes the epoch `epochs` logged.
+    /// takes the epoch `epochs` logged, and each routine and method
+    /// specification its order of creation, if they hold those.
     pub(super) fn reschema(
         &mut self,
         (sql, owner, now): (&str, &str, Now),
         engines: &[(String, String)],
         made: Option<&Made>,
-        epochs: &[u64],
+        epochs: &mut Epochs,
     ) -> Result<Dropped> {
         let schema = Parser::for_stored(sql)?.schema()?.name;
         for (ident, engine) in engines {
             self.placement.insert(QualifiedName { auth: schema.clone(), ident: ident.clone() }, engine.clone());
         }
-        self.schema(sql, (Some(owner), now), (made, &mut Epochs::logged(epochs)))?;
+        self.schema(sql, (Some(owner), now), (made, epochs))?;
         Ok(Dropped::default())
     }
 }

@@ -112,7 +112,12 @@ that is deterministic and reads no table.
 The owner holds EXECUTE on the function from the system, and may grant
 it if each privilege the body needs is held grantable. A function has
 a specific name, which names it apart from its name. SPECIFIC gives it.
-Otherwise it is the function's name, an underscore and a number.
+Otherwise it is the function's name, an underscore and a number. The
+number is drawn as the statement runs, apart from its transaction, so no
+other transaction is given it and the name never changes once given, in
+the transaction or after it commits, and every member of a replica group
+and a database opened again show it. A number a statement or transaction
+that failed or rolled back took is skipped.
 
 CREATE FUNCTION runs within the session's transaction, so ROLLBACK undoes
 it.

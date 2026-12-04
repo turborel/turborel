@@ -170,10 +170,10 @@ fn drops() -> Vec<Change> {
 /// statements of a transaction, with the epochs of sequence generators
 /// they gave.
 fn definitions() -> Vec<Change> {
-    vec![
-        Change::Drop { object: DropTarget::Graph(table()), cascade: false },
-        Change::Drop { object: DropTarget::GraphType(table()), cascade: true },
-        Change::Drop { object: DropTarget::GqlGraph(table()), cascade: false },
+    let graphs = [DropTarget::Graph(table()), DropTarget::GraphType(table()), DropTarget::GqlGraph(table())];
+    let mut all: Vec<Change> =
+        graphs.into_iter().zip([false, true, false]).map(|(object, cascade)| Change::Drop { object, cascade }).collect();
+    all.extend([
         Change::AlterTable {
             table: table(),
             action: "ADD COLUMN \"K\" INTEGER NOT NULL".into(),
@@ -197,7 +197,16 @@ fn definitions() -> Vec<Change> {
             now: Now { utc: i64::MIN, zone: -330 },
             epochs: vec![1, u64::MAX],
             typed: true,
+            numbered: true,
         },
+    ]);
+    all.extend(defined());
+    all
+}
+
+/// Two schema statements' records, of every field and of none.
+fn defined() -> [Change; 2] {
+    [
         Change::Defined {
             auth: "A".into(),
             role: Some("R\u{e9}".into()),
@@ -207,6 +216,7 @@ fn definitions() -> Vec<Change> {
             placed: Some(("rowstore".into(), u32::MAX)),
             epochs: vec![7],
             typed: true,
+            numbered: false,
         },
         Change::Defined {
             auth: String::new(),
@@ -217,6 +227,7 @@ fn definitions() -> Vec<Change> {
             placed: None,
             epochs: vec![],
             typed: false,
+            numbered: true,
         },
     ]
 }
@@ -270,6 +281,36 @@ fn the_format_is_fixed() {
     );
 }
 
+/// Verifies: [DESIGN] RULES.md D3412. A schema statement's record ends in
+/// its flags byte, bit 0 typed statically and bit 1 its epochs numbering
+/// its routines, each read back as written. An older record, whose byte is
+/// 1 or 0, reads as typed as it says and numbering none.
+#[test]
+fn a_definitions_flags_byte_keeps_older_records() {
+    let defined = |typed, numbered| Change::Defined {
+        auth: "A".into(),
+        role: None,
+        schema: "A".into(),
+        now: Now::default(),
+        sql: "CREATE FUNCTION F () RETURNS INTEGER RETURN 1".into(),
+        placed: None,
+        epochs: vec![4],
+        typed,
+        numbered,
+    };
+    for (typed, numbered, byte) in [(false, false, 0_u8), (true, false, 1), (false, true, 2), (true, true, 3)] {
+        let bytes = Record { tx: 1, change: defined(typed, numbered) }.encode();
+        assert_eq!(bytes.last(), Some(&byte), "typed {typed}, numbered {numbered}");
+        let read = Record::decode(&bytes, &TypeRegistry::default()).unwrap();
+        assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(typed, numbered)), "read back");
+    }
+    let mut older = Record { tx: 1, change: defined(true, true) }.encode();
+    let last = older.len() - 1;
+    older[last] = 1;
+    let read = Record::decode(&older, &TypeRegistry::default()).unwrap();
+    assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(true, false)));
+}
+
 /// Verifies: [DESIGN] RULES.md D25, log records. Bytes that are not a whole
 /// record are refused with SQLCODE -916, never misread. They are a record
 /// cut at any byte, one with a byte after its end, and an unknown version,
@@ -300,21 +341,12 @@ fn what_is_not_a_record_is_refused() {
     let tag = insert.len() - 1;
     insert[tag] = 77;
     assert_eq!(corrupt(&insert), Some(Code::Corrupt), "an unknown kind of value");
-    let schema = Record {
-        tx: 1,
-        change: Change::Schema {
-            sql: "ab".into(),
-            owner: String::new(),
-            engines: vec![],
-            now: Now::default(),
-            epochs: vec![],
-            typed: false,
-        },
-    }
-    .encode();
+    let (sql, owner, now) = ("ab".into(), String::new(), Now::default());
+    let change = Change::Schema { sql, owner, engines: vec![], now, epochs: vec![], typed: false, numbered: false };
+    let schema = Record { tx: 1, change }.encode();
     let refused = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).unwrap_err();
     // After "ab" come its engines' count u32, its displacement and instant,
-    // each an i128, its epochs' count u32, and whether typed, a u8.
+    // each an i128, its epochs' count u32, and its flags, a u8.
     let tail = 4 + 16 + 16 + 4 + 1;
     let mut not_utf8 = schema.clone();
     let last = not_utf8.len() - tail - 1;

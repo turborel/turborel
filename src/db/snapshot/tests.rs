@@ -53,7 +53,9 @@ fn a_snapshot_reads_back_as_written() {
     assert_eq!(snapshot.routines.iter().map(|r| r.execute.len()).collect::<Vec<_>>(), [2, 1]);
     assert_eq!((snapshot.users.len(), snapshot.owner.as_deref()), (2, Some("ANN")));
     let q = QualifiedName { auth: "A".into(), ident: "Q".into() };
-    assert_eq!((snapshot.sequences.len(), snapshot.counters.clone()), (1, vec![(q, snapshot.epochs, 3)]));
+    // The sequence generator's epoch, then the two routines' orders of
+    // creation (RULES.md D3410).
+    assert_eq!((snapshot.sequences.len(), snapshot.counters.clone(), snapshot.epochs), (1, vec![(q, 1, 3)], 3));
     let mut bytes = Vec::new();
     snapshot.put(&mut bytes);
     let mut r = Reader::new(&bytes, "snapshot");
@@ -61,4 +63,27 @@ fn a_snapshot_reads_back_as_written() {
     r.finish().unwrap();
     assert_eq!(format!("{again:?}"), format!("{snapshot:?}"));
     assert!(Snapshot::get(&mut Reader::new(&bytes[..bytes.len() - 1], "snapshot")).is_err(), "cut short");
+}
+
+/// Verifies: [DESIGN] RULES.md D3412, an image written before the orders
+/// of creation were drawn from the counter of epochs. Its routines' orders
+/// may lie past the epochs it records, and installing it moves the counter
+/// past them, so a routine made after is never given one of them.
+#[test]
+fn an_older_image_moves_the_counter_past_its_orders_of_creation() {
+    let db = Database::new();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION A
+           CREATE FUNCTION F () RETURNS INTEGER CONTAINS SQL RETURN 1
+           CREATE FUNCTION G () RETURNS INTEGER CONTAINS SQL RETURN 2
+           CREATE PROCEDURE P () CONTAINS SQL BEGIN END",
+    )
+    .unwrap();
+    let mut snapshot = Snapshot::of(&db.snapshot().unwrap()).unwrap();
+    let created = snapshot.routines.iter().map(|r| r.created).max().unwrap();
+    assert!(created >= 3, "{created}");
+    snapshot.epochs = 0;
+    let opened = Database::new();
+    opened.change(|st| st.install_counters(&snapshot)).unwrap();
+    assert!(opened.snapshot().unwrap().sequences.epoch().unwrap() > created);
 }

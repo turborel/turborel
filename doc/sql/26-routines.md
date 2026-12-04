@@ -149,7 +149,9 @@ SELECT CAST(SPECIFIC_NAME AS VARCHAR(20)) AS SPECIFIC, ORDINAL_POSITION AS N,
 A schema may hold several routines of one name. Each has a specific
 name of its own as well, which SPECIFIC gives and which no other
 routine of the schema has. Without SPECIFIC it is the routine's name,
-an underscore and a number. A routine is named by its specific name
+an underscore and a number, which no other routine is given and which
+never changes once given. A method specification's is its type's name,
+its own and such a number. A routine is named by its specific name
 where its name alone would name several, in [DROP
 ROUTINE](statements/drop-routine.md), [GRANT](statements/grant.md) and
 [REVOKE](statements/revoke.md).

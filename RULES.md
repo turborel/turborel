@@ -1379,6 +1379,10 @@ as the core of its verification approach (§8).
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
 | D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
 | D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
+| D3410 | A routine's or method specification's order of creation, which its generated specific name ends in, is drawn from the counter of epochs as its statement runs, apart from its transaction, and logged with the statement |
+| D3411 | A generated specific name never changes once given, and a number a failed statement or a transaction rolled back took is skipped |
+| D3412 | A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then |
+| D3413 | No other name made of no written one is numbered across the database, so none needs a counter |
 | D3420 | A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES |
 | D3421 | Retention keeps at most an eighth of STORAGE.MAX_BYTES of the log before a checkpoint, and says so as that bound bites |
 | D3422 | A write growing a spill file is admitted against STORAGE.MAX_BYTES as a change is, and one refused is SQLSTATE 53100 and told |
@@ -42257,6 +42261,85 @@ database replays the transaction, and if not, the primary promoted
 aborts it as one the log leaves open (D1413). No fence is needed, as
 the halted driver answers nothing, and the database refused every change
 from the moment the append was in doubt (D3401).
+
+#### D3410. A routine's or method specification's order of creation, which its generated specific name ends in, is drawn from the counter of epochs as its statement runs, apart from its transaction, and logged with the statement
+
+A routine or method specification of no SPECIFIC is given an
+implementation-dependent specific name [ISO/IEC 9075-2:2023 §11.60 SR9s,
+§11.51 SR9b v] (UV102), here its name, or its type's and its own, and its
+order of creation. That order was one more than the greatest the
+definitions held. A transaction's definitions are its own until it
+commits and are made again on newer ones when another publishes (D27,
+D33), so two open transactions took one number, and the one that
+committed second was renumbered within its own transaction. A CALL it
+had prepared named a specific name that no longer existed, and
+INFORMATION_SCHEMA.ROUTINES told another.
+
+So the order is drawn as the statement runs from the counter of epochs
+the sequence generators' descriptors take (D62), which no transaction
+controls and every snapshot shares, and the statement's record logs it
+among its epochs, in the order the statement takes them. A function, a
+procedure, a module's routine, a `<schema definition>`'s, a structured or
+distinct type's method specification, one ALTER TYPE adds, and a
+method's body each take one (`State::next_created`). Two transactions
+are never given one number, and none waits for another. The counter was
+chosen over one of its own because it is already kept in the image
+(D62) and moved past each epoch a replay takes, so no format grows but
+one bit (D3412). An order is still unique and grows with time, so
+routines sort by it as before. The tests are
+`test/integration/specific_names.rs`.
+
+#### D3411. A generated specific name never changes once given, and a number a failed statement or a transaction rolled back took is skipped
+
+A transaction's definitions made again on newer ones, a savepoint gone
+back to, recovery and a standby's replay all make the statement again
+from its record, which takes the orders it logged, so the name is the
+one the statement gave on the primary and after any restart. A statement
+made again because it found it needs locks it did not hold takes the
+epochs it took the time before (`Epochs::again`), so it skips none. A
+number drawn by a statement that then failed, or by a transaction that
+rolled back, names nothing and is skipped, never given again while the
+database runs or once a checkpoint has kept the counter. After a crash
+before any checkpoint a number only an unended or rolled back
+transaction held may be given again, as nothing durable named it. The
+generated name is not reserved against a written SPECIFIC, so a
+transaction that commits a routine whose written specific name is
+another's generated one first leaves that other its further `_n`, as
+before. The tests drive two sessions that each define a procedure and
+prepare its CALL, eight sessions in a seeded order, eight threads, a
+restart through the image and through the log, and a standby.
+
+#### D3412. A schema statement's record says by a bit of its flags byte whether its epochs hold orders of creation, and one that leaves it clear numbers its routines after the catalog as then
+
+The records of a `<schema>` (kind 6) and of a schema statement (kind 18)
+ended in a byte, 1 or 0, whether their XQuery was typed statically (D106).
+That byte is now a flags byte, bit 0 the same and bit 1 set when the
+epochs hold the orders of creation, as every record now written does
+(`log/record/definitions.rs`). Format version 1 holds, as an older record
+leaves the bit clear. Replaying it, a routine is numbered one past the
+routines the definitions hold, and a method specification or a method's
+body one past those and the structured types' method specifications, as
+it was numbered when logged, and the counter moves past that. An image
+moves the counter past every order of creation it holds as it is
+installed (`Snapshot::install_counters`), since one written before held
+orders the counter never gave. An ALTER TABLE makes no routine, so its
+record's epochs number none.
+
+#### D3413. No other name made of no written one is numbered across the database, so none needs a counter
+
+The other names made where none is written were checked. A constraint's
+is its table's name, its kind and a count of that table's, a period
+constraint's its table's and period's (UV100), an ordering's EQUALS
+function its type's, an observer's, mutator's and constructor's their
+type's and attribute's, a distinct type's functions its own, a property
+graph's indexes their element's, and a detached partition's index its
+template's and table's. Each is made of names its own statement holds,
+and its count moves past a name only where another wrote that very name,
+as a specific name's further `_n` does (D3411), so no number is shared
+across the database and no counter is needed. A trigger's and a module's
+orders of creation name nothing. A trigger's is seen only as its place
+among its table's, whose exclusive lock its definition holds, so no other
+transaction defines one of that table meanwhile.
 
 #### D3420. A checkpoint comes due once the log since the last and the side files take a quarter of STORAGE.MAX_BYTES
 

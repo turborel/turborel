@@ -512,13 +512,20 @@ impl State {
     }
 
     /// The counters of `snapshot`'s sequence generators, each set at its
-    /// base, and the epochs past its last (RULES.md D62).
+    /// base, and the epochs past its last (RULES.md D62) and past the
+    /// orders of creation of its routines and method specifications, which
+    /// an image written before they were drawn from them may hold beyond it
+    /// (RULES.md D3412).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if a thread panicked holding the counters.
     fn install_counters(&self, snapshot: &Snapshot) -> Result<()> {
         self.sequences.advance_past(snapshot.epochs)?;
+        let specified =
+            snapshot.structured_types.iter().flat_map(|t| &t.methods).chain(snapshot.user_types.iter().flat_map(|t| &t.methods));
+        let created = snapshot.routines.iter().map(|r| r.created).chain(specified.map(|m| m.created)).max().unwrap_or(0);
+        self.sequences.advance_past(created)?;
         for (name, epoch, base) in &snapshot.counters {
             self.sequences.replay(name, *epoch, *base)?;
         }

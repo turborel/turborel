@@ -15,6 +15,7 @@ mod uses;
 
 use super::ddl::Dropped;
 use super::definitions::Defined;
+use super::sequences::Epochs;
 use super::{State, rule};
 use crate::ast::{OrderingForm, TypeDefinition, TypeName, TypeOption};
 use crate::binder::{alike, qualify};
@@ -37,8 +38,9 @@ impl State {
     /// schema has a type or domain of its name \[SR3\], or it breaks
     /// another Syntax Rule; -104 if the schema's owner holds no USAGE on a
     /// type its source names [§6.1 AR1]. A structured type is defined as
-    /// `create_structured_type` says.
-    pub(super) fn create_user_type(&mut self, schema: &str, d: &TypeDefinition) -> Result<Defined> {
+    /// `create_structured_type` says. Its method specifications' orders of
+    /// creation are drawn from `epochs` (RULES.md D3410).
+    pub(super) fn create_user_type(&mut self, schema: &str, d: &TypeDefinition, epochs: &mut Epochs) -> Result<Defined> {
         let qn = qualify(&d.name, schema);
         if !self.catalog.schema_exists(&qn.auth) {
             let msg = format!("[ISO/IEC 9075-2:2023 §11.51 SR1] there is no schema {0}: CREATE SCHEMA AUTHORIZATION {0} first", qn.auth);
@@ -50,10 +52,10 @@ impl State {
         }
         // [SR5] A <member list>, or no AS, makes a structured type.
         if d.representation.is_none() {
-            return self.create_structured_type(&qn, d);
+            return self.create_structured_type(&qn, d, epochs);
         }
         let mut desc = self.user_type_described(qn.clone(), d)?;
-        desc.methods = self.distinct_methods_described(&desc, d)?;
+        desc.methods = self.distinct_methods_described(&desc, d, epochs)?;
         let mut read = Vec::new();
         types_in(&desc.source, &mut read);
         let ordering = distinct_ordering(&desc);
@@ -74,12 +76,12 @@ impl State {
     ///
     /// SQLCODE -103 if its name is of another schema \[SR2\]; else as
     /// `create_user_type` fails.
-    pub(super) fn schema_user_type(&mut self, schema: &str, d: &TypeDefinition) -> Result<()> {
+    pub(super) fn schema_user_type(&mut self, schema: &str, d: &TypeDefinition, epochs: &mut Epochs) -> Result<()> {
         if let Some(other) = d.name.auth.as_deref().filter(|a| *a != schema) {
             let msg = format!("[ISO/IEC 9075-2:2023 §11.51 SR2] type {} of schema {schema} is named in schema {other}", d.name.ident);
             return Err(rule(msg).or_at(d.name.at));
         }
-        self.create_user_type(schema, d).map(|_| ())
+        self.create_user_type(schema, d, epochs).map(|_| ())
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR4 to SR7, GR1, GR2] The descriptor of

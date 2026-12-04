@@ -90,18 +90,36 @@ fn a_start_within_the_bounds_9_36() {
 /// Verifies: [DESIGN] RULES.md D62. A statement's epochs are given anew,
 /// each after the last; a record's are those it logged, in order, and one
 /// too few is refused (SQLCODE -910); either way the counters move past
-/// each, and the epochs taken are given to log.
+/// each, and the epochs taken are given to log. RULES.md D3410, D3412: a
+/// statement's number its routines among them, and a record's do as it
+/// says.
 #[test]
 fn epochs_given_or_logged() {
     let counters = Counters::default();
     let mut fresh = Epochs::fresh();
-    assert!(fresh.are_fresh());
+    assert!(fresh.are_fresh() && fresh.numbering());
+    assert!(!Epochs::logged(&[], false).numbering());
     assert_eq!((fresh.next(&counters).unwrap(), fresh.next(&counters).unwrap()), (1, 2));
     assert_eq!(fresh.given(), [1, 2]);
-    let mut logged = Epochs::logged(&[7]);
-    assert!(!logged.are_fresh());
+    let mut logged = Epochs::logged(&[7], true);
+    assert!(!logged.are_fresh() && logged.numbering());
     assert_eq!(logged.next(&counters).unwrap(), 7);
     assert_eq!(logged.next(&counters).err().map(|e| e.code), Some(Code::Api));
     assert_eq!(logged.given(), [7]);
     assert_eq!(counters.epoch().unwrap(), 8, "past the epoch logged");
+}
+
+/// Verifies: [DESIGN] RULES.md D3411. A statement made again, once it
+/// holds the locks it found it needs, takes the epochs it took before, in
+/// order, and then new ones, so it skips none.
+#[test]
+fn a_statement_made_again_takes_its_epochs_again() {
+    let counters = Counters::default();
+    let mut first = Epochs::fresh();
+    let taken = [first.next(&counters).unwrap(), first.next(&counters).unwrap()];
+    let mut again = first.again();
+    assert!(again.are_fresh() && again.numbering());
+    let retaken = [again.next(&counters).unwrap(), again.next(&counters).unwrap(), again.next(&counters).unwrap()];
+    assert_eq!((taken, retaken), ([1, 2], [1, 2, 3]));
+    assert_eq!(again.given(), [1, 2, 3]);
 }
