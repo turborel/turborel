@@ -61,20 +61,32 @@ fn holds(client: &LogClient, from: Lsn) -> Vec<Vec<u8>> {
 /// records the log holds after the claim.
 type Lost = (Result<Lsn>, Result<()>, Result<()>, Vec<Vec<u8>>);
 
-/// Runs an append over three log nodes whose links lose its answer once,
-/// the group taking it if `taken`, and refuse every claim after if
-/// `unclaimed`. Another append follows it, and its sync.
-fn lose_once(name: &str, taken: bool, unclaimed: bool) -> Lost {
+/// How an append is lost.
+#[derive(Clone, Copy, PartialEq)]
+enum Loss {
+    /// The group takes it, and its answer is lost.
+    Taken,
+    /// Its request is lost, so the group never takes it.
+    Dropped,
+    /// The group takes it, its answer is lost, and every claim after is
+    /// refused.
+    Unsettled,
+}
+
+/// Runs an append over three log nodes whose links lose it once as `how`
+/// tells. Another append follows it, and its sync.
+fn lose_once(name: &str, how: Loss) -> Lost {
+    let (taken, unclaimed) = (how != Loss::Dropped, how == Loss::Unsettled);
     let scratch = Scratch::new(name);
     let runtime = crate::runtime::runtime(Some(2)).unwrap();
     let nodes = addresses(&free_ports(3));
     let _running: Vec<_> = (1..=3_u32).map(|me| log_node(&scratch, &runtime, (me, &nodes))).collect();
     let wait = (Duration::from_secs(2), Duration::from_millis(20));
-    let link = |address: &String| {
+    let losing = |address: &String| {
         let inner = Asking::new(address.clone(), None, wait.0);
         Arc::new(Losing { inner, armed: AtomicBool::new(false), taken, unclaimed: AtomicBool::new(false) })
     };
-    let links: BTreeMap<u32, Arc<Losing>> = nodes.iter().map(|(id, address)| (id.0, link(address))).collect();
+    let links: BTreeMap<u32, Arc<Losing>> = nodes.iter().map(|(id, address)| (id.0, losing(address))).collect();
     let asks: BTreeMap<u32, Arc<dyn Ask>> =
         links.iter().map(|(id, link)| -> (u32, Arc<dyn Ask>) { (*id, Arc::<Losing>::clone(link)) }).collect();
     let client = Arc::new(LogClient::over(1, asks, wait));
@@ -86,7 +98,9 @@ fn lose_once(name: &str, taken: bool, unclaimed: bool) -> Lost {
         each.unclaimed.store(unclaimed, Ordering::Release);
     }
     let appended = log.append(b"the commit record");
-    links.values().for_each(|each| each.armed.store(false, Ordering::Release));
+    for each in links.values() {
+        each.armed.store(false, Ordering::Release);
+    }
     let synced = appended.as_ref().map_err(SqlError::clone).and_then(|at| log.sync(*at));
     let later = log.append(b"a later commit record").and_then(|at| log.sync(at));
     (appended, synced, later, holds(&client, Lsn(epoch.checked_add(1_u64).unwrap())))
@@ -100,7 +114,7 @@ fn lose_once(name: &str, taken: bool, unclaimed: bool) -> Lost {
 /// node reading the log committed it.
 #[test]
 fn an_append_taken_whose_answer_was_lost_is_told_done() {
-    let (appended, synced, later, held) = lose_once("lost_taken", true, false);
+    let (appended, synced, later, held) = lose_once("lost_taken", Loss::Taken);
     let at = appended.unwrap();
     synced.unwrap();
     later.unwrap();
@@ -113,7 +127,7 @@ fn an_append_taken_whose_answer_was_lost_is_told_done() {
 /// database is told it failed and the record is never taken after.
 #[test]
 fn an_append_never_taken_is_told_failed() {
-    let (appended, _, later, held) = lose_once("lost_never", false, false);
+    let (appended, _, later, held) = lose_once("lost_never", Loss::Dropped);
     later.unwrap();
     assert!(appended.is_err_and(|e| e.msg.contains("the answer was lost")));
     assert!(!held.iter().any(|bytes| bytes.as_slice() == b"the commit record"), "never taken");
@@ -126,7 +140,7 @@ fn an_append_never_taken_is_told_failed() {
 /// transaction the log may commit.
 #[test]
 fn an_append_that_cannot_be_settled_leaves_every_later_sync_in_doubt() {
-    let (appended, synced, later, _) = lose_once("lost_unsettled", true, true);
+    let (appended, synced, later, _) = lose_once("lost_unsettled", Loss::Unsettled);
     appended.unwrap();
     assert!(synced.is_err_and(|e| e.msg.contains("in doubt") && e.state == Some(SqlState::CONNECTION_FAILURE)));
     assert!(later.is_err_and(|e| e.msg.contains("could not be settled")), "a later sync is in doubt too");
