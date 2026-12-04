@@ -1244,6 +1244,7 @@ as the core of its verification approach (§8).
 | D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
+| D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
@@ -39557,6 +39558,51 @@ for the view change, the promotion and the reads after. The bound thus
 grows with the work and with the host's own speed, and no constant is
 widened for a slow host. A member that never serves still fails the
 test, once that time is spent.
+
+#### D3082. A full-text index stops counting a document at the write that retires its version, not when the version is collected
+
+An engine keeping versions keeps the entries of a version an update
+replaced or a delete took for the readers that still see it, until
+collection takes the version (`TableStorage::gc`). A full-text index
+counted such a document in its totals and its terms' statistics until
+then. So Rank's statistics changed at whatever moment collection came.
+A statement read on one member and a part of it read on another, or two
+statements a moment apart, weighed by different counts, and the spread
+tests saw a rank spread over members differ from the one read alone.
+
+The write that retires a version now retires its entry in each index
+whose statistics Rank weighs by (`Index::retire`), with an undo entry
+that puts it back. A replica's database, which keeps the versions its
+replay replaces, retires the entry of each image before it replays, as
+its primary's write did, unless the image after has the same key and
+shares the entry. The index keeps each document's retired counts in
+memory, and its statistics leave out each document all of whose counts
+are retired, its length and its terms with it (`fulltext/retired.rs`).
+Collection takes a retired count first, and the last count of a document
+wholly retired leaves the statistics and what they leave out under one
+lock, so a reader sees no change. An add to a document wholly retired
+counts it again. An index with no such statistics, a B-tree among them,
+changes nothing, and a delete of a table with none visits no index.
+
+The undo entry is a new kind in the records a transaction's undo log
+spills to its work area. Those records live only while the transaction
+does and are never written to the log, an image or a store, so no older
+one exists to read, and the kinds before it read as they did.
+
+A database opened again holds no retired counts, as recovery takes back
+the versions it replayed over. A version the checkpoint it opened from
+left awaiting collection counts until it is collected. A replica whose
+one replay holds a row's change back to a document an older version of
+it still holds counts that document as retired until the older version
+is collected, and so does a transaction rolled back that had changed a
+row back so. Each is a bound on how long statistics may differ, not a
+count lost.
+
+The tests (`fulltext/tests/retired.rs`, `recovery/mend/replica.rs`)
+update and delete rows and then collect, roll writes back, crash with
+writes committed and under way, and follow a primary on a replica, and
+compare the ranks before and after. Before this change the ranks after
+an update counted the documents it replaced until collection.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
