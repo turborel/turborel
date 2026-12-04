@@ -213,6 +213,7 @@ impl TcpTransport {
         let budget = db.memory_budget()?;
         self.sends.count_in(&budget)?;
         self.taken.count_in(&budget, queue::TAKEN_RESERVATION)?;
+        self.parts.count_in(&budget)?;
         let (host, port) = host_and_port(&self.listen)?;
         let address = addresses(&host, port)?.into_iter().next().ok_or_else(|| refused(&format!("{} names no address", self.listen)))?;
         let listener = runtime

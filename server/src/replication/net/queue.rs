@@ -74,7 +74,7 @@ impl Counter {
     /// # Errors
     ///
     /// SQLCODE -918 if the budget is already past its limit.
-    pub(super) fn count_in(&self, budget: &Arc<MemoryBudget>, what: &str) -> Result<()> {
+    pub(in crate::replication) fn count_in(&self, budget: &Arc<MemoryBudget>, what: &str) -> Result<()> {
         let mut reservation = budget.reserve(0, what)?;
         let mut count = self.locked();
         reservation.resize_anyway(count.bytes);
@@ -98,13 +98,12 @@ impl Counter {
     }
 
     /// The bytes it holds.
-    #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.locked().bytes
     }
 
     /// The limit of the budget it is counted in, or the default budget's.
-    fn limit(&self) -> usize {
+    pub(super) fn limit(&self) -> usize {
         self.locked().budget.as_deref().map_or(DEFAULT_BUDGET, MemoryBudget::limit)
     }
 

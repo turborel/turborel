@@ -623,7 +623,11 @@ counted once however many links hold it, the pieces of a message read
 and not yet whole as `replication frames taken`, and the frames read and
 not yet taken by its replica as `replication inbox`. A node serving the
 cluster's clients counts the pieces of a request not yet whole, as an
-Append of a long transaction, as `replication service pieces`. The records waiting
+Append of a long transaction, as `replication service pieces`. The links
+that carry a query's parts count what they hold of a message not yet
+whole as `replication part pieces`, all of them within a sixteenth of
+the budget. A link that would pass it ends, and the node that asked the
+part reads it itself. The records waiting
 for the links share an eighth of the budget, and the inbox holds an
 eighth before a frame arrived replaces the older of its kind. A newer
 frame of a kind that makes the older useless replaces it in a link at
