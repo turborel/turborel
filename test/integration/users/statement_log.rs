@@ -22,7 +22,8 @@ use crate::roles::committed;
 const DAY: i64 = 86_400_000_000;
 
 /// The columns of an entry a test compares, but its times and position.
-const SHOWN: &str = "SELECT USER_NAME, PART, STATEMENT, RETURNED_SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART";
+const SHOWN: &str =
+    "SELECT USER_NAME, PART, STATEMENT, RETURNED_SQLSTATE, ROW_COUNT FROM INFORMATION_SCHEMA.STATEMENT_LOG ORDER BY ENTRY, PART";
 
 /// A database owned by OWNER, its clock standing at `clock`, with users
 /// ANN and BOB, each owning a schema of its name with a table T, CAROL,
