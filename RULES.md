@@ -1228,6 +1228,7 @@ as the core of its verification approach (§8).
 | D3108 | A range is a database of its own, written by one compute node, and routing a key to its range is the client's |
 | D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
 | D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
+| D3111 | A compute node listens for clients only once its range takes writes |
 
 ### The project
 
@@ -39286,6 +39287,19 @@ number another meaning, and the least TLS version's words, 1.2 and 1.3,
 are not whole numbers and are taken as before. SQL's SET is not so, as
 its value is a literal of its own type, and a text setting there takes
 a character literal.
+
+#### D3111. A compute node listens for clients only once its range takes writes
+
+A compute node starts as its role says (D3107). It waits within its
+patience for the log nodes to know its range and for a page node to
+have opened it, claims the range, opens its database following the
+log, and is promoted to serve. Only then does it listen for clients
+and tell that it listens, so a client that meets the listening node
+meets a range that takes writes, and an operator who waits for each
+compute node's listening line waits for every range to take writes. A
+node that cannot do so within its patience exits with the cause and
+never listens. A node that later finds another has claimed its range
+stops listening as it stops (D3107).
 
 ## 2. Project layout
 

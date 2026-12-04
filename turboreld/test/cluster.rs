@@ -127,6 +127,15 @@ impl Cluster {
         child.wait().unwrap();
     }
 
+    /// Whether each of the nodes `names` says it listens for clients.
+    fn listening(&self, names: &[&str]) -> bool {
+        let says = |name: &&str| {
+            let told = std::fs::read_to_string(self.nodes.scratch.path(&format!("{name}.log.err"))).unwrap_or_default();
+            told.contains("turboreld: listening at")
+        };
+        names.iter().all(says)
+    }
+
     /// Every node's diagnostics, for a test that fails.
     fn told(&self) -> String {
         let dir = std::fs::read_dir(self.nodes.scratch.path("")).unwrap();
@@ -242,16 +251,19 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
     let mut cluster = Cluster::start();
     let mut round = 0u32;
     let first = cluster.client(0);
-    assert!(eventually(|| first.prepare_ranges(&[1, 2]).is_ok()), "the cluster serves:\n{}", cluster.told());
+    // A compute node listens only once its range takes writes (RULES.md
+    // D3111), so once both listen a first try at each range commits.
+    assert!(eventually(|| cluster.listening(&["compute1", "compute2"])), "every compute node listens:\n{}", cluster.told());
+    if let Err(e) = first.prepare_ranges(&[1, 2]) {
+        panic!("the ranges are made at the first try: {e}\n{}", cluster.told());
+    }
     // A key ending in an even digit is range 1's, an odd one range 2's.
-    let writes = || {
-        let mut txn = first.begin();
-        txn.put("probe0", "x");
-        txn.put("probe1", "x");
-        txn.commit()
-    };
-    let mut last = None;
-    assert!(eventually(|| writes().map_err(|e| last = Some(e.to_string())).is_ok()), "both ranges take writes: {last:?}\n{}", cluster.told());
+    let mut txn = first.begin();
+    txn.put("probe0", "x");
+    txn.put("probe1", "x");
+    if let Err(e) = txn.commit() {
+        panic!("both ranges take a write at the first try: {e}\n{}", cluster.told());
+    }
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
         let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);

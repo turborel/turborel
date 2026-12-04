@@ -254,16 +254,20 @@ fn a_whole_number_given_a_text_setting_is_its_digits() {
     turborel_server::settings::declare(&db).unwrap();
     turborel_server::settings::declare_replication(&db).unwrap();
     let (name, value) = crate::setting("REPLICATION.LISTEN=7423").unwrap();
-    assert_eq!(format!("{value:?}"), format!("{:?}", Value::Exact(Decimal::new(7423, 0))), "--set reads digits as a number");
+    assert!(matches!(value, Value::Exact(d) if d.units == 7423_i128 && d.scale == 0_u32), "--set reads digits as a number: {value:?}");
     Given { name, value, from: None }.set(&db).unwrap();
-    assert_eq!(format!("{:?}", db.setting(LISTEN).unwrap()), format!("{:?}", Value::Char("7423".into())));
+    let listen = db.setting(LISTEN).unwrap();
+    assert!(matches!(&listen, Value::Char(s) if s.as_str() == "7423"), "{listen:?}");
     let filed = Given { name: LISTEN.to_owned(), value: Value::Exact(Decimal::new(7424, 0)), from: Some("f.toml:2:1".into()) };
     filed.set(&db).unwrap();
-    assert_eq!(format!("{:?}", db.setting(LISTEN).unwrap()), format!("{:?}", Value::Char("7424".into())));
+    let listen = db.setting(LISTEN).unwrap();
+    assert!(matches!(&listen, Value::Char(s) if s.as_str() == "7424"), "{listen:?}");
     Given { name: WORKERS.to_owned(), value: Value::Exact(Decimal::new(3, 0)), from: None }.set(&db).unwrap();
-    assert_eq!(format!("{:?}", db.setting(WORKERS).unwrap()), format!("{:?}", Value::Exact(Decimal::new(3, 0))));
+    let workers = db.setting(WORKERS).unwrap();
+    assert!(matches!(workers, Value::Exact(d) if d.units == 3_i128 && d.scale == 0_u32), "{workers:?}");
     let choice = Given { name: "JOBS.POLICY".to_owned(), value: Value::Exact(Decimal::new(1, 0)), from: None };
     let refused = choice.set(&db).unwrap_err();
     assert!(refused.starts_with("cannot set JOBS.POLICY"), "{refused}");
-    assert_eq!(format!("{:?}", db.setting("JOBS.POLICY").unwrap()), format!("{:?}", Value::Char("AUTOMATIC".into())));
+    let policy = db.setting("JOBS.POLICY").unwrap();
+    assert!(matches!(&policy, Value::Char(s) if s.as_str() == "AUTOMATIC"), "{policy:?}");
 }

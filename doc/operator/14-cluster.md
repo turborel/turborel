@@ -84,6 +84,12 @@ page node's directory holds its own users and settings, as any
 database's does. Clients connect to a compute node as to any server,
 on SERVER.PORT.
 
+A compute node listens for clients only once its range takes writes,
+and then writes its listening line to standard error. The cluster is
+ready when every compute node has written that line. A compute node
+that cannot reach its log or page nodes within its wait exits with the
+cause and never listens.
+
 ## Transactions over ranges
 
 A transaction within one range runs on that range's compute node as on
