@@ -156,10 +156,12 @@ fn fetch_through(transfer: &PluginTransfer, source: &mut Held) -> Result<Vec<Vec
     Ok(files)
 }
 
-/// Verifies: [EXTENSION] RULES.md D270, D272. A state transfer whose
+/// Verifies: [EXTENSION] RULES.md D270, D272, D3423, D3424. A state transfer whose
 /// process ends mid-chunk stops the node, its staging left part written.
-/// The node started again clears it as the next fetch begins, and that
-/// fetch stages every file whole, as the export holds them.
+/// The node started again clears it as its database opens, and the next
+/// fetch stages every file whole, as the export holds them. That staging is
+/// let go as what was fetched is dropped uninstalled, so
+/// nothing of either fetch is left.
 #[test]
 fn a_transfer_killed_mid_chunk_stops_the_node_and_the_next_fetch_starts_clean() {
     let scratch = Scratch::new("plugin-transfer-killed");
@@ -183,5 +185,5 @@ fn a_transfer_killed_mid_chunk_stops_the_node_and_the_next_fetch_starts_clean() 
     let mut expected = vec![b"image".to_vec()];
     expected.extend(source.bytes.iter().cloned());
     assert_eq!(staged, expected);
-    assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 3, "only the new fetch's files are staged");
+    assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 0, "the fetch's staging let go with it, none of the killed one's left");
 }
