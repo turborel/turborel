@@ -113,9 +113,11 @@ pub const PIECE: usize = 1 << 20;
 pub(crate) const ASK_AGAIN_TICKS: u64 = 5;
 /// \[DESIGN\] The ticks a fetch waits, once a staged write was refused
 /// at STORAGE.MAX_BYTES, before it begins again from the manifest (RULES.md
-/// D3423). They are those after which a member's room unchanged is told
-/// again (`driver/room.rs`), the cadence at which the group looks at room.
-pub(crate) const ROOM_WAIT_TICKS: u64 = crate::vr::HEARTBEAT_TICKS;
+/// D3423). They are twice those after which the replica serving lets go an
+/// export no request asks of (`driver/transfer.rs`), as each counts on its
+/// own ticks, so a fetch waiting for room holds none of the primary's
+/// checkpoints off meanwhile.
+pub(crate) const ROOM_WAIT_TICKS: u64 = crate::driver::SOURCE_IDLE_TICKS.saturating_mul(2);
 /// What a frame is called in errors.
 const FRAME: &str = "state transfer frame";
 /// A request for the manifest, or for a piece of a file.

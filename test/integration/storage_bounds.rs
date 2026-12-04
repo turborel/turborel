@@ -89,9 +89,10 @@ fn checkpointed(db: &Database) -> bool {
 /// Verifies: [DESIGN] RULES.md D3420, a checkpoint due under
 /// STORAGE.MAX_BYTES. With CHECKPOINT.AFTER_BYTES and AFTER_CHANGES far
 /// off, a checkpoint comes due once the log and the side files take
-/// `CHECKPOINT_SHARE` of the limit. Regression test (R-TEST-7). No checkpoint came before
-/// CHECKPOINT.AFTER_BYTES, a GiB, so under a smaller limit the log and the
-/// side files grew to take it, and a recovery read the whole log again.
+/// `CHECKPOINT_SHARE` of the limit. Regression test (R-TEST-7). No
+/// checkpoint came before CHECKPOINT.AFTER_BYTES, a GiB, so under a
+/// smaller limit the log and the side files grew to take it, and a
+/// recovery read the whole log again.
 #[test]
 fn a_checkpoint_comes_due_as_the_log_takes_its_share_of_the_limit() {
     let scratch = Scratch::new("bounds-checkpoint");
@@ -100,10 +101,10 @@ fn a_checkpoint_comes_due_as_the_log_takes_its_share_of_the_limit() {
     let kept = Kept::default();
     let db = opened(&dir, &kept, &[("STORAGE.MAX_BYTES", number(max))]).unwrap();
     define(&db);
-    fill(&db, 0, 8_000);
+    fill(&db, 0, 20_000);
     assert!(checkpointed(&db), "a checkpoint is taken");
     assert!(db.bytes_on_disk().unwrap() <= u64::try_from(max).unwrap());
-    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["8000".to_owned()]));
+    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["20000".to_owned()]));
 }
 
 /// Verifies: [DESIGN] RULES.md D3424, what a process killed left. A file
@@ -180,7 +181,7 @@ fn a_recovery_that_cannot_spill_within_the_limit_is_refused() {
     fill(&crashed, 0, 4_000);
     let space = crashed.space().unwrap();
     let max = walked(&dir) + space.reserve + 65536;
-    let given = [("STORAGE.MAX_BYTES", number(max)), ("JOBS.POLICY", Value::Char("MANUAL".into()))];
+    let given = [("STORAGE.MAX_BYTES", number(max)), ("MEMORY.WORK_BYTES", number(65_536)), ("JOBS.POLICY", Value::Char("MANUAL".into()))];
     let e = opened(&dir, &kept, &given).err().expect("refused");
     assert_eq!((e.code, e.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{e}");
     assert_eq!(refusals(&kept), 1, "told");
