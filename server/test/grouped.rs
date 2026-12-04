@@ -104,7 +104,7 @@ fn joined(node: &Node) -> bool {
 /// told that instead (RULES.md D1618). What the change did is tested after.
 fn changed(db: &Database, sql: &str) {
     let ran = db.session("OWNER").run(sql);
-    let halted = |e: &turborel::error::SqlError| e.code == Code::Io && e.msg.contains("D1618");
+    let halted = |e: &turborel::error::SqlError| e.code == Code::Io && e.msg.contains("halts to be started again");
     assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.code == Code::Connection || halted(e)), "{ran:?}");
 }
 
