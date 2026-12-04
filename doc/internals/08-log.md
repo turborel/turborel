@@ -372,7 +372,9 @@ it gave (D1644). The log is cut back no further than that oldest
 transaction's first record, than any table still needs, or than the
 archive has copied (D163). A checkpoint falls due after enough row
 changes or bytes written (D25, D1137), and runs as a job no transaction
-waits for.
+waits for. A log that holds its records in memory, as a replica's does,
+also asks one once the records since the last take a sixteenth of the
+memory budget, so the memory it holds is let go (D3306).
 
 ## 8.9 Recovery, the one replay
 
