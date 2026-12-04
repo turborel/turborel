@@ -32,7 +32,7 @@ pub type Shipments = Arc<BTreeMap<String, Arc<Shipped>>>;
 
 /// \[DESIGN\] (RULES.md D87, D3080) The ranking statistics a statement
 /// took of each index, by name, shared by every part of it.
-type Ranked = Arc<Mutex<BTreeMap<String, Option<Arc<dyn Statistics>>>>>;
+type Taken = Arc<Mutex<BTreeMap<String, Option<Arc<dyn Statistics>>>>>;
 
 /// The state a plan is executed in, and its statement's slot values.
 #[derive(Clone)]
@@ -48,25 +48,18 @@ pub struct Db {
     /// statement read of each index, by name (RULES.md D1578).
     shipped: Option<Shipments>,
     /// \[DESIGN\] The ranking statistics its statement took (RULES.md D3080).
-    ranked: Ranked,
+    ranked: Taken,
 }
 
 impl Db {
     /// `state`, for a plan with no slots.
     pub fn of(state: &Arc<State>) -> Db {
-        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Ranked::default() }
+        Db { state: Arc::clone(state), slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Taken::default() }
     }
 
     /// `state`, for a kept plan whose slots hold `slots` (RULES.md D610).
     pub fn slotted(state: &Arc<State>, slots: Slots) -> Db {
-        Db {
-            state: Arc::clone(state),
-            slots: Some(slots),
-            subqueries: None,
-            spread: Spread::NONE,
-            shipped: None,
-            ranked: Ranked::default(),
-        }
+        Db { state: Arc::clone(state), slots: Some(slots), subqueries: None, spread: Spread::NONE, shipped: None, ranked: Taken::default() }
     }
 
     /// Its statement's slots, executed in `state`, a copy of its own made
@@ -180,7 +173,7 @@ impl Deref for Db {
 
 impl From<Arc<State>> for Db {
     fn from(state: Arc<State>) -> Db {
-        Db { state, slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Ranked::default() }
+        Db { state, slots: None, subqueries: None, spread: Spread::NONE, shipped: None, ranked: Taken::default() }
     }
 }
 
