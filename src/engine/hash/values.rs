@@ -25,6 +25,11 @@ use crate::disk::pager::PageId;
 use crate::engine::tree::{BLinkTree, Direction, Scan, scan_owned};
 use crate::error::Result;
 
+/// \[DESIGN\] The scan of a key's tree, boxed, as few keys have a tree,
+/// so a look up of a key that has none, a UNIQUE check's most often, moves
+/// and frees a small `Values` alone (RULES.md D2907).
+type TreeScan = Box<Scan<Arc<BLinkTree>>>;
+
 /// A key's values being read. It holds the table's shape, the next page of
 /// the chain, the values read and not yet given, the trees the chain named,
 /// and the tree being read with the value of it being given and the times
@@ -36,13 +41,14 @@ struct Values {
     at: Option<Result<PageId>>,
     pending: VecDeque<Vec<u8>>,
     trees: Vec<PageId>,
-    tree: Option<Scan<Arc<BLinkTree>>>,
+    tree: Option<TreeScan>,
     repeat: Option<(Vec<u8>, u64)>,
 }
 
 impl Values {
     /// Reads the next page of the chain into `pending`, the trees it names
     /// into `trees`. Returns none once the chain is read.
+    #[inline]
     fn page(&mut self) -> Option<Result<()>> {
         let page = match self.at.take()? {
             Ok(page) => page,
@@ -87,7 +93,7 @@ impl Values {
             }
             let meta = self.trees.pop()?;
             match self.held.0.tree(meta) {
-                Ok(tree) => self.tree = Some(scan_owned(tree, Bound::Unbounded, Bound::Unbounded, Direction::Forward)),
+                Ok(tree) => self.tree = Some(scan_owned(tree, Bound::Unbounded, Bound::Unbounded, Direction::Forward).into()),
                 Err(e) => return Some(Err(e)),
             }
         }
@@ -97,6 +103,7 @@ impl Values {
 impl Iterator for Values {
     type Item = Result<Vec<u8>>;
 
+    #[inline]
     fn next(&mut self) -> Option<Result<Vec<u8>>> {
         loop {
             if let Some(value) = self.pending.pop_front() {
@@ -195,5 +202,19 @@ impl HashTable {
         }
         let Some(meta) = tree else { return Ok((false, compared)) };
         Ok((self.tree(meta)?.get(value)?.is_some(), compared.saturating_add(1)))
+    }
+}
+
+// Unit tests of the shape of a key's values (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D2907. A key's values hold its tree's
+    /// scan boxed, so they are smaller than that scan, and a look up of a
+    /// key with no tree moves none.
+    #[test]
+    fn a_keys_values_hold_its_trees_scan_boxed() {
+        assert!(size_of::<Values>() < size_of::<Scan<Arc<BLinkTree>>>(), "{} bytes", size_of::<Values>());
     }
 }
