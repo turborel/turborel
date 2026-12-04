@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use turborel::db::Database;
 use turborel::diagnostics::Event;
 use turborel::error::{Code, SqlError};
-use turborel::settings::set_last;
+use turborel::settings::{Source, set_last};
 use turborel::value::Value;
 
 use crate::config_file;
@@ -84,10 +84,11 @@ impl Held {
     /// name it. A logged setting does, as SQL sets it too and a start
     /// leaves the value kept, and so does one not declared. A node's
     /// setting does not, as a start without the line would give its
-    /// default (RULES.md D3007).
+    /// default, unless it holds its default already and has nothing to put
+    /// back (RULES.md D3007).
     fn kept_unnamed(&self, name: &str) -> bool {
         let listed = self.db.settings().unwrap_or_default();
-        !listed.iter().any(|l| l.definition.node && l.definition.name.eq_ignore_ascii_case(name))
+        !listed.iter().any(|l| l.definition.node && l.source != Source::Default && l.definition.name.eq_ignore_ascii_case(name))
     }
 
     /// The entries of its file read again, none if it has none.

@@ -129,7 +129,7 @@ pub const OPERATOR: [Mutation; 11] = [
         package: Package::Turboreld,
         breaks: "SIGHUP puts SERVER.TLS_CLIENT_CA back to empty when the file never named it, losing what SQL set (RULES.md D3007)",
         file: "turboreld/src/held.rs",
-        original: "!listed.iter().any(|l| l.definition.node && l.definition.name.eq_ignore_ascii_case(name))",
+        original: "!listed.iter().any(|l| l.definition.node && l.source != Source::Default && l.definition.name.eq_ignore_ascii_case(name))",
         replacement: "listed.iter().all(|l| l.definition.name.is_empty())",
         integration: &[],
         unit: &[RELOAD],
