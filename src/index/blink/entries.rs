@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::value::noted;
 use super::{BLinkIndex, Probe, Range, split};
 use crate::engine::key::decode_key;
-use crate::engine::tree::{BLinkTree, Direction, scan_owned};
+use crate::engine::tree::{BLinkTree, Direction, Scan, scan_owned};
 use crate::error::Result;
 use crate::index::Key;
 use crate::storage::RowId;
@@ -25,7 +25,7 @@ impl BLinkIndex {
         tree: T,
         probe: &Probe,
         (decoded, direction): (bool, Direction),
-    ) -> impl Iterator<Item = Result<(Option<Key>, RowId)>> + use<T> {
+    ) -> Within<T> {
         Self::entries_within(tree, (probe, self.range(probe)), (decoded, direction))
     }
 
@@ -35,34 +35,75 @@ impl BLinkIndex {
         tree: T,
         (probe, range): (&Probe, Option<Range>),
         (decoded, direction): (bool, Direction),
-    ) -> impl Iterator<Item = Result<(Option<Key>, RowId)>> + use<T> {
+    ) -> Within<T> {
         let checked = range.as_ref().is_some_and(|r| r.checked);
         // The range's bounds handed to the scan, not copied (RULES.md D840).
-        let mut scan = range.map(|r| scan_owned(tree, r.lower, r.upper, direction));
+        let scan = range.map(|r| scan_owned(tree, r.lower, r.upper, direction));
         // The probe is copied only to check entries by, so an exact probe's
         // search copies none. The types are read through the tree the scan
         // holds, so no reference count every search shares is written.
         let probe = checked.then(|| probe.clone());
-        let mut last = Decoded::default();
-        // Each entry borrowed from the scan, none copied (RULES.md D809).
-        std::iter::from_fn(move || {
-            loop {
-                let found = scan.as_mut()?.next_entry()?.and_then(|(held, (entry, value))| {
-                    let (key, row) = split(entry)?;
-                    noted(row, value)?;
-                    let key = (decoded || checked).then(|| last.of(key, held.types())).transpose()?;
-                    Ok((key, row))
-                });
-                let (key, row) = match found {
-                    Ok(found) => found,
-                    Err(e) => return Some(Err(e)),
-                };
-                let answers = |p: &Probe| key.as_ref().is_some_and(|k| p.answers(&k.0));
-                if probe.as_ref().is_none_or(answers) {
-                    return Some(Ok((key, row)));
-                }
+        Within { scan, probe, decoded: decoded || checked, last: Decoded::default() }
+    }
+}
+
+/// \[DESIGN\] (RULES.md D2904) The entries of a range of an index's tree,
+/// each borrowed from the scan (RULES.md D809), its key decoded if asked
+/// or checked, and given if the probe answers it. It is an iterator of its
+/// own, its step inlined, so a search boxes it alone and reads each entry
+/// in one call.
+pub(super) struct Within<T: Keyed> {
+    scan: Option<Scan<T>>,
+    /// The probe its keys are checked against, if they are.
+    probe: Option<Probe>,
+    /// Whether its keys are decoded.
+    decoded: bool,
+    last: Decoded,
+}
+
+impl<T: Keyed> Within<T> {
+    /// Its next entry, its key decoded if it is, whether or not the probe
+    /// answers it.
+    #[inline]
+    fn step(&mut self) -> Option<Result<(Option<Key>, RowId)>> {
+        let (decoded, last) = (self.decoded, &mut self.last);
+        Some(self.scan.as_mut()?.next_entry()?.and_then(|(held, (entry, value))| {
+            let (key, row) = split(entry)?;
+            noted(row, value)?;
+            let key = decoded.then(|| last.of(key, held.types())).transpose()?;
+            Ok((key, row))
+        }))
+    }
+}
+
+impl<T: Keyed> Iterator for Within<T> {
+    type Item = Result<(Option<Key>, RowId)>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let (key, row) = match self.step()? {
+                Ok(found) => found,
+                Err(e) => return Some(Err(e)),
+            };
+            let answers = |p: &Probe| key.as_ref().is_some_and(|k| p.answers(&k.0));
+            if self.probe.as_ref().is_none_or(answers) {
+                return Some(Ok((key, row)));
             }
-        })
+        }
+    }
+}
+
+/// \[DESIGN\] (RULES.md D2904) A search's entries, each with its key,
+/// as `Index::search` gives them, read from `Within` in the same call.
+pub(super) struct Keys<T: Keyed>(pub(super) Within<T>);
+
+impl<T: Keyed> Iterator for Keys<T> {
+    type Item = Result<(Key, RowId)>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        Some(self.0.next()?.and_then(|(key, row)| Ok((key.ok_or_else(super::corrupt)?, row))))
     }
 }
 
