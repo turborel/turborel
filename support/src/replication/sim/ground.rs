@@ -32,6 +32,8 @@ use super::plugged::{Plug, Unplugged};
 use super::world::locked;
 use super::{Plan, Violation, World};
 
+mod leaving;
+
 /// Moments past the end of the run's plan within which a sync waiting must
 /// have been answered, as the faults have long stopped.
 pub(super) const SYNC_GRACE: u64 = 10_000;
@@ -72,6 +74,13 @@ pub trait Host: Send {
     /// database keeps none.
     fn filled(&mut self, index: usize, full: bool) {
         let _ = (index, full);
+    }
+    /// Whether replica `index`'s database refuses statements as one whose
+    /// replica was removed (RULES.md D3331, D3333), if the host can tell.
+    /// By default it cannot.
+    fn refuses(&self, index: usize) -> Option<bool> {
+        let _ = index;
+        None
     }
 }
 
@@ -138,12 +147,14 @@ impl Ground {
         self.check_reads();
         let count = if moved.stalled { 0 } else { self.world().replicas() };
         let waiting = self.waiting.lock().unwrap().clone();
+        let mut carried = Vec::new();
         for index in 0..count {
             let Some(driver) = self.driver(index) else { continue };
             let database = self.databases.lock().unwrap()[index].clone();
             let turned = match (waiting.contains(&index), database) {
                 (false, Some(database)) => {
                     driver.share_room(&*database);
+                    carried.push(index);
                     self.inputs(index, &driver).and_then(|()| driver.carry_out(&*database))
                 }
                 (true, Some(database)) => self.inputs(index, &driver).and_then(|()| driver.serve_transfers(&*database)),
@@ -151,9 +162,11 @@ impl Ground {
             };
             let failed = turned.and_then(|()| driver.failed().map_or(Ok(()), Err));
             if let Err(e) = failed {
+                carried.retain(|&i| i != index);
                 self.failed(index, &driver, &e, top)?;
             }
         }
+        self.check_leaving(&carried);
         self.check_reads();
         let standings = self.standings();
         let mut world = self.world();

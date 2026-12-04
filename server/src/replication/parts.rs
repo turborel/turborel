@@ -11,7 +11,12 @@
 //! carries the core's messages of the part (`turborel::parts::wire`), each
 //! in a frame as the replication link's are, both ways, and ends as either
 //! side closes it. A message whose kind needs a capability the link does
-//! not speak is withheld (D1681).
+//! not speak is withheld (D1681). A message longer than the longest frame,
+//! as a morsel of many rows may be, crosses in pieces, as the group link's
+//! long messages do (`net/frames.rs`, RULES.md D3304). A reader of a build
+//! before pieces refuses the first piece as a frame too long, as it
+//! refused the whole message before, so a link writes pieces with no
+//! capability asked.
 //!
 //! A side with nothing to send sends an empty frame each heartbeat of the
 //! consensus, and a side that hears nothing for a view timeout gives the
@@ -36,7 +41,7 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::parts::{Member, PartLink, Spreader};
 use turborel_replication::{Capabilities, ReplicaId, VrOptions};
 
-use super::net::{TcpTransport, read_frame, write_frame};
+use super::net::{Counter, Pieces, TcpTransport, write_message};
 use super::shown::Links;
 
 /// \[DESIGN\] What a connection carrying a part begins with, the name of
@@ -210,7 +215,7 @@ impl Wire {
                     // link is alive.
                     Err(_) => Vec::new(),
                 };
-                if write_frame(&mut writing, &frame).await.is_err() {
+                if write_message(&mut writing, &frame).await.is_err() {
                     return;
                 }
             }
@@ -221,8 +226,12 @@ impl Wire {
             {
                 return;
             }
+            // What a part's link holds of a message not yet whole is that
+            // of one message, as a frame was before pieces.
+            let counter = Counter::default();
+            let mut pieces = Pieces::new(&counter);
             loop {
-                let frame = match tokio::time::timeout(timing.lost, read_frame(&mut reading)).await {
+                let frame = match tokio::time::timeout(timing.lost, pieces.next(&mut reading)).await {
                     Ok(Ok(frame)) => Ok(frame),
                     Ok(Err(e)) => Err(e.to_string()),
                     Err(_) => Err(format!("nothing heard for {:?}", timing.lost)),

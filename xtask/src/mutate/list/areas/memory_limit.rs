@@ -4,7 +4,10 @@
 //! limit, the defaults that follow it, the job asked as it changes, the
 //! grace a fall keeps, held and ended, memory given back, why a limit was
 //! not read, a server's share of it, a database served counted in it, the
-//! budget SERVER shows, and the purge's answer.
+//! budget SERVER shows, the purge's answer, a change the setting made
+//! taken by the job from what set it (D3323), and a reread or an apply of
+//! the settings that does not wait for a change another thread claimed
+//! (D3324), and a grace held with no transaction open (D3326).
 
 use super::super::{Mutation, Package};
 
@@ -27,7 +30,7 @@ const SHARED: &str = "memory_limit::served_databases_share_the_limit_and_show_it
 
 /// Each mechanism of the memory limit followed broken alone, and the
 /// tests that fail.
-pub const MEMORY_LIMIT: [Mutation; 14] = [
+pub const MEMORY_LIMIT: [Mutation; 18] = [
     Mutation {
         name: "memory-limit-parents-unwalked",
         package: Package::Core,
@@ -167,5 +170,45 @@ pub const MEMORY_LIMIT: [Mutation; 14] = [
         replacement: "    done != 0\n",
         integration: &[],
         unit: &["tests::a_purge_gives_freed_pages_back"],
+    },
+    Mutation {
+        name: "memory-job-takes-setting",
+        package: Package::Core,
+        breaks: "the job follows a change MEMORY.LIMIT_BYTES made, so a set may return before it is told (RULES.md D3323)",
+        file: FOLLOW,
+        original: "} else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {",
+        replacement: "} else if read.source.is_empty() || !followed.source.is_empty() {",
+        integration: &["memory_limit::a_change_of_the_limit_setting_is_followed_by_what_set_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-reread-unwaited",
+        package: Package::Core,
+        breaks: "a reread finding the limit followed returns before the thread that claimed the change applies it (RULES.md D3324)",
+        file: FOLLOW,
+        original: "            self.background().follow.wait_for_claims();\n            self.memory_settled(&st);",
+        replacement: "            self.memory_settled(&st);",
+        integration: &["memory_limit::a_reread_waits_for_a_change_another_thread_claimed"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-apply-unwaited",
+        package: Package::Core,
+        breaks: "an apply of the settings finding the limit followed sizes the budget before the claimer has (RULES.md D3324)",
+        file: FOLLOW,
+        original: "            drop(claim);\n            follow.wait_for_claims();\n",
+        replacement: "            drop(claim);\n",
+        integration: &["memory_limit::a_set_waits_for_a_change_another_thread_claimed"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-grace-unheld",
+        package: Package::Core,
+        breaks: "a fall with no transaction open holds a grace no job may end before the next fall (RULES.md D3326)",
+        file: FOLLOW,
+        original: "        if held.is_empty() {\n            st.memory.end_grace();\n        } else {",
+        replacement: "        if held.is_empty() && false {\n            st.memory.end_grace();\n        } else {",
+        integration: &["memory_limit::a_fall_with_no_transaction_open_holds_no_grace"],
+        unit: &[],
     },
 ];

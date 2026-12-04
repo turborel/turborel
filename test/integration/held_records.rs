@@ -5,15 +5,16 @@
 //! and recovers the same.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use turborel::db::{Database, LogStorage, OpenOptions, Opened, OpenedLog, StorePlace};
-use turborel::error::{Code, Result};
-use turborel::log::Log;
+use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 
-use crate::common::{Scratch, Watched, after_crash, number, rows, small_pool, sorted};
+use crate::common::{Scratch, Watched, after_crash, number, rows, setup, small_pool, sorted};
+use crate::logs::kinds;
 
 /// A log storage giving one log, which a test keeps across a crash and
 /// makes refuse appends. The database's directory holds no log of its own.
@@ -295,4 +296,79 @@ fn a_refused_abort_record_stops_the_database() {
     s.commit().unwrap();
     assert_eq!(rows(&s, "SELECT V FROM T WHERE K = 1"), Ok(vec!["after     ".into()]));
     drop((db, s, next, rolled, open_tx, crashed));
+}
+
+/// A memory log that stores each record, and answers in doubt (SQLCODE
+/// -922) the append after the `passing` that still succeed, if set, as a
+/// replica's log answers a journal write that failed after it may have
+/// queued the record's bytes (RULES.md D3401).
+struct Doubting {
+    inner: MemoryLog,
+    passing: Mutex<Option<usize>>,
+}
+
+impl Log for Doubting {
+    fn capabilities(&self) -> LogCapabilities {
+        self.inner.capabilities()
+    }
+    fn append(&self, record: &[u8]) -> Result<Lsn> {
+        let at = self.inner.append(record)?;
+        let mut passing = self.passing.lock().unwrap();
+        match passing.as_mut() {
+            Some(0) => {
+                *passing = None;
+                Err(SqlError::new(Code::InDoubt, "injected: the write failed after the record was stored"))
+            }
+            Some(n) => {
+                *n -= 1;
+                Ok(at)
+            }
+            None => Ok(at),
+        }
+    }
+    fn sync(&self, through: Lsn) -> Result<()> {
+        self.inner.sync(through)
+    }
+    fn read_from(&self, from: Lsn) -> Records<'_> {
+        self.inner.read_from(from)
+    }
+    fn truncate_before(&self, before: Lsn) -> Result<()> {
+        self.inner.truncate_before(before)
+    }
+    fn end(&self) -> Lsn {
+        self.inner.end()
+    }
+    fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
+        self.inner.bytes_between(from, to)
+    }
+}
+
+/// Verifies: [X3.135-1986 §8.2]; [DESIGN] RULES.md D3401, D25, D1258. A
+/// commit whose record the log stores and answers in doubt (SQLCODE -922)
+/// is answered in doubt, SQLSTATE 08007, never rolled back. No abort
+/// record follows its commit record, so recovery from the log commits it.
+/// The database takes no change from then on, and reads go on, its row
+/// not seen.
+///
+/// Regression test (R-TEST-7). The commit was told rolled back (SQLSTATE
+/// 40000), and an abort record was appended after its commit record,
+/// though the log may hold the commit.
+#[test]
+fn a_commit_appended_in_doubt_is_answered_in_doubt() {
+    let db = setup();
+    let log = Arc::new(Doubting { inner: MemoryLog::new(), passing: Mutex::new(None) });
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    let s = db.session("APP");
+    s.run("INSERT INTO T (ID) VALUES (10)").unwrap();
+    // The insert's record passes, and the commit record's is in doubt.
+    *log.passing.lock().unwrap() = Some(1_usize);
+    let told = s.commit().unwrap_err();
+    assert_eq!((told.code, told.sqlstate()), (Code::InDoubt, SqlState::TRANSACTION_RESOLUTION_UNKNOWN), "{told}");
+    assert_eq!(kinds(&*log), ["Insert", "Commit"], "no abort record after the commit record");
+    assert_eq!(db.log_failure().map(|e| e.code), Some(Code::InDoubt));
+    let next = db.session("APP");
+    let refused = next.run("INSERT INTO T (ID) VALUES (11)").and_then(|_| next.commit()).unwrap_err();
+    assert_eq!(refused.code, Code::Io, "{refused}");
+    assert!(refused.msg.contains("opened again"), "{refused}");
+    assert_eq!(rows(&db.session("APP"), "SELECT COUNT(*) FROM T WHERE ID = 10"), Ok(vec!["0".into()]));
 }

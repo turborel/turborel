@@ -221,8 +221,8 @@ impl Vr {
     pub(super) fn deliver(&mut self, out: &mut Vec<Output>) {
         // A database behind the window cannot be given the records it
         // lacks, so it takes a state transfer first (`opened`). One retired,
-        // its replica leaving or removed, takes nothing more (RULES.md
-        // D3330).
+        // its replica leaving or removed, takes nothing more, even from a
+        // state transfer installed after (RULES.md D3330, D3332).
         let retired = matches!(self.status, Status::Leaving | Status::Removed);
         if self.lead.serving || self.applied < self.log.first() || retired {
             return;

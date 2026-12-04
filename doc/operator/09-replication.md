@@ -265,7 +265,11 @@ link does, and records are kept all the same, since the replica takes
 them at once. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists what the
 links hold as `replication sends`, what is read of messages not yet
 whole as `replication frames taken`, and the inbox as `replication
-inbox` ([Settings](04-settings.md#following-a-memory-limit)).
+inbox` ([Settings](04-settings.md#following-a-memory-limit)). A message
+longer than a frame, as a long transaction's Append to a log node or an
+object's bytes from it, crosses a service link or a part's link in
+pieces too, and a node counts what it holds of a request not yet whole
+as `replication service pieces`.
 
 ## Serving
 
@@ -384,8 +388,14 @@ journal's or the database's, and the next waits twice as long, up to 64
 ticks of REPLICATION.TICK_MS. Meanwhile a login is refused with SQLSTATE
 08T02, as the database is being opened again. Once the disk has room the
 replica serves again and catches up with what the group committed, with
-no restart of the server. A commit whose journal write failed stays in
-doubt.
+no restart of the server. A commit whose journal write failed is told
+in doubt, SQLSTATE 08007, never rolled back, as the write may have
+reached the disk before it failed and the group may still commit it.
+The database takes no change from then until it is opened again. The
+member steps down, and whether the commit holds is known from the
+group's log once another member serves or this one serves again. A
+client that sees 08007 reads on the primary of the view after whether
+the transaction's changes are there before it runs it again.
 
 ## Commands on a replicated database
 

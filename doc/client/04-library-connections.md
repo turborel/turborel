@@ -554,6 +554,46 @@ could be guessed from offline. It holds 64 entries at most
 (`KEY_CACHE_ENTRIES`), the oldest dropped first, and drops an entry when
 a login that used it fails. It lives in the process's memory alone.
 
+## Transactions over ranges
+
+`ranges::Ranges` runs transactions over the ranges of a cluster
+([The Cluster](../operator/14-cluster.md)), each range written by its own
+compute node. It is given a `Connect`, which connects to a range's
+writer given its number, a `Route`, which says which range holds a key,
+the schema its tables are kept in, and its own number with how long a
+transaction it leaves PENDING may block others. `prepare_ranges` makes
+each range's tables if they are not there.
+
+```rust
+use std::sync::Arc;
+use std::time::Duration;
+use turborel_client::connection::{self, Trust};
+use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT};
+
+let connect: Connect = Arc::new(|range| connection::connect(format!("compute{range}:7422"), "ann", &mut Trust));
+let route: Route = Arc::new(|key: &str| if key < "m" { 1 } else { 2 });
+let ranges = Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (7, Duration::from_secs(5))));
+ranges.prepare_ranges(&[1, 2])?;
+let mut txn = ranges.begin();
+let alice: i64 = txn.get("alice")?.map_or(0, |v| v.parse().unwrap_or(0));
+let zoe: i64 = txn.get("zoe")?.map_or(0, |v| v.parse().unwrap_or(0));
+txn.put("alice", &(alice - 10).to_string());
+txn.put("zoe", &(zoe + 10).to_string());
+txn.commit()?;
+```
+
+`get` reads a key as of the transaction's timestamp, and `put` holds a
+write until `commit`. `commit` prepares every range written, records the
+transaction COMMITTED at the first range written, its anchor, and then
+applies the writes. The transactions so run are serializable. A commit
+fails with `RangeError::Conflict` if another transaction got in its way,
+rolled back, to be run again, and with `RangeError::Unknown` if the
+anchor's answer was lost, when it may have committed. `prepare` runs the
+commit's first phase alone. A transaction prepared and then dropped
+blocks the keys it wrote until a reader meets one past its deadline and
+aborts it. Each client is given its own number, so no two take the same
+timestamp.
+
 ## See also
 
 - [The Client Library](03-library.md), for connecting and running statements.

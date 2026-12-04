@@ -235,6 +235,10 @@ never decodes (D57, 12.1). A replicated log is another `Log`, whose sync
 returns once the group has committed the record, so the commit point
 stays the core's. The consensus built in is Viewstamped Replication, a
 deterministic state machine that a simulator can drive (12.3, 12.9).
+A cluster takes the same parts apart over nodes (D3100, 14.1). Log
+nodes keep each range's log as a group whose members hold only the log,
+page nodes keep its pages, and a compute node writes it holding nothing,
+its log the service's through the same `Log` contract.
 
 Plug-ins reach the same contracts the built-in parts fill, in three tiers
 (13.1). A program that embeds Turborel hands it objects in its own

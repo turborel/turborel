@@ -16,7 +16,8 @@
 //! the limit and leave room for what reserves nothing.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock};
+use std::thread::ThreadId;
 
 use crate::error::{Code, Result, SqlError};
 use crate::txn::TxId;
@@ -204,6 +205,26 @@ pub(crate) struct Follow {
     /// Whether a pool let frames go at the last look, so memory is given
     /// back once more after.
     pub(crate) settling: AtomicBool,
+    /// The threads following a change of the limit now, each until it has
+    /// applied the settings and told the change (RULES.md D3324).
+    claims: Mutex<Vec<ThreadId>>,
+    /// Told as a claim ends.
+    ended: Condvar,
+}
+
+/// \[DESIGN\] A thread's claim to follow a change of the limit, ended as
+/// it is dropped (RULES.md D3324).
+pub(crate) struct Claim<'a>(&'a Follow);
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let me = std::thread::current().id();
+        let mut claims = self.0.claims.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(at) = claims.iter().position(|t| *t == me) {
+            claims.swap_remove(at);
+        }
+        self.0.ended.notify_all();
+    }
 }
 
 impl Follow {
@@ -215,6 +236,26 @@ impl Follow {
     /// Makes `source` the one followed.
     pub(crate) fn set_source(&self, source: Arc<dyn LimitSource>) {
         *self.source.write().unwrap_or_else(PoisonError::into_inner) = Some(source);
+    }
+
+    /// This thread's claim to follow the change it found, held until the
+    /// settings are applied and the change told.
+    pub(crate) fn claim(&self) -> Claim<'_> {
+        self.claims.lock().unwrap_or_else(PoisonError::into_inner).push(std::thread::current().id());
+        Claim(self)
+    }
+
+    /// Waits until no other thread follows a change it claimed, so what
+    /// finds the limit already followed sees it applied and told. A claim
+    /// of this thread's own, as a plug-in told the settings sets one
+    /// again, is not waited for. No lock is held while a claim's settings
+    /// are applied, as they reach plug-ins (RULES.md R-ERR-4).
+    pub(crate) fn wait_for_claims(&self) {
+        let me = std::thread::current().id();
+        let mut claims = self.claims.lock().unwrap_or_else(PoisonError::into_inner);
+        while claims.iter().any(|t| *t != me) {
+            claims = self.ended.wait(claims).unwrap_or_else(PoisonError::into_inner);
+        }
     }
 }
 

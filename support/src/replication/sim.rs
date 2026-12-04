@@ -6,8 +6,10 @@
 //! sync of their journals waiting as long. Disks fill a while, and their
 //! replicas are started again in place. The group is reconfigured, with
 //! spares joining as members leave, and its primacy handed over. The
-//! primary's database appends records. The [`Checker`] checks every step. Then, with the faults
-//! stopped, the group must converge. Every member's database must hold the
+//! primary's database appends records. The [`Checker`] checks every step.
+//! A replica that learns an epoch without it must be told it was removed,
+//! its database refusing statements, by the end of its driver's turn
+//! (RULES.md D3333). Then, with the faults stopped, the group must converge. Every member's database must hold the
 //! committed log, and every replica that left must be removed. A failure
 //! names its seed, so its run can be made again exactly.
 //!
@@ -28,6 +30,7 @@ pub mod plans;
 mod plugged;
 mod rng;
 mod seeding;
+mod service;
 mod speech;
 mod world;
 
@@ -49,6 +52,7 @@ pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
 pub use plugged::{ALL_PARTS, Part, Plug, Plugging};
 pub use rng::{PER_MILLE, Rng};
+pub use service::{Relays, ServiceReport, simulate_service};
 pub use speech::Speech;
 pub use world::{Moved, World};
 
@@ -265,7 +269,12 @@ impl Model {
 }
 
 impl Standby for Model {
+    /// One retired refuses records, as a real database does (RULES.md
+    /// D3332).
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn> {
+        if self.retired() {
+            return Err(SqlError::new(Code::TransactionState, "[TOOL] records delivered to a retired database"));
+        }
         let mut last = Lsn(0);
         for read in records {
             let (at, record) = read?;
@@ -387,6 +396,9 @@ impl Host for Models {
 
     fn transfer(&mut self, _index: usize) -> Arc<dyn StateTransfer> {
         Arc::new(WholeFiles::new(Arc::new(MemoryFileSystem::new()), PathBuf::from("/transfer")))
+    }
+    fn refuses(&self, index: usize) -> Option<bool> {
+        self.model(index).map(|model| model.retired())
     }
 }
 

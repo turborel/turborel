@@ -1,0 +1,214 @@
+//! \[EXTENSION\] The one listener of a node of the cluster's services
+//! (RULES.md D3103). A log node is a member of many groups, one a range,
+//! and a page node serves many, each over one address. So the hub takes
+//! every connection. A member's link names its group in its offer
+//! (RULES.md D1683), and the hub hands it to that group's transport, which
+//! reads it as its own listener would. A client's link begins with the
+//! service's hello, `TBSERV`, and carries its requests, each a frame
+//! answered by a frame (`turborel_replication::service`).
+//!
+//! A request is answered on a thread that may block, as a sync waits for
+//! its position to commit. A link's requests are answered in order, and a
+//! client wanting more at once opens more links.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+use turborel::db::Database;
+use turborel::diagnostics::{Event, ReplicaChange};
+use turborel::error::{Code, Result, SqlError};
+use turborel_replication::service::{Answer, Refusal, Request};
+
+use super::super::member_tls::Security;
+use super::frames::{Pieces, write_message};
+use super::queue::Counter;
+use super::{HELLO, TcpTransport, hello, host_and_port, refused, sockets};
+use crate::listening::addresses;
+
+/// \[EXTENSION\] The hello of a client's link to a service, its name and
+/// version.
+pub const SERVICE_HELLO: &[u8; 8] = b"TBSERV\0\x01";
+
+/// \[EXTENSION\] What a node behind a hub serves.
+pub trait Serve: Send + Sync {
+    /// The answer to a client's `request`. It may block, as a sync waits.
+    fn answer(&self, request: &Request) -> Answer;
+    /// The transport of `group`, whose member's link the hub took. None if
+    /// the node holds no member of it. It may wait for the node's groups,
+    /// which a group being opened holds, so the hub asks it on a blocking
+    /// thread.
+    fn transport(&self, group: u64) -> Option<Arc<TcpTransport>>;
+}
+
+/// \[EXTENSION\] A node's listener for its groups' links and its clients'.
+pub struct Hub {
+    listen: String,
+    security: Option<Security>,
+    tick: Duration,
+    serve: Arc<dyn Serve>,
+    tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// The transports that took a link, by group, which a stop ends.
+    taken: Mutex<BTreeMap<u64, Arc<TcpTransport>>>,
+    /// The groups held by no member here whose links were refused and told
+    /// once, until one is held. A peer links again every few ticks, so the
+    /// refusal is told once, not at each try.
+    unheld: Mutex<BTreeSet<u64>>,
+    /// The bytes held of requests read in pieces and not yet whole,
+    /// counted in the budget of the database the hub serves through
+    /// (`SERVICE_RESERVATION`, RULES.md D3304).
+    pieces: Counter,
+}
+
+/// \[DESIGN\] What MEMORY_RESERVATIONS calls the bytes held of requests
+/// read in pieces and not yet whole.
+pub(super) const SERVICE_RESERVATION: &str = "replication service pieces";
+
+impl Hub {
+    /// \[EXTENSION\] The hub listening at `listen`, its links secured by
+    /// `db`'s member TLS if its settings name it, serving `serve`.
+    ///
+    /// # Errors
+    ///
+    /// As `Security::of`.
+    pub fn new(db: &Database, (listen, tick): (String, Duration), serve: Arc<dyn Serve>) -> Result<Hub> {
+        let security = Security::of(db)?;
+        let (tasks, taken, unheld, pieces) = (Mutex::default(), Mutex::default(), Mutex::default(), Counter::default());
+        Ok(Hub { listen, security, tick, serve, tasks, taken, unheld, pieces })
+    }
+
+    /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
+    /// as a client dialling the name tries each, what happens told through
+    /// `db` (RULES.md D3103).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its address is malformed, -915 if it can listen at
+    /// none of them.
+    pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
+        self.pieces.count_in(&db.memory_budget()?, SERVICE_RESERVATION)?;
+        let (host, port) = host_and_port(&self.listen)?;
+        let mut failed = refused(&format!("{} names no address", self.listen));
+        let mut listening = false;
+        for address in addresses(&host, port)? {
+            let listener = match runtime.block_on(TcpListener::bind(address)) {
+                Ok(listener) => listener,
+                Err(e) => {
+                    failed = SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3103: cannot listen at {address}: {e}"));
+                    continue;
+                }
+            };
+            let (accepting, telling) = (Arc::clone(self), db.clone());
+            let task = runtime.spawn(async move { accepting.accept_all(listener, telling).await });
+            self.tasks.lock().unwrap_or_else(PoisonError::into_inner).push(task);
+            listening = true;
+        }
+        if listening { Ok(()) } else { Err(failed) }
+    }
+
+    /// \[EXTENSION\] Stops listening and reading, every link ended.
+    pub fn stop(&self) {
+        for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+            task.abort();
+        }
+        self.taken.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// Takes connections until stopped, each read on a task of its own.
+    async fn accept_all(self: Arc<Self>, listener: TcpListener, db: Database) {
+        loop {
+            let (stream, peer) = match sockets::accepted(&listener, self.tick).await {
+                Ok(accepted) => accepted,
+                Err(e) => {
+                    if e.kind() != std::io::ErrorKind::Interrupted {
+                        tokio::time::sleep(self.tick).await;
+                    }
+                    continue;
+                }
+            };
+            let (reading, telling) = (Arc::clone(&self), db.clone());
+            let task = tokio::spawn(async move {
+                let read = match stream {
+                    Ok(stream) => reading.read_all(stream).await,
+                    Err(why) => Err(why),
+                };
+                // A refusal told already reads as no reason.
+                if let Err(why) = read
+                    && !why.is_empty()
+                {
+                    telling.tell(&Event::Replica { change: ReplicaChange::ConnectionRefused { peer: peer.to_string(), why } });
+                }
+            });
+            let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+            tasks.retain(|t| !t.is_finished());
+            tasks.push(task);
+        }
+    }
+
+    /// Reads a connection, secured if the links are.
+    async fn read_all(&self, stream: TcpStream) -> std::result::Result<(), String> {
+        match &self.security {
+            Some(security) => {
+                let secured = security.acceptor().accept(stream).await.map_err(|e| format!("TLS refused: {e}"))?;
+                self.route(secured).await
+            }
+            None => self.route(stream).await,
+        }
+    }
+
+    /// Reads the hello of `stream`, and hands it to its group's transport
+    /// or answers its requests. A member's link for a group held by no
+    /// member here is refused, told the first time and then with no
+    /// reason, an empty one, until the group is held.
+    async fn route<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+        let mut bytes = [0_u8; hello::LEN];
+        stream.read_exact(&mut bytes).await.map_err(|e| format!("no hello: {e}"))?;
+        let (name, from) = hello::read_hello(&bytes);
+        if name == SERVICE_HELLO.as_slice() {
+            return self.answer_all(stream).await;
+        }
+        if name != HELLO.as_slice() {
+            return Err("not a hello of a member or a client of the cluster".to_owned());
+        }
+        let offered = hello::offered(&mut stream).await?;
+        let group = offered.0.map_or(hello::ONE_GROUP, |offer| offer.group);
+        // Finding the transport may wait while a group is opened, reading
+        // its files, so it runs on a blocking thread and holds no I/O
+        // thread the links need.
+        let serve = Arc::clone(&self.serve);
+        let found =
+            tokio::task::spawn_blocking(move || serve.transport(group)).await.map_err(|e| format!("the link's thread ended: {e}"))?;
+        let Some(transport) = found else {
+            let first = self.unheld.lock().unwrap_or_else(PoisonError::into_inner).insert(group);
+            return Err(if first { format!("this node is a member of no group {group} yet") } else { String::new() });
+        };
+        self.unheld.lock().unwrap_or_else(PoisonError::into_inner).remove(&group);
+        self.taken.lock().unwrap_or_else(PoisonError::into_inner).insert(group, Arc::clone(&transport));
+        transport.hosted_frames(stream, from, offered).await
+    }
+
+    /// Answers each request `stream` carries, in order, until it ends,
+    /// each a message read and written in as many pieces as its length
+    /// needs (RULES.md D3304).
+    async fn answer_all<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(&self, mut stream: S) -> std::result::Result<(), String> {
+        let mut pieces = Pieces::new(&self.pieces);
+        loop {
+            let frame = pieces.next(&mut stream).await.map_err(|e| format!("a client's link ended: {e}"))?;
+            let answer = match Request::decode(&frame) {
+                Ok(request) => {
+                    let serve = Arc::clone(&self.serve);
+                    tokio::task::spawn_blocking(move || serve.answer(&request))
+                        .await
+                        .unwrap_or_else(|e| Answer::Refused(Refusal::Failed(format!("the request's thread ended: {e}"))))
+                }
+                Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
+            };
+            let bytes = answer.encode().map_err(|e| e.to_string())?;
+            write_message(&mut stream, &bytes).await.map_err(|e| format!("an answer not written: {e}"))?;
+        }
+    }
+}

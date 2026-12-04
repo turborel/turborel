@@ -79,6 +79,9 @@ pub struct KeptCheckpoint {
     pub start: u64,
     /// The wall time of its last commit.
     pub wall: i64,
+    /// \[EXTENSION\] The manifest naming the files as it left them, which
+    /// a compute node reads the files as of (RULES.md D3107).
+    pub manifest: u64,
 }
 
 /// \[DESIGN\] A file system that keeps versions of a database's files, an
@@ -252,7 +255,7 @@ impl Versions for StoreFileSystem {
         Ok(kept
             .iter()
             .filter(|k| made.contains(&keys::checkpoint(&space.name, k.through, k.seq)))
-            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall })
+            .map(|k| KeptCheckpoint { through: k.through, start: k.start, wall: k.wall, manifest: k.seq })
             .collect())
     }
 

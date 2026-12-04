@@ -8,7 +8,8 @@
 //!
 //! This module is the one registry of the frames' first bytes. A frame of
 //! the group's link (TBREPL) is told by its first byte, its tag, and a
-//! message of a part's link (TBPART) by its first byte too, its kind. A new
+//! message of a part's link (TBPART) by its first byte too, its kind, as
+//! is a message of a service link (TBSERV, RULES.md D3102). A new
 //! tag or kind is taken here and nowhere else, with the capability it
 //! needs if any, so no two ever meet. A capability is a bit of a u64, taken
 //! here once and never given to another, so a later build adds one by a
@@ -172,6 +173,57 @@ pub fn replaceable(frame: &[u8]) -> Option<u8> {
     frame.first().copied().filter(|tag| REPLACEABLE.contains(tag))
 }
 
+/// \[EXTENSION\] The first bytes of a service link's frames (TBSERV,
+/// RULES.md D3102), requests from 1 up and answers from 0x81 up.
+pub mod service {
+    /// What a node holds of a group.
+    pub const STATUS: u8 = 1;
+    /// Make a group new.
+    pub const CREATE: u8 = 2;
+    /// Claim a group's log for a writer.
+    pub const CLAIM: u8 = 3;
+    /// Append records.
+    pub const APPEND: u8 = 4;
+    /// Wait for a position committed.
+    pub const SYNC: u8 = 5;
+    /// Read committed records.
+    pub const READ: u8 = 6;
+    /// The floor below which records may go.
+    pub const FLOOR: u8 = 7;
+    /// Pin a checkpoint.
+    pub const PIN: u8 = 8;
+    /// Let a pin go.
+    pub const UNPIN: u8 = 9;
+    /// Read an object's bytes.
+    pub const GET: u8 = 10;
+    /// List objects.
+    pub const LIST: u8 = 11;
+    /// An object's size.
+    pub const SIZE: u8 = 12;
+    /// Done.
+    pub const DONE: u8 = 0x81;
+    /// A group's status.
+    pub const STATUS_IS: u8 = 0x82;
+    /// A claim taken.
+    pub const CLAIMED: u8 = 0x83;
+    /// Positions appended.
+    pub const APPENDED: u8 = 0x84;
+    /// A position committed.
+    pub const SYNCED: u8 = 0x85;
+    /// Records read.
+    pub const RECORDS: u8 = 0x86;
+    /// A checkpoint pinned.
+    pub const PINNED: u8 = 0x87;
+    /// An object's bytes.
+    pub const BYTES: u8 = 0x88;
+    /// Objects' names.
+    pub const NAMES: u8 = 0x89;
+    /// An object's size.
+    pub const SIZE_IS: u8 = 0x8A;
+    /// A refusal.
+    pub const REFUSED: u8 = 0x8B;
+}
+
 /// \[DESIGN\] A first byte of a link's frames, what it is called, and the
 /// capability it needs, if any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,6 +280,34 @@ pub const PART_KINDS: [Tag; 7] = [
     base(turborel::parts::wire::STARTED, "STARTED"),
     base(turborel::parts::wire::ROWS, "ROWS"),
     base(turborel::parts::wire::DONE, "DONE"),
+];
+
+/// \[EXTENSION\] Every kind of a service link's frames (TBSERV), each
+/// once. None needs a capability.
+pub const SERVICE_KINDS: [Tag; 23] = [
+    base(service::STATUS, "STATUS"),
+    base(service::CREATE, "CREATE"),
+    base(service::CLAIM, "CLAIM"),
+    base(service::APPEND, "APPEND"),
+    base(service::SYNC, "SYNC"),
+    base(service::READ, "READ"),
+    base(service::FLOOR, "FLOOR"),
+    base(service::PIN, "PIN"),
+    base(service::UNPIN, "UNPIN"),
+    base(service::GET, "GET"),
+    base(service::LIST, "LIST"),
+    base(service::SIZE, "SIZE"),
+    base(service::DONE, "DONE"),
+    base(service::STATUS_IS, "STATUSIS"),
+    base(service::CLAIMED, "CLAIMED"),
+    base(service::APPENDED, "APPENDED"),
+    base(service::SYNCED, "SYNCED"),
+    base(service::RECORDS, "RECORDS"),
+    base(service::PINNED, "PINNED"),
+    base(service::BYTES, "BYTES"),
+    base(service::NAMES, "NAMES"),
+    base(service::SIZE_IS, "SIZEIS"),
+    base(service::REFUSED, "REFUSED"),
 ];
 
 /// \[DESIGN\] A set of capabilities, as a hello carries it, a bit each.

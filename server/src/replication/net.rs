@@ -32,10 +32,13 @@
 //! a few ticks is dropped and made again (`net/alive.rs`, RULES.md D1621).
 
 mod alive;
+mod asking;
 mod frames;
 mod hello;
+mod hub;
 mod linked;
 mod queue;
+mod sending;
 mod sockets;
 
 use std::collections::BTreeMap;
@@ -55,11 +58,14 @@ use turborel_replication::capabilities::OFFERS;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
-pub(super) use self::frames::{read_frame, write_frame};
+pub use self::asking::{Ask, Asking, client_tls};
+pub(super) use self::frames::{Pieces, host_and_port, read_frame, within, write_frame, write_message};
 use self::hello::Offer;
+pub use self::hub::{Hub, SERVICE_HELLO, Serve};
 use self::linked::Linked;
 pub use self::linked::members_of;
-use self::queue::{Counter, Queue, Queued, Sends};
+pub(super) use self::queue::Counter;
+use self::queue::{Queue, Queued, Sends};
 use super::member_tls::Security;
 use super::shown::Links;
 use crate::listening::addresses;
@@ -125,13 +131,6 @@ fn refused(why: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D57: {why}"))
 }
 
-/// The host and port of `address`, as `host:port`.
-pub(super) fn host_and_port(address: &str) -> Result<(String, u16)> {
-    let (host, port) = address.rsplit_once(':').ok_or_else(|| refused(&format!("{address} is not host:port")))?;
-    let port = port.parse::<u16>().map_err(|_| refused(&format!("{address} is not host:port")))?;
-    Ok((host.trim().to_owned(), port))
-}
-
 impl TcpTransport {
     /// The transport of member `me` of `members`, listening at `listen`,
     /// secured by `security` if any, its frames arriving in `inbox`.
@@ -179,6 +178,28 @@ impl TcpTransport {
         })
     }
 
+    /// \[EXTENSION\] The transport of member `me` of `members`, a group
+    /// `group` a node's hub hosts (RULES.md D3103), secured as `db`'s
+    /// member TLS settings say, ticking every `tick`. Its frames arrive in
+    /// the inbox it gives.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if `me` is no member; as `Security::of`.
+    pub(crate) fn hosted(
+        db: &Database,
+        (me, members): (ReplicaId, BTreeMap<ReplicaId, String>),
+        (tick, group): (Duration, u64),
+    ) -> Result<(Arc<TcpTransport>, Arc<Inbox>)> {
+        let inbox = Arc::new(Inbox::default());
+        let links = Arc::new(Links::new(me, &members));
+        let listen = members.get(&me).cloned().unwrap_or_default();
+        let made = TcpTransport::new((me, members), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), links))?;
+        let transport = Arc::new(made.in_group(group));
+        transport.remember();
+        Ok((transport, inbox))
+    }
+
     /// \[EXTENSION\] Listens, and makes the links to the other members, on
     /// `runtime`. Frames arrived go to the inbox, and `asker` asks for the
     /// driver's job. What happens is told through `db`, and the frames its
@@ -206,6 +227,26 @@ impl TcpTransport {
         drop(tasks);
         self.keep_links();
         Ok(())
+    }
+
+    /// \[EXTENSION\] Serves as one of the groups a node's hub hosts
+    /// (RULES.md D3103). It listens at nothing of its own, the hub handing
+    /// it the connections of its group's members, and makes the links to
+    /// the other members on `runtime`. Frames arrived go to the inbox, and
+    /// `asker` asks for the driver's job. What happens is told through
+    /// `db`, the node's database.
+    pub(crate) fn serve_hosted(self: &Arc<Self>, runtime: &Handle, db: &Database, asker: JobAsker) {
+        drop(self.asker.set(asker));
+        drop(self.serving.set((runtime.clone(), db.clone())));
+        self.keep_links();
+    }
+
+    /// \[EXTENSION\] It, a member of `group`, its links' offers naming
+    /// that group (RULES.md D1683, D3103).
+    #[must_use]
+    fn in_group(mut self, group: u64) -> TcpTransport {
+        self.group = group;
+        self
     }
 
     /// Remembers itself, weakly, so a reconfiguration spawns the tasks
@@ -328,10 +369,37 @@ impl TcpTransport {
         if name != HELLO.as_slice() && !part {
             return Err("not a replica's hello".to_owned());
         }
+        let offered = hello::offered(&mut stream).await?;
+        self.member_frames(stream, (from, part), offered, (asker, db)).await
+    }
+
+    /// \[EXTENSION\] Reads the frames of `stream`, a connection a node's
+    /// hub took for this transport's group, its hello and offer read
+    /// (RULES.md D3103). The transport must serve (`serve_hosted`).
+    pub(super) async fn hosted_frames<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        stream: S,
+        from: ReplicaId,
+        offered: (Option<Offer>, Option<Vec<u8>>),
+    ) -> std::result::Result<(), String> {
+        let (Some(asker), Some((_, db))) = (self.asker.get(), self.serving.get()) else {
+            return Err(format!("group {} does not serve yet", self.group));
+        };
+        self.member_frames(stream, (from, false), offered, (asker, db)).await
+    }
+
+    /// Reads the frames of `stream`, from member `from`, whose offer and
+    /// first frame were read, into the inbox, or serves the part it asks.
+    async fn member_frames<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        &self,
+        mut stream: S,
+        (from, part): (ReplicaId, bool),
+        (theirs, first): (Option<Offer>, Option<Vec<u8>>),
+        (asker, db): (&JobAsker, &Database),
+    ) -> std::result::Result<(), String> {
         if !self.linked.lock().unwrap_or_else(PoisonError::into_inner).linked(from) || from == self.me {
             return Err(format!("member {} is no other member", from.0));
         }
-        let (theirs, first) = hello::offered(&mut stream).await?;
         self.linked.lock().unwrap_or_else(PoisonError::into_inner).offered(from, (theirs.is_some(), theirs.and_then(|t| t.threads)));
         let spoken = hello::answer(&mut stream, self.offer(), (from, theirs)).await?;
         if part {
@@ -401,15 +469,6 @@ impl TcpTransport {
         // them, would refuse an offer as a part's message (RULES.md D1680).
         let offering = self.capabilities(member).is_some_and(|c| c.has(OFFERS));
         self.connect((&address, member), (super::parts::HELLO, offering)).await
-    }
-
-    /// \[DESIGN\] Tells that the link to `to` dropped `dropped` frames past
-    /// its bound of `bound` bytes since it last told, once the transport
-    /// serves (RULES.md D3303).
-    fn tell_dropping(&self, to: ReplicaId, bound: usize, dropped: u64) {
-        let Some((_, db)) = self.serving.get() else { return };
-        let bound = u64::try_from(bound).unwrap_or(u64::MAX);
-        db.tell(&Event::Replica { change: ReplicaChange::SendsDropped { member: to.0, bound, dropped } });
     }
 
     /// \[DESIGN\] What this member offers of itself on a link (RULES.md
@@ -489,23 +548,7 @@ impl Transport for TcpTransport {
     /// queue's bound is told as the link starts dropping. A frame to this
     /// replica itself is put in its inbox.
     fn send_shared(&self, to: ReplicaId, frame: &Arc<[u8]>) -> Result<()> {
-        if to == self.me {
-            self.inbox.push(to, frame.to_vec());
-            if let Some(asker) = self.asker.get() {
-                asker.ask();
-            }
-            return Ok(());
-        }
-        let (queue, bound) = {
-            let mut linked = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
-            linked.let_go();
-            let queue = linked.queues.get(&to).ok_or_else(|| refused(&format!("replica {} is no member of the group", to.0)))?;
-            (Arc::clone(queue), self.sends.bound(linked.queues.len()))
-        };
-        if let Queued::Dropped { told: Some(dropped) } = queue.push(Arc::clone(frame), bound) {
-            self.tell_dropping(to, bound, dropped);
-        }
-        Ok(())
+        self.queued(to, frame)
     }
 
     fn members(&self) -> Vec<ReplicaId> {
@@ -553,17 +596,4 @@ impl Transport for TcpTransport {
         }
         Ok(())
     }
-}
-
-/// What `connecting` makes of a connection to `address`, given `attempt`
-/// to do so.
-pub(super) async fn within<T>(
-    attempt: Duration,
-    address: &str,
-    connecting: impl Future<Output = std::io::Result<T>>,
-) -> std::result::Result<T, String> {
-    tokio::time::timeout(attempt, connecting)
-        .await
-        .map_err(|_| format!("{address}: no answer within {attempt:?}"))?
-        .map_err(|e| format!("{address}: {e}"))
 }

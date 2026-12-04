@@ -65,15 +65,16 @@ impl Consensus for Restless {
 }
 
 /// What makes a replica alone again from `log`, as its node would start,
-/// its consensus restless if `restless` says so.
-fn remaking(log: &Arc<Watched>, restless: bool) -> Remake {
-    let log = Arc::clone(log);
+/// its consensus restless while `restless`, if given, fails its appends.
+fn remaking(log: Arc<dyn Log>, restless: Option<Arc<Watched>>) -> Remake {
     Arc::new(move || {
-        let kept: Arc<dyn Log> = log.clone();
-        let (opened, recovered) = LogJournal::open(kept)?;
+        let (opened, recovered) = LogJournal::open(Arc::clone(&log))?;
         let vr = Vr::restart(&configuration(&[ReplicaId(1_u32)]), ReplicaId(1_u32), options(), recovered.clone(), 7_u64)?;
         let journal: Box<dyn Journal> = Box::new(opened);
-        let vr: Box<dyn Consensus> = if restless { Box::new(Restless { vr, log: Arc::clone(&log) }) } else { Box::new(vr) };
+        let vr: Box<dyn Consensus> = match &restless {
+            Some(watched) => Box::new(Restless { vr, log: Arc::clone(watched) }),
+            None => Box::new(vr),
+        };
         Ok((vr, journal, recovered))
     })
 }
@@ -81,10 +82,9 @@ fn remaking(log: &Arc<Watched>, restless: bool) -> Remake {
 /// A replica alone, its journal over `log`, its database following it,
 /// run as its jobs, started again by `remaking`, restless as `restless`
 /// says.
-fn alone(log: &Arc<Watched>, restless: bool) -> (Arc<Driver>, Database, turborel::threads::JobHandle) {
+pub(crate) fn alone(log: &Arc<dyn Log>, restless: Option<Arc<Watched>>) -> (Arc<Driver>, Database, turborel::threads::JobHandle) {
     let vr = Vr::new(&configuration(&[ReplicaId(1_u32)]), ReplicaId(1_u32), options()).unwrap();
-    let kept: Arc<dyn Log> = log.clone();
-    let (journal, _) = LogJournal::open(kept).unwrap();
+    let (journal, _) = LogJournal::open(Arc::clone(log)).unwrap();
     let tick = Duration::from_millis(1_u64);
     let driver = Driver::new(Parts {
         consensus: Box::new(vr),
@@ -106,13 +106,13 @@ fn alone(log: &Arc<Watched>, restless: bool) -> (Arc<Driver>, Database, turborel
     db.set_log_storage(Box::new(GroupLogs::of(Arc::clone(&driver)))).unwrap();
     let holds = db.open_following(&fs, Path::new("/db"), &OpenOptions::default()).unwrap();
     driver.join(holds).unwrap();
-    let job = DriverJob::restarting(&db, &driver, tick, remaking(log, restless)).unwrap();
+    let job = DriverJob::restarting(&db, &driver, tick, remaking(Arc::clone(log), restless)).unwrap();
     (driver, db, job)
 }
 
 /// Runs `db`'s jobs, `job` asked for, until `done` or 2000 tries pass, a
 /// millisecond apart.
-fn run_until(db: &Database, job: turborel::threads::JobHandle, done: &dyn Fn() -> bool) -> bool {
+pub(crate) fn run_until(db: &Database, job: turborel::threads::JobHandle, done: &dyn Fn() -> bool) -> bool {
     for _ in 0_u32..2000_u32 {
         if done() {
             return true;
@@ -137,7 +137,8 @@ fn run_until(db: &Database, job: turborel::threads::JobHandle, done: &dyn Fn() -
 #[test]
 fn a_replica_whose_journal_failed_serves_again_once_it_writes() {
     let log = Arc::new(Watched::default());
-    let (driver, db, job) = alone(&log, false);
+    let journal: Arc<dyn Log> = Arc::<Watched>::clone(&log);
+    let (driver, db, job) = alone(&journal, None);
     assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     let s = db.session("APP");
@@ -176,7 +177,8 @@ fn a_replica_whose_journal_failed_serves_again_once_it_writes() {
 #[test]
 fn a_replica_failing_again_as_it_starts_has_its_database_opened_again() {
     let log = Arc::new(Watched::default());
-    let (driver, db, job) = alone(&log, true);
+    let journal: Arc<dyn Log> = Arc::<Watched>::clone(&log);
+    let (driver, db, job) = alone(&journal, Some(Arc::clone(&log)));
     assert!(run_until(&db, job, &|| driver.serving().is_some()), "it serves");
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER)").unwrap();
     let s = db.session("APP");

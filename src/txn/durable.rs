@@ -53,7 +53,45 @@ fn in_doubt() -> SqlError {
     .with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
 }
 
+/// The failure of a commit whose record's write failed of `e`, as
+/// `refused` words a commit rolled back. One answered in doubt (SQLCODE
+/// -922), as a replica's log answers a journal write that failed after it
+/// may have queued the record's bytes, is SQLCODE -922 too, never rolled
+/// back, as the record may stand (RULES.md D3401). Its changes are undone
+/// here, and recovery from the log tells whether it committed.
+pub(super) fn commit_unwritten(e: &SqlError, refused: impl FnOnce(String) -> SqlError) -> SqlError {
+    if e.code != Code::InDoubt {
+        return refused(format!("the commit record could not be written: {}", e.described()));
+    }
+    SqlError::new(
+        Code::InDoubt,
+        format!(
+            "[DESIGN] RULES.md D3401: the commit record may stand in the log though its write failed, so whether the transaction committed is known only once the database is opened again and recovered from its log: {}",
+            e.described()
+        ),
+    )
+    .with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
+}
+
 impl Transactions {
+    /// \[DESIGN\] `appended`, a log's answer to an append of a
+    /// transaction's records or a definition. One in doubt (SQLCODE -922)
+    /// may have stored the record, so the database takes no change from
+    /// then on and no commit is durable, as after a failed sync, until it
+    /// is opened again and recovered from what its log holds (RULES.md
+    /// D3401, D25).
+    ///
+    /// # Errors
+    ///
+    /// `appended`'s.
+    pub(crate) fn appended<T>(&self, appended: Result<T>) -> Result<T> {
+        appended.inspect_err(|e| {
+            if e.code == Code::InDoubt {
+                self.stop_changes(e);
+            }
+        })
+    }
+
     /// A commit timestamp, later than every one given out before, held
     /// until the commit ends.
     pub(super) fn commit_timestamp(&self) -> Committing<'_> {

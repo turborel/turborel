@@ -1,5 +1,5 @@
-// Unit tests of a link's frames and pieces (RULES.md R-TEST-1, D57,
-// D3304).
+// Unit tests of a link's frames and pieces, a service link's among them
+// (RULES.md R-TEST-1, D57, D3102, D3304).
 
 use super::*;
 
@@ -113,5 +113,43 @@ fn a_message_within_a_piece_is_one_frame() {
         let mut written = Vec::new();
         write_message(&mut written, b"short").await.unwrap();
         assert_eq!(read_frame(&mut written.as_slice()).await.unwrap(), b"short");
+    });
+}
+
+/// Verifies: [DESIGN] RULES.md D3102, D3304. Over a service link, a
+/// client's Append whose records pass the longest piece is written in
+/// pieces from its blocking side and read whole by the node's, and an
+/// object's bytes past it cross back whole the same way. The pieces are
+/// made small here, as `MAX_FRAME` is too long for a test to pass at
+/// each end. Before pieces, the node refused such a request's length and
+/// dropped the link, so one transaction past `MAX_FRAME` never committed.
+#[test]
+fn a_service_request_past_a_piece_crosses_whole() {
+    use std::io::Write as _;
+    use turborel_replication::service::{Answer, Request};
+    const SMALL: usize = 4096;
+    let records: Vec<Vec<u8>> = (0..40_u8).map(|n| vec![n; 1000]).collect();
+    let request = Request::Append { group: 1, epoch: 2, nonce: 3, records };
+    let answer = Answer::Bytes((0..10 * SMALL).map(|n| u8::try_from(n.rem_euclid(251)).unwrap()).collect());
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (sent, told) = (request.clone(), answer.clone());
+        let client = std::thread::spawn(move || {
+            let mut stream = std::net::TcpStream::connect(address).unwrap();
+            let frame = sent.encode().unwrap();
+            assert!(frame.len() > 8 * SMALL, "the request passes several pieces");
+            write_pieces_blocking(&mut stream, &frame, SMALL).unwrap();
+            stream.flush().unwrap();
+            assert_eq!(Answer::decode(&read_message_blocking(&mut stream).unwrap()).unwrap(), told);
+        });
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let counter = Counter::default();
+        let taken = Pieces::new(&counter).next(&mut stream).await.unwrap();
+        assert_eq!(Request::decode(&taken).unwrap(), request);
+        assert_eq!(counter.bytes(), 0, "nothing held once whole");
+        write_pieces(&mut stream, &answer.encode().unwrap(), SMALL).await.unwrap();
+        tokio::task::spawn_blocking(move || client.join().unwrap()).await.unwrap();
     });
 }

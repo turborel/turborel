@@ -56,7 +56,7 @@ pub(super) const SENDS_PART: usize = 8;
 /// budget as one reservation once it is known, and bounded by a share of
 /// its limit, or of the default budget's before.
 #[derive(Default)]
-pub(super) struct Counter {
+pub(in crate::replication) struct Counter {
     counted: Mutex<Count>,
 }
 

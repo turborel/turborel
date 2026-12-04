@@ -283,6 +283,22 @@ fn overflows_give_none_and_untaken_branches_none() {
     assert_eq!(made.get(2..), Some(&shown(&[exact(-1, 0), quotient])[..]), "the ELSE of the row of 0");
 }
 
+/// Verifies: [DESIGN] RULES.md D2897. Arithmetic on a column of values,
+/// each approximate or null, is computed as a column of approximate
+/// numbers, and gives what each row's evaluation gives, null of the null.
+#[test]
+fn approximate_values_are_computed_as_numbers() {
+    let values = vec![Value::Approx(1.5_f64), Value::Null, Value::Approx(-2.0_f64)];
+    let batch = Batch { columns: vec![Column::Values(values)], rows: 3 };
+    let less = || arith(Expr::Column(0), ArithOp::Sub, int(1));
+    let square = arith(less(), ArithOp::Mul, less());
+    let rows: Vec<Value> = by_rows(&square, &batch, None).into_iter().map(Result::unwrap).collect();
+    assert_eq!(of(square.clone(), &batch), Some(shown(&rows)));
+    assert!(matches!(rows.get(1), Some(Value::Null)), "null of the null");
+    let made = Program::of(square, vec![0]).column(&batch, None, &NoSubqueries);
+    assert!(matches!(made, Some(Column::Floats(_))), "computed as numbers");
+}
+
 /// Verifies: [X3.135-1986 §5.11 GR2, §5.18 GR2] A comparison with NaN is unknown
 /// over vectors as of a row; OR of unknown and true is true, AND of unknown and
 /// false false, NOT unknown unknown.

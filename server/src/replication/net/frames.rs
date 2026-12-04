@@ -1,5 +1,7 @@
-//! \[DESIGN\] The frames of a link between members, and the pieces a long
-//! message is written in (RULES.md D57, D3304).
+//! \[DESIGN\] The frames of the links between nodes, the pieces a long
+//! message is written in, and the time an attempt to connect is given
+//! (RULES.md D57, D3103, D3304). The group's link, a part's and a service
+//! link frame alike.
 //!
 //! A frame is its length, a u32, and then its bytes. A reader takes no
 //! frame longer than `MAX_FRAME`, and drops the connection that sends one.
@@ -17,30 +19,44 @@
 //! frame, may come between pieces, and is heard as one. Every byte of a
 //! piece read counts as heard, so a long message keeps its link alive as it
 //! crosses (`net/alive.rs`).
+//!
+//! A service link (TBSERV, RULES.md D3102) is new in this release, so both
+//! its ends always speak pieces, with no capability asked. A request, as an
+//! Append of a whole transaction's records, and an answer, as an object's
+//! bytes, are each written as a message and read whole, the client's side
+//! blocking (`frames/blocking.rs`), the node's counted in its budget.
 
+mod blocking;
+
+use std::future::Future;
 use std::io;
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use turborel::error::Result;
+
+pub(in crate::replication) use self::blocking::{read_message_blocking, write_message_blocking, write_pieces_blocking};
 use super::queue::Counter;
+use super::refused;
 
 /// \[DESIGN\] The longest frame taken. It is large, as a view change may
 /// carry a log.
-pub(super) const MAX_FRAME: usize = 256 * 1024 * 1024;
+pub(in crate::replication) const MAX_FRAME: usize = 256 * 1024 * 1024;
 /// \[DESIGN\] The longest piece of a message written in pieces. It is
 /// `MAX_FRAME`, the longest frame a reader of every build takes, so a
 /// message within it is written as one frame, as before pieces were.
-pub(super) const PIECE: usize = MAX_FRAME;
+pub(in crate::replication) const PIECE: usize = MAX_FRAME;
 /// \[DESIGN\] The bit of a piece's length word that says more pieces of its
 /// message follow (RULES.md D3304). It is the word's top bit, which no
 /// length within `MAX_FRAME` sets.
-const MORE: u32 = 0x8000_0000;
+pub(in crate::replication) const MORE: u32 = 0x8000_0000;
 /// \[DESIGN\] The longest message read in pieces (RULES.md D3304). It is
 /// the most bytes a frame's length word counted before pieces, the longest
 /// message a writer of any build could form, so no message the consensus
 /// sends is refused for its length alone. A reader past it drops the
 /// connection, as one past `MAX_FRAME` does.
-pub(super) const MAX_MESSAGE: usize = 0xFFFF_FFFF;
+pub(in crate::replication) const MAX_MESSAGE: usize = 0xFFFF_FFFF;
 /// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
 /// Past it, the buffer grows as they do, so a header alone holds little,
 /// whatever length it says.
@@ -54,12 +70,18 @@ pub(in crate::replication) async fn write_frame<S: AsyncWrite + Unpin>(stream: &
 /// \[DESIGN\] Writes `message`, as one frame if it is within `PIECE`, and
 /// otherwise as pieces of `PIECE` bytes, each but the last marked `MORE`
 /// (RULES.md D3304).
-pub(super) async fn write_message<S: AsyncWrite + Unpin>(stream: &mut S, message: &[u8]) -> io::Result<()> {
+pub(in crate::replication) async fn write_message<S: AsyncWrite + Unpin>(stream: &mut S, message: &[u8]) -> io::Result<()> {
+    write_pieces(stream, message, PIECE).await
+}
+
+/// Writes `message` as `write_message` does, in pieces of `piece` bytes at
+/// most, which a test makes small.
+pub(in crate::replication) async fn write_pieces<S: AsyncWrite + Unpin>(stream: &mut S, message: &[u8], piece: usize) -> io::Result<()> {
     if message.len() > MAX_MESSAGE {
         return Err(io::Error::other(format!("a message of {} bytes, past {MAX_MESSAGE}", message.len())));
     }
     let mut rest = message;
-    while let Some((piece, after)) = rest.split_at_checked(PIECE).filter(|(_, after)| !after.is_empty()) {
+    while let Some((piece, after)) = rest.split_at_checked(piece.clamp(1, PIECE)).filter(|(_, after)| !after.is_empty()) {
         write_piece(stream, piece, true).await?;
         rest = after;
     }
@@ -115,14 +137,14 @@ async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, len: u32) -> io::Result
 
 /// \[DESIGN\] What a reader holds of a message read in pieces, its bytes
 /// counted until it is whole or the connection ends (RULES.md D3304).
-pub(super) struct Pieces<'a> {
+pub(in crate::replication) struct Pieces<'a> {
     partial: Vec<u8>,
     counter: &'a Counter,
 }
 
 impl<'a> Pieces<'a> {
     /// None held yet, what is held counted in `counter`.
-    pub(super) fn new(counter: &'a Counter) -> Pieces<'a> {
+    pub(in crate::replication) fn new(counter: &'a Counter) -> Pieces<'a> {
         Pieces { partial: Vec::new(), counter }
     }
 
@@ -131,7 +153,7 @@ impl<'a> Pieces<'a> {
     /// # Errors
     ///
     /// A read's, or one for a message past `MAX_MESSAGE`.
-    pub(super) async fn next<S: AsyncRead + Unpin>(&mut self, stream: &mut S) -> io::Result<Vec<u8>> {
+    pub(in crate::replication) async fn next<S: AsyncRead + Unpin>(&mut self, stream: &mut S) -> io::Result<Vec<u8>> {
         loop {
             let (piece, more) = read_piece(stream).await?;
             if let Some(whole) = self.took(piece, more)? {
@@ -169,6 +191,26 @@ impl Drop for Pieces<'_> {
     fn drop(&mut self) {
         self.counter.sub(self.partial.len());
     }
+}
+
+/// The host and port of `address`, as `host:port`.
+pub(in crate::replication) fn host_and_port(address: &str) -> Result<(String, u16)> {
+    let (host, port) = address.rsplit_once(':').ok_or_else(|| refused(&format!("{address} is not host:port")))?;
+    let port = port.parse::<u16>().map_err(|_| refused(&format!("{address} is not host:port")))?;
+    Ok((host.trim().to_owned(), port))
+}
+
+/// What `connecting` makes of a connection to `address`, given `attempt`
+/// to do so.
+pub(in crate::replication) async fn within<T>(
+    attempt: Duration,
+    address: &str,
+    connecting: impl Future<Output = io::Result<T>>,
+) -> std::result::Result<T, String> {
+    tokio::time::timeout(attempt, connecting)
+        .await
+        .map_err(|_| format!("{address}: no answer within {attempt:?}"))?
+        .map_err(|e| format!("{address}: {e}"))
 }
 
 #[cfg(test)]

@@ -1,0 +1,200 @@
+//! A group of the log service as a member holds it (RULES.md D3100 to
+//! D3102). A member alone, its journal on files in memory, is driven turn
+//! by turn. It answers a writer's claim, appends and syncs, reads the
+//! committed records without the service's own, and lets go the records
+//! below a floor. Opened again from its files, it knows the claim and the
+//! floor. Groups of three, under faults, run in the simulator, the real
+//! member behind its network (`simulate_service`).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use turborel::disk::io::FileSystem;
+use turborel::disk::memory::MemoryFileSystem;
+use turborel::error::{Code, Result, SqlError};
+use turborel::log::Lsn;
+use turborel_replication::driver::{Joined, Ticker, Unwatched, Wait};
+use turborel_replication::service::{Answer, LogMember, MemberFiles, Refusal, Relay, Request};
+use turborel_replication::{Driver, ReplicaId, Transport, WholeFiles};
+use turborel_test_support::replication::configuration;
+use turborel_test_support::replication::sim::{ServiceReport, plans, simulate_service};
+
+/// A transport of a group of one. It sends nothing.
+struct Alone;
+
+impl Transport for Alone {
+    fn send(&self, to: ReplicaId, _frame: &[u8]) -> Result<()> {
+        Err(SqlError::new(Code::Api, format!("[TOOL] replica {} is no member", to.0)))
+    }
+    fn members(&self) -> Vec<ReplicaId> {
+        vec![ReplicaId(1)]
+    }
+}
+
+/// A tick at every turn.
+struct EveryTurn;
+
+impl Ticker for EveryTurn {
+    fn take(&self) -> u64 {
+        1
+    }
+}
+
+/// A sync's wait that moves the driver on itself.
+struct Stepping;
+
+impl Wait for Stepping {
+    fn wait(&self, driver: &Arc<Driver>) -> Result<()> {
+        driver.step_inputs()
+    }
+}
+
+/// What a member alone is joined to.
+fn joined(fs: &Arc<dyn FileSystem>) -> Joined {
+    Joined {
+        transport: Arc::new(Alone),
+        inbox: Arc::default(),
+        ticker: Arc::new(EveryTurn),
+        wait: Arc::new(Stepping),
+        watch: Arc::new(Unwatched),
+        transfer: Arc::new(WholeFiles::new(Arc::clone(fs), PathBuf::from("/log/g1/transfer"))),
+    }
+}
+
+/// The member of group 1, alone, kept in `fs`, new if `new`, turned until
+/// it serves.
+fn member(fs: &Arc<dyn FileSystem>, new: bool) -> LogMember {
+    let files = MemberFiles {
+        fs: Arc::clone(fs),
+        dir: PathBuf::from("/log/g1"),
+        members: (configuration(&[ReplicaId(1)]), ReplicaId(1)),
+        new,
+        retain_bytes: 0,
+    };
+    let member = LogMember::open(1, &files, joined(fs)).unwrap();
+    for _ in 0_u32..500_u32 {
+        if member.status().serving {
+            break;
+        }
+        turns(&member, 1);
+    }
+    assert!(member.status().serving, "{}", member.driver().describe());
+    member
+}
+
+/// `count` turns of `member`'s driver over its relay.
+fn turns(member: &LogMember, count: u32) {
+    let relay: &Relay = member.relay();
+    for _ in 0..count {
+        member.driver().turn(relay).unwrap();
+    }
+}
+
+/// The claim of writer 7 on `member`, synced: its view and epoch.
+fn claimed(member: &LogMember) -> (u64, u64) {
+    let claimed = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
+    let Answer::Claimed { view, at } = claimed else { panic!("{claimed:?}") };
+    assert_eq!(member.driver().serving(), Some(view));
+    turns(member, 3);
+    assert_eq!(member.handle(&Request::Sync { group: 1, through: at, view }, true), Answer::Synced(at));
+    (view, at.0)
+}
+
+/// Verifies: [EXTENSION] RULES.md D3100, D3101, D3102. A member alone,
+/// new, serves. A writer's claim takes the position of its record as its
+/// epoch, and synced, is committed. A sync naming another view is refused
+/// as in doubt. The writer appends at that epoch, and a writer of no claim
+/// in force is fenced. The committed records are read without the claim,
+/// each at its position. A request of a page node's is refused.
+#[test]
+fn a_member_serves_the_writer_of_its_claim() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let member = member(&fs, true);
+    let (view, epoch) = claimed(&member);
+    let ended = member.handle(&Request::Sync { group: 1, through: Lsn(epoch), view: view + 1 }, true);
+    let Answer::Refused(Refusal::Failed(why)) = ended else { panic!("{ended:?}") };
+    assert!(why.contains("in doubt"), "{why}");
+    let records = vec![b"one".to_vec(), b"two".to_vec()];
+    let appended = member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false);
+    assert_eq!(appended, Answer::Appended { view, positions: vec![Lsn(epoch + 1), Lsn(epoch + 2)] });
+    let stale = member.handle(&Request::Append { group: 1, epoch: epoch + 9, nonce: 7, records }, false);
+    assert_eq!(stale, Answer::Refused(Refusal::Fenced(epoch)));
+    turns(&member, 3);
+    let read = member.handle(&Request::Read { group: 1, from: Lsn(0), most: 1_u32 << 20_u32 }, false);
+    let Answer::Records { committed, records: held } = read else { panic!("{read:?}") };
+    assert!(committed >= Lsn(epoch + 2), "{committed:?}");
+    assert_eq!(held, [(Lsn(epoch + 1), b"one".to_vec()), (Lsn(epoch + 2), b"two".to_vec())]);
+    let status = member.status();
+    assert_eq!((status.epoch, status.leader.as_str()), (epoch, "c1:7400"));
+    let store = member.handle(&Request::List { group: 1, prefix: String::new() }, false);
+    assert!(matches!(store, Answer::Refused(Refusal::Failed(_))));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3101. A floor lets the records below it
+/// go, and a read from before it is refused. Opened again from its files,
+/// the member knows the claim and the floor, and a new claim fences the
+/// writer of the one before.
+#[test]
+fn a_member_keeps_its_claim_and_floor() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let member = member(&fs, true);
+    let (_, epoch) = claimed(&member);
+    let records = vec![b"one".to_vec(), b"two".to_vec()];
+    assert!(matches!(
+        member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false),
+        Answer::Appended { .. }
+    ));
+    let floor = Lsn(epoch + 2);
+    assert_eq!(member.handle(&Request::Floor { group: 1, through: floor }, false), Answer::Done);
+    turns(&member, 3);
+    assert_eq!(member.status().floor, floor);
+    let gone = member.handle(&Request::Read { group: 1, from: Lsn(1), most: 1_u32 << 20_u32 }, false);
+    let Answer::Refused(Refusal::Failed(why)) = gone else { panic!("{gone:?}") };
+    assert!(why.contains("let go"), "{why}");
+    drop(member);
+
+    let again = self::member(&fs, false);
+    let kept = again.status();
+    assert_eq!((kept.epoch, kept.floor), (epoch, floor));
+    let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
+    let Answer::Claimed { at: later, .. } = next else { panic!("{next:?}") };
+    assert!(later.0 > epoch);
+    let fenced = again.handle(&Request::Append { group: 1, epoch, nonce: 7, records }, false);
+    assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later.0)));
+}
+
+/// Runs `seeds` of `plan` through the log service in the simulator, and
+/// fails naming every seed that failed.
+fn sweep(plan: &turborel_test_support::replication::sim::Plan, seeds: std::ops::Range<u64>) -> Vec<ServiceReport> {
+    let make: turborel_test_support::replication::Make = Arc::new(crate::common::make_vr);
+    let (mut reports, mut failures) = (Vec::new(), Vec::new());
+    for seed in seeds {
+        match simulate_service(seed, plan, &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert_eq!(failures.len(), 0, "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    reports
+}
+
+/// Verifies: [EXTENSION] RULES.md D3100, D3101, D3102. Groups of three log
+/// members, each the real driver over the real relay, meet lost, doubled
+/// and late frames, partitions, crashes and failing disks, in calm runs
+/// and in storms. Two writers claim the group in turn and append and sync
+/// through the real wire and handler, requests and answers lost, one of
+/// them appending before it knows its claim committed, which the service
+/// refuses until it is. Every
+/// record told synced is committed once, none twice, each after its
+/// writer's claim with no other between, and a read gives them all in
+/// order. Across the seeds, writers are fenced and syncs held in doubt.
+#[test]
+fn the_log_service_stays_safe_under_faults() {
+    let mut reports = sweep(&plans::three(), 0..60);
+    reports.extend(sweep(&plans::storm(), 100..130));
+    assert!(reports.iter().all(|r| r.claims > 0 && r.committed > 0), "{reports:?}");
+    assert!(reports.iter().map(|r| r.synced).sum::<u64>() > 1000, "{reports:?}");
+    assert!(reports.iter().any(|r| r.fenced > 0), "a writer is fenced");
+    assert!(reports.iter().any(|r| r.doubted > 0), "a sync is held in doubt");
+    assert!(reports.iter().any(|r| r.unsettled > 0), "an append under a claim not committed is refused");
+}

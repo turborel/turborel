@@ -3,8 +3,9 @@
 //! reversed, a part reads the buckets of its run and both halves of one
 //! split, and keeps only the entries of its run and rows. An R-tree is cut
 //! in stripes by its entries' centres, a part keeping only its stripe's
-//! entries and reading only the branches that may hold them. Cuts not
-//! ascending, and the order of a negative x, are kept.
+//! entries and reading only the branches that may hold them, a striped
+//! leaf read as a plain one (D2894). Cuts not ascending, and the order of a
+//! negative x, are kept.
 
 use super::super::{Mutation, Package};
 
@@ -22,7 +23,7 @@ const RTREE_ALIKE: &str = "index::rtree::tests::cut::numeric_keys_are_cut_alike_
 const MORSELS: &str = "parts::cut_hash_rtree::hash_and_rtree_reads_in_morsels_give_the_rows_read_whole";
 
 /// Each mechanism of the two cuts taken away, which its test must then fail.
-pub const CUT_HASH_RTREE: [Mutation; 12] = [
+pub const CUT_HASH_RTREE: [Mutation; 13] = [
     Mutation {
         name: "hash-cut-unreversed",
         package: Package::Core,
@@ -118,8 +119,18 @@ pub const CUT_HASH_RTREE: [Mutation; 12] = [
         package: Package::Core,
         breaks: "a striped scan gives every entry it reads, so each stripe holds entries of others",
         file: "src/engine/rtree/scan.rs",
-        original: "                if self.walk.bounds.is_some_and(|b| !b.intersects(entry.bounds)) || !striped {",
-        replacement: "                if self.walk.bounds.is_some_and(|b| !b.intersects(entry.bounds)) {",
+        original: "    window.is_none_or(|b| b.intersects(bounds)) && stripe.is_none_or(|s| s.holds(bounds))\n",
+        replacement: "    window.is_none_or(|b| b.intersects(bounds))\n",
+        integration: &[MORSELS],
+        unit: &[RTREE_ALIKE],
+    },
+    Mutation {
+        name: "stripe-scan-plain",
+        package: Package::Core,
+        breaks: "a striped tree's leaf of no overflow rows is read as a plain one, its entries tested against the window alone",
+        file: "src/engine/rtree/scan.rs",
+        original: "(0, !overflowing && self.walk.tree.stripe().is_none())",
+        replacement: "(0, !overflowing)",
         integration: &[MORSELS],
         unit: &[RTREE_ALIKE],
     },
