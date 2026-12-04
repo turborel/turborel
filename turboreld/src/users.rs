@@ -302,15 +302,14 @@ fn act(
 }
 
 /// \[DESIGN\] Grants `role`, MONITOR or BACKUP as written, to `name`, an
-/// authorization identifier read, as the owner of `db` grants it in SQL. The
-/// owner creates the role first if no role of its own is so named, so the
-/// right is the one the owner gives (RULES.md D520, D2481, D2484). Gives the
-/// role's name.
+/// authorization identifier read, as the owner of `db` grants it in SQL.
+/// Each is a role of every database, so the right is the one the owner
+/// gives (RULES.md D520, D2481, D2484, D3000). Gives the role's name.
 ///
 /// # Errors
 ///
 /// What failed, for the operator. The role may be neither, the database
-/// may have no owner, or another user's role may hold the name.
+/// may have no owner, or the grant may be refused.
 fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
     let role = user(role)?;
     if role != MONITOR && role != BACKUP {
@@ -322,9 +321,6 @@ fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
         .map_err(failed)?
         .ok_or_else(|| "the database has no owner to grant the role: add one with user add NAME --owner".to_owned())?;
     let session = db.session(&owner);
-    if !session.owner_made_role(&role) {
-        session.run(&format!("CREATE ROLE {role}")).map_err(failed)?;
-    }
     // The user named as a delimited identifier, as it is kept.
     session.run(&format!("GRANT {role} TO \"{}\"", name.replace('"', "\"\""))).map_err(failed)?;
     session.commit().map_err(failed)?;

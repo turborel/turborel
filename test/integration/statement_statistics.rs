@@ -4,6 +4,7 @@
 //! (RULES.md D520); and STATEMENTS.KEPT, which bounds them and resets them.
 
 use turborel::db::{Database, Session};
+use turborel::error::{Code, SqlState};
 
 use crate::common::{number, rows};
 
@@ -56,10 +57,11 @@ fn statements_are_tallied_by_their_normalized_text() {
 
 /// Verifies: [DESIGN] RULES.md D520, D521. The database's owner sees every
 /// statement's text; another user sees each row, the texts of others'
-/// statements as the null value, and their own; a user granted the role
-/// MONITOR the owner created sees them all, but not one granted a role
-/// MONITOR another user created. The pairs (owner, role) are (yes, -), (no,
-/// none), (no, the owner's), (no, another's).
+/// statements as the null value, and their own; a user granted the
+/// predefined role MONITOR sees them all (D3000). Another user may neither
+/// create a role of that name nor grant it (D3001). The pairs (owner,
+/// granted) are (yes, -), (no, no), (no, refused to another) and (no, by
+/// the owner).
 #[test]
 fn another_users_statement_text_is_null() {
     let db = owned();
@@ -76,21 +78,16 @@ fn another_users_statement_text_is_null() {
     assert_eq!(rows(&owner, texts).unwrap(), ["OWNER,ALTER USER Z CREATE ROLE", "X,INSERT INTO T VALUES (?)", "Y,VALUES ?"]);
     assert_eq!(rows(&y, texts).unwrap(), ["OWNER,NULL", "OWNER,NULL", "X,NULL", "Y,VALUES ?"], "another's hidden");
     let z = db.session("Z");
-    z.run("CREATE ROLE MONITOR").unwrap();
-    z.run("GRANT MONITOR TO Y").unwrap();
-    z.commit().unwrap();
-    assert_eq!(
-        rows(&y, texts).unwrap(),
-        ["OWNER,NULL", "OWNER,NULL", "X,NULL", "Y,VALUES ?", "Z,NULL", "Z,NULL"],
-        "another user's role gives nothing"
-    );
-    z.run("DROP ROLE MONITOR CASCADE").unwrap();
-    z.commit().unwrap();
-    owner.run("CREATE ROLE MONITOR").unwrap();
+    assert_eq!(z.run("CREATE ROLE MONITOR").unwrap_err().code, Code::SyntaxRule, "a role of every database");
+    let refused = z.run("GRANT MONITOR TO Y").unwrap_err();
+    assert_eq!((refused.code, refused.state), (Code::Privilege, Some(SqlState::INVALID_ROLE_SPECIFICATION)));
+    z.rollback().unwrap();
+    let others = rows(&y, texts).unwrap();
+    assert!(others.iter().filter(|r| !r.starts_with("Y,")).all(|r| r.ends_with("NULL")), "another user grants nothing: {others:?}");
     owner.run("GRANT MONITOR TO Y").unwrap();
     owner.commit().unwrap();
     let seen = rows(&y, texts).unwrap();
-    assert!(seen.iter().all(|r| !r.ends_with("NULL")), "the owner's role shows every text: {seen:?}");
+    assert!(seen.iter().all(|r| !r.ends_with("NULL")), "the owner's grant shows every text: {seen:?}");
 }
 
 /// Verifies: [DESIGN] RULES.md D521. STATEMENTS.KEPT bounds a session's

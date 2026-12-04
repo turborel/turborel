@@ -8,7 +8,7 @@
 //! committed before the change refuses it and one after finds it made.
 
 use super::{Act, refused};
-use crate::catalog::USER_ADMIN;
+use crate::catalog::{OPERATOR, delegated, predefined};
 use crate::db::roles::granted_to;
 use crate::db::{Database, State};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -48,7 +48,8 @@ impl State {
     }
 
     /// \[EXTENSION\] Why the holder `by` does not manage `target`, if it
-    /// does not: it is the owner, itself, or a holder (RULES.md D2743).
+    /// does not: it is the owner, itself, a holder, or a holder of OPERATOR
+    /// (RULES.md D2743, D3005).
     fn unmanaged(&self, by: &str, target: &str) -> Option<&'static str> {
         if self.users.owner() == Some(target) {
             Some("the database's owner")
@@ -56,6 +57,10 @@ impl State {
             Some("the holder itself")
         } else if self.catalog.roles().holds_user_admin(target) {
             Some("a holder of USER_ADMIN")
+        } else if self.catalog.roles().holds_predefined(OPERATOR, target) {
+            // [EXTENSION] A holder would otherwise sign in as the operator
+            // and run what the owner alone grants (RULES.md D3005).
+            Some("a holder of OPERATOR")
         } else {
             None
         }
@@ -73,11 +78,15 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if a session's user is neither.
+    /// SQLCODE -104 if a session's user is neither, with SQLSTATE 42T01 if
+    /// it holds OPERATOR, which does not permit it (RULES.md D3004).
     pub(in crate::db) fn manages_users(&self, asker: Asker<'_>) -> Result<()> {
         let Asker::Session(by) = asker else { return Ok(()) };
         if self.users.owner() == Some(by) || self.user_admin(by) {
             return Ok(());
+        }
+        if self.operator(by) {
+            return Err(not_managed(&format!("RULES.md D3004: {by} holds OPERATOR, which runs no user statement, as USER_ADMIN does")));
         }
         let why = format!("[EXTENSION] only the database's owner and a holder of USER_ADMIN run a user statement, and {by} is neither");
         Err(SqlError::new(Code::Privilege, why))
@@ -117,12 +126,12 @@ impl State {
     /// \[EXTENSION\] Checks what `asker` gives the user `target` beside its
     /// act (RULES.md D2745). A holder gives the right to create roles only
     /// if it has it, and a default role only if it is granted to `target`
-    /// or to PUBLIC and is not USER_ADMIN.
+    /// or to PUBLIC and is not USER_ADMIN or OPERATOR.
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if a holder gives a right it lacks or USER_ADMIN as a
-    /// default role; -103 if the role is granted neither to `target` nor to
+    /// SQLCODE -104 if a holder gives a right it lacks, or USER_ADMIN or
+    /// OPERATOR as a default role; -103 if the role is granted neither to `target` nor to
     /// PUBLIC.
     pub(in crate::db) fn may_give(&self, asker: Asker<'_>, target: &str, given: Given<'_>) -> Result<()> {
         let Asker::Session(by) = asker else { return Ok(()) };
@@ -134,8 +143,8 @@ impl State {
             return Err(SqlError::new(Code::Privilege, why));
         }
         let Some(role) = given.role else { return Ok(()) };
-        if role == USER_ADMIN {
-            let why = "[EXTENSION] RULES.md D2745: a holder of USER_ADMIN makes it no user's default role";
+        if predefined(role) && !delegated(role) {
+            let why = format!("[EXTENSION] RULES.md D2745, D3005: a holder of USER_ADMIN makes {role} no user's default role");
             return Err(SqlError::new(Code::Privilege, why));
         }
         if !granted_to(self.catalog.roles(), target, role) {

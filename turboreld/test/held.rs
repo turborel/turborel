@@ -172,7 +172,7 @@ fn a_backup_promoted_while_held_is_held_by_its_own_node() {
         })
         .collect();
     assert!(eventually(|| done_at(&nodes[0], "OWNER", "CREATE USER B WITH PASSWORD 'b'")), "the first serves and makes B");
-    assert!(done_at(&nodes[0], "OWNER", "CREATE ROLE BACKUP") && done_at(&nodes[0], "OWNER", "GRANT BACKUP TO B"));
+    assert!(done_at(&nodes[0], "OWNER", "GRANT BACKUP TO B"));
     assert_eq!((refusal(&nodes[0], "X"), refusal(&nodes[2], "X")), (None, None), "members not held");
     assert_eq!(refusal(&nodes[1], "X"), Some("08T01".to_owned()), "member 2 held by its own setting");
     stopped(nodes.remove(0));

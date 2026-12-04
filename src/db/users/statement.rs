@@ -2,7 +2,8 @@
 //! DROP USER, ALTER DATABASE and the statements of backups (RULES.md D43).
 //! The owner runs each. A holder of USER_ADMIN runs CREATE, ALTER and DROP
 //! USER of the users it manages, checked in the change that makes them
-//! (`users/admin.rs`, RULES.md D2743).
+//! (`users/admin.rs`, RULES.md D2743). A holder of OPERATOR runs ALTER
+//! DATABASE REPLICATION PRIMARY TO (`roles/predefined.rs`, RULES.md D3002).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -13,14 +14,16 @@ use crate::error::{At, Code, Result, SqlError, fail};
 impl Session {
     /// \[EXTENSION\] Runs the user statement `stmt`, ALTER DATABASE, or a
     /// statement of backups, outside a transaction. ALTER DATABASE is the
-    /// owner's alone, and CREATE, ALTER and DROP USER the owner's and a
-    /// holder's of USER_ADMIN (RULES.md D2743).
+    /// owner's, REPLICATION PRIMARY TO a holder's of OPERATOR too (RULES.md
+    /// D3002), and CREATE, ALTER and DROP USER the owner's and a holder's
+    /// of USER_ADMIN (RULES.md D2743).
     ///
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction; -104 if the session's identifier is
     /// not the owner's, nor for a user statement a holder's; -104, SQLSTATE
-    /// 42T01, if a holder names a user it does not manage; -910 if no
+    /// 42T01, if a holder names a user it does not manage, or a holder of
+    /// OPERATOR runs an ALTER DATABASE it does not permit; -910 if no
     /// `Credentials` plug-in is set to make a verifier; those of
     /// `Database::create_user`, `set_verifier`, `drop_user`,
     /// `Session::set_owner`.
@@ -28,7 +31,11 @@ impl Session {
         if let Some(done) = self.backup_statement(stmt)? {
             return Ok(done);
         }
-        if matches!(stmt, UserStatement::Owner { .. } | UserStatement::Members { .. } | UserStatement::Primary { .. }) {
+        if matches!(stmt, UserStatement::Primary { .. }) {
+            self.as_operator("ALTER DATABASE REPLICATION PRIMARY TO", true)?;
+            return self.database_statement(stmt);
+        }
+        if matches!(stmt, UserStatement::Owner { .. } | UserStatement::Members { .. }) {
             self.as_owner("ALTER DATABASE")?;
             return self.database_statement(stmt);
         }

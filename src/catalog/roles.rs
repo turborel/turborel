@@ -14,11 +14,52 @@
 use std::collections::BTreeSet;
 
 use crate::ast::UserFunction;
+use crate::catalog::SYSTEM_GRANTOR;
 
 /// \[EXTENSION\] The predefined role whose holders manage the users other
 /// than the owner and other holders (RULES.md D2740). Every database has
 /// it, with no role descriptor stored, so no one creates or drops it.
 pub const USER_ADMIN: &str = "USER_ADMIN";
+
+/// \[EXTENSION\] The predefined role whose holders run a node's operations
+/// for the owner, its operator's settings, a move of the primary and the
+/// database's copies (RULES.md D3002). Every database has it, as it has
+/// USER_ADMIN.
+pub const OPERATOR: &str = "OPERATOR";
+
+/// \[DESIGN\] The predefined role whose holders see what every session
+/// runs, as the database's owner does (RULES.md D520, D3000).
+pub const MONITOR: &str = "MONITOR";
+
+/// \[DESIGN\] The predefined role whose holders take the database's
+/// backups and read the views of them, as the database's owner does
+/// (RULES.md D2481, D3000).
+pub const BACKUP: &str = "BACKUP";
+
+/// \[EXTENSION\] The predefined roles of every database, none stored, each
+/// with whether a holder of USER_ADMIN grants and revokes it for the users
+/// it manages as well as the owner (RULES.md D2740, D3000, D3001). The
+/// owner alone grants the others.
+const PREDEFINED: [(&str, bool); 4] = [(USER_ADMIN, false), (OPERATOR, false), (MONITOR, true), (BACKUP, true)];
+
+/// \[EXTENSION\] Whether `name` is a predefined role, granted to users alone
+/// and without the admin option (RULES.md D2741, D3001).
+pub fn predefined(name: &str) -> bool {
+    PREDEFINED.iter().any(|(role, _)| *role == name)
+}
+
+/// \[EXTENSION\] The names of the predefined roles, as the Definition
+/// Schema lists them among the authorization identifiers (RULES.md D2740).
+pub fn predefined_names() -> impl Iterator<Item = &'static str> {
+    PREDEFINED.iter().map(|(role, _)| *role)
+}
+
+/// \[EXTENSION\] Whether the predefined role `name` is granted and revoked
+/// by a holder of USER_ADMIN for the users it manages, MONITOR and BACKUP,
+/// as well as by the owner (RULES.md D3001).
+pub fn delegated(name: &str) -> bool {
+    PREDEFINED.iter().any(|(role, by_admin)| *role == name && *by_admin)
+}
 
 /// [ISO/IEC 9075-2:2023 §4.42.3] A role authorization descriptor. It is
 /// `role` granted to `grantee` by `grantor`, perhaps WITH ADMIN OPTION.
@@ -46,16 +87,41 @@ pub struct Roles {
 }
 
 impl Roles {
-    /// Whether `name` is a role's, the predefined USER_ADMIN among them
-    /// (RULES.md D2740).
+    /// Whether `name` is a role's, the predefined roles among them
+    /// (RULES.md D2740, D3000).
     pub fn is_role(&self, name: &str) -> bool {
-        name == USER_ADMIN || self.names.iter().any(|n| n == name)
+        predefined(name) || self.names.iter().any(|n| n == name)
     }
 
     /// \[EXTENSION\] Whether USER_ADMIN is granted to `name` itself, as
     /// only the owner grants it and only to a user (RULES.md D2741, D2742).
     pub fn holds_user_admin(&self, name: &str) -> bool {
-        self.authorizations.iter().any(|a| a.role == USER_ADMIN && a.grantee.as_deref() == Some(name))
+        self.holds_predefined(USER_ADMIN, name)
+    }
+
+    /// \[EXTENSION\] Whether the predefined role `role` is granted to `name`
+    /// itself, as each is granted only to a user (RULES.md D2741, D3001).
+    pub fn holds_predefined(&self, role: &str, name: &str) -> bool {
+        self.authorizations.iter().any(|a| a.role == role && a.grantee.as_deref() == Some(name))
+    }
+
+    /// \[DESIGN\] Whether a role descriptor named `name` is stored, as one
+    /// of MONITOR or BACKUP made by CREATE ROLE before they were predefined
+    /// is (RULES.md D3000).
+    pub fn stored(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n == name)
+    }
+
+    /// \[DESIGN\] Whether `role`, MONITOR or BACKUP, gives its power to
+    /// `auth` in a database owned by `owner`, as the role is applicable to
+    /// it [ISO/IEC 9075-2:2023 §4.42.4] (RULES.md D520, D2481, D3000). A
+    /// descriptor of the name stored by CREATE ROLE before the role was
+    /// predefined gives it only if the owner made it, holding it by the
+    /// grant of the system [§12.4 GR2], so a role of the name another user
+    /// created then gives nothing still.
+    pub fn gives_well_known(&self, owner: &str, auth: &str, role: &str) -> bool {
+        let owner_made = |a: &RoleAuthorization| a.role == role && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner);
+        (!self.stored(role) || self.authorizations.iter().any(owner_made)) && self.applicable(&[auth]).contains(role)
     }
 
     /// [ISO/IEC 9075-2:2023 §4.42.4] The roles applicable for each of
@@ -253,6 +319,42 @@ mod tests {
         assert!(r.is_role(USER_ADMIN) && r.is_role("R") && !r.is_role("ADM"));
         assert!(Roles::default().is_role(USER_ADMIN), "of every set of roles");
         assert!(r.holds_user_admin("ADM") && !r.holds_user_admin("BOB") && !r.holds_user_admin("R"));
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D3000, D3001, D3002. OPERATOR,
+    /// MONITOR and BACKUP are roles of every set of roles, as USER_ADMIN
+    /// is, none stored. The owner alone grants USER_ADMIN and OPERATOR, and
+    /// a holder of USER_ADMIN MONITOR and BACKUP too. A name holds each only
+    /// by its own grant, and a holder of one holds not another.
+    #[test]
+    fn the_predefined_roles_and_who_grants_them() {
+        let r = roles(&["MONITOR"], vec![granted(OPERATOR, Some("OPS")), granted(USER_ADMIN, Some("ADM"))]);
+        for role in [USER_ADMIN, OPERATOR, MONITOR, BACKUP] {
+            assert!(Roles::default().is_role(role) && predefined(role), "{role}");
+        }
+        assert!(!predefined("OPS") && !Roles::default().is_role("OPS"));
+        assert!(delegated(MONITOR) && delegated(BACKUP), "a holder of USER_ADMIN grants these");
+        assert!(!delegated(USER_ADMIN) && !delegated(OPERATOR) && !delegated("R"), "the owner alone grants these");
+        assert!(r.holds_predefined(OPERATOR, "OPS") && !r.holds_predefined(OPERATOR, "ADM") && !r.holds_user_admin("OPS"));
+        assert!(r.stored(MONITOR) && !r.stored(BACKUP) && !Roles::default().stored(MONITOR));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D520, D2481, D3000. MONITOR and BACKUP
+    /// give their power to a user granted them, none created. A descriptor
+    /// of the name stored before they were predefined gives it only if the
+    /// owner made it, so one another user made then gives nothing. MC/DC of
+    /// (stored, the owner's, granted): (no, -, yes) gives, (no, -, no) not,
+    /// (yes, yes, yes) gives, (yes, no, yes) not.
+    #[test]
+    fn a_stored_monitor_gives_its_power_only_if_the_owner_made_it() {
+        let made_by = |owner: &str| RoleAuthorization { grantable: true, ..granted(MONITOR, Some(owner)) };
+        let fresh = roles(&[], vec![granted(MONITOR, Some("M"))]);
+        assert!(fresh.gives_well_known("OWN", "M", MONITOR) && !fresh.gives_well_known("OWN", "X", MONITOR));
+        assert!(!fresh.gives_well_known("OWN", "M", BACKUP), "a role not granted");
+        let owners = roles(&["MONITOR"], vec![made_by("OWN"), granted(MONITOR, Some("M"))]);
+        assert!(owners.gives_well_known("OWN", "M", MONITOR), "the owner's");
+        let others = roles(&["MONITOR"], vec![made_by("Z"), granted(MONITOR, Some("M"))]);
+        assert!(!others.gives_well_known("OWN", "M", MONITOR) && !others.gives_well_known("OWN", "Z", MONITOR), "another's");
     }
 
     /// Verifies: [DESIGN] RULES.md D75, ISO/IEC 9075-2:2023 §12.1 GR2: the
