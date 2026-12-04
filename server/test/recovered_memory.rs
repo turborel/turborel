@@ -30,13 +30,14 @@ const BATCH: u64 = 10;
 /// The characters of each row's filler.
 const FILLER: usize = 2000;
 
-/// Gives the group of `nodes` the budget and the pool, by its owner on its primary,
+/// Gives the group of `nodes` the pool and then the budget, which must
+/// hold it, by its owner on its primary,
 /// once each member follows it.
 fn budgeted(nodes: &[Node]) {
     let first = primary(nodes, "X");
     first.db.create_user("OWNER", b"x").unwrap();
     first.db.set_owner("OWNER").unwrap();
-    for sql in [format!("SET DATABASE MEMORY.BUDGET_BYTES = {BUDGET}"), format!("SET DATABASE STORAGE.POOL_BYTES = {POOL}")] {
+    for sql in [format!("SET DATABASE STORAGE.POOL_BYTES = {POOL}"), format!("SET DATABASE MEMORY.BUDGET_BYTES = {BUDGET}")] {
         on_primary(nodes, |db| db.session("OWNER").run(&sql).map(drop).map_err(|e| e.code));
     }
     assert!(eventually(|| nodes.iter().all(follows)), "each member follows the budget");
