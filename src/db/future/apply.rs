@@ -205,6 +205,6 @@ mod tests {
             grant("F", "E", true),
         ];
         assert_eq!(standing(&catalog, &grants), [true, true, false, true, false, false, false]);
-        assert!(standing(&catalog, &[]).is_empty());
+        assert_eq!(standing(&catalog, &[]), [false; 0]);
     }
 }

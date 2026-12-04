@@ -192,7 +192,7 @@ mod tests {
         let mut out = Vec::new();
         put_future_grants(&mut out, &written);
         assert_eq!(future_grants(&mut Reader::new(&out, "test")).unwrap(), written);
-        assert!(future_grants(&mut Reader::new(&[], "test")).unwrap().is_empty());
+        assert_eq!(future_grants(&mut Reader::new(&[], "test")).unwrap(), Vec::new());
         let mut one = Vec::new();
         put_future_grants(&mut one, &written[..1]);
         // The kind, the action and the grantable flag are its last bytes.

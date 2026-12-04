@@ -166,7 +166,7 @@ fn the_grants_are_shown_and_go_with_their_role_and_schema() {
     committed(&db, "OWNER", &["DROP ROLE R CASCADE"]);
     assert_eq!(shown("A"), ["B,PUBLIC,B,VIEW,SELECT,NO"], "R's went");
     committed(&db, "B", &["DROP SCHEMA B CASCADE"]);
-    assert!(shown("A").is_empty(), "B's went with it");
+    assert_eq!(shown("A"), [""; 0], "B's went with it");
 }
 
 /// The database in `dir`, its log there.

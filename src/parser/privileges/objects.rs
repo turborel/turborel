@@ -203,13 +203,16 @@ mod tests {
         assert_eq!(p.actions, Some(vec![Action::Select, Action::Insert(None)]));
         assert_eq!((p.grantees, p.grant_option, p.grantor.is_some()), (vec![Some("R".to_owned()), None], true, true));
         assert_eq!((p.table.auth.as_deref(), p.table.ident.as_str()), (Some("S"), ""));
-        let SchemaPrivileges::Grant(set, p) = on_set("GRANT ALL PRIVILEGES ON ALL VIEWS IN SCHEMA C.S TO R") else { panic!("no grant") };
-        assert!(!set.future && set.kind == SchemaObjects::Views && set.catalog.as_deref() == Some("C") && p.actions.is_none());
-        let SchemaPrivileges::Revoke(set, r) = on_set("REVOKE GRANT OPTION FOR USAGE ON FUTURE SEQUENCES IN SCHEMA S FROM R CASCADE")
+        let SchemaPrivileges::Grant(views, all) = on_set("GRANT ALL PRIVILEGES ON ALL VIEWS IN SCHEMA C.S TO R") else {
+            panic!("no grant")
+        };
+        assert!(!views.future && views.kind == SchemaObjects::Views && views.catalog.as_deref() == Some("C") && all.actions.is_none());
+        let SchemaPrivileges::Revoke(sequences, r) = on_set("REVOKE GRANT OPTION FOR USAGE ON FUTURE SEQUENCES IN SCHEMA S FROM R CASCADE")
         else {
             panic!("no revoke")
         };
-        assert!(set.future && set.kind == SchemaObjects::Sequences && r.grant_option_for && r.behavior == DropBehavior::Cascade);
+        let revoked = sequences.future && sequences.kind == SchemaObjects::Sequences;
+        assert!(revoked && r.grant_option_for && r.behavior == DropBehavior::Cascade);
     }
 
     /// Verifies: [EXTENSION] RULES.md D3030. FUTURE and the kinds are no
