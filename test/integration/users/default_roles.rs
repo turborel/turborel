@@ -170,7 +170,7 @@ fn a_user_altered_while_its_sessions_are_open_changes_only_later_ones() {
 #[test]
 fn monitor_may_be_a_default_role() {
     let db = owned();
-    committed(&db, "OWNER", &["CREATE ROLE MONITOR", "GRANT MONITOR TO B", "GRANT MONITOR TO C"]);
+    committed(&db, "OWNER", &["GRANT MONITOR TO B", "GRANT MONITOR TO C"]);
     db.set_default_role("B", Some("MONITOR")).unwrap();
     let (b, c) = (db.session("B"), db.session("C"));
     assert_eq!(who(&b), "B,MONITOR");

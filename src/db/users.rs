@@ -480,15 +480,10 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction; -104 if the session's identifier is
-    /// not the owner's, or the database has none.
+    /// not the owner's, or the database has none, with SQLSTATE 42T01 if
+    /// it holds OPERATOR (RULES.md D3004).
     pub(super) fn as_owner(&self, what: &str) -> Result<()> {
-        if self.inner.borrow().tx.is_some() {
-            return fail(Code::TransactionState, format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first"));
-        }
-        if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
-            return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
-        }
-        Ok(())
+        self.as_operator(what, false)
     }
 
     /// \[EXTENSION\] Hands the database on to the user `name`, by its owner,

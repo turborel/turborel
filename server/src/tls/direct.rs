@@ -161,6 +161,11 @@ impl Transport for Encrypted {
     fn watch(&self) -> Option<crate::transport::Watch> {
         self.0.get_ref().0.watch()
     }
+
+    // Its shutdown sends close_notify and then shuts its socket down.
+    fn half_closes(&self) -> bool {
+        self.0.get_ref().0.half_closes()
+    }
 }
 
 impl AsyncRead for Encrypted {

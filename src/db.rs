@@ -179,6 +179,7 @@ pub use debugging::{DebugTarget, Debugger, NextEvent};
 pub use lobs::LOB_READ_OCTETS;
 pub use prepared::Prepared;
 pub use rekey::FormatsBehind;
+pub use roles::{OPERATOR_SETTINGS, operator_setting};
 use scroll::{Kept, Updatable};
 pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;

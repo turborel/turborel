@@ -22,6 +22,7 @@ mod commit_stamps;
 mod compiled;
 mod computed_keys;
 mod conditions;
+mod connection_ends;
 mod copy_columns;
 mod cost_model;
 mod cut_hash_rtree;
@@ -225,7 +226,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 33] {
+fn first() -> [&'static [Mutation]; 34] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -260,6 +261,7 @@ fn first() -> [&'static [Mutation]; 33] {
         &super::sign_in::SIGN_INS,
         &super::default_roles::DEFAULT_ROLES,
         &super::user_admin::USER_ADMIN,
+        &super::operator::OPERATOR,
     ]
 }
 
@@ -509,6 +511,7 @@ fn newest() -> [&'static [Mutation]; 17] {
         &kept_costs::KEPT_COSTS,
         &owner_recovery::OWNER_RECOVERY,
         &super::future_privileges::FUTURE_PRIVILEGES,
+        &connection_ends::CONNECTION_ENDS,
     ]
 }
 

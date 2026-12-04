@@ -33,14 +33,20 @@ use crate::sync::{lock, lock_builtin};
 impl Zones {
     /// The slot of zone `at`, its segment read first if it is saved and
     /// not yet read.
+    #[inline]
     pub(super) fn slot(&self, at: usize) -> Option<&Slot> {
         self.read_zone(at);
         self.slots.get(at)
     }
 
     /// Reads the segment of zone `at` if it is saved and not yet read.
+    /// With no segment left unread it is one load, inlined, as every
+    /// write and visibility check comes here.
+    #[inline]
     pub(super) fn read_zone(&self, at: usize) {
-        self.read_segment(at.checked_div(SEGMENT_ZONES).unwrap_or(0));
+        if self.unread.load(AtomicOrdering::Acquire) > 0 {
+            self.read_segment(at.checked_div(SEGMENT_ZONES).unwrap_or(0));
+        }
     }
 
     /// Reads every segment not yet read, before a pass over every zone.
@@ -54,6 +60,7 @@ impl Zones {
 
     /// Reads segment `segment` if it is saved and not yet read, and puts its
     /// zones in place of their stand-ins.
+    #[cold]
     fn read_segment(&self, segment: usize) {
         if self.unread.load(AtomicOrdering::Acquire) == 0 {
             return;
