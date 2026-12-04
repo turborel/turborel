@@ -200,7 +200,7 @@ compacted lists. EXPLAIN names the cut on the part's line:
 CREATE TABLE HOPS (ID INTEGER PRIMARY KEY, SRC INTEGER NOT NULL, DST INTEGER NOT NULL);
 INSERT INTO HOPS
     WITH RECURSIVE N (I) AS (VALUES (CAST(0 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 5999)
-    SELECT I, MOD(I, 5), MOD(I * 7, 997) FROM N;
+    SELECT I, MOD(I, 100), MOD(I * 7, 997) FROM N;
 COMMIT;
 CREATE INDEX HOPS_ADJ ON HOPS (SRC, DST) USING ADJACENCY;
 SET EXECUTOR.DEGREE = 2;
@@ -234,10 +234,10 @@ OK
        Scan ANN.HOPS
  -- physical:
  Project COUNT(*)
-   Parallel  (degree=2)
+   Parallel  (degree=2, cut by keys of HOPS_ADJ)
      Aggregate group by [] computing [COUNT(*)]
-       Filter HOPS.SRC = 3 AND HOPS.ID > 1000  (est. rows=984)
-         SeqScan ANN.HOPS  (rows=6000, cost=5600.0)
+       Filter HOPS.ID > 1000  (est. rows=20)
+         IndexScan ANN.HOPS using HOPS_ADJ [adjacency]: HOPS.SRC = 3  (est. rows=60, cost=528.0)
 (17 rows)
 OK
 OK
