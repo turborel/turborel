@@ -401,7 +401,6 @@ impl Txn {
         clock.appending(at);
         let record = Record { tx: self.id, change: Change::Commit { at, wall, floor: clock.stable() } };
         // [DESIGN] RULES.md D470. Its held records and the commit record go in one write.
-        // [DESIGN] RULES.md D3401. One answered in doubt is told so, never rolled back.
         let lsn = self.write_with(log, &record).map_err(|e| commit_unwritten(&e, refused))?;
         // [DESIGN] RULES.md D194. Its position is told for the client's read-after.
         self.stop.served().committed_at(lsn.0);
