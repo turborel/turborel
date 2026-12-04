@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
-use crate::error::{Error, Result};
 use crate::command;
+use crate::error::{Error, Result};
 
 /// The words a citation of the tracker begins with, lowercase. They are
 /// built from parts, so this file holds no citation of its own.
@@ -25,8 +25,11 @@ const VENDORED: &str = "jemalloc/vendor/";
 /// Checks that no file Git tracks cites an issue or a pull request by number.
 pub fn check(root: &Path) -> Result<()> {
     let listed = command::tool_output(root, Path::new(crate::GIT), &["ls-files", "-z"])?;
-    let tracked: Vec<String> =
-        listed.split('\0').filter(|f| !f.is_empty() && !f.ends_with(STANDARD_TEXT) && !f.starts_with(VENDORED)).map(str::to_owned).collect();
+    let tracked: Vec<String> = listed
+        .split('\0')
+        .filter(|f| !f.is_empty() && !f.ends_with(STANDARD_TEXT) && !f.starts_with(VENDORED))
+        .map(str::to_owned)
+        .collect();
     check_files(root, &tracked)
 }
 
