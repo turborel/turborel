@@ -166,9 +166,7 @@ mod tests {
     /// flags what follows its name. A record of an earlier build, its
     /// verifier alone or that and its ownership, reads as it was written,
     /// giving nothing more. A record taking its default role away reads so
-    /// (RULES.md D2797). Every bit of the flags is one a record sets, so a
-    /// record of each bit reads, with its cutoff set or taken away
-    /// (RULES.md D3022). A record of no verifier that gives anything, and
+    /// (RULES.md D2797). A record of no verifier that gives anything, and
     /// one that both names a default role and takes it away, are refused as
     /// corrupt (SQLCODE -916).
     #[test]
@@ -187,6 +185,15 @@ mod tests {
         for flags in [OWNS, SIGN_IN, ROLE, LIMITS, NO_ROLE, 64, 128] {
             assert_eq!(read(flags, &verifier).err(), Some(Code::Corrupt), "flags {flags}");
         }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2795, D2797, D3022. Every bit of a
+    /// user's flags is one a record sets, so between them a record that
+    /// gives all it may with a cutoff set, and one that takes the default
+    /// role and the cutoff away, set all eight bits and read back as
+    /// written.
+    #[test]
+    fn every_bit_of_a_users_flags_reads_back() {
         let all = UserMade {
             owns: true,
             limits: Some(UserLimits { connections: Some(1), statements: None, workers: Some(2) }),
