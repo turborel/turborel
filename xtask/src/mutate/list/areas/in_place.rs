@@ -3,14 +3,14 @@
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
-//! the node takes the member of the lowest number; a change of members
-//! keeps f + 1 of them; and a node started again takes the member its
-//! directory names.
+//! an export leaves the member file out; the node takes the member of the
+//! lowest number; a change of members keeps f + 1 of them; and a node
+//! started again takes the member its directory names.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 8] = [
+pub const IN_PLACE: [Mutation; 9] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -46,8 +46,8 @@ pub const IN_PLACE: [Mutation; 8] = [
         package: Package::Core,
         breaks: "a database whose directory could not change is left closed, not opened again as it was",
         file: "src/db/standby/grouped.rs",
-        original: "        if let Err(failed) = regrouping(&place, through) {\n            self.begin_again(opening)?;\n            self.service_opened();\n",
-        replacement: "        if let Err(failed) = regrouping(&place, through) {\n",
+        original: "        if let Err(failed) = changed {\n            self.begin_again(opening)?;\n            self.service_opened();\n",
+        replacement: "        if let Err(failed) = changed {\n",
         integration: &["grouped::a_database_whose_directory_cannot_change_serves_as_it_was"],
         unit: &[],
     },
@@ -69,6 +69,16 @@ pub const IN_PLACE: [Mutation; 8] = [
         original: "        if self.log_storage_set()?.is_some() {\n            return Err(api(\"[EXTENSION] RULES.md D2931: a group keeps the database's log already\"));\n        }\n",
         replacement: "",
         integration: &["grouped::a_database_not_regroupable_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "member-file-exported",
+        package: Package::Server,
+        breaks: "an export refuses the member file as of no kind it knows, so no member joins a group made in place",
+        file: "src/db/export.rs",
+        original: "        if within == Path::new(LOCK) || within == Path::new(MEMBER_FILE) {",
+        replacement: "        if within == Path::new(LOCK) || MEMBER_FILE.is_empty() {",
+        integration: &["grouped::a_single_database_grows_to_three_while_written"],
         unit: &[],
     },
     Mutation {

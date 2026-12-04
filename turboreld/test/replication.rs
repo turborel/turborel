@@ -57,10 +57,20 @@ pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turbor
     line
 }
 
-/// A connection to the node at `running`, as `user`, trusted.
+/// A connection to the node at `running`, as `user`, trusted. A login
+/// refused while the database is being opened again in place (SQLSTATE
+/// 08004) is tried again, within `PATIENCE`.
 pub(crate) fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
-    connection::connect(at, user, &mut Trust).unwrap()
+    let began = Instant::now();
+    loop {
+        let refused = match connection::connect(at, user, &mut Trust) {
+            Ok(connected) => return connected,
+            Err(refused) => refused,
+        };
+        assert!(began.elapsed() < PATIENCE, "{refused:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Runs `sql` at `running` as X until it is done, and says whether it was

@@ -197,7 +197,7 @@ pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;
 pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
-pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
+pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,

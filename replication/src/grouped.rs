@@ -30,7 +30,7 @@ use crate::{Journal, LogJournal, Lsn, Member, ReplicaId};
 
 /// \[EXTENSION\] The file naming the member a directory made a group of
 /// one in place is, as `number=host:port` on one line.
-pub const MEMBER_FILE: &str = "member";
+pub use turborel::db::MEMBER_FILE;
 
 /// \[DESIGN\] Where the new journal is written before it takes the log's
 /// place.

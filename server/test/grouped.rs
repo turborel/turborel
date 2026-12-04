@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::{Database, OpenOptions, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::Code;
 use turborel::value::{Decimal, Value};
@@ -76,20 +76,32 @@ fn members(ports: &[u16], which: &[usize]) -> String {
     which.iter().map(|&n| format!("{n}=localhost:{}", ports[n - 1])).collect::<Vec<_>>().join(",")
 }
 
+/// A session of `db` as Y, begun as a server's client logs in, refused
+/// while its database is being opened again, so it waits.
+fn logged_in(db: &Database) -> Session {
+    loop {
+        let session = db.session("Y");
+        if session.check_service().is_ok() {
+            return session;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Inserts keys from `from` up at `db` as Y, each committed on its own,
 /// until `done`. A statement refused, as the database is opened again or
-/// a member changed, has the writer begin a session again, as a client
-/// connects again, and go on with the next key. Gives the keys whose
-/// commits returned.
+/// a member changed, has the writer log in again, as a client connects
+/// again, and go on with the next key. Gives the keys whose commits
+/// returned.
 fn write_until(db: &Database, from: i64, done: &AtomicBool) -> Vec<i64> {
-    let (mut told, mut k, mut session) = (Vec::new(), from, db.session("Y"));
+    let (mut told, mut k, mut session) = (Vec::new(), from, logged_in(db));
     while !done.load(Ordering::SeqCst) {
         let wrote = session.run(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| session.commit());
         if wrote.is_ok() {
             told.push(k);
         } else {
-            session = db.session("Y");
             std::thread::sleep(Duration::from_millis(10));
+            session = logged_in(db);
         }
         k += 1;
     }

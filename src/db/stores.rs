@@ -162,6 +162,11 @@ fn log_dir(place: &StorePlace<'_>) -> PathBuf {
 /// logs keep their segments in.
 pub const LOG_DIR: &str = "log";
 
+/// \[EXTENSION\] The file of a database's directory made a group in place
+/// that names the member its node took (RULES.md D2932). It is the node's
+/// own, so an export, which a new member installs, leaves it behind.
+pub const MEMBER_FILE: &str = "member";
+
 impl LogStorage for FileLogs {
     fn name(&self) -> &'static str {
         "files"

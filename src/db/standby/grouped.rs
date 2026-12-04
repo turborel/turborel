@@ -23,6 +23,7 @@
 use std::sync::Arc;
 
 use super::super::files::Mode;
+use super::super::formats::FileFormats;
 use super::super::stores::{LogStorage, StorePlace};
 use super::super::{Database, api};
 use super::reopen::Opening;
@@ -143,17 +144,10 @@ impl Database {
     /// `regroup`'s work, no background work's thread running.
     fn regrouped(&self, opening: &Opening, storage: Box<dyn LogStorage>, regrouping: Regrouping<'_>) -> Result<Lsn> {
         self.begin_again(opening)?;
-        let formats = {
-            let st = self.snapshot()?;
-            st.layout(&st.settings)?.formats
-        };
-        let Some(through) = self.close_in_place()? else {
-            self.begin_again(opening)?;
-            self.service_opened();
-            return Err(api("[EXTENSION] RULES.md D2931: index entries were owed, so the database was not closed cleanly: run it again"));
-        };
-        let place = StorePlace::new(&opening.fs, &opening.dir, &formats);
-        if let Err(failed) = regrouping(&place, through) {
+        let changed = self
+            .closed_in_place()
+            .and_then(|(formats, through)| regrouping(&StorePlace::new(&opening.fs, &opening.dir, &formats), through));
+        if let Err(failed) = changed {
             self.begin_again(opening)?;
             self.service_opened();
             return Err(failed);
@@ -165,6 +159,26 @@ impl Database {
         let holds = self.follow_committed()?;
         self.service_opened();
         Ok(holds)
+    }
+
+    /// Closes it cleanly in place, recovered, and gives the formats of its
+    /// files and the position before which they hold every record of its
+    /// log.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if index entries were owed, so the close was not clean,
+    /// or a transaction is open; as `close_in_place`.
+    fn closed_in_place(&self) -> Result<(FileFormats, Lsn)> {
+        let formats = {
+            let st = self.snapshot()?;
+            st.layout(&st.settings)?.formats
+        };
+        let through = self.close_in_place()?;
+        let through = through.ok_or_else(|| {
+            api("[EXTENSION] RULES.md D2931: index entries were owed, so the database was not closed cleanly: run it again")
+        })?;
+        Ok((formats, through))
     }
 
     /// Ends its service and opens it again from its files to serve, as it

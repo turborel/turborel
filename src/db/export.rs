@@ -30,6 +30,7 @@ use std::sync::Arc;
 
 use super::files::{DatabaseFiles, LOCK};
 use super::image::Image;
+use super::stores::MEMBER_FILE;
 use super::{Database, api};
 use crate::bytes::{Put, Reader};
 use crate::disk::io::{DiskFile, OpenMode, walk};
@@ -238,7 +239,8 @@ fn manifest(files: &DatabaseFiles) -> Result<Vec<ExportedFile>> {
     let mut listed = Vec::new();
     for path in walk(fs, dir)? {
         let within = path.strip_prefix(dir).unwrap_or(&path);
-        if within == Path::new(LOCK) {
+        // The member file names this node, not the state (RULES.md D2932).
+        if within == Path::new(LOCK) || within == Path::new(MEMBER_FILE) {
             continue;
         }
         let kind = FileKind::of(within);

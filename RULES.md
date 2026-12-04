@@ -38431,7 +38431,10 @@ database opens alone as it was. With it, what was left aside or staged
 is removed and the member is named, which the server takes as
 REPLICATION.REPLICA and MEMBERS where its settings name no replica
 (`adopt`). The journal's log then names the members since. The member
-file is a new file, read only by this, so no format changes.
+file is a new file, read only by this, so no format changes. It names
+the node, not the state, so an export leaves it out (`MEMBER_FILE`), as
+it leaves the lock, and a member installing one never takes the first
+member's number.
 `turborel_replication::grouped` serves any change that makes a
 directory a group of one, as of a member taken out as a group of its
 own.
