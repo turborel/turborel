@@ -39485,6 +39485,7 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
 #### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
 
 The spread tests set up a replica group on its primary and then wait for
