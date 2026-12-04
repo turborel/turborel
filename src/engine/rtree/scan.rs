@@ -63,6 +63,9 @@ impl Scan {
 
     /// The next row of a leaf that holds an entry standing for overflow
     /// rows, each of those rows in turn, or none once the leaf is done.
+    /// Kept out of `next`, whose every call would otherwise set up the
+    /// state of this loop before it reads a plain leaf (RULES.md D2894).
+    #[inline(never)]
     fn next_overflowing(&mut self) -> Option<Result<(Bounds, RowId)>> {
         #[cfg(test)]
         OVERFLOWING_READS.with(|n| n.set(n.get().saturating_add(1)));

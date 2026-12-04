@@ -38815,7 +38815,9 @@ gives the rows of each entry standing for overflow rows in turn. The
 record is of the node as its parse found it, as scans alone read it and
 they read parsed nodes. A loop that kept the window and the stripe in
 locals, or searched the leaf for the next entry held, did more work a
-call than the plain loop, as most entries a window reads are given. A
+call than the plain loop, as most entries a window reads are given. The
+loop of D2752 is kept out of line, since set inline its state was made
+ready at every call, a plain leaf's too. A
 unit test scans a tree of distinct points, whole and by a window, and
 holds that the loop for overflow rows is never entered, and that a tree
 of a duplicated rectangle enters it and gives every row.
