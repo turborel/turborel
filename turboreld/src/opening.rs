@@ -93,7 +93,7 @@ pub(crate) fn adopted(db: &Database, config: &Config) -> Result<bool, String> {
 /// wait until it serves as primary, on `runtime` (RULES.md D57), but for
 /// the node's own settings, set at once on a backup too (D3320). That
 /// work is returned, to begin once the server serves the database, its
-/// share made and the memory limit followed (RULES.md D1619, D3410).
+/// share made and the memory limit followed (RULES.md D1619, D3450).
 ///
 /// # Errors
 ///
@@ -126,7 +126,7 @@ pub(crate) fn settled<'a>(
 }
 
 /// \[DESIGN\] The work a program does on its default database once the
-/// server serves it, if it has any (`settled`, RULES.md D3410).
+/// server serves it, if it has any (`settled`, RULES.md D3450).
 pub(crate) type Begin<'a> = Box<dyn FnOnce() + 'a>;
 
 /// Whether a replica sets the setting `name` before it opens as well as

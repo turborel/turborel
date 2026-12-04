@@ -17,7 +17,7 @@
 //! so answered is told in doubt, with no abort record after it (D3401).
 //! The program begins its logged work on its database once its server
 //! follows the memory limit, so the first member of a group becomes
-//! ready alone (D3410).
+//! ready alone (D3450).
 
 use super::super::{Mutation, Package};
 
@@ -269,7 +269,7 @@ pub const RELEASE_FIXES: [Mutation; 25] = [
     Mutation {
         name: "work-begun-before-memory",
         package: Package::Turboreld,
-        breaks: "the program's logged work begins before the server follows the memory limit, so the first member of a group never becomes ready (D3410)",
+        breaks: "the program's logged work begins before the server follows the memory limit, so the first member of a group never becomes ready (D3450)",
         file: "turboreld/src/lib.rs",
         original: "    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n    if let Some(begin) = begin {\n        begin();\n    }\n",
         replacement: "    if let Some(begin) = begin {\n        begin();\n    }\n    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;\n",

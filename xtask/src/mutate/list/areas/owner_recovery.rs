@@ -13,7 +13,7 @@
 //! unkept, its position dropped, its file not read as the node starts nor
 //! written by the command, any flag read as set, and its row shown to
 //! every user. Of a look at the request, one a reopen in place ran
-//! during taken as of a database with no owner (RULES.md D3411).
+//! during taken as of a database with no owner (RULES.md D3451).
 
 use super::super::{Mutation, Package};
 

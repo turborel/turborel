@@ -1363,8 +1363,8 @@ as the core of its verification approach (§8).
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
 | D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
 | D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
-| D3410 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
-| D3411 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
+| D3450 | A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone |
+| D3451 | A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again |
 
 ### The project
 
@@ -35730,7 +35730,7 @@ So the program begins no such work as it opens a database
 (`databases::Opener::open`). The server tells it once it serves the
 database, its share made (`Opener::served`), and the work begins there,
 on the runtime, as the default's begins once the server follows the
-memory limit (D3410). The
+memory limit (D3450). The
 work still waits for its group to commit, as any change on a primary
 does, and a close of the database ends it, as stopping the node halts
 the driver its commit waits on. A database closed before the server
@@ -35750,7 +35750,7 @@ follows, and a primary's change waiting for its commit ends with an
 error as the replica stops serving, before the database is deposed. An
 export for a state transfer holds the checkpoint's turn, not this one.
 The default's work begins after the last change of its definitions the
-server makes before it takes connections (D3410). So the members' programs were the one way round, a member
+server makes before it takes connections (D3450). So the members' programs were the one way round, a member
 not ready because its own server waited behind the commit, and this
 decision closes it. A change that waits for the turn ends as the one
 holding it does, at the commit, the replica's loss of its view, or the
@@ -41962,7 +41962,7 @@ aborts it as one the log leaves open (D1413). No fence is needed, as
 the halted driver answers nothing, and the database refused every change
 from the moment the append was in doubt (D3401).
 
-#### D3410. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
+#### D3450. A program begins its logged work on the default database once its server follows the memory limit, so the first member of a new group becomes ready alone
 
 D1619 begins the program's work on a replica's database, its settings
 given at start and the owner `--owner` names, only once the server
@@ -41987,7 +41987,7 @@ serves it (D1619), so its work already began after. Holding the turn
 for a shorter time, or following the limit without it, would leave a
 change of the definitions racing the commit, so neither is taken.
 
-#### D3411. A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again
+#### D3451. A member's look at its staged owner recovery that a reopen in place began or ran during decides nothing and is made again
 
 A member holding a staged owner recovery looks each tick at the owner's
 verifier its database holds (D2913). A database opened again in place,

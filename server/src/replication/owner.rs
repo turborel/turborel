@@ -107,7 +107,7 @@ enum Next {
 /// the owner. A database opened again in place shows meanwhile the state
 /// it was before its files were opened, which has no users, so a look
 /// that began or ran while it was opened again decides nothing and is
-/// refused, to be made again (RULES.md D1427, D3411).
+/// refused, to be made again (RULES.md D1427, D3451).
 ///
 /// # Errors
 ///
@@ -337,7 +337,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1427, D2913, D3411. A node's look at
+    /// Verifies: [DESIGN] RULES.md D1427, D2913, D3451. A node's look at
     /// its request while its database, a backup's, is opened again in place
     /// is refused as one to make again (SQLSTATE 08T02), though the
     /// database then shows no owner. The request stays staged and ASKED,

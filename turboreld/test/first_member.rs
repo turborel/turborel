@@ -1,6 +1,6 @@
 //! The first member of a new group, started alone, becomes ready though
 //! its group can commit nothing until another member runs (RULES.md
-//! D1619, D3410). An operator, or a test, starts the next member only once
+//! D1619, D3450). An operator, or a test, starts the next member only once
 //! the first is ready.
 
 use std::sync::mpsc;
@@ -15,7 +15,7 @@ use crate::replication::line;
 /// How long a member is given to become ready.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// Verifies: [DESIGN] RULES.md D1619, D3410. The first member of a group
+/// Verifies: [DESIGN] RULES.md D1619, D3450. The first member of a group
 /// of three is started alone, told the group is new by `--owner`, and
 /// given a setting that its group logs. It serves at once, alone, and the
 /// owner and the setting wait for a commit that needs another member. It

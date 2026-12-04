@@ -416,7 +416,7 @@ pub(crate) fn of_the_node(db: &Database, name: &str) -> bool {
 /// `hurry`. `ready` is told where it listens. The program's work on the
 /// database, if any, begins once the server follows the memory limit, as
 /// that changes the definitions and the work holds their turn until its
-/// group commits it (RULES.md D1619, D3410). Its TLS, if any, and its
+/// group commits it (RULES.md D1619, D3450). Its TLS, if any, and its
 /// databases are put in `retaken`, for SIGHUP to take again, and its
 /// databases are taken out once it stops (RULES.md D2766).
 async fn serve(
