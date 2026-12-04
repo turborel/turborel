@@ -237,7 +237,8 @@ mod tests {
     /// `<schema element>`, so CREATE SCHEMA refuses one (SQLCODE -102).
     #[test]
     fn a_schema_definition_grants_on_no_schema_object_set() {
-        let refused = parsed("CREATE SCHEMA AUTHORIZATION S GRANT SELECT ON FUTURE TABLES IN SCHEMA S TO R").unwrap_err();
+        let mut parser = Parser::new("CREATE SCHEMA AUTHORIZATION S GRANT SELECT ON FUTURE TABLES IN SCHEMA S TO R").unwrap();
+        let refused = parser.schema().unwrap_err();
         assert_eq!(refused.code, Code::Syntax);
         assert!(refused.msg.contains("statement of its own"), "{}", refused.msg);
     }

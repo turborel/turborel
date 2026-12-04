@@ -437,13 +437,13 @@ OK
  GRANTOR                                                      | GRANTEE                                                      | PRIVILEGE_TYPE                                               | IS_GRANTABLE
 --------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
  ANN                                                          | BOB                                                          | SELECT                                                       | YES
- BOB                                                          | CAROL                                                        | SELECT                                                       | NO
-(2 rows)
+(1 row)
 ```
 
 PROJECTS took SELECT for BOB from ANN, and then for CAROL from BOB, with
-no further statement. CAROL's INSERT was granted ON ALL, so it is on
-STAFF alone. Then by CAROL:
+no further statement. ANN sees the grant it made, and BOB's to CAROL is
+BOB's to see. CAROL's INSERT was granted ON ALL, so it is on STAFF
+alone. Then by CAROL:
 
 ```sql
 SELECT TITLE FROM ANN.PROJECTS;
