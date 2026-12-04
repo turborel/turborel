@@ -36,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	a1d070a068c9fe75	the replication crate gained the module that makes a directory a group of one in place and the refusal of a change whose new members could not join, which the overview of the system does not name
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
-01-system	tree	turboreld/src	02e488e29534f319	turboreld/src gains the certificates of tls init beside the modules main merged, which the chapter names already (D3215), and the outline stands
+01-system	tree	turboreld/src	45ed550e3302b168	turboreld/src gains the certificates of tls init and the memory source it follows beside the modules main merged, which the chapter names already, and the outline stands
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -285,7 +285,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	d0c9af45b559dc15	src/settings adds BACKUP.TARGETS, a node setting the host gives as it gives the hold, and what the catalog keeps stays as this chapter says
+05-catalog	tree	src/settings	09c073652550526b	src/settings adds BACKUP.TARGETS, a node setting the host gives as it gives the hold, and the memory limit setting in a module of its own, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
 06-tables	chapter	-	ccacd07ae8b19add	
 06-tables	decision	D100	843615caa252f0ff	
@@ -590,7 +590,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	aff1a4dba6e72611	
+10-runtime	chapter	-	1064c59eae5ed45b	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -602,6 +602,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D233	6086f80c5663fefe	
 10-runtime	decision	D247	f744665415eea921	
 10-runtime	decision	D2520	e7d7e055cea8c3f6	
+10-runtime	decision	D2521	94003f5c316bb107	
 10-runtime	decision	D2540	593c1913971e51af	
 10-runtime	decision	D2541	b735abba8af725f0	
 10-runtime	decision	D2542	25fb085d7a181b04	
@@ -613,6 +614,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
 10-runtime	decision	D2901	51a0194fd0a8bca4	
+10-runtime	decision	D2960	9097e32b4a65704a	
+10-runtime	decision	D2961	a8a05a779dabb733	
+10-runtime	decision	D2962	a9beebc095120cc4	
+10-runtime	decision	D2963	0a645acc2f56a486	
+10-runtime	decision	D2964	e45197dd020a4760	
+10-runtime	decision	D2965	a86d6817a41e90a3	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 10-runtime	decision	D38	2274628ff1bacfe1	
@@ -630,7 +637,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D972	9abeb448cc6d092e	
 10-runtime	item	src/clock.rs#Clock	1ee6edb3df401361	
 10-runtime	item	src/diagnostics.rs#Diagnostics	7d40cec688cf776e	
-10-runtime	item	src/memory.rs#MemoryBudget	2263695ec9ab09a3	
+10-runtime	item	src/memory.rs#MemoryBudget	d3bb8e755a483bc8	
+10-runtime	item	src/memory/limit.rs#LimitSource	32dd012cba70b8ff	
 10-runtime	item	src/spill.rs#Spill	a3908218fac64924	
 10-runtime	item	src/threads.rs#BackgroundJob	f9e61de344590bbb	
 10-runtime	item	src/threads.rs#JobPolicy	f732c12a575a8b9d	

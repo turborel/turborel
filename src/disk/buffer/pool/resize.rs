@@ -108,6 +108,12 @@ impl BufferPool {
         self.retire_over();
     }
 
+    /// \[DESIGN\] Whether frames past its bound may still hold pages, so
+    /// what they hold is freed only as they are let go (RULES.md D2962).
+    pub(crate) fn settling(&self) -> bool {
+        self.sized.retiring.load(Ordering::Acquire)
+    }
+
     /// Lets go each frame past the bound that nothing holds, once a shrink
     /// left some holding pages. A change of size under way is left to.
     pub(in crate::disk::buffer) fn retire_over(&self) {

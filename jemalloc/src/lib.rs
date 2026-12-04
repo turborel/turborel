@@ -7,12 +7,13 @@
 //! The crate calls jemalloc's non-standard API, because it takes an
 //! alignment and a size on every call. `mallocx` allocates and `rallocx`
 //! resizes. `sdallocx` frees knowing the size, which spares jemalloc a
-//! lookup of it.
+//! lookup of it. `purge` gives the pages freed back to the system at once
+//! (RULES.md D2964), through `mallctl`, jemalloc's control.
 
 #![cfg(not(target_env = "msvc"))]
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::ffi::{c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_void};
 
 /// The alignment jemalloc gives every allocation of at least that size,
 /// its quantum. It is 16 bytes on every 64-bit target jemalloc supports.
@@ -24,6 +25,12 @@ const MIN_ALIGN: usize = if cfg!(target_pointer_width = "64") { 16 } else { 8 };
 /// memory zeroed.
 const MALLOCX_ZERO: c_int = 0x40;
 
+/// The control that purges every arena, `arena.<i>.purge` of
+/// `MALLCTL_ARENAS_ALL`, which is 4096 in jemalloc's `jemalloc_macros.h`.
+/// It hands the arenas' unused dirty pages back to the system at once,
+/// rather than as their decay would, over seconds.
+const PURGE_ALL: &CStr = c"arena.4096.purge";
+
 // The functions of the vendored jemalloc, by the names its prefix gives
 // them (build.rs).
 unsafe extern "C" {
@@ -33,6 +40,20 @@ unsafe extern "C" {
     fn rallocx(ptr: *mut c_void, size: usize, flags: c_int) -> *mut c_void;
     #[link_name = "_tr_je_sdallocx"]
     fn sdallocx(ptr: *mut c_void, size: usize, flags: c_int);
+    #[link_name = "_tr_je_mallctl"]
+    fn mallctl(name: *const c_char, old: *mut c_void, old_len: *mut usize, new: *mut c_void, new_len: usize) -> c_int;
+}
+
+/// \[DESIGN\] Gives the pages every arena freed and keeps back to the
+/// system at once, as a server does once its memory limit falls (RULES.md
+/// D2964). It says whether jemalloc purged them.
+pub fn purge() -> bool {
+    // SAFETY: the name is a NUL-terminated string that lives as long as the
+    // program. A purge reads no old value and takes no new one, so the
+    // other pointers are null and the new value's length is 0, as
+    // `mallctl` asks of a control that takes neither.
+    let done = unsafe { mallctl(PURGE_ALL.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0) };
+    done == 0
 }
 
 /// The flags that ask jemalloc for an alignment of `align` bytes for an
