@@ -63,17 +63,18 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075:1992 §17.6 GR5h, m] Two operands of one operator, or
     /// of a comparison, bound. A `<dynamic parameter specification>` among
-    /// them takes the other's type. If both are, neither takes one \[GR4c,
-    /// i\].
+    /// them takes the other's type, a string's widened to the longest
+    /// (`ParameterType::compared`, RULES.md D3360). If both are, neither
+    /// takes one \[GR4c, i\].
     pub(super) fn pair(&self, (a, b): (&ValueExpression, &ValueExpression), scope: Scope<'_>) -> Result<[(Expr, DataType); 2]> {
         match (dynamic_of(a), dynamic_of(b)) {
             (Some(_), None) => {
                 let y = self.value_expression(b, scope)?;
-                Ok([self.typed(a, ParameterType::Of(y.1.clone()), scope)?, y])
+                Ok([self.typed(a, ParameterType::compared(y.1.clone()), scope)?, y])
             }
             (None, Some(_)) => {
                 let x = self.value_expression(a, scope)?;
-                let y = self.typed(b, ParameterType::Of(x.1.clone()), scope)?;
+                let y = self.typed(b, ParameterType::compared(x.1.clone()), scope)?;
                 Ok([x, y])
             }
             (Some(_), Some(_)) | (None, None) => Ok([self.value_expression(a, scope)?, self.value_expression(b, scope)?]),

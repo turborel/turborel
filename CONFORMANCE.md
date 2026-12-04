@@ -210,9 +210,15 @@ Prepared statements come in two forms, both with `<dynamic parameter
 specification>`s [§6.2]. Their types are deduced as §17.6 GR5 says, and
 refused where it gives none [GR4]. A `?` in a row of an INSERT's VALUES
 takes its object column's type, whatever the other rows hold [ISO/IEC
-9075-2:2023 §20.7 GR5a xix 1 A] (RULES.md D390). A value is cast to its
-`?`'s type, a string too long cut with 01004 [§20.11 GR6c ii 2 B]
-(RULES.md D391).
+9075-2:2023 §20.7 GR5a xix 1 A] (RULES.md D390). A `?` compared with a
+character string, or whose type §9.5 combines with one's, is CHARACTER
+VARYING(32767), and one beside a binary string is BINARY VARYING(32767),
+so its value is compared whole and '' never types it CHARACTER(0)
+[§20.7 GR5a xvi to xxiii] (RULES.md D3360, D3362). A `?` result of a CASE
+takes the other results' type [§20.7 GR5a xvii] (RULES.md D3363). A value
+is cast to its `?`'s type, a string too long cut with 01004 [§20.11 GR6c
+ii 2 B] (RULES.md D391, D3361), and one longer than any string of its
+kind is 07006 [§20.11 GR6c ii 2 A] (RULES.md D3365).
 
 | Form | Rules | What Turborel does |
 |---|---|---|
@@ -337,6 +343,7 @@ longest string, 32,767 characters.
 | `\|\|` | Varying if either operand is | §6.13 SR3a |
 | CASE, set operations | Varying if any is | §9.3 SR3a |
 | A dynamic parameter in a string's place | CHARACTER VARYING(32767) | §17.6 GR5 |
+| A dynamic parameter compared with a string, or of a type combined with one's | CHARACTER VARYING(32767) (RULES.md D3360) | 2023 §20.7 GR5a |
 
 NATIONAL CHARACTER [§6.1], NATIONAL CHAR and NCHAR, fixed or VARYING, and
 the literal `N'...'` [§5.3] are the character string types and literals of the
@@ -664,7 +671,7 @@ and is true if any is, as `WHEN (CO EWO1) OR ... OR (CO EWOm)` [SR2i].
 | Feature | Rules | What Turborel does |
 |---|---|---|
 | `<case operand>` | §6.12 SR2c, CR1 | A `<row value predicand>`, a value or a row, or an `<overlaps predicate part 1>`. |
-| A `<row value predicand>` as a `<when operand>` | SR2f i | True if the case operand equals it. A dynamic parameter among them takes the type of the first WHEN's first operand [92 §17.6 GR5k]. |
+| A `<row value predicand>` as a `<when operand>` | SR2f i | True if the case operand equals it. A dynamic parameter among them takes the type of the first WHEN's first operand [92 §17.6 GR5k], CHARACTER VARYING(32767) of a string's (RULES.md D3360). |
 | A predicate's second part as a `<when operand>` | SR2f ii, CR2 | A comparison, BETWEEN, IN of a list or a subquery, LIKE, SIMILAR, IS NULL, IS NORMALIZED, IS DISTINCT FROM, each with NOT where it takes one, a quantified comparison, MATCH and OVERLAPS, the case operand its first part. |
 | OVERLAPS | SR2c | Every `<when operand>` of a CASE is OVERLAPS or none is, else SQLCODE -103. |
 
@@ -1564,7 +1571,7 @@ distribution functions.
 | Nested in an argument | §6.10 | A window function in the argument of LEAD, LAG, FIRST_VALUE, LAST_VALUE or NTH_VALUE is computed first, by its own window, or with the outer one's where they are alike and in one pass. |
 | Nested window functions | §6.11 SR1 | ROW_NUMBER of a row marker and VALUE_OF at one are only in the aggregated argument of a set function a window function immediately contains, not in a set function of the groups within it, which §9.20 makes a column of the groups first. Elsewhere, SQLCODE -103. |
 | ROW_NUMBER of a marker | SR2, GR2, GR3 | The place in the partition, from 1, of the partition's first or last row, the current row, the frame's row the set function takes, or the frame's first or last row as its exclusion leaves it, of COUNT's type (IV085). |
-| VALUE_OF | SR3, SR4, GR4 | Its value expression read at the marker's row moved by the offset, after a plus or a minus sign. Past the partition, or of a null offset, the default, null if not written. Of the type §9.5 gives its value expression and default, each cast to it. The offset is a `<simple value specification>` or `?`, exact numeric of scale 0 (a `?` NUMERIC(18, 0), 18 the most digits of an exact number [§20.7 GR5a xxxiii]), evaluated once as the first partition is read, else SQLCODE -103. A `?` default takes the value expression's type [§20.7 GR5a xxxiv]. |
+| VALUE_OF | SR3, SR4, GR4 | Its value expression read at the marker's row moved by the offset, after a plus or a minus sign. Past the partition, or of a null offset, the default, null if not written. Of the type §9.5 gives its value expression and default, each cast to it. The offset is a `<simple value specification>` or `?`, exact numeric of scale 0 (a `?` NUMERIC(18, 0), 18 the most digits of an exact number [§20.7 GR5a xxxiii]), evaluated once as the first partition is read, else SQLCODE -103. A `?` default takes the value expression's type [§20.7 GR5a xxxiv], CHARACTER VARYING(32767) of a string's (RULES.md D3360). |
 | Their columns | GR4e ii | A value expression's columns are read at the row its marker gives. GR4 says nothing of the default's, and the rest of the argument's are the frame's row's [GR1], so a default's are read there too. |
 | An empty frame | NOTE 170 | Reads no argument, so its set function is of no rows. |
 | In a constraint | §9.16 SR1c | No nested window function is a potential source of non-determinism, so a CHECK or an assertion may contain one. |
@@ -1578,7 +1585,7 @@ distribution functions.
 | Its condition | §6.9 SR5, §10.9 SR8, §6.11 SR1 | No set function, query expression, window function, nested window function or outer reference, else SQLCODE -103. |
 | Of an enclosing query | §6.9 SR6, §10.9 SR8 | A set function whose argument is an outer reference is the enclosing query's, aggregated over its rows, so its filter would be too. One naming a column, which SR8 refuses of the query it is written in and the enclosing query's scope does not reach, is SQLCODE -103. One of no column is computed with it. |
 | Hypothetical set functions | §10.9 SR10, GR9 | `RANK`, `DENSE_RANK`, `PERCENT_RANK` and `CUME_DIST` of values, `WITHIN GROUP (ORDER BY ...)` of as many sort keys, else SQLCODE -103 \[SR10b\]. Each is the value GR9's window function gives the hypothetical row among the group's rows, counted as each row is read, nothing held. A null key is placed as its null ordering says, never eliminated, so no SQLSTATE 01003. DENSE_RANK takes each distinct row once, by the values of the rows a DISTINCT set function has taken, which spill past the work area. RANK and DENSE_RANK are of COUNT's type (IV174), PERCENT_RANK and CUME_DIST DOUBLE PRECISION (IA043). Of a group of no rows, 1, 1, 0 and 1. They take FILTER. |
-| Their values and keys | SR10a, SR10c, §9.14 SR3, §6.11 SR1 | No window function, set function, query expression or nested window function, else SQLCODE -103. Each value and its key of compatible types, else -103, compared as of the type §9.5 gives them, character strings by the collation §9.15 gives both. A key is an operand of an ordering operation. \[EXTENSION\] A `?` value takes its key's type, where §20.7 GR5a gives it none. |
+| Their values and keys | SR10a, SR10c, §9.14 SR3, §6.11 SR1 | No window function, set function, query expression or nested window function, else SQLCODE -103. Each value and its key of compatible types, else -103, compared as of the type §9.5 gives them, character strings by the collation §9.15 gives both. A key is an operand of an ordering operation. \[EXTENSION\] A `?` value takes its key's type, where §20.7 GR5a gives it none, CHARACTER VARYING(32767) of a string's (RULES.md D3360). |
 | Not aggregated | SR14, §6.9 SR6 | The values are of the groups, so a column they name is a grouping column or an outer reference, else SQLCODE -103 as of a select list [§7.16 SR15]. Of a grouping set, a column it leaves out is null in them. Sort keys whose columns are all outer references, its aggregated column references, make it the query's of those columns, bound and computed there as a set function of an outer reference is, its values of that query's groups, in its select list or a subquery of its HAVING, else SQLCODE -103 [§6.9 SR6b, SR7]. A key of a column of its own query too keeps it there, the outer reference a value of the enclosing row. |
 | Over a window | §9.23 SR8c | A hypothetical set function is no window function's aggregate, else SQLCODE -103. |
 | Inverse distribution functions | §10.9 SR12, GR10 | `PERCENTILE_CONT` and `PERCENTILE_DISC` of a fraction, `WITHIN GROUP (ORDER BY ...)` of one sort key, else SQLCODE -103 \[SR12a\]. The key's values not null are sorted in its direction, nulls eliminated with SQLSTATE 01003. A null fraction, or no values, gives null. A fraction below 0 or above 1 is SQLSTATE 22003, even of a group of no rows. PERCENTILE_CONT interpolates between ROW0 and ROW1 by FACTOR in SQL's arithmetic, so of intervals an interval, and PERCENTILE_DISC takes the value at the ⌈NVE·N⌉th place, the first if NVE is 0, the first whose CUME_DIST is at least NVE. They take FILTER. |
@@ -5223,6 +5230,7 @@ topic. The Where column names the file that implements each.
 | 2023 §4.4.1, IA022, whether trailing X'00' octets of a binary string are significant | They are | `value/binary.rs` |
 | 2023 §8.2 GR5, IA219, a binary string beginning another, the rest X'00' | Less than it | `value/binary.rs` |
 | 2023 §5.3 SR20, IV191, the type of a `<binary string literal>` | BINARY of its octets | `binder/values.rs` |
+| 2023 §20.7 GR5a xvi to xxiii, IL006, the type of a dynamic parameter compared with a string or combined with one | CHARACTER VARYING of ML, 32767 characters, in the string's units; BINARY VARYING(32767) beside a binary string; the other's type beside any other (RULES.md D3360, D3364) | `params/dynamic.rs` |
 | 2023 §6.32 SR6a, IL003 and IL007, the longest fixed and varying binary strings | 32,767 octets each | `value.rs` |
 | 2023 §6.1 SR6, SR7, IL007 and ID069, the maximum length of a varying string type written without one | 32,767 octets of a binary string, 32,767 characters of a character string | `parser/data_type.rs` |
 | 2023 §6.33 SR16c, IL046, the maximum length of LPAD and RPAD | 32,767 characters, 4G of a CLOB | `functions/trim.rs`, `functions/lobs/pad.rs` |

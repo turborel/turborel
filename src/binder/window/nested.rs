@@ -97,7 +97,7 @@ impl Binder<'_> {
             let t = bound.1.clone();
             return Ok((bound.0, Expr::Const(Value::Null), t));
         };
-        let defaulted = self.typed(given, ParameterType::Of(bound.1.clone()), scope)?;
+        let defaulted = self.typed(given, ParameterType::compared(bound.1.clone()), scope)?;
         let t = set_type(&[bound.1.clone(), defaulted.1.clone()], "§6.11 SR3, §9.5")?;
         let (v, _) = self.cast_bound(bound, t.clone())?;
         let (d, _) = self.cast_bound(defaulted, t.clone())?;
