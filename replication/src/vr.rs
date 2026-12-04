@@ -180,7 +180,6 @@ struct Lead {
     began: u64,
 }
 
-
 /// \[EXTENSION\] Viewstamped Replication, one replica's state machine.
 #[derive(Debug)]
 pub struct Vr {

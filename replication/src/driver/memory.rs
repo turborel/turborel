@@ -91,4 +91,3 @@ fn share(budget: &MemoryBudget) -> u64 {
 fn window_share(budget: &MemoryBudget) -> usize {
     budget.limit().checked_div(HELD_LOG_SHARE).unwrap_or(0).saturating_mul(2)
 }
-

@@ -23,7 +23,9 @@ use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
 use crate::storage::{journal_dir, told};
-use crate::{Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Record, Recovered, ReplicaId, StateTransfer, Transport};
+use crate::{
+    Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Record, Recovered, ReplicaId, StateTransfer, Transport,
+};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
 /// documentation describes.

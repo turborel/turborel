@@ -26,7 +26,13 @@ pub fn configuration_from(members: Vec<WireMember>) -> Configuration {
 /// delivered position is not carried (RULES.md D1413).
 pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
     let marks = recovered.marks.iter().map(|(at, m)| (at.0, m.epoch, configuration_to(&m.configuration))).collect();
-    Held { durable, state: recovered.state.clone(), first: recovered.first.0, records: recovered.records.iter().map(|r| r.to_vec()).collect(), marks }
+    Held {
+        durable,
+        state: recovered.state.clone(),
+        first: recovered.first.0,
+        records: recovered.records.iter().map(|r| r.to_vec()).collect(),
+        marks,
+    }
 }
 
 /// What a journal's OPEN answered, as the crate recovers from it. A host
@@ -62,7 +68,9 @@ pub fn input_from(input: WireInput) -> Input {
         WireInput::Tick => Input::Tick,
         WireInput::Persisted(at) => Input::Persisted(Lsn(at)),
         WireInput::Applied(at) => Input::Applied(Lsn(at)),
-        WireInput::Installed(holds, records) => Input::Installed { holds: Lsn(holds), records: records.into_iter().map(Record::from).collect() },
+        WireInput::Installed(holds, records) => {
+            Input::Installed { holds: Lsn(holds), records: records.into_iter().map(Record::from).collect() }
+        }
         WireInput::Retain(at) => Input::Retain(Lsn(at)),
         WireInput::Reconfigure(record, members) => Input::Reconfigure { record, configuration: configuration_from(members) },
         WireInput::Opened(at) => Input::Opened(Lsn(at)),
