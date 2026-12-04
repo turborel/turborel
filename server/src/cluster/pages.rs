@@ -164,8 +164,9 @@ impl PageNode {
         for range in ranges.kept.values() {
             let (keeping, of) = (Arc::clone(&ranges), Arc::clone(range));
             let telling = db.clone();
-            let thread = std::thread::Builder::new()
-                .name(format!("turborel-pages-{}", range.number))
+            // Through the thread manager's builder, labeled and given its
+            // stack (RULES.md D55, R-SAFE-5).
+            let thread = turborel::threads::builder(format!("turborel-pages-{}", range.number))
                 .spawn(move || keeping.keep(&of, &telling))
                 .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3106: no thread for a range: {e}")))?;
             threads.push(thread);

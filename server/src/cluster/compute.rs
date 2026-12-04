@@ -137,8 +137,9 @@ impl ComputeNode {
         writer.serve_from(holds)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let (watching, tick, kept) = (Arc::clone(&stopping), config.tick, Arc::clone(&writer.log));
-        let watch = std::thread::Builder::new()
-            .name(format!("turborel-compute-{}", config.range))
+        // Through the thread manager's builder, labeled and given its stack
+        // (RULES.md D55, R-SAFE-5).
+        let watch = turborel::threads::builder(format!("turborel-compute-{}", config.range))
             .spawn(move || writer.watch(&watching, tick))
             .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3107: no thread for the watch: {e}")))?;
         Ok(ComputeNode { log: kept, stopping, watch: Mutex::new(Some(watch)) })
