@@ -2,8 +2,8 @@
 //! is opened from its directory as itself, or as the replica its settings
 //! name, its node started with the server. Its settings given at start are
 //! set once the server is made, with the owner `--owner` names where it has
-//! none. On a
-//! replica that waits until it serves as primary. A database opened as
+//! none. On a replica that waits until it serves as primary, but for the
+//! node's own settings, which every member sets at once (RULES.md D3320). A database opened as
 //! itself by a server may be made a group of one in place, its node then
 //! kept until the server stops (RULES.md D2930, `Grown`).
 
@@ -78,7 +78,8 @@ pub(crate) fn adopted(db: &Database, config: &Config) -> Result<bool, String> {
 /// are told SERVER.PASSWORD_ITERATIONS as given here, as every plug-in is
 /// told its settings. It also makes the owner `--owner` names, unless the
 /// database has one (D1449). On a replica `node`, which logs them, both
-/// wait until it serves as primary, on `runtime` (RULES.md D57).
+/// wait until it serves as primary, on `runtime` (RULES.md D57), but for
+/// the node's own settings, set at once on a backup too (D3320).
 ///
 /// # Errors
 ///
@@ -90,7 +91,9 @@ pub(crate) fn settled(
     late: &[&config_file::Given],
 ) -> Result<(), String> {
     if let (Store::Dir(_), Some(node), Some(runtime)) = (&config.store, node, runtime) {
-        let (deferred, owner) = (late.iter().map(|g| (*g).clone()).collect::<Vec<_>>(), config.owner.clone());
+        let (own, deferred): (Vec<_>, Vec<_>) = late.iter().partition(|g| crate::of_the_node(db, &g.name));
+        own.iter().try_for_each(|g| g.set(db))?;
+        let (deferred, owner) = (deferred.into_iter().map(|g| (*g).clone()).collect::<Vec<_>>(), config.owner.clone());
         users::once_serving(
             db,
             node,
