@@ -1,6 +1,7 @@
 //! A database's directory made the directory of a group of one in place
-//! (RULES.md D2932). The journal is begun where the database's log ended,
-//! and the replica made from it serves alone from there. The directory
+//! (RULES.md D2932, D2935). The journal is begun where the database's log
+//! ended, and the replica made from it serves alone from there, refused a
+//! change of members whose new members could not join. The directory
 //! changed holds the journal in place of the log and names its member,
 //! and a crash part way is settled as the node starts.
 
@@ -9,8 +10,8 @@ use std::sync::Arc;
 
 use turborel::db::{FileFormats, StorePlace};
 use turborel::log::{FileLog, FileLogOptions, Log, Lsn, MemoryLog};
-use turborel_replication::grouped::{MEMBER_FILE, begin_alone, group_directory, settle};
-use turborel_replication::{Consensus, Input, LogJournal, Member, Output, ReplicaId, Role, Vr};
+use turborel_replication::grouped::{MEMBER_FILE, begin_alone, group_directory, joinable, settle};
+use turborel_replication::{Consensus, Input, LogJournal, Member, Output, ReplicaEvent, ReplicaId, Role, Vr};
 use turborel_test_support::Scratch;
 use turborel_test_support::database::{crc32c, os};
 
@@ -37,14 +38,9 @@ fn records_at(dir: &Path) -> Vec<Vec<u8>> {
     log.read_from(Lsn(0)).map(|read| read.unwrap().1).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D2932 [VRR §4.3]. A journal begun alone
-/// at position 5000 holds no record, those through 4999 let go, and a
-/// state. The replica made again from it, its database holding the log
-/// through 4999, changes its view alone and serves as primary, and its
-/// first record appended takes position 5000. A journal begun at 0 is
-/// refused (-910).
-#[test]
-fn a_journal_begun_alone_serves_where_the_log_ended() {
+/// The replica made from a journal begun alone at position 5000, its
+/// database holding the log through 4999, once it serves as primary.
+fn serving_alone() -> Vr {
     let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
     let (mut journal, _) = LogJournal::open(Arc::clone(&log)).unwrap();
     begin_alone(&mut journal, Lsn(5000), &me()).unwrap();
@@ -62,12 +58,46 @@ fn a_journal_begun_alone_serves_where_the_log_ended() {
         vr.step(Input::Tick, &mut out);
     }
     assert!(out.iter().any(|o| matches!(o, Output::Role(Role::Primary { .. }))), "{}", vr.describe());
-    out.clear();
+    vr
+}
+
+/// Verifies: [EXTENSION] RULES.md D2932 [VRR §4.3]. A journal begun alone
+/// at position 5000 holds no record, those through 4999 let go, and a
+/// state. The replica made again from it, its database holding the log
+/// through 4999, changes its view alone and serves as primary, and its
+/// first record appended takes position 5000. A journal begun at 0 is
+/// refused (-910).
+#[test]
+fn a_journal_begun_alone_serves_where_the_log_ended() {
+    let mut vr = serving_alone();
+    let mut out = Vec::new();
     vr.step(Input::Append(b"next".to_vec()), &mut out);
     assert!(out.contains(&Output::Assigned(Lsn(5000))), "{out:?}");
 
     let (mut empty, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();
     assert_eq!(begin_alone(&mut empty, Lsn(0), &me()).err().map(|e| e.code), Some(turborel::error::Code::Api));
+}
+
+/// Verifies: [EXTENSION] RULES.md D2935 [VRR §4.3, §7]. A change of members
+/// lets its new members join only if it keeps f + 1 of the members it
+/// names, as a new member recovers from the answers of f + 1. A group of
+/// one serving is refused a change to three, which would leave two
+/// members recovering with one to answer them, and takes a change to two.
+#[test]
+fn a_change_its_new_members_could_not_join_is_refused() {
+    let cases = [(1, 1, true), (0, 1, false), (1, 2, true), (1, 3, false), (2, 3, true), (2, 4, true), (2, 5, false), (3, 5, true)];
+    for (kept, members, can) in cases {
+        assert_eq!(joinable(kept, members), can, "{kept} of {members}");
+    }
+    let mut vr = serving_alone();
+    let named =
+        |ids: &[u32]| -> Vec<Member> { ids.iter().map(|&id| Member { id: ReplicaId(id), address: format!("localhost:{id}") }).collect() };
+    let mut out = Vec::new();
+    vr.step(Input::Reconfigure { record: b"three".to_vec(), configuration: named(&[3, 4, 5]) }, &mut out);
+    assert_eq!(out, [Output::Event(ReplicaEvent::AppendRefused)]);
+    out.clear();
+    vr.step(Input::Reconfigure { record: b"two".to_vec(), configuration: named(&[3, 4]) }, &mut out);
+    assert!(out.contains(&Output::Assigned(Lsn(5000))), "{out:?}");
 }
 
 /// Verifies: [EXTENSION] RULES.md D2932. A directory whose log holds three

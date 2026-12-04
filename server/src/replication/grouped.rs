@@ -10,8 +10,9 @@
 //! \[DESIGN\] The node is that member as its node's settings would make
 //! it (`prepare`), of one member, its journal begun where the database's
 //! log ended (`turborel_replication::grouped`). What would refuse it, as
-//! TLS's files not named or its address taken, refuses the statement
-//! before the database is touched. The node started is kept by the
+//! TLS's files not named, its address taken or more members named than
+//! can join a group of one (RULES.md D2935), refuses the statement before
+//! the database is touched. The node started is kept by the
 //! server, which stops it before the database closes. Started again, the
 //! node is that member though its settings name none, as its directory
 //! names it (`adopt`).
@@ -25,7 +26,7 @@ use tokio::runtime::Handle;
 use turborel::db::{Database, Grouping};
 use turborel::error::{Code, Result, SqlError};
 use turborel::value::{Decimal, Value};
-use turborel_replication::grouped::{group_directory, settle};
+use turborel_replication::grouped::{group_directory, joinable, settle};
 use turborel_replication::{Member, ReplicaId};
 
 use super::{Replication, Shared, assemble, replicated};
@@ -129,6 +130,9 @@ impl Grouping for Grouper {
 
     /// As the module's documentation tells.
     fn group(&self, db: &Database, members: &[(u32, String)]) -> Result<()> {
+        if !joinable(1, members.len()) {
+            return Err(refused("a group of one adds one member at a time: name this node's member and one more, then the next"));
+        }
         let me = taken(members)?;
         let alone = BTreeMap::from([(me.id, me.address.clone())]);
         let prepared = assemble(db, &self.dir, (me.id, &alone), false)?;

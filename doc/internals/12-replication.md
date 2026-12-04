@@ -311,9 +311,12 @@ the member file written last. That write is the commit point, and the
 node starting settles a directory a crash left between. The database is
 opened over the group's log as a follower, and its replica, the only
 member, serves after one view change alone. The node takes the member of
-the lowest number named, the next epoch's primary, and the others are
-added by the change of members any group makes, so they join as above
-(D2933). A group shrunk to one member stays a group of one, its journal
+the lower number named, the next epoch's primary, and the other is
+added by the change of members any group makes, so it joins as above
+(D2933). A new member's recovery waits for the answers of f + 1 of the
+members it is told of, and one recovering answers none, so every change
+keeps f + 1 of the members it names and a group of one grows by one
+member at a time (D2935). A group shrunk to one member stays a group of one, its journal
 kept, as undoing it would be the same change run backwards with nothing
 gained (D2934).
 

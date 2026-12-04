@@ -426,20 +426,24 @@ group after that.
 
 Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at
-once may not go on until one of them has caught up.
+once may not go on until one of them has caught up. A new member joins
+by the answers of half the members it is told of, rounded up, and one
+still joining answers none, so the statement refuses a change that keeps
+fewer of the group's members than that (SQLCODE -910). A group of one or
+two so grows by one member at a time.
 
 ## Making a running database a group
 
 A database a server serves alone from its directory is made a group of
 replicas in place, with no backup, no restore and no new address. Its
 owner runs ALTER DATABASE REPLICATION MEMBERS on it, outside a
-transaction, naming every member the group is to have
+transaction, naming the node's own member and one member more
 ([ALTER DATABASE](../sql/statements/alter-database.md)). The node takes
-the member of the lowest number, at the host and port named for it. It
+the member of the lower number, at the host and port named for it. It
 keeps its data, its directory and the address its clients connect to,
-and becomes the one member and primary of a group of one. The members
-named beside it are then added, as the statement adds members to any
-group, so they take numbers above its own.
+and becomes the one member and primary of a group of one. The other
+member named is then added, as the statement adds members to any group,
+so it takes a number above the node's own.
 
 The node is first given the settings its links to the other members
 need, as any member is, but REPLICATION.REPLICA and REPLICATION.MEMBERS,
@@ -457,10 +461,10 @@ $ turboreld --dir /var/db --keys keys \
     --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turborel/db1.pem --set SERVER.TLS_KEY=/etc/turborel/db1.key
 ```
 
-Then the owner, connected to it, names the three members.
+Then the owner, connected to it, names the first two members.
 
 ```
-ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423,3=db3.example.com:7423';
+ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423';
 ```
 
 The statement ends every session of the database, as the database is
@@ -472,20 +476,27 @@ is recovered and closed cleanly, so its files hold every change, a
 transaction left open undone. Its log is then replaced by the group's,
 which goes on from the position the log ended at, so the positions of its
 archive and its backups go on rising. Opened over the group's log, it
-serves reads at once, and serves as primary once its replica has changed
-its view alone, a view timeout later. The statement then adds the other
-members, and returns once the group of one has committed that, told as
-`reconfigured`.
+serves as primary once its replica has changed its view alone, a view
+timeout later. The statement then adds the second member, and returns
+once the group of one has committed that, told as `reconfigured`.
 
-The members added are started as any new member is, each over an empty
-directory, with settings naming every member and its own number
-([Changing the members](#changing-the-members)). Each joins by recovery
-and fetches the primary's database. Until a majority of the three holds
-a change, commits wait, as in any group whose members are not up yet, so
-a change made while they join is committed once one of them has caught
-up, and none is lost. A member that fails as it joins holds nothing back
-while the others make a majority. Started again over what it left, it
-joins.
+Member 2 is started as any new member is, over an empty directory, with
+settings naming the two members and its own number ([Changing the
+members](#changing-the-members)). It joins by recovery and fetches the
+primary's database. Until it has, the group of two serves nothing, as
+both its members make its majority, so reads and commits wait, and a
+change made meanwhile is committed once member 2 has caught up. None is
+lost.
+
+A third member is added once member 2 has joined, by the same statement
+on the primary naming all three, and started with settings naming the
+three. It joins as member 2 did, and the group serves on meanwhile, as
+members 1 and 2 make its majority. A member that fails as it joins holds
+nothing back then, and started again over what it left, it joins. A
+group adds members one at a time this way while it has fewer than three,
+because a new member recovers from the answers of a majority of the
+members it is told of, less one, and a member still recovering answers
+none ([Changing the members](#changing-the-members)).
 
 The node's directory names the member it took, in its file `member`, so
 the node started again is that member though its settings name no
@@ -494,16 +505,17 @@ while the statement runs leaves the database alone as it was, or a group
 of one, never a state between, and the node starting settles which.
 
 Nothing changes if the statement is refused before the database is made
-a group (SQLCODE -910), as when the node's links' TLS is not named or its
-address is taken by another program, or if the database could not be
-closed cleanly. A group of one that does not serve within four view
-timeouts fails the statement, saying so, and the statement is run again
-once it serves, to add the other members. A database served beside the
-default is made a group the same way, its node's settings given in the
-configuration file of its directory. A node whose replication plug-ins
-serve it becomes a member only as it starts, by its settings, and a
-program that embeds the database has no server to make it a group, so
-the statement is refused there as of a database kept by no group.
+a group (SQLCODE -910), as when it names more than two members, the
+node's links' TLS is not named, or its address is taken by another
+program, or if the database could not be closed cleanly. A group of one
+that does not serve within four view timeouts fails the statement,
+saying so, and the statement is run again once it serves, to add the
+other member. A database served beside the default is made a group the
+same way, its node's settings given in the configuration file of its
+directory. A node whose replication plug-ins serve it becomes a member
+only as it starts, by its settings, and a program that embeds the
+database has no server to make it a group, so the statement is refused
+there as of a database kept by no group.
 
 ## Shrinking a group to one
 

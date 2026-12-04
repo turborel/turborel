@@ -1,15 +1,16 @@
 //! The mutations of a database made a group in place (RULES.md R-TEST-9,
-//! D2930 to D2933). The journal begun alone lets go of the positions the
+//! D2930 to D2935). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
-//! the node takes the member of the lowest number; and a node started
-//! again takes the member its directory names.
+//! the node takes the member of the lowest number; a change of members
+//! keeps f + 1 of them; and a node started again takes the member its
+//! directory names.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 7] = [
+pub const IN_PLACE: [Mutation; 8] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -18,6 +19,16 @@ pub const IN_PLACE: [Mutation; 7] = [
         original: "    journal.retain(Lsn(before))?;\n",
         replacement: "",
         integration: &["grouped::a_journal_begun_alone_serves_where_the_log_ended"],
+        unit: &[],
+    },
+    Mutation {
+        name: "joinable-one-short",
+        package: Package::Replication,
+        breaks: "a change of members keeping f of them, not f + 1, is taken, so its new members wait on one another for good",
+        file: "replication/src/grouped.rs",
+        original: "    kept > f\n",
+        replacement: "    kept >= f\n",
+        integration: &["grouped::a_change_its_new_members_could_not_join_is_refused"],
         unit: &[],
     },
     Mutation {

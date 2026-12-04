@@ -68,7 +68,8 @@ impl Driver {
         let at = core.assigned.take().ok_or_else(|| {
             misuse(concat!(
                 "the log's replica serves as no primary, or reconfigures already, or a member added is numbered no higher ",
-                "than every number the group gave (RULES.md D1421)"
+                "than every number the group gave (RULES.md D1421), or too few members are kept for the new to join: ",
+                "f + 1 of the members named must be members now (RULES.md D2935)"
             ))
         })?;
         core.own.insert(at.0, record.to_vec());

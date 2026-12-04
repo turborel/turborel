@@ -96,15 +96,15 @@ fn write_until(db: &Database, from: i64, done: &AtomicBool) -> Vec<i64> {
     told
 }
 
-/// The database `db` made a group in place by `alter`, as OWNER, while a
-/// writer goes on at it, with the members at `ports` but the first then
-/// started. Gives the node made, the members started and the keys the
-/// writer was told committed, once each member holds the rows the first
-/// does.
+/// The database `db` made a group of two in place, as OWNER, and then of
+/// three, while a writer goes on at it, with the members at `ports` but
+/// the first started as each is added. Gives the node made, the members
+/// started and the keys the writer was told committed, once writes have
+/// gone on after each.
 fn grown_while_written(
     (scratch, runtime): (&Scratch, &tokio::runtime::Runtime),
     (db, grown): (&Database, &Grown),
-    (ports, alter): (&[u16], &str),
+    ports: &[u16],
 ) -> (Replication, Vec<Node>, Vec<i64>) {
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -112,12 +112,17 @@ fn grown_while_written(
         let stops = Stops(&done);
         let owner = db.session("OWNER");
         release(ports[0]);
-        owner.run(alter).unwrap();
+        owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2]))).unwrap();
         // The statement ended its session's service, as its database was
         // opened again in place, so its client connects again.
         assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
-        let nodes: Vec<Node> = (2..=3).map(|me| start(scratch, (me, ports), None, runtime, false)).collect();
-        assert!(eventually(|| keys(db).len() > 10), "writes go on once a member joins");
+        let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
+        assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins");
+        let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
+        assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "member 3 is added");
+        nodes.push(start(scratch, (3, ports), None, runtime, false));
+        let before = keys(db).len();
+        assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins");
         drop(stops);
         let told = writer.join().unwrap();
         let node = grown.lock().unwrap().take().expect("the node made in place");
@@ -126,10 +131,11 @@ fn grown_while_written(
 }
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2931, D2933 [VRR §7]. A
-/// database kept by no group, holding rows, is made a group of three by
-/// ALTER DATABASE REPLICATION MEMBERS while a writer goes on. The statement
-/// returns, its session's service ended (SQLCODE -919). The other two
-/// members, started over empty directories, join by recovery. Every row
+/// database kept by no group, holding rows, is made a group of two by
+/// ALTER DATABASE REPLICATION MEMBERS while a writer goes on, and then of
+/// three. The first statement returns, its session's service ended
+/// (SQLCODE -919). Each member added, started over an empty directory,
+/// joins by recovery, and writes go on. Every row
 /// held before and every key the writer was told committed, through the
 /// change, is held by all three, and the first serves as primary.
 /// REPLICAS shows the three at one epoch of 1 or more. A row committed
@@ -140,8 +146,7 @@ fn a_single_database_grows_to_three_while_written() {
     let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
     let ports = ports(3);
     let (db, kept, grown) = single(&scratch, &runtime, &[]);
-    let alter = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
-    let (node, mut nodes, told) = grown_while_written((&scratch, &runtime), (&db, &grown), (&ports, &alter));
+    let (node, mut nodes, told) = grown_while_written((&scratch, &runtime), (&db, &grown), &ports);
     let first = Node { db, replica: node, kept };
     let held = keys(&first.db);
     assert!(held.starts_with(&[1, 2]) && told.iter().all(|k| held.contains(k)), "told {told:?}, held {held:?}");
@@ -166,40 +171,45 @@ fn a_single_database_grows_to_three_while_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D2930, D2933 [VRR §4.3, §7]. A database
-/// made a group of three, its second member started and its third stopped
-/// as it joins, goes on committing with the two. The third, started again
-/// over what it left, joins and holds every row.
+/// Verifies: [EXTENSION] RULES.md D2930, D2933, D2935 [VRR §4.3, §7]. A
+/// database made a group of two, its second member joined, and then of
+/// three, its third member stopped as it joins, goes on committing with
+/// the two. The third, started again over what it left, joins and holds
+/// every row.
 #[test]
 fn a_member_failing_as_it_joins_holds_nothing_back() {
     let scratch = Scratch::new("grouped-failing");
     let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
     let ports = ports(3);
     let (db, kept, grown) = single(&scratch, &runtime, &[]);
-    let owner = db.session("OWNER");
     release(ports[0]);
-    owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]))).unwrap();
+    db.session("OWNER").run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2]))).unwrap();
     let first = Node { db, replica: grown.lock().unwrap().take().unwrap(), kept };
-    let second = start(&scratch, (2, &ports), None, &runtime, false);
-    let Node { db: third, replica, kept: _ } = start(&scratch, (3, &ports), None, &runtime, false);
-    replica.stop(&third).unwrap();
-    // A member stopped as it joins may hold no state to close cleanly on.
-    // Its failure is what is tested, and its handle is let go as a crash
-    // lets it go.
-    let _ = third.close();
-    drop(third);
-    let mut nodes = vec![first, second];
-    for k in 10..20 {
-        on_primary(&nodes, |db| {
+    let mut nodes = vec![first, start(&scratch, (2, &ports[..2]), None, &runtime, false)];
+    let insert = |k: i64| {
+        move |db: &Database| {
             let s = db.session("Y");
             s.run(&format!("INSERT INTO T VALUES ({k})")).map_err(|e| e.code)?;
             s.commit().map_err(|e| e.code)
-        });
+        }
+    };
+    on_primary(&nodes, insert(3));
+    let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
+    on_primary(&nodes, |db| db.session("OWNER").run(&third).map(drop).map_err(|e| e.code));
+    let Node { db: failing, replica, kept: _ } = start(&scratch, (3, &ports), None, &runtime, false);
+    replica.stop(&failing).unwrap();
+    // A member stopped as it joins may hold no state to close cleanly on.
+    // Its failure is what is tested, and its handle is let go as a crash
+    // lets it go.
+    let _ = failing.close();
+    drop(failing);
+    for k in 10..20 {
+        on_primary(&nodes, insert(k));
     }
-    let third = start(&scratch, (3, &ports), None, &runtime, false);
-    let all: Vec<i64> = [1, 2].into_iter().chain(10..20).collect();
-    assert!(eventually(|| keys(&third.db) == all), "{:?} {:?}", keys(&third.db), third.kept.all());
-    nodes.push(third);
+    let again = start(&scratch, (3, &ports), None, &runtime, false);
+    let all: Vec<i64> = [1, 2, 3].into_iter().chain(10..20).collect();
+    assert!(eventually(|| keys(&again.db) == all), "{:?} {:?}", keys(&again.db), again.kept.all());
+    nodes.push(again);
     for node in nodes {
         node.stop();
     }
@@ -257,9 +267,10 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     again.stop();
 }
 
-/// Verifies: [EXTENSION] RULES.md D2930, D2933. A database kept by no
-/// group whose node's settings leave its links' TLS unnamed is refused the
-/// statement (SQLCODE -910), and nothing of it changes. Its sessions go on,
+/// Verifies: [EXTENSION] RULES.md D2930, D2933, D2935. A database kept by
+/// no group whose node's settings leave its links' TLS unnamed is refused
+/// the statement (SQLCODE -910), and so is one naming three members, as
+/// two added at once could not join. Nothing of it changes. Its sessions go on,
 /// it takes writes, and its directory names no member. A database no
 /// server offered a group is refused it as kept by no group (-910), and a
 /// list malformed is refused for its form (-103).
@@ -273,6 +284,8 @@ fn a_database_that_cannot_be_grouped_is_left_as_it_was() {
     release(ports[0]);
     let alter = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2]));
     assert_eq!(owner.run(&alter).err().map(|e| e.code), Some(Code::Api));
+    let three = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
+    assert_eq!(owner.run(&three).err().map(|e| e.code), Some(Code::Api), "two members added at once could not join");
     assert!(grown.lock().unwrap().is_none());
     assert!(!scratch.path("node1").join(turborel_replication::grouped::MEMBER_FILE).exists());
     let s = db.session("Y");

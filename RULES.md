@@ -1185,6 +1185,7 @@ as the core of its verification approach (§8).
 | D2932 | The journal of a group made in place begins where the database's log ended, and the member file written last is the change's commit point, settled as the node starts |
 | D2933 | The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts |
 | D2934 | A group shrunk to one member stays a group of one, not a database alone |
+| D2935 | A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time |
 
 ### The project
 
@@ -38369,9 +38370,11 @@ it, by the owner's check the statement made before, in one place
 member and primary of a group of one, keeping its data, its directory
 and its clients' address (D2931, D2933). The statement then adds the
 other members named by the reconfiguration it runs on any group (D1451),
-and they join by recovery, fetching the primary's state (D57). Named
-alone, the member is the group, and the statement returns once it
-serves, told as `reconfigured`.
+and they join by recovery, fetching the primary's state (D57). A group
+of one adds one member at a time (D2935), so the statement names the
+node's member and at most one more. Named alone, the member is the
+group, and the statement returns once it serves, told as
+`reconfigured`.
 
 A program that embeds the database sets no grouping, so the statement
 is refused there as before, and so is one whose log a group keeps
@@ -38442,8 +38445,11 @@ numbers, as any member added does (D1451). Before the database is
 touched, the node is assembled as its settings would make it a member
 (`assemble`), so a link's TLS not named refuses the statement (-910),
 and a listener is bound where it would listen and let go, so an address
-taken refuses it (-915). A node whose replication plug-ins serve is made
-a member only as it starts, by its settings, and is refused.
+taken refuses it (-915). So does a list of more than two members, which
+could not join a group of one (D2935), before the database is touched
+rather than by the reconfiguration after. A node whose replication
+plug-ins serve is made a member only as it starts, by its settings, and
+is refused.
 
 The node started is given to what the server keeps its nodes by
 (`Keep`), so it is stopped before the database closes, as a node started
@@ -38465,6 +38471,27 @@ once its log does, so it serves writes as one would. It keeps its
 journal, so members are added to it again by the same statement, its
 directory unchanged, and started again it serves alone, whatever its
 settings name.
+
+#### D2935. A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time
+
+A new member joins by VR's recovery, which waits for the answers of
+f + 1 of the members its node's settings name, f being the faults the
+quorum of those members bears [VRR §4.3]. A member answers only while it
+is normal, so one still recovering answers none. A change that kept
+fewer than f + 1 of the members it names left its new members waiting
+on one another for good. A group of one changed to three kept one
+member, and its two new members each waited for a second answer, while
+the group's commits waited for one of them. So did a group of three
+whose change replaced two members.
+
+The primary now refuses such a change as it refuses a member numbered
+again (`Vr::reconfigure`, D1421). The change keeps at least f + 1 of
+the members it names, half of them rounded up, from the group's members
+(`grouped::joinable`). A group of one or two so grows by one member at a
+time, the next added once the last has joined, and a group of three or
+more by as many as the rule allows. The database is told as of any
+refused change (SQLCODE -910). No frame or record changes, as the
+refusal is the primary's alone.
 
 ## 2. Project layout
 

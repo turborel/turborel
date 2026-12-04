@@ -78,6 +78,19 @@ pub fn begin_alone(journal: &mut dyn Journal, at: Lsn, me: &Member) -> Result<()
     Ok(())
 }
 
+/// \[EXTENSION\] Whether a group whose change of members keeps `kept` of
+/// its members, normal, and names `members` in all, lets its new members
+/// join (RULES.md D2935). A new member joins by recovery, which waits for
+/// the answers of f + 1 of the members it names, the quorum's f of
+/// `members` [VRR §4.3]. A member recovering answers none, so the members
+/// kept must be f + 1 of them. A group of one so adds one member at a
+/// time.
+#[must_use]
+pub fn joinable(kept: usize, members: usize) -> bool {
+    let f = members.saturating_sub(1).checked_div(2).unwrap_or(0);
+    kept > f
+}
+
 /// \[EXTENSION\] Makes the directory at `place` the directory of `me`
 /// alone, as the module's documentation tells (RULES.md D2932). Its
 /// database, closed cleanly, holds every record of its log before
