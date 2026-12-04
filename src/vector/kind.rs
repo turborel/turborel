@@ -22,6 +22,7 @@ use super::params::{self, OPEN, Shape, shape_of};
 use super::{Element, Layout, NAME, VERSION, VectorRef, image, mismatch, text, value_of, vector};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
+use crate::value::types::{Builtin, Identity};
 use crate::value::types::{Descriptor, ExtensionType, ExtensionValue, Kind, TypeParams};
 use crate::value::{Binary, Bucket, DataType, SqlType, Value};
 
@@ -115,6 +116,10 @@ pub(crate) fn text_of(v: &Value) -> Result<Option<String>> {
 impl SqlType for VectorType {
     fn name(&self) -> &'static str {
         NAME
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::Vector)
     }
 
     fn param_word(&self, at: usize, word: &str) -> Option<u32> {

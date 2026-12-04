@@ -40,7 +40,7 @@ pub const SIGN_INS: [Mutation; 10] = [
         original: "snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;",
         replacement: "drop(crate::db::users::sign_ins(&mut r)?);",
         integration: &[KEPT],
-        unit: &["db::image::tests::an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end"],
+        unit: &["db::image::tests::an_image_keeps_its_tail_and_reads_each_earlier_shape"],
     },
     Mutation {
         name: "sign-in-default-password",

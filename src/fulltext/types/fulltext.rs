@@ -19,6 +19,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::Language;
 use crate::fulltext::value::{FULLTEXT, decode, document, encode};
+use crate::value::types::{Builtin, Identity};
 use crate::value::types::{Descriptor, ExtensionValue};
 use crate::value::{Bucket, DataType, SqlType, Value};
 
@@ -100,6 +101,10 @@ pub(super) fn quoted(text: &str) -> String {
 impl SqlType for FullTextType {
     fn name(&self) -> &'static str {
         FULLTEXT
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::FullText)
     }
 
     fn written(&self, _: &DataType) -> String {

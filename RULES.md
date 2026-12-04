@@ -1266,9 +1266,19 @@ as the core of its verification approach (§8).
 | D3053 | SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too |
 | D3054 | The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP |
 | D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
+| D3060 | A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745 |
+| D3061 | A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds |
+| D3062 | The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone |
+| D3063 | A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it |
+| D3064 | INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO |
+| D3065 | A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement |
+| D3066 | Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules |
+| D3067 | A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave |
+| D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
+| D3083 | A kind of type and a family are known by the identity each declares, never by the address of its static |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
@@ -16474,8 +16484,10 @@ degree by the threads the system runs at once (D290, D291), asked
 outside any statement (D405). A thread held to fewer processors than
 its process, as a session's thread may be, sees only those. Were the
 system asked by such a thread, every part after could be planned for
-those few. So on Linux the count is the process's, read of its first
-thread's affinity and its control groups' quotas whatever thread asks,
+those few. So on Linux the count is the process's, read of the
+processors its threads allowed more than one may run on, or else those
+it started on, within its cpuset (D3070), and its control groups'
+quotas whatever thread asks,
 and elsewhere it is asked as the database starts, by the thread
 starting it (D2520, `threads/processors.rs`).
 
@@ -36813,8 +36825,9 @@ So the count is kept with the database and asked again as any of its
 settings changes and as a program asks, as `turboreld` does on SIGHUP
 (`threads/processors.rs`, `db/settings/live.rs`,
 `Database::reread_processors`). On Linux it is the process's, whatever thread asks
-(D682). That is the processors its first thread may run on, which
-`taskset -p` sets (`Cpus_allowed_list` of `/proc/self/status`), no more
+(D682). That is the processors its threads allowed more than one may
+run on, as `taskset -a -p` sets them, or else those it started on, within
+its control group's cpuset (D3070), no more
 than the least quota of its control group and each parent's, rounded
 up, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us` over
 `cpu.cfs_period_us`), under `/sys/fs/cgroup`. Elsewhere, or if those
@@ -40029,6 +40042,188 @@ database's settings, so a SIGHUP's list shows at the next read. SERVER is
 for the owner and the holders of MONITOR, who see where backups may go and
 nothing they could change.
 
+#### D3060. A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745
+
+A holder sets the password and the way of signing in of each user it
+manages, so it may sign in as that user and use what it holds (D2749).
+D2745 keeps a holder from giving a user more than it has. Without the
+reverse, a holder took over a user that has more, and with it what that
+user holds. A program that kept one account to manage users and another
+to take backups, so one leaked credential reaches less, lost that
+separation.
+
+So a holder runs ALTER USER, DROP USER, END CONNECTION and CANCEL
+CONNECTION of no user that holds what the holder does not
+(`State::beyond_reach`, `users/reach.rs`). That is a role applicable to
+the user and not to the holder [ISO/IEC 9075-2:2023 §4.42.4], so one
+granted it directly or through another role; the right to create roles
+(D43, IW141) where the holder lacks it; a schema it owns, whose powers
+no grant gives; and a privilege granted to the user itself, on a table,
+a view or any object a privilege is granted on, that the holder holds by
+none of its identifiers, or holds without the grant option where the
+user holds it with. The holder's identifiers are itself and each role
+applicable to it, as a session of it may set any of them. A role or
+privilege granted to PUBLIC both hold, and one the user holds through a
+role the holder holds too is the holder's as well, so only what is
+granted the user directly is compared.
+
+The check reads the definitions of the statement's change, as D2743's
+does. A user that holds more today and loses it tomorrow is reached
+again from then on, and a holder granted what the user holds reaches
+it. CREATE USER is not checked so, as a new user holds nothing and D2744
+keeps a holder from naming one that would.
+
+#### D3061. A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds
+
+BACKUP gives a full copy of the data (D2481), and MONITOR the text of
+every session's statements (D520), each a predefined role (D3000). Each is a power over the whole
+database, kept on an account of its own by the program that uses it.
+So a user for whom either role, as the owner holds it, is applicable
+(`granted_well_known`) is out of every holder's reach, though the holder
+holds the role too. A holder that also holds BACKUP gains nothing by
+taking over a backup account, but the account stays the backup
+program's, whose credential the holder never needs. A role of either
+name another user created gives nothing (D2486), and is compared as any
+role is (D3060).
+
+#### D3062. The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone
+
+D3060 follows the roles and privileges as they change, so a user given
+nothing more than the holder by a mistake is in reach. The owner may
+want an account out of reach whatever it holds, as the holders and the
+owner are (D2743). So ALTER USER `<authorization identifier>` [NOT]
+PROTECTED protects the user, or protects it no more. Its BNF, in the
+standard's notation, follows.
+
+```text
+<alter user statement> ::=
+    ...
+  | ALTER USER <authorization identifier> [ NOT ] PROTECTED
+```
+
+PROTECTED is a `<non-reserved word>`, and NOT a `<key word>`. Only the
+owner runs it, and the host program's API by `Database::set_protected`,
+which manages users unrestricted (D43). A holder asking it of a user
+out of its reach is refused as each of its statements of that user is
+(D3065), and of a user it manages, as is any other user but the owner,
+SQLCODE -104 and SQLSTATE 42000, since protecting is the owner's power
+over the holders and no holder's over another. A protected user is out
+of every holder's reach, refused and hidden as D3065 says. The owner's
+own statements of it are as they were.
+
+#### D3063. A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it
+
+The protection is kept with the users (`Users::protected`), made
+outside any transaction in one change of the definitions with its
+check. It is logged as a record of its own kind, USER_PROTECTED, tag 33,
+of the user's name and a byte, 1 protected and 0 not, laid out as the
+record of a role creator (21) is. The log's format stays version 1: a
+log written before holds no record of the kind, and a reader of it
+reads as before. Recovery and each replica replay it. A checkpoint's
+image keeps the users protected at its end, after the sign-ins, the
+default roles, the privileges on future objects (D3037) and the
+certificate cutoffs (D3022), in that order, their count and each name,
+so an image written before there were any ends before them and reads
+whole, protecting none, and the image's format stays version 1. A backup and its restore carry it as the log
+and the image do. A user dropped loses its protection with its other
+definitions, in the drop's own record, so a user made again of its name
+is not protected.
+
+#### D3064. INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO
+
+USERS gains PROTECTED, CHARACTER(3), YES of a user the owner protects
+and NO of any other, after CERTIFICATE_CUTOFF (D3024). The owner sees it of every
+user and a user of itself. A holder sees it of the users it manages,
+which no protected user is (D3065), so a tool keeping users in step is
+told a protected user only by its refusal, 42T01, as it is the owner.
+
+#### D3065. A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement
+
+A holder refused a user out of its reach, by D3060, D3061 or D3062,
+fails with SQLCODE -104 and SQLSTATE 42T01, as D2748 refuses it the
+owner, so a tool tells a user the owner keeps from a power it lacks.
+The message says which rule and, of D3060, what the user holds that the
+holder does not. ALTER USER of every form, DROP USER, END CONNECTION
+and CANCEL CONNECTION are refused, as is NOT PROTECTED. The holder does
+not see the user's rows of USERS, CONNECTIONS and STATEMENT_PROGRESS,
+as `State::manages`, which D2746 and D2747 read, now asks that it reach
+the user too.
+
+`State::may_manage` checks reach in the same change of the definitions
+that makes the statement, after the check against a snapshot, as D2743
+checks the holders. So a grant to the user, or a protection, committed
+before a holder's statement refuses it, and one after finds it made.
+
+#### D3066. Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules
+
+D3060 compares the roles applicable to the user and to the holder, each
+found from the role authorizations (`Roles::applicable`). A role the
+database predefines, as USER_ADMIN (D2740), is granted as any role is,
+so it is compared as one, and so is REPLICATION_ADMIN (D2950). A
+predefined role added later is held by its users through the same
+authorizations, and a holder lacking it reaches none of them with no
+change to these rules. Only BACKUP and MONITOR are
+named, as D3061 puts them beyond every holder whatever it holds.
+
+#### D3067. A holder grants and revokes MONITOR and BACKUP for a user it reaches with those two left out, so it takes back a role it gave
+
+A holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the
+users it manages (D3001). Once it grants either, the user is out of its
+reach (D3061), and by D3060 alone, of a holder that does not hold the
+role. Read so, the holder could not revoke what it granted, and a
+monitoring tool's user it made would keep MONITOR until the owner took
+it away. So the grantees of such a GRANT or REVOKE are checked as D3065
+checks a user, but with MONITOR and BACKUP counted neither by D3061 nor
+as roles D3060 compares (`State::grants_well_known_to`). A user the
+owner protects, a holder, and one that holds another role, a schema, a
+right or a privilege the holder lacks stay out of reach, refused 42T01
+as D3001 says. Each other statement of the user, ALTER USER, DROP USER
+and the ends of its connections, still finds it out of reach while it
+holds either role, so the holder gives a role and takes it back, but
+never signs in as the user that holds it.
+
+#### D3070. The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset
+
+On Linux the processors a database counts (D2520) were those its
+process's first thread may run on, read whatever thread asks (D682).
+Linux keeps an affinity for each thread, not for the process. A program
+that embeds the database may hold its first thread to one processor, and
+a tool that spreads a process's threads over processors holds each of
+them to one. The count then fell to one while the process ran on many,
+and EXECUTOR.WORKERS of 0 planned every statement after that setting
+change on one thread. A run of a bench under such a tool planned its
+joins in parallel or not by whether the tool had yet held the first
+thread when a setting changed, and its joins of tables many times their
+pool ran far slower when not. Joining what every thread may run on is
+not enough, as under such a tool the threads together may hold only a
+few processors.
+
+So a thread held to one processor is taken as placed there, which says
+nothing of what the process may use. The set counted is every processor
+any thread allowed more than one may run on. If every thread is held to
+one, it is the processors the process started on, as its first thread's
+affinity was first read, once in the life of the process, as the first
+database asks, before a program or a tool has held any thread. If that
+read found none, it is those the threads hold. The set is within the
+processors the control group's cpuset gives, of the nearest group that
+gives one, the process's own or a parent's, of version 2
+(`cpuset.cpus.effective`) or of version 1's cpuset hierarchy
+(`cpuset.effective_cpus`). Each processor is counted once, and the
+quota then bounds the count, as before (D2520). Each thread's status
+under `/proc/self/task` names its list (`Cpus_allowed_list`), and a
+thread that ends as they are read is passed over
+(`threads/processors/allowed.rs`).
+
+A cpuset or a quota changed, as a container's is, moves the count at
+once. An affinity given every thread, as `taskset -a -p` gives it, moves
+it when it is of more than one processor. A thread held to one, the
+first or a session's (D682), leaves it. An operator who holds a running
+server to one processor does so by its control group's cpuset or quota,
+which the count follows. The statuses cost a file a thread, read only
+as a setting changes or a program asks, never as a statement is planned
+(D405).
+
+
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 
 Rank weighs by a snapshot of its index's statistics that its statement
@@ -40136,6 +40331,36 @@ update and delete rows and then collect, roll writes back, crash with
 writes committed and under way, and follow a primary on a replica, and
 compare the ranks before and after. Before this change the ranks after
 an update counted the documents it replaced until collection.
+
+#### D3083. A kind of type and a family are known by the identity each declares, never by the address of its static
+
+The spatial support types, the geometry types, the linear referencing
+types and the families of the first two were told apart by comparing
+the address of a kind's static with each of theirs. A static of no size
+has no address of its own, and VECTOR's is of no size, so a linker may
+place it where ST_Vector's or another support type's static is. In a
+binary laid out so, VECTOR(3) was taken as a spatial support type, and
+an ORDER BY of it raised its error with that type's hint. Another build
+of the same source never did, so the fault came and went with the
+layout of each test binary and not with any timing.
+
+Each kind now declares which it is (`SqlType::identity`). A kind built
+in beyond the standard says so, VECTOR, each geometry type, support type
+and linear referencing type, ST_TINElement, UUID, FULLTEXT and
+FT_PATTERN, each of its own (`value/types/identity.rs`). Any other kind
+is known by the name it is registered by, which no two kinds of a
+database share. Each family declares which it is too (`Family::identity`).
+Every check of a kind or a family compares those, never an address.
+
+A registry still asks whether a kind it holds is the very registration
+it is given, as a plug-in's type, installed again, is another object of
+the same name. That compares the registration, a reference of a size,
+not which kind of type it is.
+
+The test (`value/types/identity/tests.rs`) takes every kind built in and
+finds an identity for each that no other has, VECTOR no spatial kind,
+and the three families apart. The mutation that gives VECTOR ST_Vector's
+identity fails it.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
