@@ -40,7 +40,7 @@ fn serves_alone(make: &Make) {
     assert!(out.iter().any(|o| matches!(o, Output::Role(Role::Primary { .. }))), "{}: a group of one does not serve", consensus.name());
     let mut committed = 0;
     for at in 1..=3 {
-        let record = vec![at];
+        let record = turborel_replication::Record::from(vec![at]);
         let mut appended = Vec::new();
         consensus.step(Input::Append(record.clone()), &mut appended);
         let position = Lsn(u64::from(at));
@@ -88,7 +88,7 @@ fn is_deterministic(make: &Make) {
     for _ in 0..INPUTS {
         let input = match rng.below(4) {
             0 => Input::Tick,
-            1 => Input::Append(rng.bits().to_le_bytes().to_vec()),
+            1 => Input::Append(turborel_replication::Record::from(rng.bits().to_le_bytes().as_slice())),
             2 => {
                 written += 1;
                 Input::Persisted(Lsn(written))

@@ -90,7 +90,7 @@ impl Vr {
     /// confirms (`vr/lease.rs`, RULES.md D1417). Its own timer has it ask
     /// the others later (`vr/asking.rs`, D1620). It answers whether the
     /// message is of the view change it takes part in.
-    fn notice(&mut self, view: u64, starter: crate::ReplicaId, out: &mut Vec<Output>) -> bool {
+    fn notice(&mut self, view: u64, starter: ReplicaId, out: &mut Vec<Output>) -> bool {
         // \[DESIGN\] Behind its epoch, this replica's log does not reach the
         // mark the epoch began at. What it holds is the epoch before's,
         // which a view change of this epoch must not choose, so it takes
@@ -186,7 +186,7 @@ impl Vr {
     /// received in the DOVIEWCHANGE messages, changes its status to normal,
     /// and informs the other replicas of the completion of the view change
     /// by sending ⟨STARTVIEW v, l, n, k⟩ messages to the other replicas".
-    fn take_candidate(&mut self, from: crate::ReplicaId, candidate: Candidate, out: &mut Vec<Output>) {
+    fn take_candidate(&mut self, from: ReplicaId, candidate: Candidate, out: &mut Vec<Output>) {
         self.change.candidates.insert(from, candidate);
         // \[DESIGN\] Only a log of the largest v′ and n can be chosen, so
         // the others' logs are let go as they come, and the new primary
