@@ -35,8 +35,8 @@ fn shown(db: &Database, auth: &str) -> Vec<String> {
 /// views and USAGE on their sequence generators to C. A table, view and
 /// sequence generator then created in schema D, made after the grant, and
 /// a table in A, are C's with no further statement; a table there before
-/// is not. Each is granted by its schema's owner. FUTURE_PRIVILEGES shows
-/// the scope.
+/// is not, and a table of schema E's own definition is. Each is granted by
+/// its schema's owner. FUTURE_PRIVILEGES shows the scope.
 #[test]
 fn every_schemas_future_objects_are_granted_in_schemas_made_later() {
     let db = owned();
@@ -47,6 +47,8 @@ fn every_schemas_future_objects_are_granted_in_schemas_made_later() {
     committed(&db, "A", &["CREATE TABLE U (K INTEGER)"]);
     assert!(reads(&db, "C", "D.X") && reads(&db, "C", "D.V") && reads(&db, "C", "A.U"));
     assert!(!reads(&db, "C", "A.T"), "T was there before");
+    db.schema("CREATE SCHEMA AUTHORIZATION E CREATE TABLE Y (K INTEGER)").unwrap();
+    assert!(reads(&db, "C", "E.Y"), "an element of its schema's definition");
     let usage = "SELECT GRANTOR FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES WHERE GRANTEE = 'C' AND OBJECT_NAME = 'Q'";
     assert_eq!(rows(&db.session("C"), usage).unwrap(), ["D"]);
     let grantors = "SELECT GRANTOR FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES WHERE GRANTEE = 'C' AND TABLE_NAME = 'X'";

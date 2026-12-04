@@ -155,6 +155,23 @@ impl State {
         Ok(defined)
     }
 
+    /// \[EXTENSION\] RULES.md D3252 Grants each table, view and sequence
+    /// generator the `<schema definition>` `s` made the privileges on future
+    /// objects that take its schema, as `grant_future_on` grants one made
+    /// alone, so a schema made after a grant on every schema's future
+    /// tables gives its own tables that grant.
+    ///
+    /// # Errors
+    ///
+    /// Those of `grant_future_on`.
+    pub(in crate::db) fn schema_takes_future(&mut self, s: &crate::ast::Schema) -> Result<()> {
+        let name = |t: &TableName| QualifiedName { auth: s.name.clone(), ident: t.ident.clone() };
+        let tables = s.tables.iter().map(|t| (SchemaObjects::Tables, name(&t.name)));
+        let views = s.views.iter().map(|v| (SchemaObjects::Views, name(&v.name)));
+        let sequences = s.sequences.iter().map(|q| (SchemaObjects::Sequences, name(&q.name)));
+        tables.chain(views).chain(sequences).try_for_each(|(kind, object)| self.grant_future_on(kind, &object))
+    }
+
     /// Whether the grantor of `g` holds its privilege on the object `name`
     /// grantably, on some column of it at least for INSERT, UPDATE and
     /// REFERENCES, whose grant gives what it holds.

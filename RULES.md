@@ -39120,7 +39120,9 @@ schema's, who holds each privilege on it grantably. That owner may then
 revoke it from the object as any it granted, and REVOKE's rules serve
 it unchanged. A grantee's grant of many schemas is granted by that
 grantee, in the rounds of D3033, once its own is. Two alike, of one
-schema and of many, are granted once.
+schema and of many, are granted once. The tables, views and sequence
+generators of a `<schema definition>` take them too, once the schema is
+made, so a schema made after the grant with its tables is covered.
 
 #### D3253. INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows the scope of each privilege, its schema or the owner of its schemas
 

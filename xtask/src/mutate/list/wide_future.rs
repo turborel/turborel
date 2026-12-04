@@ -1,15 +1,15 @@
 //! The mutations of privileges on the future objects of many schemas
 //! (RULES.md R-TEST-9, D3250 to D3258): the database's owner granting
-//! none, the schemas of one owner taken as every schema, an object taking
-//! a grant from one that holds nothing on it, a new owner left without the
-//! grants, the second list of an image left unread, a user dropped under
-//! its grants, and the scope not shown.
+//! none, a schema's own tables taking none, the schemas of one owner taken
+//! as every schema, an object taking a grant from one that holds nothing
+//! on it, a new owner left without the grants, the second list of an image
+//! left unread, a user dropped under its grants, and the scope not shown.
 
 use super::{Mutation, Package};
 
 /// Mechanisms whose removal must fail the requirements of the future
 /// privileges of many schemas.
-pub const WIDE_FUTURE: [Mutation; 7] = [
+pub const WIDE_FUTURE: [Mutation; 8] = [
     Mutation {
         name: "wide-owner-grants-none",
         package: Package::Core,
@@ -19,6 +19,16 @@ pub const WIDE_FUTURE: [Mutation; 7] = [
         replacement: "        SchemaScope::All => false,",
         integration: &["roles::wide_future::every_schemas_future_objects_are_granted_in_schemas_made_later"],
         unit: &["db::future::wide::tests::who_grants_of_its_own_right_and_what_a_scope_takes"],
+    },
+    Mutation {
+        name: "wide-schema-elements-ungranted",
+        package: Package::Core,
+        breaks: "a table of a schema's own definition takes no privilege of every schema's future tables",
+        file: "src/db/schema.rs",
+        original: "        self.refresh_sys_graphs().and_then(|()| self.schema_takes_future(&s))?;",
+        replacement: "        self.refresh_sys_graphs()?;",
+        integration: &["roles::wide_future::every_schemas_future_objects_are_granted_in_schemas_made_later"],
+        unit: &[],
     },
     Mutation {
         name: "wide-owned-by-every-schema",
