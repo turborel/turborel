@@ -24,7 +24,7 @@ use crate::following::{Given, give, last, primary};
 /// as SETTINGS shows it. STORAGE.MAX_BYTES at 1 leaves no room.
 const GIVEN: [(&str, &str); 4] = [
     ("STORAGE.MAX_BYTES", "1"),
-    ("MEMORY.LIMIT_BYTES", "68719476736"),
+    ("MEMORY.LIMIT_BYTES", "2147483648"),
     ("BACKUP.TARGETS", "dir:/backups"),
     ("PLUGINS.REQUIRE_SIGNED", "ON"),
 ];
@@ -32,7 +32,7 @@ const GIVEN: [(&str, &str); 4] = [
 /// Gives `db` each setting of `GIVEN`.
 fn given(db: &Database) {
     db.set_setting("STORAGE.MAX_BYTES", &number(1_i32)).unwrap();
-    db.set_setting("MEMORY.LIMIT_BYTES", &number(68_719_476_736_i64)).unwrap();
+    db.set_setting("MEMORY.LIMIT_BYTES", &number(2_147_483_648_i64)).unwrap();
     db.set_setting("BACKUP.TARGETS", &Value::Char("dir:/backups".into())).unwrap();
     db.set_setting("PLUGINS.REQUIRE_SIGNED", &Value::Char("ON".into())).unwrap();
 }

@@ -14,7 +14,7 @@ use crate::replication::{connect, done_at, eventually, line, rows_at};
 
 /// The node's settings each file gives but STORAGE.MAX_BYTES, as SETTINGS
 /// shows them, in the order of their names.
-const OTHERS: [&str; 3] = ["BACKUP.TARGETS,dir:/backups,NODE", "MEMORY.LIMIT_BYTES,68719476736,NODE", "PLUGINS.REQUIRE_SIGNED,ON,NODE"];
+const OTHERS: [&str; 3] = ["BACKUP.TARGETS,dir:/backups,NODE", "MEMORY.LIMIT_BYTES,2147483648,NODE", "PLUGINS.REQUIRE_SIGNED,ON,NODE"];
 
 /// What a member shows of the node's settings its file gives.
 const SHOWN: &str = "SELECT SETTING_NAME, TRIM(SETTING_VALUE), TRIM(VALUE_SOURCE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME IN \
@@ -28,7 +28,7 @@ const ROOMY: u64 = 1_099_511_627_776;
 fn file(scratch: &Scratch, me: usize, max: u64) -> String {
     let path = scratch.path(&format!("node{me}.toml"));
     let text = format!(
-        "[STORAGE]\nMAX_BYTES = {max}\n\n[MEMORY]\nLIMIT_BYTES = 68_719_476_736\n\n[BACKUP]\nTARGETS = 'dir:/backups'\n\n\
+        "[STORAGE]\nMAX_BYTES = {max}\n\n[MEMORY]\nLIMIT_BYTES = 2_147_483_648\n\n[BACKUP]\nTARGETS = 'dir:/backups'\n\n\
          [PLUGINS]\nREQUIRE_SIGNED = 'ON'\n"
     );
     std::fs::write(&path, text).unwrap();
