@@ -20,6 +20,7 @@ use turborel_test_support::Scratch;
 
 mod bounded;
 mod early;
+mod follow;
 mod nodes;
 mod simulated;
 mod views;

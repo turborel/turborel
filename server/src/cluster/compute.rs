@@ -33,6 +33,7 @@ use turborel_replication::{Lsn, ReplicaId};
 
 use super::client::LogClient;
 use super::clock::{Clock, passed, wall};
+use super::follow;
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
@@ -75,6 +76,8 @@ struct Writer {
     log: Arc<ServiceLog>,
     nonce: u64,
     address: String,
+    /// The clock it waits by, its patience and its tick.
+    timing: (Arc<dyn Clock>, Duration, Duration),
 }
 
 /// An error of the compute node's.
@@ -186,7 +189,8 @@ impl Writer {
         patiently(&**clock, timing, || {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
         })?;
-        let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone() };
+        let waits = (Arc::clone(clock), config.patience, config.tick);
+        let writer = Writer { db: db.clone(), log, nonce: turborel_replication::nonce(), address: config.address.clone(), timing: waits };
         // Asked again until a primary takes it, as the log nodes may be
         // choosing one; a claim taken twice is the node's own both times.
         patiently(&**clock, timing, || writer.log.claim(writer.nonce, &writer.address))?;
@@ -202,19 +206,15 @@ impl Writer {
         Ok(writer)
     }
 
-    /// Follows the log from past `holds` through the node's claim, and
-    /// promotes the database to write.
+    /// Follows the log from past `holds` through the node's claim, every
+    /// record before it, and promotes the database to write (RULES.md
+    /// D3114).
     fn serve_from(&self, holds: Lsn) -> Result<()> {
-        let mut next = Lsn(holds.0.saturating_add(1));
-        loop {
-            let (committed, records) = self.log.client().read(next, FOLLOW_BYTES)?;
-            let Some(&(last, _)) = records.last() else { break };
-            Standby::replay(&self.db, &mut records.into_iter().map(Ok))?;
-            next = Lsn(last.0.saturating_add(1));
-            if next > committed {
-                break;
-            }
-        }
+        let (clock, patience, tick) = &self.timing;
+        let positions = (Lsn(self.log.epoch()), Lsn(holds.0.saturating_add(1)));
+        let read = |next: Lsn| self.log.client().read(next, FOLLOW_BYTES);
+        let replay = |records: Vec<(Lsn, Vec<u8>)>| Standby::replay(&self.db, &mut records.into_iter().map(Ok)).map(|_| ());
+        follow::caught_up(positions, (&**clock, *patience, *tick), read, replay)?;
         let log: Arc<dyn turborel::log::Log> = Arc::<ServiceLog>::clone(&self.log);
         Standby::promote(&self.db, log)
     }

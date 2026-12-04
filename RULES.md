@@ -1284,6 +1284,7 @@ as the core of its verification approach (§8).
 | D3111 | A compute node listens for clients only once its range takes writes |
 | D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
 | D3113 | A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread |
+| D3114 | A compute node replays every record before its claim before it writes, a read short of the claim asked again |
 | D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
 | D3201 | Statistics whose pass found no row are not given of a table holding rows |
 | D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
@@ -40468,6 +40469,20 @@ them, and the page node's databases running their jobs only when asked
 in an order its seed draws, and a run is the same each time its seed is.
 A run that fails names its seed, which runs it again alike. The nodes a
 server starts keep their threads and the wall clock, as before.
+
+#### D3114. A compute node replays every record before its claim before it writes, a read short of the claim asked again
+
+A compute node that claims its range opens it from a page node's
+checkpoint and replays the log after it, and only then is promoted
+(D3107). Its claim's record is committed after every record a writer
+before it appended and the group committed, so the node holds them all
+once it holds every record before its claim. A read of the log may be
+answered by a log node behind the group, which tells the log committed
+short of the claim and gives no record past that. Such an answer is no
+end of the log. The node reads again a tick later until a log node tells
+it the log committed through its claim, and fails once its patience is
+spent rather than write without those records. The same holds when it
+claims again after a commit in doubt.
 
 #### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
 

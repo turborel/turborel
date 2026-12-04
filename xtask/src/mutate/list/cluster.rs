@@ -6,13 +6,14 @@
 //! read, the deadline of a record left PENDING and each step's isolation,
 //! a sync answered short taken as committed, a group a peer's link opens,
 //! its refusal told at each try, a record of an ended view taken as
-//! committed by a later view's commit, and a whole number given a text setting on the command line (RULES.md
-//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110).
+//! committed by a later view's commit, a writer promoted short of its
+//! claim, and a whole number given a text setting on the command line (RULES.md
+//! R-TEST-9, D3101, D3102, D3103, D3106, D3109, D3110, D3114).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 15] = [
+pub const CLUSTER: [Mutation; 16] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -162,5 +163,15 @@ pub const CLUSTER: [Mutation; 15] = [
         replacement: "            if *of > 0 {",
         integration: &[],
         unit: &["cluster::tests::views::a_later_views_commit_settles_only_its_own_records"],
+    },
+    Mutation {
+        name: "cluster-follow-short",
+        package: Package::Server,
+        breaks: "a read answered by a log node behind the group is taken for the end of the log, and a writer is promoted short of its claim",
+        file: "server/src/cluster/follow.rs",
+        original: "        if committed >= claim {",
+        replacement: "        if committed >= Lsn(0) {",
+        integration: &[],
+        unit: &["cluster::tests::follow::a_writer_replays_through_its_claim_though_a_read_comes_from_a_node_behind"],
     },
 ];

@@ -123,7 +123,11 @@ manifest from a page node as the database first needs it, and keeps
 every object it writes in memory. A list leaves out every manifest after
 the pinned one, so the node's own claim of the space (9.9) begins past
 it, and no object of the page node's is changed or removed. It replays
-the log through its claim and is promoted, its log the service's.
+the log through its claim and is promoted, its log the service's. A read
+answered by a log node behind the group tells the log committed short of
+the claim, and is asked again a tick later rather than taken for the end
+of the log, so the node holds every record the writer before it
+committed (`cluster/follow.rs`, D3114).
 
 So a compute node starts, serves and stops with no local state, and one
 is added, removed or replaced with nothing moved but the pages it reads.
@@ -203,7 +207,7 @@ page node that follows it, and by a compute node started in its place.
 
 ## See also
 
-- Decisions D25, D1621 and D3100 to D3113 in RULES.md.
+- Decisions D25, D1621 and D3100 to D3114 in RULES.md.
 - The contracts `Standby` and `Log`.
 - The modules `replication/src/service` for the member, its relay and
   its wire, `server/src/cluster` for the nodes, `client/src/ranges` for

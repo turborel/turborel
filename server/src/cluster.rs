@@ -29,6 +29,7 @@
 pub mod client;
 pub mod clock;
 pub mod compute;
+pub mod follow;
 pub mod logs;
 pub mod pages;
 pub mod pages_target;
