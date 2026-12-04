@@ -162,7 +162,7 @@ A log node lost leaves its groups serving while a quorum stands, as
 chapter 12 says. A page node lost leaves compute nodes serving the pages
 they hold in their caches, and reads of others fail until it is back.
 A compute node lost leaves its range unwritten until another claims it.
-Its commits whose syncs it was told of are in the log, and those in
+Its commits answered as synced are in the log, and those in
 flight are in doubt to their clients. A transaction whose coordinator
 died after its anchor recorded it holds its intents until a reader
 aborts it past its deadline, or finds it committed and applies them.

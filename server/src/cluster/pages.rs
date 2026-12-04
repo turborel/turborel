@@ -294,6 +294,7 @@ impl Serve for Ranges {
                     committed: Lsn(0),
                     epoch: 0,
                     leader: String::new(),
+                    nonce: 0,
                     floor: Lsn(0),
                 }),
                 Request::Create { .. }
@@ -331,6 +332,7 @@ fn answered(open: &Open, range: u64, request: &Request) -> Result<Answer> {
             committed: Lsn(open.replayed.load(Ordering::Acquire)),
             epoch: 0,
             leader: String::new(),
+            nonce: 0,
             floor: Lsn(open.floor.load(Ordering::Acquire)),
         })),
         Request::Pin { .. } => newest(open, range),

@@ -68,7 +68,7 @@ impl Relays {
 }
 
 impl super::Host for Relays {
-    fn open(&mut self, index: usize, _driver: &Arc<Driver>) -> std::result::Result<(Arc<dyn Standby>, Lsn), Violation> {
+    fn open(&mut self, index: usize, _driver: &Arc<Driver>) -> Result<(Arc<dyn Standby>, Lsn), Violation> {
         let mut relays = self.0.lock().unwrap();
         if relays.len() <= index {
             relays.resize_with(index + 1, || None);
@@ -187,7 +187,7 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
 /// # Errors
 ///
 /// The first violation found, naming the seed and the moment.
-pub fn simulate_service(seed: u64, plan: &Plan, make: &Make) -> std::result::Result<ServiceReport, Violation> {
+pub fn simulate_service(seed: u64, plan: &Plan, make: &Make) -> Result<ServiceReport, Violation> {
     let mut runner = Runner::plugged(seed, *plan, (make, Relays::default()), None)?;
     let mut rng = Rng::new(seed ^ 0x5e41_11ce);
     let mut writers = [Writer { me: 1, ..Writer::default() }, Writer { me: 2, ..Writer::default() }];
@@ -205,7 +205,7 @@ pub fn simulate_service(seed: u64, plan: &Plan, make: &Make) -> std::result::Res
 }
 
 /// The end checks, of the committed log and of a read through a member.
-fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: Told) -> std::result::Result<ServiceReport, Violation> {
+fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: Told) -> Result<ServiceReport, Violation> {
     let log = runner.world().committed_log().to_vec();
     let mut report = told.report;
     let mut claimed = None;
@@ -226,20 +226,20 @@ fn checked(runner: &mut Runner<Relays>, rng: &mut Rng, told: Told) -> std::resul
             }
         }
     }
-    if let Some((record, _)) = seen.iter().find(|(_, &count)| count > 1) {
+    if let Some((record, _)) = seen.iter().find(|&(_, &count)| count > 1) {
         return Err(runner.world().fail(&format!("record {} is committed twice", String::from_utf8_lossy(record))));
     }
     if let Some(lost) = told.synced.iter().find(|r| !seen.contains_key(*r)) {
         return Err(runner.world().fail(&format!("record {} was told synced and is lost", String::from_utf8_lossy(lost))));
     }
-    report.committed = u64::try_from(data.len()).unwrap();
+    report.committed = u64::try_from(data.len()).unwrap_or(u64::MAX);
     read_back(runner, rng, &data)?;
     Ok(report)
 }
 
 /// A read from the start through the primary's handler, which must give
 /// `data`, the client records of the committed log, in order.
-fn read_back(runner: &mut Runner<Relays>, rng: &mut Rng, data: &[Vec<u8>]) -> std::result::Result<(), Violation> {
+fn read_back(runner: &mut Runner<Relays>, rng: &mut Rng, data: &[Vec<u8>]) -> Result<(), Violation> {
     let Some((index, _)) = serving_primary(runner) else { return Err(runner.world().fail("no primary serves after the calm")) };
     let mut read = Vec::new();
     let mut from = Lsn(1);

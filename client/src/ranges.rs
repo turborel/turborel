@@ -88,13 +88,16 @@ pub type Connect = Arc<dyn Fn(u64) -> crate::connection::Result<Connection<TcpSt
 /// \[EXTENSION\] What says which range holds a key.
 pub type Route = Arc<dyn Fn(&str) -> u64 + Send + Sync>;
 
+/// A connection to one range's writer, opened when first needed.
+type Link = Arc<Mutex<Option<Connection<TcpStream>>>>;
+
 /// \[EXTENSION\] A client of a cluster's ranges.
 pub struct Ranges {
     connect: Connect,
     route: Route,
     schema: String,
     /// A connection to each range's writer, made as first needed.
-    links: Mutex<BTreeMap<u64, Arc<Mutex<Option<Connection<TcpStream>>>>>>,
+    links: Mutex<BTreeMap<u64, Link>>,
     /// The last timestamp taken or seen.
     clock: AtomicU64,
     /// The client's number in its timestamps.
