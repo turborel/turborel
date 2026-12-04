@@ -640,7 +640,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	950798b83da5ded9	
+11-server	chapter	-	e20eccfbe28ef086	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -692,7 +692,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2757	6118d200b0a6627a	
 11-server	decision	D2758	52458743c2b9b5cc	
 11-server	decision	D2759	b8ff75ad2ac21036	
-11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
+11-server	decision	D3	5b745a14e38fb413	
 11-server	decision	D3006	83d0428c535757f8	
 11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
