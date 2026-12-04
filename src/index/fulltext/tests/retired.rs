@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::{FullTextIndex, Key, Totals, doc, index};
-use crate::db::{Database, OpenOptions, Session};
+use crate::db::{Database, OpenOptions, Opened, Session};
 use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
 use crate::index::Index;
@@ -135,16 +135,18 @@ fn a_retired_count_is_taken_first() {
 /// Verifies: [DESIGN] RULES.md D3082. A database that crashed after an
 /// update committed and with another under way opens with the ranks the
 /// first left, as recovery takes back the versions both replaced and the
-/// writes of the one under way.
+/// writes of the one under way. A checkpoint while it is under way writes
+/// its records to the log and its changes to the image, so recovery meets
+/// them and undoes them.
 #[test]
 fn a_crash_leaves_the_ranks_the_committed_writes_left() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let open = || {
         let db = Database::new();
-        db.open_files(&fs, Path::new("/retired"), &OpenOptions::default()).unwrap();
-        db
+        let opened = db.open_files(&fs, Path::new("/retired"), &OpenOptions::default()).unwrap();
+        (db, opened)
     };
-    let crashed = open();
+    let (crashed, _) = open();
     let a = made(&crashed);
     a.run("UPDATE F SET B = B || ' changed' WHERE G = 0").unwrap();
     a.commit().unwrap();
@@ -152,11 +154,13 @@ fn a_crash_leaves_the_ranks_the_committed_writes_left() {
     a.run("UPDATE F SET B = 'grove2 grove2 grove5' WHERE G = 2").unwrap();
     a.run("DELETE FROM F WHERE K < 30").unwrap();
     assert_ne!(ranks(&a), updated, "the writes under way changed the ranks");
+    crashed.checkpoint().unwrap();
     // The database retired serves no call, so the session's transaction
     // is never committed, as after a crash (RULES.md D57, D1259).
     crashed.snapshot().unwrap().tx.hold(Some(Held::Retired));
     drop((a, crashed));
-    let db = open();
+    let (db, opened) = open();
+    assert!(matches!(opened, Opened::Recovered(report) if report.undone > 0), "the writes under way undone: {opened:?}");
     let again = db.session("A");
     assert_eq!(committed(&again), updated, "opened again");
     db.maintain().unwrap();
