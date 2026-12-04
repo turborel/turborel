@@ -251,10 +251,11 @@ impl Activity {
     }
 
     /// Whether the statement timed at `now` reads the thread's CPU clock,
-    /// about one in each `every` (`activity/sampling.rs`, RULES.md D2542,
-    /// D2546).
-    pub(crate) fn sampled(&self, now: std::time::Instant, every: std::time::Duration) -> bool {
-        self.sampling.sampled(now, every)
+    /// about one in each `every`, a new session's first countdown drawn
+    /// from the database's mean `learnt` (`activity/sampling.rs`, RULES.md
+    /// D2542, D2546, D2892).
+    pub(crate) fn sampled(&self, now: std::time::Instant, (every, learnt): (std::time::Duration, &AtomicU64)) -> bool {
+        self.sampling.sampled(now, every, learnt)
     }
 
     /// The statement running has ended, and reads the CPU clock no more.
