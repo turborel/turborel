@@ -30,8 +30,17 @@ fn spent(s: &Session, columns: &str, text: &str) -> String {
 /// A database kept in files under `scratch`, with APP's table T of 200
 /// rows keyed by K, and an index on V.
 fn filed(scratch: &Scratch) -> Database {
+    filed_every(scratch, None)
+}
+
+/// As `filed`, its sessions reading the CPU clock once in each `every`,
+/// on average, if one is given, from before its first statement.
+fn filed_every(scratch: &Scratch, every: Option<Duration>) -> Database {
     let db = Database::new();
     db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
+    if let Some(every) = every {
+        db.set_cpu_every(every).unwrap();
+    }
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, V INTEGER)").unwrap();
     let s = db.session("APP");
     for k in 0..200 {
@@ -116,16 +125,14 @@ fn latency_buckets_sum_to_the_calls() {
 
 /// Verifies: [EXTENSION] RULES.md D2545, D2546, D2892. A query's plan
 /// identifier is the same from one run to the next, its literals changed,
-/// as the first two statements of a session of a database opened anew,
-/// which has learnt no rate of reads yet, read the CPU clock and note their
-/// plans, and as a prepared statement runs it. Another plan, a search of the key's index, has
+/// as the calls that read the CPU clock note their plans, the database's
+/// sessions reading it at every statement so the mean it learnt has a new
+/// session read its first, and as a prepared statement runs it. Another plan, a search of the key's index, has
 /// another. A statement that read rows by no plan has none.
 #[test]
 fn the_same_plan_has_the_same_identifier() {
     let scratch = Scratch::new("statement-metering-plans");
-    drop(filed(&scratch));
-    let db = Database::new();
-    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
+    let db = filed_every(&scratch, Some(Duration::from_nanos(1)));
     let s = db.session("APP");
     rows(&s, "SELECT K FROM T WHERE V = 3").unwrap();
     rows(&s, "SELECT K FROM T WHERE V = 4").unwrap();
