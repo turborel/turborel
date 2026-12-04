@@ -1317,6 +1317,7 @@ as the core of its verification approach (§8).
 | D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
+| D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
 
 ### The project
 
@@ -40984,6 +40985,24 @@ and would hold again for a user made later of the same name. So DROP
 USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
+
+#### D3323. The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns
+
+A change of the limit is followed by whichever caller swaps the limit
+followed first (`follow_limit`), and only that caller sizes the budgets
+anew and tells the change. Setting MEMORY.LIMIT_BYTES changes the
+settings and then applies them, so the job `turborel-memory`, which reads
+the limit each second, could see the new setting in between, swap it, and
+tell it on its own thread. The set then found nothing changed and
+returned before the change was told or the budget sized, and a test read
+the events too soon now and then. The job follows the source a program
+gives. So it now leaves a mismatch where the limit read or the limit
+followed comes from the setting, and the set or reset, which applies the
+settings next, follows it and tells it once before it returns. Every
+other change of the setting goes through that same apply. The test runs
+the job's work through a hook placed after the setting changed and
+before the limit is followed, and checks that the job left the change
+and that the set told it (`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 

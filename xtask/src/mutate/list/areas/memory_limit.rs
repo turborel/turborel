@@ -4,7 +4,8 @@
 //! limit, the defaults that follow it, the job asked as it changes, the
 //! grace a fall keeps, held and ended, memory given back, why a limit was
 //! not read, a server's share of it, a database served counted in it, the
-//! budget SERVER shows, and the purge's answer.
+//! budget SERVER shows, the purge's answer, and a change the setting made
+//! taken by the job from what set it (D3323).
 
 use super::super::{Mutation, Package};
 
@@ -25,7 +26,7 @@ const SHARED: &str = "memory_limit::served_databases_share_the_limit_and_show_it
 
 /// Each mechanism of the memory limit followed broken alone, and the
 /// tests that fail.
-pub const MEMORY_LIMIT: [Mutation; 14] = [
+pub const MEMORY_LIMIT: [Mutation; 15] = [
     Mutation {
         name: "memory-limit-parents-unwalked",
         package: Package::Core,
@@ -165,5 +166,15 @@ pub const MEMORY_LIMIT: [Mutation; 14] = [
         replacement: "    done != 0\n",
         integration: &[],
         unit: &["tests::a_purge_gives_freed_pages_back"],
+    },
+    Mutation {
+        name: "memory-job-takes-setting",
+        package: Package::Core,
+        breaks: "the job follows a change MEMORY.LIMIT_BYTES made, so a set may return before it is told (RULES.md D3323)",
+        file: FOLLOW,
+        original: "} else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {",
+        replacement: "} else if read.source.is_empty() || !followed.source.is_empty() {",
+        integration: &["memory_limit::a_change_of_the_limit_setting_is_followed_by_what_set_it"],
+        unit: &[],
     },
 ];
