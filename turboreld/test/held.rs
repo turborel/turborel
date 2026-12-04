@@ -6,7 +6,7 @@
 //! turns its clients away, while the group's links, and the backups of a
 //! user granted BACKUP, go on.
 
-use std::net::{SocketAddr, TcpListener};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Trust};
@@ -133,6 +133,8 @@ fn sighup_takes_the_hold_again_from_the_file() {
 /// `scratch`, secured by `pki`, held REFUSED if `held`.
 fn member(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_support::tls::Pki, held: bool) -> Vec<String> {
     let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    // Its port is let go as it is about to listen there (RULES.md D3230).
+    turborel_test_support::ports::release(ports[me - 1]);
     let mut line = words(&["--dir", &scratch.path(&format!("node{me}")).display().to_string()]);
     let mut set = |name: &str, value: String| line.extend(["--set".to_owned(), format!("{name}={value}")]);
     set("SERVER.PORT", "0".into());
@@ -161,9 +163,7 @@ fn member(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_s
 fn a_backup_promoted_while_held_is_held_by_its_own_node() {
     let scratch = Scratch::new("turboreld-held-group");
     let pki = pki("turboreld-held-pki");
-    let taken: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = taken.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(taken);
+    let ports = turborel_test_support::ports::ports(3);
     let mut nodes: Vec<Running> = (1..=3)
         .map(|me| {
             let mut node = config(&member(&scratch, (me, &ports), &pki, me == 2));

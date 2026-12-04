@@ -61,6 +61,7 @@ mod key_plans;
 mod limits;
 mod listagg;
 mod lobs;
+mod member_ports;
 mod merge;
 mod metering;
 mod modules;

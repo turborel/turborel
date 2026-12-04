@@ -491,7 +491,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 17] {
+fn newest() -> [&'static [Mutation]; 18] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -510,6 +510,7 @@ fn newest() -> [&'static [Mutation]; 17] {
         &owner_recovery::OWNER_RECOVERY,
         &super::future_privileges::FUTURE_PRIVILEGES,
         &connection_ends::CONNECTION_ENDS,
+        &super::member_ports::MEMBER_PORTS,
     ]
 }
 
