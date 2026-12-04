@@ -24,7 +24,8 @@ fn config(line: &str) -> Config {
         | Command::User(config, _)
         | Command::Reseal(config, _)
         | Command::Rekey(config)
-        | Command::Backup(config, _) => config,
+        | Command::Backup(config, _)
+        | Command::Tls(config, _) => config,
         Command::Help | Command::Version => panic!("help"),
     }
 }

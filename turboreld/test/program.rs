@@ -19,7 +19,13 @@ use turborel_test_support::server::Raw;
 pub(crate) fn config(line: &[String]) -> Config {
     match turboreld::parse(line).unwrap() {
         Command::Serve(config) => config,
-        Command::Help | Command::Version | Command::User(..) | Command::Reseal(..) | Command::Rekey(..) | Command::Backup(..) => {
+        Command::Help
+        | Command::Version
+        | Command::User(..)
+        | Command::Reseal(..)
+        | Command::Rekey(..)
+        | Command::Backup(..)
+        | Command::Tls(..) => {
             panic!("not a server")
         }
     }

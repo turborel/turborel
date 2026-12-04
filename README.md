@@ -85,13 +85,15 @@ its command-line client.
 
 ```
 cargo build --release -p turboreld -p turborel-cli
-target/release/turboreld --dir DB user add ann --owner               # make the database DB and its owner ANN, asking a password
-target/release/turboreld --dir DB --set SERVER.SOCKET=turborel.sock  # serve it
-target/release/turborel --socket turborel.sock -U ann -W             # from another terminal, connect and type SQL
+target/release/turboreld --dir DB user add ann --owner        # make the database DB and its owner ANN, asking a password
+target/release/turboreld --dir DB tls init                    # give DB a certificate authority of its own, and TLS
+target/release/turboreld --dir DB                             # serve it
+target/release/turborel -U ann -W --tls DB/tls/ca.pem         # from another terminal, connect and type SQL
 ```
 
-A password is proved over a Unix socket, a named pipe or TLS, never over
-plain TCP, so a server of this machine is reached at its socket.
+The client verifies the server's certificate by default, here against
+the authority `tls init` made, and a password is never proved over
+plain TCP.
 [Getting Started](doc/user/02-getting-started.md) goes on from here, and
 [Connections](doc/operator/06-network.md) covers TCP and TLS.
 
