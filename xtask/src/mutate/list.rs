@@ -32,6 +32,7 @@ mod fill;
 mod filter;
 mod fulltext;
 mod fulltext_languages;
+mod future_privileges;
 mod generated;
 mod geometry;
 mod graph_adjacency;

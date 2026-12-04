@@ -98,6 +98,25 @@ fn a_revoke_stops_future_objects_and_leaves_the_rest() {
     assert_eq!(state(&db, "A", "REVOKE SELECT ON FUTURE TABLES IN SCHEMA A FROM C RESTRICT"), "01006", "A granted C none");
 }
 
+/// Verifies: [EXTENSION] RULES.md D3033. A grantee's grant is made once
+/// its own grant is, whatever order they were recorded in. B granted C
+/// while it held the grant option from D, and then from A as well; with
+/// D's grant revoked, B's to C is recorded before A's to B, and a table
+/// created is C's all the same.
+#[test]
+fn a_grantee_grants_once_its_own_grant_is_made() {
+    let db = owned();
+    committed(&db, "A", &["GRANT SELECT ON FUTURE TABLES IN SCHEMA A TO OWNER WITH GRANT OPTION"]);
+    committed(&db, "OWNER", &["GRANT SELECT ON FUTURE TABLES IN SCHEMA A TO B WITH GRANT OPTION"]);
+    committed(&db, "B", &["GRANT SELECT ON FUTURE TABLES IN SCHEMA A TO C"]);
+    committed(&db, "A", &["GRANT SELECT ON FUTURE TABLES IN SCHEMA A TO B WITH GRANT OPTION"]);
+    committed(&db, "A", &["REVOKE SELECT ON FUTURE TABLES IN SCHEMA A FROM OWNER CASCADE"]);
+    let query = "SELECT GRANTOR, GRANTEE FROM INFORMATION_SCHEMA.FUTURE_PRIVILEGES";
+    assert_eq!(rows(&db.session("B"), query).unwrap(), ["B,C", "A,B"], "B's first");
+    committed(&db, "A", &["CREATE TABLE U (K INTEGER)"]);
+    assert!(reads(&db, "C", "A.U"));
+}
+
 /// Verifies: [EXTENSION] RULES.md D3030, D3031, D3032. One who neither owns
 /// the schema nor holds a future privilege there grants none (-104); one
 /// holding it without grant option grants nothing and is warned (01007).
