@@ -47,3 +47,4 @@ mod stuck;
 mod transfer;
 mod transfer_frames;
 mod view_change;
+mod view_change_memory;

@@ -101,7 +101,9 @@ fn a_member_restarted_under_writes_stays_within_its_budget() {
     let mut nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, me == 1)).collect();
     nodes.iter().for_each(budgeted);
     on_primary(&nodes, |db| {
-        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE R (K INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)").map(drop).map_err(|e| e.code)
+        db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE R (K INTEGER PRIMARY KEY, F VARCHAR(2000) NOT NULL)")
+            .map(drop)
+            .map_err(|e| e.code)
     });
     let mut next = written(&nodes, 0);
     for round in 0..ROUNDS {
