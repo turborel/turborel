@@ -8,7 +8,7 @@
 use turborel_replication::{Input, Output, ReplicaEvent, ReplicaId};
 use turborel_test_support::replication::Group;
 
-use crate::common::{epochs, members, record, serving, settle_without};
+use crate::common::{committed, epochs, members, record, serving, settle_without};
 
 const ONE: ReplicaId = ReplicaId(1);
 const TWO: ReplicaId = ReplicaId(2);
@@ -86,8 +86,8 @@ fn a_member_entering_an_epoch_without_it_is_told_removed_at_once() {
 /// learns the epoch from the member leaving alone, which answers them out
 /// of its log though it is retired. Both enter the epoch, normal in it,
 /// and the member leaving is removed, told nothing more. Once they hear
-/// each other again, a record committed in the epoch reaches both, and
-/// neither lost one committed before.
+/// each other again, a record the epoch's primary commits reaches the
+/// backup, and neither lost one committed before.
 #[test]
 fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     let mut group = with_two_records();
@@ -115,8 +115,11 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     group.settle();
     group.tick();
     group.settle();
+    // The primary's database wrote the record itself, so only the backup's
+    // is given it.
     let all: Vec<Vec<u8>> = ["a", "b", "r", "c"].into_iter().map(record).collect();
-    for id in [TWO, THREE] {
-        assert_eq!(group.node(id).applied, all, "{id:?}: {:?}", group.node(id).outputs);
-    }
+    let backup = if primary == TWO { THREE } else { TWO };
+    assert!(committed(&group.node(primary).outputs).contains(&4), "{:?}", group.node(primary).outputs);
+    assert_eq!(group.node(primary).applied, all[..3], "{:?}", group.node(primary).outputs);
+    assert_eq!(group.node(backup).applied, all, "{:?}", group.node(backup).outputs);
 }
