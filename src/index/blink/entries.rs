@@ -20,12 +20,7 @@ impl BLinkIndex {
     /// `direction`. Their keys are decoded if `decoded` or checked, by the
     /// types `tree` reaches. What it gives holds `tree` and its own copy
     /// of the probe, so it lives as long as `tree` does.
-    pub(super) fn entries<T: Keyed>(
-        &self,
-        tree: T,
-        probe: &Probe,
-        (decoded, direction): (bool, Direction),
-    ) -> Within<T> {
+    pub(super) fn entries<T: Keyed>(&self, tree: T, probe: &Probe, (decoded, direction): (bool, Direction)) -> Within<T> {
         Self::entries_within(tree, (probe, self.range(probe)), (decoded, direction))
     }
 
