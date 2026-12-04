@@ -128,7 +128,7 @@ impl Driver {
     pub fn synced_within(self: &Arc<Self>, through: Lsn, most: Duration) -> Result<bool> {
         let began = Instant::now();
         loop {
-            if let Some(synced) = self.synced(through) {
+            if let Some(synced) = self.synced(through, None) {
                 return synced.map(|()| true);
             }
             if began.elapsed() >= most {
