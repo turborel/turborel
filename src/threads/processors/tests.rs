@@ -11,6 +11,11 @@ fn reader(files: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |path: &str| files.get(path).cloned()
 }
 
+/// The processors the status `status` allows, by its list.
+fn allowed_of(status: &str) -> Option<usize> {
+    allowed::list_of(status).and_then(listed)
+}
+
 /// Verifies: [DESIGN] RULES.md D2520. The processors allowed are counted
 /// from the status's list of ranges and single processors, and a status
 /// with no list, or a list not of numbers, counts none.

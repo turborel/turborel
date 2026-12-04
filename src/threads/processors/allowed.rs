@@ -114,8 +114,8 @@ fn nearest(base: &str, path: &str, list: &dyn Fn(&str) -> Option<String>) -> Opt
 
 /// The set a list of ranges and single processors, `0-3,6`, names, or
 /// `None` if a part is not one number or two in order.
-pub(super) fn spans_of(list: &str) -> Option<Spans> {
-    let spans: Option<Spans> = list
+pub(super) fn spans_of(ranges: &str) -> Option<Spans> {
+    let spans: Option<Spans> = ranges
         .split(',')
         .map(|part| {
             let (first, last) = part.split_once('-').unwrap_or((part, part));

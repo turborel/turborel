@@ -148,11 +148,6 @@ pub fn online() -> usize {
     found.unwrap_or_else(thread).max(1)
 }
 
-/// The processors the status `status` allows, by its list.
-fn allowed_of(status: &str) -> Option<usize> {
-    allowed::list_of(status).and_then(listed)
-}
-
 /// The processors a list of ranges and single ones, `0-3,6`, names.
 fn listed(ranges: &str) -> Option<usize> {
     allowed::spans_of(ranges).map(|spans| allowed::count(&spans))
