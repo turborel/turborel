@@ -324,7 +324,7 @@ SELECT ID FROM ANN.MILESTONES;
 ------------------------------------------
  Atlas
 (1 row)
-turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no SELECT privilege on ANN.MILESTONES [X3.135-1986 §5.25 SR1; X3.135-1986 §6.6 SR3] (at character 16)
+turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no SELECT privilege on ANN.MILESTONES [X3.135-1986 §5.25 SR1; X3.135-1986 §6.6 SR3] (at character 15)
 ```
 
 PROJECTS keeps the privileges it took. MILESTONES came after the revoke,
