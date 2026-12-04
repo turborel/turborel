@@ -139,7 +139,7 @@ impl Database {
     /// Follows the limit read now, as the settings are applied. If it
     /// changed, the defaults that follow it are set, and if it fell, the
     /// budget's limit before is held as a grace for the transactions open
-    /// now. It gives whether it changed, and if so whether it fell, with
+    /// now, if any (`hold_grace`). It gives whether it changed, and if so whether it fell, with
     /// its claim to the change, held until the change is told. Finding the
     /// change followed already, it waits until whoever claimed it has told
     /// it (RULES.md D3324).
@@ -164,8 +164,7 @@ impl Database {
         hook::claimed();
         let fell = now.fell_from(&was);
         if fell {
-            st.memory.hold_grace(st.memory.limit());
-            *lock_builtin(&self.background().follow.held_for) = st.tx.open();
+            self.hold_grace(&st);
         }
         if now.limit != was.limit {
             let (budget, pool) = defaults_of(now.limit);
@@ -201,6 +200,21 @@ impl Database {
             self.give_back();
         }
         Ok(())
+    }
+
+    /// Holds the budget's limit before as a grace for the transactions open
+    /// as the limit falls, with those of a fall before still open. With
+    /// none open no grace is held, and one held before ends, so a later
+    /// fall keeps the limit just before it (RULES.md D2962, D3326).
+    fn hold_grace(&self, st: &State) {
+        let mut held = lock_builtin(&self.background().follow.held_for);
+        held.retain(|&tx| st.tx.stop_of(tx).is_some());
+        held.extend(st.tx.open().into_iter().filter(|tx| !held.contains(tx)).collect::<Vec<_>>());
+        if held.is_empty() {
+            st.memory.end_grace();
+        } else {
+            st.memory.hold_grace(st.memory.limit());
+        }
     }
 
     /// Settles what the last fall of the limit left. Its grace ends once

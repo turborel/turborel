@@ -326,15 +326,37 @@ fn a_reread_waits_for_a_change_another_thread_claimed() {
     assert_eq!(claimer.join().unwrap().budget, 24 * MIB);
 }
 
+/// Verifies: [DESIGN] RULES.md D2962, D3326. A fall with no transaction
+/// open holds no grace, with no job to end one. A fall with one open holds
+/// the limit just before it, and a fall after with none open ends that
+/// grace. Regression test (R-TEST-7). The first limit followed, a fall from
+/// none, held 1 GiB until the job next ran, and a fall before then kept it
+/// as the grace.
+#[test]
+fn a_fall_with_no_transaction_open_holds_no_grace() {
+    let db = Database::new();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    db.follow_memory(given.clone()).unwrap();
+    assert_eq!(db.memory_followed().unwrap().grace, 0, "nothing open as it fell");
+    filled(&db, 1);
+    let s = db.session("A");
+    s.run("INSERT INTO T VALUES (0, 'open')").unwrap();
+    given.set(Some(32 * MIB));
+    assert_eq!(db.reread_memory().unwrap().grace, 48 * MIB);
+    s.commit().unwrap();
+    given.set(Some(16 * MIB));
+    assert_eq!(db.reread_memory().unwrap().grace, 0, "the open one ended");
+}
+
 /// Verifies: [DESIGN] RULES.md D3324. A program's source is followed on
 /// one thread, held through a hook once it has claimed the change. A
 /// setting set on another thread applies the settings, finds the limit
 /// followed, and waits until the change is applied rather than sizing the
 /// budget of the settings before it. Once both return, the budget is the
-/// new limit's, and a fall keeps it as the grace. Regression test
+/// new limit's, and a fall after sizes it again. Regression test
 /// (R-TEST-7). The set returned at once, and could put back the budget of
-/// no limit after the claimer had sized it, so a later fall kept 1 GiB as
-/// its grace.
+/// no limit after the claimer had sized it.
 #[test]
 fn a_set_waits_for_a_change_another_thread_claimed() {
     let db = Database::new();
@@ -361,8 +383,7 @@ fn a_set_waits_for_a_change_another_thread_claimed() {
     assert!(!early, "the set waited for the claim");
     assert_eq!(db.memory_followed().unwrap().budget, 48 * MIB);
     given.set(Some(32 * MIB));
-    let shown = db.reread_memory().unwrap();
-    assert_eq!((shown.budget, shown.grace), (24 * MIB, 48 * MIB));
+    assert_eq!(db.reread_memory().unwrap().budget, 24 * MIB);
 }
 
 /// The memory limits `kept` was told, each with its level, its limit, and

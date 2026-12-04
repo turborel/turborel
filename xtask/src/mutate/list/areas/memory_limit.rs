@@ -7,7 +7,7 @@
 //! budget SERVER shows, the purge's answer, a change the setting made
 //! taken by the job from what set it (D3323), and a reread or an apply of
 //! the settings that does not wait for a change another thread claimed
-//! (D3324).
+//! (D3324), and a grace held with no transaction open (D3326).
 
 use super::super::{Mutation, Package};
 
@@ -28,7 +28,7 @@ const SHARED: &str = "memory_limit::served_databases_share_the_limit_and_show_it
 
 /// Each mechanism of the memory limit followed broken alone, and the
 /// tests that fail.
-pub const MEMORY_LIMIT: [Mutation; 17] = [
+pub const MEMORY_LIMIT: [Mutation; 18] = [
     Mutation {
         name: "memory-limit-parents-unwalked",
         package: Package::Core,
@@ -197,6 +197,16 @@ pub const MEMORY_LIMIT: [Mutation; 17] = [
         original: "            drop(claim);\n            follow.wait_for_claims();\n",
         replacement: "            drop(claim);\n",
         integration: &["memory_limit::a_set_waits_for_a_change_another_thread_claimed"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-grace-unheld",
+        package: Package::Core,
+        breaks: "a fall with no transaction open holds a grace no job may end before the next fall (RULES.md D3326)",
+        file: FOLLOW,
+        original: "        if held.is_empty() {\n            st.memory.end_grace();\n        } else {",
+        replacement: "        if held.is_empty() && false {\n            st.memory.end_grace();\n        } else {",
+        integration: &["memory_limit::a_fall_with_no_transaction_open_holds_no_grace"],
         unit: &[],
     },
 ];

@@ -1321,6 +1321,7 @@ as the core of its verification approach (§8).
 | D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
 | D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
 | D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
+| D3326 | A fall of the memory limit with no transaction open holds no grace, and ends one held before |
 
 ### The project
 
@@ -41045,8 +41046,7 @@ already swapped returned while the budget was still the old limit's. A
 test read the old budget after a reread now and then. Worse, an apply that
 lost the race took its snapshot before the claimer set the defaults that
 follow the limit, and could size the budget of no limit after the claimer
-had sized the new one, so a later fall kept 1 GiB as its grace, as a test
-of a transaction under way saw once. Each thread that
+had sized the new one, so the budget could be left at no limit's. Each thread that
 finds a change now claims it before it swaps the limit
 (`Follow::claim`), and holds the claim until the settings are applied and
 the change told. A thread that finds the change followed already waits
@@ -41057,8 +41057,7 @@ waited for, so a plug-in told the settings may set one again. Two tests
 hold a claimer through a hook after its claim. One checks that a reread
 on another thread shows the new limit's budget, the other that a setting
 set on another thread does not return while the claim is held and leaves
-the new limit's budget, which a fall then keeps as its grace
-(`test/integration/memory_limit.rs`).
+the new limit's budget (`test/integration/memory_limit.rs`).
 
 #### D3325. A job's run is counted once it ends, so a test that sees what a run did waits for the count
 
@@ -41069,6 +41068,20 @@ grew it returns. Counting a run as it begins would count one whose
 outcome is not known yet, so the count stays where it is, and a test that
 saw the run's effect waits within its patience for the count, as the test
 of a raised limit now does (`test/integration/memory_limit.rs`).
+
+
+#### D3326. A fall of the memory limit with no transaction open holds no grace, and ends one held before
+
+A fall holds the budget's limit before as a grace for the transactions
+open then (D2962), and the job ends it once they have all ended. The first
+limit followed is a fall from none, so it held 1 GiB, and a fall before
+the job next ran kept that 1 GiB as its grace, as the grace is the
+greater of the two. A test of a transaction under way saw it once. A fall
+now keeps the transactions held by the fall before that are still open
+with those open now. With none, it holds no grace and ends one held
+before, else it holds the limit just before it. The test follows a limit
+with no job to settle it and checks each grace
+(`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 
