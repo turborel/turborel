@@ -10,12 +10,14 @@
 //! record a later view took from the log is a connection lost. The builder
 //! of a malformed stored field's error is cold, so the reads of a field
 //! stay small enough to inline, and a stored line's points are read in one
-//! pass, each in its byte order (D2880).
+//! pass, each in its byte order (D2880). A user created and what its
+//! statement gave it are one record, as are a new verifier and its way of
+//! signing in, and a user's flags are checked.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 14] = [
+pub const RELEASE_FIXES: [Mutation; 21] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -114,8 +116,8 @@ pub const RELEASE_FIXES: [Mutation; 14] = [
         package: Package::Core,
         breaks: "the first user's ownership is a record of its own after the user's, so a log cut between them holds users and no owner",
         file: "src/db/users.rs",
-        original: "            st.define_user(name, verifier, (act, first))?;",
-        replacement: "            st.define_user(name, verifier, (act, false))?;\n            if first {\n                st.define_owner(name)?;\n            }",
+        original: "            st.define_user(name, verifier, (act, made))?;",
+        replacement: "            st.define_user(name, verifier, (act, UserMade { owns: false, ..made }))?;\n            if first {\n                st.define_owner(name)?;\n            }",
         integration: &["logged::the_first_user_owns_the_database_in_its_own_record"],
         unit: &[],
     },
@@ -123,9 +125,9 @@ pub const RELEASE_FIXES: [Mutation; 14] = [
         name: "lone-first-user-owns-nothing",
         package: Package::Core,
         breaks: "a log that holds the first user apart from its ownership replays it owning nothing, so the database has users and no owner",
-        file: "src/db/users.rs",
-        original: "        if owns || (created && self.owner.is_none()) {",
-        replacement: "        if owns {",
+        file: "src/db/users/made.rs",
+        original: "        if made.owns || (created && self.owner.is_none()) {",
+        replacement: "        if made.owns {",
         integration: &["logged::a_first_user_logged_apart_from_its_ownership_replays_as_the_owner"],
         unit: &[],
     },
@@ -158,5 +160,75 @@ pub const RELEASE_FIXES: [Mutation; 14] = [
         replacement: "pairs.iter().map(|pair| pair.map(|o| ordinate(o, !little))).collect();",
         integration: &[],
         unit: &["geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite"],
+    },
+    Mutation {
+        name: "user-made-apart",
+        package: Package::Core,
+        breaks: "a user created is logged without its limits, way of signing in and default role, so a log cut after its record holds it without them",
+        file: "src/db/users.rs",
+        original: "            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role };",
+        replacement: "            let made = UserMade { owns: first, ..UserMade::default() };\n            let _ = (limits, sign_in, role);",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "new-verifier-way-apart",
+        package: Package::Core,
+        breaks: "SIGN IN BY with a new verifier logs the verifier without the way, so the user keeps signing in by certificate alone",
+        file: "src/db/users/sign_in.rs",
+        original: "            Some(new) => self.define_user(name, Some(new), (Act::Change, UserMade { sign_in: Some(sign_in), ..UserMade::default() })),",
+        replacement: "            Some(new) => self.define_user(name, Some(new), (Act::Change, UserMade::default())),",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-way-not-replayed",
+        package: Package::Core,
+        breaks: "replay takes no way of signing in from a user's record, so a user of password or certificate signs in by password alone",
+        file: "src/db/users/made.rs",
+        original: "        if made.sign_in.is_some() {",
+        replacement: "        if false {",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-flags-unchecked",
+        package: Package::Core,
+        breaks: "a user's record of an unknown flag, or of no verifier that gives something, is read and not refused as corrupt",
+        file: "src/db/users/made.rs",
+        original: "    if unknown || (flags & VERIFIER == 0 && flags != 0) || flags & (ROLE | NO_ROLE) == ROLE | NO_ROLE {",
+        replacement: "    if false {",
+        integration: &[],
+        unit: &["db::users::made::tests::a_users_flags_say_what_its_record_gives"],
+    },
+    Mutation {
+        name: "user-alter-apart",
+        package: Package::Core,
+        breaks: "ALTER USER logs the limits it changes and the default role as two records, so a log cut between them holds one without the other",
+        file: "src/db/users/default_role.rs",
+        original: "            st.define_user(name, verifier.as_deref(), (Act::Change, made))",
+        replacement: "            let _ = verifier;\n            if let Some(limits) = made.limits {\n                st.define_limits(name, limits)?;\n            }\n            match made.role {\n                RoleMade::Kept => Ok(()),\n                RoleMade::To(role) => st.define_default_role(name, Some(&role)),\n                RoleMade::Taken => st.define_default_role(name, None),\n            }",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-role-taken-not-replayed",
+        package: Package::Core,
+        breaks: "replay keeps the default role a user's record takes away, so a user given NO DEFAULT ROLE keeps its old role on a replica",
+        file: "src/db/users/made.rs",
+        original: "            RoleMade::Taken => self.replay_default_role(name, None),",
+        replacement: "            RoleMade::Taken => {}",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &[],
+    },
+    Mutation {
+        name: "dropped-user-creates-roles",
+        package: Package::Core,
+        breaks: "a user dropped keeps its leave to create roles, so a user of its name created later may create roles",
+        file: "src/db/users.rs",
+        original: "            if self.creators.contains(name) {",
+        replacement: "            if false {",
+        integration: &["logged::an_alter_user_and_a_drop_are_one_record_each"],
+        unit: &["db::users::made::tests::a_user_dropped_may_create_roles_no_more"],
     },
 ];

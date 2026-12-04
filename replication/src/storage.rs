@@ -56,9 +56,14 @@ pub fn vr_alone(options: VrOptions) -> MakeAlone {
     })
 }
 
+/// \[EXTENSION\] The directory of a replica's journal, within its
+/// database's directory. An offline command looks for it to tell a member
+/// that has run (RULES.md D2911).
+pub const JOURNAL: &str = "log";
+
 /// The directory of the journal at `place`.
 pub(crate) fn journal_dir(place: &StorePlace<'_>) -> PathBuf {
-    place.dir.join("log")
+    place.dir.join(JOURNAL)
 }
 
 /// `log`, telling the events of `place`, if it has any.

@@ -564,7 +564,7 @@ impl Session {
         }
         let mut params = Params::executing(p.outputs.expanded(values)).implying(p.implicit.clone());
         self.inner.borrow_mut().dynamic.positioned.clone_from(&p.cursor);
-        let done = self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((via, &p.plans))));
+        let done = self.as_prepared(p, || self.execute_as(&p.sql, &mut params, Some((via, &p.plans)), None));
         self.inner.borrow_mut().dynamic.positioned = None;
         Ok((done?, p.outputs.values(&params)))
     }

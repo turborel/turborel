@@ -36,9 +36,17 @@ pub const PLUGINS_REQUIRE_SIGNED: Key = Key(70);
 
 /// The settings SQL may not set, the node's, which the host gives. The
 /// operator's hold is among them, so the owner it holds cannot lift it
-/// (RULES.md D2485).
-pub const HOST_ONLY: [&str; 6] =
-    ["PLUGINS.DIRECTORIES", "PLUGINS.TRUSTED_KEYS", "PLUGINS.REQUIRE_SIGNED", "PLUGINS.HOST", "DATABASE.HOLD", "DATABASE.HOLD_MESSAGE"];
+/// (RULES.md D2485), and so are the targets backups may name, so the
+/// owner cannot widen them (D3054).
+pub const HOST_ONLY: [&str; 7] = [
+    "PLUGINS.DIRECTORIES",
+    "PLUGINS.TRUSTED_KEYS",
+    "PLUGINS.REQUIRE_SIGNED",
+    "PLUGINS.HOST",
+    "DATABASE.HOLD",
+    "DATABASE.HOLD_MESSAGE",
+    "BACKUP.TARGETS",
+];
 
 /// The largest whole number a count setting holds.
 const MOST: i128 = 9_223_372_036_854_775_807;

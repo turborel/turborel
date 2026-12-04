@@ -577,6 +577,41 @@ of threads in order, the last a share (D1518). A node of one thread counts the s
 one thread here, and spreads a part of degree 1 that its members are
 worth (D1511, D1518).
 
+## 12.11 Work left on a stopped member
+
+A replicated database is never opened by a command on its directory,
+since its catalog changes only through the group's log and its journal
+is read only as its node starts. So two commands on a stopped member
+leave a request in its directory, written whole beside its name and
+renamed into place, and the node takes it up as it next runs (D2910,
+D2914). The command first takes the directory's lock and finds the
+member's journal there. That is the recovery material, since whoever
+holds a member's directory and its place in the group holds every row of
+the group and could serve as its primary (D2911).
+
+An owner recovery holds the owner's new verifier. As the node first
+looks at it, it notes beside it the verifier its own database holds for
+the owner. Then it asks the primary of the view it knows, in a frame of
+its own that never reaches the consensus, as a follower asks for a whole
+run, and asks again as a frame may be lost (D2913). The primary replaces
+the owner's verifier only while it is the noted one, so an ask made
+again after a crash never undoes a later change (D2912). The change is
+logged as any change of a user is, so every member applies it, and the
+node removes its request once its own database holds the new verifier,
+or another.
+
+A take-out makes the journal's state that of the next epoch, of the
+member alone, begun at its last record, with every record it holds
+committed, in the first view (D2914). The replica made from that state
+is the primary of a view it served in, so it starts a view change of
+one as it opens, which commits the log as any view change would. The
+marks of earlier epochs lie before the epoch's beginning, and none is
+entered again. The request is taken as the consensus is first made, and
+not when the driver makes it again from its files after a failure of
+the disk, and it is removed once the node serves (D2915). The highest
+member number the group gave is kept, so the group grows again by the
+usual reconfiguration with numbers no old member had (D2916).
+
 ## See also
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,

@@ -451,6 +451,12 @@ impl State {
         self.catalog.as_ref()
     }
 
+    /// The registry of settings and the database's values, as a system
+    /// table of the server shows them (RULES.md D3055).
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
     /// Rows currently stored in a table, \[EXTENSION\] a partitioned one's
     /// in its partitions, as a statistic for cost estimates.
     pub fn row_count(&self, table: &QualifiedName) -> Option<usize> {

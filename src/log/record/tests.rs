@@ -2,6 +2,7 @@
 //! and what is not a record is refused (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
+use crate::db::{RoleMade, UserLimits, UserMade};
 use crate::value::datetime::Now;
 use crate::value::types::TypeRegistry;
 use crate::value::{DataType, Decimal, Value};
@@ -25,6 +26,27 @@ fn edge_row() -> Row {
     ]
 }
 
+/// A record of user ANN, of `verifier`, giving it `made`.
+fn user(verifier: Option<Vec<u8>>, made: UserMade) -> Change {
+    Change::User { name: "ANN".into(), verifier, made }
+}
+
+/// All a user's record may give a user created (RULES.md D2793).
+fn everything() -> UserMade {
+    UserMade {
+        owns: true,
+        limits: Some(UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) }),
+        sign_in: Some(crate::db::SignIn::Certificate),
+        role: RoleMade::To("R".into()),
+    }
+}
+
+/// What a user's record gives a user changed with each of its limits and
+/// its default role taken away (RULES.md D2796, D2797).
+fn taken() -> UserMade {
+    UserMade { limits: Some(UserLimits::default()), role: RoleMade::Taken, ..UserMade::default() }
+}
+
 /// One record of every kind.
 fn every_kind() -> Vec<Record> {
     let changes = [
@@ -44,18 +66,16 @@ fn every_kind() -> Vec<Record> {
         Change::LobStale { through: Lsn(u64::MAX), table: table(), ids: vec![0, 9, u64::MAX] },
         Change::Setting { name: "LOCKS.WAIT".into(), value: Some(Value::Char("ON".into())) },
         Change::Setting { name: "OPTIMIZER.MAX_PASSES".into(), value: None },
-        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]), owns: false },
-        Change::User { name: "ANN".into(), verifier: Some(vec![0, 255, 7]), owns: true },
-        Change::User { name: "ANN".into(), verifier: Some(vec![]), owns: false },
-        Change::User { name: "ANN".into(), verifier: None, owns: false },
+        user(Some(vec![0, 255, 7]), UserMade::default()),
+        user(Some(vec![0, 255, 7]), UserMade { owns: true, ..UserMade::default() }),
+        user(Some(vec![]), everything()),
+        user(Some(vec![]), taken()),
+        user(None, UserMade::default()),
         Change::Owner { name: "ANN".into() },
         Change::RoleCreator { name: "ANN".into(), allowed: true },
         Change::RoleCreator { name: String::new(), allowed: false },
-        Change::UserLimits {
-            name: "ANN".into(),
-            limits: crate::db::UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) },
-        },
-        Change::UserLimits { name: "ANN".into(), limits: crate::db::UserLimits::default() },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) } },
+        Change::UserLimits { name: "ANN".into(), limits: UserLimits::default() },
         Change::UserRole { name: "ANN".into(), role: Some("CLERK".into()) },
         Change::UserRole { name: "ANN".into(), role: None },
         Change::UserSignIn { name: "ANN".into(), sign_in: crate::db::SignIn::Certificate },

@@ -3,7 +3,8 @@
 //! implementation adds. It shows each copy relation the database is in, as
 //! a copy of its parent and as the parent of each copy branched from it,
 //! read from the store its files are kept on. A database on no store is
-//! in none. Only the database's owner sees its rows.
+//! in none. Only the database's owner, and a holder of OPERATOR, sees its
+//! rows.
 
 use std::sync::Arc;
 
@@ -45,7 +46,9 @@ impl SystemTable for DatabaseCopies {
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
+        // The owner's, and [EXTENSION] a holder's of OPERATOR, which makes
+        // and drops them (RULES.md D3008).
+        if !seen.operates() {
             return Ok(Vec::new());
         }
         let made = |micros: i64| {

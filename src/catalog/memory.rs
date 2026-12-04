@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use super::{
-    CastDesc, Catalog, CollationDesc, Constrained, ConstraintDesc, DomainDesc, Embeddings, GqlCatalog, GraphDesc, IndexDesc, ModuleDesc,
-    OrderingDesc, Partitioning, PrivilegeDesc, QualifiedName, Roles, SequenceDesc, SpatialCatalog, SqlRoutineDesc, StructuredDesc,
-    TableDesc, TransformGroupDesc, TriggerDesc, UserTypeDesc, ViewDesc, XQueryModuleDesc, XmlSchemaDesc,
+    CastDesc, Catalog, CollationDesc, Constrained, ConstraintDesc, DomainDesc, Embeddings, FutureGrant, GqlCatalog, GraphDesc, IndexDesc,
+    ModuleDesc, OrderingDesc, Partitioning, PrivilegeDesc, QualifiedName, Roles, SequenceDesc, SpatialCatalog, SqlRoutineDesc,
+    StructuredDesc, TableDesc, TransformGroupDesc, TriggerDesc, UserTypeDesc, ViewDesc, XQueryModuleDesc, XmlSchemaDesc,
 };
 use crate::hash::xxhash::Xxh3Map;
 use crate::value::DataType;
@@ -66,6 +66,8 @@ pub struct MemoryCatalog {
     partitioning: Partitioning,
     /// The extensions created.
     extensions: Vec<super::ExtensionDesc>,
+    /// The privileges on schemas' future objects, in the order granted.
+    future: Vec<FutureGrant>,
 }
 
 impl MemoryCatalog {
@@ -123,6 +125,7 @@ impl Catalog for MemoryCatalog {
     }
     fn remove_schema(&mut self, schema: &str) {
         self.schemas.retain(|(s, _)| s != schema);
+        self.future.retain(|g| g.schema != schema);
     }
     fn add_table(&mut self, desc: TableDesc) {
         self.tables.insert(desc.name.clone(), desc);
@@ -446,6 +449,12 @@ impl Catalog for MemoryCatalog {
     }
     fn partitioning_mut(&mut self) -> &mut Partitioning {
         &mut self.partitioning
+    }
+    fn future_grants(&self) -> &[FutureGrant] {
+        &self.future
+    }
+    fn set_future_grants(&mut self, grants: Vec<FutureGrant>) {
+        self.future = grants;
     }
 }
 

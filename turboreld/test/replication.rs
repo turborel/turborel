@@ -6,7 +6,6 @@
 //! again, the first follows. Its diagnostics tell its replica's life. A
 //! command on a replicated database's directory is refused.
 
-use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use turborel_client::connection::{self, Trust};
@@ -37,7 +36,21 @@ pub(crate) fn eventually(done: impl FnMut() -> bool) -> bool {
 /// The command line of member `me` of the group at `ports`, its database
 /// under `scratch`, secured by `pki`, its diagnostics in its own log.
 pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turborel_test_support::tls::Pki) -> Vec<String> {
-    let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    let members: Vec<(usize, u16)> = ports.iter().enumerate().map(|(n, &p)| (n + 1, p)).collect();
+    member_line(scratch, (me, &members), pki)
+}
+
+/// The command line of member `me` of the group of `members`, each its
+/// number and port, its database under `scratch`, secured by `pki`, its
+/// diagnostics in its own log.
+pub(crate) fn member_line(
+    scratch: &Scratch,
+    (me, members): (usize, &[(usize, u16)]),
+    pki: &turborel_test_support::tls::Pki,
+) -> Vec<String> {
+    // Its port is let go as its node is about to listen there (RULES.md D3230).
+    members.iter().filter(|(n, _)| *n == me).for_each(|(_, p)| turborel_test_support::ports::release(*p));
+    let members: Vec<String> = members.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect();
     let set = |name: &str, value: String| vec!["--set".to_owned(), format!("{name}={value}")];
     let mut line = vec!["--dir".to_owned(), scratch.path(&format!("node{me}")).display().to_string()];
     line.extend(set("SERVER.PORT", "0".into()));
@@ -58,7 +71,7 @@ pub(crate) fn line(scratch: &Scratch, (me, ports): (usize, &[u16]), pki: &turbor
 }
 
 /// A connection to the node at `running`, as `user`, trusted.
-fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
+pub(crate) fn connect(running: &Running, user: &str) -> connection::Connection<std::net::TcpStream> {
     let at: std::net::SocketAddr = running.0[0].parse().unwrap();
     connection::connect(at, user, &mut Trust).unwrap()
 }
@@ -66,7 +79,7 @@ fn connect(running: &Running, user: &str) -> connection::Connection<std::net::Tc
 /// Runs `sql` at `running` as X until it is done, and says whether it was
 /// within `PATIENCE`. A node not serving refuses it meanwhile (SQLCODE
 /// -917).
-fn done_at(running: &Running, sql: &str) -> bool {
+pub(crate) fn done_at(running: &Running, sql: &str) -> bool {
     eventually(|| {
         let mut c = connect(running, "X");
         let outcome = c.query(sql);
@@ -87,7 +100,7 @@ fn told(scratch: &Scratch) -> String {
 }
 
 /// The rows of `sql` at `running`, as `user`.
-fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
+pub(crate) fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
     let mut c = connect(running, user);
     let found = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
     drop(c.terminate());
@@ -106,9 +119,7 @@ fn rows_at(running: &Running, user: &str, sql: &str) -> Vec<String> {
 fn programs_replicate_a_database() {
     let scratch = Scratch::new("turboreld-replication");
     let pki = pki("turboreld-replication-pki");
-    let held: Vec<TcpListener> = (0..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    drop(held);
+    let ports = turborel_test_support::ports::ports(3);
     let lines: Vec<Vec<String>> = (1..=3).map(|me| line(&scratch, (me, &ports), &pki)).collect();
     // A new group, each node told so by `--owner`.
     let with_owner = |l: &Vec<String>| {
@@ -168,7 +179,7 @@ fn programs_replicate_a_database() {
 
 /// Whether `sql` is done at `running` now, as X, in a transaction of its
 /// own connection kept open. A node serving takes it.
-fn done_at_once(running: &Running, sql: &str) -> bool {
+pub(crate) fn done_at_once(running: &Running, sql: &str) -> bool {
     let mut c = connect(running, "X");
     let outcome = c.query(sql);
     let taken = outcome.is_ok_and(|o| done(&o) == 0);

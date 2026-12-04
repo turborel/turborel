@@ -5,10 +5,15 @@
 //! the database read only over the owner's own DATABASE.READ_ONLY, and
 //! REFUSED does that and turns away its clients' logins with SQLSTATE
 //! 08T01, told DATABASE.HOLD_MESSAGE. Each is the node's, so each member of
-//! a group of replicas holds what its own operator set.
+//! a group of replicas holds what its own operator set. BACKUP.TARGETS,
+//! the operator's bound on where backups go, is set and taken alike
+//! (`targets.rs`).
+
+mod targets;
 
 use super::builtin::{DATABASE, defined, text};
 use super::{Definition, Key, Kind, OFF};
+pub use targets::{BACKUP_TARGETS, TARGET_SEPARATOR};
 
 /// DATABASE.HOLD, after the spreading of parts' settings.
 pub const DATABASE_HOLD: Key = Key(106);
@@ -44,8 +49,9 @@ pub fn set_last(name: &str) -> bool {
     name.trim().eq_ignore_ascii_case("DATABASE.HOLD")
 }
 
-/// The settings of the operator's hold, in the order of their keys.
-pub(super) fn definitions() -> [Definition; 2] {
+/// The settings of the operator's hold, then of the targets allowed, in
+/// the order of their keys.
+pub(super) fn definitions() -> [Definition; 3] {
     [
         Definition {
             node: true,
@@ -63,6 +69,7 @@ pub(super) fn definitions() -> [Definition; 2] {
                 "What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held. It is set before DATABASE.HOLD, as the program starts and on SIGHUP, and a program setting both sets it first too, so no client is refused without it.",
             )
         },
+        targets::definition(),
     ]
 }
 

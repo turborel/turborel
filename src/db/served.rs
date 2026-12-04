@@ -124,12 +124,17 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -104 if the session's identifier is not the owner's, or the
-    /// database has none.
+    /// database has none, with SQLSTATE 42T01 if it holds OPERATOR
+    /// (RULES.md D3004).
     fn served_by_owner(&self, what: &str) -> Result<()> {
-        if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
-            return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
+        let (st, me) = (self.db.snapshot()?, self.auth());
+        if st.users.owner() == Some(me.as_str()) {
+            return Ok(());
         }
-        Ok(())
+        if let Some(refused) = st.operator_refused(&me, what) {
+            return Err(refused);
+        }
+        fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {me} is not it"))
     }
 
     /// \[EXTENSION\] Checks that `what`, END or CANCEL CONNECTION of a

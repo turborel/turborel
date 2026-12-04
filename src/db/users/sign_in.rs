@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use super::{Act, Asker, Database, State, UserLimits, Users, refused};
+use super::{Act, Asker, Database, State, UserLimits, UserMade, Users, refused};
 use crate::bytes::{Put, Reader, count_of};
 use crate::error::Result;
 use crate::log::record::Change;
@@ -74,7 +74,7 @@ impl SignIn {
     }
 
     /// The byte kept of it.
-    fn tag(self) -> u8 {
+    pub(super) fn tag(self) -> u8 {
         match self {
             SignIn::Password => PASSWORD_TAG,
             SignIn::Certificate => CERTIFICATE_TAG,
@@ -83,7 +83,7 @@ impl SignIn {
     }
 
     /// The way `tag` keeps, read by `r`.
-    fn of_tag(r: &Reader<'_>, tag: u8) -> Result<SignIn> {
+    pub(super) fn of_tag(r: &Reader<'_>, tag: u8) -> Result<SignIn> {
         match tag {
             PASSWORD_TAG => Ok(SignIn::Password),
             CERTIFICATE_TAG => Ok(SignIn::Certificate),
@@ -219,10 +219,12 @@ impl State {
             let why = format!("RULES.md D2735: {name} has no password, so SIGN IN BY {} gives it one", sign_in.words());
             return Err(refused(&why));
         }
-        if let Some(new) = kept {
-            self.define_user(name, Some(new), (Act::Change, false))?;
+        // The new verifier and the way it signs in are one record, so a log
+        // cut after it never holds one without the other (RULES.md D2794).
+        match kept {
+            Some(new) => self.define_user(name, Some(new), (Act::Change, UserMade { sign_in: Some(sign_in), ..UserMade::default() })),
+            None => self.define_sign_in(name, sign_in),
         }
-        self.define_sign_in(name, sign_in)
     }
 }
 

@@ -19,6 +19,7 @@
 mod admin;
 mod default_role;
 mod limits;
+mod made;
 mod replication_admin;
 mod sign_in;
 mod statement;
@@ -37,6 +38,8 @@ pub(in crate::db) use admin::{Asker, not_managed};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
+pub use made::{RoleMade, UserMade};
+pub(crate) use made::{put_user, user_change};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
 
@@ -101,8 +104,9 @@ impl Users {
     }
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
-    /// it signs in and its default role, as a log record says. The record
-    /// was checked when it was made.
+    /// it signs in, its default role and its leave to create roles, as a
+    /// log record says (RULES.md D2798). The record was checked when it
+    /// was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -113,20 +117,9 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
-        }
-    }
-
-    /// Sets `name`'s verifier as `replay_user` does, and makes it the
-    /// owner if it `owns` the database (RULES.md D2791). A user created
-    /// with no owner yet owns it too. That is a log written before the
-    /// first user's record named its ownership, cut between that record
-    /// and the owner's that followed it, so it holds no users and no
-    /// owner either.
-    pub(crate) fn replay_created(&mut self, name: &str, verifier: Option<Vec<u8>>, owns: bool) {
-        let created = verifier.is_some();
-        self.replay_user(name, verifier);
-        if owns || (created && self.owner.is_none()) {
-            self.replay_owner(name);
+            if self.creators.contains(name) {
+                Arc::make_mut(&mut self.creators).remove(name);
+            }
         }
     }
 
@@ -180,10 +173,11 @@ pub(in crate::db) enum Act {
 type Properties<'a> = (UserLimits, Option<SignIn>, Option<&'a str>);
 
 impl State {
-    /// Does `act` to the user `name`, of `verifier`, and logs it. A user
-    /// created that `owns` the database is made its owner in the same
-    /// record (RULES.md D2791).
-    fn define_user(&mut self, name: &str, verifier: Option<&[u8]>, (act, owns): (Act, bool)) -> Result<()> {
+    /// Does `act` to the user `name`, of `verifier`, and logs it with what
+    /// `made` gives it, in one record (RULES.md D2791, D2793, D2796). Only
+    /// a user created owns the database, and a user dropped takes nothing
+    /// and may create roles no more (RULES.md D2798).
+    fn define_user(&mut self, name: &str, verifier: Option<&[u8]>, (act, made): (Act, UserMade)) -> Result<()> {
         let length = name.chars().count();
         if length == 0 || length > MAX_IDENTIFIER_LENGTH {
             return Err(refused(&format!("a user's name is from 1 to {MAX_IDENTIFIER_LENGTH} characters")));
@@ -204,14 +198,13 @@ impl State {
             return Err(refused(&format!("{name} is a role's name, which no user takes")));
         }
         let kept = verifier.map(<[u8]>::to_vec);
-        let owns = owns && act == Act::Create;
-        self.users.replay_created(name, kept.clone(), owns);
-        self.log_definition(None, Change::User { name: name.to_owned(), verifier: kept, owns })?;
-        // A user dropped may create roles no more.
-        if act == Act::Drop && self.users.creators.contains(name) {
-            self.define_creator(name, false)?;
-        }
-        Ok(())
+        let made = match act {
+            Act::Create => made,
+            Act::Change => UserMade { owns: false, ..made },
+            Act::Drop => UserMade::default(),
+        };
+        self.users.replay_created(name, kept.clone(), &made);
+        self.log_definition(None, Change::User { name: name.to_owned(), verifier: kept, made })
     }
 
     /// Allows the user `name` to create roles, or no more, as `allowed`
@@ -238,11 +231,11 @@ impl Database {
     /// Does `act` to the user `name`, and tells the diagnostics. The first
     /// user created, of a database with no owner, owns it, in the record
     /// that makes it. So a database never has users and no owner, and nor
-    /// does its log (RULES.md D2791). A user created
-    /// takes `limits`, how it signs in, `sign_in`, and the default role
-    /// `role` in the same change too, the role checked before anything is
-    /// logged. A new verifier is refused a user that signs in by
-    /// certificate alone (RULES.md D2736).
+    /// does its log (RULES.md D2791). A user created takes `limits`, how
+    /// it signs in, `sign_in`, and the default role `role` in that record
+    /// too, the role checked before anything is logged (RULES.md D2793).
+    /// A new verifier is refused a user that signs in by certificate alone
+    /// (RULES.md D2736).
     /// `asker` is checked to manage the user in the same change (RULES.md
     /// D2743).
     fn user(
@@ -260,21 +253,16 @@ impl Database {
                 st.known_role(name, role)?;
             }
             st.may_give(asker, name, Given { creator: None, role })?;
-            // The first user created, of a database with no owner, owns it
-            // in the record that makes it, so a log cut after it, by a
-            // crash or a view change, never holds users and no owner
-            // (RULES.md D2791).
+            // The first user created, of a database with no owner, owns it,
+            // and a user created takes its limits, how it signs in and its
+            // default role, all in the record that makes it. So a log cut
+            // after it, by a crash or a view change, never holds users and
+            // no owner, nor a user without what its statement gave it
+            // (RULES.md D2791, D2793).
             let first = act == Act::Create && st.users.owner().is_none();
-            st.define_user(name, verifier, (act, first))?;
-            if act == Act::Create && !limits.is_none() {
-                st.define_limits(name, limits)?;
-            }
-            if let Some(way) = sign_in {
-                st.define_sign_in(name, way)?;
-            }
-            if act == Act::Create && role.is_some() {
-                st.define_default_role(name, role)?;
-            }
+            let role = role.map_or(RoleMade::Kept, |role| RoleMade::To(role.to_owned()));
+            let made = UserMade { owns: first, limits: (!limits.is_none()).then_some(limits), sign_in, role };
+            st.define_user(name, verifier, (act, made))?;
             Ok(first)
         })?;
         self.emit(&Event::UserChanged { name: name.to_owned(), dropped: act == Act::Drop });
@@ -494,15 +482,10 @@ impl Session {
     /// # Errors
     ///
     /// SQLCODE -917 in a transaction; -104 if the session's identifier is
-    /// not the owner's, or the database has none.
+    /// not the owner's, or the database has none, with SQLSTATE 42T01 if
+    /// it holds OPERATOR (RULES.md D3004).
     pub(super) fn as_owner(&self, what: &str) -> Result<()> {
-        if self.inner.borrow().tx.is_some() {
-            return fail(Code::TransactionState, format!("[EXTENSION] {what} runs outside a transaction: commit or roll back first"));
-        }
-        if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
-            return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
-        }
-        Ok(())
+        self.as_operator(what, false)
     }
 
     /// \[EXTENSION\] Hands the database on to the user `name`, by its owner,

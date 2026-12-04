@@ -373,7 +373,8 @@ The families are these, and `src/index` holds the authoritative list.
   column (D72, D85). The rows of one rectangle past what a sparse leaf
   holds move to a B-link tree in the same file, one leaf entry standing
   for them, so a look up of one row is one exact search and one seek
-  however many rows share the rectangle (D2752).
+  however many rows share the rectangle (D2752). A search reads those
+  rows a leaf's share at a time, each entry where it lies (D2890).
 - Text and documents. Inverted indexes of a text column's words and of
   JSON documents' paths and values, each in one B-link tree (D86, D91).
 - XML. B-link trees of an XML column's paths, values and nodes, after
@@ -423,7 +424,9 @@ the part (D1575). A label, reachability or adjacency index is cut at
 the keys of its tree, made of values and rows alone (D1576). A
 full-text index numbers its documents by their rows, so it is cut by
 row, and its Rank read carries its statement's statistics to each part
-(D1577, D1578). An IVF index's nearest read is cut by its lists, which
+(D1577, D1578). The statement takes those statistics once, and every
+part here or on a member weighs by them, so a part never ranks by an
+index that changed after another part read it (D3080). An IVF index's nearest read is cut by its lists, which
 hold the same rows on every member as its training is logged (D1580).
 The count it probes for a target accuracy is the least it measured to
 meet that accuracy on its own entries each time it trained, logged with
