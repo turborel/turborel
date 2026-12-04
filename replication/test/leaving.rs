@@ -128,28 +128,23 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     assert_eq!(group.node(backup).applied, all, "{:?}", group.node(backup).outputs);
 }
 
-/// Verifies: [DESIGN] RULES.md D3332, D3330, D57. A member behind the
-/// primary's window fetches a state transfer. Before it is installed, the
-/// group is reconfigured without it, and it learns the epoch from the
-/// primary's answer to its next GETSTATE, leaving, its database retired.
-/// The transfer is installed after all, as the driver had taken it before
-/// the retirement. Its records are committed and durable, yet none is
-/// delivered to the database retired, which would refuse them and stop
-/// the node.
+/// Verifies: [DESIGN] RULES.md D3332, D3330, D57. A backup lets its
+/// journal go through the records it holds, then crashes, its database
+/// empty again, so as it opens it fetches a state transfer from the
+/// primary. Before it is installed, the group is reconfigured without it,
+/// and it learns the epoch from the primary's answer to its next GETSTATE,
+/// leaving, its database retired. The transfer is installed after all, as
+/// the driver had taken it before the retirement. The records it then
+/// holds are committed and durable, yet none is delivered to the database
+/// retired, which would refuse them and stop the node.
 #[test]
 fn a_state_transfer_installed_once_leaving_delivers_nothing() {
     let mut group = with_two_records();
-    for name in ["c", "d"] {
-        group.step(ONE, Input::Append(record(name)));
-        settle_without(&mut group, &[THREE]);
-    }
-    group.tick();
-    settle_without(&mut group, &[THREE]);
-    group.step(ONE, Input::Retain(Lsn(4)));
-    group.tick();
-    group.settle();
-    let three = group.node(THREE);
-    assert!(three.outputs.contains(&Output::FetchState { from: ONE }), "behind the window: {:?}", three.outputs);
+    let retained = group.step(THREE, Input::Retain(Lsn(2)));
+    assert!(retained.contains(&Output::Retain { through: Lsn(2) }), "{retained:?}");
+    group.crash(THREE, 0);
+    let opened = group.step(THREE, Input::Opened(Lsn(0)));
+    assert!(opened.contains(&Output::FetchState { from: ONE }), "its database behind the window: {opened:?}");
     group.step(ONE, Input::Reconfigure { record: record("r"), configuration: members(&[1, 2]) });
     for _ in 0_u32..20_u32 {
         settle_without(&mut group, &[THREE]);
@@ -161,7 +156,7 @@ fn a_state_transfer_installed_once_leaving_delivers_nothing() {
     let two = group.node(TWO);
     assert_eq!(epochs(&two.outputs), vec![(1, vec![1, 2])], "{} | {}", group.node(ONE).consensus.describe(), two.consensus.describe());
     // Heard again, it asks the primary for the state at its next heartbeat,
-    // and is answered that it needs it, in the epoch without it.
+    // and is answered with the log of the epoch without it.
     for _ in 0_u32..10_u32 {
         group.tick();
         group.settle();
@@ -172,9 +167,8 @@ fn a_state_transfer_installed_once_leaving_delivers_nothing() {
     let leaving = group.node(THREE);
     assert!(leaving.consensus.describe().contains("status: Leaving"), "{}", leaving.consensus.describe());
     assert!(leaving.outputs.contains(&Output::Retire) && told_removed(&leaving.outputs) == 1, "{:?}", leaving.outputs);
-    let installed = group.step(THREE, Input::Installed { holds: Lsn(3), records: vec![record("d")] });
+    let installed = group.step(THREE, Input::Installed { holds: Lsn(2), records: Vec::new() });
     assert!(installed.iter().any(|o| matches!(o, Output::PersistState(_))), "the transfer is installed: {installed:?}");
     assert!(!installed.iter().any(|o| matches!(o, Output::Deliver { .. })), "nothing delivered once retired: {installed:?}");
-    let records: Vec<Vec<u8>> = ["a", "b"].into_iter().map(record).collect();
-    assert_eq!(group.node(THREE).applied, records);
+    assert!(group.node(THREE).applied.is_empty(), "{:?}", group.node(THREE).applied);
 }

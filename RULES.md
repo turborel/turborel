@@ -41061,10 +41061,10 @@ and imports the retired one's export into a new member's database
 
 #### D3332. A state transfer installed after its replica began leaving delivers its database nothing
 
-A replica behind its primary's window fetches a state transfer, and the
-driver takes it on the database's job once fetched. The replica may meanwhile
-learn of an epoch without it, from an answer to a GETSTATE it sent again,
-and begin leaving, its database retired (D3330). When the driver took the
+A replica whose database holds less than its window begins fetches a
+state transfer, and the driver takes it on the database's job once
+fetched. The replica may meanwhile learn of an epoch without it, from an
+answer to a GETSTATE it sent again, and begin leaving, its database retired (D3330). When the driver took the
 transfer before the retirement, the consensus is told the transfer is
 installed after it began leaving. The transfer's records are committed and
 durable then, and a replica delivers such records, but a retired database
