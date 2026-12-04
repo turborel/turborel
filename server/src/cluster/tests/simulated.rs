@@ -352,7 +352,11 @@ fn converge(seed: u64) -> (Vec<u64>, u64) {
     assert!(run.eventually(made), "the schema is made");
     let committed = run.write(&db);
     assert!(committed.len() >= ENOUGH, "{} rows committed", committed.len());
-    assert!(run.eventually(|| holds_all(&db, &committed)), "the compute node holds every row committed: {}", lacking(&run, &db, &committed));
+    assert!(
+        run.eventually(|| holds_all(&db, &committed)),
+        "the compute node holds every row committed: {}",
+        lacking(&run, &db, &committed)
+    );
     let follows = |db: &Database| run.pages.database(1).is_some_and(|p| holding(&p).ok() == holding(db).ok());
     assert!(run.eventually(|| follows(&db)), "the page node follows");
     let first = run.computes.first().map(|(node, _)| node.epoch()).unwrap();
