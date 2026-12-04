@@ -102,7 +102,21 @@ fn joined(node: &Node) -> bool {
 /// D2938). It never answers a failure. What the change did is tested after.
 fn changed(db: &Database, sql: &str) {
     let ran = db.session("OWNER").run(sql);
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
+    assert!(answered(&ran), "{ran:?}");
+}
+
+/// Whether `ran`, a change of members, was done or answered as a
+/// connection lost, its outcome unknown (SQLSTATE 08006, RULES.md D2938).
+/// A change answered so is not asked again, as the group may hold it, and
+/// asked again it would be refused as adding a member numbered no higher
+/// than the group has given.
+fn answered<T>(ran: &turborel::error::Result<T>) -> bool {
+    ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE)
+}
+
+/// The members `db`'s REPLICAS shows, by number.
+fn shown(db: &Database) -> Vec<String> {
+    rows(&db.session("OWNER"), "SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER").unwrap_or_default()
 }
 
 /// The members at `ports` that `which` numbers, from 1, as REPLICATION
@@ -157,7 +171,7 @@ fn grown_while_written(
     let owner = db.session("OWNER");
     release(ports[0]);
     let ran = owner.run(&format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2])));
-    assert!(ran.as_ref().is_ok() || ran.as_ref().is_err_and(|e| e.sqlstate() == SqlState::CONNECTION_FAILURE), "{ran:?}");
+    assert!(answered(&ran), "{ran:?}");
     // The statement ended its session's service, as its database was
     // opened again in place, so its client connects again.
     assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
@@ -165,7 +179,10 @@ fn grown_while_written(
     assert!(eventually(|| joined(&nodes[0])), "member 2 joins: {:?}", nodes[0].kept.all());
     assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins: {:?}", nodes[0].kept.all());
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
-    assert!(eventually(|| db.session("OWNER").run(&third).is_ok()), "member 3 is added");
+    // Asked again only while refused before the group took it, as member
+    // 2 not yet caught up.
+    assert!(eventually(|| answered(&db.session("OWNER").run(&third))), "member 3 is asked for");
+    assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
     nodes.push(start(scratch, (3, ports), None, runtime, false));
     assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     let before = keys(db).len();
@@ -241,7 +258,10 @@ fn a_member_failing_as_it_joins_holds_nothing_back() {
     };
     on_primary(&nodes, insert(3));
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&ports, &[1, 2, 3]));
-    on_primary(&nodes, |db| db.session("OWNER").run(&third).map(drop).map_err(|e| e.code));
+    on_primary(&nodes, |db| {
+        let ran = db.session("OWNER").run(&third);
+        if answered(&ran) { Ok(()) } else { ran.map(drop).map_err(|e| e.code) }
+    });
     let Node { db: failing, replica, kept: _ } = start(&scratch, (3, &ports), None, &runtime, false);
     replica.stop(&failing).unwrap();
     // A member stopped as it joins may hold no state to close cleanly on.

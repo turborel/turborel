@@ -39268,7 +39268,13 @@ So a sync that fails then is answered as a connection lost, SQLSTATE
 INFORMATION_SCHEMA.REPLICAS to see what the group holds. A change the
 sync confirms is answered done, as before.
 
-The tests match the answer by its SQLSTATE alone.
+The tests match the answer by its SQLSTATE alone. A test that asks a
+change again until it is done asks it again only while it is refused
+before the group takes it, as a member not yet caught up refuses it. One
+answered as a connection lost is not asked again, since the group may
+hold it and would refuse it then, as adding a member numbered no higher
+than the group has given (D1421). The test reads REPLICAS for what the
+group holds.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

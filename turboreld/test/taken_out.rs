@@ -50,6 +50,16 @@ fn owner_did(running: &Running, sql: &str) -> bool {
     outcome
 }
 
+/// Runs `sql`, a change of members, at `running` as the owner, and says
+/// whether it was done or answered as a connection lost, its outcome
+/// unknown (SQLSTATE 08006, RULES.md D2938), so it is not asked again.
+fn owner_changed(running: &Running, sql: &str) -> bool {
+    let mut c = connect(running, "OWNER");
+    let ran = c.query(sql);
+    drop(c.terminate());
+    ran.is_ok() || ran.is_err_and(|failure| failure.sqlstate == "08006")
+}
+
 /// Verifies: [DESIGN] RULES.md D2914, D2915, D2916, D2917. A member of a group of
 /// three, stopped with the group, is taken out by `alone`, refused while
 /// its server holds the directory. Started with REPLICATION.MEMBERS naming
@@ -93,11 +103,11 @@ fn a_member_taken_out_grows_back_to_three() {
     let two = [(1, ports[0]), (4, ports[3])];
     let members = |m: &[(usize, u16)]| m.iter().map(|(n, p)| format!("{n}=localhost:{p}")).collect::<Vec<_>>().join(",");
     assert!(owner_did(&first, "COMMIT"));
-    assert!(owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&two))));
+    assert!(owner_changed(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&two))));
     let fourth = running(config(&member(&scratch, (4, &two), &pki)));
     assert!(eventually(|| rows_at(&fourth, "X", "SELECT K FROM T ORDER BY K") == ["1", "2", "3", "4"]), "the fourth joins");
     let three = [(1, ports[0]), (4, ports[3]), (5, ports[4])];
-    assert!(eventually(|| owner_did(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&three)))));
+    assert!(eventually(|| owner_changed(&first, &format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(&three)))));
     let fifth = running(config(&member(&scratch, (5, &three), &pki)));
     assert!(done_at(&first, "INSERT INTO T VALUES (5)"));
     assert!(done_at(&first, "COMMIT WORK"));
