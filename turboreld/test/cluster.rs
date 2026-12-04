@@ -127,6 +127,18 @@ impl Cluster {
         child.wait().unwrap();
     }
 
+    /// Commits a write to each range through `ranges` at the first try, or
+    /// fails telling every node's diagnostics. A key ending in an even
+    /// digit is range 1's, an odd one range 2's.
+    fn writes_at_once(&self, ranges: &Arc<Ranges>) {
+        let mut txn = ranges.begin();
+        txn.put("probe0", "x");
+        txn.put("probe1", "x");
+        if let Err(e) = txn.commit() {
+            panic!("both ranges take a write at the first try: {e}\n{}", self.told());
+        }
+    }
+
     /// Whether each of the nodes `names` says it listens for clients.
     fn listening(&self, names: &[&str]) -> bool {
         let says = |name: &&str| {
@@ -257,15 +269,10 @@ fn a_cluster_of_processes_stays_serializable_through_kills() {
     if let Err(e) = first.prepare_ranges(&[1, 2]) {
         panic!("the ranges are made at the first try: {e}\n{}", cluster.told());
     }
-    // A key ending in an even digit is range 1's, an odd one range 2's.
-    let mut txn = first.begin();
-    txn.put("probe0", "x");
-    txn.put("probe1", "x");
-    if let Err(e) = txn.commit() {
-        panic!("both ranges take a write at the first try: {e}\n{}", cluster.told());
-    }
+    cluster.writes_at_once(&first);
     for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
         let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
+        cluster.writes_at_once(&ranges);
         let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
         let spec = Spec {
             workload: workload.clone(),
