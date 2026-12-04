@@ -38,9 +38,6 @@ use waits::{Budget, again};
 const INBOX: usize = 8 * 1024;
 /// \[DESIGN\] The most the inbox grows by at a time (`INBOX`).
 const RESERVED: usize = 64 * 1024;
-/// \[DESIGN\] The bytes taken at a time from a refused client until it
-/// closes (`Wire::close_refusing`). They are thrown away, so few are taken.
-const DRAINED: usize = 1024;
 
 /// A connection's messages.
 pub(super) struct Wire {
@@ -445,40 +442,22 @@ impl Wire {
         self.send_all(std::slice::from_ref(reply)).await
     }
 
-    /// Closes the connection, its replies sent.
+    /// Closes the connection, its replies sent. Its side is shut down, so
+    /// the client reads the end after them, and what the client still
+    /// sends is read a bounded while before the close, so the close resets
+    /// nothing, which on Windows would lose the replies unread
+    /// (`transport/ending.rs`, RULES.md D3090).
     pub(super) async fn close(&mut self) {
-        // The connection ends whatever happens, and a client gone hears
-        // nothing.
-        let _ = self.transport.shutdown().await;
+        crate::transport::ending::end(&mut *self.transport).await;
     }
 
-    /// Tells the client of `why`, if it still listens, and closes.
+    /// Tells the client of `why`, if it still listens, and closes as
+    /// `close` does, so the client reads the Error before the end on every
+    /// platform.
     pub(super) async fn close_with(&mut self, why: &SqlError) {
         // Told only if it still listens, as a client gone hears nothing.
         let _ = self.send_now(&Reply::Error(Failure::from(why))).await;
         self.close().await;
-    }
-
-    /// Tells the client of `why`, closes its side, and takes what the
-    /// client sends until it closes too or `within` runs out. A connection
-    /// closed with a message unread is reset, and on Windows a reset loses
-    /// what was sent before it, the refusal with it. With all taken, the
-    /// close is clean and the client reads why. A client that has read its
-    /// refusal closes at once, so this waits on none but one that neither
-    /// sends nor closes.
-    pub(super) async fn close_refusing(&mut self, why: &SqlError, within: Duration) {
-        self.close_with(why).await;
-        let mut sink = [0_u8; DRAINED];
-        let drained = async {
-            while let Ok(n) = self.transport.read(&mut sink).await {
-                if n == 0 {
-                    break;
-                }
-            }
-        };
-        // Waited for only this long, so a client that never closes is
-        // dropped.
-        let _ = tokio::time::timeout(within, drained).await;
     }
 }
 

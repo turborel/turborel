@@ -37,7 +37,7 @@ fn commit_row(db: &Database, k: i64) {
     s.run("COMMIT").unwrap();
 }
 
-/// `db` owned by OWNER, with M granted the owner's MONITOR and X granted
+/// `db` owned by OWNER, with M granted MONITOR and X granted
 /// nothing.
 fn users(db: &Database) {
     for user in ["OWNER", "M", "X"] {
@@ -45,7 +45,6 @@ fn users(db: &Database) {
     }
     db.set_owner("OWNER").unwrap();
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE MONITOR").unwrap();
     owner.run("GRANT MONITOR TO M").unwrap();
     owner.commit().unwrap();
 }

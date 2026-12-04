@@ -89,7 +89,6 @@ fn a_held_scan_shows_its_progress_to_who_may_see_it() {
     assert_eq!(read(&db, "Z", counted), ["0"], "not another's");
     assert_ne!(read(&db, "X", counted), ["0"], "its own user's");
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE MONITOR").unwrap();
     owner.run("GRANT MONITOR TO Z").unwrap();
     owner.commit().unwrap();
     assert_ne!(read(&db, "Z", counted), ["0"], "granted MONITOR");

@@ -48,7 +48,8 @@ runs while it is ON, so it is turned off again
 
 ## RULES
 
-1. Its user is the database's owner.
+1. Its user is the database's owner, or holds the role OPERATOR and the
+   setting is one of the operator's.
 2. No transaction is active.
 3. The setting exists, and is not one fixed once the database is
    created, nor one fixed at creation of a database kept in memory that
@@ -58,13 +59,15 @@ runs while it is ON, so it is turned off again
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner's, and of the operator's settings a user's granted
+the role OPERATOR ([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
+| 42T01 | -104 | Its user holds OPERATOR, and the setting is not one of the operator's |
 | 25000 | -917 | A transaction is active |
 | 42000 | -103 | There is no such setting, or it is fixed once the database is created |
 | 22000 | -301 | The value is not of the setting's kind or range, or names what is not registered |

@@ -1108,10 +1108,10 @@ as the core of its verification approach (§8).
 | D1888 | Workloads run over a store seam, sessions interleaved by the seed on one thread, and a toy store's flaws plant each anomaly |
 | D1889 | Turborel's own histories are checked at every isolation level |
 | D2480 | A prepared EXPLAIN is refused with a message saying EXPLAIN is direct SQL |
-| D2481 | The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else |
+| D2481 | The role BACKUP lets a user take backups and restore points and read the backup views, and nothing else |
 | D2482 | MONITOR reads SERVER, FILES, MEMORY_RESERVATIONS, JOBS and REPLICAS, with paths, error texts and addresses held back |
 | D2483 | A monitor explains a statement it lacks privileges for, bound as if it held them, each literal shown as a question mark |
-| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing |
+| D2484 | `turboreld user` grants MONITOR or BACKUP with no session, as the owner |
 | D2485 | The node's DATABASE.HOLD READ_ONLY holds a database read only over the owner's switch, and SQL never sets it |
 | D2486 | DATABASE.HOLD REFUSED refuses each login and ends each session with SQLSTATE 08T01, but a BACKUP holder's |
 | D2487 | A client reads a refusal written before its Hello was read, and tries no other host after 08T01 |
@@ -1190,6 +1190,7 @@ as the core of its verification approach (§8).
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -1207,6 +1208,17 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3000 | MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped |
+| D3001 | The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages |
+| D3002 | A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner |
+| D3003 | The operator's settings bound what the node gives the database and change nothing of what the data is |
+| D3004 | A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01 |
+| D3005 | A holder of USER_ADMIN manages no holder of OPERATOR, and makes neither role a user's default |
+| D3006 | A holder of a predefined role is read from the grants at each statement, so a revoke takes the power from the holder's next statement |
+| D3007 | SIGHUP takes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA again from the configuration file as a start would |
+| D3008 | A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back |
+| D3009 | A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be |
+| D3010 | OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either |
 | D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
 | D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
 | D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
@@ -1218,6 +1230,7 @@ as the core of its verification approach (§8).
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
+| D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 
 ### The project
 
@@ -4182,8 +4195,10 @@ SERVER.MAX_CONNECTIONS connections are served. Past them a connection is
 refused with a reply that tells why (SQLSTATE 08004), while fewer than
 SERVER.MAX_REFUSALS refusals are in flight. Past those it is closed at
 once (`server/src/server.rs`). A refused connection holds its place until
-its client closes it, or for a bounded while (`Wire::close_refusing`).
-So a flood of connections costs a bounded number of replies.
+its refusal is sent and its side shut down. What its client still sends
+is then read for a bounded while before the close, as for every
+connection the server closes (D3090). So a flood of connections costs a
+bounded number of replies.
 
 An operator ends a connection with `END CONNECTION id`, or cancels its
 work with `CANCEL CONNECTION id` (the owner only, else SQLCODE -104). A
@@ -15199,10 +15214,9 @@ connection whose session's open transaction holds the lock.
 
 Statement texts carry values, so who sees them is narrowed. The
 database's owner sees every connection. So does a user for whom the
-role MONITOR is applicable, if the owner created that role. So the right
-is given and taken back by the standard's own statements, CREATE ROLE
-MONITOR, GRANT MONITOR TO a user and REVOKE, and a role of that name
-another user created gives nothing. Any other user sees their own
+role MONITOR is applicable, a role of every database (D3000). So the
+right is given and taken back by the standard's own statements, GRANT
+MONITOR TO a user and REVOKE. Any other user sees their own
 connections alone.
 
 The server's three tables of its connections are narrowed as follows.
@@ -15235,7 +15249,9 @@ The tally sits on every statement's path, so it costs a statement a few
 counts and no shared lock. A text is normalized once, for a prepared
 statement in what it keeps between executions and for a direct one in
 its session's activity. A direct one is lexed once, its normalized text
-made of the tokens its parser reads (`lexer::Lexed`).
+made of the tokens its parser reads (`lexer::Lexed`). Through
+`Session::direct` the tokens that tell the statement apart are taken from
+that one lexing too (`db/direct.rs`).
 
 Each session tallies its own runs in a map only it writes, under a lock
 that only a reader of the table takes besides. A statement takes that
@@ -31126,8 +31142,8 @@ So a connection taken past the limit gets a place among the refusals in
 flight, of which there are at most SERVER.MAX_REFUSALS, 16 by default
 (`place`, `server/src/server.rs`). One with a place is secured as any
 connection is, then told SQLSTATE 08004, "the server has as many
-connections as it takes", and held at most 500 ms for its client to
-close it (`REFUSED_WITHIN`, `server/src/native.rs`). One past them all
+connections as it takes", and closed as D3090 has it, its client's bytes
+read for a bounded while first. One past them all
 is closed at once and told nothing. 0 tells none. Each place is given
 back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
 told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
@@ -36540,15 +36556,14 @@ EXPLAIN, by the same reading of its first words that direct SQL uses
 ANALYZE is refused so too. A table named EXPLAIN is still prepared, as
 the words that follow tell it from the statement.
 
-#### D2481. The role BACKUP the owner creates lets a user take backups and restore points and read the backup views, and nothing else
+#### D2481. The role BACKUP lets a user take backups and restore points and read the backup views, and nothing else
 
 A backup is an operator's daily work, and one who takes it need not
 hold the database. Before, the owner alone took one. Now a user for whom
-the role BACKUP is applicable, if the owner created that role, takes it
-too, as MONITOR is given (D520). The owner creates it and grants it with
-the standard's statements, and REVOKE takes it back. A role of that name
-another user created gives nothing. No catalog change is made, as a role
-and its grants are kept already.
+the role BACKUP is applicable, a role of every database (D3000), takes
+it too, as MONITOR is given (D520). The owner grants it with the
+standard's statements, and REVOKE takes it back. No catalog change is
+made, as a role and its grants are kept already.
 
 The role allows BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
 TARGET (`db/backup/statements.rs`, `as_backer`), and the rows of
@@ -36591,14 +36606,13 @@ stay. A monitor that holds the privileges sees the plan as any user
 does. EXPLAIN ANALYZE runs its statement, so a monitor is refused it as
 any user lacking the privileges is.
 
-#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, the owner creating the role where it is missing
+#### D2484. `turboreld user` grants MONITOR or BACKUP with no session, as the owner
 
 An operator who sets a node up has no session yet. `turboreld user add
 NAME --monitor` adds a user and grants it MONITOR, and `turboreld user
 grant NAME ROLE` grants MONITOR or BACKUP to a user there. Each opens
 the database as the other user commands do and runs, as the owner,
-CREATE ROLE if no role of that name the owner created is there, then
-GRANT, and commits (`turboreld/src/users.rs`, `granted`). So the right
+GRANT of the role, every database's (D3000), and commits (`turboreld/src/users.rs`, `granted`). So the right
 is the one the owner gives in SQL, kept and revoked so. A database with
 no owner, or another role, is refused, saying why.
 
@@ -36818,7 +36832,7 @@ TOTAL_BYTES is the sum of those not null, so of the parts counted.
 COUNTED, YES or NO as the Information Schema says whether one is, is
 NO while the store's parts are not yet counted, and YES once they are
 and of a database in no store, which has nothing to count. The owner and a user granted
-the role MONITOR the owner created see the row, as `Seen::may_monitor`
+the role MONITOR see the row, as `Seen::may_monitor`
 says (D520), and any other user none. It is the database's own, so a
 program embedding the library reads it too, and who may read a
 server's SERVER bears on it not at all.
@@ -38638,6 +38652,30 @@ reads a finite one back
 and the mutation `wkb-points-order` reads the points in the other byte
 order.
 
+#### D2890. An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation
+
+A scan, a join or nearest neighbours that met an entry standing for
+overflow rows (D2752) read them through a B-link scan of the overflow
+tree. That scan copies each entry it takes into its own buffer, and its
+iterator gave each row as a new key and a new value, two allocations
+and two copies a row, beside the scan's first reads of one entry and
+then sixteen. A window over rows sharing one rectangle so gave each of
+them several times slower than a window over as many ordinary entries,
+which the R-tree reads as one copy of each leaf.
+
+The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
+A turn is one probe from a key (`BLinkTree::first_from`, D859), from the
+generation's first row or the row after the last turn's last. It shows
+each entry under its leaf's latch, or from the thread's copy of the
+leaf, and the turn keeps the row and its count of each entry of the
+generation until it holds as many rows as an R-tree leaf holds. A turn
+holds no latch and no page after it returns, as a scan holds none
+between calls, and the rows a scan may still read stay until its pin
+ends (D2752), so a turn reads what a scan of the overflow tree would.
+The share is a leaf's, so the rows held are as many as the scan holds of
+its own leaf, however many rows share the rectangle. Dropping a
+generation reads all its rows in one turn, as it gathered them before.
+
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
 D2751 moves a key's entries to its tree once they take more than a
@@ -38915,6 +38953,153 @@ remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
 
+#### D3000. MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped
+
+A program that runs a database for its owner needs a monitoring user
+and a backup user on every member of a group, and so far each needed the
+owner to create the role first. MONITOR and BACKUP are now predefined as
+USER_ADMIN is (D2740). The catalog knows each with no descriptor
+(`catalog/roles.rs`, `PREDEFINED`), so CREATE ROLE of either name is
+refused and no one drops it. No format changes and nothing is upgraded
+as a database opens. A role that is in no descriptor needs none written,
+and every member of a group knows it alike because each runs the same
+code, so no logged upgrade is needed to make the members agree.
+
+A database made before keeps a descriptor its owner or another user
+created by CREATE ROLE. Such a descriptor keeps the rule it had.
+It gives the power only if the owner made it, as before (D520, D2481),
+so a role of the name another user created still gives nothing. Its creator may drop
+it, and the role of every database is there in its place. The old data
+reads as it did.
+
+#### D3001. The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages
+
+The table of predefined roles says of each whether a holder of
+USER_ADMIN may grant it (`delegated`). USER_ADMIN and OPERATOR are the
+owner's alone, as either reaches past the users a holder manages.
+MONITOR and BACKUP give a view and backups and no power over a user, so
+a holder that makes a user may also give it one. It does so only for a
+user it manages (D2743), refused 42T01 otherwise (D2748), and other
+refusals are 0P000 of a GRANT and -104 of a REVOKE as for USER_ADMIN
+(D2741). Every predefined role is granted to users alone and without
+the admin option, checked as the grant is made and as it is replayed,
+so its holders are the users it is granted to. A revoke by the owner or
+an allowed holder takes the grant whoever made it, so a holder takes back
+what the owner gave a user it manages. The checks are in one place
+(`db/roles/predefined.rs`).
+
+#### D3002. A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner
+
+A hosting service runs a tenant's database without the tenant's
+password. OPERATOR, the owner's to grant, gives a user the statements of
+the owner's that run the node and leave the data as it is. Those are SET
+DATABASE of the operator's settings (D3003), ALTER DATABASE REPLICATION
+PRIMARY TO, and CREATE and DROP DATABASE COPY. Each but PRIMARY TO asks
+`Session::as_operator`, which lets the owner through, a holder through
+where the statement is one the role permits, and refuses everyone else
+as before. PRIMARY TO asks the check of the group's statements, which
+lets a holder of OPERATOR through as well (D3010). OPERATOR gives no right on a table, no user statement and no
+backup, so a service grants BACKUP and MONITOR too where it takes the
+backups and watches the sessions. ALTER DATABASE OWNER TO and
+REPLICATION MEMBERS stay the owner's, as they change who holds the
+database and where its data lives.
+
+#### D3003. The operator's settings bound what the node gives the database and change nothing of what the data is
+
+The list is `OPERATOR_SETTINGS`. It has the room and memory the node
+gives (STORAGE.MAX_BYTES, the caches and the pool, MEMORY.BUDGET_BYTES,
+FILES.MAX_OPEN), its threads and maintenance (EXECUTOR.WORKERS,
+SERVER.WORKERS, JOBS.POLICY), what it tells (DIAGNOSTICS), its
+connections and their time limits, and the TLS its clients meet. A
+setting that changes what is kept or how, as the archive, encryption,
+the formats, the log and DATABASE.READ_ONLY, is the owner's, as is a
+setting of SQL a session may set too. The node's own settings, the
+plug-ins' and the hold, stay outside SQL as before (D2485).
+
+#### D3004. A holder of OPERATOR refused a statement of the owner's fails with SQLCODE -104 and SQLSTATE 42T01
+
+A program running a database needs to tell a statement its role does
+not reach from a role it lacks. So a holder of OPERATOR refused another
+setting, the rest of ALTER DATABASE, a user statement, a backup, an
+extension or a statement of what a server serves fails with 42T01, the
+subclass a holder of USER_ADMIN is refused with (D2748), and its
+message names the role. Every check of the owner's statements asks
+`State::operator_refused`, so the code is the same wherever the holder
+is turned away. A user holding nothing keeps the codes it had.
+
+#### D3005. A holder of USER_ADMIN manages no holder of OPERATOR, and makes neither role a user's default
+
+A holder of USER_ADMIN may set a managed user's password and so become
+it (D2749). Were a holder of OPERATOR managed so, USER_ADMIN would reach
+the node's operations, which the owner grants alone. So a holder of
+OPERATOR is not managed, as the owner and the holders of USER_ADMIN are
+not, and is refused 42T01. A holder makes no predefined role the owner
+alone grants a user's default role, as it does not hold it to give.
+MONITOR and BACKUP it may make one, as it grants them.
+
+#### D3006. A holder of a predefined role is read from the grants at each statement, so a revoke takes the power from the holder's next statement
+
+No session caches whether its user holds a predefined role. Each
+check reads the committed grants as the statement runs (D2742), so a
+revoke the owner commits refuses the holder's next statement, though its
+session set the role. A revoke not yet committed refuses nothing, and
+what the holder did before stays. On a group the grant and the revoke
+are logged and replicated as every role's are, so each member refuses
+the holder once the revoke reaches it (D57).
+
+#### D3007. SIGHUP takes STORAGE.MAX_BYTES and SERVER.TLS_CLIENT_CA again from the configuration file as a start would
+
+An operator without a session changes the storage limit and the
+client CA in the configuration file. SIGHUP reads the file again and
+takes these as it takes the hold (D2485), for each database the program
+serves, and `--set` still wins. A setting the file names is set to its
+value. A setting of the node's that the file no longer names goes back to
+its default, as a restart would leave it, so STORAGE.MAX_BYTES removed
+from the file is 0 again. A setting logged with the database that the
+file does not name keeps the value SQL gave it, as a start would, so
+SERVER.TLS_CLIENT_CA set by SQL is not lost to a file that never named
+it. On a group SERVER.TLS_CLIENT_CA is logged, so a node's file setting
+it changes it for the group as SET DATABASE would.
+
+#### D3008. A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back
+
+A holder makes and drops copies and moves the primary, so it sees
+what it acts on. DATABASE_COPIES shows its rows to the owner and a
+holder, and REPLICAS to them and to a holder of MONITOR, with ADDRESS
+null to all but the owner as a monitor sees it (`Seen::operates`). A
+member's address is where its data lives, which the owner alone
+places.
+
+#### D3009. A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be
+
+SERVER.TLS_CLIENT_CA names the authorities whose certificates sign
+users in. A holder that sets it to an authority of its own may sign in
+as any user that signs in by a certificate. A service that runs the TLS
+of its tenants' databases needs the setting, so the role keeps it, and
+the manual says so. The owner grants OPERATOR only to whom it would
+trust with those users, and signs in by password alone, which no
+authority reaches.
+
+#### D3010. OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either
+
+The issue of OPERATOR names ALTER DATABASE REPLICATION PRIMARY TO among
+its statements and says the role of the group's members does not cover
+it, while REPLICATION_ADMIN (D2952) permits both statements of the
+group. So a holder of either moves the primary, the one check of the
+group's statements letting a holder of OPERATOR through for PRIMARY TO
+alone (`Session::as_replication_admin`). OPERATOR does not include
+REPLICATION_ADMIN's MEMBERS. A node's operator moves the primary among
+the machines it runs, while which machines keep the data is the owner's
+to choose, or a holder's of REPLICATION_ADMIN, so a holder of OPERATOR
+alone is refused MEMBERS with 42T01 (D3004). A holder of both runs both,
+and neither role gives the other, as D2956 holds of USER_ADMIN and
+REPLICATION_ADMIN. The five predefined roles share one table and one set
+of grant and revoke rules (D3001), REPLICATION_ADMIN granted by the
+owner alone as USER_ADMIN and OPERATOR are. A holder of USER_ADMIN
+manages no holder of REPLICATION_ADMIN either, as it would otherwise
+set the holder's password, sign in as it and change the group, which the
+owner grants alone (D2749, D3005).
+
 #### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
 
 SQL:2023 grants on one object at a time [ISO/IEC 9075-2:2023 §12.2], so
@@ -39117,6 +39302,61 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
+#### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
+
+A socket closed with bytes unread resets the connection instead of
+ending it. Windows then throws away what the client had received and not
+yet read, so a client whose Hello was in flight as the server refused it
+lost the Error and saw its connection lost, SQLSTATE 08006 where the
+server had sent 08004 or 08T01. Linux and macOS deliver the bytes before
+the reset, which hid it there. The same reset follows any last reply
+sent with the client's bytes unread. Those are a refusal before Hello, a
+login refused once its Hello is read with requests pipelined behind it,
+a Terminate with requests behind it, a request that fails the
+connection, an operator's end, a server stopping and a TLS handshake
+refused after its alert.
+
+So every connection the server closes ends in one place
+(`transport/ending.rs`). Its last reply is written, its side is shut
+down, so the client reads the end after the reply, and what the client
+sends is read and thrown away until it closes, 64 KiB are taken or a
+second runs out. Only then is the socket closed. The bytes are the
+largest window a TCP header offers unscaled [RFC 9293 §3.1], which
+holds a login message and its header four times over. The second is
+the least retransmission timeout RFC 6298 §2.4 lets a TCP sender keep,
+longer than a round trip and the client's turn to run. A client that
+keeps to the protocol has sent less and closes sooner, and it reads the
+reply and then the end on every platform. One that sends past the bytes
+or keeps the socket open past the second is closed, and may see a reset.
+
+The drain is a wait of the connection's task on the runtime, never a
+thread's, and the shutdown before it gives back the connection's place
+under SERVER.MAX_CONNECTIONS or among the refusals in flight
+(`holding.rs`). So a client slow to close holds a socket for the bound
+and nothing the server counts. A connection the server closes while it
+waits on the client, as at SERVER.IDLE_TIMEOUT_MS, drains within that
+wait too, and a server that hurries ends the drain. A refused TLS
+handshake gives its stream back, its alert sent (`Unsecured`,
+`server/src/tls.rs`), to be closed so too. A handshake past
+SERVER.LOGIN_TIMEOUT_MS is dropped, having nothing more to tell.
+
+A transport says whether its shutdown ends its peer's reads while the
+peer may still send (`Transport::half_closes`). TCP and Unix sockets do,
+and a stream TLS secures does as its socket does. A named pipe does not,
+so its client would wait out the drain for an end that never comes, and
+it is closed at once, as a plug-in's transport is unless it says
+otherwise.
+
+The tests write a Hello with pings behind it to a server that refuses it,
+past the limit and held REFUSED, requests behind a Terminate and behind
+one that fails the connection, and a TLS handshake refused with more
+behind it. Each reads the reply and then a clean end, where the reset
+had failed the read on Linux too. A client that sends as fast as it can,
+and one that sends a byte at a time, each never closing, have their
+writes fail, cut off by the bytes and by the time
+(`server/test/closing.rs`). The tests' reader of a refusal now takes a
+reset after it as a failure.
 
 ## 2. Project layout
 
