@@ -31,8 +31,7 @@ const BATCH: u64 = 10;
 const FILLER: usize = 2000;
 
 /// Gives the group of `nodes` the pool and then the budget, which must
-/// hold it, by its owner on its primary,
-/// once each member follows it.
+/// hold it, by its owner on its primary, once each member follows it.
 fn budgeted(nodes: &[Node]) {
     let first = primary(nodes, "X");
     first.db.create_user("OWNER", b"x").unwrap();
