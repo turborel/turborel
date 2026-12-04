@@ -197,7 +197,11 @@ spell does not change which. CPU_MICROS scales the time read to every
 call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
-last call read, and of a prepared statement that of its plan. A changed PLAN_ID
+last call read, and of a prepared statement that of its plan. A new
+session begins at the rate the database's sessions last learnt, so its
+first statements are read as seldom as theirs, and a statement run once
+in a new session shows PLAN_ID NULL unless its plan is kept or that call
+was read. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.

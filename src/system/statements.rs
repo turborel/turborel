@@ -78,6 +78,10 @@ pub struct Statements {
     /// The nanoseconds a session reads the CPU clock in once, on average
     /// (`txn::CPU_EVERY`, RULES.md D2542).
     cpu_every: AtomicU64,
+    /// The mean of the countdown to a read of the CPU clock the last
+    /// session to learn its rate drew, which a new session draws its first
+    /// from, 0 before any (RULES.md D2892).
+    cpu_learnt: AtomicU64,
 }
 
 impl std::fmt::Debug for Statements {
@@ -95,6 +99,7 @@ impl Default for Statements {
             since: AtomicI64::new(SystemClock.now()),
             clock: RwLock::new(Arc::new(SystemClock)),
             cpu_every: AtomicU64::new(u64::try_from(CPU_EVERY.as_nanos()).unwrap_or(u64::MAX)),
+            cpu_learnt: AtomicU64::new(0),
         }
     }
 }
@@ -106,9 +111,10 @@ impl Statements {
         self.since.load(Ordering::Relaxed)
     }
 
-    /// The time a session reads the CPU clock in once, on average.
-    pub(crate) fn cpu_every(&self) -> Duration {
-        Duration::from_nanos(self.cpu_every.load(Ordering::Relaxed))
+    /// The time a session reads the CPU clock in once, on average, and the
+    /// countdown's mean its sessions learnt (RULES.md D2546, D2892).
+    pub(crate) fn cpu_sampling(&self) -> (Duration, &AtomicU64) {
+        (Duration::from_nanos(self.cpu_every.load(Ordering::Relaxed)), &self.cpu_learnt)
     }
 
     /// \[DESIGN\] Sessions read the CPU clock once in each `every` from

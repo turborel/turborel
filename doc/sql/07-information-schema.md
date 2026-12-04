@@ -782,16 +782,18 @@ says how the jobs JOBS lists are run
 
 COLUMN_STATISTICS *(extension)* shows what the planner's statistics
 hold of each column of a base table, the figures it estimates the rows
-of a query by. The database's maintenance gathers a table's statistics
-once a plan reads them, and again as the table changes
-([Databases](../operator/03-databases.md#background-work)). Reading the
-view reads them as a plan does, so a table's not yet gathered are
-gathered soon after. Until then each figure is NULL.
+of a query by. While the maintenance runs on threads of its own, the
+plan that first reads a table's statistics gathers them, once rows are
+committed to the table, and the maintenance gathers them again as the
+table changes ([Databases](../operator/03-databases.md#background-work)).
+Under JOBS.POLICY MANUAL they are gathered when the program runs the
+maintenance. Reading the view reads them as a plan does. Until they are
+gathered each figure is NULL.
 
 | Column | |
 |---|---|
 | ROW_COUNT | the rows the last pass over the table found |
-| GATHERED | when that pass was made, by the maintenance, by ANALYZE or by the plan that first read a table opened, or NULL if the database has not stamped one |
+| GATHERED | when that pass was made, by the maintenance, by ANALYZE or by the plan that first read the table, or NULL if the database has not stamped one |
 | NULL_FRACTION | the share of the rows whose value of the column is NULL |
 | DISTINCT_VALUES | the distinct values of the column but NULL, counted by an index whose key is the column alone where there is one |
 | AVERAGE_WIDTH | the bytes of a row read for the column; a row store reads whole rows, so of a row store table it is a row's |
@@ -822,8 +824,9 @@ OK
 OK
 ```
 
-The maintenance then gathers PART's statistics. The examples were run
-with a clock that stands at 2026-11-20 12:00 UTC, which GATHERED shows.
+The query below is the first to read PART's statistics, so it gathers
+them. The examples were run with a clock that stands at 2026-11-20
+12:00 UTC, which GATHERED shows.
 
 ```sql
 SELECT COLUMN_NAME, ROW_COUNT, GATHERED, NULL_FRACTION, DISTINCT_VALUES, MIN_VALUE, MAX_VALUE

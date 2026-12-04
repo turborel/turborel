@@ -359,12 +359,12 @@ the top join gives the order chosen, the offers of the suppliers in Oslo
 joined first, and the algorithm that chose it. Their parts are then
 hashed rather than probed by the index of their key. The offers could
 be many times more than estimated, and so many probes would cost more
-than reading the parts once (PLANNER.ESTIMATE_MARGIN). Above the joins,
-a phase of predicate transfer reads the three tables first, the
-suppliers in Oslo filtering the offers by a Bloom filter of their keys
-and those offers the parts, so each join is given only the rows that
-can match (PLANNER.PREDICATE_TRANSFER). Its line tells the chain's
-tables and the filters it makes. The offers' suppliers and the
+than reading the parts once (PLANNER.ESTIMATE_MARGIN). No phase of
+predicate transfer is planned above the joins. It would read the three
+tables first, the suppliers in Oslo filtering the offers by a Bloom
+filter of their keys and those offers the parts, but the rows it is
+expected to drop here are worth less than its filters cost
+(PLANNER.PREDICATE_TRANSFER). The offers' suppliers and the
 suppliers' keys are read by their join alone, so the projection over it
 gives them as NULL and the join above carries no copy of them:
 
@@ -409,16 +409,15 @@ OK
        Filter SUPPLIERS.CITY = 'Oslo'
          Scan ANN.SUPPLIERS
  -- physical:
- PredicateTransfer of 3 leaves, 2 steps
-   Project PARTS.NAME, SUPPLIERS.CITY, OFFERS.PRICE
-     HashJoin PARTS.ID = OFFERS.PART  (join order by DPccp: (PARTS (OFFERS SUPPLIERS)))
-       SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
-       Project OFFERS.PART, NULL, OFFERS.PRICE, NULL, SUPPLIERS.CITY
-         HashJoin OFFERS.SUPPLIER = SUPPLIERS.ID
-           SeqScan ANN.OFFERS  (rows=5000, cost=5000.0)
-           Filter SUPPLIERS.CITY = 'Oslo'  (est. rows=0)
-             SeqScan ANN.SUPPLIERS  (rows=10, cost=10.0)
-(29 rows)
+ Project PARTS.NAME, SUPPLIERS.CITY, OFFERS.PRICE
+   HashJoin PARTS.ID = OFFERS.PART  (join order by DPccp: (PARTS (OFFERS SUPPLIERS)))
+     SeqScan ANN.PARTS  (rows=1000, cost=1000.0)
+     Project OFFERS.PART, NULL, OFFERS.PRICE, NULL, SUPPLIERS.CITY
+       HashJoin OFFERS.SUPPLIER = SUPPLIERS.ID
+         SeqScan ANN.OFFERS  (rows=5000, cost=5000.0)
+         Filter SUPPLIERS.CITY = 'Oslo'  (est. rows=2)
+           SeqScan ANN.SUPPLIERS  (rows=10, cost=10.0)
+(28 rows)
 ```
 
 A correlated subquery unnested ([Query Expressions](../06-queries.md#correlated-subqueries)),
