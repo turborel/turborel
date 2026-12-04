@@ -84,6 +84,15 @@ pub(super) fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio:
     Member { db, replica }
 }
 
+/// \[DESIGN\] Makes OWNER, of the verifier `x`, the owner of `db`, a member
+/// just serving (RULES.md D2917). A view change as the members settle may
+/// depose it before the change commits, which then holds or not, so each
+/// step is made again until it shows done, within `eventually`'s bound.
+pub(super) fn owned(db: &Database) {
+    assert!(eventually(|| db.verifier("OWNER").ok().flatten().is_some() || db.create_user("OWNER", b"x").is_ok()), "OWNER made");
+    assert!(eventually(|| db.owner().ok().flatten().as_deref() == Some("OWNER") || db.set_owner("OWNER").is_ok()), "OWNER owns it");
+}
+
 /// How many members `db`'s node is linked to, itself among them, as
 /// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
 pub(super) fn connected(db: &Database) -> Option<usize> {
@@ -122,8 +131,7 @@ fn the_replication_examples_run_as_printed() {
     let group: Vec<Member> = (1..=3).map(|me| member(&scratch, me, &ports[..3], &runtime)).collect();
     let first = &group[0];
     assert!(eventually(|| first.replica.driver().serving().is_some() && first.db.schema("CREATE SCHEMA AUTHORIZATION X").is_ok()));
-    first.db.create_user("OWNER", b"x").unwrap();
-    first.db.set_owner("OWNER").unwrap();
+    owned(&first.db);
     assert!(eventually(|| connected(&first.db) == Some(3)), "its links are up");
     let mut owner = Client::of(&first.db, "OWNER");
     let page = "operator/09-replication.md";

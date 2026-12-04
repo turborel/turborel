@@ -38826,6 +38826,13 @@ other outcome is taken at once, and the last refusal past the bound
 fails the test. Every helper that logs in at a member does so, and none
 sleeps a set time.
 
+The manual's examples run on a group of three in one process
+(`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
+soon as the first member served, and a view change as the members
+settled could depose it before the change committed. They now make the
+owner, and make it own the database, again until each shows done,
+within the same bound.
+
 The client and the command-line client do not connect again of their
 own accord. A refusal for a reopen is told only by its message, which
 a client is not to read, and an application may prefer another member
