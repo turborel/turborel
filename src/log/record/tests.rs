@@ -170,10 +170,10 @@ fn drops() -> Vec<Change> {
 /// statements of a transaction, with the epochs of sequence generators
 /// they gave.
 fn definitions() -> Vec<Change> {
-    vec![
-        Change::Drop { object: DropTarget::Graph(table()), cascade: false },
-        Change::Drop { object: DropTarget::GraphType(table()), cascade: true },
-        Change::Drop { object: DropTarget::GqlGraph(table()), cascade: false },
+    let graphs = [DropTarget::Graph(table()), DropTarget::GraphType(table()), DropTarget::GqlGraph(table())];
+    let mut all: Vec<Change> =
+        graphs.into_iter().zip([false, true, false]).map(|(object, cascade)| Change::Drop { object, cascade }).collect();
+    all.extend([
         Change::AlterTable {
             table: table(),
             action: "ADD COLUMN \"K\" INTEGER NOT NULL".into(),
@@ -199,6 +199,14 @@ fn definitions() -> Vec<Change> {
             typed: true,
             numbered: true,
         },
+    ]);
+    all.extend(defined());
+    all
+}
+
+/// Two schema statements' records, of every field and of none.
+fn defined() -> [Change; 2] {
+    [
         Change::Defined {
             auth: "A".into(),
             role: Some("R\u{e9}".into()),
@@ -331,19 +339,9 @@ fn what_is_not_a_record_is_refused() {
     let tag = insert.len() - 1;
     insert[tag] = 77;
     assert_eq!(corrupt(&insert), Some(Code::Corrupt), "an unknown kind of value");
-    let schema = Record {
-        tx: 1,
-        change: Change::Schema {
-            sql: "ab".into(),
-            owner: String::new(),
-            engines: vec![],
-            now: Now::default(),
-            epochs: vec![],
-            typed: false,
-            numbered: false,
-        },
-    }
-    .encode();
+    let (sql, owner, now) = ("ab".into(), String::new(), Now::default());
+    let change = Change::Schema { sql, owner, engines: vec![], now, epochs: vec![], typed: false, numbered: false };
+    let schema = Record { tx: 1, change }.encode();
     let refused = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).unwrap_err();
     // After "ab" come its engines' count u32, its displacement and instant,
     // each an i128, its epochs' count u32, and its flags, a u8.

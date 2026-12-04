@@ -74,8 +74,8 @@ fn an_older_image_moves_the_counter_past_its_orders_of_creation() {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
-           CREATE FUNCTION F () RETURNS INTEGER RETURN 1
-           CREATE FUNCTION G () RETURNS INTEGER RETURN 2
+           CREATE FUNCTION F () RETURNS INTEGER CONTAINS SQL RETURN 1
+           CREATE FUNCTION G () RETURNS INTEGER CONTAINS SQL RETURN 2
            CREATE PROCEDURE P () CONTAINS SQL BEGIN END",
     )
     .unwrap();

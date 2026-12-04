@@ -247,7 +247,9 @@ fn interleaved_workers_never_renumber_nor_share_a_number() {
         }
     }
     let reader = db.session("ANN");
-    committed.iter().for_each(|(name, specific)| assert_eq!(&specific_of(&reader, name), specific, "renumbered as it committed"));
+    for (name, specific) in &committed {
+        assert_eq!(&specific_of(&reader, name), specific, "renumbered as it committed");
+    }
 }
 
 /// Forty procedures defined by session `t` of `db`, each read, prepared,
