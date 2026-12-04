@@ -259,7 +259,11 @@ pub fn lex_head(src: &str, most: usize) -> Result<Vec<Token>> {
 
 /// `lex_head`'s tokens, and the characters of `src`.
 fn head(src: &str, most: usize) -> Result<(Vec<Token>, Vec<char>)> {
-    let mut s = Scanner { c: src.chars().collect(), at: 0, matched: false };
+    // A text has no more characters than bytes, so its characters are
+    // collected into one allocation, not grown by doubling.
+    let mut c = Vec::with_capacity(src.len());
+    c.extend(src.chars());
+    let mut s = Scanner { c, at: 0, matched: false };
     let mut toks = Vec::new();
     while let Some(first) = s.peek(0) {
         if toks.len() == most {

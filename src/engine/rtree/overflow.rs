@@ -30,14 +30,13 @@
 mod check;
 mod write;
 
-use std::ops::Bound;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use super::node::Entry;
 use super::scan::Walk;
 use super::{Meta, RTree, corrupt, meta_bytes};
-use crate::engine::tree::{BLinkTree, Direction, Scan, Update, Visit, scan_owned};
+use crate::engine::tree::{BLinkTree, Update, Visit};
 use crate::error::Result;
 use crate::spatial::Bounds;
 use crate::storage::RowId;
@@ -94,27 +93,72 @@ fn row_of(key: &[u8]) -> Result<RowId> {
     word(key.get(PREFIX..).unwrap_or_default())
 }
 
-/// The rows of one generation, each with its count, in row order.
+/// \[DESIGN\] (RULES.md D2890) The rows of one generation, each with its
+/// count, in row order. They are read in turns of at most `most` rows, each
+/// a probe from the row after the last (`BLinkTree::first_from`, D859) that
+/// shows each entry where it lies. So a row costs no copy of its key or
+/// value and no allocation, and the rows held are as many as one leaf of
+/// the R-tree holds, however many share the rectangle.
 pub(super) struct Rows {
-    scan: Scan<Arc<BLinkTree>>,
+    overflow: Arc<BLinkTree>,
+    bounds: Bounds,
+    generation: u64,
+    /// The rows of the last turn, and the place of the next to give.
+    held: Vec<(RowId, u64)>,
+    at: usize,
+    /// The row the next turn begins at, none once the generation is read.
+    from: Option<RowId>,
+    /// The most rows a turn holds.
+    most: usize,
+}
+
+impl Rows {
+    /// Reads the next turn's rows into `held`, none once the generation
+    /// is read.
+    fn read(&mut self) -> Result<()> {
+        self.held.clear();
+        self.at = 0;
+        let Some(from) = self.from.take() else { return Ok(()) };
+        let wanted = prefix(self.bounds, self.generation);
+        let (held, most) = (&mut self.held, self.most);
+        let mut cut = false;
+        self.overflow.first_from(&key(self.bounds, self.generation, from), |found, value| {
+            if !found.starts_with(&wanted) {
+                return Ok(Visit::Stop);
+            }
+            held.push((row_of(found)?, word(value)?));
+            cut = held.len() >= most;
+            Ok(if cut { Visit::Stop } else { Visit::Taken })
+        })?;
+        // A turn cut short goes on from the row after its last.
+        if cut {
+            self.from = held.last().and_then(|(row, _)| row.checked_add(1));
+        }
+        Ok(())
+    }
 }
 
 impl Iterator for Rows {
     type Item = Result<(RowId, u64)>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let entry = self.scan.next()?;
-        Some(entry.and_then(|(key, value)| Ok((row_of(&key)?, word(&value)?))))
+        if self.at >= self.held.len()
+            && let Err(error) = self.read()
+        {
+            self.from = None;
+            return Some(Err(error));
+        }
+        let found = *self.held.get(self.at)?;
+        self.at = self.at.saturating_add(1);
+        Some(Ok(found))
     }
 }
 
-/// The rows of `generation` of `bounds` in `overflow`, in row order.
-fn rows_in(overflow: Arc<BLinkTree>, bounds: Bounds, generation: u64) -> Rows {
-    let lower = prefix(bounds, generation);
-    // Past every key of `KEY` bytes that begins with the prefix.
-    let mut upper = lower.clone();
-    upper.extend_from_slice(&[u8::MAX; WORD + 1]);
-    Rows { scan: scan_owned(overflow, Bound::Included(lower), Bound::Excluded(upper), Direction::Forward) }
+/// The rows of `generation` of `bounds` in `overflow`, in row order, read
+/// `most` at a time.
+fn rows_in(overflow: Arc<BLinkTree>, bounds: Bounds, generation: u64, most: usize) -> Rows {
+    let most = most.max(1);
+    Rows { overflow, bounds, generation, held: Vec::new(), at: 0, from: Some(0), most }
 }
 
 /// A generation no rows of `overflow` have had, from its counter.
@@ -130,7 +174,8 @@ pub(super) fn generation(overflow: &BLinkTree) -> Result<u64> {
 
 /// Drops the rows of `generation` of `bounds` from `overflow`.
 fn drop_in(overflow: &Arc<BLinkTree>, bounds: Bounds, generation: u64) -> Result<()> {
-    let rows: Vec<RowId> = rows_in(Arc::clone(overflow), bounds, generation).map(|row| row.map(|(row, _)| row)).collect::<Result<_>>()?;
+    let read = rows_in(Arc::clone(overflow), bounds, generation, usize::MAX);
+    let rows: Vec<RowId> = read.map(|row| row.map(|(row, _)| row)).collect::<Result<_>>()?;
     rows.into_iter().try_for_each(|row| overflow.delete(&key(bounds, generation, row)).map(drop))
 }
 
@@ -210,7 +255,7 @@ impl RTree {
     ///
     /// Storage errors; SQLCODE -916 if the tree has no overflow tree.
     pub(super) fn overflow_rows(&self, marker: &Entry) -> Result<Rows> {
-        Ok(rows_in(self.overflowed()?, marker.bounds, marker.id))
+        Ok(rows_in(self.overflowed()?, marker.bounds, marker.id, self.inner.capacity))
     }
 
     /// The first row at or after `from` that `marker` stands for.

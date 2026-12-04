@@ -43,6 +43,27 @@ fn arrays_take_nodes_while_they_have_room() {
     assert_eq!((out, nodes.row(1), nodes.level(1), nodes.level(2), nodes.norm(1)), ([3.0, 4.0], 8, Some(1), None, 0.5));
 }
 
+/// Verifies: [DESIGN] RULES.md D2903, D1567. A node's full vector is read
+/// in place, as appended, and a widened copy shares it rather than copying
+/// it word by word. A node not appended has none, and its floats read as
+/// zeros. Regression test (R-TEST-7). Vectors were words of atomics read
+/// one at a time into a buffer, which no kernel could measure in place.
+#[test]
+fn a_nodes_vector_is_read_in_place_and_shared_by_a_copy() {
+    let nodes = Nodes::new(3, (4, 2), 0, (2, 1));
+    assert_eq!(nodes.append(&fields(7, 0, &[1.0, 2.0, 3.0]), None), Some(0));
+    assert_eq!(nodes.vector(0), Some([1.0, 2.0, 3.0].as_slice()));
+    assert_eq!(nodes.vector(1), None, "none before its append");
+    let mut out = [9.0_f32; 3];
+    assert!(nodes.floats(1, &mut out));
+    assert_eq!(out, [0.0; 3]);
+    let wider = nodes.copied((4, 2), 0);
+    assert_eq!(wider.vector(0).map(<[f32]>::as_ptr), nodes.vector(0).map(<[f32]>::as_ptr), "shared, not copied");
+    let mut extended = Vec::new();
+    wider.extend_floats(0, &mut extended);
+    assert_eq!(extended, [1.0, 2.0, 3.0]);
+}
+
 /// Verifies: [DESIGN] RULES.md D1567, D97. A list written in place holds
 /// the layer's most at once, and keeps layer 0's incoming counts as the
 /// lists give them. A push past the most is refused, and an upper list of

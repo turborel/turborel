@@ -239,7 +239,7 @@ and SELECT on those it reads. It is shown in a READ ONLY transaction
 too, where the change itself may not run. EXPLAIN ANALYZE needs those
 running the statement needs.
 
-A user granted the role MONITOR the owner created may EXPLAIN a
+A user granted the role MONITOR may EXPLAIN a
 statement without the privileges binding it needs. Its plan is made as
 if the user held them, and every literal in it, the statement's and
 those of a view's text and a column's default, is shown as `?`. A

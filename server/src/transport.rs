@@ -11,6 +11,7 @@
 //! session (`tls/direct.rs`, RULES.md D230, D232). The runtime reads a
 //! named pipe for the worker.
 
+pub(crate) mod ending;
 mod handed;
 pub mod hosted;
 mod watch;
@@ -39,7 +40,11 @@ use crate::keepalive::Keepalive;
 /// secures over one do. One that cannot, as a named pipe, leaves it `None`,
 /// the default, so an `impl Transport for It {}` is enough. One whose peer
 /// can be watched gives a watch from `watch` (RULES.md D335), else `None`,
-/// the default.
+/// the default. One whose shutdown ends its peer's reads while the peer
+/// may still send, as TCP's does, says so from `half_closes`. The server
+/// then reads what the client sends a bounded while before it closes it
+/// (`transport/ending.rs`, RULES.md D3090). One whose shutdown does not,
+/// as a named pipe's, leaves it false, the default, and is closed at once.
 pub trait Transport: AsyncRead + AsyncWrite + Unpin + Send + 'static {
     /// The stream as a thread reads and writes it itself, if it can.
     fn direct(&mut self) -> Option<&mut dyn Direct> {
@@ -49,6 +54,12 @@ pub trait Transport: AsyncRead + AsyncWrite + Unpin + Send + 'static {
     /// A watch on its peer, if it can be watched (`Watch`).
     fn watch(&self) -> Option<Watch> {
         None
+    }
+
+    /// Whether its shutdown ends its peer's reads, the peer still able to
+    /// send, so a close after a drain resets nothing.
+    fn half_closes(&self) -> bool {
+        false
     }
 }
 
@@ -77,8 +88,13 @@ pub trait Direct: Read + Write {
 #[cfg(windows)]
 impl Transport for tokio::net::windows::named_pipe::NamedPipeServer {}
 
+// A duplex's shutdown ends its other half's reads, as TCP's does.
 #[cfg(test)]
-impl Transport for tokio::io::DuplexStream {}
+impl Transport for tokio::io::DuplexStream {
+    fn half_closes(&self) -> bool {
+        true
+    }
+}
 
 /// A connection accepted, and who from.
 pub type Accepted = io::Result<(Box<dyn Transport>, Peer)>;

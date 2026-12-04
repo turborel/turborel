@@ -272,7 +272,7 @@ last segment another member archived and never writes one over it.
 The database keeps the history of its backups, archived segments,
 restore points and restores, durably, beside its files. These views of
 the Information Schema show it to the database's owner and a holder of
-the role BACKUP the owner created. Any other user sees no rows.
+the role BACKUP. Any other user sees no rows.
 
 | View | Rows |
 |---|---|
@@ -297,30 +297,85 @@ store keeps of the database's checkpoints
 ## The role BACKUP
 
 The owner may let another user take backups without giving it the
-database. A user granted the role BACKUP, if the owner created that
-role, runs BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
+database. A user granted the role BACKUP, a role of every database,
+runs BACKUP DATABASE, CREATE RESTORE POINT and RESCAN BACKUP
 TARGET, and sees the rows of BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS
 and ARCHIVE_STATUS. It may do nothing else the owner alone does. It
 reads no table it holds no privilege on, makes no copy of the database
 and sets no setting. The role is given and taken back by the standard's
 own statements, as MONITOR is ([Monitoring](11-monitoring.md#who-sees-what)).
+The owner grants it, and so does a holder of USER_ADMIN to the users it
+manages ([Monitoring and backup users](05-users.md#monitoring-and-backup-users)).
 
 ```sql
-CREATE ROLE BACKUP;
 GRANT BACKUP TO BOB;
 ```
 
 ```
 OK
-OK
 ```
 
-REVOKE BACKUP FROM BOB RESTRICT takes it back, and a role named BACKUP that
-another user created gives nothing. `turboreld user grant NAME BACKUP`
-grants it with no session, creating the role as the owner if it is not
-there ([Users](05-users.md#managing-users-from-turboreld)). A holder of
+REVOKE BACKUP FROM BOB RESTRICT takes it back. `turboreld user grant NAME
+BACKUP` grants it with no session, as the owner ([Users](05-users.md#managing-users-from-turboreld)). A holder of
 BACKUP goes on taking backups while the node's operator holds the
 database REFUSED ([Databases](03-databases.md#a-hold-on-a-database)).
+
+## Where backups may go
+
+A user who may take backups may otherwise send them to any directory of
+the node, made if it is not there, or to any scheme a provider serves.
+So a credential meant for scheduled backups could copy the database to a
+place the operator never chose, or fill a disk the database needs. The
+node's setting BACKUP.TARGETS bounds it. It lists the locations, or
+prefixes of locations, that BACKUP DATABASE and RESCAN BACKUP TARGET may
+name, separated by `;`. CREATE RESTORE POINT names no target, and goes
+on as before.
+
+It is the node's, as the hold is. The operator gives it by `--set` or the
+configuration file, and SIGHUP takes it again from the file, a line taken
+out allowing every target again
+([Running the Server](02-turboreld.md#signals)). SQL never sets it, so
+the owner cannot widen it, and the owner is held to it as any user is.
+Empty, as it is by default, allows every target, as before.
+
+```toml
+[BACKUP]
+TARGETS = '/srv/backups; dir:/mnt/offsite/turborel; s3:bucket/nightly'
+```
+
+A location is compared as its provider opens it.
+
+- A path with no scheme and `dir:PATH` are one directory. Its path is
+  made absolute, and the part of it that is there has its links
+  followed, as is the listed one. It is allowed at the listed directory
+  or below it, a whole name at a time, so `/srv/backups-old` is not
+  under `/srv/backups`, and a link inside the listed directory to one
+  outside it leads outside and is refused.
+- Any other scheme is compared whole, so `s3x:` is not under `s3:`, and
+  what follows it at the listed text or below it, a step at a time by
+  `/` or `\`.
+- A location with a `..` step is refused, wherever it would lead.
+- ARCHIVE.TARGET is always allowed, and what is below it, as though
+  listed.
+
+Any other target is refused with SQLSTATE 42T02 before the target is
+opened, so no directory is made and nothing is written. Here BOB, granted
+BACKUP, names a store the list leaves out.
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42T02): the backup target memory:elsewhere is under none of the node's BACKUP.TARGETS, nor ARCHIVE.TARGET
+```
+
+The owner sets ARCHIVE.TARGET by SQL, so SET DATABASE of an
+ARCHIVE.TARGET the list does not hold is refused alike, and the owner
+cannot archive, nor then back up, to a place the operator left out. An
+ARCHIVE.TARGET given by `--set` or the configuration file is taken as
+given. A program that embeds the database and calls `Database::backup`
+itself is the host, and is not held. INFORMATION_SCHEMA.SERVER shows the
+list the node holds now in its column BACKUP_TARGETS
+([Monitoring](11-monitoring.md#the-servers-counts)), and
+INFORMATION_SCHEMA.SETTINGS shows it as every setting, VALUE_SOURCE NODE
+once given.
 
 ## Adding a target
 

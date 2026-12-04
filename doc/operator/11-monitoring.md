@@ -34,21 +34,20 @@ Each view an operator reads is told in a chapter of its own.
 
 Statement texts carry the values written in them, so who sees them is
 narrowed. The database's owner sees everything. So does a user granted
-the role MONITOR, if the owner created that role. The right is given and
-taken back by the standard's own statements.
+the role MONITOR, a role of every database. The right is given and taken
+back by the standard's own statements, by the owner, and by a holder of
+USER_ADMIN for the users it manages
+([Monitoring and backup users](05-users.md#monitoring-and-backup-users)).
 
 ```sql
-CREATE ROLE MONITOR;
 GRANT MONITOR TO BOB;
 ```
 
 ```
 OK
-OK
 ```
 
-REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
-user created gives nothing. A holder of USER_ADMIN sees in CONNECTIONS
+REVOKE MONITOR FROM BOB RESTRICT takes it back. A holder of USER_ADMIN sees in CONNECTIONS
 and STATEMENT_PROGRESS its own connections and those of the users it
 manages ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)). Any other user
@@ -299,6 +298,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
+| BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)) |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as
