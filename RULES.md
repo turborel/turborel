@@ -1269,6 +1269,7 @@ as the core of its verification approach (§8).
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -40142,6 +40143,24 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3112. A sync through a promoted database's log is answered by what its own service committed, never by a later service's start
+
+A replica's driver counts the log it took over committed as it begins to
+serve (D57). A commit of an earlier service of the same replica whose
+sync still waits then would be answered by that count, though the later
+view may hold another's record where its own was, and a commit whose
+record was replaced would be acknowledged. So the driver numbers its
+services as they begin, and keeps through where the log was committed
+as each ended. The log it gives a database it promotes is of that
+service. A sync through it is answered by the driver's commits while the
+service goes on, and once it ended, by where its log was committed as
+it ended: a record committed by then is committed, as a
+reconfiguration's record is just before its database is deposed, and
+any other fails as a connection lost (D1618). An append through it once
+a later service began is refused alike. The numbers are kept in memory
+alone. No journal, record, frame or other format holds them, so every
+format and protocol stays at version 1.
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 
