@@ -97,7 +97,7 @@ impl Session {
             return Ok(Direct::Done(Completion::Success));
         }
         let commands = (crate::db::area::commands::SELECT_ROWS, crate::db::area::commands::UNRECOGNIZED);
-        self.open_with(commands, |call| self.open_in(call, &lowered.sql, &params)).map(Direct::Rows)
+        self.open_with(commands, |call| self.open_in(call, (&lowered.sql, None), &params)).map(Direct::Rows)
     }
 
     /// The statements of `p`, each from the table the one before gave,

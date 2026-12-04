@@ -1,14 +1,19 @@
 //! The first user and its ownership of the database are one log record
-//! (RULES.md D2791), so no log a crash or a view change cuts holds users
-//! and no owner.
+//! (RULES.md D2791), and a user created and its limits, way of signing in
+//! and default role are one too (RULES.md D2793), so no log a crash or a
+//! view change cuts holds users and no owner, or a user without what its
+//! statement gave it.
 
 use std::sync::Arc;
 
-use turborel::db::{Database, Standby};
+use turborel::db::{Credentials, Database, SignIn, Standby, UserMade};
+use turborel::error::Result;
 use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::txn::NO_TRANSACTION;
 use turborel::value::types::TypeRegistry;
+
+use crate::common::exec;
 
 /// The records of `log` from `from` on, decoded.
 fn records(log: &dyn Log, from: Lsn) -> Vec<(Lsn, Record)> {
@@ -27,7 +32,8 @@ fn following(records: &[(Lsn, Record)]) -> Database {
 
 /// A user's record, as a log holds it.
 fn user(at: u64, name: &str, owns: bool) -> (Lsn, Record) {
-    (Lsn(at), Record { tx: NO_TRANSACTION, change: Change::User { name: name.into(), verifier: Some(b"v".to_vec()), owns } })
+    let made = UserMade { owns, ..UserMade::default() };
+    (Lsn(at), Record { tx: NO_TRANSACTION, change: Change::User { name: name.into(), verifier: Some(b"v".to_vec()), made } })
 }
 
 /// Verifies: [DESIGN] RULES.md D43, D2791. The first user created logs
@@ -46,14 +52,14 @@ fn the_first_user_owns_the_database_in_its_own_record() {
     db.create_user("ANN", b"a").unwrap();
     let first = records(&*log, mark);
     assert!(
-        matches!(&first[..], [(_, Record { change: Change::User { name, owns: true, .. }, .. })] if name == "ANN"),
+        matches!(&first[..], [(_, Record { change: Change::User { name, made: UserMade { owns: true, .. }, .. }, .. })] if name == "ANN"),
         "one record, of the user and its ownership: {first:?}"
     );
     let mark = log.end();
     db.create_user("BOB", b"b").unwrap();
     let second = records(&*log, mark);
     assert!(
-        matches!(&second[..], [(_, Record { change: Change::User { owns: false, .. }, .. })]),
+        matches!(&second[..], [(_, Record { change: Change::User { made: UserMade { owns: false, .. }, .. }, .. })]),
         "one record, owning nothing: {second:?}"
     );
     let cut = following(&first);
@@ -70,4 +76,55 @@ fn a_first_user_logged_apart_from_its_ownership_replays_as_the_owner() {
     assert_eq!(db.owner().unwrap().as_deref(), Some("ANN"));
     let db = following(&[user(1, "ANN", false), user(2, "BOB", false)]);
     assert_eq!(db.owner().unwrap().as_deref(), Some("ANN"));
+}
+
+/// A credentials plug-in whose verifier is the password as given. A
+/// test-local plug-in (RULES.md D6).
+struct Plain;
+
+impl Credentials for Plain {
+    fn name(&self) -> &'static str {
+        "plain"
+    }
+    fn verifier(&self, _user: &str, password: &str) -> Result<Vec<u8>> {
+        Ok(password.as_bytes().to_vec())
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D2793, D2794. A user CREATE USER makes with
+/// a password or a certificate, a limit and a default role is one log
+/// record, and a log cut right after it, as a crash or a view change cuts
+/// one, holds the user signing in either way, with its limit and its
+/// role. A user that SIGN IN BY PASSWORD gives a new verifier is one
+/// record too, and a log cut after it holds the verifier and the way.
+/// Regression test (R-TEST-7). The user's limits, its way and its role
+/// were each a record of their own after the user's, each committed
+/// alone, so a log cut after the first held a user signing in by password
+/// alone, with no limit and no default role.
+#[test]
+fn a_user_and_what_its_statement_gave_it_are_one_record() {
+    let log = Arc::new(MemoryLog::new());
+    let db = Database::new();
+    db.set_credentials(Box::new(Plain)).unwrap();
+    db.set_log(Arc::clone(&log) as Arc<dyn Log>).unwrap();
+    db.create_user("OWNER", b"o").unwrap();
+    let s = db.session("OWNER");
+    exec(&s, "CREATE ROLE R").unwrap();
+    s.commit().unwrap();
+    let mark = log.end();
+    exec(&s, "CREATE USER DAN WITH PASSWORD 'd' OR CERTIFICATE CONNECTION LIMIT 2 DEFAULT ROLE R").unwrap();
+    s.commit().unwrap();
+    let all = records(&*log, Lsn(0));
+    let made = all.iter().position(|(at, _)| *at >= mark).unwrap();
+    let cut = following(&all[..=made]);
+    let held = (cut.sign_in("DAN").unwrap(), cut.user_limits("DAN").unwrap().connections, cut.default_role("DAN").unwrap());
+    assert_eq!(held, (Some(SignIn::PasswordOrCertificate), Some(2), Some("R".to_owned())));
+    exec(&s, "CREATE USER EVE CERTIFICATE").unwrap();
+    s.commit().unwrap();
+    let mark = log.end();
+    db.set_sign_in("EVE", SignIn::Password, Some(b"e")).unwrap();
+    let all = records(&*log, Lsn(0));
+    let changed = all.iter().position(|(at, _)| *at >= mark).unwrap();
+    let cut = following(&all[..=changed]);
+    assert_eq!((cut.sign_in("EVE").unwrap(), cut.password_verifier("EVE").unwrap()), (Some(SignIn::Password), Some(b"e".to_vec())));
 }

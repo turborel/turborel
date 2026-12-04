@@ -167,6 +167,17 @@ pub fn settle(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
     Ok(member)
 }
 
+/// \[EXTENSION\] The member the member file of `dir` names, if it has one,
+/// read without settling `dir`, as by a command on a stopped node that
+/// takes its directory only once it holds it (RULES.md D2937).
+///
+/// # Errors
+///
+/// As `settle`.
+pub fn named(fs: &dyn FileSystem, dir: &Path) -> Result<Option<Member>> {
+    read_member(fs, &dir.join(MEMBER_FILE))
+}
+
 /// The member the file at `path` names, if it is there.
 fn read_member(fs: &dyn FileSystem, path: &Path) -> Result<Option<Member>> {
     if !fs.exists(path)? {

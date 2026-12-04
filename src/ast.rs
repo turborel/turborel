@@ -132,7 +132,7 @@ pub use query::{
     TableExpression, TableReference, UnnestTable, Updatability, ValuesRow, WithElement, WithQuery, from_table_names,
 };
 
-pub use privileges::{Action, PrivilegeDefinition, PrivilegeObject, RevokeStatement};
+pub use privileges::{Action, ObjectSet, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaObjects, SchemaPrivileges};
 pub use psm::{
     Assignment, AssignmentSource, AssignmentTarget, CaseStatement, CaseWhen, CompoundStatement, ConditionDeclaration, ConditionValue,
     ControlStatement, ForStatement, HandlerDeclaration, HandlerType, IfStatement, Iterated, Iteration, Label, LocalCursor,

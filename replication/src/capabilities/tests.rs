@@ -25,18 +25,20 @@ fn every_tag_and_capability_is_taken_once() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1680. Tags 13 and 14 need asked view
-/// changes, the wholes ask needs whole runs, and every other tag of the
-/// consensus and the driver needs none.
+/// Verifies: [DESIGN] RULES.md D1680, D2913. Tags 13 and 14 need asked
+/// view changes, the wholes ask needs whole runs, the owner recovery's ask
+/// needs owner recoveries, and every other tag of the consensus and the
+/// driver needs none.
 #[test]
 fn tags_13_and_14_need_asked_view_changes() {
     assert_eq!(needed(&LINK_TAGS, &[tags::ASK_CHANGE]), Some(ASKED_CHANGES));
     assert_eq!(needed(&LINK_TAGS, &[tags::CHANGE_ANSWER, 0, 0]), Some(ASKED_CHANGES));
     assert_eq!(needed(&LINK_TAGS, &[tags::WHOLE_WANTED]), Some(WHOLE_RUNS));
+    assert_eq!(needed(&LINK_TAGS, &[tags::OWNER_RECOVERY]), Some(OWNER_RECOVERIES));
     assert_eq!(needed(&LINK_TAGS, &[]), Some(HEARTBEATS), "an empty frame is a heartbeat");
     let base = [tags::PREPARE, tags::EPOCH_STARTED, tags::REQUEST, tags::ANSWER, tags::ROOM, tags::OFFER];
     assert!(base.iter().all(|&tag| needed(&LINK_TAGS, &[tag]).is_none()));
-    assert_eq!(LINK_TAGS.iter().filter(|t| t.needs.is_some()).count(), 3);
+    assert_eq!(LINK_TAGS.iter().filter(|t| t.needs.is_some()).count(), 4);
 }
 
 /// Verifies: [DESIGN] RULES.md D1680. The set both members have is what
@@ -46,7 +48,7 @@ fn tags_13_and_14_need_asked_view_changes() {
 #[test]
 fn the_set_both_have_is_what_each_offers() {
     let built = Capabilities::built();
-    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers"]);
+    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries"]);
     let older = built.without(ASKED_CHANGES);
     assert_eq!(built.both(older), older);
     assert_eq!(older.both(built), older, "the same both ways");

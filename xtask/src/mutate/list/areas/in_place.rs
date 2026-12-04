@@ -1,17 +1,17 @@
 //! The mutations of a database made a group in place (RULES.md R-TEST-9,
-//! D2930 to D2936). The journal begun alone lets go of the positions the
+//! D2930 to D2937). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
 //! an export leaves the member file out; the node takes the member of the
 //! lowest number; a change of members keeps f + 1 of them; a node
-//! stopped lets its export go; and a node started again takes the member
-//! its directory names.
+//! stopped lets its export go; a node started again, or a command on its
+//! stopped directory, takes the member its directory names.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 10] = [
+pub const IN_PLACE: [Mutation; 11] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -110,6 +110,16 @@ pub const IN_PLACE: [Mutation; 10] = [
         original: "    db.set_setting(REPLICA, &Value::Exact(Decimal::new(i128::from(member.id.0), 0)))?;\n",
         replacement: "",
         integration: &["grouped::a_program_grows_to_three_and_its_clients_connect_again"],
+        unit: &[],
+    },
+    Mutation {
+        name: "offline-command-no-member",
+        package: Package::Turboreld,
+        breaks: "alone on a directory made a group in place, its command line naming no replica, is refused as of no replica",
+        file: "turboreld/src/member.rs",
+        original: "    replication::adopt_named(&db, dir).map_err(|e| format!(\"{}: {e}\", dir.display()))?;\n",
+        replacement: "",
+        integration: &["grouped::a_program_made_a_group_in_place_is_taken_out_and_grows_back"],
         unit: &[],
     },
 ];

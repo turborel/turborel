@@ -147,14 +147,9 @@ pub const SYSTEM_GRANTOR: &str = "_SYSTEM";
 /// granted to all.
 pub(crate) const PUBLIC: &str = "PUBLIC";
 
-/// \[DESIGN\] The role whose holders see what every session runs, as the
-/// database's owner does (RULES.md D520), if the owner created it.
-pub const MONITOR: &str = "MONITOR";
-
-/// \[DESIGN\] The role whose holders take the database's backups and read
-/// the views of them, as the database's owner does (RULES.md D2481), if
-/// the owner created it.
-pub const BACKUP: &str = "BACKUP";
+/// \[DESIGN\] The predefined roles MONITOR and BACKUP, here where the
+/// views they open read them (RULES.md D520, D2481, D3000).
+pub use crate::catalog::{BACKUP, MONITOR};
 
 /// What a system table's rows are made from. That is the snapshot of the
 /// definitions the statement runs against, its user, and its session's own
@@ -178,18 +173,24 @@ impl Seen<'_> {
 
     /// \[DESIGN\] Whether the statement's user sees what every session
     /// runs (RULES.md D520). The database's owner does. So does a user for
-    /// whom the role MONITOR is applicable [ISO/IEC 9075-2:2023 §4.42.4],
-    /// if the owner created that role, as `GRANT MONITOR TO` a user grants
-    /// it. A role of the name another user created gives nothing.
+    /// whom the predefined role MONITOR is applicable [ISO/IEC 9075-2:2023
+    /// §4.42.4], as `GRANT MONITOR TO` a user grants it (RULES.md D3000).
     pub fn may_monitor(&self) -> bool {
         may_monitor(self.state, self.auth)
     }
 
     /// \[DESIGN\] Whether the statement's user takes the database's backups
     /// and sees the views of them (RULES.md D2481). The owner does, and so
-    /// does a user for whom the role BACKUP the owner created is applicable.
+    /// does a user for whom the predefined role BACKUP is applicable.
     pub fn may_back_up(&self) -> bool {
         holds_well_known(self.state, self.auth, BACKUP)
+    }
+
+    /// \[EXTENSION\] Whether the statement's user is the owner or a holder
+    /// of OPERATOR, so it sees the database's copies and its group's
+    /// members, which it makes and moves (RULES.md D3008).
+    pub fn operates(&self) -> bool {
+        self.state.users.owner() == Some(self.auth) || self.state.operator(self.auth)
     }
 
     /// \[EXTENSION\] Whether the statement's user is the owner, or a holder
@@ -222,27 +223,17 @@ pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
 
 /// \[DESIGN\] Whether `auth` is the owner of the database `state` holds,
 /// or one for whom `role`, MONITOR or BACKUP, is applicable [ISO/IEC
-/// 9075-2:2023 §4.42.4], if the owner created that role (RULES.md D520,
-/// D2481). A role of the name another user created gives nothing.
+/// 9075-2:2023 §4.42.4] (RULES.md D520, D2481, D3000).
 pub(crate) fn holds_well_known(state: &State, auth: &str, role: &str) -> bool {
     let Some(owner) = state.users.owner() else { return false };
     owner == auth || granted_well_known(state, auth, role)
 }
 
-/// \[DESIGN\] Whether `role`, MONITOR or BACKUP, the owner created, is
-/// applicable to `auth` [ISO/IEC 9075-2:2023 §4.42.4], so it was granted
-/// the role, the owner or not (RULES.md D2486).
+/// \[DESIGN\] Whether `role`, MONITOR or BACKUP, is applicable to `auth`
+/// [ISO/IEC 9075-2:2023 §4.42.4], so it was granted the role, the owner or
+/// not (RULES.md D2486), as `Roles::gives_well_known` says (RULES.md D3000).
 pub(crate) fn granted_well_known(state: &State, auth: &str, role: &str) -> bool {
-    owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role)
-}
-
-/// \[DESIGN\] Whether the owner of the database `state` holds created the
-/// role `role`, so holds it by the grant of the system [ISO/IEC 9075-2:2023
-/// §12.4 GR2].
-pub(crate) fn owner_made(state: &State, role: &str) -> bool {
-    let Some(owner) = state.users.owner() else { return false };
-    let roles = state.catalog.roles();
-    roles.authorizations.iter().any(|a| a.role == role && a.grantor == SYSTEM_GRANTOR && a.grantee.as_deref() == Some(owner))
+    state.users.owner().is_some_and(|owner| state.catalog.roles().gives_well_known(owner, auth, role))
 }
 
 /// \[DESIGN\] A system table, an extension point (RULES.md D37).

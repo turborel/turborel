@@ -96,7 +96,8 @@ refuses its next one. ALTER DATABASE OWNER TO stays the owner's alone.
 
 1. The session has no transaction open.
 2. Its user is the database's owner, or of REPLICATION MEMBERS and
-   PRIMARY TO a holder of REPLICATION_ADMIN.
+   PRIMARY TO a holder of REPLICATION_ADMIN, or of PRIMARY TO a holder of
+   OPERATOR.
 3. Of OWNER TO, the `<authorization identifier>` is a user.
 4. Of REPLICATION MEMBERS, the literal names each member once, by a
    number above 0 and a host and port.
@@ -120,8 +121,10 @@ refuses its next one. ALTER DATABASE OWNER TO stays the owner's alone.
 
 ## PRIVILEGES
 
-The database's owner, and of REPLICATION MEMBERS and PRIMARY TO a
-holder of REPLICATION_ADMIN, a role the owner grants.
+The database's owner, of REPLICATION MEMBERS and PRIMARY TO a holder of
+REPLICATION_ADMIN, a role the owner grants, and of REPLICATION PRIMARY TO
+a user's granted the role OPERATOR
+([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
@@ -131,7 +134,8 @@ holder of REPLICATION_ADMIN, a role the owner grants.
 | 08006 | -919 | Of REPLICATION PRIMARY TO, this node stopped serving as primary before it handed its primacy on |
 | 42000 | -102 | OWNER, TO or the identifier is not written, or REPLICATION, MEMBERS, PRIMARY, TO, the literal or the integer is not written |
 | 42000 | -103 | There is no such user, or a member is named by no number, by 0, twice, or at no host and port |
-| 42000 | -104 | Its user is not the database's owner, nor of REPLICATION MEMBERS or PRIMARY TO a holder of REPLICATION_ADMIN |
+| 42000 | -104 | Its user is not the database's owner, nor of REPLICATION MEMBERS or PRIMARY TO a holder of REPLICATION_ADMIN, nor of PRIMARY TO a holder of OPERATOR |
+| 42T01 | -104 | Its user holds OPERATOR, and the statement is OWNER TO, or REPLICATION MEMBERS and it holds no REPLICATION_ADMIN |
 | TB910 | -910 | REPLICATION MEMBERS of a database kept by no group that no server can make a group, as one embedded in a program, one whose node's links' TLS is not named, one named more than two members, or one whose replica does not serve in time; REPLICATION MEMBERS keeping fewer than half its members, rounded up, of the group's; PRIMARY TO of a database kept by no group of replicas; adding a member numbered no higher than every number the group has given; or PRIMARY TO while a change of the members or a hand-over is pending |
 | TB915 | -915 | Of REPLICATION MEMBERS of a database kept by no group, its node cannot listen at the address of its member, or its directory cannot be changed |
 | TBR03 | -910 | Of REPLICATION PRIMARY TO, the member is no member, is this node, or is not caught up |
@@ -211,14 +215,14 @@ ALTER DATABASE OWNER TO ANN;
 turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs ALTER DATABASE, and ANN is not it
 ```
 
-Nor may it change the group, as it holds no REPLICATION_ADMIN:
+Nor may it move the primary, as it holds neither REPLICATION_ADMIN nor OPERATOR:
 
 ```sql
 ALTER DATABASE REPLICATION PRIMARY TO 2;
 ```
 
 ```
-turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, and ANN is neither
+turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner, a holder of REPLICATION_ADMIN and a holder of OPERATOR run ALTER DATABASE REPLICATION PRIMARY TO, and ANN is none of them
 ```
 
 ## STANDARD

@@ -14,7 +14,13 @@ fn args(line: &str) -> Vec<String> {
 fn config(line: &str) -> Config {
     match parse(&args(line)).unwrap() {
         Command::Serve(config) => config,
-        Command::Help | Command::Version | Command::User(..) | Command::Reseal(..) | Command::Rekey(..) | Command::Backup(..) => {
+        Command::Help
+        | Command::Version
+        | Command::User(..)
+        | Command::Reseal(..)
+        | Command::Rekey(..)
+        | Command::Alone(..)
+        | Command::Backup(..) => {
             panic!("not a server")
         }
     }
@@ -101,7 +107,11 @@ fn a_password_file_is_named_where_a_password_is_read() {
         "--memory --owner ann --password-file f",
         "--dir /db --password-file f user add ann --owner",
     ];
-    for line in given.into_iter().chain(["--dir /db --password-file f user password ann", "--dir /db user list"]) {
+    for line in given.into_iter().chain([
+        "--dir /db --password-file f user password ann",
+        "--dir /db --password-file f user recover",
+        "--dir /db user list",
+    ]) {
         assert!(parse(&args(line)).is_ok(), "{line}");
     }
     let wrong = |line: &str| parse(&args(line)).unwrap_err();
@@ -110,8 +120,9 @@ fn a_password_file_is_named_where_a_password_is_read() {
         "--dir /db --password-file f user list",
         "--dir /db --password-file f user drop ann",
         "--dir /db --password-file f rekey",
+        "--dir /db --password-file f alone",
     ] {
-        assert_eq!(wrong(line), "--password-file gives the password of --owner, user add or user password", "{line}");
+        assert_eq!(wrong(line), "--password-file gives the password of --owner, user add, user password or user recover", "{line}");
     }
 }
 

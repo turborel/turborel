@@ -80,6 +80,10 @@ impl Transport for Holding {
     fn watch(&self) -> Option<crate::transport::Watch> {
         self.inner.watch()
     }
+
+    fn half_closes(&self) -> bool {
+        self.inner.half_closes()
+    }
 }
 
 impl AsyncRead for Holding {

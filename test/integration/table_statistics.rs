@@ -126,7 +126,7 @@ fn an_indexs_searches_and_entries_are_counted() {
 
 /// Verifies: [DESIGN] RULES.md D520, D522. The owner sees every table's
 /// and index's row; another user those of the tables on which it holds a
-/// privilege; one granted the owner's role MONITOR every one. The pairs
+/// privilege; one granted the role MONITOR every one. The pairs
 /// (owner, privilege, role) are (yes, -, -), (no, none, none), (no, SELECT
 /// on U, none), (no, none, MONITOR).
 #[test]
@@ -145,7 +145,6 @@ fn a_user_sees_the_tables_it_holds_a_privilege_on() {
     assert_eq!(rows(&y, tables).unwrap(), ["U"], "the table granted");
     assert_eq!(rows(&y, indexes).unwrap(), Vec::<String>::new(), "U has no index");
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE MONITOR").unwrap();
     owner.run("GRANT MONITOR TO Y").unwrap();
     owner.commit().unwrap();
     assert_eq!(rows(&y, tables).unwrap(), ["T", "U"], "MONITOR shows them all");

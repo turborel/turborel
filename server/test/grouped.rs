@@ -215,11 +215,11 @@ fn a_single_database_grows_to_three_while_written() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D2930, D2933, D2935 [VRR §4.3, §7]. A
-/// database made a group of two, its second member joined, and then of
-/// three, its third member stopped as it joins, goes on committing with
+/// Verifies: [EXTENSION] RULES.md D2930, D2933, D2935, D2936 [VRR §4.3,
+/// §7]. A database made a group of two, its second member joined, and then
+/// of three, its third member stopped as it joins, goes on committing with
 /// the two. The third, started again over what it left, joins and holds
-/// every row.
+/// every row. Each member then stops within a minute, its export let go.
 #[test]
 fn a_member_failing_as_it_joins_holds_nothing_back() {
     let scratch = Scratch::new("grouped-failing");
@@ -255,9 +255,19 @@ fn a_member_failing_as_it_joins_holds_nothing_back() {
     let all: Vec<i64> = [1, 2, 3].into_iter().chain(10..20).collect();
     assert!(eventually(|| keys(&again.db) == all), "{:?} {:?}", keys(&again.db), again.kept.all());
     nodes.push(again);
-    for node in nodes {
-        node.stop();
-    }
+    stopped_in_time(nodes);
+}
+
+/// Stops each of `nodes` on a thread of its own, failing if they have not
+/// all stopped within a minute, so a database's close that waits for good
+/// fails the test and does not hang it (RULES.md D2936).
+fn stopped_in_time(nodes: Vec<Node>) {
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        nodes.into_iter().for_each(Node::stop);
+        drop(tell.send(()));
+    });
+    assert!(told.recv_timeout(Duration::from_secs(60)).is_ok(), "a node did not stop in time, its database's close waiting");
 }
 
 /// Verifies: [EXTENSION] RULES.md D57, D2934 [VRR §7]. A group of three is

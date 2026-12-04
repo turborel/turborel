@@ -5,8 +5,8 @@
 use super::super::area::commands::{self, Command};
 use super::super::dynamic;
 use crate::ast::{
-    ConnectionStatement, DropObject, IndexStatement, RoleStatement, SavepointStatement, SchemaStatement, ServedStatement, SqlStatement,
-    UserStatement, VectorObject, VectorStatement,
+    ConnectionStatement, DropObject, IndexStatement, RoleStatement, SavepointStatement, SchemaPrivileges, SchemaStatement, ServedStatement,
+    SqlStatement, UserStatement, VectorObject, VectorStatement,
 };
 use crate::lexer::{Tok, Token, kw, lex};
 
@@ -14,21 +14,32 @@ use crate::lexer::{Tok, Token, kw, lex};
 /// `stmt`, prepared. A positioned DELETE or UPDATE prepared is a
 /// `<preparable dynamic delete statement: positioned>` or `<preparable
 /// dynamic update statement: positioned>` [§17.6, §17.19, §17.20]. Any
-/// other is named as COMMAND_FUNCTION names it.
-pub(super) fn prepared_command(stmt: &SqlStatement) -> Command {
+/// other is named as COMMAND_FUNCTION names it. It gives COMMAND_FUNCTION's
+/// command too, so a statement's command is found once.
+pub(super) fn commands_of(stmt: &SqlStatement) -> (Command, Command) {
+    let command = command_of(stmt);
     if let SqlStatement::DeletePositioned { .. } = stmt {
-        return commands::PREPARABLE_DELETE_CURSOR;
+        return (command, commands::PREPARABLE_DELETE_CURSOR);
     }
     if let SqlStatement::UpdatePositioned { .. } = stmt {
-        return commands::PREPARABLE_UPDATE_CURSOR;
+        return (command, commands::PREPARABLE_UPDATE_CURSOR);
     }
-    command_of(stmt)
+    (command, command)
 }
 
 /// Whether `sql` begins as a `<get diagnostics statement>` does.
 pub(super) fn diagnostics_statement(sql: &str) -> bool {
     let tokens = lex(sql).unwrap_or_default();
     matches!(tokens.as_slice(), [Token { tok: Tok::KeyWord(kw::GET), .. }, Token { tok: Tok::KeyWord(kw::DIAGNOSTICS), .. }, ..])
+}
+
+/// \[EXTENSION\] RULES.md D3030 How COMMAND_FUNCTION names statement `s`
+/// on a schema object set, as the GRANT or REVOKE it is.
+const fn set_command(s: &SchemaPrivileges) -> Command {
+    match s {
+        SchemaPrivileges::Grant(..) => commands::GRANT,
+        SchemaPrivileges::Revoke(..) => commands::REVOKE,
+    }
 }
 
 /// How COMMAND_FUNCTION names schema statement `s` (`command_of`).
@@ -42,6 +53,7 @@ fn schema_command(s: &SchemaStatement) -> Command {
         SchemaStatement::View(_) => commands::CREATE_VIEW,
         SchemaStatement::Grant(_) => commands::GRANT,
         SchemaStatement::Revoke(_) => commands::REVOKE,
+        SchemaStatement::SchemaPrivileges(s) => set_command(s),
         SchemaStatement::Role(RoleStatement::Create { .. }) => commands::CREATE_ROLE,
         SchemaStatement::Role(RoleStatement::Grant { .. }) => commands::GRANT_ROLE,
         SchemaStatement::Role(RoleStatement::Revoke { .. }) => commands::REVOKE_ROLE,

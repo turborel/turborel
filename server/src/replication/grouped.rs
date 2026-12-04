@@ -26,7 +26,7 @@ use tokio::runtime::Handle;
 use turborel::db::{Database, Grouping};
 use turborel::error::{Code, Result, SqlError};
 use turborel::value::{Decimal, Value};
-use turborel_replication::grouped::{group_directory, joinable, settle};
+use turborel_replication::grouped::{group_directory, joinable, named, settle};
 use turborel_replication::{Member, ReplicaId};
 
 use super::{Replication, Shared, assemble, replicated};
@@ -83,7 +83,26 @@ pub fn adopt(db: &Database, dir: &Path) -> Result<()> {
     if !fs.exists(dir)? {
         return Ok(());
     }
-    let Some(member) = settle(&*fs, dir)? else { return Ok(()) };
+    taken_as(db, settle(&*fs, dir)?)
+}
+
+/// \[EXTENSION\] As `adopt`, but `dir` is read and not settled, for a
+/// command on a stopped node's directory, as `turboreld alone` and `user
+/// recover` (RULES.md D2937). A directory made a group of one in place is
+/// so the member its file names, its settings naming none.
+///
+/// # Errors
+///
+/// As `adopt`.
+pub fn adopt_named(db: &Database, dir: &Path) -> Result<()> {
+    let fs = db.file_system()?;
+    taken_as(db, named(&*fs, dir)?)
+}
+
+/// Has `db` take `member` as REPLICATION.REPLICA and REPLICATION.MEMBERS,
+/// if there is one and its settings name no replica.
+fn taken_as(db: &Database, member: Option<Member>) -> Result<()> {
+    let Some(member) = member else { return Ok(()) };
     if replicated(db) {
         return Ok(());
     }

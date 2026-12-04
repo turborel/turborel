@@ -57,7 +57,7 @@ pub(crate) use rank::score;
 use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
-    PreparedLoad, Probe, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
+    PreparedLoad, Probe, Ranked, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -443,6 +443,17 @@ impl Drop for FullTextIndex {
     }
 }
 
+impl Ranked for FullTextIndex {
+    /// A snapshot of its statistics (`snapshot`).
+    fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
+        self.snapshot().map(Some)
+    }
+    /// The statistics of `patterns`' terms a part carries (`shipped`).
+    fn shipped_statistics(self: Arc<Self>, patterns: &[Value], statistics: &dyn Statistics) -> Result<Option<Shipped>> {
+        self.shipped(patterns, statistics)
+    }
+}
+
 impl Index for FullTextIndex {
     /// RANK of the indexed column and a pattern, greatest first. It gives
     /// every document, best first (`ranked`) by the statement's snapshot,
@@ -478,13 +489,9 @@ impl Index for FullTextIndex {
         let Some(found) = self.ranked_within(&query.value, query.statistics.clone(), budget, span)? else { return Ok(None) };
         Ok(Some(Box::new(found.map(|entry| entry.map(|(rank, key, row)| (-rank, key, row))))))
     }
-    /// A snapshot of its statistics (`snapshot`).
-    fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn Statistics>>> {
-        self.snapshot().map(Some)
-    }
-    /// The statistics of `patterns`' terms a part carries (`shipped`).
-    fn shipped_statistics(self: Arc<Self>, patterns: &[Value]) -> Result<Option<Shipped>> {
-        self.shipped(patterns)
+    /// Its statistics, as Rank weighs by them.
+    fn ranked(self: Arc<Self>) -> Option<Arc<dyn Ranked>> {
+        Some(self)
     }
     fn key_projection(&self) -> Option<Arc<dyn KeyProjection>> {
         let projection: Arc<dyn KeyProjection> = Arc::<document::Projection>::clone(&self.projection);

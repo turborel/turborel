@@ -50,7 +50,7 @@ database, and DROP DATABASE COPY drops one.
 ## RULES
 
 1. The session has no transaction open.
-2. Its user is the database's owner.
+2. Its user is the database's owner, or holds the role OPERATOR.
 3. The database's files are kept in a store.
 4. Nothing is at the copy's directory in the store.
 5. A checkpoint kept and the log after it reach the point.
@@ -58,7 +58,8 @@ database, and DROP DATABASE COPY drops one.
 
 ## PRIVILEGES
 
-The database's owner alone.
+The database's owner's, or a user's granted the role OPERATOR
+([Running the database without the owner](../../operator/05-users.md#running-the-database-without-the-owner)).
 
 ## ERRORS
 
@@ -66,7 +67,7 @@ The database's owner alone.
 |---|---|---|
 | 22007 | -301 | The timestamp string writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -104 | Its user is not the database's owner |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of OPERATOR |
 | TB910 | -910 | The database is not kept in a store, or something is at the copy's directory |
 | TBB02 | -910 | No checkpoint kept and the log after it reach the point |
 | TB915 | -915 | The store cannot be read or written |

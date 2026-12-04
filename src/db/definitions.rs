@@ -34,7 +34,8 @@ use super::ddl::{Changed, Dropped, validate_rows};
 use super::sequences::Epochs;
 use super::{Completion, Session, State, api, long_texts, rule};
 use crate::ast::{
-    DropBehavior, PrivilegeDefinition, PrivilegeObject, SchemaStatement, SqlStatement, TableDefinition, TableName, ViewDefinition,
+    DropBehavior, PrivilegeDefinition, PrivilegeObject, SchemaObjects, SchemaStatement, SqlStatement, TableDefinition, TableName,
+    ViewDefinition,
 };
 use crate::binder::{making_typed, making_typed_now, qualify};
 use crate::catalog::{ConstraintKind, QualifiedName, TableDesc, merged, owner_of, types_in};
@@ -213,6 +214,7 @@ impl Session {
             SchemaStatement::View(v) => self.own_object(st, &v.name, (schema, "ISO/IEC 9075:1992 §11.19 AR1")),
             SchemaStatement::Grant(p) => Ok(qualify(&p.table, schema)),
             SchemaStatement::Revoke(r) => Ok(qualify(&r.table, schema)),
+            SchemaStatement::SchemaPrivileges(s) => super::future::set_lock(st, s.set()),
             SchemaStatement::Role(r) => self.role_access(st, r),
             SchemaStatement::Domain(d) => self.own_object(st, &d.name, (schema, "ISO/IEC 9075:1992 §11.21 AR1")),
             SchemaStatement::Assertion(a) => self.own_object(st, &a.name, (schema, "ISO/IEC 9075:1992 §11.34 AR1")),
@@ -309,13 +311,11 @@ impl State {
         self.stamp = now;
         let zone = now.zone;
         match statement {
-            SchemaStatement::Table(t) => {
-                let defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
-                // [EXTENSION] (RULES.md D143) A node or edge table joins SYS_GRAPH.
-                self.refresh_sys_graphs()?;
-                Ok(defined)
+            SchemaStatement::Table(t) => self.table_statement((schema, zone), t, (placed, made, epochs)),
+            SchemaStatement::View(v) => {
+                let defined = self.create_view(schema, v)?;
+                self.grant_future_on(SchemaObjects::Views, &qualify(&v.name, schema)).map(|()| defined)
             }
-            SchemaStatement::View(v) => self.create_view(schema, v),
             SchemaStatement::Grant(p) => {
                 let a = self.cell_grantor((auth, role), p.grantor).or_at(p.table.at)?;
                 let mut defined = self.grant(&a, schema, p)?;
@@ -333,7 +333,10 @@ impl State {
             SchemaStatement::Assertion(a) => self.create_assertion(schema, a, made),
             SchemaStatement::Collation(c) => self.create_collation((auth, schema), c),
             SchemaStatement::AlterDomain(a) => self.alter_domain((schema, zone), a),
-            SchemaStatement::Sequence(d) => self.create_sequence(schema, d, epochs),
+            SchemaStatement::Sequence(d) => {
+                let defined = self.create_sequence(schema, d, epochs)?;
+                self.grant_future_on(SchemaObjects::Sequences, &qualify(&d.name, schema)).map(|()| defined)
+            }
             SchemaStatement::AlterSequence(a) => self.alter_sequence(schema, a, epochs),
             SchemaStatement::Type(d) => self.create_user_type(schema, d),
             SchemaStatement::Trigger(t) => self.create_trigger(schema, t),
@@ -354,7 +357,28 @@ impl State {
             SchemaStatement::XmlSchema(x) => self.create_xml_schema(schema, x),
             SchemaStatement::XQueryModule(m) => self.create_xquery_module(schema, m),
             SchemaStatement::AlterXQueryModule(m) => self.alter_xquery_module(schema, m),
+            SchemaStatement::SchemaPrivileges(s) => self.schema_privileges((auth, role), s),
         }
+    }
+
+    /// [ISO/IEC 9075:1992 §11.3] CREATE TABLE `t`, its names in schema
+    /// `schema`, as `create_table` makes it. \[EXTENSION\] (RULES.md D143)
+    /// A node or edge table joins SYS_GRAPH. \[EXTENSION\] (RULES.md D3033)
+    /// The table takes the privileges on its schema's future tables; what
+    /// it made is discarded if it cannot.
+    fn table_statement(
+        &mut self,
+        (schema, zone): (&str, i16),
+        t: &TableDefinition,
+        (placed, made, epochs): (Option<&(String, u32)>, Option<&Made>, &mut Epochs),
+    ) -> Result<Defined> {
+        let defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
+        let granted = self.refresh_sys_graphs().and_then(|()| self.grant_future_on(SchemaObjects::Tables, &qualify(&t.name, schema)));
+        if let Err(e) = granted {
+            defined.made.iter().for_each(Made::discard);
+            return Err(e);
+        }
+        Ok(defined)
     }
 
     /// Makes the definition `sql`, a schema statement logged
@@ -490,7 +514,7 @@ impl State {
     /// [ISO/IEC 9075:1992 §11.36] GRANT `p` by `auth`, its names in schema
     /// `schema`. What `auth` holds with grant option of what it names is
     /// granted, with a warning for the rest \[GR14, GR15\].
-    fn grant(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
+    pub(super) fn grant(&mut self, auth: &str, schema: &str, p: &PrivilegeDefinition) -> Result<Defined> {
         let on_object = match p.object {
             PrivilegeObject::Collation => Some(self.grant_collation_usage(auth, p)),
             PrivilegeObject::CharacterSet => Some(Self::grant_character_set_usage(p)),

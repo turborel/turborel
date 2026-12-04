@@ -236,6 +236,15 @@ Over TLS the place is given back before the server's closing message
 its socket open, outside the limit, for SERVER.IDLE_TIMEOUT_MS at most,
 or until the server hurries to stop if that is 0.
 
+Once it has shut down its side, the server reads what the client still
+sends, until the client closes, 64 KiB are read or a second passes, and
+only then closes the socket. A socket closed with bytes unread resets
+the connection, and on Windows the client would lose the reply it had
+not read yet, a refusal among them ([The end of a
+connection](../client/05-protocol.md#the-end-of-a-connection)). A client
+that sends past that or keeps its socket open longer is closed anyway,
+and holds no place meanwhile.
+
 ## What a connection holds
 
 A connection holds little memory of the server's, and none grows with

@@ -26,12 +26,12 @@ pub const MONITORING: [Mutation; 19] = [
     Mutation {
         name: "monitoring-monitor-of-anyone",
         package: Package::Core,
-        breaks: "a role MONITOR any user created shows every statement's text",
-        file: "src/system.rs",
-        original: "    owner_made(state, role) && state.catalog.roles().applicable(&[auth]).contains(role)",
-        replacement: "    state.catalog.roles().applicable(&[auth]).contains(role)",
-        integration: &["statement_statistics::another_users_statement_text_is_null"],
-        unit: &[],
+        breaks: "a role MONITOR another user created before it was predefined shows every statement's text",
+        file: "src/catalog/roles.rs",
+        original: "        (!self.stored(role) || self.authorizations.iter().any(owner_made)) && self.applicable(&[auth]).contains(role)",
+        replacement: "        self.applicable(&[auth]).contains(role)",
+        integration: &[],
+        unit: &["catalog::roles::tests::a_stored_monitor_gives_its_power_only_if_the_owner_made_it"],
     },
     Mutation {
         name: "monitoring-literal-kept",

@@ -32,7 +32,7 @@ use turborel::system::{BACKUP, MONITOR};
 use turborel_server::password::Pbkdf2;
 use turborel_server::replication::Replication;
 
-use crate::{Config, Store, password_file, within};
+use crate::{Config, Store, member, password_file, within};
 
 /// \[DESIGN\] The owner `--owner` makes of a database that has none as the
 /// server starts. It holds its name, as written, and its password, once
@@ -179,6 +179,10 @@ pub enum UserCommand {
     },
     /// `list`, every user, the owner marked.
     List,
+    /// \[DESIGN\] `recover`, the owner's new password, read, its old one
+    /// lost. On a member of a replica group it is staged for the group's
+    /// primary to log (`member.rs`, RULES.md D2910).
+    Recover,
     /// \[DESIGN\] `grant NAME ROLE`, the role MONITOR or BACKUP granted the
     /// user, the role created as the owner first if it is not there
     /// (RULES.md D2484). `add NAME --monitor` is this with MONITOR, the
@@ -197,7 +201,7 @@ impl UserCommand {
     /// Whether it reads a password: `add` and `password` do.
     pub fn takes_password(&self) -> bool {
         match self {
-            UserCommand::Add { .. } | UserCommand::Password { .. } => true,
+            UserCommand::Add { .. } | UserCommand::Password { .. } | UserCommand::Recover => true,
             UserCommand::Grant { added, .. } => *added,
             UserCommand::Drop { .. } | UserCommand::Owner { .. } | UserCommand::List => false,
         }
@@ -221,8 +225,9 @@ pub fn parse_user(words: &[String]) -> Result<UserCommand, String> {
         ["drop", name] => Ok(UserCommand::Drop { name: named(name) }),
         ["owner", name] => Ok(UserCommand::Owner { name: named(name) }),
         ["list"] => Ok(UserCommand::List),
+        ["recover"] => Ok(UserCommand::Recover),
         _ => Err(format!(
-            "user takes add NAME [--owner | --monitor], password NAME, drop NAME, owner NAME, grant NAME ROLE or list, not {}",
+            "user takes add NAME [--owner | --monitor], password NAME, drop NAME, owner NAME, grant NAME ROLE, list or recover, not {}",
             words.join(" ")
         )),
     }
@@ -271,6 +276,7 @@ fn act(
             db.set_verifier(&name, verifier.as_bytes()).map_err(failed)?;
             format!("user {name} has a new password")
         }
+        UserCommand::Recover => recovered(db, &read()?)?,
         UserCommand::Drop { name } => {
             let name = user(name)?;
             db.drop_user(&name).map_err(failed)?;
@@ -301,16 +307,27 @@ fn act(
     Ok(())
 }
 
+/// \[DESIGN\] Gives the owner of `db`, a database of no replica group,
+/// the password `typed`, whatever its old one was, as `user password`
+/// would given the owner's name, and says so (RULES.md D2910).
+fn recovered(db: &Database, typed: &str) -> Result<String, String> {
+    let failed = |e: SqlError| e.to_string();
+    let owner =
+        db.owner().map_err(failed)?.ok_or_else(|| "the database has no owner to recover: add one with user add NAME --owner".to_owned())?;
+    let verifier = Pbkdf2::of(db).make(typed).map_err(failed)?;
+    db.set_verifier(&owner, verifier.as_bytes()).map_err(failed)?;
+    Ok(format!("user {owner}, the owner, has a new password"))
+}
+
 /// \[DESIGN\] Grants `role`, MONITOR or BACKUP as written, to `name`, an
-/// authorization identifier read, as the owner of `db` grants it in SQL. The
-/// owner creates the role first if no role of its own is so named, so the
-/// right is the one the owner gives (RULES.md D520, D2481, D2484). Gives the
-/// role's name.
+/// authorization identifier read, as the owner of `db` grants it in SQL.
+/// Each is a role of every database, so the right is the one the owner
+/// gives (RULES.md D520, D2481, D2484, D3000). Gives the role's name.
 ///
 /// # Errors
 ///
 /// What failed, for the operator. The role may be neither, the database
-/// may have no owner, or another user's role may hold the name.
+/// may have no owner, or the grant may be refused.
 fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
     let role = user(role)?;
     if role != MONITOR && role != BACKUP {
@@ -322,9 +339,6 @@ fn granted(db: &Database, name: &str, role: &str) -> Result<String, String> {
         .map_err(failed)?
         .ok_or_else(|| "the database has no owner to grant the role: add one with user add NAME --owner".to_owned())?;
     let session = db.session(&owner);
-    if !session.owner_made_role(&role) {
-        session.run(&format!("CREATE ROLE {role}")).map_err(failed)?;
-    }
     // The user named as a delimited identifier, as it is kept.
     session.run(&format!("GRANT {role} TO \"{}\"", name.replace('"', "\"\""))).map_err(failed)?;
     session.commit().map_err(failed)?;
@@ -346,5 +360,8 @@ pub fn run_user(config: &Config, command: &UserCommand, (input, out): (&mut dyn 
         return Err("user works on a database kept in a directory: name it with --dir".into());
     }
     let mut read = || password(config.password_file.as_deref(), input);
+    if *command == UserCommand::Recover && member::staged_recovery(config, &mut read, out)? {
+        return Ok(());
+    }
     within(config, None, |server| act(server.database(), command, (&mut read, out)))
 }

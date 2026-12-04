@@ -374,19 +374,20 @@ impl Session {
     /// \[EXTENSION\] SET DATABASE (RULES.md D36, D43). The database's value
     /// of the setting `name`, any setting, becomes the value of `value`,
     /// or, for none (DEFAULT), its default again. Only the owner runs it,
-    /// outside a transaction, as `Database::set_setting` sets it, and it is
-    /// kept with the definitions.
+    /// and a holder of OPERATOR for the operator's settings (RULES.md
+    /// D3003), outside a transaction, as `Database::set_setting` sets it,
+    /// and it is kept with the definitions.
     ///
     /// # Errors
     ///
-    /// Those of `as_owner`; SQLCODE -103 if there is no such setting, or
+    /// Those of `as_operator`; SQLCODE -103 if there is no such setting, or
     /// it is fixed once the database is created or is ARCHIVE.TIMELINE
     /// (RULES.md D1597); -301 if the value is not of its kind or range, or
     /// names what is not registered; the other errors of
     /// `Database::set_setting`.
     pub(super) fn set_database(&self, st: &State, name: &str, value: Option<&ValueSpecification>, params: &Params) -> Result<()> {
         self.may_define()?;
-        self.as_owner("SET DATABASE")?;
+        self.as_operator("SET DATABASE", crate::db::operator_setting(name))?;
         let settings = &st.settings;
         let Some(definition) = settings.key(name).and_then(|k| settings.definition(k)) else {
             return fail(Code::SyntaxRule, format!("[DESIGN] there is no setting {name}"));
