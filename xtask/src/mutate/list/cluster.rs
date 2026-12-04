@@ -4,13 +4,13 @@
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
 //! read, the deadline of a record left PENDING and each step's isolation,
-//! and a whole number given a text setting on the command line (RULES.md
+//! a sync answered short taken as committed, and a whole number given a text setting on the command line (RULES.md
 //! R-TEST-9, D3101, D3102, D3106, D3109, D3110).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 11] = [
+pub const CLUSTER: [Mutation; 12] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
@@ -120,5 +120,15 @@ pub const CLUSTER: [Mutation; 11] = [
         replacement: "            if true {",
         integration: &["cluster::a_cluster_of_processes_stays_serializable_through_kills"],
         unit: &["config_file::tests::a_whole_number_given_a_text_setting_is_its_digits"],
+    },
+    Mutation {
+        name: "cluster-sync-short",
+        package: Package::Server,
+        breaks: "a writer takes a sync answered short of its record, the group unable to commit, as committed",
+        file: "server/src/cluster/client.rs",
+        original: "        Answer::Synced(at) => (*at >= through).then_some(*at).ok_or_else(|| short(*at, through)),",
+        replacement: "        Answer::Synced(at) => Ok(*at),",
+        integration: &[],
+        unit: &["cluster::tests::bounded::a_sync_a_group_cannot_commit_is_answered_short_and_never_taken_as_committed"],
     },
 ];

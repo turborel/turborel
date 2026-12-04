@@ -17,6 +17,7 @@ use turborel::value::{Decimal, Value};
 use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
+mod bounded;
 mod nodes;
 mod simulated;
 

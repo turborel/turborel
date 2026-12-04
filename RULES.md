@@ -39136,7 +39136,8 @@ since asked again they might be appended twice. Status, reads and syncs
 are asked again within the writer's wait, of each log node in turn,
 starting at the primary last named. A member holds a sync half the
 writer's wait at most and then answers with the log as it is, and a
-writer told a position short of its own asks again within its wait. So
+writer told a position short of its own asks again within its wait.
+Short once the wait is spent, the record is in doubt, never committed. So
 a sync that a group no longer able to commit cannot answer holds no
 thread of the node for long, and the node stops at once.
 
@@ -39144,7 +39145,9 @@ thread of the node for long, and the node stops at once.
 
 A log node takes the links of every group it holds, and the requests of
 writers and page nodes, at CLUSTER.LISTEN, by default its own address in
-CLUSTER.LOG_NODES. A link's offer (D1621) names its group, so a member's
+CLUSTER.LOG_NODES. A name there is taken at every address it gives, as
+a node dialling the name tries each in turn, so a name that gives both
+loopback addresses is reached whichever a dialler tries first. A link's offer (D1621) names its group, so a member's
 link is handed to that group's transport. A service link begins with its
 own greeting and carries requests and answers, each framed by its
 length, each handled on a blocking thread so a sync that waits holds no

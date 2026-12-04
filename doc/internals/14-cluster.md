@@ -77,7 +77,12 @@ holds the commit in doubt as a replica holds one (D25), refusing changes
 until its node resolves it by claiming again and reading the log. An
 append is asked once, since asked again it could be appended twice.
 Status, reads and syncs are asked again within the writer's wait, of
-each node in turn.
+each node in turn. A member holds a sync half that wait at most
+(`LogMember::waiting`) and then answers with the log as it is
+(`Driver::synced_within`), so a group that cannot commit holds no thread
+of its node and the node stops at once. The writer asks again while it
+is told a position short of its record, and short when its wait ends,
+the record is in doubt, never committed.
 
 A client finds a range's writer by the claim. A log node's status of a
 group names the address of the claim in force, so a writer started

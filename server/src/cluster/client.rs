@@ -211,10 +211,11 @@ impl LogClient {
 }
 
 /// The position `answer`, to a sync through `through`, says the log is
-/// committed through.
+/// committed through. An answer short of `through` once the wait is spent
+/// is no commit: the record is in doubt, never taken as committed.
 fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
     match answer {
-        Answer::Synced(at) => (*at >= through).then_some(*at).ok_or_else(|| unexpected("a sync", answer)),
+        Answer::Synced(at) => (*at >= through).then_some(*at).ok_or_else(|| short(*at, through)),
         Answer::Done
         | Answer::Status(_)
         | Answer::Claimed { .. }
@@ -256,6 +257,16 @@ impl LogClient {
 }
 
 /// The error of an answer `answer` to `what` that is not its own.
+/// A sync still short of `through`, committed through `at` only, when the
+/// writer's wait is spent.
+fn short(at: Lsn, through: Lsn) -> SqlError {
+    let why = format!(
+        "[EXTENSION] RULES.md D3102: the log is committed through {} only, short of {}, as the wait ended, so the record is in doubt",
+        at.0, through.0
+    );
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
+}
+
 fn unexpected(what: &str, answer: &Answer) -> SqlError {
     let why = match answer {
         Answer::Refused(Refusal::Failed(why)) => why.clone(),

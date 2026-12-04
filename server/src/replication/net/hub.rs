@@ -64,21 +64,32 @@ impl Hub {
         Ok(Hub { listen, security, tick, serve, tasks: Mutex::default(), taken: Mutex::default() })
     }
 
-    /// \[EXTENSION\] Listens on `runtime`, what happens told through `db`.
+    /// \[EXTENSION\] Listens on `runtime` at every address its name gives,
+    /// as a client dialling the name tries each, what happens told through
+    /// `db` (RULES.md D3103).
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if its address is malformed, -915 if it cannot listen.
+    /// SQLCODE -910 if its address is malformed, -915 if it can listen at
+    /// none of them.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database) -> Result<()> {
         let (host, port) = host_and_port(&self.listen)?;
-        let address = addresses(&host, port)?.into_iter().next().ok_or_else(|| refused(&format!("{} names no address", self.listen)))?;
-        let listener = runtime
-            .block_on(TcpListener::bind(address))
-            .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3103: cannot listen at {address}: {e}")))?;
-        let (accepting, telling) = (Arc::clone(self), db.clone());
-        let task = runtime.spawn(async move { accepting.accept_all(listener, telling).await });
-        self.tasks.lock().unwrap_or_else(PoisonError::into_inner).push(task);
-        Ok(())
+        let mut failed = refused(&format!("{} names no address", self.listen));
+        let mut listening = false;
+        for address in addresses(&host, port)? {
+            let listener = match runtime.block_on(TcpListener::bind(address)) {
+                Ok(listener) => listener,
+                Err(e) => {
+                    failed = SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3103: cannot listen at {address}: {e}"));
+                    continue;
+                }
+            };
+            let (accepting, telling) = (Arc::clone(self), db.clone());
+            let task = runtime.spawn(async move { accepting.accept_all(listener, telling).await });
+            self.tasks.lock().unwrap_or_else(PoisonError::into_inner).push(task);
+            listening = true;
+        }
+        if listening { Ok(()) } else { Err(failed) }
     }
 
     /// \[EXTENSION\] Stops listening and reading, every link ended.

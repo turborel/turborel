@@ -142,14 +142,17 @@ impl Cluster {
 impl Nodes {
     /// Log node `n`'s command line.
     fn log_line(&self, n: u64) -> Vec<String> {
-        let more = [("CLUSTER.NODE", n.to_string()), ("SERVER.PORT", "0".into())];
+        // Each node listens at the loopback address itself, not a name,
+        // so the links a test cuts dial the very address it is bound to.
+        let listen = format!("127.0.0.1:{}", self.ports.logs[usize::try_from(n - 1).unwrap()]);
+        let more = [("CLUSTER.NODE", n.to_string()), ("CLUSTER.LISTEN", listen), ("SERVER.PORT", "0".into())];
         line(&self.scratch, &self.pki, (&format!("log{n}"), "LOG"), (&self.ports.logs, self.ports.pages), &more)
     }
 
     /// The page node's command line.
     fn pages_line(&self) -> Vec<String> {
         let more =
-            [("CLUSTER.LISTEN", format!("localhost:{}", self.ports.pages)), ("CLUSTER.RANGES", "1,2".into()), ("SERVER.PORT", "0".into())];
+            [("CLUSTER.LISTEN", format!("127.0.0.1:{}", self.ports.pages)), ("CLUSTER.RANGES", "1,2".into()), ("SERVER.PORT", "0".into())];
         line(&self.scratch, &self.pki, ("pages", "PAGES"), (&self.ports.logs, self.ports.pages), &more)
     }
 

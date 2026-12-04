@@ -38,7 +38,7 @@ configuration file ([Running the Server](02-turboreld.md)).
 | CLUSTER.LOG_NODES | every node | the log nodes, each its number, =, and the host and port it takes links at, by commas |
 | CLUSTER.PAGE_NODES | compute nodes | the page nodes' hosts and ports, by commas |
 | CLUSTER.NODE | log nodes | its number in CLUSTER.LOG_NODES |
-| CLUSTER.LISTEN | log and page nodes | the host and port it takes links at; empty, a log node's own in CLUSTER.LOG_NODES |
+| CLUSTER.LISTEN | log and page nodes | the host and port it takes links at, at every address a name gives; empty, a log node's own in CLUSTER.LOG_NODES |
 | CLUSTER.RANGES | page and compute nodes | the ranges a page node keeps, by commas, or the one range a compute node writes |
 | CLUSTER.ADDRESS | compute nodes | the host and port its clients reach it at, which the log nodes tell a client asking for the range's writer |
 | CLUSTER.KEEP_SECONDS | page nodes | how long each checkpoint is kept, a day by default |
@@ -101,7 +101,7 @@ committed, and is told so. The Client Reference has the calls.
 | Node lost | What follows |
 |---|---|
 | A log node | its ranges go on while most log nodes stand; a log node started again catches up from the others |
-| Most log nodes | commits wait, and then fail as the database's log fails, refusing changes until the log nodes are back |
+| Most log nodes | commits wait, and then fail as the database's log fails, in doubt and never answered as committed, refusing changes until the log nodes are back |
 | The page node | compute nodes go on with the pages they hold, and a read of another page fails until it is back; started again it opens every range from its store and follows the logs from there |
 | A compute node | its range takes no writes until a compute node is started for it, anywhere; that node claims the range, which fences the one before, and serves every commit that was answered |
 | The links of a compute node | as a compute node lost, for its range, while they stay cut; joined again, it serves on if no other claimed its range, and stops if one did |
