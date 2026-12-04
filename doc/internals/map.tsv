@@ -439,7 +439,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	65fc7dcb05c2ee2f	
+08-log	chapter	-	086cd0d24d41f5ec	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -487,6 +487,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D2750	bf376f25a095579b	
 08-log	decision	D2753	ba70904192bb087e	
 08-log	decision	D2791	42137cfd1ae7733c	
+08-log	decision	D2793	51ef698f13a4f19c	
+08-log	decision	D2794	08f9ef197eeccd00	
+08-log	decision	D2795	9aaf110d3eced136	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -504,7 +507,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	eefc813ac54db74b	
+08-log	item	src/log/record.rs#Change	7520348bd3842144	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -688,7 +691,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
 11-server	decision	D42	91ccf70d48cdc96f	
-11-server	decision	D43	8f41db3696fd2ef0	D43 now says the first user owns the database in the record that makes it, a fact of the log chapter, and what this chapter says of users and the owner stays true
+11-server	decision	D43	ecd7a00b4d88b386	D43 now says a user created takes its limits, way of signing in and default role in its record, a fact of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	
 11-server	decision	D450	59e6b499c3d1ec9c	

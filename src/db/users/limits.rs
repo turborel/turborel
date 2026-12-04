@@ -93,6 +93,12 @@ impl UserLimits {
 /// and its value, as the log and a checkpoint keep them.
 pub(crate) fn put_limits(out: &mut Vec<u8>, name: &str, limits: &UserLimits) {
     out.put_str(name);
+    put_limit_values(out, limits);
+}
+
+/// Writes each of `limits`, whether it is set and its most, as `limits`
+/// reads them.
+pub(super) fn put_limit_values(out: &mut Vec<u8>, limits: &UserLimits) {
     for most in limits.each() {
         out.put_u8(u8::from(most.is_some()));
         out.put_u32(most.unwrap_or(0));

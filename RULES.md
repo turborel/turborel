@@ -1181,6 +1181,9 @@ as the core of its verification approach (§8).
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
 | D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
+| D2793 | A user created takes its limits, its way of signing in and its default role in the record that makes it |
+| D2794 | A new verifier and the way of signing in that SIGN IN BY gives with it are one record |
+| D2795 | A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 | D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
@@ -4242,7 +4245,8 @@ new password ends none, since they proved themselves at login.
 
 The owner is a user, the first one created or another made owner, so a
 database never has users but no owner. The first user owns it in the
-record that makes it (D2791). Only the owner runs
+record that makes it (D2791), and a user created takes its limits, way
+of signing in and default role in that record too (D2793). Only the owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -38407,6 +38411,46 @@ primary or the position was appended before its service began, whether
 or not the log still reaches it (`Driver::synced`). Only a sync while
 it serves of a position past the log's end is a misuse. A sync of a
 committed position the log still holds succeeds as before.
+
+#### D2793. A user created takes its limits, its way of signing in and its default role in the record that makes it
+
+CREATE USER may give the user limits, a way of signing in and a default
+role (D1485, D2601, D2734), and the API's calls give the same. Each was
+logged as a record of its own after the user's, each committed alone. A
+crash or a view change after the user's record left the user without
+them. A user meant to have a connection limit had none, one meant to
+sign in by password or certificate signed in by password alone, and one
+meant to begin in a role began in none. Its statement was refused as a
+connection lost or in doubt, and run again it was refused as the user
+was there.
+
+The user's record now carries all of it with the user's ownership of
+the database (`UserMade`, `db/users/made.rs`), and no record follows
+it. Replay and recovery give the user what the record gives
+(`Users::replay_created`). A user created with none of them logs the
+record it logged before. A certificate alone was never at risk, as a
+user with no verifier and no way kept signs in by certificate (D2731).
+
+#### D2794. A new verifier and the way of signing in that SIGN IN BY gives with it are one record
+
+SIGN IN BY PASSWORD may give a user a new verifier with its new way
+(D2735). The verifier was a user's record and the way a record after it,
+so a log cut between held a user that signed in by certificate alone
+with a verifier it could not use. The way now goes in the verifier's
+record, and replay sets both from it. A way that keeps the user's
+verifier, or drops it for a certificate, is the one record it was.
+
+#### D2795. A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did
+
+A user's record holds its name, a byte of flags and then what the flags
+say follows, in this order. Its verifier (bit 0), its limits (bit 2),
+its way of signing in (bit 3) and its default role (bit 4), with its
+ownership of the database a flag alone (bit 1, D2791). A record with no
+verifier drops its user and gives nothing, so any other flag on it, or a
+flag no record sets, is refused as corrupt (SQLCODE -916). A record an
+earlier build wrote sets bit 0 alone, or bits 0 and 1, and reads as it
+was written, its limits, way and role each a record of its own after
+it. So the log's format stays version 1.
 
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
