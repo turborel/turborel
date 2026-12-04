@@ -23,7 +23,8 @@ fn config(line: &str) -> Config {
         | Command::Reseal(config, _)
         | Command::Rekey(config)
         | Command::Alone(config)
-        | Command::Backup(config, _) => config,
+        | Command::Backup(config, _)
+        | Command::Tls(config, _) => config,
         Command::Help | Command::Version => panic!("help"),
     }
 }

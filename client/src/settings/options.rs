@@ -87,12 +87,15 @@ pub const KEYS: [&str; 22] = [
 ];
 
 /// The environment's variables, each the setting it gives.
-pub const ENVIRONMENT: [(&str, &str); 12] = [
+pub const ENVIRONMENT: [(&str, &str); 13] = [
     ("TURBOREL_HOST", HOST),
     ("TURBOREL_PORT", PORT),
     ("TURBOREL_USER", USER),
     ("TURBOREL_PASSWORD", PASSWORD),
     ("TURBOREL_TLS_MODE", TLS_MODE),
+    // The authorities `verify-full`, the default, trusts, so a first
+    // connection of a shell names its server's once (RULES.md D3214).
+    ("TURBOREL_TLS_ROOTS", TLS_ROOTS),
     ("TURBOREL_APPLICATION_NAME", APPLICATION_NAME),
     ("TURBOREL_CONNECT_TIMEOUT", CONNECT_TIMEOUT),
     ("TURBOREL_SERVICE", SERVICE),

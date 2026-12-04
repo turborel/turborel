@@ -36,7 +36,8 @@ use turborel::error::{Code, SqlError, SqlState};
 use turborel_client::agent::Connected;
 use turborel_client::connection::{Certificate, Mechanism, Trust};
 use turborel_client::scram::Scram;
-use turborel_client::target::{Target, connect_offering};
+use turborel_client::settings::{ChannelBinding, TlsFiles, TlsMode};
+use turborel_client::target::{Target, connect_offering, connect_preferring};
 use turborel_client::timeouts::Timeouts;
 use turborel_client::tls;
 use turborel_client::told::Offer;
@@ -45,8 +46,8 @@ use turborel_client::told::Offer;
 pub use turborel_client::Failure;
 
 pub use args::{
-    Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Environment, Importing, Input, Options, PASSWORD_VARIABLE, Server, Settings, Tls,
-    parse,
+    Command, Credentials, DEFAULT_HOST, DEFAULT_PORT, Environment, Importing, Input, Options, PASSWORD_VARIABLE, Server, Settings,
+    TLS_MODE_VARIABLE, TLS_ROOTS_VARIABLE, Tls, parse,
 };
 pub use command::DebugCommand;
 pub use dial::Dialer;
@@ -62,11 +63,19 @@ pub const USAGE: &str = "usage: turborel [options]
   -p, --port PORT        its port (default 7422)
       --socket PATH      the server's Unix socket, instead; on Windows, its named
                          pipe, as \\\\.\\pipe\\turborel
-      --tls FILE         over TLS, trusting the certificates of the PEM file FILE
-      --tls-system-roots over TLS, trusting the platform's certificate authorities
-                         too, or instead if --tls is not given
+      --tls-mode MODE    how TLS is used over TCP: disable (plain TCP), prefer,
+                         require, verify-ca or verify-full (default verify-full,
+                         or TURBOREL_TLS_MODE's)
+      --tls FILE         trust the certificate authorities of the PEM file FILE
+                         (default TURBOREL_TLS_ROOTS's)
+      --tls-system-roots trust the platform's certificate authorities too, or
+                         instead if no file is named
       --server-name NAME the name the server's certificate is checked against
                          (default the host)
+      --channel-binding MODE
+                         whether a password's SCRAM binds its TLS: disable,
+                         prefer or require (default require where the mode
+                         verifies, else prefer)
       --certificate FILE over TLS, present the certificate chain of the PEM file FILE
       --key FILE         and its private key, of the PEM file FILE
       --tls-least-version VERSION
@@ -134,6 +143,8 @@ syntax; lines are edited, kept in a history and completed with Tab.
 Without -c or -f, statements are read from standard input: typed at a terminal,
 each is run once a semicolon ends it, and the end of input (Ctrl-D; Ctrl-Z then
 Enter on Windows) quits. The last statement of a file needs no semicolon.
+Over TCP the server's certificate is verified, against the authorities trusted
+and for its name, unless --tls-mode chooses a weaker mode knowingly.
 A password may be given in the environment variable TURBOREL_PASSWORD instead;
 it is proved by SCRAM-SHA-256, never sent, and only over TLS, a Unix socket or a
 named pipe: over plain TCP the client refuses to begin. Without a password, a
@@ -155,11 +166,13 @@ const END_OF_INPUT: &str = "Ctrl-Z then Enter";
 
 /// What the program prints as a typed session begins (RULES.md D46). It
 /// names the client and its licence, the server `connection` reached as
-/// `options` say, as whom, and how to end.
+/// `options` say, whether over TLS, as whom, and how to end. A connection
+/// under `--tls-mode prefer` may have been made over plain TCP, so it is
+/// the connection's own that says.
 pub fn banner(options: &Options, connection: &Connected) -> String {
+    let secured = if connection.target().is_some_and(Target::is_tls) { " over TLS" } else { "" };
     let at = match &options.server {
-        Server::Tcp { host, port, tls: Some(_) } => format!("at {host}:{port} over TLS"),
-        Server::Tcp { host, port, tls: None } => format!("at {host}:{port}"),
+        Server::Tcp { host, port, .. } => format!("at {host}:{port}{secured}"),
         #[cfg(any(unix, windows))]
         Server::Socket(path) => format!("at the socket {}", path.display()),
     };
@@ -172,41 +185,65 @@ pub fn banner(options: &Options, connection: &Connected) -> String {
     )
 }
 
-/// Connects as `options` say, a password typed read by `typed`.
+/// Connects as `options` say, a password typed read by `typed`. The ways
+/// to reach the server are made before a password is asked for, so TLS
+/// that trusts no authority is told first (RULES.md D3213).
 ///
 /// # Errors
 ///
 /// Why it cannot, as the server cannot be reached, or refuses the user.
 pub fn connect(options: &Options, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Connected, String> {
     in_the_clear(options)?;
-    let mut mechanism = mechanism(&options.credentials, typed)?;
+    unbindable(options)?;
+    let ways = ways(&options.server)?;
+    let mut mechanism = mechanism(&options.credentials, options.server.channel_binding(), typed)?;
     let offer = offer(options.database.as_deref(), options.role.as_deref());
-    reach(&options.server, (&options.user, mechanism.as_mut()), (options.timeouts, offer)).map_err(|unreached| match unreached {
+    reach(ways, (&options.user, mechanism.as_mut()), (options.timeouts, offer)).map_err(|unreached| match unreached {
         Unreached::Address(why) => why,
         Unreached::Refused(failure) => failure.to_string(),
     })
 }
 
 /// \[DESIGN\] A password is proved only over TLS, a Unix socket or a named
-/// pipe (RULES.md D43). So one to be proved over plain TCP is refused
-/// before it is asked for, with SQLSTATE 28000 as the server refuses it.
-/// The refusal names the options that reach the server so.
+/// pipe (RULES.md D43). So one to be proved over plain TCP, which
+/// `--tls-mode disable` asks for, is refused before it is asked for, with
+/// SQLSTATE 28000 as the server refuses it. The refusal names the options
+/// that reach the server so.
 fn in_the_clear(options: &Options) -> Result<(), String> {
     let password = matches!(options.credentials, Credentials::Ask | Credentials::Given(_));
     if !password || !matches!(options.server, Server::Tcp { tls: None, .. }) {
         return Ok(());
     }
-    let msg = "[DESIGN] a password is proved only over TLS, a Unix socket or a named pipe, never over plain TCP. Connect with --tls FILE \
-               or --tls-system-roots, or with --socket PATH to the socket the server's SERVER.SOCKET names";
+    let msg = "[DESIGN] a password is proved only over TLS, a Unix socket or a named pipe, never over plain TCP, which --tls-mode \
+               disable asks for. Connect over TLS, the default, trusting the server's authority by --tls FILE or \
+               --tls-system-roots, or with --socket PATH to the socket the server's SERVER.SOCKET names";
     Err(Failure::from(&SqlError::new(Code::Connection, msg).with_state(SqlState::INVALID_AUTHORIZATION)).to_string())
 }
 
-/// How `credentials` are proved, a password typed read by `typed`.
-fn mechanism(credentials: &Credentials, typed: impl FnOnce() -> std::io::Result<String>) -> Result<Box<dyn Mechanism>, String> {
+/// \[DESIGN\] A channel binding `--channel-binding require` asks for is
+/// bound by a password's SCRAM alone, so with no password it is refused
+/// before any connection, with SQLSTATE 28000, as the client library
+/// refuses such settings (RULES.md D204, D3212).
+fn unbindable(options: &Options) -> Result<(), String> {
+    let required = options.server.tls().and_then(|tls| tls.binding) == Some(ChannelBinding::Require);
+    if !required || matches!(options.credentials, Credentials::Ask | Credentials::Given(_)) {
+        return Ok(());
+    }
+    let msg = "[DESIGN] channel binding is required: SCRAM over TLS alone binds one, and no password is given";
+    Err(Failure::from(&SqlError::new(Code::Connection, msg).with_state(SqlState::INVALID_AUTHORIZATION)).to_string())
+}
+
+/// How `credentials` are proved, a password typed read by `typed`, its
+/// channel bound as `binding` says.
+fn mechanism(
+    credentials: &Credentials,
+    binding: ChannelBinding,
+    typed: impl FnOnce() -> std::io::Result<String>,
+) -> Result<Box<dyn Mechanism>, String> {
     Ok(match credentials {
         Credentials::Trust => Box::new(Trust),
-        Credentials::Ask => Box::new(Scram::new(&typed().map_err(|e| format!("cannot read the password: {e}"))?)),
-        Credentials::Given(password) => Box::new(Scram::new(&password.0)),
+        Credentials::Ask => Box::new(Scram::new(&typed().map_err(|e| format!("cannot read the password: {e}"))?).channel_binding(binding)),
+        Credentials::Given(password) => Box::new(Scram::new(&password.0).channel_binding(binding)),
         Credentials::Certificate => Box::new(Certificate),
     })
 }
@@ -226,20 +263,34 @@ fn offer(database: Option<&str>, role: Option<&str>) -> Offer {
     Offer { database: database.map(str::to_owned), role: role.map(str::to_owned), ..Offer::default() }
 }
 
-/// Connects to `server` as `user`, proved by `mechanism`, waiting on it as
-/// `timeouts` say, asking what `offer` asks, its database and its role
-/// (RULES.md D1550, D2605). Each of its addresses is tried in turn, until one is
+/// The ways to reach `server`, in the order tried, and whether a way over
+/// TLS whose handshake fails is tried again over plain TCP, as `--tls-mode
+/// prefer` asks (RULES.md D3211).
+///
+/// # Errors
+///
+/// Why there are none, as the host cannot be found, a file of TLS cannot
+/// be read, or TLS that verifies trusts no authority.
+fn ways(server: &Server) -> Result<(Vec<Target>, bool), String> {
+    Ok((targets(server)?, server.tls().is_some_and(|tls| tls.mode == TlsMode::Prefer)))
+}
+
+/// Connects over one of `targets` as `user`, proved by `mechanism`,
+/// waiting on it as `timeouts` say, asking what `offer` asks, its database
+/// and its role (RULES.md D1550, D2605), each over TLS tried again over
+/// plain TCP if `preferring`. Each is tried in turn, until one is
 /// connected to or refuses. If none is reached, the failure says why of
 /// each. So one address's, as a TLS handshake failed, is not hidden by
 /// another's, as one nothing listens at.
 fn reach(
-    server: &Server,
+    (targets, preferring): (Vec<Target>, bool),
     (user, mechanism): (&str, &mut dyn Mechanism),
     (timeouts, offer): (Timeouts, Offer),
 ) -> Result<Connected, Unreached> {
+    let connect = if preferring { connect_preferring } else { connect_offering };
     let mut failures: Vec<(String, Failure)> = Vec::new();
-    for target in targets(server).map_err(Unreached::Address)? {
-        match connect_offering(&target, (user, mechanism), (timeouts, offer.clone())) {
+    for target in targets {
+        match connect(&target, (user, mechanism), (timeouts, offer.clone())) {
             Ok(connection) => return Ok(connection),
             Err(failure) => {
                 // A refusal is the server's answer, so no other address is tried.
@@ -268,18 +319,26 @@ fn address_of(target: &Target) -> String {
     }
 }
 
-/// Each way to reach `server`, in the order tried.
+/// Each way to reach `server`, in the order tried. Over TCP each is over
+/// TLS of the mode named, `verify-full` by default, or plain TCP for
+/// `disable` (RULES.md D3211).
 fn targets(server: &Server) -> Result<Vec<Target>, String> {
     match server {
         Server::Tcp { host, port, tls } => {
             let addresses = (host.as_str(), *port).to_socket_addrs().map_err(|e| format!("cannot find {host}: {e}"))?;
             let Some(secured) = tls else { return Ok(addresses.map(Target::Tcp).collect()) };
-            let store = tls::roots(secured.roots.as_deref(), secured.system).map_err(|e| e.to_string())?;
-            let config = match &secured.identity {
-                Some((chain, key)) => tls::presenting_offering(store, (chain, key), &secured.offer),
-                None => tls::offering(store, &secured.offer),
-            }
-            .map_err(|e| e.to_string())?;
+            let (certificate, key) = secured.identity.clone().unzip();
+            let files = TlsFiles {
+                roots: secured.roots.clone(),
+                system_roots: secured.system,
+                certificate,
+                key,
+                offer: secured.offer.clone(),
+                ..TlsFiles::default()
+            };
+            let Some(config) = tls::modes::config(secured.mode, &files).map_err(|e| e.to_string())? else {
+                return Ok(addresses.map(Target::Tcp).collect());
+            };
             let name = secured.name.clone().unwrap_or_else(|| host.clone());
             Ok(addresses.map(|address| Target::Tls(address, name.clone(), config.clone())).collect())
         }
