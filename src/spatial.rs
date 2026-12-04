@@ -74,7 +74,7 @@ impl Bounds {
         let finite = lower.iter().chain(&upper).fold(true, |all, v| all & v.is_finite());
         let [min_x, min_y] = lower.map(|v| v + 0.0_f64);
         let [max_x, max_y] = upper.map(|v| v + 0.0_f64);
-        (Bounds { min_x, min_y, max_x, max_y }, finite & (min_x <= max_x) & (min_y <= max_y))
+        (Bounds { min_x, min_y, max_x, max_y }, finite && min_x <= max_x && min_y <= max_y)
     }
 
     /// The degenerate rectangle at `coordinates`.
