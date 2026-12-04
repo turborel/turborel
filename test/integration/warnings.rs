@@ -132,11 +132,11 @@ fn a_set_function_that_eliminates_a_null_warns_6_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §6.13 GR12d ii,
-/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D391, D15. A cursor of a prepared
-/// query whose `?`, compared with a VARCHAR(4) column, its cast cuts
-/// completes with 01004 whether or not the query orders its rows, read row
-/// by row and by batches, executed again from its kept plan too; a value
-/// that fits raises nothing. Regression test. Without ORDER BY the cursor
+/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D391, D3360, D15. A cursor of a
+/// prepared query whose `?`, cast to VARCHAR(4) and compared with a column,
+/// its cast cuts completes with 01004 whether or not the query orders its
+/// rows, read row by row and by batches, executed again from its kept
+/// plan too; a value that fits raises nothing. Regression test. Without ORDER BY the cursor
 /// once read its rows as it was fetched, after its completion was taken,
 /// and the warning was lost.
 #[test]
@@ -145,7 +145,7 @@ fn a_cursor_compared_with_a_parameter_cut_warns_with_or_without_order_by() {
     let s = db.session("A");
     for batches in ["OFF", "ON"] {
         exec(&s, &format!("SET EXECUTOR.BATCHES = '{batches}'")).unwrap();
-        for sql in ["SELECT K FROM W WHERE N = ?", "SELECT K FROM W WHERE N = ? ORDER BY K"] {
+        for sql in ["SELECT K FROM W WHERE N = CAST(? AS VARCHAR(4))", "SELECT K FROM W WHERE N = CAST(? AS VARCHAR(4)) ORDER BY K"] {
             let p = s.prepare(sql).unwrap();
             for (given, warned) in
                 [("ABCDEF", Some(SqlState::STRING_TRUNCATED)), ("ABCDEF", Some(SqlState::STRING_TRUNCATED)), ("AB", None)]

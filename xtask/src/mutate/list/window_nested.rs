@@ -117,7 +117,7 @@ pub const WINDOW_NESTED: [Mutation; 13] = [
         package: Package::Core,
         breaks: "a `?` default takes no type of VALUE_OF's value expression [§20.7 GR5a]",
         file: "src/binder/window/nested.rs",
-        original: "        let defaulted = self.typed(given, ParameterType::Of(bound.1.clone()), scope)?;",
+        original: "        let defaulted = self.typed(given, ParameterType::compared(bound.1.clone()), scope)?;",
         replacement: "        let defaulted = self.value_expression(given, scope)?;",
         integration: &["window_nested::value_of_offsets_types_and_nesting_6_11"],
         unit: &[],

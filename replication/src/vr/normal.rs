@@ -220,8 +220,11 @@ impl Vr {
     /// only through the log it took over.
     pub(super) fn deliver(&mut self, out: &mut Vec<Output>) {
         // A database behind the window cannot be given the records it
-        // lacks, so it takes a state transfer first (`opened`).
-        if self.lead.serving || self.applied < self.log.first() {
+        // lacks, so it takes a state transfer first (`opened`). One retired,
+        // its replica leaving or removed, takes nothing more (RULES.md
+        // D3330).
+        let retired = matches!(self.status, Status::Leaving | Status::Removed);
+        if self.lead.serving || self.applied < self.log.first() || retired {
             return;
         }
         let mut through = self.commit.min(self.durable);
@@ -403,7 +406,7 @@ impl Vr {
     pub(super) fn opened(&mut self, at: u64, out: &mut Vec<Output>) {
         self.delivered = at;
         self.applied = at;
-        self.reopening = false;
+        let deposed = std::mem::take(&mut self.reopening);
         if self.status == Status::Recovering {
             return self.begin_recovery(out);
         }
@@ -429,11 +432,15 @@ impl Vr {
             self.persist_state(out);
         }
         out.push(Output::Epoch { epoch: self.epoch, configuration: self.configuration.clone() });
-        if self.status == Status::Removed {
-            // Removed before, as its state says, so its database, opened
-            // again, is retired again.
-            out.push(Output::Retire);
-            out.push(Output::Event(ReplicaEvent::Removed));
+        if matches!(self.status, Status::Leaving | Status::Removed) {
+            // Leaving or removed before, as its state says, so its
+            // database, opened again as it starts again, is retired again,
+            // and it is told so (RULES.md D3330). One deposed as it began
+            // leaving was told so then, its retirement after the deposition.
+            // Leaving, it goes on asking the members.
+            if !deposed {
+                super::reconfigure::leave(out);
+            }
             return;
         }
         out.push(Output::Event(ReplicaEvent::ViewChanged { view: self.view, primary: self.primary_of(self.view) }));

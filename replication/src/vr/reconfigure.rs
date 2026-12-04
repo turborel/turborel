@@ -9,10 +9,12 @@
 //! next epoch, in view 0, its members the mark's. A member of it is normal
 //! there, and the first of them is its primary, which serves once the log
 //! it took over is committed and delivered. A replica that is no member is
-//! leaving. It answers the new members' GETSTATE and RECOVERY, and the
-//! state transfers they fetch, until it hears EPOCHSTARTED from a quorum
-//! of them, normal in the epoch. It is then removed, and its database
-//! retired.
+//! leaving. \[DESIGN\] It is told removed as it learns so, and its database
+//! retired then, so it serves no client from there on, however long the
+//! new members take (RULES.md D3330). It answers the new members' GETSTATE
+//! and RECOVERY, and the state transfers they fetch out of its retired
+//! database, until it hears EPOCHSTARTED from a quorum of them, normal in
+//! the epoch. It is then removed, and answers nothing more.
 //!
 //! \[DESIGN\] These are the departures.
 //! * New members join by the recovery protocol (`vr/recovery.rs`), not
@@ -201,7 +203,9 @@ impl Vr {
 
     /// Enters the epoch `mark`, marked at `at`, begins, as the module's
     /// documentation says. A replica leaving the epoch before, learning this
-    /// one, is removed, as the epoch it was leaving started and moved on.
+    /// one, is removed, as the epoch it was leaving started and moved on. It
+    /// was told so as it began leaving. One no member of this epoch leaves
+    /// it, told so now (`leave`).
     fn enter_epoch(&mut self, at: u64, mark: Mark, out: &mut Vec<Output>) {
         let was_leaving = self.status == Status::Leaving;
         let Mark { epoch, configuration } = mark;
@@ -240,9 +244,8 @@ impl Vr {
         self.persist_state(out);
         out.push(Output::Epoch { epoch: self.epoch, configuration: configuration.clone() });
         out.push(Output::Event(ReplicaEvent::Reconfigured { epoch: self.epoch, configuration }));
-        if self.status == Status::Removed {
-            out.push(Output::Retire);
-            out.push(Output::Event(ReplicaEvent::Removed));
+        if self.status == Status::Leaving {
+            leave(out);
         }
         if self.status == Status::Normal {
             out.push(Output::Event(ReplicaEvent::ViewChanged { view: 0, primary: self.primary_of(0) }));
@@ -258,7 +261,7 @@ impl Vr {
     /// taking part in no view change of the epoch, until it fetched the
     /// state of a member. `Vr::restart` sees that by the commit-number its
     /// state keeps, before the mark [VRR §7]. No member of the epoch, it is
-    /// leaving it, needing no state.
+    /// leaving it, needing no state, and told so (`leave`).
     fn adopt_behind(&mut self, (began, highest): (u64, u32), mark: Mark, out: &mut Vec<Output>) {
         if mark.epoch <= self.epoch {
             return;
@@ -277,12 +280,12 @@ impl Vr {
             self.status = if was_leaving { Status::Removed } else { Status::Leaving };
             self.asked = None;
         }
+        let left = self.status == Status::Leaving && !was_leaving;
         self.persist_state(out);
         out.push(Output::Epoch { epoch, configuration: configuration.clone() });
         out.push(Output::Event(ReplicaEvent::Reconfigured { epoch, configuration }));
-        if self.status == Status::Removed {
-            out.push(Output::Retire);
-            out.push(Output::Event(ReplicaEvent::Removed));
+        if left {
+            leave(out);
         }
     }
 
@@ -327,7 +330,8 @@ impl Vr {
     /// the epoch began at, because a record of the epoch was committed,
     /// which a quorum of its members took, normal in it. \[DESIGN\] So a replica that hears
     /// only some of the members, cut off from the rest, learns it is
-    /// removed from one that hears a quorum (RULES.md D1421).
+    /// removed from one that hears a quorum (RULES.md D1421). It was told
+    /// so, and its database retired, as it began leaving (RULES.md D3330).
     pub(super) fn on_epoch_started(&mut self, m: &EpochStarted, out: &mut Vec<Output>) {
         if self.status != Status::Leaving || !self.members.contains(&m.replica) {
             return;
@@ -336,8 +340,6 @@ impl Vr {
         if self.started.len() >= self.quorum() || m.commit > self.epoch_began {
             self.status = Status::Removed;
             self.persist_state(out);
-            out.push(Output::Retire);
-            out.push(Output::Event(ReplicaEvent::Removed));
         }
     }
 
@@ -451,6 +453,19 @@ impl Vr {
             self.after_commit(out);
         }
     }
+}
+
+/// \[DESIGN\] The replica begins leaving the group, as it learned an epoch
+/// that does not name it, from the epoch it enters or from a member's
+/// answer. Its database is retired and it is told removed at once, so it
+/// serves no client from here on, though the new members may take long to
+/// be normal (RULES.md D3330). It answers them still, out of its log and
+/// its retired database's export, until they are, and is then removed
+/// without a word more, told once. Its state, persisted before, says it
+/// leaves, so its database is retired again as it is started again.
+pub(super) fn leave(out: &mut Vec<Output>) {
+    out.push(Output::Retire);
+    out.push(Output::Event(ReplicaEvent::Removed));
 }
 
 /// The members of `configuration`, by number, each once.

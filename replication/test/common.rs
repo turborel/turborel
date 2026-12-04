@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use turborel::error::SqlError;
-use turborel_replication::{Consensus, Input, Lsn, Member, Output, Recovered, ReplicaId, Vr, VrOptions};
+use turborel_replication::{Configuration, Consensus, Input, Lsn, Member, Output, Recovered, ReplicaEvent, ReplicaId, Vr, VrOptions};
 use turborel_test_support::replication::{Group, configuration};
 
 /// Replicas 1 to `count`.
@@ -121,5 +121,24 @@ pub fn served(outputs: &[Output]) -> Vec<u64> {
     outputs
         .iter()
         .filter_map(|o| if let Output::Role(turborel_replication::Role::Primary { view }) = o { Some(*view) } else { None })
+        .collect()
+}
+
+/// The members `ids`, each at an address of its own.
+pub fn members(ids: &[u32]) -> Configuration {
+    ids.iter().map(|&id| Member { id: ReplicaId(id), address: format!("db{id}:7423") }).collect()
+}
+
+/// The epochs `outputs` told entered, each with its members' numbers.
+pub fn epochs(outputs: &[Output]) -> Vec<(u64, Vec<u32>)> {
+    outputs
+        .iter()
+        .filter_map(|o| {
+            if let Output::Event(ReplicaEvent::Reconfigured { epoch, configuration }) = o {
+                Some((*epoch, configuration.iter().map(|m| m.id.0).collect()))
+            } else {
+                None
+            }
+        })
         .collect()
 }
