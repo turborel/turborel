@@ -14,11 +14,16 @@
 //! allows (`creators`). A user's limits on what its sessions hold are kept
 //! with it (`users/limits.rs`, RULES.md D1485), and so are how it signs
 //! in (`users/sign_in.rs`, RULES.md D2730) and the role its sessions start
-//! with (`users/default_role.rs`, RULES.md D2601).
+//! with (`users/default_role.rs`, RULES.md D2601). The owner protects a
+//! user from every holder of USER_ADMIN (`users/protected.rs`, RULES.md
+//! D3062), and a holder reaches no user that holds more than it does
+//! (`users/reach.rs`, RULES.md D3060).
 
 mod admin;
 mod default_role;
 mod limits;
+mod protected;
+mod reach;
 mod sign_in;
 mod statement;
 
@@ -36,6 +41,7 @@ pub(in crate::db) use admin::{Asker, not_managed};
 pub(crate) use default_role::{default_role_change, default_roles, put_default_role, put_default_roles};
 pub use limits::UserLimits;
 pub(crate) use limits::{Gauges, Kept, limits as user_limits, put_limits};
+pub(crate) use protected::{protected_users, put_protected_users};
 pub use sign_in::SignIn;
 pub(crate) use sign_in::{put_sign_in, put_sign_ins, sign_in_change, sign_ins};
 
@@ -81,6 +87,9 @@ pub(crate) struct Users {
     /// \[EXTENSION\] The default role of each user that has one (RULES.md
     /// D2601).
     default_roles: Arc<BTreeMap<String, String>>,
+    /// \[EXTENSION\] The users the owner protects from every holder of
+    /// USER_ADMIN (RULES.md D3062).
+    protected: Arc<BTreeSet<String>>,
 }
 
 impl Users {
@@ -100,8 +109,8 @@ impl Users {
     }
 
     /// Sets `name`'s verifier, or with none drops `name`, its limits, how
-    /// it signs in and its default role, as a log record says. The record
-    /// was checked when it was made.
+    /// it signs in, its default role and its protection, as a log record
+    /// says. The record was checked when it was made.
     pub(crate) fn replay_user(&mut self, name: &str, verifier: Option<Vec<u8>>) {
         let verifiers = Arc::make_mut(&mut self.verifiers);
         match verifier {
@@ -112,6 +121,7 @@ impl Users {
             self.replay_limits(name, UserLimits::default());
             self.replay_sign_in(name, None);
             self.replay_default_role(name, None);
+            self.replay_protected(name, false);
         }
     }
 

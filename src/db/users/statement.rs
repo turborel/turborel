@@ -2,7 +2,8 @@
 //! DROP USER, ALTER DATABASE and the statements of backups (RULES.md D43).
 //! The owner runs each. A holder of USER_ADMIN runs CREATE, ALTER and DROP
 //! USER of the users it manages, checked in the change that makes them
-//! (`users/admin.rs`, RULES.md D2743).
+//! (`users/admin.rs`, RULES.md D2743). ALTER USER ... PROTECTED is the
+//! owner's alone (`users/protected.rs`, RULES.md D3062).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -84,6 +85,7 @@ impl Session {
                     })
                     .or_at(*at)
             }
+            UserStatement::Protected { name: (name, at), protected } => self.protect_user((name, *at), *protected),
             UserStatement::Drop { name: (name, at) } => self.db.user((name, None), (Act::Drop, asker), Default::default()).or_at(*at),
             UserStatement::Owner { .. }
             | UserStatement::Members { .. }
@@ -108,6 +110,7 @@ impl Session {
             | UserStatement::Properties { .. }
             | UserStatement::Alter { .. }
             | UserStatement::RoleCreator { .. }
+            | UserStatement::Protected { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Backup { .. }
             | UserStatement::RestorePoint { .. }
@@ -127,7 +130,8 @@ fn target(stmt: &UserStatement) -> Option<(&(String, usize), Act)> {
         UserStatement::SignIn { name, .. }
         | UserStatement::Properties { name, .. }
         | UserStatement::Alter { name, .. }
-        | UserStatement::RoleCreator { name, .. } => Some((name, Act::Change)),
+        | UserStatement::RoleCreator { name, .. }
+        | UserStatement::Protected { name, .. } => Some((name, Act::Change)),
         UserStatement::Drop { name } => Some((name, Act::Drop)),
         UserStatement::Owner { .. }
         | UserStatement::Members { .. }

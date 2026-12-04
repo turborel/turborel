@@ -10,7 +10,8 @@
 //! none (RULES.md D1485). SIGN_IN is how it signs in, PASSWORD,
 //! CERTIFICATE or PASSWORD OR CERTIFICATE (RULES.md D2730). DEFAULT_ROLE is
 //! the role its sessions start with, null where it has none (RULES.md
-//! D2604).
+//! D2604). PROTECTED tells whether the owner protects it from every holder
+//! of USER_ADMIN (RULES.md D3064).
 
 use super::{Seen, SystemTable, count, counted, identifier, text, text_column, yes};
 use crate::catalog::ColumnDesc;
@@ -20,7 +21,8 @@ use crate::value::Value;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.USERS. A row is each user the session's
 /// identifier may see, whether it owns the database, whether it may
-/// create a role, its limits, how it signs in and its default role.
+/// create a role, its limits, how it signs in, its default role and
+/// whether the owner protects it.
 pub(super) struct Users;
 
 impl SystemTable for Users {
@@ -38,13 +40,14 @@ impl SystemTable for Users {
             counted("WORKER_LIMIT", false),
             text_column(("SIGN_IN", crate::db::SignIn::LONGEST), true),
             identifier("DEFAULT_ROLE", false),
+            text_column(("PROTECTED", 3), true),
         ]
     }
 
     fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
         let owner = seen.state.users.owner();
         // The owner sees every user, and [EXTENSION] a holder of USER_ADMIN
-        // the users it manages (RULES.md D2747).
+        // the users it manages and reaches (RULES.md D2747, D3065).
         let seen_users = seen.state.users.entries().filter(|(name, _)| name.as_str() == seen.auth || seen.manages(name));
         let users = &seen.state.users;
         let limit = |most: Option<u32>| most.map_or(Value::Null, count);
@@ -60,6 +63,7 @@ impl SystemTable for Users {
                     limit(limits.workers),
                     users.sign_in_of(name).map_or(Value::Null, |w| text(w.words())),
                     users.default_role(name).map_or(Value::Null, text),
+                    yes(users.protected(name)),
                 ]
             })
             .collect())

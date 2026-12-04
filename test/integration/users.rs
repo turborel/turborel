@@ -10,6 +10,8 @@ use turborel::params::Params;
 use crate::common::{Kept, Scratch, after_crash, exec, rows};
 
 mod default_roles;
+mod protected;
+mod reach;
 mod sign_in;
 mod user_admin;
 

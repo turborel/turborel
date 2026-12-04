@@ -3,12 +3,13 @@
 //! statement of a transaction, a drop, and where a sequence generator's
 //! counter goes on (RULES.md D62).
 
-use super::{Change, now, put_now, put_table, table};
+use super::{Change, Lsn, now, put_now, put_table, table};
 use crate::bytes::{Put, Reader};
 use crate::catalog::QualifiedName;
 use crate::error::{Code, Result, SqlError};
+use crate::storage::{Row, RowId};
 use crate::value::Value;
-use crate::value::codec::{put_value, value};
+use crate::value::codec::{put_row, put_value, value};
 use crate::value::datetime::Now;
 
 /// The tags of the kinds of object a drop record names.
@@ -339,7 +340,23 @@ pub(super) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>) {
     }
 }
 
-/// Writes a role creator's name, and whether it may create roles.
+/// Writes a stale entry's checkpoint position, its index, its row id and
+/// its key.
+pub(super) fn put_stale(out: &mut Vec<u8>, through: Lsn, index: &str, row: RowId, key: &Row) {
+    out.put_u64(through.0);
+    out.put_str(index);
+    out.put_u64(row);
+    put_row(out, key);
+}
+
+/// Writes a setting's name and its value, the null value for its default.
+pub(super) fn put_setting(out: &mut Vec<u8>, name: &str, value: Option<&Value>) {
+    out.put_str(name);
+    put_value(out, value.unwrap_or(&Value::Null));
+}
+
+/// Writes a role creator's name, and whether it may create roles, or a
+/// user's name and whether it is protected (RULES.md D3063), alike.
 pub(super) fn put_creator(out: &mut Vec<u8>, name: &str, allowed: bool) {
     out.put_str(name);
     out.put_u8(u8::from(allowed));

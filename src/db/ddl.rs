@@ -190,6 +190,7 @@ impl State {
             | Change::UserLimits { .. }
             | Change::UserRole { .. }
             | Change::UserSignIn { .. }
+            | Change::UserProtected { .. }
             | Change::Sequence { .. }
             | Change::Reconfiguration { .. }
             | Change::Trained { .. }
@@ -239,6 +240,7 @@ impl State {
                 | Change::UserLimits { .. }
                 | Change::UserRole { .. }
                 | Change::UserSignIn { .. }
+                | Change::UserProtected { .. }
                 | Change::Sequence { .. }
                 | Change::Spatial(_)
                 | Change::Trained { .. }
