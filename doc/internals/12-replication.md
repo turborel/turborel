@@ -327,7 +327,11 @@ kept, as undoing it would be the same change run backwards with nothing
 gained (D2934). The commands on a stopped member's directory read the
 member file without settling the directory, which they hold only after,
 so a group made in place is taken out or has its owner's password
-recovered as any member (D2937).
+recovered as any member (D2937). A change of members whose sync fails
+once the group is asked it is answered as a connection lost, its
+outcome unknown, and an abort of a transaction with no record that the
+log refuses as the epoch ends stops nothing, as it leaves nothing open
+there (D2938).
 
 ## 12.6 Reads
 

@@ -1219,6 +1219,7 @@ as the core of its verification approach (§8).
 | D2935 | A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time |
 | D2936 | A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before |
 | D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
+| D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -39244,6 +39245,39 @@ command then sees a database alone, as the node starting would.
 Taken out, the node is a group of one of its member, and grows back by
 ALTER DATABASE REPLICATION MEMBERS one member at a time (D2935), each
 new member numbered above every number the old group gave (D2916).
+
+#### D2938. A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing
+
+A group of three shrunk to one, a writer going on, sometimes answered
+the statement as an I/O error though the change was committed. The
+replica serves no view for a moment as its epoch ends, and its log then
+refuses each record as a connection lost (D1490). A transaction that had
+written nothing, ending in that moment, had the abort record naming its
+commit timestamp refused so, which stopped the database's changes
+(D1258). The replica served again in the next epoch, with no change of
+its database, so it halted to be started again in place (D1618). The
+statement, still waiting for its record's sync, was answered with the
+halt, an I/O error, as if the change had failed.
+
+Two things were wrong. First, that abort need not stop anything. A
+transaction with no record in the log leaves nothing open there, and
+the abort only names a timestamp a follower may wait on (D1501), which
+the next record any primary appends covers. So an abort of a transaction
+with no record, refused as a connection lost, is let go
+(`Txn::append_abort`). One of a transaction whose records reached the
+log still stops the changes, as the log would hold it open, and the
+replica is started again as D1618 says.
+
+Second, a change of members whose record was asked of the group has an
+outcome its statement may not learn. The group may have committed it as
+the replica halts, or its view or epoch ends, before the sync returns.
+So a sync that fails then is answered as a connection lost, SQLSTATE
+08006, whose outcome is unknown, never as a failure
+(`Database::reconfigure`). The client connects again and reads
+INFORMATION_SCHEMA.REPLICAS to see what the group holds. A change the
+sync confirms is answered done, as before.
+
+The tests match the answer by its SQLSTATE alone.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
