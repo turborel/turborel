@@ -255,7 +255,7 @@ INSERT INTO TICKETS WITH RECURSIVE N (I) AS (VALUES (CAST(6 AS INTEGER)) UNION A
     'The printer on floor ' || CAST(MOD(I, 9) AS VARCHAR(1)) || CASE WHEN MOD(I, 25) = 0 THEN ' jams on every page.' ELSE ' prints.' END
   FROM N;
 COMMIT;
-SET EXECUTOR.DEGREE = 4;
+SET EXECUTOR.DEGREE = 2;
 SET EXECUTOR.MORSEL_ROWS = 16;
 SET EXECUTOR.PARALLEL_MIN_ROWS = 0;
 SELECT COUNT(*) FROM TICKETS WHERE CONTAINS(BODY, '"jams" & "printer"') = 1 AND ID <> 100;
@@ -290,7 +290,7 @@ OK
        Scan ANN.TICKETS
  -- physical:
  Project COUNT(*)
-   Parallel  (degree=4, cut by rows of TICKETS_BODY)
+   Parallel  (degree=2, cut by rows of TICKETS_BODY)
      Aggregate group by [] computing [COUNT(*)]
        Filter CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN), 'TICKETS_BODY') = 1 AND TICKETS.ID <> 100  (est. rows=0)
          IndexScan ANN.TICKETS using TICKETS_BODY [fulltext]: CONTAINS(TICKETS.BODY, CAST('"jams" & "printer"' AS FT_PATTERN))  (est. rows=160, cost=1388.0)

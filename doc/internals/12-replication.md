@@ -180,7 +180,9 @@ ends as any view change whose primary is lost does. It adds no message
 or role to the protocol. A transaction whose records reached the log
 before the hand-over has its commit and its abort record refused, which
 stops the database's changes, each refused after as a connection lost
-(D1618).
+(D1618). A sync of a record its service left in doubt is a connection
+lost too, even once the member rejoined and the log of a later view no
+longer reaches the record (D2792).
 
 ## 12.4 A database that follows
 
@@ -576,8 +578,8 @@ worth (D1511, D1518).
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
   D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
   D1490, D1491, D1492, D1493, D1500 to D1519, D1570, D1571, D1579,
-  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755 and D2757 in
-  RULES.md, and R-ERR-4.
+  D1580, D1618, D1680 to D1683, D1880 to D1889, D2755, D2757 and D2792
+  in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

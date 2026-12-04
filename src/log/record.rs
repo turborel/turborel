@@ -385,6 +385,8 @@ pub enum Change {
         name: String,
         /// Its verifier, as its credentials plug-in made it.
         verifier: Option<Vec<u8>>,
+        /// Whether it owns the database, its first user (RULES.md D2791).
+        owns: bool,
     },
     /// \[EXTENSION\] The database's owner set (`db/users.rs`). Made outside
     /// any transaction.
@@ -410,8 +412,7 @@ pub enum Change {
         limits: crate::db::UserLimits,
     },
     /// \[EXTENSION\] A user's default role set, or taken away for none
-    /// (`db/users/default_role.rs`, RULES.md D2602). Made outside any
-    /// transaction.
+    /// (`db/users/default_role.rs`, RULES.md D2602), outside any transaction.
     UserRole {
         /// The user's authorization identifier.
         name: String,
@@ -426,8 +427,7 @@ pub enum Change {
         /// How it signs in.
         sign_in: crate::db::SignIn,
     },
-    /// \[EXTENSION\] A user protected by the owner, or no more
-    /// (`db/users/protected.rs`, RULES.md D3063). Made outside any transaction.
+    /// \[EXTENSION\] A user the owner protects, or no more (`db/users/protected.rs`, RULES.md D3063), outside any transaction.
     UserProtected {
         /// The user's authorization identifier.
         name: String,
@@ -520,7 +520,7 @@ impl Record {
                 put_altered(out, (table, action, schema, *zone), epochs, *typed);
             }
             Change::Setting { name, value } => definitions::put_setting(out, name, value.as_ref()),
-            Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
+            Change::User { name, verifier, owns } => put_user(out, name, verifier.as_deref(), *owns),
             Change::RoleCreator { name, allowed } | Change::UserProtected { name, protected: allowed } => put_creator(out, name, *allowed),
             Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::UserRole { name, role } => crate::db::put_default_role(out, name, role.as_deref()),
