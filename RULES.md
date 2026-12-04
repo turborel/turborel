@@ -38877,8 +38877,9 @@ overflow rows moved and compared larger items too, and its queue held
 more memory for the same entries.
 
 So the rectangle and generation of each such entry the search queues are
-kept once, in a list beside the queue, charged to the query's memory as
-the queue is, and its items name them by their place in that list with
+kept once, in a list beside the queue, charged with the queue's own
+room in its one reservation, and its items name them by their place in
+that list with
 the row. No item is then larger than an ordinary entry and its tag,
 which a check at compile time holds, so the queue of a tree of no
 overflow rows is as small as before D2752. The list is filled only from
@@ -38886,6 +38887,14 @@ a leaf whose parse found such an entry (D2894), and its room is reserved
 before the leaf's entries are queued. A unit test queues the rows of two
 rectangles standing for overflow rows and holds that each row is given
 with its own rectangle in the order an exhaustive sort gives.
+
+A reservation of its own for the list was taken first. Each reservation
+counts its bytes in the budget every query shares, numbers itself and
+is entered in a shard of the budget's list, and each is undone at the
+end, so concurrent searches waited on each other at both. One
+reservation holds the queue and the list, as one held the queue before
+D2752, and a unit test holds that the list stays charged as the queue
+grows after it, in that one reservation.
 
 #### D2897. Arithmetic on a column of values each approximate or null is computed as a column of approximate numbers
 

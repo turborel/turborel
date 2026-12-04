@@ -7,8 +7,9 @@
 //! name, generations given twice, rows read in turns that stop at the
 //! first (D2890), a leaf read for overflow rows that holds none or not
 //! read for them though it holds some (D2894), a join's pair of leaves
-//! paired as plain though one holds some (D2894), and a nearest search's
-//! overflow rows named by another rectangle's place (D2896).
+//! paired as plain though one holds some (D2894), a nearest search's
+//! overflow rows named by another rectangle's place, and the list of their
+//! rectangles left uncharged as its queue grows (D2896).
 
 use super::{Mutation, Package};
 
@@ -30,7 +31,7 @@ const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWE
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 20] = [
+pub const RTREE_OVERFLOW: [Mutation; 21] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -230,5 +231,15 @@ pub const RTREE_OVERFLOW: [Mutation; 20] = [
         replacement: "            let plain = true;\n",
         integration: &[],
         unit: &["engine::rtree::tests::overflow_reads::a_join_pairs_every_overflow_row"],
+    },
+    Mutation {
+        name: "rtree-overflow-nearest-beside",
+        package: Package::Core,
+        breaks: "a nearest search's queue, grown, charges its own room alone, so the list beside it is no longer held (RULES.md D2896)",
+        file: "src/engine/rtree/nearest/runs.rs",
+        original: ".and_then(|own| own.checked_add(self.beside))",
+        replacement: "",
+        integration: &[],
+        unit: &["engine::rtree::nearest::runs::tests::bytes_beside_the_runs_stay_charged_as_they_grow"],
     },
 ];

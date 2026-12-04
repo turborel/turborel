@@ -49,9 +49,8 @@ pub struct Nearest {
     scratch: Node,
     held: Reservation,
     /// The rectangle and generation of each entry standing for overflow
-    /// rows that was queued, by its place, and the memory they hold.
+    /// rows that was queued, by its place, charged with the queue.
     overflowed: Vec<(Bounds, u64)>,
-    overflowed_held: Reservation,
     failed: bool,
     visits: Visits,
     /// An insertion may enlarge a branch whose old bound is queued. Its
@@ -191,7 +190,6 @@ impl Nearest {
 
     fn from_root(tree: RTree, root: Visit, query: Bounds, budget: &Arc<MemoryBudget>, metric: Metric) -> Result<Nearest> {
         let held = budget.reserve(0, "the R-tree nearest-neighbour frontier")?;
-        let overflowed_held = budget.reserve(0, "the R-tree nearest-neighbour frontier")?;
         let scratch = Node::empty(0, 0);
         let mut nearest = Nearest {
             _pin: tree.pin(),
@@ -202,7 +200,6 @@ impl Nearest {
             scratch,
             held,
             overflowed: Vec::new(),
-            overflowed_held,
             failed: false,
             visits: Visits::default(),
             last: None,
@@ -235,7 +232,7 @@ impl Nearest {
             let more = node.entries.iter().filter(|entry| entry.overflowed()).count();
             let places = self.overflowed.len().checked_add(more).ok_or_else(exhausted)?;
             let bytes = places.checked_mul(size_of::<(Bounds, u64)>()).ok_or_else(exhausted)?;
-            self.overflowed_held.resize(bytes)?;
+            self.queue.hold_beside(bytes, &mut self.held)?;
             self.overflowed.try_reserve_exact(more).map_err(|_| exhausted())?;
         }
         let level = node.level.saturating_sub(1);
