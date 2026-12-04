@@ -79,6 +79,7 @@ pub mod history;
 pub mod kernels;
 #[cfg(feature = "database")]
 pub mod logs;
+pub mod ports;
 #[cfg(feature = "server")]
 pub mod relay;
 #[cfg(feature = "replication")]

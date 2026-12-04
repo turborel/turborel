@@ -1194,6 +1194,8 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
+| D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 
 ### The project
 
@@ -38673,6 +38675,45 @@ owner grants each power apart, to whom it trusts with it. A holder can
 remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
+
+#### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
+
+A member is named by `localhost` and a port fixed before it starts, as
+each member must know the others' addresses, so its port cannot be the
+one the system chooses as it listens. The tests of `turboreld` chose one
+by listening on port 0 at 127.0.0.1, let it go, and started the member
+there later. The system gives its connections their own ports from that
+same range, so a client of any test running meanwhile could take the
+port, and so could a listener on ::1, which `localhost` may name and
+127.0.0.1 never held. A member's start then failed with "Address
+already in use", as `held::a_backup_promoted_while_held_is_held_by_its_own_node`
+did at [::1].
+
+So every test that starts members takes their ports from one place,
+`turborel_test_support::ports`. The ports come from 20000 up to 32000,
+below the range the system gives on Linux (32768), macOS and Windows
+(49152), where no choice of the system lands. Each is held by listeners
+on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
+IPv6 loopback, until its member is about to listen there, which lets it
+go (`release`). A process tries them from a place of its own, its number
+spreading 97 places 120 ports apart, and never gives a port twice, so no
+other test of the process nor another test process takes it meanwhile.
+The server's, the command-line client's and `turboreld`'s tests share
+it, where the first two had copies of their own that held 127.0.0.1
+alone. Handing each member the listener the test holds would need a way
+into the server that only tests use, and a retry would hide the race,
+so neither is taken.
+
+#### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
+
+A member stopped and started again listens on the port its group knows
+it by, which may still have connections in TIME_WAIT from before. The
+links' listener and the clients' are bound by the runtime's TCP
+listener, which sets SO_REUSEADDR on Unix, so such a port is taken
+again at once. On Windows the option would let a second listener take
+a port already listened on, so it is not set there, and a port left in
+TIME_WAIT does not refuse a listener. SO_REUSEPORT is never set, as it
+would let two members share a port and split its connections.
 
 ## 2. Project layout
 

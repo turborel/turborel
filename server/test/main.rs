@@ -60,6 +60,7 @@ mod json;
 mod lobs;
 mod logins;
 mod member_certificates;
+mod member_ports;
 mod modes;
 mod moved;
 mod negotiated;
