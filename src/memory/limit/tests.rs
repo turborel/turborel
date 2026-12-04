@@ -25,8 +25,8 @@ fn the_limit_is_the_least_of_a_group_and_its_parents() {
         ("/sys/fs/cgroup/memory.max", "1073741824\n"),
         ("/sys/fs/cgroup/c/memory.max", "z\n"),
     ]);
-    assert_eq!(limit_of("0::/a/b\n", &files).unwrap(), Some(512 << 20), "the parent's");
-    assert_eq!(limit_of("0::/\n", &files).unwrap(), Some(1 << 30), "a container's own group");
+    assert_eq!(limit_of("0::/a/b\n", &files).unwrap(), Some(512 << 20_u32), "the parent's");
+    assert_eq!(limit_of("0::/\n", &files).unwrap(), Some(1 << 30_u32), "a container's own group");
     assert_eq!(limit_of("12:memory:/x\n0::/c\n", &reader(&[])).unwrap(), None, "no limit anywhere");
     assert_eq!(limit_of("0::/c\n", &reader(&[("/sys/fs/cgroup/c/memory.max", "z\n")])).unwrap(), None, "no number");
     let refused = limit_of("4:memory:/d\n", &files).unwrap_err();
@@ -59,12 +59,12 @@ fn the_container_limit_is_read_or_refused_clearly() {
 /// to half the budget held; under no limit each is as set.
 #[test]
 fn what_follows_the_limit_is_sized_of_it() {
-    assert_eq!(defaults_of(Some(256 << 20)), (192 << 20, 24 << 20));
+    assert_eq!(defaults_of(Some(256 << 20_u32)), (192 << 20_u32, 24 << 20_u32));
     assert_eq!(defaults_of(Some(1024)), (LEAST_BUDGET, LEAST_POOL), "at least the settings' least");
     assert_eq!(defaults_of(None), (crate::memory::DEFAULT_BUDGET, crate::db::POOL_BYTES));
-    let set = Sizes { budget: 1 << 30, pool: 600 << 20, cache: 1 << 20 };
-    assert_eq!(applied(Some(1 << 30), set), Sizes { budget: 768 << 20, pool: 384 << 20, cache: 1 << 20 });
-    assert_eq!(applied(Some(1 << 40), set), Sizes { budget: 1 << 30, pool: 512 << 20, cache: 1 << 20 }, "the budget set");
+    let set = Sizes { budget: 1 << 30_u32, pool: 600 << 20_u32, cache: 1 << 20_u32 };
+    assert_eq!(applied(Some(1 << 30_u32), set), Sizes { budget: 768 << 20_u32, pool: 384 << 20_u32, cache: 1 << 20_u32 });
+    assert_eq!(applied(Some(1 << 40_u32), set), Sizes { budget: 1 << 30_u32, pool: 512 << 20_u32, cache: 1 << 20_u32 }, "the budget set");
     assert_eq!(applied(None, set), set);
 }
 

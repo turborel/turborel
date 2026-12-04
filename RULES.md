@@ -1179,6 +1179,12 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
+| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
+| D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
+| D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
+| D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
+| D2965 | The databases a server serves each follow an equal share of the process's limit |
 
 ### The project
 
@@ -38347,6 +38353,87 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
+
+The budget, the buffer pool and a store's cache were sized by their
+settings alone (D38, D2521), so a server whose container was given
+more memory or less went on with the sizes it started with. Too large,
+the container killed it; too small, the memory went unused.
+
+A program now gives a database the source of its limit
+(`Database::follow_memory`, a `LimitSource`). The core gives two. A
+container's (`Contained`) reads version 2's control groups on Linux,
+the group of `/proc/self/cgroup`'s `0::` line and each of its parents,
+taking the least `memory.max`, and `max` as none. Elsewhere, or where
+the files cannot be read, it is refused, SQLCODE -900, and the
+database follows no limit, its budgets keeping their settings, with
+why shown and told. A given one (`GivenLimit`) is a limit a program or
+a test sets. The node setting MEMORY.LIMIT_BYTES, zero unless set,
+stands over the source. The source is read as the settings are
+applied, and again each second by the job `turborel-memory` while one
+is followed, so a change is taken within seconds. The source is a
+plug-in, asked with no lock held. A library is followed by nothing
+until its program asks, so a test's sizes stay its own.
+
+#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them
+
+A limit read sets the defaults of MEMORY.BUDGET_BYTES to three quarters
+of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to an eighth
+of that budget, as the built-in defaults hold the pool to an eighth of
+the budget. The quarter left is the process's own, its threads, its
+connections and what the allocator keeps. A value set is held to three
+quarters of the limit for the budget, and to half the budget for the
+pool and the cache, so a setting made for a larger machine never takes
+the process past its limit. Each is at least its setting's least. With
+no limit, the built-in defaults come back and nothing is held. The
+pool and the cache grow and shrink in place as D2521 says.
+
+#### D2962. A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back
+
+A limit that falls takes the budget below what may be reserved now. A
+statement under way would then be refused memory it had a moment ago,
+a spill area or a page of a table kept in memory. So the budget keeps
+its limit before as a grace, under which a reservation is still
+granted, until every transaction open as the limit fell has ended
+(`MemoryBudget::grace`). The job checks them each second. A new
+transaction meets the lower limit once the grace ends, and a work area
+granted after the fall takes its share of the lower budget, spilling
+sooner. The pools lower their bound at once and let their clean frames
+past it go. A checkpoint is asked, which writes the dirty ones back so
+they go too. The source is asked to give memory back to the system
+then, and each second while a pool still lets frames go, and once
+after, so the process's resident memory falls under the limit.
+
+#### D2963. INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told
+
+An operator who lowers a container's limit needs to see the server
+take it. SERVER gains MEMORY_LIMIT, null for none, MEMORY_LIMIT_SOURCE,
+SETTING, CONTAINER, PROGRAM or NONE, MEMORY_BUDGET, MEMORY_RESERVED and
+POOL_BYTES. Each change of the limit is told to the diagnostics as
+`memory_limit`, information, or a warning with the message where the
+limit could not be read. `Database::memory_followed` gives the same to
+a program.
+
+#### D2964. turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
+
+jemalloc keeps the pages a free leaves dirty, for reuse, and returns
+them as they decay, over seconds. A fall of the limit asks them back at
+once. The allocator's crate gives `purge`, one call of `mallctl`'s
+`arena.4096.purge`, every arena's, with its SAFETY comment, so the core
+and the program stay without unsafe code (R-SAFE-1). The program's
+source reads the container's limit and purges as it gives memory back.
+Built on the system's allocator, it gives back what that allocator
+gives back of itself.
+
+#### D2965. The databases a server serves each follow an equal share of the process's limit
+
+A server serves its own database and those SERVER.DATABASES lists, each
+with a budget of its own, in one process with one limit. Each follows
+the limit divided by the databases open, read afresh each second, so a
+database opened or closed moves the others' shares within seconds.
+MEMORY.LIMIT_BYTES set on one gives it its own limit in place of its
+share.
 
 ## 2. Project layout
 

@@ -213,9 +213,8 @@ fn checkpoints_overdue_are_lines_of_json() {
 /// array, its stopping, and stopping hurried. They tell accepts that
 /// failed, TLS and logins that failed, with no password, and connections
 /// refused. They tell an owner kept, as the program asked for another
-/// (D1449). They tell the memory limit followed, null for none, and why
-/// it could not be read, a warning (D2963). The sink's own lines tell of
-/// lines dropped and of a log not opened again.
+/// (D1449). The sink's own lines tell of lines dropped and of a log not
+/// opened again.
 #[test]
 fn a_servers_events_are_lines_of_json() {
     let shown = |event: &Event| line(at(0, 0), event);
@@ -255,14 +254,6 @@ fn a_servers_events_are_lines_of_json() {
             Event::RolePassedOver { user: "BOB".into(), role: "CLERK".into() },
             r#""level":"warning","event":"role_passed_over","user":"BOB","role":"CLERK"}"#,
         ),
-        (
-            Event::MemoryLimit { limit: Some(1024), source: "CONTAINER".into(), budget: 768, pool: 96, refused: None },
-            r#""level":"info","event":"memory_limit","limit":1024,"source":"CONTAINER","budget":768,"pool":96}"#,
-        ),
-        (
-            Event::MemoryLimit { limit: None, source: "CONTAINER".into(), budget: 8, pool: 1, refused: Some("no group".into()) },
-            r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"message":"no group"}"#,
-        ),
     ];
     for (event, rest) in cases {
         assert_eq!(shown(&event), format!("{head}{rest}"));
@@ -272,4 +263,20 @@ fn a_servers_events_are_lines_of_json() {
         not_reopened(at(0, 0), "/var/log/t", "denied"),
         format!(r#"{head}"level":"error","event":"log_not_reopened","path":"/var/log/t","message":"denied"}}"#)
     );
+}
+
+/// Verifies: [DESIGN] RULES.md D2963. A change of the memory limit
+/// followed is a line of JSON, information, with the limit, null for none,
+/// its source, the budget and the pool. A limit that could not be read is
+/// a warning that says why.
+#[test]
+fn the_memory_limit_followed_is_a_line_of_json() {
+    let head = r#"{"time":"1970-01-01T00:00:00.000Z","#;
+    let read = Event::MemoryLimit { limit: Some(1024), source: "CONTAINER".into(), budget: 768, pool: 96, refused: None };
+    let read_line = r#""level":"info","event":"memory_limit","limit":1024,"source":"CONTAINER","budget":768,"pool":96}"#;
+    assert_eq!(line(at(0, 0), &read), format!("{head}{read_line}"));
+    let unread = Event::MemoryLimit { limit: None, source: "CONTAINER".into(), budget: 8, pool: 1, refused: Some("no group".into()) };
+    let unread_line =
+        r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"message":"no group"}"#;
+    assert_eq!(line(at(0, 0), &unread), format!("{head}{unread_line}"));
 }

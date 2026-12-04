@@ -138,7 +138,7 @@ fn a_limit_changed_under_load_fails_no_statement() {
     let failures = failures.into_inner().unwrap();
     assert!(failures.is_empty(), "{failures:?}");
     let shown = db.reread_memory().unwrap();
-    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 * MIB / 2, 0));
+    assert_eq!((shown.budget, shown.pool, shown.grace), (12 * MIB, 3 << 19_u32, 0));
     assert!(shown.reserved <= shown.budget, "{shown:?}");
     assert!(given.given_back() > 0);
     db.close().unwrap();
@@ -246,7 +246,7 @@ fn a_limit_not_read_is_told_and_followed_as_none() {
     assert_eq!((shown.followed.limit, shown.followed.source, shown.budget), (None, SOURCE_CONTAINER, 1024 * MIB));
     assert!(shown.followed.refused.as_deref().is_some_and(|why| why.contains("no limit can be read")), "{shown:?}");
     db.set_setting("MEMORY.LIMIT_BYTES", &bytes(8 * MIB)).unwrap();
-    assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20), false)]);
+    assert_eq!(told(&kept), [(Level::Warning, None, true), (Level::Info, Some(8 << 20_u32), false)]);
     assert_eq!(db.memory_followed().unwrap().budget, 6 * MIB);
 }
 
