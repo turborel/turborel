@@ -84,7 +84,7 @@ fn reopened_while_full(db: &Database, faults: &Faults) {
     for attempt in 0_u32..2_u32 {
         assert_eq!(db.reopen().err().map(|e| e.code), Some(Code::Io), "try {attempt}, the disk full");
         db.depose().unwrap();
-        assert_eq!(db.login_service().unwrap_err().sqlstate(), SqlState::CONNECTION_REJECTED, "being opened again");
+        assert_eq!(db.login_service().unwrap_err().sqlstate(), SqlState::REOPENING, "being opened again");
     }
     faults.clear();
 }
@@ -93,7 +93,7 @@ fn reopened_while_full(db: &Database, faults: &Faults) {
 /// directory to follow, never opened from files it held before, is
 /// opened again in place while its disk is full. Each try fails of I/O,
 /// though the first gave its files up, and logins are refused meanwhile
-/// (SQLSTATE 08004). Once the disk has room it is opened again, follows
+/// (SQLSTATE 08T02). Once the disk has room it is opened again, follows
 /// again what it was given, and takes logins. Regression test (R-TEST-7).
 /// The second try was refused with SQLCODE -910, as of a database never
 /// opened from its files, and every try after, so a replica whose disk

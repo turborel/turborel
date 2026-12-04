@@ -25,6 +25,7 @@ Each view an operator reads is told in a chapter of its own.
 | USERS, JOBS, MEMORY_RESERVATIONS | the users and the owner, the background work, and what holds the memory budget | [The Information Schema](../sql/07-information-schema.md#this-implementations-own-views-extension) |
 | FILE_FORMATS | the files not yet in the formats their settings name | [The files' formats](07-encryption.md#the-files-formats) |
 | REPLICAS | the members of the group, their roles and their lag | [Serving](09-replication.md#serving) |
+| OWNER_RECOVERY | where the latest owner recovery a member staged stands | [Where a recovery stands](09-replication.md#where-a-recovery-stands) |
 | BACKUPS, ARCHIVED_SEGMENTS, RESTORE_POINTS | the backup history | [The backup history](10-backups.md#the-backup-history) |
 | ARCHIVE_STATUS | where archiving of the log stands, and a timeline another database holds | [Backups and Recovery](10-backups.md) |
 | RETAINED_HISTORY | the bytes kept so a restore or a copy can reach back | [History kept](#history-kept) |
@@ -57,7 +58,9 @@ In TABLE_STATISTICS, TABLE_ACTIVITY and INDEX_STATISTICS they see the
 tables on which they hold a privilege, and those tables' indexes.
 
 A holder of MONITOR also sees the rows of SERVER, FILES, JOBS,
-MEMORY_RESERVATIONS and REPLICAS, which other users see empty. What
+MEMORY_RESERVATIONS, REPLICAS and OWNER_RECOVERY, which other users see
+empty. OWNER_RECOVERY tells whether a recovery of the owner's password
+was recovered or superseded, which the owner may not sign in to read. What
 would tell how the node is laid out, or how to reach it, stays the
 owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
@@ -65,7 +68,7 @@ and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
 user granted MONITOR with no session, creating the role as the owner if
 it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
 holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
-too, as it names the members' addresses
+too, as it names the members' addresses, and OWNER_RECOVERY
 ([Users](05-users.md#managing-replication-without-the-owner)).
 
 A holder of MONITOR may also see the plan of any statement by
@@ -194,7 +197,11 @@ spell does not change which. CPU_MICROS scales the time read to every
 call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
-last call read, and of a prepared statement that of its plan. A changed PLAN_ID
+last call read, and of a prepared statement that of its plan. A new
+session begins at the rate the database's sessions last learnt, so its
+first statements are read as seldom as theirs, and a statement run once
+in a new session shows PLAN_ID NULL unless its plan is kept or that call
+was read. A changed PLAN_ID
 tells that the planner chose another plan, after new statistics or an
 index made. Every user reads these columns of every row, as they read
 CALLS.
@@ -299,6 +306,11 @@ summed as SERVER is read, so no statement waits on another to count.
 | COUNTING_SINCE | when the database's counts began, as it was made, by its clock |
 | SERVER_COUNTING_SINCE | when the server's own counts began, as it started |
 | BACKUP_TARGETS | the node's BACKUP.TARGETS as it holds now, after any SIGHUP, empty if every target is allowed ([Backups](10-backups.md#where-backups-may-go)) |
+| MEMORY_LIMIT | the memory limit the database follows, or NULL for none ([Following a memory limit](04-settings.md#following-a-memory-limit)) |
+| MEMORY_LIMIT_SOURCE | where the limit is read from, SETTING for MEMORY.LIMIT_BYTES, CONTAINER, PROGRAM, or NONE |
+| MEMORY_BUDGET | the budget's bytes now, MEMORY.BUDGET_BYTES held to the limit |
+| MEMORY_RESERVED | the bytes reserved of the budget now, as MEMORY_RESERVATIONS lists them |
+| POOL_BYTES | the buffer pool's bytes now, STORAGE.POOL_BYTES held to the budget |
 
 The counts of rows, pages, the pool and the log begin at 0 as the
 database is made, and count on when it is opened again in place, as

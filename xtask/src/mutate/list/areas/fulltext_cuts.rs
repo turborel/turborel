@@ -8,12 +8,14 @@
 //! statistics its statement read, a member runs it by them, and bytes of
 //! statistics it cannot weigh by are refused. A statement takes an index's
 //! statistics once for every part, and a part sent carries those (D3080).
+//! A write's retired entries leave the statistics, a rollback puts them
+//! back, and a replica retires them as it follows (D3082).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 35] = [
+pub const FULLTEXT_CUTS: [Mutation; 39] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
@@ -372,5 +374,48 @@ pub const FULLTEXT_CUTS: [Mutation; 35] = [
         replacement: ".shipped_statistics(&asked, &*Arc::clone(db.index_of(&index).ok()?).ranked()?.ranking_statistics().ok()??)",
         integration: &[],
         unit: &["spread::fragment::tests::ranked::every_part_of_a_statement_weighs_by_the_statistics_it_took_first"],
+    },
+    Mutation {
+        name: "fulltext-retired-counted",
+        package: Package::Core,
+        breaks: "an index's totals count the documents writes retired, so Rank changes when collection takes their versions (D3082)",
+        file: "src/index/fulltext/search.rs",
+        original: "Ok(held.left_of_totals(totals))",
+        replacement: "Ok(totals)",
+        integration: &[],
+        unit: &[
+            "index::fulltext::tests::retired::a_retired_count_is_left_out_and_put_back",
+            "index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it",
+        ],
+    },
+    Mutation {
+        name: "txn-write-retires-none",
+        package: Package::Core,
+        breaks: "an update or a delete of a table keeping versions retires no full-text entry, which counts until collection (D3082)",
+        file: "src/txn/write/entries.rs",
+        original: "if index.retire(&key, id, true)? {",
+        replacement: "if index.retire(&key, id, false)? {",
+        integration: &[],
+        unit: &["index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it"],
+    },
+    Mutation {
+        name: "txn-undo-retired-kept",
+        package: Package::Core,
+        breaks: "a rollback leaves retired the entries its writes retired, so the documents they replaced count no more (D3082)",
+        file: "src/txn/undo.rs",
+        original: "(table, index.retire(&key, id, false).map(drop), false)",
+        replacement: "(table, Ok(()), false)",
+        integration: &[],
+        unit: &["index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it"],
+    },
+    Mutation {
+        name: "replica-retires-none",
+        package: Package::Core,
+        breaks: "a replica retires no entry of the versions its replay replaces, so its ranks differ from its primary's until collection (D3082)",
+        file: "src/db/recovery/mend.rs",
+        original: "st.retire_image(change)?;",
+        replacement: "let _ = change;",
+        integration: &[],
+        unit: &["db::recovery::mend::replica::a_replica_retires_the_documents_its_primary_retired"],
     },
 ];

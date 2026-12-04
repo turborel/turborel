@@ -1,30 +1,22 @@
-//! \[DESIGN\] `turboreld`, the Turborel server's program (RULES.md D42). It
-//! is its command line, and a server run from it until it is told to stop,
-//! then the database closed. It is a library, `main.rs` its one caller, so
-//! tests reach all of it. The server itself is `turborel_server`'s, for
-//! any program to run.
+//! \[DESIGN\] `turboreld`, the Turborel server's program (RULES.md D42). It is its command line, and a server run from it until it
+//! is told to stop, then the database closed. It is a library, `main.rs` its one caller, so tests reach all of it. The server itself
+//! is `turborel_server`'s, for any program to run.
 //!
-//! Where the server listens and its limits are the database's settings
-//! (RULES.md D36), as all its configuration is. `--set NAME=VALUE` sets
-//! one as the program starts, kept with the database as any setting is.
-//! `--config FILE` sets those a file gives, in a subset of TOML, before
-//! (`config_file.rs`).
+//! Where the server listens and its limits are the database's settings (RULES.md D36), as all its configuration is. `--set
+//! NAME=VALUE` sets one as the program starts, kept with the database as any setting is. `--config FILE` sets those a file gives, in
+//! a subset of TOML, before (`config_file.rs`).
 //!
-//! On Unix, SIGTERM, as Ctrl-C everywhere, stops the server, and a second
-//! hurries it (`Server::serve_until`). SIGHUP opens the `--log` file again,
-//! for a rotation that has moved it away. It also takes TLS's certificate,
-//! key and client authorities again (`Tls::reload`), for a certificate
-//! renewed in place. Windows has no SIGHUP. A log there is rotated with the
-//! server stopped, and TLS's files are taken again as their settings
-//! change, as everywhere.
+//! On Unix, SIGTERM, as Ctrl-C everywhere, stops the server, and a second hurries it (`Server::serve_until`). SIGHUP opens the
+//! `--log` file again, for a rotation that has moved it away. It also takes TLS's certificate, key and client authorities again
+//! (`Tls::reload`), for a certificate renewed in place. Windows has no SIGHUP. A log there is rotated with the server stopped, and
+//! TLS's files are taken again as their settings change, as everywhere.
 //!
-//! Clients prove who they are by `password`, `scram-sha-256`,
-//! `scram-sha-256-plus` or `certificate`, or, with SERVER.TRUST_LOCAL ON,
+//! Clients prove who they are by `password`, `scram-sha-256`, `scram-sha-256-plus` or `certificate`, or, with SERVER.TRUST_LOCAL ON,
 //! are trusted on this machine.
 //!
-//! It serves the databases SERVER.DATABASES lists beside its own, each
-//! opened from its directory as a database of its own (`served.rs`,
-//! RULES.md D1551).
+//! It serves the databases SERVER.DATABASES lists beside its own, each opened from its directory as a database of its own
+//! (`served.rs`, RULES.md D1551). Their budgets follow the container's memory limit, and memory freed is given back (`memory.rs`,
+//! RULES.md D2964).
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -328,12 +320,12 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
     }
     early.iter().try_for_each(set)?;
     hosted::start(&db, config, &host_keys, false)?;
-    if replication::replicated(&db) || turborel_server::cluster::clustered(&db) {
+    if adopted(&db, config)? || turborel_server::cluster::clustered(&db) {
         presented.iter().try_for_each(set)?;
     }
-    let node = match &config.store {
-        Store::Dir(dir) => opened(&db, dir, hearing.map(|(runtime, _)| runtime), config.owner.is_some())?,
-        Store::Memory => Node::default(),
+    let (node, grown) = match &config.store {
+        Store::Dir(dir) => opened(&db, dir, hearing, config.owner.is_some())?,
+        Store::Memory => (Node::default(), Grown::default()),
     };
     if let Some((_, retaken)) = hearing {
         heard(retaken, &db, node.replica.as_ref(), config);
@@ -342,7 +334,7 @@ fn within(config: &Config, hearing: Option<(&Runtime, &Retaken)>, work: impl FnO
         settled(config, &db, (node.replica.as_ref(), hearing.map(|(runtime, _)| runtime)), &late)?;
         work(server)
     });
-    let stopped = node.stop(&db);
+    let stopped = stop_node(&db, &node, &grown);
     let closed = match &config.store {
         Store::Dir(dir) => db.close().map_err(|e| format!("cannot close {}: {e}", dir.display())),
         Store::Memory => Ok(()),
@@ -409,6 +401,7 @@ async fn serve(
     let endpoints = listening::bind(server.database(), &native).await.map_err(|e| e.to_string())?;
     *retaken.tls.lock().unwrap_or_else(PoisonError::into_inner) = endpoints.iter().find_map(|e| e.tls.clone());
     *retaken.databases.lock().unwrap_or_else(PoisonError::into_inner) = Some(server.databases());
+    server.databases().follow_memory(memory::container()).map_err(|e| e.to_string())?;
     let names: Vec<String> = endpoints.iter().map(|e| e.listener.address()).collect();
     // Ready as `stop` is first polled, once the server takes connections
     // and has told `listening`. So that line goes to the log a rotation
@@ -442,6 +435,7 @@ pub mod config_file;
 mod held;
 mod hosted;
 mod member;
+mod memory;
 mod opening;
 mod password_file;
 mod rekey;
@@ -455,7 +449,7 @@ pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
 use hosted::noted;
 pub use member::run_alone;
-use opening::{Node, opened, settled};
+use opening::{Grown, Node, adopted, opened, settled, stop_node};
 pub(crate) use opening::{before_open, read_as_opened};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};

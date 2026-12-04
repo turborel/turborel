@@ -295,6 +295,17 @@ pub trait Index: Send + Sync {
         let _ = (key, row);
         Ok(None)
     }
+    /// \[DESIGN\] (RULES.md D3082) Retires the entry of `row` under `key`, of a version a write replaced or deleted that readers may
+    /// still see, so the statistics it keeps leave it out until a remove takes it, or puts one back if not `retiring`. It gives
+    /// whether it changed one. By default it keeps no such statistics, and changes none.
+    ///
+    /// # Errors
+    ///
+    /// Its storage fails.
+    fn retire(&self, key: &Key, row: RowId, retiring: bool) -> Result<bool> {
+        let _ = (key, row, retiring);
+        Ok(false)
+    }
     /// \[DESIGN\] Holds back the change of shape its removals would make, as a B-link tree's taking out of leaves left sparse, until
     /// `reshape_held`, and gives whether it does. Recovery then takes back its entries on many threads at once, as their removals
     /// change only entries, so its pages, and those freed, do not hang on how the threads met (RULES.md D1497). By default it holds

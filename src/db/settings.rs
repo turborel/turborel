@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::{Database, Session, State};
 
 mod live;
+mod memory;
 mod options;
 mod own;
 use crate::ast::IsolationLevel;
@@ -237,8 +238,9 @@ impl Database {
     }
 
     /// Gives the settings as they are now published to what reads them
-    /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
-    /// limits and the room's reserve's parts (RULES.md D1482), and the log
+    /// held. The memory limit is followed (`memory.rs`), and the memory
+    /// budget takes MEMORY.BUDGET_BYTES held to it, the files their limits
+    /// and the room's reserve's parts (RULES.md D1482), and the log
     /// LOG.DURABILITY (`Log::set_durability`). The processors are counted
     /// again, and the pools and a store's cache take their sizes
     /// (`live.rs`). Each extension and plug-in is told the database's
@@ -248,15 +250,18 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub(super) fn apply_settings(&self) -> Result<()> {
+        let moved = self.follow_limit()?;
         let st = self.snapshot()?;
-        st.memory.set_limit(settings::budget_bytes(st.settings.get(settings::MEMORY_BUDGET_BYTES)));
+        let sizes = st.memory_sizes();
+        st.memory.set_limit(sizes.budget);
         st.files.set_limit(usize::try_from(st.settings.integer(settings::FILES_MAX_OPEN)).unwrap_or(usize::MAX));
         let bytes = |key| u64::try_from(st.settings.integer(key)).unwrap_or(u64::MAX);
-        let pool = u64::try_from(settings::pool_bytes(st.settings.get(settings::POOL_BYTES))).unwrap_or(u64::MAX);
+        let pool = u64::try_from(sizes.pool).unwrap_or(u64::MAX);
         st.files.set_room(bytes(settings::STORAGE_MAX_BYTES), pool, bytes(settings::LOG_SEGMENT_BYTES));
         self.tell_durability()?;
         self.tell_formats()?;
         self.apply_live(&st)?;
+        self.limit_moved(moved)?;
         self.tell_extensions()?;
         self.archive_settings_applied()?;
         self.configure_plugins()

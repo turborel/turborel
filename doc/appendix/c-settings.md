@@ -106,6 +106,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | LOG.SEGMENT_BYTES | 67108864 | INTEGER FROM 4096 TO 2147483648 | when the database is made |  |
 | LOG.SYNC_AFTER_MS | 1000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | MEMORY.BUDGET_BYTES | 1073741824 | INTEGER FROM 1048576 TO 9223372036854775807 | at once |  |
+| MEMORY.LIMIT_BYTES | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *node* |
 | MEMORY.WORK_BYTES | 268435456 | INTEGER FROM 65536 TO 9223372036854775807 | at once | *session* |
 | OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST | ON | ONE OF ON, OFF | at once | *session* |
 | OPTIMIZER.COMPUTE_KEYS_AFTER_GROUPING | ON | ONE OF ON, OFF | at once | *session* |
@@ -250,6 +251,7 @@ Each is described in a sentence.
 - LOG.SEGMENT_BYTES. The bytes after which a segment of the log is ended and the next begun.
 - LOG.SYNC_AFTER_MS. The milliseconds after a commit of LOG.COMMIT_SYNC OFF within which the log is synced, by a job of its own if nothing else syncs it first. Zero means none, the commit then synced only by the log's next sync for another reason.
 - MEMORY.BUDGET_BYTES. The bytes the database's buffer pools, work areas and caches may reserve in all, with the files of a database kept in memory, its pages, temporary tables and spills; lowering it takes back none they hold.
+- MEMORY.LIMIT_BYTES. The bytes the process may hold, which MEMORY.BUDGET_BYTES, STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES follow as it changes; zero follows the limit the program reads, as a server reads its container's, or none. Their defaults become three quarters of it for the budget and an eighth of that for the pool and the cache, and a value set is held to that budget, and to half of it for the pool and the cache. A change holds at once.
 - MEMORY.WORK_BYTES. The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. As it starts, it holds half of what is free of the grants' share, half of what the buffer pools leave of MEMORY.BUDGET_BYTES, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.
 - OPTIMIZER.MAX_PASSES. The most passes the optimizer makes over a plan.
 - PLANNER.DP_BUDGET. The connected subsets of a query's joined tables up to which ADAPTIVE join ordering finds the cheapest plan exactly. Past it the search is linearized, and parts of a greedy plan are planned again by dynamic programming until this many table entries are made.

@@ -20,6 +20,10 @@
 //! BACKUP_TARGETS shows the node's BACKUP.TARGETS as it holds now, so a
 //! reader sees where backups may go and that a SIGHUP took the file's list
 //! (RULES.md D3055).
+//!
+//! It shows the memory limit the database follows, null for none, and
+//! where it is read from, with the budget and the buffer pool held to it,
+//! and the bytes reserved of the budget (RULES.md D2963).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,6 +49,12 @@ const WORK: [&str; 9] =
     ["ROWS_READ", "ROWS_WRITTEN", "BYTES_RECEIVED", "BYTES_SENT", "POOL_HITS", "POOL_MISSES", "PAGES_READ", "PAGES_WRITTEN", "LOG_BYTES"];
 /// The characters of BACKUP_TARGETS, as many as BACKUP.TARGETS holds.
 const TARGETS_LENGTH: u32 = 65_536;
+/// The columns of the budget and pool held to the memory limit, after the
+/// limit and its source, never null, in order (RULES.md D2963).
+const MEMORY: [&str; 3] = ["MEMORY_BUDGET", "MEMORY_RESERVED", "POOL_BYTES"];
+/// \[DESIGN\] The longest word a limit's source is shown by, of
+/// `LimitSource::kind`.
+const SOURCE_LENGTH: u32 = 32;
 
 /// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
 pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts, pub(crate) Counting);
@@ -74,6 +84,8 @@ impl SystemTable for Server {
         columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
         // [DESIGN] The node's targets of backups (RULES.md D3055).
         columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
+        columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
+        columns.extend(MEMORY.map(counted));
         columns
     }
 
@@ -88,6 +100,8 @@ impl SystemTable for Server {
         let work = self.2.now().unwrap_or_default();
         let sessions = work.sessions;
         let or_null = |n: Option<u64>| n.map_or(Value::Null, count);
+        let memory = seen.memory();
+        let bytes = |n: usize| count(u64::try_from(n).unwrap_or(u64::MAX));
         Ok(vec![vec![
             read(&shown.busy),
             read(&shown.waiting),
@@ -111,6 +125,11 @@ impl SystemTable for Server {
             work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
             time(utc_of_unix(shown.started.get())),
             Value::Char(seen.state.settings().word(BACKUP_TARGETS).into()),
+            memory.followed.limit.map_or(Value::Null, bytes),
+            Value::Char(memory.followed.source.into()),
+            bytes(memory.budget),
+            bytes(memory.reserved),
+            bytes(memory.pool),
         ]])
     }
 }

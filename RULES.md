@@ -1194,6 +1194,7 @@ as the core of its verification approach (§8).
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
+| D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -1201,6 +1202,8 @@ as the core of its verification approach (§8).
 | D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
 | D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
 | D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
+| D2907 | A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one |
+| D2908 | A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
 | D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
@@ -1208,7 +1211,17 @@ as the core of its verification approach (§8).
 | D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
-| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
+| D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience |
+| D2918 | A login refused as its database is opened again has SQLSTATE 08T02 of its own, and a client makes its round of the hosts again on it within its connect timeout |
+| D2930 | ALTER DATABASE REPLICATION MEMBERS of a database kept by no group asks the grouping its server set to make it a group of one in place, and is refused where none was set |
+| D2931 | `Database::regroup` recovers the database and closes it cleanly in place, has its directory changed, and opens it over the group's log, or serves again as it was |
+| D2932 | The journal of a group made in place begins where the database's log ended, and the member file written last is the change's commit point, settled as the node starts |
+| D2933 | The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts |
+| D2934 | A group shrunk to one member stays a group of one, not a database alone |
+| D2935 | A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time |
+| D2936 | A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before |
+| D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
+| D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -1216,6 +1229,12 @@ as the core of its verification approach (§8).
 | D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
 | D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
 | D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
+| D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
+| D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
+| D2963 | INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told |
+| D2964 | turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate |
+| D2965 | The databases a server serves each follow an equal share of the process's limit |
 | D3000 | MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped |
 | D3001 | The owner grants and revokes each predefined role, and a holder of USER_ADMIN grants and revokes MONITOR and BACKUP for the users it manages |
 | D3002 | A holder of OPERATOR sets the operator's settings, moves a group's primary and makes and drops copies, never signing in as the owner |
@@ -1227,6 +1246,11 @@ as the core of its verification approach (§8).
 | D3008 | A holder of OPERATOR sees the rows of DATABASE_COPIES, and of REPLICAS with each address held back |
 | D3009 | A holder of OPERATOR may set SERVER.TLS_CLIENT_CA, so the role is granted as the trust of the users who sign in by certificate would be |
 | D3010 | OPERATOR and REPLICATION_ADMIN share the move of the primary, the members stay REPLICATION_ADMIN's, and USER_ADMIN manages no holder of either |
+| D3020 | A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away |
+| D3021 | A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff |
+| D3022 | The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did |
+| D3023 | A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's |
+| D3024 | The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF |
 | D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
 | D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
 | D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
@@ -1244,6 +1268,7 @@ as the core of its verification approach (§8).
 | D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
+| D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
 | D3100 | A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log |
 | D3101 | A log group's member is the real driver over a relay, its standby, and the claim's epoch is its record's position |
@@ -1257,7 +1282,11 @@ as the core of its verification approach (§8).
 | D3109 | A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record |
 | D3110 | A whole number the command line or the configuration file gives a text setting is its digits |
 | D3111 | A compute node listens for clients only once its range takes writes |
+| D3112 | A sync through a promoted database's log is answered by what its own service committed, never by a later service's start |
 | D3113 | A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread |
+| D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
+| D3201 | Statistics whose pass found no row are not given of a table holding rows |
+| D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -1266,6 +1295,13 @@ as the core of its verification approach (§8).
 | D3215 | `turboreld tls init` makes a database its own certificate authority and its server's certificate, and turns TLS on with them |
 | D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
 | D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
+| D3270 | A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting |
+| D3271 | A recovery's outcome is STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and, when recovered, the log position its database had applied as it first held the new verifier |
+| D3272 | The outcome is a file of version 1 beside the request, written whole, after the request by the command and before the request's removal by the node |
+| D3273 | A node reads the outcome as it starts, so it survives a restart, and a later recovery staged replaces it |
+| D3274 | INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER |
+| D3275 | The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none |
+| D3276 | Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row |
 
 ### The project
 
@@ -22203,9 +22239,9 @@ gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread. A table made in this run, and every later pass, are
-gathered by the maintenance thread, so D473 keeps a table no plan reads
-from being gathered.
+maintenance thread. A table made in this run gathers its first once
+rows are committed to it (D3200). Every later pass is the maintenance
+thread's, so D473 keeps a table no plan reads from being gathered.
 
 For the bound to hold of the column store a sampled pass must cost its
 sample, not read the header of every group or list and hash every row
@@ -30165,7 +30201,7 @@ learns from the database's position that the log is committed that far
 
 While a database is opened again in place, its state is that before it
 was first opened, then its checkpoint's. A login meanwhile is refused
-with SQLSTATE 08004 (`Database::refuse_while_reopening`), not counted
+with SQLSTATE 08T02 (`Database::refuse_while_reopening`), not counted
 as a failed login. A session of an earlier service is refused with
 SQLCODE -919, SQLSTATE 08006, a connection lost, which clients and
 pools take as a reason to connect again. SQLCODE -910, the class of
@@ -30183,7 +30219,7 @@ node alone until its next reopen. So the call keeps the service it was
 admitted under, and each change of the definitions it makes, a restore
 point and a reconfiguration of the group included, is refused as its
 statement would be as it begins. That is SQLSTATE 08006 once a reopen
-has begun its service, and 08004 for a session begun while the database
+has begun its service, and 08T02 for a session begun while the database
 is being opened again. The check is made under the turn to change the
 definitions (D57). It covers every statement that changes the
 definitions outside a transaction. They are CREATE, ALTER and DROP USER,
@@ -30436,14 +30472,14 @@ database is opened again, but only one that begins then.
 So a login keeps the service it began in (`Database::login_service`).
 An exchange that refuses it is first asked whether the database was
 opened again since, or is being opened (`Database::refuse_reopened_since`).
-If it was, the login is rejected with SQLCODE -919, SQLSTATE 08004, as
+If it was, the login is rejected with SQLCODE -919, SQLSTATE 08T02, as
 one that begins during a reopen is, and no failure is counted, since the
 refusal says nothing of the password. A login accepted needs no such
 check, its session refused as of an earlier service (D1413) or of a user
 dropped (D43).
 
 The test begins a login on a following database, opens it again in
-place, and finds the login rejected with 08004, and one begun after it
+place, and finds the login rejected with 08T02, and one begun after it
 taken, the user there. A mutation lets a login begun before a reopen
 through.
 
@@ -30478,7 +30514,7 @@ ticks past the last try (`MOST_WAITS` in `driver/job.rs`).
 
 On a full disk the database's opening again fails too, of I/O, so it is
 tried again with the journal (D57). Meanwhile logins are refused with
-SQLSTATE 08004, as the database is being opened again. The database is
+SQLSTATE 08T02, as the database is being opened again. The database is
 deposed and opened again on each try, though the replica fails again
 before it moves on, as one started again in a view change does writing
 its view as it starts. Its job asks for that whatever the turn met, and
@@ -32005,7 +32041,7 @@ does. No new frame, message or role is needed.
   serve, since a primary deposed can learn that only from the group.
 - Clients see what a view change shows them. A session of the old
   primary fails with SQLSTATE 08006 as its service ends (D1413), and a
-  login while the database opens again is refused with 08004.
+  login while the database opens again is refused with 08T02.
 
 The simulator's plan `handing` asks a primary hand-overs at random to a
 member at random, through partitions, crashes and lost journals, both
@@ -37104,8 +37140,9 @@ uniform from 1 to twice its mean less 1, by SplitMix64
 (`vector/random.rs`), seeded by the time of the session's first
 statement. Its mean is the statements the session runs in a CPU_EVERY
 by its rate averaged over the last 16 seconds, and at most twice the
-last mean and 1 more, so a new session's first reads come quickly and
-its rate is learnt in a few. The rate is computed as each countdown is
+last mean and 1 more, so its rate is learnt in a few reads. A new
+session's first countdown is drawn from the mean the database last
+learnt (D2892). The rate is computed as each countdown is
 drawn (`Sampling::averaged`), each span between reads weighing by its
 time and at most the whole window, so a burst of one second moves it by
 a sixteenth of its difference and a session that slows for good is
@@ -37116,8 +37153,8 @@ share of the window. Every statement is then as likely to be read as
 the one before it, whatever came before it, and a session reads about
 one a second. Each call that is tallied counts one in the countdown, in
 CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
-the shares are of the same calls. A session's first two statements are read, as its rate is
-not yet known. A library's test sets the interval shorter
+the shares are of the same calls. A session of a database that learnt
+no mean reads its first two statements, as its rate is not yet known. A library's test sets the interval shorter
 (`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
 since the interval follows from the read's cost and not from a
 workload.
@@ -38133,6 +38170,14 @@ generation as a collapse does. Generations come from a counter kept in
 the overflow tree under a key no row has, so the two trees never repeat
 one.
 
+This is a trade, kept by decision. Rows that share one rectangle are
+read from the overflow tree, so their inserts, their joins and the
+nearest reads among them cost far less than when they filled leaf after
+leaf. A window that reads many such rows pays for it, as each row comes
+from a B-link entry decoded in turn, where an ordinary entry is read
+from its leaf as it lies (D2890). A window over rows of distinct
+rectangles reads them as before.
+
 The meta page names the overflow tree, made with the first rectangle
 that overflows. An open reads only the meta page, and the overflow tree
 is opened as an entry that names it is first read, so the open stays
@@ -38690,7 +38735,16 @@ than the methods ask. So the test profile is built at the first level of
 optimization (`Cargo.toml`). Debug assertions and overflow checks stay
 on, so every check a test reached before it still reaches, and the
 tests and their data are the same. The tests run several times faster
-on each platform, against a longer build.
+on each platform.
+
+Built with full debugging information, an optimized build of the tests
+took several times as long as an unoptimized one on the smallest
+runner, longer than the tests had run, and `verify` ran out of time
+building them. So the test profile carries no debugging information
+and is built whole, not in increments, and it builds in about the time
+an unoptimized one did. A test's panic still names its file and line,
+which the program keeps apart from its debugging information, and a
+backtrace still names its functions.
 
 `cargo xtask verify` builds the examples with the test profile too, so
 the plug-in tests find them in the same build directory and the tree is
@@ -38745,7 +38799,7 @@ tree. That scan copies each entry it takes into its own buffer, and its
 iterator gave each row as a new key and a new value, two allocations
 and two copies a row, beside the scan's first reads of one entry and
 then sixteen. A window over rows sharing one rectangle so gave each of
-them several times slower than a window over as many ordinary entries,
+them more slowly than a window over as many ordinary entries,
 which the R-tree reads as one copy of each leaf.
 
 The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
@@ -38760,6 +38814,39 @@ ends (D2752), so a turn reads what a scan of the overflow tree would.
 The share is a leaf's, so the rows held are as many as the scan holds of
 its own leaf, however many rows share the rectangle. Dropping a
 generation reads all its rows in one turn, as it gathered them before.
+
+#### D2892. A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one
+
+A session learnt its rate from nothing (D2546). Its first two statements
+read the CPU clock, and each countdown after was at most twice the last
+and 1 more, so a session of a few dozen statements read it at several
+of them, each read a system call and the kernel's formatting at the
+first spans of the statement's work (D2901). A database of many short
+sessions, a pool's connections or the threads of an embedded caller,
+so read it at a share of its statements that no long session pays, and
+the cost was a session's count of statements and not its time, which
+D2542 bounds.
+
+So each mean a session learns of its rate is left to the database
+(`Statements::cpu_sampling`), and a new session's first statement draws
+its first countdown from the last one left (`Sampling::begun`). A
+session of a busy database is then read about as often as one of its
+long sessions is, a statement in each CPU_EVERY of its rate, and its
+growth from that mean is as D2546 says. Of a database that learnt none,
+or learnt 1, the first statement is read as before. A session slower
+than the one that left the mean would wait long for its first read, so
+one read at none for an interval draws its countdown again from its own
+rate since it began, the statements it ran over the time they took
+(`Sampling::unread`). It is read then within a countdown of about its
+statements in an interval. Every countdown is still drawn uniform, so
+every statement of a session is as likely to be read as the one before
+it, and CPU_MICROS scaled by CALLS over CPU_CALLS estimates as D2547
+says. The mean is one word stored and loaded relaxed, and a session
+that stores it as another loads it leaves one of two learnt means, so
+no lock is taken. A unit test runs a session for a second, holds that
+its mean is left, that a new session of a database that learnt a large
+mean reads none of its first statements, and that a slow one is read
+within a few statements and then at each.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
@@ -38886,6 +38973,31 @@ the key on the stack and decodes the entry in place
 (`index/fulltext/search.rs`), and allocates nothing for it. What is
 given is as before.
 
+#### D2907. A hash table's look up of a key holds the scan of its tree boxed, made only for a key that has one
+
+D2751 gave a key whose entries outgrow a page a B-link tree, and the
+reader of a key's values (`engine/hash/values.rs`) a place for the scan
+of it. That place held the scan itself, several hundred bytes, so every
+look up of a key built, moved and freed a reader that large, though few
+keys have a tree. A UNIQUE check looks up a key that is absent and costs
+little else, so it paid for the space. The scan is now boxed, made only
+when a key's chain names a tree, and the reader of a key with none is
+small. The reader's steps are inlined. What is read is as before.
+
+#### D2908. A B-link index's range is bounded below by a key with room for an entry's row id, so its scan grows no bound
+
+A forward scan of a B-link tree bounds itself past the last entry it
+took by writing that entry's key into its lower bound's bytes (D840), so
+it allocates no bound per leaf. An index's range of an equality probe
+was bounded below by its value's anchor, made with room for the anchor
+alone. The first entry the scan took, the anchor and a row id, did not
+fit, so every search of one key grew its bound once, a realloc that
+copied it. Under an allocator with a lock per arena that was a lock
+taken by every search. The range's bounds are now made with room for
+each value and an entry's row id after them (`bound_room` in
+`index/blink.rs`), and the anchor is written into that room rather than
+made apart and joined. A search of one key allocates its bound once.
+
 #### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
 
 The owner alone gives the owner a new password (D43, D2749), so a lost
@@ -38998,12 +39110,12 @@ or their machines are reused, so the state taken out keeps the highest
 number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
 a new member numbered no higher, as for any group.
 
-#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord
+#### D2917. A login refused as its database is opened again is connected again by the program's tests within their patience
 
 A replica's database is opened again in place as its node starts, as
 it is deposed, and as a member taken out first serves alone. Until it
 is open its users and rows are those of its last checkpoint, so a login
-meanwhile is refused with SQLCODE -919 and SQLSTATE 08004, as is one
+meanwhile is refused with SQLCODE -919 and SQLSTATE 08T02, as is one
 during which it was opened again (D1413, D1427). The refusal is right,
 and it passes. A test of the program that connected once, at a moment a
 test runner's load put inside a reopen, failed at random.
@@ -39012,25 +39124,263 @@ So the tests' logins at a member (`turboreld/test/replication.rs`
 `past_reopen`) connect again while refused for a reopen, each 20 ms,
 for at most the patience every step of a group is given, as a reopen
 applies what the group committed past the database's checkpoint, which
-is such a step. A refusal is a reopen's only if its message says the
-database is opened again, as other refusals share the SQLSTATE. Any
-other outcome is taken at once, and the last refusal past the bound
-fails the test. Every helper that logs in at a member does so, and none
-sleeps a set time.
+is such a step. A refusal is a reopen's by its SQLCODE and SQLSTATE
+alone, -919 and 08T02 (D2918). Any other outcome is taken at once, and
+the last refusal past the bound fails the test. Every helper that logs
+in at a member does so, and none sleeps a set time.
 
 The manual's examples run on a group of three in one process
 (`cli/test/manual/replication.rs`, `spreading.rs`) made their owner as
 soon as the first member served, and a view change as the members
-settled could depose it before the change committed. They now make the
-owner, and make it own the database, again until each shows done,
-within the same bound.
+settled could depose it before the change committed, or end the
+examples' session between two examples. The setup now makes the owner,
+and makes it own the database, again until each shows done, and then
+waits, within the same bound, until the group has settled. The first
+member serves a view whose reads it confirmed, so no view change is
+under way there, and every member knows that view and no other, linked
+to every member. Only then do the examples begin.
 
-The client and the command-line client do not connect again of their
-own accord. A refusal for a reopen is told only by its message, which
-a client is not to read, and an application may prefer another member
-of its target list (D201), which the client already tries next. The
-manual tells the operator that such a login is refused with 08004 and
-that the client connects again.
+The client and the command-line client connect again too (D2918).
+
+#### D2918. A login refused as its database is opened again has SQLSTATE 08T02 of its own, and a client makes its round of the hosts again on it within its connect timeout
+
+The refusal of a login while a database is opened again in place, or
+during which it was (D1413, D1427), was 08004, which a server's other
+refusals share, as past SERVER.MAX_CONNECTIONS or a user's CONNECTION
+LIMIT, or of a version not spoken. A client could tell it from them only
+by its words, which are for a person. It now has 08T02, an
+implementation-defined subclass of class 08 beside 08T01 (D2486)
+[ISO/IEC 9075-2:2023 §24.1]. The rule a failure carries names a
+standard's rule broken, and the manual cites no decision, so the
+refusal is told by its SQLSTATE and its rule stays none. The wire, the
+code and the format are as they were, and every version stays 1.
+
+The refusal passes once the database is open, which takes as long as
+applying what the group committed past the database's checkpoint. A
+client given one host gained nothing from trying the next, so the
+client library's connect (`Settings::connect`), which `turborel` and a
+pool use, makes its round of the hosts again when it kept none and one
+refused so (`client/src/failover/again.rs`). It waits first as long as
+the round took, then twice the wait before each time, so connecting
+costs the servers at most half of the time, and it makes no round whose
+wait would end past the connect timeout from the first. With no connect
+timeout it makes none, as nothing bounds the wait. 08T01 still ends the
+connecting at once, and any other failure is given as before. The low
+`connection::connect` of one address is left as it is, a single try.
+
+The test of the rule takes a round refused for a reopen as one to make
+again within the timeout and no other, by the SQLSTATE alone, never with
+no timeout, and the waits as they double. The server's tests of logins
+across a reopen read 08T02 (`server/test/reopened.rs`).
+
+#### D2930. ALTER DATABASE REPLICATION MEMBERS of a database kept by no group asks the grouping its server set to make it a group of one in place, and is refused where none was set
+
+A database served alone was made a group only by a backup restored as a
+new group's first member, at a new address, its clients told to move.
+The statement refused a database kept by no group (TB910). Now a server
+that opens a database from its directory as itself, its settings naming
+no replica, sets the database's grouping (`Grouping`, an extension point
+listed atop `src/db.rs`, `Database::set_grouping`). The statement asks
+it, once the statement's one check of its user passed, the owner or a
+holder of REPLICATION_ADMIN (D2952, D2953). The grouping makes the database the one
+member and primary of a group of one, keeping its data, its directory
+and its clients' address (D2931, D2933). The statement then adds the
+other members named by the reconfiguration it runs on any group (D1451),
+and they join by recovery, fetching the primary's state (D57). A group
+of one adds one member at a time (D2935), so the statement names the
+node's member and at most one more. Named alone, the member is the
+group, and the statement returns once it serves, told as
+`reconfigured`.
+
+A program that embeds the database sets no grouping, so the statement
+is refused there as before, and so is one whose log a group keeps
+already (`grouping_of_none`). The grouping is called with no lock held,
+on the statement's thread, and clears the thread's admission binding
+for the database's own work (`Database::unadmitted`). The binding
+belongs to the service the statement began in, which the grouping ends,
+and the work done in its place is the database's, not the session's.
+
+#### D2931. `Database::regroup` recovers the database and closes it cleanly in place, has its directory changed, and opens it over the group's log, or serves again as it was
+
+`regroup` keeps the handle, as a replica's database opened again in
+place does (D1413). It ends the service, so the sessions of the service
+before are refused (SQLSTATE 08006) and logins meanwhile too (08004),
+and their clients connect again to the same address. It opens the
+database again from its files, so recovery undoes a transaction left
+open, and closes it by a checkpoint that holds every change
+(`close_in_place`, `checkpoint_closing`), letting go of its files and
+its lock but not the handle. The file manager, shut by that close, is
+opened again on the handle (`Registry::open_again`), as the handle goes
+on and its next service opens the files. The image's `through`, where its files hold
+the log before, is what the directory's change is given
+(`Regrouping`). A database not closed cleanly, owing index entries, is
+opened again and serves on, refused.
+
+The change done, the database is set the group's log storage and opened
+over it as a follower, and its replica promotes it as it serves. A
+change that fails is undone by what made it, and the database is opened
+again over its own log and serves as it was, the failure told. A
+database opened in memory, never from files, is refused, as is one whose
+log a group keeps. Formats are unchanged at version 1. The checkpoint,
+the image and the log are those of any clean close.
+
+#### D2932. The journal of a group made in place begins where the database's log ended, and the member file written last is the change's commit point, settled as the node starts
+
+The database's files hold every record before `through`, so the group's
+journal holds none. It is begun with every position before `through`
+let go (`begin_alone`), and a state of view 0 naming the node alone,
+committed through the last of them. The replica made from it is the
+primary of view 0, as the only member and the first by number, and
+serves alone after one view change, its view timeout. Its first record
+takes `through`, so the positions of the database's log rise on, past
+those its files, its archive and its backups hold. A position 0 is
+refused, as a clean image holds the log past it.
+
+The directory is changed so that a crash leaves it alone or a group of
+one, never a state between (`group_directory`). The journal is written
+in `log.group/`. The log is moved aside to `log.alone/`, the journal
+moved to `log/`, and the file `member`, one line `number=host:port`,
+written and synced with the directory. That write is the commit point,
+and `log.alone/` is removed after. As the node starts, `settle` reads
+the member file. Without it, a log moved aside is put back, so the
+database opens alone as it was. With it, what was left aside or staged
+is removed and the member is named, which the server takes as
+REPLICATION.REPLICA and MEMBERS where its settings name no replica
+(`adopt`). The journal's log then names the members since. The member
+file is a new file, read only by this, so no format changes. It names
+the node, not the state, so an export leaves it out (`MEMBER_FILE`), as
+it leaves the lock, and a member installing one never takes the first
+member's number.
+`turborel_replication::grouped` serves any change that makes a
+directory a group of one, as of a member taken out as a group of its
+own.
+
+#### D2933. The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts
+
+The node takes the member of the lowest number named, as the first by
+number is the next epoch's primary, so the epoch the statement begins is
+led by the node whose data the group holds. The others take higher
+numbers, as any member added does (D1451). Before the database is
+touched, the node is assembled as its settings would make it a member
+(`assemble`), so a link's TLS not named refuses the statement (-910),
+and a listener is bound where it would listen and let go, so an address
+taken refuses it (-915). So does a list of more than two members, which
+could not join a group of one (D2935), before the database is touched
+rather than by the reconfiguration after. A node whose replication
+plug-ins serve is made a member only as it starts, by its settings, and
+is refused.
+
+The node started is given to what the server keeps its nodes by
+(`Keep`), so it is stopped before the database closes, as a node started
+by its settings is. The statement waits for the group of one to serve,
+four view timeouts at most (`SERVE_TICKS`), and fails, saying so, if it
+does not. The database is a group of one by then, and the statement run
+again adds the members. A database served beside the default is offered
+a grouping as the default is, its node kept with the others.
+
+#### D2934. A group shrunk to one member stays a group of one, not a database alone
+
+ALTER DATABASE REPLICATION MEMBERS naming one member is the
+reconfiguration it is of any group (D1451). The members removed are told
+so and stop. Undoing the group, setting the journal aside for a log of
+the database's own, would be D2932's change run backwards, with a crash
+point of its own, and would gain nothing. A group of one commits each
+change once its journal holds it durably, as a database alone commits
+once its log does, so it serves writes as one would. It keeps its
+journal, so members are added to it again by the same statement, its
+directory unchanged, and started again it serves alone, whatever its
+settings name.
+
+#### D2935. A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time
+
+A new member joins by VR's recovery, which waits for the answers of
+f + 1 of the members its node's settings name, f being the faults the
+quorum of those members bears [VRR §4.3]. A member answers only while it
+is normal, so one still recovering answers none. A change that kept
+fewer than f + 1 of the members it names left its new members waiting
+on one another for good. A group of one changed to three kept one
+member, and its two new members each waited for a second answer, while
+the group's commits waited for one of them. So did a group of three
+whose change replaced two members.
+
+The primary now refuses such a change as it refuses a member numbered
+again (`Vr::reconfigure`, D1421). The change keeps at least f + 1 of
+the members it names, half of them rounded up, from the group's members
+(`grouped::joinable`). A group of one or two so grows by one member at a
+time, the next added once the last has joined, and a group of three or
+more by as many as the rule allows. The database is told as of any
+refused change (SQLCODE -910). No frame or record changes, as the
+refusal is the primary's alone.
+
+#### D2936. A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before
+
+The driver serves one export to the members fetching its state, and lets
+it go once no request has come for a while (`SOURCE_IDLE_TICKS`). The
+export holds the database's checkpoints off while it lives (D57). A node
+stopped then settled its driver (`Driver::settle`), which halted it, so
+no tick came again to let the export go. Its database's close then
+waited for the checkpoints' turn for good. A node stopped within a
+second of a member's fetch, as a member joined a group just made in
+place and the group was stopped, hung there.
+
+So settling the driver lets the export go, as deposing the database
+does, and the close goes on. A member fetching then fails its request
+and begins its fetch again from whichever member serves, as when the
+export is let go for being idle.
+
+#### D2937. A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it
+
+A directory made a group of one in place names its member in its file
+`member`, and its node, started with settings that name no replica,
+takes that member (D2932). The commands on a stopped member's directory
+(D2910, D2914) asked the settings alone whether the database was a
+replica. Given the command line the node runs with, which names no
+replica, they refused it as of no group, so a group made in place could
+not be taken out or have its owner's password recovered.
+
+So each command takes the member the file names first, as the node
+would (`replication::adopt_named`), where its settings name no replica.
+It reads the file and does not settle the directory, since it holds the
+directory only after, and a server running would be settling it itself.
+A crash part way through a grouping leaves no member file, so the
+command then sees a database alone, as the node starting would.
+
+Taken out, the node is a group of one of its member, and grows back by
+ALTER DATABASE REPLICATION MEMBERS one member at a time (D2935), each
+new member numbered above every number the old group gave (D2916).
+
+#### D2938. A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing
+
+A group of three shrunk to one, a writer going on, sometimes answered
+the statement as an I/O error though the change was committed. The
+replica serves no view for a moment as its epoch ends, and its log then
+refuses each record as a connection lost (D1490). A transaction that had
+written nothing, ending in that moment, had the abort record naming its
+commit timestamp refused so, which stopped the database's changes
+(D1258). The replica served again in the next epoch, with no change of
+its database, so it halted to be started again in place (D1618). The
+statement, still waiting for its record's sync, was answered with the
+halt, an I/O error, as if the change had failed.
+
+Two things were wrong. First, that abort need not stop anything. A
+transaction with no record in the log leaves nothing open there, and
+the abort only names a timestamp a follower may wait on (D1501), which
+the next record any primary appends covers. So an abort of a transaction
+with no record, refused as a connection lost, is let go
+(`Txn::append_abort`). One of a transaction whose records reached the
+log still stops the changes, as the log would hold it open, and the
+replica is started again as D1618 says.
+
+Second, a change of members whose record was asked of the group has an
+outcome its statement may not learn. The group may have committed it as
+the replica halts, or its view or epoch ends, before the sync returns.
+So a sync that fails then is answered as a connection lost, SQLSTATE
+08006, whose outcome is unknown, never as a failure
+(`Database::reconfigure`). The client connects again and reads
+INFORMATION_SCHEMA.REPLICAS to see what the group holds. A change the
+sync confirms is answered done, as before.
+
+The tests match the answer by its SQLSTATE alone.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
@@ -39137,6 +39487,87 @@ owner grants each power apart, to whom it trusts with it. A holder can
 remove members until the group's majority is lost, or move the primary
 to a slow member, as the owner can, so the manual tells the owner to
 grant the role as it would its own power over the group.
+
+#### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
+
+The budget, the buffer pool and a store's cache were sized by their
+settings alone (D38, D2521), so a server whose container was given
+more memory or less went on with the sizes it started with. Too large,
+the container killed it; too small, the memory went unused.
+
+A program now gives a database the source of its limit
+(`Database::follow_memory`, a `LimitSource`). The core gives two. A
+container's (`Contained`) reads version 2's control groups on Linux,
+the group of `/proc/self/cgroup`'s `0::` line and each of its parents,
+taking the least `memory.max`, and `max` as none. Elsewhere, or where
+the files cannot be read, it is refused, SQLCODE -900, and the
+database follows no limit, its budgets keeping their settings, with
+why shown and told. A given one (`GivenLimit`) is a limit a program or
+a test sets. The node setting MEMORY.LIMIT_BYTES, zero unless set,
+stands over the source. The source is read as the settings are
+applied, and again each second by the job `turborel-memory` while one
+is followed, so a change is taken within seconds. The source is a
+plug-in, asked with no lock held. A library is followed by nothing
+until its program asks, so a test's sizes stay its own.
+
+#### D2961. Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them
+
+A limit read sets the defaults of MEMORY.BUDGET_BYTES to three quarters
+of it, and of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES to an eighth
+of that budget, as the built-in defaults hold the pool to an eighth of
+the budget. The quarter left is the process's own, its threads, its
+connections and what the allocator keeps. A value set is held to three
+quarters of the limit for the budget, and to half the budget for the
+pool and the cache, so a setting made for a larger machine never takes
+the process past its limit. Each is at least its setting's least. With
+no limit, the built-in defaults come back and nothing is held. The
+pool and the cache grow and shrink in place as D2521 says.
+
+#### D2962. A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back
+
+A limit that falls takes the budget below what may be reserved now. A
+statement under way would then be refused memory it had a moment ago,
+a spill area or a page of a table kept in memory. So the budget keeps
+its limit before as a grace, under which a reservation is still
+granted, until every transaction open as the limit fell has ended
+(`MemoryBudget::grace`). The job checks them each second. A new
+transaction meets the lower limit once the grace ends, and a work area
+granted after the fall takes its share of the lower budget, spilling
+sooner. The pools lower their bound at once and let their clean frames
+past it go. A checkpoint is asked, which writes the dirty ones back so
+they go too. The source is asked to give memory back to the system
+then, and each second while a pool still lets frames go, and once
+after, so the process's resident memory falls under the limit.
+
+#### D2963. INFORMATION_SCHEMA.SERVER shows the memory limit followed, its source, the budget, what is reserved and the pool, and a change is told
+
+An operator who lowers a container's limit needs to see the server
+take it. SERVER gains MEMORY_LIMIT, null for none, MEMORY_LIMIT_SOURCE,
+SETTING, CONTAINER, PROGRAM or NONE, MEMORY_BUDGET, MEMORY_RESERVED and
+POOL_BYTES. Each change of the limit is told to the diagnostics as
+`memory_limit`, information, or a warning with the message where the
+limit could not be read. `Database::memory_followed` gives the same to
+a program.
+
+#### D2964. turboreld follows its container's memory limit and gives memory back by jemalloc's purge, behind a safe call of the allocator's crate
+
+jemalloc keeps the pages a free leaves dirty, for reuse, and returns
+them as they decay, over seconds. A fall of the limit asks them back at
+once. The allocator's crate gives `purge`, one call of `mallctl`'s
+`arena.4096.purge`, every arena's, with its SAFETY comment, so the core
+and the program stay without unsafe code (R-SAFE-1). The program's
+source reads the container's limit and purges as it gives memory back.
+Built on the system's allocator, it gives back what that allocator
+gives back of itself.
+
+#### D2965. The databases a server serves each follow an equal share of the process's limit
+
+A server serves its own database and those SERVER.DATABASES lists, each
+with a budget of its own, in one process with one limit. Each follows
+the limit divided by the databases open, read afresh each second, so a
+database opened or closed moves the others' shares within seconds.
+MEMORY.LIMIT_BYTES set on one gives it its own limit in place of its
+share.
 
 #### D3000. MONITOR and BACKUP are roles of every database, kept nowhere, and a role of the name a database made earlier keeps its old rule until it is dropped
 
@@ -39284,6 +39715,107 @@ owner alone as USER_ADMIN and OPERATOR are. A holder of USER_ADMIN
 manages no holder of REPLICATION_ADMIN either, as it would otherwise
 set the holder's password, sign in as it and change the group, which the
 owner grants alone (D2749, D3005).
+
+#### D3020. A user keeps a certificate cutoff, which ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets and REFUSE NO CERTIFICATES takes away
+
+D2730 gave users that sign in by certificate alone. When a client's
+certificate is lost or its key leaks, the server could not refuse that
+user's certificates but by taking its authority out of
+SERVER.TLS_CLIENT_CA, which shuts out every user of the authority, or by
+waiting for the certificate to expire. A user now keeps a cutoff, and its
+certificates issued before it sign it in no more. The grammar of D43 is
+widened by a form of `<alter user statement>`.
+
+```text
+<alter user statement> ::= ... | ALTER USER <authorization identifier> <certificate cutoff>
+<certificate cutoff> ::=
+      REFUSE CERTIFICATES ISSUED BEFORE <cutoff time>
+    | REFUSE NO CERTIFICATES
+<cutoff time> ::= TIMESTAMP <timestamp string> | CURRENT_TIMESTAMP
+```
+
+REFUSE, CERTIFICATES, ISSUED and BEFORE are non-reserved words, read
+only there. A new cutoff takes the place of the one before, earlier or
+later, and REFUSE NO CERTIFICATES takes it away. It is a form apart, as
+SIGN IN BY is, not a `<user property>`, since CREATE USER has no
+certificate of the user yet to refuse. The API's
+`Database::refuse_certificates_before` sets it unchecked, and
+`certificate_cutoff` reads it (`db/users/cutoff.rs`). Sessions already
+signed in go on, as for a new password, and the connection controls end
+them. Stricter mappings of a certificate, by its serial number or a list
+of revoked ones, are not made, as the cutoff closes the window of a leak
+with one instant kept per user.
+
+#### D3021. A certificate signs its user in only if its notBefore is at or after the user's cutoff, an instant of UTC to the microsecond, and one whose notBefore is unread is refused while there is a cutoff
+
+The time compared is the certificate's notBefore [RFC 5280 §4.1.2.5],
+the time its authority issued it from, read by the server as the TLS
+handshake ends (`turborel_protocol::der::not_before`) and carried to the
+mechanism as `Peer::issued`. It is in seconds, and the cutoff in
+microseconds, so a cutoff within a second refuses a certificate issued
+in that second, never one issued after the statement in a later one. A
+certificate issued at the cutoff exactly is taken, as it was not issued
+before it. A timestamp string is read as a TIMESTAMP literal's, in UTC
+unless it writes its `<time zone interval>`, as a copy's point is
+(D1543), and CURRENT_TIMESTAMP is the database clock's instant as the
+statement runs, so a test's fixed clock gives it. A certificate whose
+validity cannot be read has no time to compare, and is refused while
+the user keeps a cutoff, as it cannot be shown to be issued after it. A
+cutoff in the future refuses every certificate until it passes.
+
+#### D3022. The cutoff is logged in the user's record as an alter of the user, its verifier as it was, and an image keeps the cutoffs at its end, so older records and images read as they did
+
+The cutoff must hold on every member of a group and across a restart,
+and it is an alter of the user, whose limits, way and default role go
+in the one user's record too. So it is kept in the user's entry and logged in the user's
+record, kind 16, with the user's verifier as it was. That record's byte
+after the name was 1 of a verifier kept and 0 of a user dropped. It is
+now a byte of flags. Bit 0 is the verifier kept, bit 1 that the user
+owns the database (D2791), bits 2 to 4 that its limits, its way of
+signing in and its default role follow the verifier (D2795), bit 5
+that the default role is taken away (D2797), bit 6 that the cutoff
+follows all of them as eight bytes, and bit 7 that the cutoff is taken
+away, which fills the byte. The record's `UserMade` carries the cutoff's
+change beside the rest. A record of no verifier drops its user, gives
+it nothing and changes no cutoff, so any other flag on it, both bits 6
+and 7, or a flag no record sets is refused as corrupt (SQLCODE -916). A
+record an earlier build wrote sets none of bits 6 and 7 and reads as it
+did, keeping the cutoff as it is, and so does every record of a new
+verifier or a new user. A record of a cutoff gives nothing else, and
+one user's record may both own and change a cutoff. Replay of every
+user's record goes through `Users::replay_created`, which gives the
+user what the record gives, then does what the flags say to the
+cutoff, as the statement itself does. A user dropped loses its cutoff. A
+checkpoint's image keeps the cutoffs last, after the future privileges
+(D3037), each a name and eight bytes after their count, so an image written before ends
+where they would begin and reads whole with none. The log and the image
+stay version 1, and as a log record the cutoff reaches every replica.
+
+#### D3023. A certificate issued before its user's cutoff is refused with SQLSTATE 28T01 and SQLCODE -919, checked only once the certificate is found the user's
+
+The mechanism `certificate` first finds the certificate the user's, its
+common name the user named and the user one that signs in by
+certificate (D2732), and refuses any other as before. Only then does it
+compare the cutoff (`Step::Superseded`). So a refusal by the cutoff
+tells only a client holding a verified certificate of that user, which
+knows whose it is, that its certificate is too old. That client is
+better served by a refusal it can act on, a new certificate, than by
+the words of another user's certificate. It is SQLSTATE 28T01, a
+subclass of invalid authorization specification beginning with T, which
+is the implementation's [ISO/IEC 9075-2:2023 §24.1], and SQLCODE -919,
+as every refusal of a sign-in, saying `the certificate was issued before
+<user>'s cutoff`. It is counted as a failed login and told as one.
+
+#### D3024. The owner and a holder of USER_ADMIN set the cutoff of a user they manage, any user may keep one, and USERS shows it in CERTIFICATE_CUTOFF
+
+Setting a cutoff changes a user, so it is an ALTER USER, run by the
+owner and by a holder of USER_ADMIN of the users it manages (D2743), and
+refused with 42T01 of the owner, the holders and the holder itself
+(D2748). A user that signs in by password alone may keep one, which
+holds once it signs in by certificate, so the order of the statements
+does not matter. INFORMATION_SCHEMA.USERS shows it in
+CERTIFICATE_CUTOFF, a TIMESTAMP(6) WITH TIME ZONE in UTC, null where the
+user keeps none, to those who see the user's row (D2747).
 
 #### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
 
@@ -39570,6 +40102,51 @@ for the view change, the promotion and the reads after. The bound thus
 grows with the work and with the host's own speed, and no constant is
 widened for a slow host. A member that never serves still fails the
 test, once that time is spent.
+
+#### D3082. A full-text index stops counting a document at the write that retires its version, not when the version is collected
+
+An engine keeping versions keeps the entries of a version an update
+replaced or a delete took for the readers that still see it, until
+collection takes the version (`TableStorage::gc`). A full-text index
+counted such a document in its totals and its terms' statistics until
+then. So Rank's statistics changed at whatever moment collection came.
+A statement read on one member and a part of it read on another, or two
+statements a moment apart, weighed by different counts, and the spread
+tests saw a rank spread over members differ from the one read alone.
+
+The write that retires a version now retires its entry in each index
+whose statistics Rank weighs by (`Index::retire`), with an undo entry
+that puts it back. A replica's database, which keeps the versions its
+replay replaces, retires the entry of each image before it replays, as
+its primary's write did, unless the image after has the same key and
+shares the entry. The index keeps each document's retired counts in
+memory, and its statistics leave out each document all of whose counts
+are retired, its length and its terms with it (`fulltext/retired.rs`).
+Collection takes a retired count first, and the last count of a document
+wholly retired leaves the statistics and what they leave out under one
+lock, so a reader sees no change. An add to a document wholly retired
+counts it again. An index with no such statistics, a B-tree among them,
+changes nothing, and a delete of a table with none visits no index.
+
+The undo entry is a new kind in the records a transaction's undo log
+spills to its work area. Those records live only while the transaction
+does and are never written to the log, an image or a store, so no older
+one exists to read, and the kinds before it read as they did.
+
+A database opened again holds no retired counts, as recovery takes back
+the versions it replayed over. A version the checkpoint it opened from
+left awaiting collection counts until it is collected. A replica whose
+one replay holds a row's change back to a document an older version of
+it still holds counts that document as retired until the older version
+is collected, and so does a transaction rolled back that had changed a
+row back so. Each is a bound on how long statistics may differ, not a
+count lost.
+
+The tests (`fulltext/tests/retired.rs`, `recovery/mend/replica.rs`)
+update and delete rows and then collect, roll writes back, crash with
+writes committed and under way, and follow a primary on a replica, and
+compare the ranks before and after. Before this change the ranks after
+an update counted the documents it replaced until collection.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
@@ -39861,6 +40438,24 @@ node that cannot do so within its patience exits with the cause and
 never listens. A node that later finds another has claimed its range
 stops listening as it stops (D3107).
 
+#### D3112. A sync through a promoted database's log is answered by what its own service committed, never by a later service's start
+
+A replica's driver counts the log it took over committed as it begins to
+serve (D57). A commit of an earlier service of the same replica whose
+sync still waits then would be answered by that count, though the later
+view may hold another's record where its own was, and a commit whose
+record was replaced would be acknowledged. So the driver numbers its
+services as they begin, and keeps through where the log was committed
+as each ended. The log it gives a database it promotes is of that
+service. A sync through it is answered by the driver's commits while the
+service goes on, and once it ended, by where its log was committed as
+it ended: a record committed by then is committed, as a
+reconfiguration's record is just before its database is deposed, and
+any other fails as a connection lost (D1618). An append through it once
+a later service began is refused alike. The numbers are kept in memory
+alone. No journal, record, frame or other format holds them, so every
+format and protocol stays at version 1.
+
 #### D3113. A cluster node waits by a clock it is given, and a simulator steps its nodes on one thread
 
 A log client, a compute node's store over the page nodes and a compute
@@ -39873,6 +40468,85 @@ them, and the page node's databases running their jobs only when asked
 in an order its seed draws, and a run is the same each time its seed is.
 A run that fails names its seed, which runs it again alike. The nodes a
 server starts keep their threads and the wall clock, as before.
+
+#### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
+
+A table made in this run had no statistics until the maintenance thread
+made its first pass, which the end of the transaction committing its
+rows asks for (D31, D473, D2810). A plan made before that pass ended was
+made on the fixed selectivities, and one made after it on the table's
+statistics. Which a plan was made on turned on which thread came first.
+So the same statement could be planned two ways just after its tables
+were filled. Of a small table it was planned badly, as an equality was
+taken to keep a hundredth of its rows, none of a table of a few dozen.
+A graph's edge was then read by a scan of its adjacency index and a hash
+join, where the statistics have it walked from the vertex bound before.
+
+So while JOBS.POLICY is AUTOMATIC, the plan that first asks for the
+statistics of a table made, once rows are committed to it, gathers them
+itself, as the plan first asking of a table opened does (D1092). The
+engine is asked through `TableStorage::statistics_first`, whose default
+is `statistics`. Plans asking meanwhile wait for that pass, and a first
+pass of the maintenance thread holds the same lock, so a plan asking
+during it waits for it too (D1158). The pass is made once, and bounded
+as a table of more than twice the sample's rows is sampled. A table no
+row is committed to makes no pass, and a later pass is the maintenance
+thread's, so D473 still keeps a table no plan reads from being gathered.
+
+Under MANUAL or PAUSED no thread races the plan, as the maintenance runs
+only when the program asks. A plan there is made on the fixed
+selectivities until that run, as before, which is the same at each run
+and lets a test plan a table with no statistics. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`a_table_filled_is_planned_by_its_statistics_at_once` hold it, and the
+graph's test of Expand walked either way is planned the same at each
+run. The manual's examples run under AUTOMATIC, so an estimate one
+prints of a table just filled is the statistics', the same at each run.
+
+#### D3201. Statistics whose pass found no row are not given of a table holding rows
+
+A pass of a table that held no row finds no value of any column. Read
+after rows were committed, its statistics had every comparison keep
+none of them, as a column with no least value holds none. A table
+emptied and filled again was so planned as if each filter left nothing,
+until its next pass, which the rows written make due (D1464).
+
+So statistics whose pass found no row are not given while the table
+holds rows. The planner estimates on the fixed selectivities, as of a
+table it has no statistics of, and the maintenance thread gathers them
+again. Of a table still empty they are given as they are.
+
+#### D3202. While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread
+
+D3200 made a table's first pass the asking plan's. A table filled again
+after it raced as the first pass had. A table of a few rows, gathered at
+once, then given thousands by one commit, was planned by the few rows'
+statistics until the maintenance thread made its next pass, and by the
+thousands' after it. The manual's example of a full-text search planned
+in parts printed one estimate or the other as the threads came.
+
+Statistics are outgrown when the changes since their pass outnumber the
+rows it found and REFRESH_ROWS more. The maintenance made such a pass at
+once, without waiting out its spacing (D407). So while JOBS.POLICY is
+AUTOMATIC, the plan that finds them outgrown makes that pass itself,
+unless a thread is making one. It takes no lock, and no plan ever waits
+behind such a pass. A plan that finds one running plans by the
+statistics it has. While plans ask so, a round of the maintenance leaves
+an outgrown pass to the next plan, so one session's plans read the table
+as it is, the same at each run, and no other thread races them. A round
+asked to run now still makes it. Every other pass stays the maintenance
+thread's.
+
+Only a plan being made asks so. A plan learned asks whether it still
+fits its tables (D45, D839), and a query running asks of a graph's
+start, through `State::statistics_known`, which makes no such pass. So
+a statement run again from its plan never pays for a pass. A table that
+keeps growing is gathered by a plan each time it has more than doubled,
+each pass bounded by the sample. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one` hold it, and the full-text example prints the same estimate at each
+run.
+
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 
@@ -40045,6 +40719,80 @@ again at once. On Windows the option would let a second listener take
 a port already listened on, so it is not set there, and a port left in
 TIME_WAIT does not refuse a listener. SO_REUSEPORT is never set, as it
 would let two members share a port and split its connections.
+
+#### D3270. A member keeps the outcome of its latest owner recovery after the request is removed, so a program tells a recovery superseded from one still waiting
+
+`turboreld user recover` stages a request on a stopped member, and its
+node removes the request once its database holds the new verifier or
+another (D2913). The outcome was told only in the event log, so a
+program could not tell from SQL a request superseded from one still
+waiting, as neither leaves the request and neither signs in by the
+password asked for. The member now keeps the outcome after the request
+is gone, until the next recovery staged replaces it.
+
+#### D3271. A recovery's outcome is STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and, when recovered, the log position its database had applied as it first held the new verifier
+
+STAGED is written by the command, ASKED as the node first notes the
+owner's verifier and asks, and RECOVERED or SUPERSEDED as it decides,
+with when that was. The node learns of the change by its own database
+holding the new verifier, not by the primary's answer, so it cannot name
+the record's own position. It keeps the position its database had
+applied as it first saw the change, which the node looks at each tick,
+so the record that set the verifier is at or before it. No password or
+verifier is kept or shown.
+
+#### D3272. The outcome is a file of version 1 beside the request, written whole, after the request by the command and before the request's removal by the node
+
+The file `owner-recovery-outcome` holds its format, 1, the state's byte,
+then a flag and a value for each of the staged time, the ended time and
+the position. It is written as the request is, beside its name, synced,
+renamed into place and the directory synced (D2910). The command writes
+it after the request, so a crash between leaves a request and no
+outcome, which the node shows staged at no known time, never an outcome
+of a request not there. The node writes its outcome before it removes
+the request, so a crash between decides the request again and the
+outcome stands. A step already kept is not written again. VERSIONING.md
+lists the request and the outcome.
+
+#### D3273. A node reads the outcome as it starts, so it survives a restart, and a later recovery staged replaces it
+
+The node loads the outcome as it starts, before it asks, and keeps it in
+memory beside the file for the view. So a member stopped and started
+again shows the outcome it had, ASKED again until it decides, and an
+ended outcome with the same times and position.
+
+#### D3274. INFORMATION_SCHEMA.OWNER_RECOVERY shows the outcome, a view of its own registered on a replica, not columns of SERVER
+
+The outcome belongs to a replica's node, like REPLICAS, and has a
+state, two times and a position, which as columns of SERVER would be
+null on every database of no group. So it is a view of its own,
+INFORMATION_SCHEMA.OWNER_RECOVERY, of one row or none, with STATE,
+STAGED_AT, ENDED_AT and RECOVERED_LSN, registered as the node starts, as
+REPLICAS is. A database of no group has no such view, as `user recover`
+sets its owner's password at once.
+
+#### D3275. The owner, a holder of REPLICATION_ADMIN and a holder of MONITOR see the outcome's row, and any other user sees none
+
+After a recovery superseded the requested password does not sign in, so
+a view the owner alone could read could not be read then. The view shows
+its row to the owner, to a holder of REPLICATION_ADMIN, who runs the
+group for the owner (D2952), and to a holder of MONITOR, and any other
+user sees no row, as every view MONITOR opens
+shows none to them (D520). It names nothing of a node's layout, so a
+monitor sees it whole.
+
+#### D3276. Only the member that staged a recovery shows its outcome, as only it decides it, and every other member shows no row
+
+Superseded is decided on the member that staged the request, which
+alone noted the verifier it replaces, and the change it asked for is the
+group's like any change of a user. So only that member keeps an outcome
+and shows a row. Every other member shows none, and its USERS and a
+sign-in show the owner's password as the group logged it. The test
+stages a recovery on one member, reads ASKED with no primary to log it,
+RECOVERED once the group does, and SUPERSEDED after the owner changed the
+noted password first, each again after that member restarts, all as a
+holder of MONITOR, while another member and a user of no such role show
+no row (`turboreld/test/recovery_outcome.rs`).
 
 ## 2. Project layout
 

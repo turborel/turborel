@@ -115,6 +115,15 @@ certificates clients may present, each then signing in as the user its
 common name names ([Certificates](05-users.md#certificates)). When it is
 empty, its default, no client is asked for one.
 
+The server reads the notBefore of the certificate a client presents as
+the TLS handshake ends. A user may keep a cutoff, and a certificate of
+the user issued before it is refused at sign-in with SQLSTATE 28T01,
+whatever its authorities, so a leaked key is shut out without revoking
+an authority ([Certificates issued before a
+time](05-users.md#certificates-issued-before-a-time)). A connection
+already signed in by such a certificate goes on until it is ended
+([Ending a connection](#ending-a-connection)).
+
 ### Versions and key exchange
 
 The server takes TLS 1.3 alone by default. SERVER.TLS_LEAST_VERSION 1.2
@@ -428,7 +437,7 @@ SELECT WORKERS_BUSY, STATEMENTS_WAITING, CONNECTIONS, REFUSED, CLOSED_UNTOLD FRO
 SERVER counts the database's transactions too, committed and rolled
 back, since it was opened, of every session, served or embedded. Each is
 counted as GET DIAGNOSTICS counts its session's. Of the server above, the
-owner's two earlier statements committed, after a rollback.
+owner's five earlier statements committed, after a rollback.
 
 ```sql
 ROLLBACK;
@@ -439,7 +448,7 @@ SELECT COMMITTED, ROLLED_BACK FROM INFORMATION_SCHEMA.SERVER;
 OK
             COMMITTED |          ROLLED_BACK
 ----------------------+----------------------
-                    2 |                    1
+                    5 |                    1
 (1 row)
 ```
 

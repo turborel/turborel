@@ -50,7 +50,7 @@
 //! hand-over in `vr/hand_over.rs`, the frames in `vr/frame.rs`.
 
 mod asking;
-mod frame;
+pub(crate) mod frame;
 mod hand_over;
 mod lease;
 mod normal;

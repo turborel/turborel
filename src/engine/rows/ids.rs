@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, ThreadId};
 
 use super::meta::Meta;
-use super::{KEY, RESERVE, RowTable, corrupt, meta_content};
+use super::{KEY, RESERVE, RowTable, meta_content};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::{Xxh3BuildHasher, Xxh3Map};
 use crate::storage::RowId;
@@ -177,4 +177,10 @@ impl RowTable {
             statistics: self.gathered.page(),
         }
     }
+}
+
+/// The error of a row-store table found malformed, `why` telling how.
+#[cold]
+pub(super) fn corrupt(why: &str) -> SqlError {
+    SqlError::new(Code::Corrupt, format!("[DESIGN] a row-store table is malformed: {why}"))
 }

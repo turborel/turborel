@@ -53,6 +53,15 @@ impl Database {
         Admitted { before: ADMITTED.with(|admitted| admitted.replace(Some((self.address(), service)))) }
     }
 
+    /// \[EXTENSION\] Clears this thread's binding while the binding
+    /// returned lasts, for the database's own work a call begins that ends
+    /// the service the call was admitted under, as making the database a
+    /// group of one in place does (RULES.md D2931). Its changes are the
+    /// database's own then, as a reopen's are, and refused by nothing.
+    pub(in crate::db) fn unadmitted() -> Admitted {
+        Admitted { before: ADMITTED.with(|admitted| admitted.replace(None)) }
+    }
+
     /// \[DESIGN\] Refuses a change of a call admitted under a service the
     /// database is no longer in, or while it is being opened again (RULES.md
     /// D57, D1413), as `Session::check_service` refuses a statement as it
@@ -63,7 +72,7 @@ impl Database {
     /// # Errors
     ///
     /// SQLCODE -919, with SQLSTATE 08006 if the database was opened again
-    /// since the call began, or 08004 while it is being opened again.
+    /// since the call began, or 08T02 while it is being opened again.
     pub(in crate::db) fn refuse_unadmitted(&self) -> Result<()> {
         let Some((address, service)) = ADMITTED.with(Cell::get) else { return Ok(()) };
         if address != self.address() {

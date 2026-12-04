@@ -43,6 +43,7 @@
 pub mod capabilities;
 mod consensus;
 pub mod driver;
+pub mod grouped;
 mod journal;
 mod log;
 pub mod plugin;

@@ -9,6 +9,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::functions::{ScalarFunction, ScalarRef};
 use turborel::memory::{MemoryBudget, Reservation};
 use turborel::optimizer::Optimizer;
+use turborel::threads::JobPolicy;
 use turborel::value::{DataType, Decimal, Spelled, Value};
 
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
@@ -58,10 +59,13 @@ impl ScalarFunction for Second {
 /// after plan learning, in projections and filters. This regresses the
 /// loss of preparation when cached slots were merely filled. Disabling
 /// constant folding or removing its rule independently prevents it.
+/// The maintenance runs only as a test asks, so T has no statistics and no
+/// estimate calls the function on their sample (RULES.md D3200).
 #[test]
 fn reused_plans_keep_scalar_preparation_and_respect_its_switch() {
     for mode in ["ON", "OFF", "ABSENT"] {
         let db = Database::new();
+        db.set_job_policy(JobPolicy::Manual).unwrap();
         let counts = Arc::new(Counts::default());
         db.register_scalar_function(Box::new(Second { counts: Arc::clone(&counts), held: None })).unwrap();
         db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();

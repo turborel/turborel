@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::log::record::Change;
 
 use super::limits::put_limit_values;
-use super::{SignIn, UserLimits, Users};
+use super::{CutoffChange, SignIn, UserLimits, Users};
 
 /// Its verifier is kept.
 const VERIFIER: u8 = 1;
@@ -54,6 +54,9 @@ pub struct UserMade {
     pub sign_in: Option<SignIn>,
     /// What the record does to its default role.
     pub role: RoleMade,
+    /// What it does to the user's certificate cutoff, of bits 6 and 7,
+    /// written last (RULES.md D3022).
+    pub cutoff: CutoffChange,
 }
 
 /// Writes a user's name, which of a verifier and of what `made` gives
@@ -68,7 +71,7 @@ pub(crate) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, m
         (matches!(made.role, RoleMade::To(_)), ROLE),
         (made.role == RoleMade::Taken, NO_ROLE),
     ];
-    out.put_u8(flags.iter().filter(|(set, _)| *set).fold(0, |all, (_, bit)| all | bit));
+    out.put_u8(flags.iter().filter(|(set, _)| *set).fold(made.cutoff.flag(), |all, (_, bit)| all | bit));
     if let Some(verifier) = verifier {
         out.put_bytes(verifier);
     }
@@ -81,6 +84,7 @@ pub(crate) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, m
     if let RoleMade::To(role) = &made.role {
         out.put_str(role);
     }
+    made.cutoff.put(out);
 }
 
 /// What `put_user` wrote, as a change. A record of no verifier drops its
@@ -88,14 +92,14 @@ pub(crate) fn put_user(out: &mut Vec<u8>, name: &str, verifier: Option<&[u8]>, m
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if the bytes end too soon, name a flag no record sets,
-/// give a user dropped something, or both name a default role and take it
-/// away (RULES.md D2797).
+/// SQLCODE -916 if the bytes end too soon, give a user dropped
+/// something, both name a default role and take it away (RULES.md D2797),
+/// or both set and take away a cutoff (RULES.md D3022). Every bit of the
+/// flags is one a record sets.
 pub(crate) fn user_change(r: &mut Reader<'_>) -> Result<Change> {
     let name = r.str()?;
     let flags = r.u8()?;
-    let unknown = flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE | NO_ROLE) != 0;
-    if unknown || (flags & VERIFIER == 0 && flags != 0) || flags & (ROLE | NO_ROLE) == ROLE | NO_ROLE {
+    if (flags & VERIFIER == 0 && flags != 0) || flags & (ROLE | NO_ROLE) == ROLE | NO_ROLE {
         return Err(r.corrupt(&format!("a record of user {name} has the flags {flags}")));
     }
     let verifier = if flags & VERIFIER != 0 { Some(r.bytes()?.to_vec()) } else { None };
@@ -111,7 +115,8 @@ pub(crate) fn user_change(r: &mut Reader<'_>) -> Result<Change> {
         (false, true) => RoleMade::Taken,
         (false, false) => RoleMade::Kept,
     };
-    Ok(Change::User { name, verifier, made: UserMade { owns: flags & OWNS != 0, limits, sign_in, role } })
+    let cutoff = CutoffChange::read(r, flags)?;
+    Ok(Change::User { name, verifier, made: UserMade { owns: flags & OWNS != 0, limits, sign_in, role, cutoff } })
 }
 
 impl Users {
@@ -138,6 +143,7 @@ impl Users {
             RoleMade::To(role) => self.replay_default_role(name, Some(role)),
             RoleMade::Taken => self.replay_default_role(name, None),
         }
+        self.replay_cutoff(name, made.cutoff);
     }
 }
 
@@ -160,9 +166,9 @@ mod tests {
     /// flags what follows its name. A record of an earlier build, its
     /// verifier alone or that and its ownership, reads as it was written,
     /// giving nothing more. A record taking its default role away reads so
-    /// (RULES.md D2797). A record of no verifier that gives anything, one
-    /// that both names a default role and takes it away, and a flag no
-    /// record sets, are refused as corrupt (SQLCODE -916).
+    /// (RULES.md D2797). A record of no verifier that gives anything, and
+    /// one that both names a default role and takes it away, are refused as
+    /// corrupt (SQLCODE -916).
     #[test]
     fn a_users_flags_say_what_its_record_gives() {
         let mut verifier = Vec::new();
@@ -176,8 +182,31 @@ mod tests {
         let mut both = verifier.clone();
         both.put_str("R");
         assert_eq!(read(VERIFIER | ROLE | NO_ROLE, &both).err(), Some(Code::Corrupt));
-        for flags in [OWNS, SIGN_IN, ROLE, LIMITS, NO_ROLE, VERIFIER | 64, 128] {
+        for flags in [OWNS, SIGN_IN, ROLE, LIMITS, NO_ROLE, 64, 128] {
             assert_eq!(read(flags, &verifier).err(), Some(Code::Corrupt), "flags {flags}");
+        }
+    }
+
+    /// Verifies: [EXTENSION] RULES.md D2795, D2797, D3022. Every bit of a
+    /// user's flags is one a record sets, so between them a record that
+    /// gives all it may with a cutoff set, and one that takes the default
+    /// role and the cutoff away, set all eight bits and read back as
+    /// written.
+    #[test]
+    fn every_bit_of_a_users_flags_reads_back() {
+        let all = UserMade {
+            owns: true,
+            limits: Some(UserLimits { connections: Some(1), statements: None, workers: Some(2) }),
+            sign_in: Some(SignIn::Certificate),
+            role: RoleMade::To("R".into()),
+            cutoff: CutoffChange::Set(5),
+        };
+        let none = UserMade { role: RoleMade::Taken, cutoff: CutoffChange::Taken, ..all.clone() };
+        for made in [all, none] {
+            let mut bytes = Vec::new();
+            put_user(&mut bytes, "ANN", Some(b"v"), &made);
+            let read = user_change(&mut Reader::new(&bytes, "log record")).map_err(|e| e.code);
+            assert!(matches!(read, Ok(Change::User { made: ref back, .. }) if *back == made), "{made:?}");
         }
     }
 

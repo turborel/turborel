@@ -81,6 +81,14 @@ pub fn common_name(der: &[u8]) -> Option<String> {
     name::common_name(subject(der)?)
 }
 
+/// The first second the certificate `der` is valid, its notBefore [RFC
+/// 5280 §4.1.2.5], none if it is not a certificate or its validity is not
+/// of RFC 5280's profile. The server compares it with its user's
+/// certificate cutoff (RULES.md D3021).
+pub fn not_before(der: &[u8]) -> Option<Time> {
+    validity(der).map(|((not_before, _), _)| not_before)
+}
+
 /// The subject and validity of the certificate `der`, none if it is not a
 /// certificate or its validity is not of RFC 5280's profile.
 pub fn describe(der: &[u8]) -> Option<Described> {
@@ -143,6 +151,22 @@ mod tests {
         assert_eq!(described.not_after.to_string(), "2099-12-31 23:59:59 UTC");
         let unversioned = describe(&certificate(&[(ORG, 0x0c, "Example")], &validity, false)).unwrap();
         assert_eq!((unversioned.subject.as_str(), unversioned.common_name), ("O=Example", None));
+    }
+
+    /// Verifies: [EXTENSION] RFC 5280 §4.1.2.5, RULES.md D3021. A
+    /// certificate's notBefore is read whatever its subject holds, a
+    /// UTCTime or a GeneralizedTime, and is none of DER cut short, of a
+    /// validity of one time, or of a time not of the profile.
+    #[test]
+    fn the_not_before_is_read() {
+        let utc = certificate(&[(ORG, 0x0c, "Example")], &validity_of("240101000000Z", "20991231235959Z"), true);
+        assert_eq!(not_before(&utc).map(|t| t.unix_seconds()), Some(1_704_067_200));
+        let general = [tlv(GENERALIZED_TIME, b"20250601120000Z"), tlv(GENERALIZED_TIME, b"20991231235959Z")].concat();
+        let later = certificate(&[(COMMON_NAME, 0x0c, "ann")], &general, false);
+        assert_eq!(not_before(&later).map(|t| t.to_string()).as_deref(), Some("2025-06-01 12:00:00 UTC"));
+        assert_eq!(not_before(&utc[..20]), None, "cut short");
+        assert_eq!(not_before(&certificate(&[], &tlv(UTC_TIME, b"240101000000Z"), true)), None, "one time");
+        assert_eq!(not_before(&certificate(&[], &validity_of("2401010000Z", "20991231235959Z"), true)), None, "not of the profile");
     }
 
     /// Verifies: [DESIGN] RULES.md D42, D43. A certificate's one common

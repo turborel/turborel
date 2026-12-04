@@ -409,19 +409,26 @@ async fn exchanged(
             })
             .await?;
         exchange = taken;
-        match step {
-            Step::Challenge(challenge) => wire.send_now(&Reply::Challenge(challenge)).await?,
+        let refusal = match step {
+            Step::Challenge(challenge) => {
+                wire.send_now(&Reply::Challenge(challenge)).await?;
+                None
+            }
             Step::Accept(authorization) => {
                 logins.accepted(peer);
                 return Ok(authorization);
             }
-            Step::Refuse(why) => {
-                // A refusal checked against the users of a database opened
-                // again meanwhile says nothing of the password (RULES.md D1427).
-                db.refuse_reopened_since(opened)?;
-                logins.failed(db, peer);
-                return Err(refused(why));
-            }
+            Step::Refuse(why) => Some(refused(why)),
+            // [EXTENSION] A certificate issued before its user's cutoff
+            // (RULES.md D3023).
+            Step::Superseded(why) => Some(refused(why).with_state(SqlState::CERTIFICATE_BEFORE_CUTOFF)),
+        };
+        if let Some(refusal) = refusal {
+            // A refusal checked against the users of a database opened
+            // again meanwhile says nothing of the password (RULES.md D1427).
+            db.refuse_reopened_since(opened)?;
+            logins.failed(db, peer);
+            return Err(refusal);
         }
         let Request::Answer(answer) = next(wire, services, present).await? else {
             return Err(broken("[DESIGN] a challenge is answered with Answer"));

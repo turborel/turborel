@@ -576,7 +576,7 @@ fn a_following_database_opens_through_what_its_group_knows_committed() {
 
 /// Verifies: [DESIGN] RULES.md D1427. A login begun before its database
 /// was deposed and opened again in place is refused as a connection
-/// rejected (SQLSTATE 08004), as its exchange may have read the users of
+/// rejected (SQLSTATE 08T02), as its exchange may have read the users of
 /// the state the reopen began from, which has none. Regression test
 /// (R-TEST-7). A node that listed a user refused their login as a wrong
 /// password.
@@ -593,7 +593,7 @@ fn a_login_the_database_was_opened_again_during_is_rejected_not_refused() {
     db.refuse_reopened_since(opened).unwrap();
     db.depose().unwrap();
     db.reopen().unwrap();
-    assert_eq!(db.refuse_reopened_since(opened).unwrap_err().sqlstate(), SqlState::CONNECTION_REJECTED);
+    assert_eq!(db.refuse_reopened_since(opened).unwrap_err().sqlstate(), SqlState::REOPENING);
     let again = db.login_service().unwrap();
     db.refuse_reopened_since(again).unwrap();
     assert_eq!(db.verifier("ANN").unwrap().as_deref(), Some(&b"verifier"[..]));

@@ -16,9 +16,17 @@
 //! Its first statistics are those a checkpoint saved (`stats/saved.rs`,
 //! RULES.md D1093). If none were saved, the plan that first asks gathers
 //! them itself once recovery is done, and plans asking meanwhile wait for
-//! that one pass (RULES.md D1092, D1158). If that pass fails, the
-//! database's maintenance thread gathers them (`TableStorage::maintain`),
-//! and the planner estimates without them meanwhile.
+//! that one pass (RULES.md D1092, D1158). While the maintenance runs on
+//! threads of its own, a table made gathers its first so too, once rows
+//! are committed to it, and so does a table whose changes since its last
+//! pass outnumber that pass's rows. So no plan of a table turns on whether
+//! the maintenance thread made such a pass first (RULES.md D3200, D3202).
+//! Under a policy that runs the maintenance only as the program asks, the
+//! first pass is that run's. If that pass fails, the database's
+//! maintenance thread gathers them (`TableStorage::maintain`), and the
+//! planner estimates without them meanwhile. Statistics whose pass found
+//! no row tell nothing of the rows committed since, so a table holding
+//! rows is planned as if it had none until its next pass (D3201).
 //!
 //! After that, the maintenance thread gathers them again once the table
 //! has changed past the share of its rows and the number more that its
@@ -128,6 +136,10 @@ pub(super) struct Gathered {
     /// The nanoseconds after `made` before which the next pass waits, of
     /// changes no more than the last pass's rows (`PASS_SPACING`).
     earliest: AtomicU64,
+    /// Set while plans ask as the maintenance on threads of its own has
+    /// them (`TableStorage::statistics_first`). The maintenance then leaves
+    /// an outgrown pass to the next plan (RULES.md D3202).
+    planned: AtomicBool,
     /// Where they are saved with the table's pages (`stats/saved.rs`), of
     /// a table that has pages.
     kept: Option<Arc<Kept>>,
@@ -150,6 +162,7 @@ impl Gathered {
             read: AtomicBool::default(),
             made: Instant::now(),
             earliest: AtomicU64::default(),
+            planned: AtomicBool::default(),
             kept: None,
         }
     }
@@ -244,9 +257,16 @@ impl Gathered {
     /// pass is long enough past, or if the table changed past its rows and
     /// REFRESH_ROWS more.
     fn spaced(&self) -> bool {
-        let rows = count(self.rows.load(Ordering::Relaxed));
-        let past = count(self.changes.load(Ordering::Relaxed)) > rows + count(self.refresh().rows);
-        self.asked.load(Ordering::Acquire) || past || self.since_made() >= self.earliest.load(Ordering::Relaxed)
+        self.asked.load(Ordering::Acquire) || self.outgrown() || self.since_made() >= self.earliest.load(Ordering::Relaxed)
+    }
+
+    /// Whether the changes since the last pass outnumber the rows it found
+    /// and REFRESH_ROWS more, so its statistics tell little of the table
+    /// now. REFRESH_ROWS is read only past the rows, as every plan asks
+    /// this (`made_due`).
+    fn outgrown(&self) -> bool {
+        let (seen, changes) = (self.rows.load(Ordering::Relaxed), self.changes.load(Ordering::Relaxed));
+        changes > seen && count(changes) > count(seen) + count(self.refresh().rows)
     }
 
     /// The nanoseconds since it was made.
@@ -295,7 +315,34 @@ impl Gathered {
             self.read.store(true, Ordering::Release);
         }
         let stats = self.asked_for()?;
+        // A pass that found no row knows no value of the rows held now,
+        // and would have every comparison keep none of them.
+        if stats.rows == 0 && live > 0 {
+            return None;
+        }
         Some(Changed::of(stats, self.changes.load(Ordering::Relaxed), live))
+    }
+
+    /// Whether no pass has gathered them, and a table opened is to gather
+    /// its first as asked. The plan that asks then makes the first pass
+    /// (`RowTable::gather_first`). The lock of the statistics is not taken
+    /// once a pass was made, as every plan asks this.
+    fn first_due(&self) -> bool {
+        self.passes.load(Ordering::Acquire) == 0 && self.when_asked.load(Ordering::Relaxed) && self.get().is_none()
+    }
+
+    /// Whether a plan asking while the maintenance runs on threads of its
+    /// own makes a pass, rows having been committed since the last. It does
+    /// if no pass was made (RULES.md D3200), or if the last is outgrown
+    /// (D3202).
+    fn made_due(&self) -> bool {
+        if self.changes.load(Ordering::Relaxed) == 0 {
+            return false;
+        }
+        if self.passes.load(Ordering::Acquire) == 0 && self.get().is_none() {
+            return true;
+        }
+        self.outgrown()
     }
 }
 
@@ -400,34 +447,60 @@ impl RowTable {
         self.gathered.due() && self.gathered.wanted()
     }
 
-    /// Gathers the first statistics of a table opened, on the thread of
-    /// the plan first asking for them. Those asking meanwhile wait until
-    /// they are gathered (RULES.md D1092, D1158). It is tried once, and a
-    /// failure leaves them due for the maintenance thread. A pass of the
-    /// maintenance thread holds the same lock (`gather_if_due`), so the
-    /// asking plan waits for it too.
-    fn gather_first(&self) {
+    /// Gathers the first statistics of a table opened on the thread of the
+    /// plan first asking for them, and, if `made`, those of a table made
+    /// whose first are due or whose last pass is outgrown (`made_due`).
+    /// Those asking for a first meanwhile wait until they are gathered
+    /// (RULES.md D1092, D1158, D3200). A table opened's is tried once, and
+    /// a failure leaves them due for the maintenance thread. A first pass
+    /// of the maintenance thread holds the same lock (`gather_if_due`), so
+    /// the asking plan waits for it too. Of statistics outgrown, a plan
+    /// makes the pass unless one is running, and then plans by those it
+    /// has. It takes no lock and waits on no other thread (D3202).
+    fn gather_first(&self, made: bool) {
         let gathered = &self.gathered;
-        if !gathered.when_asked.load(Ordering::Relaxed) || gathered.get().is_some() {
-            return;
+        if gathered.first_due() {
+            let mut tried = lock_builtin(&gathered.first);
+            if *tried || gathered.get().is_some() {
+                return;
+            }
+            *tried = true;
+            self.gather_unless_gathering();
+        } else if made && gathered.made_due() {
+            if gathered.get().is_none() {
+                let _first = lock_builtin(&gathered.first);
+                // A pass made while this waited may have made them current.
+                if gathered.made_due() {
+                    self.gather_unless_gathering();
+                }
+            } else {
+                // A pass running is left to end, the plan taking the
+                // statistics it has and waiting on no other thread.
+                self.gather_unless_gathering();
+            }
         }
-        let mut tried = lock_builtin(&gathered.first);
-        if *tried || gathered.get().is_some() {
-            return;
-        }
-        *tried = true;
-        // The maintenance thread at the same pass makes it instead.
+    }
+
+    /// Gathers them unless another thread is. A failure leaves them due
+    /// (`asked_for`, `due`).
+    fn gather_unless_gathering(&self) {
+        let gathered = &self.gathered;
         if !gathered.gathering.swap(true, Ordering::Acquire) {
-            // A failure leaves them due when asked for (`asked_for`).
             let _ = self.gather();
             gathered.gathering.store(false, Ordering::Release);
         }
     }
 
     /// Its statistics, as a plan asks for them (`TableStorage::statistics`).
-    /// A table opened's first are gathered by the asking.
-    pub(super) fn statistics_asked(&self) -> Option<Arc<dyn Statistics>> {
-        self.gather_first();
+    /// A table opened's first are gathered by the asking, and, if `made`
+    /// asks it (`TableStorage::statistics_first`), a table's whose first
+    /// are due or whose last pass is outgrown.
+    pub(super) fn statistics_asked(&self, made: bool) -> Option<Arc<dyn Statistics>> {
+        // Written only as it changes, as every plan asks.
+        if self.gathered.planned.load(Ordering::Relaxed) != made {
+            self.gathered.planned.store(made, Ordering::Relaxed);
+        }
+        self.gather_first(made);
         self.gathered.answer(u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX))
     }
 
@@ -437,13 +510,17 @@ impl RowTable {
     pub(super) fn gather_if_due(&self, now: bool) -> bool {
         let gathered = &self.gathered;
         let due = gathered.due() && (now || (gathered.wanted() && gathered.spaced()));
-        if !due {
+        // While plans make outgrown passes, a round leaves them to the next
+        // plan, which then reads them made at its own time (RULES.md D3202).
+        let planned = !now && gathered.planned.load(Ordering::Relaxed) && gathered.outgrown();
+        if !due || planned {
             return false;
         }
-        // A pass of a table opened holds `first`, as the asking plan's
-        // does, so a plan asking for its first statistics meanwhile waits
-        // for them and is not planned without them.
-        let _first = gathered.when_asked.load(Ordering::Relaxed).then(|| lock_builtin(&gathered.first));
+        // A first pass, or any of a table opened, holds `first`, as the
+        // asking plan's does, so a plan asking for its first statistics
+        // meanwhile waits for them and is not planned without them.
+        let first = gathered.when_asked.load(Ordering::Relaxed) || gathered.get().is_none();
+        let _first = first.then(|| lock_builtin(&gathered.first));
         if gathered.gathering.swap(true, Ordering::Acquire) {
             return false;
         }

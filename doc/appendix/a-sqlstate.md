@@ -71,6 +71,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 08006 | Connection exception: connection failure |
 | 08007 | Connection exception: transaction resolution unknown: a commit in doubt, its commit record not synced; decided when the database is opened again |
 | 08T01 | Connection exception: refused, not to be retried, as the node's operator holds the database REFUSED; its message is the operator's, and a client tries no other host |
+| 08T02 | Connection exception: refused while the database is opened again in place, as a replica's node starts, is deposed or takes over; made again once it is open, which a client does on its own within its connect timeout |
 | 09000 | Triggered action exception: a trigger's action failed; the message gives the trigger, the triggers whose actions it was nested in, and the SQLSTATE and message of the failure, each told once |
 | 0A000 | Feature not supported: valid SQL Turborel does not process |
 | 0A001 | Feature not supported: multiple server transactions |
@@ -183,6 +184,7 @@ A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 27000 | Triggered data change violation: a row changed twice by referential actions |
 | 27001 | Triggered data change violation: modify table modified by data change delta table, a referential action's change of the subject table of a FINAL TABLE |
 | 28000 | Invalid authorization specification |
+| 28T01 | Invalid authorization specification: a client's certificate, verified and of the user named, was issued before the user's certificate cutoff, ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE. SQLCODE -919 |
 | 2B000 | Dependent privilege descriptors still exist |
 | 2D000 | Invalid transaction termination: COMMIT or ROLLBACK while an ATOMIC compound statement runs |
 | 2E000 | Invalid connection name |

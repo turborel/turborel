@@ -490,6 +490,96 @@ OK
 OK
 ```
 
+## Following a memory limit
+
+A server follows the memory limit its container gives it, as version 2
+of Linux's control groups sets it in `memory.max`, and takes a raised or
+lowered limit within seconds, with no restart. Off Linux, or where the
+limit cannot be read, it is refused and told, and the budgets keep their
+settings. MEMORY.LIMIT_BYTES set stands over the container's limit, and
+does where there is none. Zero, its default, follows the container's. A
+program that embeds Turborel gives the limit it follows
+(`Database::follow_memory`), and follows none until it does.
+
+Under a limit, the default of MEMORY.BUDGET_BYTES is three quarters of
+it, and those of STORAGE.POOL_BYTES and STORAGE.CACHE_BYTES an eighth of
+that budget. The quarter left is the process's own. A value set is held
+to three quarters of the limit for the budget, and to half the budget for
+the pool and the cache. A database the server serves beside its own
+follows an equal share of the limit, the limit divided by the databases
+open.
+
+```sql
+COMMIT;
+SET DATABASE MEMORY.LIMIT_BYTES = 268435456;
+SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME IN ('MEMORY.BUDGET_BYTES', 'MEMORY.LIMIT_BYTES', 'STORAGE.CACHE_BYTES', 'STORAGE.POOL_BYTES')
+    ORDER BY SETTING_NAME;
+SELECT MEMORY_LIMIT, MEMORY_LIMIT_SOURCE, MEMORY_BUDGET, POOL_BYTES FROM INFORMATION_SCHEMA.SERVER;
+```
+
+```
+OK
+OK
+ SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------
+ MEMORY.BUDGET_BYTES                                          | 201326592                                                    | DEFAULT
+ MEMORY.LIMIT_BYTES                                           | 268435456                                                    | NODE
+ STORAGE.CACHE_BYTES                                          | 25165824                                                     | DEFAULT
+ STORAGE.POOL_BYTES                                           | 25165824                                                     | DEFAULT
+(4 rows)
+         MEMORY_LIMIT | MEMORY_LIMIT_SOURCE              |        MEMORY_BUDGET |           POOL_BYTES
+----------------------+----------------------------------+----------------------+----------------------
+            268435456 | SETTING                          |            201326592 |             25165824
+(1 row)
+```
+
+INFORMATION_SCHEMA.SERVER shows the limit followed, null for none, where
+it is read from, SETTING, CONTAINER, PROGRAM or NONE, the budget and the
+buffer pool held to it, and MEMORY_RESERVED, the bytes reserved of the
+budget. A pool set past half the budget is held to half.
+
+```sql
+COMMIT;
+SET DATABASE STORAGE.POOL_BYTES = 1073741824;
+SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTINGS
+    WHERE SETTING_NAME = 'STORAGE.POOL_BYTES';
+SELECT MEMORY_BUDGET, POOL_BYTES FROM INFORMATION_SCHEMA.SERVER;
+COMMIT;
+SET DATABASE STORAGE.POOL_BYTES = DEFAULT;
+SET DATABASE MEMORY.LIMIT_BYTES = DEFAULT;
+```
+
+```
+OK
+OK
+ SETTING_NAME                                                 | SETTING_VALUE                                                | VALUE_SOURCE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------
+ STORAGE.POOL_BYTES                                           | 1073741824                                                   | DATABASE
+(1 row)
+        MEMORY_BUDGET |           POOL_BYTES
+----------------------+----------------------
+            201326592 |            100663296
+(1 row)
+OK
+OK
+OK
+```
+
+A raised limit grows the budget, and the buffer pool and the cache grow
+in place to their new sizes. A lowered one shrinks them. The pools let
+their clean pages past the new size go at once, a checkpoint is asked so
+the dirty ones are written back and go too, and the memory freed is given
+back to the system, so the server's resident memory falls under the
+limit. A statement under way never fails for memory it had a moment
+before. Every transaction open as the limit fell may still reserve up to
+the budget before, until the last of them ends. A sort, hash join or
+grouping that starts after takes its share of the lower budget, and
+spills sooner. Each change of the limit is told in the event log,
+`memory_limit` ([Diagnostics](08-diagnostics.md)), a warning where the
+limit could not be read. The job `turborel-memory` reads the limit again
+each second while one is followed.
+
 ## Settings of plug-ins
 
 The manifest of an installed extension

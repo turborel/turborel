@@ -40,6 +40,7 @@ mod declared_types;
 mod kept_costs;
 mod keyed_loads;
 mod lane_runs;
+mod memory_limit;
 mod mended_lookups;
 mod open_time;
 mod write_costs;
@@ -81,6 +82,7 @@ mod histories;
 mod hot_rows;
 mod icons;
 mod implied_edges;
+mod in_place;
 mod index_cuts;
 mod insert_values;
 mod ivf_logged;
@@ -227,7 +229,7 @@ pub fn all() -> impl Iterator<Item = &'static [Mutation]> {
 }
 
 /// The first half of the areas, in order.
-fn first() -> [&'static [Mutation]; 34] {
+fn first() -> [&'static [Mutation]; 35] {
     [
         &super::predicates::PREDICATES,
         &super::psm::PSM,
@@ -263,6 +265,7 @@ fn first() -> [&'static [Mutation]; 34] {
         &super::default_roles::DEFAULT_ROLES,
         &super::user_admin::USER_ADMIN,
         &super::operator::OPERATOR,
+        &super::cutoff::CUTOFFS,
     ]
 }
 
@@ -444,7 +447,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newer areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 42] {
+fn grouping() -> [&'static [Mutation]; 43] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -457,6 +460,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
         &shared_chunks::SHARED_CHUNKS,
         &found_tail::FOUND_TAIL,
         &reopened::REOPENED,
+        &in_place::IN_PLACE,
         &liveness::LIVENESS,
         &durable::DURABLE,
         &links::LINKS,
@@ -491,12 +495,12 @@ fn grouping() -> [&'static [Mutation]; 42] {
     ]
 }
 
-/// The newest areas, in order, in a list of their own as `grouping`
-/// holds no more.
-fn newest() -> [&'static [Mutation]; 20] {
+/// The newest areas, in order, in a list of their own as `grouping` holds no more.
+fn newest() -> [&'static [Mutation]; 21] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
+        &memory_limit::MEMORY_LIMIT,
         &capabilities::CAPABILITIES,
         &client_memory::CLIENT_MEMORY,
         &formats::FORMATS,
@@ -518,10 +522,8 @@ fn newest() -> [&'static [Mutation]; 20] {
     ]
 }
 
-/// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's, then a following database's history's, the store's and
-/// the retained history's, as `last` holds no more, then the measures of
-/// codes', as `second` holds no more.
+/// External plug-ins' areas, in order, then the routine debugger's protocol's, then a following database's history's, the store's
+/// and the retained history's, as `last` holds no more, then the measures of codes', as `second` holds no more.
 fn plugins() -> [&'static [Mutation]; 14] {
     [
         &super::plugins::PLUGINS,

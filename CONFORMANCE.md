@@ -4399,6 +4399,7 @@ CREATE USER name [WITH] { PASSWORD 'literal' [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [WITH] PASSWORD 'literal'
 ALTER USER name SIGN IN BY { PASSWORD ['literal'] [OR CERTIFICATE] | CERTIFICATE }
 ALTER USER name [NO] CREATE ROLE
+ALTER USER name REFUSE { CERTIFICATES ISSUED BEFORE { TIMESTAMP 'literal' | CURRENT_TIMESTAMP } | NO CERTIFICATES }
 DROP USER name
 ALTER DATABASE OWNER TO name
 ```
@@ -4412,7 +4413,12 @@ keeping SCRAM-SHA-256's StoredKey and ServerKey. Each user signs in by
 password, by certificate or by either, shown in USERS' SIGN_IN, and a
 user of certificates alone keeps no verifier (RULES.md D2730 to D2736).
 Rust has `create_user_signing_in`, `set_sign_in` and `sign_in`, and
-`holds_user_admin` tells whether a user holds USER_ADMIN.
+`holds_user_admin` tells whether a user holds USER_ADMIN. A user may keep
+a certificate cutoff, and its certificates issued before it, by their
+notBefore, are refused at sign-in with SQLSTATE 28T01, shown in USERS'
+CERTIFICATE_CUTOFF (RULES.md D3020 to D3024). Rust has
+`refuse_certificates_before`, `certificate_cutoff` and
+`certificate_issued_in_time`.
 
 ### A server's connections
 
@@ -4482,10 +4488,13 @@ ALTER DATABASE REPLICATION PRIMARY TO member
 ```
 
 A member added is numbered above every number the group has given
-(D1421). The primary is handed to a member caught up by one view change
-(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's. Each
-change is told as `reconfigured` or `handed_over` with the user who ran
-it (D2954). Rust has `Database::holds_replication_admin`.
+(D1421), and a change keeps at least half the members it names, rounded
+up, so its new members can join (D2935). A database a server serves
+alone is made a group of one in place by the same statement, and its
+second member added (D2930). The primary is handed to a member caught up
+by one view change (D1490). The view is INFORMATION_SCHEMA.REPLICAS, a
+server's. Each change is told as `reconfigured` or `handed_over` with
+the user who ran it (D2954). Rust has `Database::holds_replication_admin`.
 
 ### Backups and recovery to a point in time
 
@@ -4615,7 +4624,8 @@ PARTITIONS and PARTITION_INDEXES are extensions
 
 | View | Shows |
 |---|---|
-| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| CONNECTIONS, SERVER, REPLICAS | A server's connections, each with the statement it runs, its transaction's start and what it waits on (RULES.md D520), its counts with the database's transactions committed and rolled back (RULES.md D334), the memory limit it follows with its source, budget, reserved bytes and pool (RULES.md D2963), and its replicas, SERVER and REPLICAS to a holder of MONITOR too, REPLICAS.ADDRESS NULL to it (RULES.md D2482) |
+| OWNER_RECOVERY | The outcome of the latest owner recovery staged on a member, STAGED, ASKED, RECOVERED or SUPERSEDED, with when it was staged and ended and the log position by which its database held the new password, kept across restarts, shown on that member alone to the owner, a holder of REPLICATION_ADMIN and a holder of MONITOR (RULES.md D3270 to D3276) |
 | STATEMENT_STATISTICS, STATEMENT_LATENCY | The statements run since the database opened, by normalized text and user, with their calls, times, rows, rows read and bytes spilled (RULES.md D521), their estimated CPU time, bytes, pool hits and misses, waits by kind and plan identifier (RULES.md D2540 to D2547), and their calls in fixed buckets of latency (RULES.md D2544) |
 | STATEMENT_PROGRESS | How far each running statement has gone, a row for each scan, index scan, index join and sort by its number in the plan, and for an index's build and a load, with rows done and the planner's estimate, the rows each member read of a spread part beside them, shown as CONNECTIONS is (RULES.md D2640 to D2645) |
 | TABLE_STATISTICS, INDEX_STATISTICS | Each table's rows, bytes, last change and last compaction, and each index's searches, entries read, size as its method knows it and distinct keys it counts (RULES.md D522, D992), with when their counts began (RULES.md D2550) |
@@ -5321,7 +5331,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | Text of such a number cast, or given as a parameter | 22003 [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR9b ii] |
 | This implementation's own conditions | Class TB, the subclass the SQLCODE's digits |
 | A change past the database's storage limit, or a member's of its group of replicas | 53100, of class 53, insufficient resources, which begins with a digit the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], so CLASS_ORIGIN is not ISO 9075. A change while DATABASE.READ_ONLY is ON, or while the node's DATABASE.HOLD is READ_ONLY or REFUSED, is 25006, of a read-only SQL-transaction [§14.10 GR1], the hold named first (RULES.md D1481, D1482, D2485) |
-| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. 08T01 for a refusal not to be retried, of a subclass beginning with T the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], sent while the node holds the database REFUSED, which a client gives as told and never fails over from (RULES.md D2486, D2487) |
+| A server's conditions | Class 08, with 08004 for a connection refused and 08006 for one failed. 28000 for credentials refused. 08T01 for a refusal not to be retried, of a subclass beginning with T the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1], sent while the node holds the database REFUSED, which a client gives as told and never fails over from (RULES.md D2486, D2487). 08T02, of the same kind, for a login refused while the database is opened again in place, which a client makes again within its connect timeout (RULES.md D2918) |
 | A commit whose commit record could not be synced | 08007, transaction resolution unknown [§4.29], in doubt until the database is opened again |
 | A conflict that undoes a statement | TB911 |
 | A conflict that rolls back a commit | 40001 |
@@ -5522,10 +5532,20 @@ in `memory.rs`, `db/files.rs`, `engine.rs`, `spill.rs` and
 | Setting | Default | Holds |
 |---|---|---|
 | MEMORY.BUDGET_BYTES | 1 GiB | The database's budget |
+| MEMORY.LIMIT_BYTES | 0, the node's | The bytes the process may hold, which the budget, the pool and a store's cache follow; zero follows the limit the program reads, as `turboreld` reads its container's `memory.max` of version 2's control groups on Linux, or none (RULES.md D2960) |
 | STORAGE.POOL_BYTES | 128 MiB | A database's buffer pool, of its data file, or for a database in memory shared by its engine and index methods and made with its first table |
 | (none) | 2 MiB | The pool of an engine or index method made in memory on its own |
 | MEMORY.WORK_BYTES | 256 MiB, at least 64 KiB, a session's to set | What a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds before it spills. It is granted, as it starts, half of what is free of the grants' share, half of what the buffer pools leave of the budget (RULES.md D683), reserved, but 4 MiB unreserved where that is less. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change keeps for its checks and referential actions, and a session's temporary tables' pages (RULES.md D49) |
 | SPILL.BATCH_BYTES | 16 KiB, from 4 KiB to 1 MiB | The bytes a spilled run is written in |
+
+Under a limit, the budget's default is three quarters of it and the
+pool's and the cache's an eighth of that, and a value set is held to them
+(RULES.md D2961). A limit is read again each second, so a raised one
+grows the pool within seconds. A lowered one keeps the budget before as a
+grace for the transactions open as it fell, lets the pools' frames past
+their bound go, and gives memory back by jemalloc's purge (RULES.md D2962,
+D2964). The databases a server serves share its limit equally (RULES.md
+D2965).
 
 A set function's accumulator holds its group's values in memory, past
 the work area too. LISTAGG's holds the values that fit in the 32,767

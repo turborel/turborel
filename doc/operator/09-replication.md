@@ -68,7 +68,9 @@ settings alone are each node's.
 `--owner` is given only as the group is made. A node started with it later
 over an empty directory would make a database of its own, as a new group
 of one. A node started over its files is made from them, whatever it is
-given.
+given. A database already running alone, with its data, is made a group
+in place instead ([Making a running database a
+group](#making-a-running-database-a-group)).
 
 A node starting over an empty `log/`, because it is new to the group or
 its log is lost, learns the group's state from the others before it
@@ -300,10 +302,11 @@ crash, or as it stops serving as primary, holds what it held. The
 records its group had committed that it had applied are applied again
 as it opens, before it takes a login. A login made while it is being
 opened, or one during which it was opened again, is refused with
-SQLSTATE 08004, never as a wrong password. The refusal passes once the
-database is open, so the client connects again then. Neither the client
-nor `turborel` does so of its own accord, though one given several hosts
-tries the next. A session begun before it was
+SQLSTATE 08T02, never as a wrong password. The refusal passes once the
+database is open. The client library and `turborel` connect again on
+their own within their connect timeout, each wait twice the one before,
+and one given several hosts tries the others in each round. A session
+begun before it was
 opened again fails its next request with SQLSTATE 08006, a connection
 lost, so its client connects again. So does a statement it had begun
 that changes the database outside a transaction, as CREATE USER, SET
@@ -334,7 +337,7 @@ the replica rejoins the group, and the database is opened again holding
 what the group committed. While the disk stays full each try fails, the
 journal's or the database's, and the next waits twice as long, up to 64
 ticks of REPLICATION.TICK_MS. Meanwhile a login is refused with SQLSTATE
-08004, as the database is being opened again. Once the disk has room the
+08T02, as the database is being opened again. Once the disk has room the
 replica serves again and catches up with what the group committed, with
 no restart of the server. A commit whose journal write failed stays in
 doubt.
@@ -432,6 +435,14 @@ The statement refuses a new member numbered no higher than
 every number the group has given (SQLCODE -910), even one given to a
 member since removed.
 
+The statement returns once the group has committed the change. Its
+session may instead fail with SQLSTATE 08006, a lost connection, as the
+primary's epoch ends or its replica is started again before it learns
+the commit. The change may then have been made or not, so connect again
+and read INFORMATION_SCHEMA.REPLICAS before asking it again. The
+statement never fails as if the change was not made once the group was
+asked it.
+
 A member that leaves answers the new members' requests for the state
 until a majority of them are in the new epoch, then stops, told as a
 `removed` event. Its database serves nothing from then on, neither a
@@ -445,7 +456,11 @@ Add or remove one member at a time, to a group whose members are all up
 and caught up. A group with a member recovering and another joining at
 once may not go on until one of them has caught up. A failed member is
 replaced in two changes, one that removes it and one that adds the new
-node under the next number.
+node under the next number. A new member joins by the answers of half
+the members it is told of, rounded up, and one still joining answers
+none, so the statement refuses a change that keeps fewer of the group's
+members than that (SQLCODE -910). A group of one or two so grows by one
+member at a time.
 
 Each change is told to the event log as `reconfigured`, with the
 members and `by`, the user who ran it
@@ -476,6 +491,113 @@ among them, is refused with SQLCODE -104, SQLSTATE 42000
 A holder can remove members until the group loses its majority, or move
 the primary to a member far from its clients, as the owner can. Grant
 the role as you would the owner's power over the group.
+
+## Making a running database a group
+
+A database a server serves alone from its directory is made a group of
+replicas in place, with no backup, no restore and no new address. Its
+owner, or a holder of REPLICATION_ADMIN ([Who changes the
+group](#who-changes-the-group)), runs ALTER DATABASE REPLICATION MEMBERS
+on it, outside a transaction, naming the node's own member and one member more
+([ALTER DATABASE](../sql/statements/alter-database.md)). The node takes
+the member of the lower number, at the host and port named for it. It
+keeps its data, its directory and the address its clients connect to,
+and becomes the one member and primary of a group of one. The other
+member named is then added, as the statement adds members to any group,
+so it takes a number above the node's own.
+
+The node is first given the settings its links to the other members
+need, as any member is, but REPLICATION.REPLICA and REPLICATION.MEMBERS,
+which the statement gives it. These are REPLICATION.CA and the member's
+certificate and key, or REPLICATION.TLS set to OFF on one machine, and
+REPLICATION.LISTEN if it is to listen elsewhere than at the address named
+for it. They are given as the server starts, as here, or set by SET
+DATABASE while it runs.
+
+```
+$ turboreld --dir /var/db --keys keys \
+    --set REPLICATION.CA=/etc/turborel/replicas-ca.pem \
+    --set REPLICATION.TLS_CERTIFICATE=/etc/turborel/db1-member.pem \
+    --set REPLICATION.TLS_KEY=/etc/turborel/db1-member.key \
+    --set SERVER.TLS=ON --set SERVER.TLS_CERTIFICATE=/etc/turborel/db1.pem --set SERVER.TLS_KEY=/etc/turborel/db1.key
+```
+
+Then the owner, connected to it, names the first two members.
+
+```
+ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423';
+```
+
+The statement ends every session of the database, as the database is
+opened again in place. The statement's own session ends once it
+returns. A client whose session ended fails its next request with
+SQLSTATE 08006, a lost connection, and connects again to the same
+address. A login meanwhile is refused with SQLSTATE 08004. The database
+is recovered and closed cleanly, so its files hold every change, a
+transaction left open undone. Its log is then replaced by the group's,
+which goes on from the position the log ended at, so the positions of its
+archive and its backups go on rising. Opened over the group's log, it
+serves as primary once its replica has changed its view alone, a view
+timeout later. The statement then adds the second member, and returns
+once the group of one has committed that, told as `reconfigured`.
+
+Member 2 is started as any new member is, over an empty directory, with
+settings naming the two members and its own number ([Changing the
+members](#changing-the-members)). It joins by recovery and fetches the
+primary's database. Until it has, the group of two serves nothing, as
+both its members make its majority, so reads and commits wait, and a
+change made meanwhile is committed once member 2 has caught up. None is
+lost.
+
+A third member is added once member 2 has joined, by the same statement
+on the primary naming all three, and started with settings naming the
+three. It joins as member 2 did, and the group serves on meanwhile, as
+members 1 and 2 make its majority. A member that fails as it joins holds
+nothing back then, and started again over what it left, it joins. A
+group adds members one at a time this way while it has fewer than three,
+because a new member recovers from the answers of a majority of the
+members it is told of, less one, and a member still recovering answers
+none ([Changing the members](#changing-the-members)).
+
+The node's directory names the member it took, in its file `member`, so
+the node started again is that member though its settings name no
+replica. REPLICATION.REPLICA, if given, is taken over the file. A crash
+while the statement runs leaves the database alone as it was, or a group
+of one, never a state between, and the node starting settles which. The
+commands on a stopped member's directory take the file's member too, so
+`turboreld alone` and `user recover` run with the node's own command
+line, which names no replica ([Taking a member out](#taking-a-member-out-as-a-group-of-one)).
+
+Nothing changes if the statement is refused before the database is made
+a group (SQLCODE -910), as when it names more than two members, the
+node's links' TLS is not named, or its address is taken by another
+program, or if the database could not be closed cleanly. A group of one
+that does not serve within four view timeouts fails the statement,
+saying so, and the statement is run again once it serves, to add the
+other member. A database served beside the default is made a group the
+same way, its node's settings given in the configuration file of its
+directory. A node whose replication plug-ins serve it becomes a member
+only as it starts, by its settings, and a program that embeds the
+database has no server to make it a group, so the statement is refused
+there as of a database kept by no group.
+
+## Shrinking a group to one
+
+A group is shrunk to one member by ALTER DATABASE REPLICATION MEMBERS
+naming that member alone, on the primary. Name the primary itself, so
+its sessions go on. The member kept is the next epoch's primary, as the
+first of its members, and goes on taking changes. Every other member is
+told `removed`, serves nothing from then on, and is stopped. Its
+directory is of no further use.
+
+The member kept stays a group of one, not a database alone. Its own log
+makes its quorum, so it commits each change once its journal holds it
+durably, as a database alone commits once its log does, and
+INFORMATION_SCHEMA.REPLICAS shows it alone. Started again, it serves
+alone from its log, whatever members its settings name. Members are
+added to it again by the same statement, its directory unchanged, as to
+any group. A group of one bears the loss of nothing, so take its backups
+as of a database alone.
 
 ## Recovering the owner's password
 
@@ -516,6 +638,39 @@ A member may be stopped and started again while it asks, and asks again
 until its own database holds the new password. The request is the
 member's own, so a member started again from another directory knows
 nothing of it.
+
+### Where a recovery stands
+
+The member keeps the outcome of its latest recovery after it removes the
+request, in the file `owner-recovery-outcome` of its directory, and
+shows it in INFORMATION_SCHEMA.OWNER_RECOVERY. It survives a restart of
+the member, and the next `user recover` replaces it. STATE is STAGED as
+the command writes it, ASKED once the member noted the owner's password
+and asks, RECOVERED once its database holds the new one, and SUPERSEDED
+if the owner's password changed first. STAGED_AT is when the command
+staged it, and ENDED_AT when it was recovered or superseded.
+RECOVERED_LSN is the position of the group's log the member had applied
+as it first held the new password, the record that set it at or before.
+No password or verifier is shown.
+
+Only the member that staged the recovery decides it, so only it shows a
+row. Every other member, and a member that staged none, shows none, as
+here.
+
+```sql
+SELECT STATE, STAGED_AT, ENDED_AT, RECOVERED_LSN FROM INFORMATION_SCHEMA.OWNER_RECOVERY;
+```
+
+```
+ STATE      | STAGED_AT                        | ENDED_AT                         |        RECOVERED_LSN
+------------+----------------------------------+----------------------------------+----------------------
+(0 rows)
+```
+
+A superseded recovery's password does not sign in, so the owner may not
+be able to read the view. A holder of MONITOR or of REPLICATION_ADMIN
+reads it as the owner does, and any other user sees no row
+([Monitoring](11-monitoring.md#who-sees-what)).
 
 The recovery material is the member's directory, which the command takes
 only while no server holds it and only if it holds the member's journal,

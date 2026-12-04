@@ -4,7 +4,7 @@
 
 ## NAME
 
-ALTER USER: give a user a new password, new limits, a default role or a new way of signing in, or allow it to create roles *(extension)*
+ALTER USER: give a user a new password, new limits, a default role, a new way of signing in or a certificate cutoff, or allow it to create roles *(extension)*
 
 ## SYNOPSIS
 
@@ -14,15 +14,23 @@ ALTER USER: give a user a new password, new limits, a default role or a new way 
     | ALTER USER <authorization identifier> SIGN IN BY <sign-in mechanisms>
     | ALTER USER <authorization identifier> [ NO ] CREATE ROLE
     | ALTER USER <authorization identifier> <user property>...
+    | ALTER USER <authorization identifier> <certificate cutoff>
 
 <sign-in mechanisms> ::=
       PASSWORD [ <character string literal> ] [ OR CERTIFICATE ]
     | CERTIFICATE
+
+<certificate cutoff> ::=
+      REFUSE CERTIFICATES ISSUED BEFORE <cutoff time>
+    | REFUSE NO CERTIFICATES
+
+<cutoff time> ::= TIMESTAMP <timestamp string> | CURRENT_TIMESTAMP
 ```
 
 A `<user property>`, a `<user limit>` or a `<default role>`, is as
-[CREATE USER](create-user.md) gives it. SIGN and CERTIFICATE are
-non-reserved words, and IN, BY and OR key words.
+[CREATE USER](create-user.md) gives it. SIGN, CERTIFICATE, REFUSE,
+CERTIFICATES, ISSUED and BEFORE are non-reserved words, and IN, BY, OR,
+NO, TIMESTAMP and CURRENT_TIMESTAMP key words.
 
 ## DESCRIPTION
 
@@ -42,6 +50,24 @@ it sign in by one, or the statement is refused. A user that signs in by
 certificate alone takes no password by ALTER USER ... PASSWORD either.
 INFORMATION_SCHEMA.USERS shows the way in SIGN_IN ([How a user signs
 in](../../operator/05-users.md#how-a-user-signs-in)).
+
+ALTER USER ... REFUSE CERTIFICATES ISSUED BEFORE sets the user's
+certificate cutoff *(extension)*. A certificate of the user issued
+before it, by its notBefore, signs the user in no more, and one issued
+at the cutoff or after does as before. So when a certificate is lost or
+its key leaks, a cutoff of CURRENT_TIMESTAMP refuses every certificate
+of the user issued until then, with no authority revoked, and the
+certificates issued after sign it in. A timestamp string is read in UTC
+unless it writes its time zone, and CURRENT_TIMESTAMP is the database
+clock's instant as the statement runs. A new cutoff takes the place of
+the old, one later or earlier, and REFUSE NO CERTIFICATES takes it away.
+INFORMATION_SCHEMA.USERS shows it in CERTIFICATE_CUTOFF, in UTC
+([Certificates issued before a
+time](../../operator/05-users.md#certificates-issued-before-a-time)).
+A user that signs in by password alone may keep one, which holds once
+it signs in by certificate. Sessions already signed in go on, and the
+connection controls end them ([Ending a
+connection](../../operator/06-network.md#ending-a-connection)).
 
 ALTER USER ... CREATE ROLE allows the user to create roles (see
 [CREATE ROLE](create-role.md)), and NO CREATE ROLE allows it no more.
@@ -87,7 +113,8 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    neither does it of SIGN IN BY a way that takes passwords with no
    literal. Such a user has no password to keep.
 7. A `<default role>` is written once, and names a role.
-8. Of a holder of USER_ADMIN, the user is not the owner, a holder, nor
+8. A `<timestamp string>` of a `<cutoff time>` writes a timestamp.
+9. Of a holder of USER_ADMIN, the user is not the owner, a holder, nor
    the holder itself. CREATE ROLE is given only by a holder that may
    create roles, and a `<default role>` names a role granted to the user
    or to PUBLIC and not USER_ADMIN.
@@ -103,8 +130,9 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 0A000 | -900 | A limit is past 4294967295 |
+| 22007 | -301 | The timestamp string of a cutoff writes no timestamp |
 | 25000 | -917 | The session has a transaction open |
-| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE or a whole `<user property>` is not written |
+| 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, a whole `<user property>` or a whole `<certificate cutoff>` is not written |
 | 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder gives CREATE ROLE it may not use or makes USER_ADMIN or OPERATOR a default role |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR or itself |
@@ -208,10 +236,33 @@ OK
 turborel: SQLCODE -103 (SQLSTATE 42000): a <default role> is written once (at character 34)
 ```
 
+CAROL's certificates issued before December 2026 refused, then all of
+them taken again:
+
+```sql
+ALTER USER CAROL REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-01 00:00:00';
+SELECT USER_NAME, CERTIFICATE_CUTOFF FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+ALTER USER CAROL REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP 'tomorrow';
+ALTER USER CAROL REFUSE NO CERTIFICATES;
+```
+
+```
+OK
+ USER_NAME                                                    | CERTIFICATE_CUTOFF
+--------------------------------------------------------------+----------------------------------
+ CAROL                                                        | 2026-12-01 00:00:00.000000+00:00
+(1 row)
+OK
+turborel: SQLCODE -301 (SQLSTATE 22007): 'tomorrow' is no timestamp string [ISO/IEC 9075:1992 §5.3 SR22] (at character 61)
+OK
+```
+
 ## STANDARD
 
 An extension: no part of ISO/IEC 9075 has a statement that changes a
-user, nor a limit or a default role of one, nor how it signs in. Which identifiers are authorization identifiers is
+user, nor a limit, a default role or a certificate cutoff of one, nor
+how it signs in. Which identifiers are authorization identifiers is
 implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO

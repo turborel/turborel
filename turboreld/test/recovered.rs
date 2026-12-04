@@ -39,7 +39,7 @@ pub(crate) fn stopped(running: Running) {
 
 /// The command lines of a group of three under `scratch`, each with
 /// `PASSWORD_SETTINGS`.
-fn lines(scratch: &Scratch, pki: &turborel_test_support::tls::Pki) -> Vec<Vec<String>> {
+pub(crate) fn lines(scratch: &Scratch, pki: &turborel_test_support::tls::Pki) -> Vec<Vec<String>> {
     let ports = turborel_test_support::ports::ports(3);
     (1..=3)
         .map(|me| {
@@ -71,7 +71,7 @@ pub(crate) fn new_group(lines: &[Vec<String>]) -> Vec<Running> {
 
 /// Runs `user recover` on the directory of the member of `line`, the new
 /// password `typed`, and gives what it said or why it failed.
-fn recover(line: &[String], typed: &str) -> Result<String, String> {
+pub(crate) fn recover(line: &[String], typed: &str) -> Result<String, String> {
     let mut offline = line.to_vec();
     offline.extend(["user".to_owned(), "recover".to_owned()]);
     let Command::User(config, UserCommand::Recover) = turboreld::parse(&offline).unwrap() else { panic!("user recover") };
