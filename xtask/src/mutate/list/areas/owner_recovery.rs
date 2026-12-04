@@ -21,6 +21,8 @@ const TAKEN: &str = "replication/src/vr/recovery.rs";
 const MEMBER: &str = "turboreld/src/member.rs";
 /// The test of the primary's replacement.
 const REPLACES: &str = "replication::owner::tests::a_recovery_replaces_only_the_noted_verifier";
+/// The test of a request superseded.
+const SUPERSEDED: &str = "replication::owner::tests::a_request_superseded_is_dropped_and_kept_so";
 /// The test of a node's steps.
 const STEPS: &str = "replication::owner::tests::a_node_notes_asks_and_removes_its_request";
 /// The test of the state taken out.
@@ -58,7 +60,7 @@ pub const OWNER_RECOVERY: [Mutation; 17] = [
         original: "if held == staged.verifier || held != expected {",
         replacement: "if held == staged.verifier {",
         integration: &[],
-        unit: &[STEPS],
+        unit: &[SUPERSEDED],
     },
     Mutation {
         name: "owner-recovery-unnoted",
@@ -148,7 +150,7 @@ pub const OWNER_RECOVERY: [Mutation; 17] = [
         original: "stepped(shown, (fs, dir), state, lsn)?;",
         replacement: "",
         integration: &[],
-        unit: &[STEPS],
+        unit: &[STEPS, SUPERSEDED],
     },
     Mutation {
         name: "outcome-asked-unkept",

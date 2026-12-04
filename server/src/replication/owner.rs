@@ -231,40 +231,55 @@ mod tests {
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"later", "asked again after a later change");
     }
 
-    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. Each step is
-    /// kept as the outcome, ASKED, RECOVERED and SUPERSEDED, in memory and
-    /// in its file, before the request is removed. A node's first look notes
-    /// the owner's verifier beside the request and asks; its next asks the
-    /// same though the owner's changed meanwhile to the new one, which then
-    /// removes the request. A request whose noted verifier was replaced by
-    /// another is removed unasked. With none staged there is nothing to do.
+    /// A directory for a request, its scratch kept with it.
+    fn place(name: &str) -> (turborel_test_support::Scratch, Arc<dyn FileSystem>, PathBuf) {
+        let scratch = turborel_test_support::Scratch::new(name);
+        let dir = scratch.dir.clone();
+        (scratch, Arc::new(turborel::disk::io::OsFileSystem), dir)
+    }
+
+    /// The state `shown` shows, and the one its file in `dir` keeps.
+    fn states(shown: &Shown, (fs, dir): (&Arc<dyn FileSystem>, &PathBuf)) -> (Option<State>, Option<State>) {
+        (shown.get().map(|o| o.state), super::super::outcome::kept(fs, dir).unwrap().map(|o| o.state))
+    }
+
+    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. A node's
+    /// first look notes the owner's verifier beside the request and asks,
+    /// kept as ASKED in memory and in its file; its next asks the same
+    /// though the owner's changed meanwhile to the new one, which then keeps
+    /// RECOVERED, ended, and removes the request. With none staged there is
+    /// nothing to do.
     #[test]
     fn a_node_notes_asks_and_removes_its_request() {
-        let scratch = turborel_test_support::Scratch::new("owner-recovery-next");
-        let fs: Arc<dyn FileSystem> = Arc::new(turborel::disk::io::OsFileSystem);
-        let dir = scratch.dir.clone();
-        let db = owned();
-        let shown = Shown::default();
-        let state = |shown: &Shown| shown.get().map(|o| o.state);
-        let kept = || super::super::outcome::kept(&fs, &dir).unwrap().map(|o| o.state);
+        let (_scratch, fs, dir) = place("owner-recovery-next");
+        let (db, shown) = (owned(), Shown::default());
         assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done), "none staged");
         staged::stage_owner_recovery(&fs, &dir, b"new").unwrap();
         let Next::Ask(expected, verifier) = next(&db, (&fs, &dir), &shown).unwrap() else { panic!("an ask") };
         assert_eq!((expected.as_slice(), verifier.as_slice()), (b"old".as_slice(), b"new".as_slice()));
         assert_eq!(staged::staged_owner_recovery(&fs, &dir).unwrap().unwrap().expected.unwrap(), b"old", "noted");
-        assert_eq!((state(&shown), kept()), (Some(State::Asked), Some(State::Asked)), "asked, kept");
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Asked), Some(State::Asked)), "asked, kept");
         db.set_verifier("ANN", b"new").unwrap();
         assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done));
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed once done");
-        assert_eq!((state(&shown), kept()), (Some(State::Recovered), Some(State::Recovered)));
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Recovered), Some(State::Recovered)));
         assert!(shown.get().unwrap().ended.is_some(), "ended");
+    }
 
+    /// Verifies: [DESIGN] RULES.md D2912, D2913, D3271, D3272. A request
+    /// whose noted verifier was replaced by another is removed unasked, kept
+    /// as SUPERSEDED in memory and in its file, and the other verifier
+    /// stands.
+    #[test]
+    fn a_request_superseded_is_dropped_and_kept_so() {
+        let (_scratch, fs, dir) = place("owner-recovery-superseded");
+        let (db, shown) = (owned(), Shown::default());
         staged::stage_owner_recovery(&fs, &dir, b"newer").unwrap();
-        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes new");
+        assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Ask(..)), "notes old");
         db.set_verifier("ANN", b"another").unwrap();
         assert!(matches!(next(&db, (&fs, &dir), &shown).unwrap(), Next::Done));
         assert!(staged::staged_owner_recovery(&fs, &dir).unwrap().is_none(), "removed, superseded");
-        assert_eq!((state(&shown), kept()), (Some(State::Superseded), Some(State::Superseded)));
+        assert_eq!(states(&shown, (&fs, &dir)), (Some(State::Superseded), Some(State::Superseded)));
         assert_eq!(db.verifier("ANN").unwrap().unwrap(), b"another");
     }
 }
