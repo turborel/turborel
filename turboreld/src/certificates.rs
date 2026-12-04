@@ -249,9 +249,9 @@ mod tests {
         hold(&mut params, (2024, 1, 31)).unwrap();
         assert_eq!(params.not_after, rcgen::date_time_ymd(2034, 1, 28));
         assert!(hold(&mut params, (2026, 300, 1)).is_err());
-        let made = made(&["db.example".to_owned()], (2026, 12, 4)).unwrap();
-        assert!(made.authority.starts_with("-----BEGIN CERTIFICATE-----"));
-        assert!(made.chain.starts_with("-----BEGIN CERTIFICATE-----") && made.key.contains("PRIVATE KEY"));
+        let pems = made(&["db.example".to_owned()], (2026, 12, 4)).unwrap();
+        assert!(pems.authority.starts_with("-----BEGIN CERTIFICATE-----"));
+        assert!(pems.chain.starts_with("-----BEGIN CERTIFICATE-----") && pems.key.contains("PRIVATE KEY"));
         assert!(made(&["ünicode.example".to_owned()], (2026, 12, 4)).is_err());
         let (year, month, day) = today();
         assert!(year > 2000 && (1..=12).contains(&month) && (1..=31).contains(&day), "a day of the calendar");
