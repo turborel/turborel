@@ -48,13 +48,13 @@ fn admin_commands_run_as_a_process() {
     db.set_owner("X").unwrap();
     let server = start(&db, &[]);
     let port = server.address.port().to_string();
-    let ping = program(&["admin", "-p", &port, "-U", "X", "ping"]);
+    let ping = program(&["admin", "-p", &port, "-U", "X", "--tls-mode", "disable", "ping"]);
     assert!(ping.status.success(), "{:?}", said(&ping));
     assert!(said(&ping).0.contains(" answers, in "), "{:?}", said(&ping));
-    let refused = program(&["admin", "-p", &port, "-U", "X", "kill", "999999"]);
+    let refused = program(&["admin", "-p", &port, "-U", "X", "--tls-mode", "disable", "kill", "999999"]);
     assert_eq!(refused.status.code(), Some(1), "{:?}", said(&refused));
     assert!(said(&refused).1.starts_with("turborel admin: "), "{:?}", said(&refused));
-    let unreached = program(&["admin", "-p", "1", "-U", "X", "ping"]);
+    let unreached = program(&["admin", "-p", "1", "-U", "X", "--tls-mode", "disable", "ping"]);
     assert!(!unreached.status.success());
     assert!(said(&unreached).1.starts_with("turborel admin: "), "{:?}", said(&unreached));
 }

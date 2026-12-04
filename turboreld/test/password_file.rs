@@ -19,7 +19,13 @@ const ANN: &str = "pw-of-ann\nsecond line";
 fn config(words: &[String]) -> Config {
     match parse(words).unwrap() {
         Command::Serve(config) | Command::User(config, _) => config,
-        Command::Help | Command::Version | Command::Reseal(..) | Command::Rekey(..) | Command::Alone(..) | Command::Backup(..) => {
+        Command::Help
+        | Command::Version
+        | Command::Reseal(..)
+        | Command::Rekey(..)
+        | Command::Alone(..)
+        | Command::Backup(..)
+        | Command::Tls(..) => {
             panic!("no server")
         }
     }
