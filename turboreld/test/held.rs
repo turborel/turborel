@@ -23,7 +23,7 @@ const TOLD: &str = "the database is moving, call support";
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether `done` comes true within `PATIENCE`.
-fn eventually(mut done: impl FnMut() -> bool) -> bool {
+pub(crate) fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
     while began.elapsed() < PATIENCE {
         if done() {
@@ -35,7 +35,7 @@ fn eventually(mut done: impl FnMut() -> bool) -> bool {
 }
 
 /// Where `node` listens.
-fn address(node: &Running) -> SocketAddr {
+pub(crate) fn address(node: &Running) -> SocketAddr {
     node.0[0].parse().unwrap()
 }
 
@@ -55,7 +55,7 @@ fn refusal(node: &Running, user: &str) -> Option<String> {
 }
 
 /// The rows of `sql` at `node`, as `user`, or none if refused.
-fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
+pub(crate) fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
     let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return Vec::new() };
     let found = c.query(sql).map(|o| rows(&o)).unwrap_or_default();
     drop(c.query("COMMIT"));
@@ -64,7 +64,7 @@ fn rows_at(node: &Running, user: &str, sql: &str) -> Vec<String> {
 }
 
 /// Whether `sql` is done at `node` as `user`, and committed.
-fn done_at(node: &Running, user: &str, sql: &str) -> bool {
+pub(crate) fn done_at(node: &Running, user: &str, sql: &str) -> bool {
     let Ok(mut c) = connection::connect(address(node), user, &mut Trust) else { return false };
     let taken = c.query(sql).is_ok_and(|o| done(&o) == 0) && c.query("COMMIT").is_ok();
     drop(c.terminate());
@@ -72,14 +72,14 @@ fn done_at(node: &Running, user: &str, sql: &str) -> bool {
 }
 
 /// Stops `node` and waits for its program to end.
-fn stopped(node: Running) {
+pub(crate) fn stopped(node: Running) {
     let (_, stop, thread) = node;
     stop.send(()).unwrap();
     thread.join().unwrap().unwrap();
 }
 
 /// The words of a command line, as given.
-fn words(line: &[&str]) -> Vec<String> {
+pub(crate) fn words(line: &[&str]) -> Vec<String> {
     line.iter().map(|w| (*w).to_owned()).collect()
 }
 

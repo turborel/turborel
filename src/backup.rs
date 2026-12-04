@@ -22,6 +22,7 @@
 //! archive/<timeline>.history     the timeline's ancestry, one block
 //! ```
 
+mod allowed;
 pub mod decide;
 mod directory;
 pub mod history;
@@ -35,6 +36,7 @@ pub mod timeline;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
+pub use allowed::allowed;
 pub use directory::{DirectoryProvider, DirectoryTarget};
 pub use target::{ArchiveTarget, BackupTarget, DIR_SCHEME, MEMORY_SCHEME, MemoryTarget, TargetProvider};
 

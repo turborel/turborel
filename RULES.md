@@ -1235,6 +1235,12 @@ as the core of its verification approach (§8).
 | D3036 | A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text |
 | D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
+| D3050 | The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed |
+| D3051 | A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused |
+| D3052 | A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened |
+| D3053 | SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too |
+| D3054 | The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP |
+| D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
@@ -39333,6 +39339,108 @@ the rows whose grantee is the user, PUBLIC or an enabled role, or whose
 grantor is the user or an enabled role, as USAGE_PRIVILEGES does
 [ISO/IEC 9075:1992 §21.2.12]. There is no object name, as the objects
 are still to come.
+
+#### D3050. The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed
+
+A holder of BACKUP could send every byte of the database to any
+directory of the node, made if missing, or to any scheme a provider or an
+extension serves (D166, D2481). So a credential meant for scheduled
+backups could copy the database where the operator never chose, or fill
+a disk the database needs. The node's setting BACKUP.TARGETS bounds it
+(`settings/hold/targets.rs`). It lists locations, or prefixes of
+locations, parted by `;` as PLUGINS.DIRECTORIES is, a separator no
+location needs.
+
+BACKUP DATABASE and RESCAN BACKUP TARGET name a target, and each is held
+to the list before it opens the target (`db/backup/allowed.rs`). CREATE
+RESTORE POINT names none, its record going to the log and so to the
+archive, so it has nothing to hold. CREATE DATABASE COPY writes a store's
+copy for the owner, not a backup, and is left to its own privileges.
+
+Empty, as it is by default, allows every target, so a program that embeds
+the database and an existing node behave as before. ARCHIVE.TARGET is
+always allowed, as though listed, below it too, so a backup may go beside
+the archive the operator set without listing it twice. A program's own
+calls, `Database::backup` and the others, are the host's, as the list is,
+and are not held.
+
+#### D3051. A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused
+
+The list must hold what the provider will open, not what the text looks
+like (`backup/allowed.rs`). A location's scheme is the one `scheme_of`
+finds, or `dir` if it names none, so a bare path and `dir:PATH` are one
+location, and a drive's letter is a path's. The scheme is compared whole,
+in lower case as `Targets` keys its providers, so a listed scheme allows
+no scheme it begins and a listed directory allows no other scheme.
+
+A directory's path is made absolute against the process's directory, as
+the directory target takes it. The deepest part of it that is there is
+canonicalized, its links followed, and the rest, not there yet and so no
+link, is kept as written. A listed directory is resolved the same way,
+and holds the paths at or below it, a whole step at a time, so a sibling
+whose name it begins is not held. A link inside a listed directory to one
+outside resolves outside and is refused, and a link to nothing cannot be
+resolved and is refused. Another scheme's rest is compared as text, at or
+below the listed rest, a step being parted by `/` or `\`, as a provider's
+own paths are.
+
+A location with a `..` step is refused whatever it lands on, by either
+separator and of any scheme. A directory that is not there cannot be
+canonicalized, and another scheme's provider may take the step anywhere,
+so refusing the step is the one rule that holds for all. Comparing makes
+nothing and writes nothing, so a refusal leaves no trace. A link made
+between the comparison and the backup is outside what a statement can do,
+as SQL makes no link.
+
+#### D3052. A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened
+
+A refusal by the operator's bound is an access rule violation, as every
+refusal of a privilege is, so it is SQLCODE -104 of class 42. A subclass
+beginning with T is the implementation's [ISO/IEC 9075-2:2023 §24.1], and
+42T01 is taken (D2748), so it is 42T02 (`error/targets.rs`). A client
+tells it from the plain -104 of a user who may not back up at all. The
+check runs after the user's privilege is checked and before the target
+is opened, so a directory target is never made and no history entry is
+written.
+
+#### D3053. SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too
+
+ARCHIVE.TARGET is always allowed (D3050), and the owner sets it by SQL.
+Unbounded, the owner could set it anywhere, then archive the log there or
+back up to it, and the list would bound nothing. So SET DATABASE of
+ARCHIVE.TARGET is held to BACKUP.TARGETS alike, with SQLSTATE 42T02. The
+ARCHIVE.TARGET it replaces counts for nothing in that check, and an empty
+one, which archives nowhere, is taken. An ARCHIVE.TARGET the operator
+gives by `--set` or the configuration file is the host's and is taken as
+given.
+
+#### D3054. The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP
+
+The list is the operator's bound on the node, as the hold is (D2485), so
+it is a node's setting that SQL never sets (`HOST_ONLY`). The owner is
+held to it as any holder of BACKUP is. An exception for the owner was
+weighed and declined. The owner is a user like any other at the node's
+edge, a credential that can leak, and its reach to other places is the
+same risk the list exists to bound. An operator who wants a target
+anywhere lists it.
+
+It is set by `--set` or the configuration file as the program starts.
+SIGHUP takes it again from the file with the hold (D2488,
+`turboreld/src/held.rs`), a value `--set` gave staying, and a line taken
+out putting it back to empty, as for each node's setting retaken
+(D3007). Windows has no SIGHUP, and there it changes with
+a restart.
+
+#### D3055. INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds
+
+The operator needs to see what the node holds now, after a reload, from
+a client. INFORMATION_SCHEMA.SETTINGS shows it as every setting, with
+VALUE_SOURCE NODE once given, and SERVER, the view of the node's own
+state, shows it too, in its last column BACKUP_TARGETS
+(`server/src/shown/server.rs`). It is read as the row is, from the
+database's settings, so a SIGHUP's list shows at the next read. SERVER is
+for the owner and the holders of MONITOR, who see where backups may go and
+nothing they could change.
 
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 

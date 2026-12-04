@@ -47,6 +47,7 @@ every database ([Backups and Recovery](../../operator/10-backups.md#the-role-bac
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of BACKUP |
 | 42T01 | -104 | Its user holds OPERATOR and not BACKUP |
+| 42T02 | -104 | The node's BACKUP.TARGETS lists targets and allows neither this one nor holds it under ARCHIVE.TARGET, or it takes a `..` step ([Where backups may go](../../operator/10-backups.md#where-backups-may-go)) |
 | TB910 | -910 | No provider has the scheme |
 | TBB01 | -916 | A manifest is damaged |
 | TB915 | -915 | The target cannot be read |

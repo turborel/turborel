@@ -153,3 +153,21 @@ fn a_server_counts_the_bytes_of_its_connections() {
 fn numbers(rows: &[String]) -> Vec<u64> {
     rows.first().map(|r| r.split(',').map(|n| n.parse().unwrap()).collect()).unwrap_or_default()
 }
+
+/// Verifies: [DESIGN] RULES.md D3055. INFORMATION_SCHEMA.SERVER shows the
+/// owner the node's BACKUP.TARGETS as it holds as the row is read, empty
+/// while every target is allowed and the list once the host gives it.
+/// Another user sees no row.
+#[test]
+fn a_server_shows_the_targets_of_backups() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let server = start(&db, &[]);
+    let (mut owner, mut other) = (server.connect("OWNER"), server.connect("X"));
+    let shown = "SELECT '[' || BACKUP_TARGETS || ']' FROM INFORMATION_SCHEMA.SERVER";
+    assert_eq!(rows(&owner.query(shown).unwrap()), ["[]"], "every target allowed");
+    db.set_setting("BACKUP.TARGETS", &Value::Char("/srv/backups; memory:kept".into())).unwrap();
+    assert_eq!(rows(&owner.query(shown).unwrap()), ["[/srv/backups; memory:kept]"], "as it holds now");
+    assert_eq!(rows(&other.query(shown).unwrap()), Vec::<String>::new(), "not the owner");
+}
