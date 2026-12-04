@@ -41025,6 +41025,7 @@ and would hold again for a user made later of the same name. So DROP
 USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
+
 #### D3360. A `?` compared with a character string, or whose type §9.5 combines with one's, is CHARACTER VARYING of the longest length, and one beside a binary string the longest BINARY VARYING
 
 A `?` takes the type of the other operand of a comparison, of the other
