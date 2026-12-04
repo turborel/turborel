@@ -43,20 +43,29 @@ impl Database {
         // Recovery writes the whole log. A following database's files hold
         // no change past where each table is durable (D1607).
         let newest = snapshot.storage.values().filter(logged).map(|s| s.durable_through()).max().unwrap_or(image.through);
-        let stamped = self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })?;
+        let from = oldest.min(image.start);
+        let replayed = !(image.clean && oldest >= log.end());
+        // A database recovering reads the commits past its image as its
+        // replay reads them, so it reads its log once. One following, or
+        // replaying none of it, reads them first (`stamped`).
+        let served = replayed && mode == Mode::Serve && from <= image.through;
+        let mut stamped =
+            if served { image.stamped } else { self.stamped(image, log, if mode == Mode::Serve { log.end() } else { newest })? };
         let replaying = Instant::now();
-        let (report, mut touched) = if image.clean && oldest >= log.end() {
-            self.settle_closed_loads(mode)?;
-            (None, Touched::default())
-        } else {
-            let from = oldest.min(image.start);
+        let (report, mut touched) = if replayed {
             let (report, touched) = match mode {
+                Mode::Serve if served => self.replay_stamping(log, (from, image), &mut stamped)?,
                 Mode::Serve => self.replay(&mut log.read_from(from), Definitions::From(image.through))?,
                 Mode::Follow => self.replay_to_image(log, from, image.through)?,
             };
             (Some(report), touched)
+        } else {
+            self.settle_closed_loads(mode)?;
+            (None, Touched::default())
         };
         let replay = replaying.elapsed();
+        #[cfg(feature = "test-hooks")]
+        OPENED_STAMPED.with(|s| s.set(Some(stamped)));
         let mut mended = report.unwrap_or_default();
         let (mend, rebuild, methods) = self.change(|st| {
             let reopened = st.reopening.take().unwrap_or_default();
@@ -72,6 +81,22 @@ impl Database {
         })?;
         self.mended_now(methods);
         Ok(report.map(|_| RecoveryReport { phases: OpenPhases { replay, mend, rebuild, ..mended.phases }, ..mended }))
+    }
+
+    /// Replays `log` from `from`, as `replay` does, raising `stamped` to the
+    /// commit timestamp of each commit it reads past `image`, as `stamped`
+    /// would find them (RULES.md D1607).
+    fn replay_stamping(&self, log: &dyn Log, (from, image): (Lsn, &Image), stamped: &mut Timestamp) -> Result<(RecoveryReport, Touched)> {
+        let (encodings, types) = self.openers()?;
+        let mut opened = log.read_from(from).map(|read| {
+            let (position, bytes) = read?;
+            let record = sealed::open(&bytes, &encodings, &types)?;
+            if let (Change::Commit { at, .. }, true) = (&record.change, position >= image.through) {
+                *stamped = (*stamped).max(*at);
+            }
+            Ok((position, record))
+        });
+        self.replay_records(&mut opened, Definitions::From(image.through))
     }
 
     /// \[DESIGN\] The highest commit timestamp a version its files hold, or
@@ -193,5 +218,35 @@ mod tests {
         assert!(!built_of_rows(Some(true), true, Mode::Serve), "ended");
         assert!(built_of_rows(None, true, Mode::Serve), "no run, replayed");
         assert!(!built_of_rows(None, false, Mode::Serve), "no run, reopened");
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+std::thread_local! {
+    /// The highest commit timestamp the last open from an image on this
+    /// thread found its files hold or its recovery wrote (RULES.md D1607).
+    static OPENED_STAMPED: std::cell::Cell<Option<Timestamp>> = const { std::cell::Cell::new(None) };
+}
+
+/// \[DESIGN\] (RULES.md D1607) The highest commit timestamp a version may
+/// carry that the last open of a database from its image on this thread
+/// found its files hold or its recovery wrote, the first commit timestamp
+/// of its undo store's life less one, for a test. None if no database
+/// opened so since it was last asked.
+#[cfg(feature = "test-hooks")]
+pub fn opened_stamped() -> Option<Timestamp> {
+    OPENED_STAMPED.with(std::cell::Cell::take)
+}
+
+#[cfg(feature = "test-hooks")]
+impl Database {
+    /// \[DESIGN\] The latest commit timestamp its clock has given or moved
+    /// past, for a test (RULES.md D1607).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the database is closed.
+    pub fn latest_commit_timestamp(&self) -> Result<Timestamp> {
+        Ok(self.snapshot()?.tx.stamped())
     }
 }

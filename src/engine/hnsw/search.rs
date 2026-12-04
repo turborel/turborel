@@ -89,13 +89,19 @@ pub fn search_layer<S: Source>(
             }
         }
     }
+    // [DESIGN] (RULES.md D2841) The search stops and a node is passed
+    // over by distance alone, as Algorithm 2 has it. Ordered by their ids
+    // too, nodes as near as the farthest result but of lower ids would be
+    // taken and expanded, so among many equal vectors a search would walk
+    // on until it held the lowest ids of the whole layer, and every
+    // insertion of such vectors would read all of them.
     while let Some(Reverse(c)) = candidates.pop() {
-        if results.len() >= ef && results.peek().is_some_and(|far| c > *far) {
+        if results.len() >= ef && results.peek().is_some_and(|far| c.distance.total_cmp(&far.distance).is_gt()) {
             break;
         }
         src.hop((c.id, level), visited, gauge, &mut |e, row, distance| {
             let near = Scored { distance, id: e };
-            if results.len() >= ef && results.peek().is_some_and(|far| near >= *far) {
+            if results.len() >= ef && results.peek().is_some_and(|far| near.distance.total_cmp(&far.distance).is_ge()) {
                 return;
             }
             candidates.push(Reverse(near));

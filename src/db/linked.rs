@@ -185,9 +185,14 @@ impl State {
     /// \[DESIGN\] (RULES.md D1584) What of index `name` a collection takes
     /// a version's entries from. A database following takes them only from
     /// what it mends (`mended_part`), as its primary's records take them
-    /// from a structure the log holds. None if there is no such index.
-    pub(crate) fn collected_part(&self, name: &str) -> Option<Arc<dyn Index>> {
-        if self.tx.follows() { self.mended_part(name).ok().flatten() } else { self.index_of(name).ok().map(Arc::clone) }
+    /// from a structure the log holds. Any other borrows the index, so a
+    /// collection counts no reference to it. None if there is no such index.
+    pub(crate) fn collected_part(&self, name: &str) -> Option<std::borrow::Cow<'_, Arc<dyn Index>>> {
+        if self.tx.follows() {
+            self.mended_part(name).ok().flatten().map(std::borrow::Cow::Owned)
+        } else {
+            self.index_of(name).ok().map(std::borrow::Cow::Borrowed)
+        }
     }
 
     /// \[DESIGN\] (RULES.md D1584) Fills from its table's rows the part
