@@ -32,7 +32,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	client/src	49977843b8d897bc	the client waits again with the time left after a signal, within its own timeouts module, and its crates and parts stand as told
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
-01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
+01-system	tree	replication/src	a1d070a068c9fe75	the replication crate gained the module that makes a directory a group of one in place and the refusal of a change whose new members could not join, which the overview of the system does not name
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
 01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
@@ -704,7 +704,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5d4799e81a71f8a1	
+12-replication	chapter	-	33a94c9733372ee6	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -775,12 +775,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D273	4adb5a188d9d84e9	
 12-replication	decision	D2755	85f7d999c1fa1a4a	
 12-replication	decision	D2757	6118d200b0a6627a	
-12-replication	decision	D2930		
-12-replication	decision	D2931		
-12-replication	decision	D2932		
-12-replication	decision	D2933		
-12-replication	decision	D2934		
-12-replication	decision	D2935		
+12-replication	decision	D2930	7739ae1f288289cd	
+12-replication	decision	D2931	a87c5402084243ae	
+12-replication	decision	D2932	31580ce118b9ee0c	
+12-replication	decision	D2933	24117a2a662c44db	
+12-replication	decision	D2934	161b2028008de12b	
+12-replication	decision	D2935	c6523ed168529860	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	
@@ -794,10 +794,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/log.rs#Log	c4c0f054503450a3	
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-12-replication	tree	replication/src	110ff5004dbf06cd	
+12-replication	tree	replication/src	a1d070a068c9fe75	
 12-replication	tree	replication/src/driver	3b4c6102551be379	
 12-replication	tree	replication/src/vr	a3bafb32f2338d00	
-12-replication	tree	src/db/standby	f3738aa9db826c7f	
+12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	
 13-plugins	chapter	-	d1f5df1a91b29204	
