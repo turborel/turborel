@@ -7,8 +7,8 @@
 //! OR's repeated equality left in it, the OR implied of a table not
 //! added, an index prefix counted past the limit guessed below the
 //! count, an index join priced as a probe of one column of a key of
-//! several, and a filter of no disjunction whose conjuncts' forms are
-//! written out (D2895).
+//! several, a filter of no disjunction taken apart, and constants of other
+//! text found the same (D2895).
 
 use super::super::{Mutation, Package};
 
@@ -30,7 +30,7 @@ const SHAPED_OR: &str = "workload_shapes::an_equality_each_disjunct_repeats_join
 const MERGED: &str = "join_enumeration::merge_joins_pair_runs_of_equal_keys";
 
 /// Mechanisms of join enumeration whose removal must fail its tests.
-pub const JOINS: [Mutation; 17] = [
+pub const JOINS: [Mutation; 18] = [
     Mutation {
         name: "joins-conflict-rule",
         package: Package::Core,
@@ -146,8 +146,8 @@ pub const JOINS: [Mutation; 17] = [
         package: Package::Core,
         breaks: "no table is filtered first by the OR of its own conjuncts",
         file: DISJUNCTIONS_FILE,
-        original: "if !filtered.contains(&key(&own)) {",
-        replacement: "if filtered.contains(&key(&own)) {",
+        original: "if !filtered.iter().any(|f| same(f, &own)) {",
+        replacement: "if filtered.iter().any(|f| same(f, &own)) {",
         integration: &[SHAPED_OR],
         unit: &[],
     },
@@ -194,11 +194,21 @@ pub const JOINS: [Mutation; 17] = [
     Mutation {
         name: "joins-disjunctions-every-filter",
         package: Package::Core,
-        breaks: "a filter of no disjunction has every conjunct's form written out before the rule finds nothing to factor",
+        breaks: "a filter of no disjunction is taken apart before the rule finds nothing to factor",
         file: DISJUNCTIONS_FILE,
         original: "        if !has_disjunction(cond) {\n            return None;\n        }\n",
         replacement: "",
         integration: &[],
-        unit: &["optimizer::disjunctions::tests::a_filter_of_no_disjunction_writes_out_no_form"],
+        unit: &["optimizer::disjunctions::tests::a_filter_of_no_disjunction_is_not_taken_apart"],
+    },
+    Mutation {
+        name: "joins-disjunctions-same-text",
+        package: Package::Core,
+        breaks: "constants of other text are found the same, so a conjunct is taken out of a disjunction whose operands differ in it",
+        file: "src/logical/same.rs",
+        original: "        (Value::Char(x), Value::Char(y)) => x == y,\n",
+        replacement: "        (Value::Char(_), Value::Char(_)) => true,\n",
+        integration: &[],
+        unit: &["logical::same::tests::conditions_are_the_same_part_by_part"],
     },
 ];

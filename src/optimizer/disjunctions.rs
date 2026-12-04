@@ -1,9 +1,10 @@
 //! \[DESIGN\] Factoring disjunctions (RULES.md D35). Each rewrite starts
 //! from a disjunction among a filter's conjuncts, so a filter of none is
-//! left before any conjunct's form is written out (RULES.md D2895).
+//! left before its conjuncts are taken apart, and conjuncts are compared
+//! part by part, with no text written out of them (RULES.md D2895).
 
 use super::{Rule, RuleContext};
-use crate::logical::{Cond, LogicalPlan, and_all, cond_columns, map_cond_columns, split_and};
+use crate::logical::{Cond, LogicalPlan, and_all, cond_columns, map_cond_columns, same_cond, same_expr, split_and};
 use crate::value::CompOp;
 
 /// See [`super::CONSTANT_FOLDING`].
@@ -32,6 +33,8 @@ impl Rule for FactorDisjunctions {
         if !has_disjunction(cond) {
             return None;
         }
+        #[cfg(test)]
+        TAKEN.with(|n| n.set(n.get().saturating_add(1)));
         let mut conjuncts = Vec::new();
         split_and(cond.clone(), &mut conjuncts);
         let mut changed = false;
@@ -47,11 +50,9 @@ impl Rule for FactorDisjunctions {
         }
         let mut leaves = Vec::new();
         leaves_of(input, 0, &mut leaves);
-        let mut known: Vec<String> = out.iter().map(key).collect();
         let derived: Vec<Cond> = out.iter().flat_map(|c| implied(c, &leaves)).collect();
         for d in derived {
-            if !known.contains(&key(&d)) {
-                known.push(key(&d));
+            if !out.iter().any(|c| same(c, &d)) {
                 out.push(d);
                 changed = true;
             }
@@ -72,16 +73,14 @@ fn has_disjunction(c: &Cond) -> bool {
     matches!(c, Cond::Or(..))
 }
 
-/// A condition's form, by which two are the same. An equality's operands
-/// may be in either order, as `a = b` is `b = a` [X3.135-1986 §5.11 GR4].
-fn key(c: &Cond) -> String {
-    #[cfg(test)]
-    KEYS.with(|n| n.set(n.get().saturating_add(1)));
-    if let Cond::Compare(a, CompOp::Eq, b) = c {
-        let (x, y) = (format!("{a:?}"), format!("{b:?}"));
-        return if x <= y { format!("{x} = {y}") } else { format!("{y} = {x}") };
+/// Whether `c` and `d` are the same condition, part by part. An
+/// equality's operands may be in either order, as `a = b` is `b = a`
+/// [X3.135-1986 §5.11 GR4].
+fn same(c: &Cond, d: &Cond) -> bool {
+    if let (Cond::Compare(a, CompOp::Eq, b), Cond::Compare(x, CompOp::Eq, y)) = (c, d) {
+        return (same_expr(a, x) && same_expr(b, y)) || (same_expr(a, y) && same_expr(b, x));
     }
-    format!("{c:?}")
+    same_cond(c, d)
 }
 
 /// The operands of the disjunction `c`, nested ORs flattened.
@@ -125,16 +124,15 @@ fn factored(c: &Cond) -> Option<Vec<Cond>> {
     let (first, rest) = ors.split_first()?;
     let mut common: Vec<Cond> = Vec::new();
     for part in first {
-        let k = key(part);
-        if rest.iter().all(|o| o.iter().any(|p| key(p) == k)) && !common.iter().any(|p| key(p) == k) {
+        if rest.iter().all(|o| o.iter().any(|p| same(p, part))) && !common.iter().any(|p| same(p, part)) {
             common.push(part.clone());
         }
     }
     if common.is_empty() {
         return None;
     }
-    let shared: Vec<String> = common.iter().map(key).collect();
-    let residuals: Vec<Vec<Cond>> = ors.into_iter().map(|o| o.into_iter().filter(|p| !shared.contains(&key(p))).collect()).collect();
+    let residuals: Vec<Vec<Cond>> =
+        ors.into_iter().map(|o| o.into_iter().filter(|p| !common.iter().any(|s| same(s, p))).collect()).collect();
     if residuals.iter().any(Vec::is_empty) {
         return Some(common);
     }
@@ -142,14 +140,14 @@ fn factored(c: &Cond) -> Option<Vec<Cond>> {
     Some(common)
 }
 
-/// An operand of a product, with its first column, its width, and the forms
-/// of the conjuncts filtering it, by its own columns. The forms are none if
-/// it is not a table's rows, filtered or not, as a disjunction is derived
-/// only for those.
+/// An operand of a product, with its first column, its width, and the
+/// conjuncts filtering it, by its own columns. They are none if it is not a
+/// table's rows, filtered or not, as a disjunction is derived only for
+/// those.
 struct Leaf {
     start: usize,
     width: usize,
-    filtered: Option<Vec<String>>,
+    filtered: Option<Vec<Cond>>,
 }
 
 /// The operands of the products of `plan`, its columns from `start`.
@@ -167,18 +165,16 @@ fn leaves_of(plan: &LogicalPlan, start: usize, out: &mut Vec<Leaf>) {
     out.push(Leaf { start, width: plan.width(), filtered: table_filters(plan) });
 }
 
-/// The forms of the conjuncts filtering a table's rows `plan`; none if it
-/// is not a table's rows, filtered or not.
-fn table_filters(plan: &LogicalPlan) -> Option<Vec<String>> {
+/// The conjuncts filtering a table's rows `plan`; none if it is not a
+/// table's rows, filtered or not.
+fn table_filters(plan: &LogicalPlan) -> Option<Vec<Cond>> {
     if matches!(plan, LogicalPlan::Scan { .. }) {
         return Some(Vec::new());
     }
     let LogicalPlan::Filter { cond, input } = plan else { return None };
-    let mut keys = table_filters(input)?;
-    let mut parts = Vec::new();
+    let mut parts = table_filters(input)?;
     split_and(cond.clone(), &mut parts);
-    keys.extend(parts.iter().map(key));
-    Some(keys)
+    Some(parts)
 }
 
 /// Of each table of `leaves` of which each operand of the disjunction `c`
@@ -202,7 +198,7 @@ fn implied(c: &Cond, leaves: &[Leaf]) -> Vec<Cond> {
         }
         let Some(derived) = or_of(parts) else { continue };
         let own = map_cond_columns(derived.clone(), &|i| i.saturating_sub(leaf.start));
-        if !filtered.contains(&key(&own)) {
+        if !filtered.iter().any(|f| same(f, &own)) {
             out.push(derived);
         }
     }
@@ -211,9 +207,9 @@ fn implied(c: &Cond, leaves: &[Leaf]) -> Vec<Cond> {
 
 #[cfg(test)]
 std::thread_local! {
-    /// The conditions' forms this thread wrote out, for a test that a
-    /// filter of no disjunction writes none.
-    static KEYS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The filters this thread's rule took apart, for a test that one of
+    /// no disjunction is not.
+    static TAKEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]

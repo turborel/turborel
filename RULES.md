@@ -1195,6 +1195,8 @@ as the core of its verification approach (§8).
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
 | D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
+| D2894 | A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a leaf of none by a loop that looks for none |
+| D2895 | The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -38790,6 +38792,61 @@ no lock is taken. A unit test runs a session for a second, holds that
 its mean is left, that a new session of a database that learnt a large
 mean reads none of its first statements, and that a slow one is read
 within a few statements and then at each.
+
+#### D2894. A scan learns as it parses a leaf whether an entry of it stands for overflow rows, and reads a leaf of none by a loop that looks for none
+
+The scan of D2752 asked at each entry it read, whatever the tree held,
+whether rows of an overflow tree were being given, read again the stripe
+it keeps (D1573), and tested the entry's count for the bit that marks
+overflow rows. Its loop so kept its place, its window and the leaf's
+length in memory, loaded again at every entry, and a window over a tree
+of no duplicated rectangle, nearly every tree, read each entry more
+slowly than it did before D2752. Even a tree of duplicated rectangles
+holds an entry standing for overflow rows in few of its leaves.
+
+So the parse of a node gathers the counts of its entries as it reads
+them, and records of a leaf whether one has that bit
+(`Node::overflowing`). A scan takes the record with the leaf. A leaf of
+none is read by a loop that tests each entry against the window and the
+stripe alone, both read once a call, so the loop keeps them and its place
+in registers. A leaf that holds one is read by the loop of D2752, which
+gives the rows of each such entry in turn. The record is of the node as
+its parse found it, as scans alone read it and they read parsed nodes. A
+unit test scans a tree of distinct points, whole and by a window, and
+holds that no leaf is read by the loop for overflow rows, and that a tree
+of a duplicated rectangle reads its leaf by that loop and gives every row.
+
+#### D2895. The rule factoring disjunctions leaves a filter of no disjunction, and compares conjuncts part by part
+
+D15 lets the rule factoring disjunctions (D35) rewrite a filter whose
+conditions can raise an error, as it does any other. The rule compared
+conditions by their forms, written out as text, and it wrote out every
+conjunct of every filter, and of the filters of the tables under it,
+before it found nothing to factor. A conjunct holding a constant geometry,
+as a spatial search's window does, wrote out each of its bytes at every
+planning of its statement, which a prepared statement plans again for the
+values of its parameters each time it is opened. Text as an identity is
+also fragile, since it holds whatever a type's debugging form shows.
+
+Each rewrite of the rule starts from a disjunction among the filter's
+conjuncts, as a conjunct that is none has no operands to factor or to
+derive a condition from. So a filter of no disjunction is left as it is
+before its condition is copied or taken apart, and every plan is the one
+the rule gave before. Of a filter that holds one, two conjuncts are the
+same if they are of the same operators over the same parts, part by part
+(`logical/same.rs`), an equality's operands in either order. A constant
+is the same as one of the same type written alike, a number of the same
+digits and scale, an approximate one of the same bits. A subquery, the
+set of an IN predicate, a domain's checks, a sequence and a routine are
+the same only as one bound once, and a large object or an XML value is
+never, so a pair the comparison does not know to be the same is taken as
+two, and the rule then leaves a conjunct it might have taken out, which
+keeps the rows the filter keeps. The search for an IN predicate's set
+(D1067) compares constants the same way. A unit test applies the rule to
+a filter of comparisons and holds that it is not taken apart, that a
+disjunction whose operands share a conjunct still has it taken out, an
+equality's operands in either order, and that one of other constants
+shares none. Another holds conditions the same or not part by part.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
