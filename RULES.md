@@ -38842,11 +38842,16 @@ the same only as one bound once, and a large object or an XML value is
 never, so a pair the comparison does not know to be the same is taken as
 two, and the rule then leaves a conjunct it might have taken out, which
 keeps the rows the filter keeps. The search for an IN predicate's set
-(D1067) compares constants the same way. A unit test applies the rule to
+(D1067) compares constants the same way, and the shape of a prepared
+statement's plan (D45) compares a probe's `?` placed by an expression,
+and a join's bound shifted by one, so too, a plan of a placing not known
+to be the same not kept. A unit test applies the rule to
 a filter of comparisons and holds that it is not taken apart, that a
 disjunction whose operands share a conjunct still has it taken out, an
 equality's operands in either order, and that one of other constants
-shares none. Another holds conditions the same or not part by part.
+shares none. Another holds conditions the same or not part by part, and
+one that a probe's `?` placed by a constant of another form, or by a call
+of a routine bound again, is not the same.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 

@@ -65,6 +65,16 @@ pub fn same_expr(a: &Expr, b: &Expr) -> bool {
     }
 }
 
+/// Whether `a` and `b` are both none, or the same expression.
+#[must_use]
+pub fn same_held(a: Option<&Expr>, b: Option<&Expr>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => same_expr(x, y),
+        _ => false,
+    }
+}
+
 /// Whether each of `a` is the same as the one of `b` in its place.
 fn all_same(a: &[Expr], b: &[Expr]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_expr(x, y))
