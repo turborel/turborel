@@ -80,6 +80,8 @@ pub(super) fn read_all(catalog: &mut dyn Catalog) -> Result<()> {
 }
 
 /// The error of a catalog that is not as written.
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] the catalog is damaged: {why}"))
 }

@@ -1186,6 +1186,7 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -38534,6 +38535,46 @@ on each platform, against a longer build.
 the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
+
+#### D2880. An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it
+
+Each read of a stored field, a stored XML value's or a geometry's,
+returns a `Result` and builds its error in a branch the read never takes
+on a sound value. The compiler weighs a read by the code of both its
+branches when it decides whether to inline it into the loop that calls
+it. Once an error became smaller (D1585), the builder of a malformed
+field's error (`Reader::corrupt` in `bytes.rs`) was small enough to
+inline into `Reader::take`. That made `take` too large to inline into the
+reads of a byte, a word or a string, so each field of an XML value's
+events, of its decoding and of an XML index's lookups was a call, and so
+was each number of a geometry read (`geometry/model/decode.rs`). Nothing
+in the code read had changed, and its decoding took far longer.
+
+So the error is marked as the path not taken. `SqlError::new` and
+`SqlError::at` are `#[cold]`, which marks every branch that builds an
+error as unlikely and keeps the builder from being inlined into it. Each
+builder of a malformed form's error, each `corrupt` or `wrong` that gives
+a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
+the room, so its formatting stays out of the read. A read's sound path is
+then its whole weight, and it inlines whatever its error costs.
+
+A stored line's or ring's points were read one at a time, each through
+a `Result` that the loop over them stored to memory and loaded back, and
+a value of many points decoded far slower than when the read was inlined
+whole. The reader now takes a line's ordinates in one pass, which cannot
+fail once its count is checked against the bytes left, and checks that
+each is finite in a second pass over them all (`shape::coordinates`), so
+the loop that reads them holds no `Result` (`geometry/wkb.rs`). A value
+refused before is refused still, by the same error.
+
+A test reads the source and fails if `new`, `at` or such a builder is not
+cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`. A test
+refuses each coordinate of a stored line and ring that is not finite and
+reads a finite one back
+(`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
+and the mutation `wkb-points-order` reads the points in the other byte
+order.
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
