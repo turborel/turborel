@@ -52,20 +52,20 @@ pub(super) fn fragment(h: u64) -> u32 {
     u32::try_from(h >> 32_u32).unwrap_or(u32::MAX)
 }
 
-/// The u16 at `at` of `bytes`. It and the readers of a slot and an entry
-/// below are inlined, as a search of a page calls them for each slot it
-/// reads, and a call each would cost more than the read.
-#[inline]
-fn u16_at(bytes: &[u8], at: usize) -> Result<usize> {
-    let field: [u8; 2] = bytes.get(at..at.saturating_add(2)).and_then(|b| b.try_into().ok()).ok_or_else(|| corrupt("it is cut short"))?;
-    Ok(usize::from(u16::from_le_bytes(field)))
+/// The error for a field that runs past its page. It is kept out of line,
+/// so the readers of a field, a slot and an entry below, which a search of
+/// a page calls for each slot it reads, stay short enough to be inlined.
+#[cold]
+#[inline(never)]
+fn cut_short() -> SqlError {
+    corrupt("it is cut short")
 }
 
-/// The u32 at `at` of `bytes`.
+/// The u16 at `at` of `bytes`.
 #[inline]
-fn u32_at(bytes: &[u8], at: usize) -> Result<u32> {
-    let field: [u8; 4] = bytes.get(at..at.saturating_add(4)).and_then(|b| b.try_into().ok()).ok_or_else(|| corrupt("it is cut short"))?;
-    Ok(u32::from_le_bytes(field))
+fn u16_at(bytes: &[u8], at: usize) -> Result<usize> {
+    let field: &[u8; 2] = bytes.get(at..).and_then(<[u8]>::first_chunk).ok_or_else(cut_short)?;
+    Ok(usize::from(u16::from_le_bytes(*field)))
 }
 
 /// The number of entries of `page`, and where its slots begin.
@@ -82,7 +82,8 @@ fn layout(page: &[u8]) -> Result<(usize, usize)> {
 #[inline]
 fn slot(page: &[u8], slots: usize, n: usize) -> Result<(u32, usize)> {
     let at = slots.saturating_add(n.saturating_mul(SLOT));
-    Ok((u32_at(page, at)?, u16_at(page, at.saturating_add(4))?))
+    let &[f0, f1, f2, f3, o0, o1] = page.get(at..).and_then(<[u8]>::first_chunk::<SLOT>).ok_or_else(cut_short)?;
+    Ok((u32::from_le_bytes([f0, f1, f2, f3]), usize::from(u16::from_le_bytes([o0, o1]))))
 }
 
 /// The key and value of the entry at heap offset `at`, as where they are.
@@ -257,14 +258,15 @@ pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -
     page.drain(at..at.saturating_add(SLOT));
     page.drain(offset..end);
     let slots = slots.saturating_sub(gone);
-    for s in 0..count.saturating_sub(1) {
-        let field = slots.saturating_add(s.saturating_mul(SLOT)).saturating_add(4);
-        let o = u16_at(page, field)?;
-        if o > offset {
-            let moved = u16::try_from(o.saturating_sub(gone)).unwrap_or(0);
-            page.get_mut(field..field.saturating_add(2))
-                .ok_or_else(|| corrupt("a slot is cut short"))?
-                .copy_from_slice(&moved.to_le_bytes());
+    // The heap past the entry moved down by its bytes, and so do the
+    // offsets of the slots that point there, read a slot at a time.
+    let table = page.get_mut(slots..).ok_or_else(|| corrupt("a slot is cut short"))?;
+    for s in table.chunks_exact_mut(SLOT) {
+        if let Some(field) = s.last_chunk_mut::<2>() {
+            let o = usize::from(u16::from_le_bytes(*field));
+            if o > offset {
+                *field = u16::try_from(o.saturating_sub(gone)).unwrap_or(0).to_le_bytes();
+            }
         }
     }
     let count = u16::try_from(count.saturating_sub(1)).unwrap_or(0);

@@ -412,7 +412,6 @@ impl HashTable {
     /// # Errors
     ///
     /// As `get`.
-    #[inline]
     pub fn remove(&self, key: &[u8], value: &[u8]) -> Result<bool> {
         Ok(self.remove_counted(key, value)?.0)
     }
