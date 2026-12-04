@@ -11,7 +11,8 @@
 //! "btree" also runs by key pattern, in order, scattered and at a hot
 //! right edge, looked up and read by ranges (`patterns.rs`).
 //! TURBOREL_INDEXES names one of btree, hash, patterns, fulltext, json,
-//! vector and adjacency to run it alone. Run with `cargo xtask bench`, on
+//! vector and adjacency to run it alone, or fulltext-inserts for the
+//! full-text inserts alone. Run with `cargo xtask bench`, on
 //! the harness (RULES.md R-BENCH-1).
 
 #![allow(
@@ -49,6 +50,8 @@ use turborel::value::{CompOp, DataType, Decimal, Value};
 const ENTRIES: u64 = 200_000;
 /// Frames enough for every index.
 const FRAMES: usize = 32_768;
+/// The TURBOREL_INDEXES value that runs the full-text inserts alone.
+const FULLTEXT_INSERTS: &str = "fulltext-inserts";
 /// Thread counts.
 const THREADS: [usize; 3] = [1, 4, 8];
 /// The indexed column, an INTEGER.
@@ -68,6 +71,9 @@ fn main() {
     }
     if runs("fulltext") {
         fulltext::workloads(&bench);
+    }
+    if only.as_deref() == Some(FULLTEXT_INSERTS) {
+        fulltext::inserts(&bench);
     }
     if runs("vector") {
         vector::workloads(&bench);

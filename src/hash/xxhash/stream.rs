@@ -60,6 +60,7 @@ enum Keys<'a> {
 }
 
 impl Keys<'_> {
+    #[inline]
     fn bytes(&self) -> &[u8] {
         match self {
             Keys::Given(bytes) => bytes,
@@ -118,12 +119,16 @@ impl<'a> Xxh3<'a> {
     /// The state with `input` added. It is `update` by value, to fold
     /// pieces.
     #[must_use]
+    #[inline]
     pub fn updated(mut self, input: &[u8]) -> Xxh3<'a> {
         self.update(input);
         self
     }
 
-    /// Adds `input`, the next piece (`XXH3_64bits_update`).
+    /// Adds `input`, the next piece (`XXH3_64bits_update`). A piece the
+    /// buffer has room for is only copied in, inline, so a stream of small
+    /// pieces pays no call for each.
+    #[inline]
     pub fn update(&mut self, input: &[u8]) {
         self.total = self.total.wrapping_add(len64(input.len()));
         let room = BUFFER.saturating_sub(self.buffered);
@@ -131,6 +136,13 @@ impl<'a> Xxh3<'a> {
             self.keep(input);
             return;
         }
+        self.update_past(input, room);
+    }
+
+    /// `update` of a piece past the buffer's `room`, which fills it and
+    /// accumulates its stripes. It is kept out of line.
+    #[inline(never)]
+    fn update_past(&mut self, input: &[u8], room: usize) {
         let Xxh3 { acc, buffer, buffered, stripes_so_far, per_block, keys, .. } = self;
         let secret = keys.bytes();
         let mut ahead = Ahead { acc, stripes_so_far, per_block: *per_block, secret };
@@ -159,6 +171,7 @@ impl<'a> Xxh3<'a> {
 
     /// Puts `input` after what the buffer holds. The caller sees that it has
     /// room for it.
+    #[inline]
     fn keep(&mut self, input: &[u8]) {
         let end = self.buffered.saturating_add(input.len());
         if let Some(slot) = self.buffer.get_mut(self.buffered..end) {
@@ -169,6 +182,7 @@ impl<'a> Xxh3<'a> {
 
     /// The input so far, if it is all in the buffer, which it is up to 240
     /// bytes.
+    #[inline]
     fn short_input(&self) -> Option<&[u8]> {
         let total = usize::try_from(self.total).ok().filter(|&total| total <= MIDSIZE_MAX)?;
         self.buffer.get(..total)
@@ -176,6 +190,8 @@ impl<'a> Xxh3<'a> {
 
     /// `XXH3_digest_long`, the accumulators of the input so far. They take
     /// the buffer's stripes but its last, then the input's last 64 bytes.
+    /// It is kept out of line, so a short input's digest stays small.
+    #[inline(never)]
     fn digest_long(&self) -> [u64; ACC_NB] {
         let mut acc = self.acc;
         let mut stripes_so_far = self.stripes_so_far;
@@ -201,6 +217,7 @@ impl<'a> Xxh3<'a> {
     }
 
     /// XXH3-64 of the input so far (`XXH3_64bits_digest`).
+    #[inline]
     pub fn digest64(&self) -> u64 {
         let secret = self.keys.bytes();
         match (self.short_input(), self.seed) {

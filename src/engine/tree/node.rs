@@ -126,15 +126,23 @@ const LEN: usize = 2;
 const SLOT: usize = 4;
 const NO_PAGE: u64 = u64::MAX;
 
+/// The error of a malformed node. It is cold, and kept out of line, so the
+/// accessors that may build it stay small enough to be inlined in a
+/// descent's search.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a B-link tree node is malformed: {why}"))
 }
 
 /// `len` bytes of `bytes` from `at`.
+#[inline]
 fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8]> {
     at.checked_add(len).and_then(|end| bytes.get(at..end)).ok_or_else(|| corrupt("a field runs past its end"))
 }
 
+/// The u16 field of `bytes` at `at`.
+#[inline]
 fn u16_at(bytes: &[u8], at: usize) -> Result<usize> {
     let field = <[u8; 2]>::try_from(slice(bytes, at, 2)?).map_err(|_| corrupt("a field runs past its end"))?;
     Ok(usize::from(u16::from_le_bytes(field)))
@@ -295,6 +303,7 @@ impl<'a> Node<'a> {
 
     /// Entry `i`'s tail, the key past the prefix, and where its value's
     /// length is.
+    #[inline]
     fn tail_at(&self, i: usize) -> Result<(&'a [u8], usize)> {
         self.slot_of(i).and_then(|(at, _)| self.tail_from(at)).ok_or_else(|| corrupt("a field runs past its end"))
     }
@@ -304,6 +313,7 @@ impl<'a> Node<'a> {
     /// # Errors
     ///
     /// SQLCODE -916 if there is no entry `i`, or it is malformed.
+    #[inline]
     pub(super) fn entry(&self, i: usize) -> Result<(KeyRef<'a>, &'a [u8])> {
         let (tail, value_at) = self.tail_at(i)?;
         let value = slice(self.front, value_at.saturating_add(LEN), u16_at(self.front, value_at)?)?;
@@ -333,6 +343,7 @@ impl<'a> Node<'a> {
     /// # Errors
     ///
     /// As `entry`.
+    #[inline]
     pub(super) fn key(&self, i: usize) -> Result<KeyRef<'a>> {
         Ok(KeyRef::new(self.prefix, self.tail_at(i)?.0))
     }
@@ -395,6 +406,7 @@ impl<'a> Node<'a> {
     /// # Errors
     ///
     /// As `entry`.
+    #[inline]
     pub(super) fn child(&self, key: &[u8]) -> Result<(PageId, Option<KeyRef<'a>>)> {
         // The entries below `key`. A key equal to an entry's belongs to the
         // child on its left.
@@ -408,6 +420,7 @@ impl<'a> Node<'a> {
     /// # Errors
     ///
     /// As `entry`.
+    #[inline]
     pub(super) fn child_at(&self, at: usize) -> Result<(PageId, Option<KeyRef<'a>>)> {
         let Some(i) = at.checked_sub(1) else { return Ok((self.first, None)) };
         let (key, value) = self.entry(i)?;

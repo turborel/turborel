@@ -28,6 +28,8 @@ const STAMP_AT: usize = 1;
 const OLDER_AT: usize = 9;
 const WORD: usize = 8;
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a stored row version is malformed: {why}"))
 }

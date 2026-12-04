@@ -1179,11 +1179,45 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
+| D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
+| D2793 | A user created takes its limits, its way of signing in and its default role in the record that makes it |
+| D2794 | A new verifier and the way of signing in that SIGN IN BY gives with it are one record |
+| D2795 | A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
+| D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
+| D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
+| D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
+| D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
+| D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
+| D2913 | A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request |
+| D2914 | `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed |
+| D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
+| D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
+| D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
+| D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
+| D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
+| D2953 | The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before |
+| D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
+| D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
+| D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
+| D3030 | GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's |
+| D3031 | A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each |
+| D3032 | The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN |
+| D3033 | An object created in a schema takes its future privileges in the statement that creates it, in rounds while a grantor holds one |
+| D3034 | REVOKE ON FUTURE takes the descriptors and what they abandon, and leaves the privileges objects took |
+| D3035 | GRANT and REVOKE ON ALL act on each object as a statement naming it does, passing over those the grantor holds nothing on |
+| D3036 | A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text |
+| D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
+| D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
 | D3070 | The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset |
+| D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
 
 ### The project
 
@@ -4239,7 +4273,9 @@ A dropped user's sessions end at their next request (SQLSTATE 28000). A
 new password ends none, since they proved themselves at login.
 
 The owner is a user, the first one created or another made owner, so a
-database never has users but no owner. Only the owner runs
+database never has users but no owner. The first user owns it in the
+record that makes it (D2791), and a user created takes its limits, way
+of signing in and default role in that record too (D2793). Only the owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -36167,10 +36203,11 @@ driver's own frames 0xF0 up, so neither meets the other as either
 grows. The tags are 1 to 12 for VR's messages, 13 and 14 for ASKCHANGE
 and CHANGEANSWER, 15 for a follower's ask for a run of an index's whole
 structure (D1584), 0xF0 to 0xF2 for a state transfer's request and
-answer and a member's room (D1483), and 0xF3 for the offer. A part's message kinds, 1 to 7, are
+answer and a member's room (D1483), 0xF3 for the offer, and 0xF4 for a
+member's ask that its primary log an owner recovery (D2913). A part's message kinds, 1 to 7, are
 listed there too. Each tag names the capability it needs, if any. The
 capabilities are asked view changes (bit 0), heartbeats (bit 1),
-whole runs (bit 2) and offers (bit 3). A test refuses any tag, kind or bit taken twice. A
+whole runs (bit 2), offers (bit 3) and owner recoveries (bit 4). A test refuses any tag, kind or bit taken twice. A
 later package adds a capability by one line of the registry and the
 tags that need it.
 
@@ -36180,7 +36217,8 @@ A link withholds a frame whose tag needs a capability the link does not
 speak, as a frame lost, which the transport's contract allows (D57). So
 ASKCHANGE and CHANGEANSWER, tags 13 and 14, go only to a member whose
 link speaks asked view changes, the ask for a whole run, tag 15, only
-to one whose link speaks whole runs, and an empty frame only to one
+to one whose link speaks whole runs, the ask of an owner recovery, tag
+0xF4, only to one whose link speaks owner recoveries, and an empty frame only to one
 whose link speaks heartbeats. A frame of a tag the registry does not
 name needs nothing, as a plug-in consensus's frames are its own. A
 part's link withholds a message whose kind needs a capability it lacks
@@ -37971,6 +38009,12 @@ entries.
 A spill area's table (D38) is not one of rows. Its values are any bytes
 up to a page, which a tree could not hold, and a hash join reads a key's
 values in the order added, so it keeps a key's entries in its chain.
+Having no tree to find and no count of a key's entries to keep, its
+remove holds each page of the chain once, for writing, and stops at the
+entry, as before this decision. Reading each page first, as a table of
+rows does, held the page of the entry twice and compared its entries
+twice for each remove, and a unit test holds that a remove holds one
+page of a bucket of one.
 Formats stay 1. A chain of a key written before this moves to its tree
 at the next page added to its bucket. Unit tests move a key to its tree
 and back, scan it, count its keys, split and merge around it, reopen
@@ -38361,6 +38405,87 @@ distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
 
+#### D2791. The first user owns the database in the record that makes it, so no log holds users and no owner
+
+The first user created, of a database with no owner, owns it (D43). Its
+ownership was logged as a record of its own after the user's, and each
+record was committed alone. A view change after the user's record and
+before the owner's left the next primary a user and no owner, and a crash
+there left the database opened again so too. A program that then saw no
+owner and made the user again was refused, as the user was there.
+
+The user's record now says whether the user owns the database
+(`Change::User`, its flags byte's second bit), and the first user's says
+it does. There is no owner's record after it. So any log a crash or a
+view change cuts holds the owner with its first user, and replay and
+recovery make it the owner from that one record (`Users::replay_created`).
+The log's format stays version 1, as a record of a user that owns
+nothing reads as before.
+
+A log written before this, and cut between the first user's record and
+the owner's, still holds a user that owns nothing and no owner. Replay
+makes a user created while there is no owner the owner, as the first user
+created owns the database. A log not cut so holds an owner by then, so
+the rule changes nothing in it.
+
+#### D2792. A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log
+
+A primary's change appends its record to the group's log and syncs it,
+waiting for the group to commit it. When the primary's service ends
+first, the sync fails as a connection lost (SQLSTATE 08006, D1618), so
+its client connects again and tries the change once more. But a primary
+cut off from the others, which rejoins the group as a backup, takes the
+log of the view that followed, and that log may end before the record.
+The sync then failed as a misuse, the log having no such position yet
+(SQLCODE -910). A client takes that for a fault of its own and does not
+try again, so a setup cut short there stopped.
+
+Now a sync fails as a connection lost whenever the replica serves no
+primary or the position was appended before its service began, whether
+or not the log still reaches it (`Driver::synced`). Only a sync while
+it serves of a position past the log's end is a misuse. A sync of a
+committed position the log still holds succeeds as before.
+
+#### D2793. A user created takes its limits, its way of signing in and its default role in the record that makes it
+
+CREATE USER may give the user limits, a way of signing in and a default
+role (D1485, D2601, D2734), and the API's calls give the same. Each was
+logged as a record of its own after the user's, each committed alone. A
+crash or a view change after the user's record left the user without
+them. A user meant to have a connection limit had none, one meant to
+sign in by password or certificate signed in by password alone, and one
+meant to begin in a role began in none. Its statement was refused as a
+connection lost or in doubt, and run again it was refused as the user
+was there.
+
+The user's record now carries all of it with the user's ownership of
+the database (`UserMade`, `db/users/made.rs`), and no record follows
+it. Replay and recovery give the user what the record gives
+(`Users::replay_created`). A user created with none of them logs the
+record it logged before. A certificate alone was never at risk, as a
+user with no verifier and no way kept signs in by certificate (D2731).
+
+#### D2794. A new verifier and the way of signing in that SIGN IN BY gives with it are one record
+
+SIGN IN BY PASSWORD may give a user a new verifier with its new way
+(D2735). The verifier was a user's record and the way a record after it,
+so a log cut between held a user that signed in by certificate alone
+with a verifier it could not use. The way now goes in the verifier's
+record, and replay sets both from it. A way that keeps the user's
+verifier, or drops it for a certificate, is the one record it was.
+
+#### D2795. A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did
+
+A user's record holds its name, a byte of flags and then what the flags
+say follows, in this order. Its verifier (bit 0), its limits (bit 2),
+its way of signing in (bit 3) and its default role (bit 4), with its
+ownership of the database a flag alone (bit 1, D2791). A record with no
+verifier drops its user and gives nothing, so any other flag on it, or a
+flag no record sets, is refused as corrupt (SQLCODE -916). A record an
+earlier build wrote sets bit 0 alone, or bits 0 and 1, and reads as it
+was written, its limits, way and role each a record of its own after
+it. So the log's format stays version 1.
+
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
 The end of a transaction that leaves a table with maintenance due notes
@@ -38383,6 +38508,33 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
+
+A frame's latch and its pins are not only its page's reader's. A read
+whose hint has gone stale latches the frame the hint names before it sees
+the frame holds another page (`disk/buffer/hits.rs`), and an eviction
+latches a frame it weighs before it looks at its pins
+(`disk/buffer/pool/claim.rs`). A read of a page written back from a frame
+that is filled meanwhile for another pins that frame, as the page is
+still mapped to it, and lets go once it sees the frame holds another page
+(`BufferPool::settled_holding`). Each holds the frame for a moment, on
+any thread, whatever page it holds. `BufferPool::free` refused a page
+whose frame it found latched or pinned, as though the page were held, so
+a free in a pool other threads read failed now and then. A grouping run
+in parallel that spilled freed each page of its runs as it read it back,
+on several threads of one area, and its statement failed with SQLCODE
+-910 now and then.
+
+A free now waits for a latch a bounded while (`claim::FREE_ROUNDS`) and
+for a pin a longer one (`claim::FREE_PIN_ROUNDS`), and frees the page
+once it is let go. The waits are bounded because the hold may be the
+caller's own, a programming error refused as before once the wait is
+over. A structure whose readers lock nothing had a free of its own that
+waited so, and it is that free now. The tests hold a free waiting out a
+latch and a pin another thread holds and freeing the page once each is
+let go (`disk/buffer/pool/tests.rs`), and a caller's own hold refused in
+the end (`test/integration/buffer.rs`).
 
 #### D2840. The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into
 
@@ -38446,6 +38598,444 @@ the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
 
+#### D2880. An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it
+
+Each read of a stored field, a stored XML value's or a geometry's,
+returns a `Result` and builds its error in a branch the read never takes
+on a sound value. The compiler weighs a read by the code of both its
+branches when it decides whether to inline it into the loop that calls
+it. Once an error became smaller (D1585), the builder of a malformed
+field's error (`Reader::corrupt` in `bytes.rs`) was small enough to
+inline into `Reader::take`. That made `take` too large to inline into the
+reads of a byte, a word or a string, so each field of an XML value's
+events, of its decoding and of an XML index's lookups was a call, and so
+was each number of a geometry read (`geometry/model/decode.rs`). Nothing
+in the code read had changed, and its decoding took far longer.
+
+So the error is marked as the path not taken. `SqlError::new` and
+`SqlError::at` are `#[cold]`, which marks every branch that builds an
+error as unlikely and keeps the builder from being inlined into it. Each
+builder of a malformed form's error, each `corrupt` or `wrong` that gives
+a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
+the room, so its formatting stays out of the read. A read's sound path is
+then its whole weight, and it inlines whatever its error costs.
+
+A stored line's or ring's points were read one at a time, each through
+a `Result` that the loop over them stored to memory and loaded back, and
+a value of many points decoded far slower than when the read was inlined
+whole. The reader now takes a line's ordinates in one pass, which cannot
+fail once its count is checked against the bytes left, and checks that
+each is finite in a second pass over them all (`shape::coordinates`), so
+the loop that reads them holds no `Result` (`geometry/wkb.rs`). A value
+refused before is refused still, by the same error.
+
+A test reads the source and fails if `new`, `at` or such a builder is not
+cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`. A test
+refuses each coordinate of a stored line and ring that is not finite and
+reads a finite one back
+(`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
+and the mutation `wkb-points-order` reads the points in the other byte
+order.
+
+#### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
+
+D2751 moves a key's entries to its tree once they take more than a
+page's room in its chain, and looks for such keys each time an insert
+adds a page to a chain. The look read the whole chain, copied every
+entry, and counted each key's bytes in a map, to find in nearly every
+case that no key held more than a few rows. An index of keys of a row
+each adds a page every few hundred inserts, so the look cost each
+insert several allocations and its share of a copy of the chain.
+
+A page's slots are sorted by a fragment of the key's hash, and every
+entry of a key is of its fragment. So the most bytes one fragment's
+entries take in a page bound what any key takes there
+(`bucket::widest`), and the sum of those bounds over the chain bounds
+what any key takes in it. Only a chain whose bound passes a page's room
+is read and counted as before (`HashTable::may_outgrow`). The bound is
+never less than what a key takes, so every key D2751 moves still moves,
+at the same insert. A chain past the pages a move reads at once, or one
+that loops, is read as before, which finds the loop.
+
+#### D2901. A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time
+
+D2542 reads the thread's CPU clock for about one statement a second, at
+each end of each span of its work, and prices it at six reads, a query
+of one row's three spans. A cursor's every fetch is a span, so a query
+fetched row by row that was sampled read the clock twice a row, thousands
+of times for one statement, and its cost grew with the rows fetched,
+against D2542's bound of its cost by time.
+
+So a sampled run reads the clock at the ends of its first `CPU_SPANS`
+spans, three, and keeps the time those spans took. The spans after read
+no clock. As the run ends, the CPU read is scaled by the run's whole
+time over the time of the spans read (`db/slow.rs`). A run of three
+spans or fewer, a query of one row among them, is read whole as before.
+A longer one costs the reads of a query of one row, and its CPU is an
+estimate, as CPU_MICROS over many calls already is (D2547). The spans
+of one cursor do like work, a batch of rows each, so the time of its
+first spans prices the rest. The meters of bytes and pages are read at
+every span as before, as they cost no system call.
+
+#### D2902. A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits
+
+A document is numbered by its row (D1577), so documents inserted out of
+row order put their postings in the middle of a term's blocks, where
+blocks split in two stay between half and wholly full. Before, a block a
+posting was put in had each of its postings decoded into one owning its
+places, and was encoded once to learn whether it fit and again to write
+it. A block of a hundred postings cost a hundred allocations and two
+encodings for each posting put, so the cost of an insert grew with the
+fullness of the blocks it met.
+
+So `put_posting` and `take_posting` read a block's postings in place,
+each borrowing its places from the block's bytes (`fulltext/block.rs`),
+put the new posting among them, and encode the block once. If it fits
+its count and its room that value is written, and only a block split
+encodes its two halves. The bytes written are those the owned postings
+gave, so the format is as it was. Decoding into owned postings stays for
+readers that keep them.
+
+#### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
+
+The owner alone gives the owner a new password (D43, D2749), so a lost
+one was recovered on a database of no group by `turboreld user password`
+on its directory. A replicated database refused that command, as a
+password set on one member's files outside the group's log would leave
+that member apart from the others, and the owner alone could shrink the
+group to one in SQL. So the only way was a backup restored into a new
+database and the group grown again.
+
+`turboreld user recover` gives the owner a new password, whatever its
+name and old password. On a database of no group it sets the owner's
+verifier at once, as `user password` would. On a member of a group,
+stopped, it does not open the database, whose catalog changes only
+through the log and whose journal is read only as its node starts. It
+writes the new verifier as a request in the member's directory,
+`owner-recovery`, whole or not at all (`replication/staged.rs`). The
+node takes it up once it runs (D2913), and the change is logged as any
+change of a user, so every member applies it, one down meanwhile as it
+catches up, and no member is left apart. The verifier is made of
+SERVER.PASSWORD_ITERATIONS as the command gives it, as the database's
+own is not read, and names its iterations, so it is proven whatever the
+database's setting is. A recovery credential sealed as the group is made
+was weighed too. It would need a mechanism of sign-in of its own, and a
+group made without one could never be recovered. The staged request
+needs neither, and only the member it is run on stopped.
+
+#### D2911. The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked
+
+A recovery is refused unless the operator presents what only one who
+runs the group holds. The command takes the directory's lock, so it is
+refused while a server holds the directory, and it is refused for a
+directory holding no journal (`JOURNAL`), as of a member that never ran
+in its group. The node then asks over the group's links, which take only
+members, by mutual TLS where REPLICATION.TLS is ON (D1625). Whoever holds
+a member's directory holds every row of the group, and whoever holds
+its place in the group may serve as its primary and log any change, as
+the members trust each other's frames (D57). So the owner's password
+gives such a one nothing it lacks, and nothing more is asked. The lock's
+name is the core's one constant (`db::LOCK`).
+
+#### D2912. A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change
+
+A request asked again after its change was logged, as by a member that
+crashed before it removed the request, must not set the owner's password
+back over one the owner set since. As the node first looks at the
+request it notes beside it the verifier its database holds for the
+owner, the one lost, written again whole. The primary sets the new
+verifier only while the owner's is that one still, and an ask whose
+change is in place, or whose noted verifier is gone, changes nothing.
+The look and the change are two steps, as only the owner, whose password
+is lost, or a command on a stopped directory changes the owner's
+verifier between. The member stopped is best the primary, which held
+every change committed, so its note is the group's.
+
+#### D2913. A member holding a staged recovery asks its primary in a frame of its own until its database holds the new verifier or another, then removes the request
+
+The node asks the primary of the view it knows, in a frame of tag 0xF4
+on the group's links, which never reaches the consensus, as a follower
+asks for a whole run (D1584), and a node that is the primary logs the
+change itself (`replication/owner.rs`). The frame needs the capability
+owner recoveries, bit 4 (D1680, D1681). A frame may be lost and a
+primary change before it answers, so the node asks again at its primary
+changed and after a wait doubling to eight view timeouts, as D1584's
+asks do. No answer is sent, as the node learns from its own database.
+Once that holds the new verifier for the owner, the node tells
+`owner_recovered` and removes the request. If it holds another, the
+owner's password changed past the noted one, and the node tells
+`owner_recovery_superseded` and removes it. A node stopped while it
+asks asks again as it starts.
+
+#### D2914. `turboreld alone` takes a stopped member out as a new group of one, its journal's state entering the next epoch of it alone with every record held committed
+
+A group may need rebuilding from one member, its others lost, and a
+member restarted alone waited for the others of its epoch. The command
+writes the request `alone` in a stopped member's directory under the
+same checks as D2911, and the node, started with REPLICATION.MEMBERS
+naming it alone, takes it up as its consensus is made from its journal.
+`Vr::taken_out` makes the journal's state that of the epoch after its
+own, of the member alone, begun at the last record held, with every
+record held committed and view 0. The group's one member holds them all
+durably, as a view change of one would commit them. The replica, the
+primary of view 0 made again from its journal, starts a view change of
+one as it opens and serves (D57), its new state written as the view
+change writes it, then tells `taken_out` with the epoch. The marks of
+earlier epochs held are before the epoch's beginning, so none is entered
+again. A journal holding no state, of a member that never joined, is
+refused, and so is a node whose replication plug-ins serve, whose
+consensus may keep a state of its own. Growing the group again is the
+reconfiguration of D57, unchanged. A member of the old group started
+again links no member of the new group, which links none of it, and
+serves nothing unless a majority of the old group runs, which goes on
+apart as another database.
+
+#### D2915. A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds
+
+The consensus is made again from the journal after a failure of its
+disk (D1429). Made again so, a group grown since would be cut back to
+one. So the request is taken once, as the consensus is first made, and
+removed once the node serves, by when its state of the new epoch is
+written. A crash before leaves the request, and the state taken out a
+second time names the member alone already, which is kept, so one epoch
+is entered.
+
+#### D2916. A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again
+
+A number names one member for the life of a group (D1421). The new
+group's members may meet the old group's, as the old members still run
+or their machines are reused, so the state taken out keeps the highest
+number the old group gave, and ALTER DATABASE REPLICATION MEMBERS refuses
+a new member numbered no higher, as for any group.
+
+#### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
+
+Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
+(D43, D57, D1490). An operator who runs a group for its owner, or whose
+owner's password changed since, could then neither replace a failed
+member, nor grow or shrink the group, nor move its primary before a
+machine is taken down, without the owner signing in. So the owner grants
+that power as a role, by the standard's own GRANT and REVOKE of roles,
+as it grants the power to manage users (D2740).
+
+The role is REPLICATION_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format, as
+USER_ADMIN is. `catalog::predefined` names both, and `Roles::is_role`
+knows them, so CREATE ROLE REPLICATION_ADMIN and CREATE USER
+REPLICATION_ADMIN are refused as any role's name is (§12.4 SR1), and
+DROP ROLE REPLICATION_ADMIN is refused (SQLCODE -103). The Definition
+Schema's USERS lists it among the authorization identifiers. Nothing is
+added to a format, and each stays 1.
+
+#### D2951. Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization
+
+D2741's rules hold for each predefined role alike, checked by the same
+code (`Session::predefined_access`, `predefined_granted`). A GRANT or
+REVOKE naming REPLICATION_ADMIN is checked as the statement runs to have
+the owner's user identifier as its grantor. A GRANT by another, a holder
+of either role among them, is refused SQLCODE -104 with SQLSTATE 0P000
+(§12.5 GR1), and a REVOKE by another SQLCODE -104 (§12.7 AR1b). WITH
+ADMIN OPTION, PUBLIC and a role as the grantee are refused (SQLCODE
+-103), so a holder is exactly a user the role is granted to, and no
+holder passes the role on. A REVOKE takes the grants to the grantees
+named whichever owner made them, so a new owner revokes its
+predecessor's.
+
+Each grant is a role authorization descriptor, logged with its
+statement's text and replayed as every statement of roles is. So it
+needs no record kind of its own, a checkpoint's image keeps it, and
+every replica, standby, backup and restore has it. It is shown in the
+Information Schema as any role's grant is, in APPLICABLE_ROLES to its
+holder and in the views of role authorizations.
+
+#### D2952. The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement
+
+ALTER DATABASE REPLICATION MEMBERS and ALTER DATABASE REPLICATION
+PRIMARY TO are the statements that change the group's membership or its
+primary, and a holder runs both, to add, remove or replace a member and
+to move the primary. The owner runs them with no grant, as before.
+`State::replication_admin` is whether a name is a user and has an
+authorization of REPLICATION_ADMIN to it, and
+`State::administers_replication` whether it is the owner or such a user.
+`Session::as_replication_admin` reads it from a snapshot of the
+definitions as the statement begins, as `as_owner` read the owner.
+`Database::holds_replication_admin` tells it to the host program.
+
+A revoke committed takes the power from the holder's next statement,
+even where its session set REPLICATION_ADMIN as its role, as D2742 says
+of USER_ADMIN. A change of the members is no change of the definitions,
+so no revoke can be ordered inside it. A revoke committed after the
+check finds the statement begun, and the statement after it refused.
+The grant reaches the backups as any role's does, so a holder is
+checked alike on every member, and a revoke reaches each as it applies
+the revoke's record. The owner's own password changes nothing of a
+holder, which signs in by its own.
+
+#### D2953. The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before
+
+The check is made in `Session::user_statement`, where `as_owner` checked
+these statements before, and before anything of the statement itself.
+So a user that is neither the owner nor a holder is refused with SQLCODE
+-104 and SQLSTATE 42000 as before, in a transaction with SQLCODE -917 as
+before, and nothing of the statement is read before. Its message names
+the owner and the holders. A holder's statement then meets each check
+the owner's meets, a malformed list (-103), a backup (-917), a member
+numbered too low or a member not caught up (-910), unchanged.
+
+#### D2954. A change of the members and a hand over of the primacy tell who asked, for an audit
+
+A change of the members is told as `reconfigured` (D57), and now tells
+who asked, `by`, the session user whose statement asked it, or none of
+the host program's API (`Event::Reconfigured`). A hand over of the
+primacy, told before by the replica's own events alone, is told as
+`handed_over` once the primary has given its view up, with the member
+and `by` (`Event::HandedOver`). So an operator reads from the event log
+which holder changed the group, as each grant and revoke of the role is
+in the log with its statement. A refusal tells nothing, as a refused
+statement of any other user does not.
+
+#### D2955. A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included
+
+INFORMATION_SCHEMA.REPLICAS shows the owner every member and its
+address, and a holder of MONITOR every row with ADDRESS null, as the
+addresses are the owner's to know (D2482). A holder of
+REPLICATION_ADMIN names the members' addresses in each change it makes,
+and needs the members, their epoch and their lag to choose one. So it
+sees REPLICAS as the owner does (`Seen::administers_replication`).
+
+#### D2956. REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other
+
+A holder of REPLICATION_ADMIN runs no ALTER DATABASE OWNER TO, no user
+statement, no SET DATABASE and nothing else of the owner's, and a holder
+of USER_ADMIN runs no statement of the group. A holder of USER_ADMIN
+grants neither role, and makes no user a holder by making it. So the
+owner grants each power apart, to whom it trusts with it. A holder can
+remove members until the group's majority is lost, or move the primary
+to a slow member, as the owner can, so the manual tells the owner to
+grant the role as it would its own power over the group.
+
+#### D3030. GRANT and REVOKE take a schema's tables, views or sequence generators, all of them now or those created from now on, by a statement of Turborel's
+
+SQL:2023 grants on one object at a time [ISO/IEC 9075-2:2023 §12.2], so
+a role that should read every table of a schema needs a GRANT for each,
+and another for each table made later. GRANT and REVOKE take a `<schema
+object set>` in place of the object, an extension whose BNF is written
+in the standard's notation in `parser/privileges/objects.rs`.
+
+```text
+GRANT <privileges> ON { ALL | FUTURE } { TABLES | VIEWS | SEQUENCES }
+    IN SCHEMA <schema name> TO <grantee> [ { , <grantee> }... ]
+    [ WITH GRANT OPTION ] [ GRANTED BY <grantor> ]
+REVOKE [ GRANT OPTION FOR ] <privileges> ON { ALL | FUTURE } ...
+    FROM <grantee> [ { , <grantee> }... ] [ GRANTED BY <grantor> ] <drop behavior>
+```
+
+FUTURE and the three kinds are no reserved words, so a table of any of
+those names is granted on as before. The parser reads a set only where
+ALL or FUTURE and a kind follow the statement's first ON outside
+parentheses. A set is a statement of its own and no `<schema element>`,
+as CREATE SCHEMA runs its elements as their schema's owner before the
+schema's objects exist, and a set there would name objects it is still
+making. Each privilege on future objects is kept as one descriptor of
+one privilege (`catalog/future.rs`), with its grantor, grantee and grant
+option, as a privilege on a table is [ISO/IEC 9075:1992 §10.3].
+INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them (D3038).
+
+#### D3031. A set takes the privileges of its kind, with no column list, and ALL PRIVILEGES names each
+
+Tables and views take SELECT, INSERT, UPDATE, DELETE, REFERENCES and
+TRIGGER, and sequence generators USAGE. A column list is refused, as the
+objects' columns are not known. EXECUTE, UNDER, DEBUG and SELECT of
+methods are refused, as no table, view or sequence generator takes them.
+ALL PRIVILEGES names each privilege of the kind. A temporary table takes
+ALL PRIVILEGES alone [ISO/IEC 9075:1992 §10.3 SR2], so ON ALL and ON
+FUTURE pass one over unless every privilege of a table is granted, and
+then grant it ALL PRIVILEGES. A declared local temporary table is no
+object of a schema, so neither takes one.
+
+#### D3032. The schema's owner grants on its future objects, and so does a grantee of them WITH GRANT OPTION, not a holder of USER_ADMIN
+
+The issue left the choice between USER_ADMIN and a grant option. A
+privilege on future objects is a privilege like any other, so it is
+granted as one. The schema's owner holds each, grantably, as it owns
+each object made there. A grantee WITH GRANT OPTION holds it grantably
+in turn, and a role's applicable roles count as they do for a privilege
+on a table [ISO/IEC 9075-2:2023 §4.42.4]. One who holds none on the
+schema's future objects of the kind is refused (SQLCODE -104), as one
+holding no privilege on an object grants none [ISO/IEC 9075:1992 §11.36
+AR1]. One holding some but not grantably grants nothing and is warned
+(01007) [§11.36 GR14, GR15]. USER_ADMIN manages users, not data
+(D2741), and giving it the right to grant on a schema's objects would
+give its holders every table of every schema. Each privilege an object
+takes then has a grantor that holds it grantably, so the standard's
+rules of REVOKE and of abandoned privileges serve it unchanged.
+
+#### D3033. An object created in a schema takes its future privileges in the statement that creates it, in rounds while a grantor holds one
+
+CREATE TABLE, CREATE VIEW and CREATE SEQUENCE grant the new object, in
+the same statement and so the same transaction, each privilege on its
+schema's future objects of its kind whose grantor holds it on the
+object with grant option, by a GRANT of that grantor naming the object
+(`db/future/apply.rs`). Whoever runs the CREATE, the owner of the
+schema owns the object, so the owner's grants apply first. A grantee
+that holds a privilege grantably once the owner's grant is made grants
+its own, so the grants go in rounds until one grants none. A grant
+whose grantor does not hold it, such as SELECT on a view whose table
+the owner may not read, is passed over. If a grant fails the CREATE
+fails, and the files it made are discarded.
+
+#### D3034. REVOKE ON FUTURE takes the descriptors and what they abandon, and leaves the privileges objects took
+
+A REVOKE ON FUTURE takes the descriptors its grantor granted each
+grantee, or their grant option alone. A descriptor stands if its
+grantor owns its schema, or holds it grantably by one that stands, and
+what stands is a least fixed point found from the owners up, so a cycle
+of grants falls together as it does of a table's privileges. RESTRICT
+refuses a revoke that leaves one not standing (2B000) [ISO/IEC
+9075:1992 §11.37 SR18], and CASCADE takes those too. The privileges each
+object took are its own, granted by a GRANT, so the revoke leaves them,
+and REVOKE ON ALL or one naming the object takes them. A revoke of a
+role, and DROP ROLE, settle the descriptors with the other privileges
+(`db/roles/settle.rs`), DROP ROLE taking those to and by the role, and
+DROP SCHEMA takes the schema's.
+
+#### D3035. GRANT and REVOKE ON ALL act on each object as a statement naming it does, passing over those the grantor holds nothing on
+
+ON ALL is a GRANT or REVOKE of each object of the kind its schema holds,
+in the catalog's order, by the rules of one naming it, so what each
+warns of the statement warns of. An object on which the grantor holds
+no privilege would refuse the whole statement, so it is passed over and
+the statement warns (01007 or 01006), as it does of a temporary table
+not named with every privilege (D3031).
+
+#### D3036. A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text
+
+The statement locks its schema's name exclusively, and each object an
+ON ALL acts on. CREATE TABLE, VIEW and SEQUENCE hold their schema
+shared, so no object is made between what the statement saw and its
+commit. The statement is logged as its text, as every schema statement
+is, and a CREATE is logged as its own. Replay on a replica, or in
+recovery, defines them in their order against the same definitions, so
+each object takes the same privileges there.
+
+#### D3037. A checkpoint's image keeps the future privileges at its end, and an image without them reads with none
+
+The privileges on future objects are in the catalog, so a checkpoint's
+image keeps them, after the default roles, at its end. An image written
+before there were any ends before them, and its reader finds none, so
+the image's format stays at version 1 (`db/image.rs`).
+
+#### D3038. INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows
+
+DEFINITION_SCHEMA.FUTURE_PRIVILEGES has a row of each descriptor, with
+the grantor, the grantee or PUBLIC, the catalog and schema, the kind as
+TABLE, VIEW or SEQUENCE, the privilege and IS_GRANTABLE. Its view shows
+the rows whose grantee is the user, PUBLIC or an enabled role, or whose
+grantor is the user or an enabled role, as USAGE_PRIVILEGES does
+[ISO/IEC 9075:1992 §21.2.12]. There is no object name, as the objects
+are still to come.
+
 #### D3070. The processors counted are those of the threads allowed more than one, or else those the process started on, within its cpuset
 
 On Linux the processors a database counts (D2520) were those its
@@ -38486,6 +39076,47 @@ server to one processor does so by its control group's cpuset or quota,
 which the count follows. The statuses cost a file a thread, read only
 as a setting changes or a program asks, never as a statement is planned
 (D405).
+
+#### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
+
+Rank weighs by a snapshot of its index's statistics that its statement
+takes once (D87). The snapshot was kept by the runner that asked for it.
+A statement run in parallel opens a runner for each part of a nearest
+read, so each part took a snapshot of its own when it began. A part sent
+to a member carried yet another, taken as its bytes were written (D1578).
+An index's totals and its terms' counts are those of its copy as it is.
+They change as writers add documents, and as collection and the scans
+that prune take back the entries of versions gone (D34). Where any of
+that happened while the statement ran, its parts weighed one document
+otherwise. A part could then rank every row of it above the others' or
+below them, so the rows a FETCH FIRST kept were not those the read alone
+keeps, and their ranks were not its ranks. A slow host shows it most, as
+its parts begin further apart.
+
+So the execution's state keeps the statistics its statement took of each
+index, shared by every copy of it the statement's parts and runners hold
+(`Db::ranking_statistics`). The first part to ask takes the snapshot, and
+every other part here, on whatever thread, weighs by that one. Where two
+ask at once each takes one and both keep the first stored. The bytes of
+a part sent to a member hold what that snapshot gives of the totals and
+of each term the part's patterns expand to (`FullTextIndex::shipped`),
+never a snapshot taken then. An index whose column Rank weighs by hands
+out that capability apart from `Index`, as it hands out its adjacency
+(`Index::ranked`, `index/structure/ranked.rs`). A snapshot reads each term once, when first
+asked, and keeps it, so a term read by one part is read alike by all,
+and the part a member runs weighs by the same totals and terms as the
+parts read here. Each part therefore ranks each row as the statement does
+whichever thread or member reads it, and the parts merged by rank and row
+are the read alone's, bit for bit, as D1578 asks. A member's part keeps
+its own runners' snapshots only for its stop words, its terms' length and
+its language, which its index's definition fixes. Two statements may
+still read other statistics, as each reads its index as it is then.
+
+The test that showed it (`spread/fragment/tests/ranked.rs`) reads the
+statistics as one part does, adds documents to the index, and then reads
+them again as another part does and writes the part a member is sent.
+Before this change the second part and the bytes counted the documents
+added, and now both count those the first part read.
 
 ## 2. Project layout
 

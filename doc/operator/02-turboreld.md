@@ -9,6 +9,7 @@
 ```
 turboreld (--dir PATH | --memory) [options]
 turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
+turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
 turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
 turboreld --dir PATH [--keys DIR] rekey
 turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
@@ -21,7 +22,7 @@ turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
 | `--dir PATH` | serve the database kept in the directory PATH, made if there is none |
 | `--memory` | serve a database kept in memory, lost when the server stops |
 | `--owner NAME` | make NAME the database's first user and owner, if it has no owner as the server starts, its password typed or read from standard input or `--password-file`; a database that has an owner keeps it ([Users and Authentication](05-users.md#the-owner-as-the-server-starts)) |
-| `--password-file FILE` | read the password of `--owner`, `user add` or `user password` from FILE, all of it but one line end at its close; refused if others may read it, on Unix ([Users and Authentication](05-users.md#passwords-from-a-file)) |
+| `--password-file FILE` | read the password of `--owner`, `user add`, `user password` or `user recover` from FILE, all of it but one line end at its close; refused if others may read it, on Unix ([Users and Authentication](05-users.md#passwords-from-a-file)) |
 | `--set NAME=VALUE` | set the database's setting NAME as the server starts, kept with the database; more than once for more |
 | `--config FILE` | set the database's settings FILE gives, as `--set` does; a setting `--set` gives too is set as `--set` gives it ([Configuration files](#configuration-files)) |
 | `--log FILE` | append the event log, a line of JSON each event, to FILE; standard error by default ([Diagnostics](08-diagnostics.md)) |
@@ -33,7 +34,13 @@ turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
 The commands do these things.
 
 - `user COMMAND` manages the users of a database no server holds
-  ([Users and Authentication](05-users.md)).
+  ([Users and Authentication](05-users.md)). On a member of a replica
+  group, stopped, `user recover` alone is taken, and stages the owner's
+  new password for the group
+  ([Replication](09-replication.md#recovering-the-owners-password)).
+- `alone` takes a member of a replica group, stopped, out of its group,
+  to start as a new group of one that keeps its data
+  ([Replication](09-replication.md#taking-a-member-out-as-a-group-of-one)).
 - `reseal AUTH.TABLE` seals a table's rows again through the encodings
   the table names, so a key it named before may be retired
   ([Encryption](07-encryption.md#retiring-a-key)).
