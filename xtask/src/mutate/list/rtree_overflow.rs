@@ -4,8 +4,9 @@
 //! leaf, a count of rows not kept, overflow rows skipped by a scan, a look
 //! up, nearest neighbours, a join, a packed load or an estimate, a load's
 //! old generation dropped at once, an overflow tree the meta page does not
-//! name, generations given twice, and rows read in turns that stop at the
-//! first (D2890).
+//! name, generations given twice, rows read in turns that stop at the
+//! first (D2890), and a leaf read for overflow rows that holds none or not
+//! read for them though it holds some (D2894).
 
 use super::{Mutation, Package};
 
@@ -21,10 +22,13 @@ const PACK: &str = "engine::rtree::tests::overflow_reads::a_packed_load_makes_lo
 const LOAD: &str = "engine::rtree::tests::overflow_reads::a_load_over_overflow_rows_keeps_them";
 const ESTIMATE: &str = "engine::rtree::tests::overflow_reads::estimates_count_overflow_rows";
 const TURNS: &str = "engine::rtree::tests::overflow_reads::overflow_rows_are_read_in_turns_each_once";
+const ONLY: &str = "engine::rtree::tests::overflow_reads::only_a_leaf_holding_overflow_rows_is_read_for_them";
+const NODE: &str = "src/engine/rtree/node.rs";
+const FOUND: &str = "        self.overflowing = level == 0 && values & OVERFLOWED != 0;\n";
 const INDEX: &str = "index::rtree::tests::duplicates::a_look_up_and_a_remove_compare_as_many_however_many_rows_share_a_key";
 
 /// The mutations of the overflow tree, in the order they run.
-pub const RTREE_OVERFLOW: [Mutation; 16] = [
+pub const RTREE_OVERFLOW: [Mutation; 18] = [
     Mutation {
         name: "rtree-overflow-never",
         package: Package::Core,
@@ -184,5 +188,25 @@ pub const RTREE_OVERFLOW: [Mutation; 16] = [
         replacement: "self.from = None;",
         integration: &[],
         unit: &[TURNS],
+    },
+    Mutation {
+        name: "rtree-overflow-every-leaf",
+        package: Package::Core,
+        breaks: "every leaf a scan reads is read by the loop that looks for overflow rows, a leaf of none too",
+        file: NODE,
+        original: FOUND,
+        replacement: "        self.overflowing = level == 0;\n",
+        integration: &[],
+        unit: &[ONLY],
+    },
+    Mutation {
+        name: "rtree-overflow-no-leaf",
+        package: Package::Core,
+        breaks: "no leaf is read for overflow rows, so a scan gives an entry standing for them as one row",
+        file: NODE,
+        original: FOUND,
+        replacement: "        self.overflowing = false;\n",
+        integration: &[],
+        unit: &[ONLY, PAST],
     },
 ];

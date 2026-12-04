@@ -68,12 +68,17 @@ pub(super) struct Node {
     /// Taken out of the tree by reclamation (`reclaim.rs`). Its entries
     /// are frozen for scans that still hold it, and writers start again.
     pub(super) retired: bool,
+    /// A leaf holds an entry standing for overflow rows, as its parse
+    /// found, so a scan of a leaf of none looks for them at no entry
+    /// (RULES.md D2894). Only scans read it, and they read parsed nodes,
+    /// so a writer changing entries in memory need not keep it.
+    pub(super) overflowing: bool,
     pub(super) entries: Vec<Entry>,
 }
 
 impl Node {
     pub(super) fn empty(stamp: u64, level: u8) -> Node {
-        Node { level, stamp, right: None, pending: false, retired: false, entries: Vec::new() }
+        Node { level, stamp, right: None, pending: false, retired: false, overflowing: false, entries: Vec::new() }
     }
 
     #[cfg(test)]
@@ -102,6 +107,7 @@ impl Node {
         }
         self.entries.clear();
         self.entries.reserve(count);
+        let mut values = 0_u64;
         for [min_x, min_y, max_x, max_y, id, value] in records {
             let [min_x, min_y, max_x, max_y] = [min_x, min_y, max_x, max_y].map(|w| f64::from_bits(u64::from_le_bytes(*w)));
             let bounds = Bounds::new([min_x, min_y], [max_x, max_y]).map_err(|_| corrupt("its bounds are invalid"))?;
@@ -109,8 +115,10 @@ impl Node {
             if level == 0 && value & !OVERFLOWED == 0 {
                 return Err(corrupt("a leaf entry has no references"));
             }
+            values |= value;
             self.entries.push(Entry { bounds, id, value });
         }
+        self.overflowing = level == 0 && values & OVERFLOWED != 0;
         (self.level, self.stamp, self.pending) = (level, stamp, pending);
         self.retired = flags & RETIRED != 0;
         self.right = (right != NO_PAGE).then_some(PageId(right));

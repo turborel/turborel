@@ -156,3 +156,25 @@ fn overflow_rows_are_read_in_turns_each_once() {
     assert_eq!(found, expected);
     assert!(found.len() > tree.inner.capacity.saturating_mul(3), "more than three turns");
 }
+
+/// Verifies: [DESIGN] D2894, D2752. A scan of a tree none of whose leaves
+/// holds an entry standing for overflow rows reads every leaf by the loop
+/// that looks for none, the whole tree and a window alike, and a scan of
+/// a tree holding one reads its leaf by the loop that gives every one of
+/// its rows.
+#[test]
+fn only_a_leaf_holding_overflow_rows_is_read_for_them() {
+    let plain = tree();
+    fill(&plain, 0..2_000);
+    let window = Bounds::new([100.0_f64, 100.0_f64], [400.0_f64, 400.0_f64]).unwrap();
+    let before = super::super::scan::overflowing_leaves();
+    assert_eq!(plain.scan(None).count(), 2_000);
+    let expected = (0..2_000).filter(|&i| window.intersects(point(i))).count();
+    assert_eq!(plain.scan(Some(window)).map(Result::unwrap).count(), expected);
+    assert_eq!(super::super::scan::overflowing_leaves(), before, "no leaf of the plain tree is read for overflow rows");
+    let duplicated = with_shared(0..300);
+    assert_eq!(markers(&duplicated).len(), 1);
+    let rows: Vec<u64> = duplicated.scan(Some(shared())).map(|e| e.unwrap().1).filter(|&row| row >= 10_000).collect();
+    assert_eq!(rows.len(), 300);
+    assert!(super::super::scan::overflowing_leaves() > before, "the leaf holding the overflow rows is read for them");
+}
