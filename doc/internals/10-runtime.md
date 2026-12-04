@@ -81,9 +81,10 @@ sockets or memory nodes, because the core reads no system's topology
 (D3). EXECUTOR.WORKERS of 0 means the processors the process may run
 on. They are counted as the database starts and again as any setting
 changes or a program asks, as `turboreld` does on SIGHUP, never as a
-statement is planned (D405). On Linux the count is the process's
-affinity and its control group's quota, whatever thread asks, since a
-session's thread may be held to fewer (D682, D2520). A setting a
+statement is planned (D405). On Linux the count is the processors any
+of the process's threads may run on and its control group's quota,
+whatever thread asks, since a session's thread or the first may be held
+to fewer (D682, D2520, D3070). A setting a
 program names, as the server names SERVER.WORKERS, has a default that
 follows the count (`threads/processors.rs`). The rest is told in 4.5.
 

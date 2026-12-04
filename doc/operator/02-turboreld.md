@@ -244,7 +244,7 @@ a certificate renewed in place secures the connections after
 ([TLS](06-network.md#tls)), and those each replica presents to its group's
 other members ([Certificates of the members](09-replication.md#certificates-of-the-members)).
 It has each database served count again the processors the server may
-run on, by its affinity, as `taskset -p` sets it, and its control
+run on, by the affinity of its threads, as `taskset -a -p` sets it, and its control
 group's quota. The default of SERVER.WORKERS and the threads parallel
 statements use follow the count, so a container given more or fewer
 processors uses them without a restart

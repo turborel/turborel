@@ -8,9 +8,12 @@
 //! On Linux the count is that of the process, whatever thread asks. A
 //! session's thread may be held to fewer processors than its process
 //! (RULES.md D682), so the thread's own affinity, which the standard
-//! library reads, would undercount. The affinity is the process's first
-//! thread's (`Cpus_allowed_list` in `/proc/self/status`), which `taskset
-//! -p` sets. The quota is the least of the control group's and each of its
+//! library reads, would undercount. Its first thread is no better, as a
+//! program or a tool that spreads threads over processors may hold that
+//! one to a single processor while the rest run on many. So the affinity
+//! is every processor any of its threads may run on (`Cpus_allowed_list`
+//! in each thread's status under `/proc/self/task`), which `taskset -a -p`
+//! sets of them all (RULES.md D3070). The quota is the least of the control group's and each of its
 //! parents', ceilinged, of version 2 (`cpu.max`) or 1 (`cpu.cfs_quota_us`
 //! over `cpu.cfs_period_us`), mounted where systems mount them,
 //! `/sys/fs/cgroup`. Elsewhere, or if those files cannot be read, it is
@@ -28,8 +31,11 @@ use crate::sync::lock_builtin;
 
 /// \[DESIGN\] Where systems mount the control groups.
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
-/// The status of the process, of its first thread.
+/// The status of the process, of its first thread, read if its threads
+/// cannot be listed.
 const STATUS: &str = "/proc/self/status";
+/// The threads of the process, a directory each, holding its status.
+const TASKS: &str = "/proc/self/task";
 /// The control groups of the process.
 const CGROUPS: &str = "/proc/self/cgroup";
 /// The processors of the machine online, whatever the process is allowed.
@@ -125,7 +131,7 @@ pub(crate) fn asked() -> usize {
         return thread();
     }
     let read = |path: &str| std::fs::read_to_string(path).ok();
-    let Some(allowed) = read(STATUS).as_deref().and_then(allowed_of) else { return thread() };
+    let Some(allowed) = affinity(&read) else { return thread() };
     let quota = read(CGROUPS).and_then(|groups| quota_of(&groups, &read));
     quota.map_or(allowed, |q| allowed.min(q)).max(1)
 }
@@ -142,18 +148,66 @@ pub fn online() -> usize {
     found.unwrap_or_else(thread).max(1)
 }
 
+/// The processors any thread of the process may run on, read by `read`,
+/// or those of its first thread if its threads cannot be listed.
+fn affinity(read: &dyn Fn(&str) -> Option<String>) -> Option<usize> {
+    let threads: Option<Vec<String>> =
+        std::fs::read_dir(TASKS).ok().map(|dir| dir.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect());
+    threads.and_then(|ids| allowed_of_threads(&ids, read)).or_else(|| read(STATUS).as_deref().and_then(allowed_of))
+}
+
 /// The processors the status `status` allows, by its list.
 fn allowed_of(status: &str) -> Option<usize> {
     listed(status.lines().find_map(|l| l.strip_prefix(ALLOWED))?.trim())
 }
 
+/// \[DESIGN\] The processors any of the threads `ids` may run on, their
+/// statuses read by `read` (RULES.md D3070). A thread that ended as they
+/// were listed has no status and is passed over, and one whose list is
+/// not of numbers counts none. `None` if no status names its list.
+fn allowed_of_threads(ids: &[String], read: &dyn Fn(&str) -> Option<String>) -> Option<usize> {
+    let mut spans = Vec::new();
+    for id in ids {
+        let Some(status) = read(&format!("{TASKS}/{id}/status")) else { continue };
+        if let Some(list) = status.lines().find_map(|l| l.strip_prefix(ALLOWED)) {
+            spans.extend(spans_of(list.trim()).unwrap_or_default());
+        }
+    }
+    (!spans.is_empty()).then(|| counted(spans))
+}
+
 /// The processors a list of ranges and single ones, `0-3,6`, names.
 fn listed(ranges: &str) -> Option<usize> {
-    ranges.split(',').try_fold(0_usize, |sum, part| {
-        let (first, last) = part.split_once('-').unwrap_or((part, part));
-        let span = last.trim().parse::<usize>().ok()?.checked_sub(first.trim().parse::<usize>().ok()?)?.checked_add(1)?;
-        sum.checked_add(span)
-    })
+    spans_of(ranges).map(counted)
+}
+
+/// The first and last processor of each range of a list, `0-3,6`, or
+/// `None` if one is not two numbers in order or one number.
+fn spans_of(ranges: &str) -> Option<Vec<(usize, usize)>> {
+    ranges
+        .split(',')
+        .map(|part| {
+            let (first, last) = part.split_once('-').unwrap_or((part, part));
+            let span = (first.trim().parse::<usize>().ok()?, last.trim().parse::<usize>().ok()?);
+            (span.0 <= span.1).then_some(span)
+        })
+        .collect()
+}
+
+/// The processors the ranges `spans` name together, each counted once
+/// however many name it.
+fn counted(mut spans: Vec<(usize, usize)>) -> usize {
+    spans.sort_unstable();
+    let mut count = 0_usize;
+    let mut next = 0_usize;
+    for (first, last) in spans {
+        let from = first.max(next);
+        if from <= last {
+            count = count.saturating_add(last.saturating_sub(from).saturating_add(1));
+            next = last.saturating_add(1);
+        }
+    }
+    count
 }
 
 /// The least quota of the control groups `groups` names, and each of

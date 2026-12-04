@@ -22,7 +22,7 @@ const FOLLOWED: &str = "settings::the_servers_settings_are_the_databases";
 
 /// Each mechanism of the sizes moved while a database runs broken alone,
 /// and the tests that fail.
-pub const LIVE_SIZES: [Mutation; 15] = [
+pub const LIVE_SIZES: [Mutation; 16] = [
     Mutation {
         name: "processor-quota-parents-unwalked",
         package: Package::Core,
@@ -38,10 +38,20 @@ pub const LIVE_SIZES: [Mutation; 15] = [
         package: Package::Core,
         breaks: "a range of processors counts each of them, its ends with it (RULES.md D2520)",
         file: PROCESSORS,
-        original: "checked_add(1)?",
-        replacement: "checked_add(0)?",
+        original: "last.saturating_sub(from).saturating_add(1)",
+        replacement: "last.saturating_sub(from)",
         integration: &[],
         unit: &["threads::processors::tests::the_affinity_is_counted_from_the_status"],
+    },
+    Mutation {
+        name: "processor-threads-first-only",
+        package: Package::Core,
+        breaks: "the processors counted are those any thread of the process may run on (RULES.md D3070)",
+        file: PROCESSORS,
+        original: "            spans.extend(spans_of(list.trim()).unwrap_or_default());\n        }\n",
+        replacement: "            spans.extend(spans_of(list.trim()).unwrap_or_default());\n        }\n        break;\n",
+        integration: &[],
+        unit: &["threads::processors::tests::the_affinity_is_every_threads_together"],
     },
     Mutation {
         name: "processor-change-untold",

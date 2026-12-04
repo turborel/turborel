@@ -25,6 +25,28 @@ fn the_affinity_is_counted_from_the_status() {
     assert!(online() >= 1);
 }
 
+/// Verifies: [DESIGN] RULES.md D3070. The processors counted are those any
+/// thread of the process may run on, each counted once. A first thread
+/// held to one processor, as a tool that spreads threads over processors
+/// holds it, leaves the count at what the others may run on. This failed
+/// before the fix, which counted the first thread's list alone (R-TEST-7).
+/// A thread that ended as they were listed is passed over, and threads
+/// none of whose statuses names its list count none.
+#[test]
+fn the_affinity_is_every_threads_together() {
+    let system = reader(&[
+        ("/proc/self/task/10/status", "Name:\tx\nCpus_allowed_list:\t2\n"),
+        ("/proc/self/task/11/status", "Cpus_allowed_list:\t0-7\n"),
+        ("/proc/self/task/12/status", "Cpus_allowed_list:\t6-9,12\n"),
+        ("/proc/self/task/13/status", "Name:\ty\n"),
+    ]);
+    let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    assert_eq!(allowed_of_threads(&ids(&["10", "11", "12", "13", "14"]), &system), Some(11), "0 to 9 and 12");
+    assert_eq!(allowed_of_threads(&ids(&["10"]), &system), Some(1), "the first alone");
+    assert_eq!(allowed_of_threads(&ids(&["13", "14"]), &system), None, "no list");
+    assert_eq!(listed("0-3,2-5,5"), Some(6), "a processor named twice counts once");
+}
+
 /// Verifies: [DESIGN] RULES.md D2520. A version 2 group's quota is its
 /// own or a parent's, the least, rounded up, and `max` is none. A version
 /// 1 group's is read of its controller's hierarchy, `-1` none. A process
