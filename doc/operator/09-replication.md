@@ -564,7 +564,10 @@ The statement ends every session of the database, as the database is
 opened again in place. The statement's own session ends once it
 returns. A client whose session ended fails its next request with
 SQLSTATE 08006, a lost connection, and connects again to the same
-address. A login meanwhile is refused with SQLSTATE 08004. The database
+address. A login meanwhile is refused with SQLSTATE 08T02, as the
+database is being opened again, and the client library and `turborel`
+connect again on their own within their connect timeout ([Several
+servers](../client/04-library-connections.md#several-servers)). The database
 is recovered and closed cleanly, so its files hold every change, a
 transaction left open undone. Its log is then replaced by the group's,
 which goes on from the position the log ended at, so the positions of its

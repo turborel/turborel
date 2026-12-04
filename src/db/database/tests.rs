@@ -51,7 +51,7 @@ fn a_session_takes_its_own_snapshot_until_one_is_published() {
 /// Verifies: [DESIGN] RULES.md D57, D1413. A change of the definitions is
 /// refused only for a call admitted under a service of this database that
 /// has ended (SQLSTATE 08006), or while the database is being opened again
-/// (08004). A call's binding ended, the thread's earlier one holds again.
+/// (08T02). A call's binding ended, the thread's earlier one holds again.
 /// MC/DC of the refusal, against no call, a call of another database, and
 /// a call of this one in its service, not being opened again.
 #[test]

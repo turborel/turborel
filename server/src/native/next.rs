@@ -145,8 +145,8 @@ pub(super) async fn received(wire: &mut Wire, present: &Present, stopping: impl 
 /// `lent::WAITED` (`Lent::fast`).
 ///
 /// It is refused with SQLSTATE 08006 if the session's database was opened
-/// again since the session began, and 08004 while it is being opened again
-/// (RULES.md D1413). It is refused with 28000 if the session is `user`'s
+/// again since the session began, and 08T02 while it is being opened again
+/// (RULES.md D1413, D2918). It is refused with 28000 if the session is `user`'s
 /// and the user has been dropped since it logged in, and with 08T01 once
 /// its node's operator holds the database REFUSED (RULES.md D2486).
 pub(super) async fn next_work(lent: &mut Lent, (services, present): (&Services, &Present), user: Option<&str>) -> Result<Next> {

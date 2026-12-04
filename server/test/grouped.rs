@@ -3,24 +3,28 @@
 //! files as itself, as a server opens it, and offered a group. ALTER
 //! DATABASE REPLICATION MEMBERS makes it the first member, keeping its
 //! rows, and the members it names join by recovery, while a writer goes
-//! on. A member stopped as it joins holds nothing back, and joins once
-//! started again. A group of three shrunk to one member goes on taking
-//! writes, started again too.
+//! on. A login meanwhile is told to connect again. A member stopped as it
+//! joins holds nothing back, and joins once started again. A group of three
+//! shrunk to one member goes on taking writes, started again too.
 
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{Database, Grouping, LogStorage, OpenOptions, OpenedLog, Session, StorePlace};
 use turborel::disk::io::{FileSystem, OsFileSystem};
-use turborel::error::{Code, SqlState};
+use turborel::error::{Code, Result, SqlError, SqlState};
+use turborel::log::{Log, Lsn, MemoryLog};
 use turborel::value::{Decimal, Value};
+use turborel_protocol::{Failure, Reply, Request};
 use turborel_replication::ReplicaId;
 use turborel_server::replication::{self, Replication};
 use turborel_server::settings::{self, REPLICATION_TLS, TICK_MS};
 use turborel_test_support::database::rows;
+use turborel_test_support::server::Raw;
 
-use crate::common::{Kept, Scratch};
+use crate::common::{Kept, Scratch, state};
 use crate::replication::{Node, at_one_epoch, eventually, on_primary, ports, primary, release, start};
 
 /// A writer at the databases of a group on a thread of its own, told to
@@ -352,8 +356,12 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     let kept = serving.replica.transport().me().0;
     let writer = Writer::at(&serving.db, 1);
     assert!(eventually(|| keys(&serving.db).len() > 3));
+    let service = serving.db.login_service().unwrap();
     let alone = members(&ports, &[usize::try_from(kept).unwrap()]);
     changed(&serving.db, &format!("ALTER DATABASE REPLICATION MEMBERS '{alone}'"));
+    // The primary named, it is not opened again, so a login is taken in the
+    // service it had (RULES.md D2934).
+    assert_eq!(serving.db.login_service().ok(), Some(service), "the primary kept is not opened again");
     let before = keys(&serving.db).len();
     assert!(eventually(|| keys(&serving.db).len() > before + 3), "writes go on alone: {:?}", serving.kept.all());
     let told = writer.stopped();
@@ -377,6 +385,85 @@ fn a_group_of_three_shrinks_to_one_that_takes_writes() {
     s.commit().unwrap();
     assert!(keys(&again.db).contains(&99_999) && told.iter().all(|k| keys(&again.db).contains(k)));
     again.stop();
+}
+
+/// A log storage that a regroup failing before it opens a log never opens.
+struct Unopened;
+
+impl LogStorage for Unopened {
+    fn name(&self) -> &'static str {
+        "unopened"
+    }
+    fn open(&self, _place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
+        Ok(None)
+    }
+    fn exists(&self, _place: &StorePlace<'_>) -> Result<bool> {
+        Ok(false)
+    }
+    fn create(&self, _place: &StorePlace<'_>) -> Result<Arc<dyn Log>> {
+        Ok(Arc::new(MemoryLog::new()))
+    }
+}
+
+/// A grouping a test sets in place of a server's. It asks
+/// `Database::regroup`, and while the database is being opened again a
+/// client logs in to the server at `address`, trusted, as OWNER, each
+/// refusal kept in `told`. The change of the directory then fails, so the
+/// database is opened again as it was.
+struct Probing {
+    address: SocketAddr,
+    told: Arc<Mutex<Vec<Failure>>>,
+}
+
+impl Grouping for Probing {
+    fn name(&self) -> &'static str {
+        "probing"
+    }
+    fn group(&self, db: &Database, _members: &[(u32, String)]) -> Result<()> {
+        let regrouping = |_: &StorePlace<'_>, _: Lsn| {
+            let refused = Raw(TcpStream::connect(self.address).unwrap()).hello_refused("OWNER");
+            self.told.lock().unwrap().push(refused);
+            Err(SqlError::new(Code::Api, "the test changes no directory"))
+        };
+        db.regroup(Box::new(Unopened), &regrouping).map(drop)
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D2918, D2931. A login to a server while
+/// ALTER DATABASE REPLICATION MEMBERS makes its database, kept by no
+/// group, a group of one in place is refused with SQLSTATE 08T02 and
+/// SQLCODE -919, as the database is being opened again, never with 08004,
+/// so its client connects again on its own. A connection logged in before
+/// fails its next request as lost (08006). The change of the directory
+/// failing, the statement fails, and the database serves again as it was,
+/// taking a login and a write.
+#[test]
+fn a_login_while_a_database_is_made_a_group_is_told_to_connect_again() {
+    let scratch = Scratch::new("grouped-login");
+    let db = Database::new();
+    let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+    db.open_files(&fs, &scratch.path("node1"), &OpenOptions::default()).unwrap();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    let server = crate::common::start(&db, &[]);
+    let told = Arc::new(Mutex::new(Vec::new()));
+    db.set_grouping(Box::new(Probing { address: server.address, told: Arc::clone(&told) })).unwrap();
+    let mut before = server.raw();
+    before.hello("OWNER");
+    let ran = db.session("OWNER").run("ALTER DATABASE REPLICATION MEMBERS '1=localhost:1,2=localhost:2'");
+    assert!(ran.is_err(), "the change of the directory failed");
+    let refusals: Vec<(String, i32)> = told.lock().unwrap().iter().map(|f| (state(f).0.to_owned(), state(f).1)).collect();
+    assert_eq!(refusals, [("08T02".to_owned(), -919)], "{:?}", told.lock().unwrap());
+    before.send(&Request::Query { sql: "VALUES 1".into(), ends: true, attributes: vec![], multi: false });
+    let Some(Reply::Error(lost)) = before.receive() else { panic!("a session of the service before goes on") };
+    assert_eq!(state(&lost).0, "08006", "{}", lost.message);
+    server.raw().hello("OWNER");
+    db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER NOT NULL UNIQUE)").unwrap();
+    let s = db.session("Y");
+    s.run("INSERT INTO T VALUES (1)").unwrap();
+    s.commit().unwrap();
+    assert_eq!(keys(&db), [1]);
+    server.stop();
 }
 
 /// Verifies: [EXTENSION] RULES.md D2930, D2933, D2935. A database kept by

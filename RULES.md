@@ -39407,8 +39407,8 @@ and the work done in its place is the database's, not the session's.
 
 `regroup` keeps the handle, as a replica's database opened again in
 place does (D1413). It ends the service, so the sessions of the service
-before are refused (SQLSTATE 08006) and logins meanwhile too (08004),
-and their clients connect again to the same address. It opens the
+before are refused (SQLSTATE 08006) and logins meanwhile too (08T02,
+D2918), and their clients connect again to the same address. It opens the
 database again from its files, so recovery undoes a transaction left
 open, and closes it by a checkpoint that holds every change
 (`close_in_place`, `checkpoint_closing`), letting go of its files and
