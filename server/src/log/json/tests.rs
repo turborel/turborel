@@ -299,3 +299,22 @@ fn the_memory_limit_followed_is_a_line_of_json() {
         r#""level":"warning","event":"memory_limit","limit":null,"source":"CONTAINER","budget":8,"pool":1,"message":"no group"}"#;
     assert_eq!(line(at(0, 0), &unread), format!("{head}{unread_line}"));
 }
+
+/// Verifies: [DESIGN] RULES.md D40, D3421 to D3423. Where STORAGE.MAX_BYTES
+/// bound a file the database grows on its own is a warning line of JSON. A
+/// write refused gives the bytes counted, the limit, the file and SQLSTATE
+/// 53100, and retention held gives what it kept, what it was asked to keep
+/// and the limit.
+#[test]
+fn storage_bounds_are_lines_of_json() {
+    let head = r#"{"time":"1970-01-01T00:00:00.000Z","level":"warning","#;
+    let refused = StorageBound::Refused { file: "/db/tmp/a.spill".into(), used: 900, max: 1000 };
+    let retained = StorageBound::Retained { kept: 125, asked: 4096, max: 1000 };
+    let cases = [
+        (refused, r#""event":"storage_refused","used":900,"max":1000,"file":"/db/tmp/a.spill","sqlstate":"53100"}"#),
+        (retained, r#""event":"storage_retained","kept":125,"asked":4096,"max":1000}"#),
+    ];
+    for (bound, rest) in cases {
+        assert_eq!(line(at(0, 0), &Event::StorageBound { bound }), format!("{head}{rest}"));
+    }
+}

@@ -84,7 +84,7 @@ impl Rooms {
         let kept = own.retained(asked);
         let bites = (kept < asked).then_some(kept);
         if bites != self.retained.0 {
-            self.retained = (bites, bites.map(|kept| StorageBound::Retained { kept, asked, max: own.max }));
+            self.retained = (bites, bites.map(|held| StorageBound::Retained { kept: held, asked, max: own.max }));
         }
         kept
     }
