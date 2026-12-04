@@ -160,7 +160,9 @@ marked with the next epoch's members, and takes no record after it. Once
 the mark is committed, the members of the new epoch begin it, newcomers
 join by the recovery protocol, and a member leaving serves no client
 from the moment it learns it leaves, though it answers the new members
-until they are normal in the epoch (D1421, D1431, D3330). A member's
+until they are normal in the epoch (D1421, D1431, D3330). A state
+transfer it fetched before installs then and delivers its database
+nothing (D3332). A member's
 number is never given again, so a number names one member for the
 group's whole life (D1421). The owner changes the members and moves
 the primary, and so does a user the owner grants REPLICATION_ADMIN. The
@@ -528,8 +530,10 @@ Every replica runs the real driver. Its database is either a model or a
 real Turborel database following through `Standby` and serving SQL as
 primary. A checker looks at every step. Committed records survive view
 changes in order, at most one primary serves a view, no primary
-confirming reads has a later view served (D1417), and once the faults
-stop the group converges. A failure names its seed, so the run can be
+confirming reads has a later view served (D1417), a replica that learns
+an epoch without it is told removed and its database refuses statements
+by the end of its driver's turn (D3333), and once the faults stop the
+group converges. A failure names its seed, so the run can be
 made again exactly. Tests in real time could not reach most of these
 orders of events, and a seed reaches each of them again at will. A
 reader on the primary's real database also reads spread over the

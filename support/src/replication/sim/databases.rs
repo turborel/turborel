@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 
 use turborel::db::{Database, OpenOptions, Session, SignIn, Standby, UserLimits};
 use turborel::disk::io::FileSystem;
-use turborel::error::Code;
+use turborel::error::{Code, SqlState};
 use turborel::log::Lsn;
 use turborel::value::Value;
 use turborel_replication::{Driver, GroupLogs, PageDifferences, StateTransfer};
@@ -168,6 +168,12 @@ impl Host for Files {
         let mut kept = self.kept();
         kept.grown(index);
         kept.disks[index].fill(full);
+    }
+
+    /// A read is refused as by a removed member (SQLSTATE TBR04).
+    fn refuses(&self, index: usize) -> Option<bool> {
+        let refused = self.database(index)?.session("APP").open_cursor("SELECT COUNT(*) FROM T").err();
+        Some(refused.is_some_and(|e| e.sqlstate() == SqlState::REMOVED))
     }
 }
 
