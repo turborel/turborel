@@ -18,7 +18,9 @@
 //! which its certificates were issued that sign it in no more
 //! (`users/cutoff.rs`, RULES.md D3020). The owner protects a user from
 //! every holder (`users/protected.rs`, RULES.md D3062), and a holder
-//! reaches no user that holds more (`users/reach.rs`, RULES.md D3060).
+//! reaches no user that holds more (`users/reach.rs`, RULES.md D3060). The
+//! node pins a user's sign-in and protection against every statement
+//! (`users/pinned.rs`, RULES.md D3382).
 
 mod admin;
 mod credentials;
@@ -27,6 +29,7 @@ mod default_role;
 mod group;
 mod limits;
 mod made;
+mod pinned;
 mod protected;
 mod reach;
 mod replication_admin;

@@ -162,7 +162,7 @@ fn restore_line(dir: &Path, (backups, archive): (&str, &str), backup: Option<&St
 }
 
 /// Verifies: [EXTENSION] RULES.md D1590, D1591, D164. `turboreld
-/// --restore` of GitHub issue 79's sequence with no `--backup`, to restore
+/// --restore` of the backup sequence of restores.rs with no `--backup`, to restore
 /// point P's position, to the time between P and row 2, and to P, restores
 /// backup one, the newest that ended before each, saying so, and holds
 /// row 1 alone. With `--backup` naming one it does too, saying it was
@@ -176,7 +176,7 @@ fn restore_line(dir: &Path, (backups, archive): (&str, &str), backup: Option<&St
 fn the_program_restores_the_backup_its_target_reaches() {
     let scratch = Scratch::new("turboreld-choice");
     let clock = Arc::new(FixedClock::at(SECOND));
-    let made = made(&scratch.path("issue"), &clock);
+    let made = made(&scratch.path("sequence"), &clock);
     let (backups, archive) = (made.location.trim_start_matches("dir:"), made.archive.trim_start_matches("dir:"));
     let point = made.point.0.to_string();
     let targets = [["--until-lsn", point.as_str()], ["--until-time", "1970-01-01 00:00:05"], ["--until-point", "P"]];

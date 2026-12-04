@@ -48,7 +48,10 @@ are DATABASE.HOLD and DATABASE.HOLD_MESSAGE, the operator's hold on the
 database, which its owner cannot lift
 ([Databases](../operator/03-databases.md#a-hold-on-a-database)), and
 BACKUP.TARGETS, the targets backups may name, which its owner cannot
-widen ([Backups](../operator/10-backups.md#where-backups-may-go)). Of the
+widen ([Backups](../operator/10-backups.md#where-backups-may-go)), and
+USERS.PINNED, the users whose sign-in and protection no statement
+changes, which its owner cannot lift
+([Users](../operator/05-users.md#pinned-users)). Of the
 server's settings, those of REPLICATION marked *node* are the node's.
 
 ## The database's settings
@@ -193,6 +196,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | TRANSACTION.ESCROW | ON | ONE OF ON, OFF | at once | *session* |
 | TRANSACTION.ISOLATION | READ COMMITTED | ONE OF READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ, SERIALIZABLE | from the next transaction | *session* |
 | TRANSACTION.STRICT | ON | ONE OF ON, OFF | from the next transaction |  |
+| USERS.PINNED | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once | *node* |
 | VECTOR.APPROX_DEFAULT | OFF | ONE OF ON, OFF | at once | *session* |
 | VECTOR.APPROX_FALLBACK | ON | ONE OF ON, OFF | at once | *session* |
 | VECTOR.BEAM_WIDTH | 0 | INTEGER FROM 0 TO 16 | at once | *session* |
@@ -310,6 +314,7 @@ Each is described in a sentence.
 - TRANSACTION.ESCROW. Whether a READ COMMITTED searched UPDATE whose every SET item adds to or subtracts from an exact numeric column, no trigger, constraint, index or generated column depending on it, reserves its increments, applied as its transaction commits, rather than holding its rows until then, as does such an UPDATE of a compiled procedure's FINAL or NEW TABLE whose select list shows none of the columns it adds to, ON, or writes its rows as any UPDATE does, OFF, as to compare the two.
 - TRANSACTION.ISOLATION. The isolation level of a transaction SET TRANSACTION gives none, READ COMMITTED, where ISO/IEC 9075 says SERIALIZABLE [ISO/IEC 9075:1992 §14.1 SR2], so SERIALIZABLE here conforms.
 - TRANSACTION.STRICT. ON refuses an engine that falls short of serializable, recoverable transactions [X3.135-1986 §4.16]; OFF allows it.
+- USERS.PINNED. The users whose sign-in and protection no SQL statement changes, the owner's included, by commas, each as SQL writes it. ALTER USER of a pinned user's password, sign-in or certificate cutoff is refused with SQLSTATE 42T03, NOT PROTECTED with 42T04 and DROP USER with 42T05. A name no user's waits until the user is made. Empty pins none. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.
 - VECTOR.APPROX_DEFAULT. Whether a FETCH FIRST of neither APPROX nor EXACT may read an approximate index, as FETCH APPROX does, ON, or is exact, OFF.
 - VECTOR.APPROX_FALLBACK. Whether an approximate search that finds fewer rows than asked, once widened, or whose index declines, reads the whole table exactly, ON, or is refused, OFF.
 - VECTOR.BEAM_WIDTH. The nodes whose neighbors a DiskANN search reads together each hop, unless the query names its own. Zero means each index's own.

@@ -83,8 +83,8 @@ fn served_again(then: Vec<Vec<Output>>) -> (Arc<Driver>, Arc<dyn Log>, Keeping) 
     script.push(vec![Output::Role(Role::Backup)]);
     script.push(vec![
         Output::Truncate { after: Lsn(0_u64) },
-        Output::Persist { at: Lsn(1_u64), record: b"another's".to_vec() },
-        Output::Persist { at: Lsn(2_u64), record: b"after".to_vec() },
+        Output::Persist { at: Lsn(1_u64), record: b"another's".as_slice().into() },
+        Output::Persist { at: Lsn(2_u64), record: b"after".as_slice().into() },
         Output::Deliver { through: Lsn(2_u64) },
         Output::Role(Role::Primary { view: 3_u64 }),
     ]);

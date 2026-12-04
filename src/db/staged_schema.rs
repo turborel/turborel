@@ -78,6 +78,8 @@ impl Database {
     /// database's SESSION.TIME_ZONE [§5.3 SR18].
     pub(super) fn schema_of(&self, sql: &str, (implicit, zone): (Option<&str>, Option<i16>)) -> Result<Completion> {
         let current = self.snapshot()?;
+        // [DESIGN] RULES.md D2940. Refused before its tables are made.
+        current.tx.taking_changes()?;
         // Its name is held, as a session's is (`Session::stage_schema`), and
         // taken before the gate is entered, so a wait for it never holds the
         // gate.

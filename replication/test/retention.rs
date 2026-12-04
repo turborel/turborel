@@ -52,20 +52,20 @@ fn a_replica_lets_committed_records_go_and_fetches_state_when_behind() {
         third.step(Input::Received { from: PRIMARY, frame: commit_frame(5) }, &mut out);
         out.into_iter().find_map(|o| if let Output::Send { to, frame } = o { (to == PRIMARY).then_some(frame) } else { None })
     };
-    let answered = group.step(PRIMARY, Input::Received { from: ReplicaId(3), frame: get.unwrap() });
+    let answered = group.step(PRIMARY, Input::Received { from: ReplicaId(3), frame: get.unwrap().to_vec() });
     let need = answered
         .iter()
         .find_map(|o| if let Output::Send { to, frame } = o { (*to == ReplicaId(3)).then_some(frame.clone()) } else { None });
     let need = need.expect("NEEDSTATE");
     assert_eq!(need[0], 9_u8, "the NEEDSTATE tag");
     let mut out = Vec::new();
-    third.step(Input::Received { from: PRIMARY, frame: need.clone() }, &mut out);
+    third.step(Input::Received { from: PRIMARY, frame: need.to_vec() }, &mut out);
     assert!(out.contains(&Output::FetchState { from: PRIMARY }), "{out:?}");
     assert_eq!(third.standing().status, Status::Transfer);
     // The same NEEDSTATE comes again, the GETSTATE it answers no longer
     // waited on. It moves the replica no more.
     let mut again = Vec::new();
-    third.step(Input::Received { from: PRIMARY, frame: need }, &mut again);
+    third.step(Input::Received { from: PRIMARY, frame: need.to_vec() }, &mut again);
     assert!(!again.contains(&Output::FetchState { from: PRIMARY }), "a NEEDSTATE answering no GETSTATE waited on: {again:?}");
     let mut installed = Vec::new();
     third.step(Input::Installed { holds: Lsn(4), records: Vec::new() }, &mut installed);
@@ -158,7 +158,7 @@ fn a_view_change_carries_windows() {
         .iter()
         .find_map(|o| if let Output::Send { frame, .. } = o { (frame[0] == 6_u8).then(|| frame.clone()) } else { None });
     let mut out = Vec::new();
-    stale.step(Input::Received { from: BACKUP, frame: start.expect("the STARTVIEW") }, &mut out);
+    stale.step(Input::Received { from: BACKUP, frame: start.expect("the STARTVIEW").to_vec() }, &mut out);
     assert!(out.contains(&Output::FetchState { from: BACKUP }), "{out:?}");
     // A replica whose database, opened, holds less than where its window
     // begins fetches the state of the primary of its view first. It fetches
@@ -240,7 +240,7 @@ fn a_journal_lets_records_go_with_its_segments() {
     assert!(segments() < before, "segments dropped: {} of {before}", segments());
     let (_, kept) = LogJournal::open(Arc::clone(&files)).unwrap();
     assert_eq!((kept.first, kept.records.len()), (Lsn(30), 10_usize));
-    assert_eq!(kept.records[0], vec![31_u8; 1000_usize]);
+    assert_eq!(kept.records[0].to_vec(), vec![31_u8; 1000_usize]);
 }
 
 /// A consensus that keeps the positions each `Retain` names.
@@ -271,7 +271,7 @@ fn a_checkpoint_keeps_at_least_the_bytes_retained() {
         let kept = Arc::new(Mutex::new(Vec::new()));
         let consensus = Box::new(Retained(Arc::clone(&kept)));
         let mut held = parts(consensus, Arc::new(Stepping), Arc::new(Unwatched));
-        (held.records, held.retain_bytes) = (vec![vec![0_u8; 10]; 4], retain_bytes);
+        (held.records, held.retain_bytes) = (vec![turborel_replication::Record::from(vec![0_u8; 10]); 4], retain_bytes);
         Driver::new(held).log().truncate_before(Lsn(5)).unwrap();
         assert_eq!(*kept.lock().unwrap(), expected, "retaining {retain_bytes} bytes of four records of 10");
     }

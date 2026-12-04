@@ -92,7 +92,7 @@ fn a_journal_killed_mid_append_acknowledges_only_what_was_durable() {
     drop((journal, db));
     let (_again, reopened) = node(&scratch, &dir);
     let (_journal, held) = (reopened.journal.unwrap())().unwrap();
-    assert_eq!(held.records, [b"kept".to_vec()]);
+    assert_eq!(held.records, [turborel_replication::Record::from(&b"kept"[..])]);
 }
 
 /// An export held in memory, an image and files of the bytes given.

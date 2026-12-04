@@ -7,7 +7,9 @@
 //! ALTER DATABASE REPLICATION (`users/replication_admin.rs`, RULES.md
 //! D2952), and a holder of OPERATOR REPLICATION PRIMARY TO (RULES.md
 //! D3002, D3010). ALTER USER ... PROTECTED is the owner's alone
-//! (`users/protected.rs`, RULES.md D3062).
+//! (`users/protected.rs`, RULES.md D3062). Of a user the node's
+//! USERS.PINNED names, a change of its sign-in or protection and DROP USER
+//! are refused to everyone (`users/pinned.rs`, RULES.md D3382).
 
 use super::admin::{Asker, Given};
 use super::{Act, UserLimits, sign_in};
@@ -30,8 +32,9 @@ impl Session {
     /// not the owner's, nor a holder's of the role that permits the
     /// statement; -104, SQLSTATE 42T01, if a holder names a user it does
     /// not manage, or a holder of OPERATOR runs an ALTER DATABASE it does
-    /// not permit; -910 if no `Credentials` plug-in is set to make a
-    /// verifier; those of `Database::create_user`, `set_verifier`,
+    /// not permit; -104, SQLSTATE 42T03, 42T04 or 42T05, of a user the
+    /// node pins (`State::may_change_pinned`); -910 if no `Credentials`
+    /// plug-in is set to make a verifier; those of `Database::create_user`, `set_verifier`,
     /// `drop_user`, `refuse_certificates_before`, `Session::set_owner`,
     /// `reconfigure`, `hand_over`.
     pub(in crate::db) fn user_statement(&self, stmt: &UserStatement) -> Result<Completion> {
@@ -52,9 +55,13 @@ impl Session {
         let me = self.auth().clone();
         let asker = Asker::Session(&me);
         // Checked first so no verifier is made for a statement refused, and
-        // again in the change that makes it.
+        // again in the change that makes it. A user the node pins is
+        // refused to everyone, the owner too, as USERS.PINNED holds as the
+        // statement begins (RULES.md D3382).
+        let seen = self.db.snapshot()?;
+        seen.may_change_pinned(stmt)?;
         if let Some(((name, at), act)) = target(stmt) {
-            self.db.snapshot()?.may_manage(asker, name, act).or_at(*at)?;
+            seen.may_manage(asker, name, act).or_at(*at)?;
         }
         self.managed_statement(asker, stmt)?;
         Ok(Completion::Success)

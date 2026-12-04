@@ -51,7 +51,7 @@ fn tags_13_and_14_need_asked_view_changes() {
 #[test]
 fn the_set_both_have_is_what_each_offers() {
     let built = Capabilities::built();
-    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries"]);
+    assert_eq!(built.names(), ["asked view changes", "heartbeats", "whole runs", "offers", "owner recoveries", "fragments"]);
     let older = built.without(ASKED_CHANGES);
     assert_eq!(built.both(older), older);
     assert_eq!(older.both(built), older, "the same both ways");
@@ -93,4 +93,23 @@ fn a_parts_link_carries_a_gated_kind_only_if_it_speaks_it() {
     assert!(Capabilities::NONE.with(WHOLE_RUNS).carries_of(&table, &[9, 0]));
     assert!(Capabilities::NONE.carries_of(&table, &[1]));
     assert!(Capabilities::NONE.carries_part(&[]) && !Capabilities::NONE.carries(&[]));
+}
+
+/// Verifies: [DESIGN] RULES.md D3303. A frame of a tag a newer one makes
+/// useless is replaceable by its tag, every tag so named being one of the
+/// group's link. PREPARE and PREPAREOK never are, nor the asks of whole
+/// runs and owner recoveries, nor a heartbeat, nor a tag of no entry.
+#[test]
+fn only_frames_a_newer_one_makes_useless_are_replaceable() {
+    for &tag in &REPLACEABLE {
+        assert!(LINK_TAGS.iter().any(|t| t.tag == tag), "{tag} is a tag of the group's link");
+        assert_eq!(replaceable(&[tag, 1, 2]), Some(tag));
+    }
+    let view_change = [tags::START_VIEW_CHANGE, tags::DO_VIEW_CHANGE, tags::START_VIEW, tags::COMMIT, tags::NEW_STATE];
+    assert!(view_change.iter().all(|tag| REPLACEABLE.contains(tag)));
+    let kept = [tags::PREPARE, tags::PREPARE_OK, tags::WHOLE_WANTED, tags::OWNER_RECOVERY, tags::OFFER, 200];
+    assert!(kept.iter().all(|&tag| replaceable(&[tag]).is_none()), "never replaced");
+    assert_eq!(replaceable(&[]), None, "a heartbeat");
+    let set: BTreeSet<u8> = REPLACEABLE.iter().copied().collect();
+    assert_eq!(set.len(), REPLACEABLE.len(), "each once");
 }

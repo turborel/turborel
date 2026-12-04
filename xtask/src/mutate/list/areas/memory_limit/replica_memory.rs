@@ -1,0 +1,100 @@
+//! The mutations of a replica's log held to its memory budget (R-TEST-9,
+//! RULES.md D3300 to D3308). Of the count, the reservation never made and
+//! never resized. Of the share, a checkpoint never due for the records a
+//! log holds, a log that says it holds none, and retention past its share.
+//! Of the view change, a DOVIEWCHANGE encoded again at each heartbeat, and
+//! the logs below the best kept by the next primary. Of the links, every
+//! drop told, not once a minute.
+
+use super::super::super::{Mutation, Package};
+
+/// The driver's memory.
+const MEMORY: &str = "replication/src/driver/memory.rs";
+/// The view change.
+const CHANGE: &str = "replication/src/vr/view_change.rs";
+/// The server's test of members restarted under writes.
+const RESTARTED: &str = "recovered_memory::a_member_restarted_under_writes_stays_within_its_budget";
+
+/// The mutations of a replica's log held to its memory budget.
+pub const REPLICA_MEMORY: [Mutation; 8] = [
+    Mutation {
+        name: "replica-log-uncounted",
+        package: Package::Server,
+        breaks: "a replica's log is never reserved, and MEMORY_RESERVATIONS shows nothing of it",
+        file: "server/src/replication.rs",
+        original: "        driver.count_in(&budget)?;\n",
+        replacement: "",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "replica-log-unresized",
+        package: Package::Server,
+        breaks: "a replica's reservation stays empty whatever its log holds",
+        file: MEMORY,
+        original: "counted.held.resize_anyway(bytes);",
+        replacement: "counted.held.resize_anyway(0);",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "held-log-checkpoint-ignored",
+        package: Package::Server,
+        breaks: "a checkpoint comes due only by its settings, the records a replica holds past its share",
+        file: "src/db/checkpoint.rs",
+        original: "log.holds_records() && logged >= held_share(&current).max(1)",
+        replacement: "false && logged >= held_share(&current).max(1)",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "replica-log-holds-none",
+        package: Package::Server,
+        breaks: "a replica's log says it holds no records, so its share never asks a checkpoint",
+        file: "replication/src/driver/log.rs",
+        original: "    fn holds_records(&self) -> bool {\n        true\n    }",
+        replacement: "    fn holds_records(&self) -> bool {\n        false\n    }",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "retention-past-share",
+        package: Package::Server,
+        breaks: "retention keeps REPLICATION.RETAIN_BYTES before the checkpoint, past its share of the budget",
+        file: MEMORY,
+        original: "self.retain_bytes.min(share(&counted.budget))",
+        replacement: "self.retain_bytes.max(share(&counted.budget))",
+        integration: &[RESTARTED],
+        unit: &[],
+    },
+    Mutation {
+        name: "doviewchange-encoded-again",
+        package: Package::Replication,
+        breaks: "a DOVIEWCHANGE sent again is encoded again, another copy of the window each heartbeat",
+        file: CHANGE,
+        original: "            Some(frame) => frame,",
+        replacement: "            Some(_) => self.encode_done(),",
+        integration: &["view_change_memory::a_doviewchange_sent_again_is_the_same_bytes"],
+        unit: &[],
+    },
+    Mutation {
+        name: "candidate-logs-kept",
+        package: Package::Replication,
+        breaks: "the next primary keeps every log it gathers, not only the best",
+        file: CHANGE,
+        original: "            held.log = Vec::new();\n",
+        replacement: "",
+        integration: &["view_change_memory::the_next_primary_holds_only_the_best_log"],
+        unit: &[],
+    },
+    Mutation {
+        name: "sends-dropped-told-each",
+        package: Package::Server,
+        breaks: "a link past its bound tells every frame it drops, an event for each on a slow link",
+        file: "server/src/replication/net/queue.rs",
+        original: "if self.told.is_some_and(|at| now.saturating_duration_since(at) < TOLD_EVERY) {",
+        replacement: "if false && self.told.is_some_and(|at| now.saturating_duration_since(at) < TOLD_EVERY) {",
+        integration: &[],
+        unit: &["replication::net::queue::tests::a_frame_past_the_bound_is_dropped_and_the_first_drop_told"],
+    },
+];

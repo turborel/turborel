@@ -77,6 +77,7 @@ mod passwords;
 mod prepared;
 mod progress;
 mod ranges;
+mod recovered_memory;
 mod reopened;
 mod replicated_roles;
 mod replication;

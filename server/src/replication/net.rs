@@ -15,9 +15,12 @@
 //! puts each frame arrived in the driver's inbox and asks for its job
 //! (`JobAsker`).
 //!
-//! A frame is sent without waiting, and may be lost. One that cannot be
-//! sent, as the link is down or its queue full, is dropped, as the
-//! contract allows. The consensus sends again what it needs. A link down
+//! A frame is sent without waiting, and may be lost. It waits in its
+//! link's queue, shared and not copied, a newer frame of a kind replacing
+//! the older, and one past the queue's bound dropped and told, as the
+//! contract allows (`net/queue.rs`, RULES.md D3303). The consensus sends
+//! again what it needs. A message longer than a frame crosses in pieces
+//! over a link that speaks them (`net/frames.rs`, D3304). A link down
 //! is made again every few ticks (`RETRY_TICKS`), and each attempt is given
 //! as long, its TLS handshake within it, so both stay well within a view
 //! timeout. An attempt must not run longer. Windows tries a connection to
@@ -34,6 +37,8 @@ mod frames;
 mod hello;
 mod hub;
 mod linked;
+mod queue;
+mod sending;
 mod sockets;
 
 use std::collections::BTreeMap;
@@ -44,7 +49,6 @@ use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use turborel::db::Database;
 use turborel::diagnostics::{Event, ReplicaChange};
@@ -55,11 +59,13 @@ use turborel_replication::driver::Inbox;
 use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
 pub use self::asking::{Ask, Asking, client_tls};
-pub(super) use self::frames::{host_and_port, read_frame, within, write_frame};
+pub(super) use self::frames::{Pieces, host_and_port, read_frame, within, write_frame, write_message};
 use self::hello::Offer;
 pub use self::hub::{Hub, SERVICE_HELLO, Serve};
 use self::linked::Linked;
 pub use self::linked::members_of;
+pub(super) use self::queue::Counter;
+use self::queue::{Queue, Queued, Sends};
 use super::member_tls::Security;
 use super::shown::Links;
 use crate::listening::addresses;
@@ -67,9 +73,6 @@ use crate::listening::addresses;
 /// \[DESIGN\] What a connection between replicas begins with, the name of
 /// this protocol and its version.
 const HELLO: &[u8; 8] = b"TBREPL\0\x01";
-/// \[DESIGN\] The most frames waiting for a link. Past them, frames are
-/// dropped, as a lost frame is sent again by the consensus.
-const QUEUE: usize = 4096;
 /// \[DESIGN\] The ticks a link down waits before it is made again, and
 /// the ticks one attempt to connect has. Together they are well within a
 /// view timeout, so a link made again as the group starts is up before the
@@ -106,6 +109,12 @@ pub struct TcpTransport {
     spoken: Mutex<BTreeMap<ReplicaId, Capabilities>>,
     inbox: Arc<Inbox>,
     links: Arc<Links>,
+    /// \[DESIGN\] The frames waiting for every link, counted each once
+    /// (RULES.md D3303).
+    sends: Arc<Sends>,
+    /// \[DESIGN\] The bytes of messages read in pieces and not yet whole
+    /// (RULES.md D3304).
+    taken: Counter,
     /// What asks for the driver's job, once it serves.
     asker: OnceLock<JobAsker>,
     /// Once serving, the runtime its tasks run on and the database told.
@@ -138,9 +147,10 @@ impl TcpTransport {
         if !members.contains_key(&me) {
             return Err(refused(&format!("REPLICATION.REPLICA {} is no member of REPLICATION.MEMBERS", me.0)));
         }
+        let sends: Arc<Sends> = Arc::default();
         let mut linked = Linked::default();
         for (&member, address) in members.iter().filter(|(m, _)| **m != me) {
-            linked.add(member, address.clone());
+            linked.add(member, address.clone(), &sends);
         }
         linked.members.push(me);
         linked.members.sort_unstable();
@@ -159,6 +169,8 @@ impl TcpTransport {
             spoken: Mutex::default(),
             inbox,
             links,
+            sends,
+            taken: Counter::default(),
             asker: OnceLock::new(),
             serving: OnceLock::new(),
             tasks: Mutex::new(Vec::new()),
@@ -190,12 +202,17 @@ impl TcpTransport {
 
     /// \[EXTENSION\] Listens, and makes the links to the other members, on
     /// `runtime`. Frames arrived go to the inbox, and `asker` asks for the
-    /// driver's job. What happens is told through `db`.
+    /// driver's job. What happens is told through `db`, and the frames its
+    /// links hold are counted in its memory budget (RULES.md D3303, D3304).
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if it cannot listen.
+    /// SQLCODE -915 if it cannot listen, and -918 if the budget is already
+    /// past its limit.
     pub fn serve(self: &Arc<Self>, runtime: &Handle, db: &Database, asker: JobAsker) -> Result<()> {
+        let budget = db.memory_budget()?;
+        self.sends.count_in(&budget)?;
+        self.taken.count_in(&budget, queue::TAKEN_RESERVATION)?;
         let (host, port) = host_and_port(&self.listen)?;
         let address = addresses(&host, port)?.into_iter().next().ok_or_else(|| refused(&format!("{} names no address", self.listen)))?;
         let listener = runtime
@@ -407,7 +424,7 @@ impl TcpTransport {
         if let Some(frame) = first {
             take(frame);
         }
-        let why = alive::hear(stream, (self.tick, spoken), take);
+        let why = alive::hear(stream, (self.tick, spoken), &self.taken, take);
         Err(format!("from member {}: {}", from.0, why.await))
     }
 
@@ -416,7 +433,7 @@ impl TcpTransport {
     /// ends, as a failure or a silence ends it (`net/alive.rs`). An attempt
     /// that fails waits longer. It is told as it goes up and down. A
     /// failure to make it is told once for each reason, not at each try.
-    async fn link(self: Arc<Self>, member: ReplicaId, mut queue: mpsc::Receiver<Vec<u8>>, db: Database) {
+    async fn link(self: Arc<Self>, member: ReplicaId, queue: Arc<Queue>, db: Database) {
         let address = self.linked.lock().unwrap_or_else(PoisonError::into_inner).addresses.get(&member).cloned().unwrap_or_default();
         let mut told: Option<String> = None;
         loop {
@@ -426,7 +443,7 @@ impl TcpTransport {
                     self.spoken.lock().unwrap_or_else(PoisonError::into_inner).insert(member, spoken);
                     self.links.up(member, true);
                     db.tell(&Event::Replica { change: ReplicaChange::Connected { member: member.0 } });
-                    let why = alive::carry(stream, &mut queue, (self.tick, spoken)).await;
+                    let why = alive::carry(stream, &queue, (self.tick, spoken)).await;
                     self.links.up(member, false);
                     db.tell(&Event::Replica { change: ReplicaChange::Disconnected { member: member.0, why } });
                     tokio::time::sleep(self.tick).await;
@@ -521,21 +538,17 @@ pub(super) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Stream for S {}
 
 impl Transport for TcpTransport {
-    /// Queued for the link to `to`, and dropped if the queue is full. A
-    /// frame to this replica itself is put in its inbox.
+    /// Its bytes shared once, and sent as `send_shared` sends them.
     fn send(&self, to: ReplicaId, frame: &[u8]) -> Result<()> {
-        if to == self.me {
-            self.inbox.push(to, frame.to_vec());
-            if let Some(asker) = self.asker.get() {
-                asker.ask();
-            }
-            return Ok(());
-        }
-        let mut linked = self.linked.lock().unwrap_or_else(PoisonError::into_inner);
-        linked.let_go();
-        let queue = linked.queues.get(&to).ok_or_else(|| refused(&format!("replica {} is no member of the group", to.0)))?;
-        drop(queue.try_send(frame.to_vec()));
-        Ok(())
+        self.send_shared(to, &Arc::from(frame))
+    }
+
+    /// \[DESIGN\] Queued for the link to `to`, shared and not copied, as
+    /// `net/queue.rs` tells (RULES.md D3302, D3303). One dropped past the
+    /// queue's bound is told as the link starts dropping. A frame to this
+    /// replica itself is put in its inbox.
+    fn send_shared(&self, to: ReplicaId, frame: &Arc<[u8]>) -> Result<()> {
+        self.queued(to, frame)
     }
 
     fn members(&self) -> Vec<ReplicaId> {
@@ -571,7 +584,7 @@ impl Transport for TcpTransport {
             let added: Vec<&Member> = configuration.iter().filter(|m| m.id != self.me && !linked.addresses.contains_key(&m.id)).collect();
             for member in added {
                 host_and_port(&member.address)?;
-                linked.add(member.id, member.address.clone());
+                linked.add(member.id, member.address.clone(), &self.sends);
             }
             if !linked.members.contains(&self.me) {
                 linked.members.push(self.me);

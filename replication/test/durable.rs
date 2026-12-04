@@ -120,8 +120,8 @@ impl Consensus for Beating {
                 out.push(Output::Role(Role::Primary { view: 1_u64 }));
             }
             self.op += 1;
-            out.push(Output::Persist { at: Lsn(self.op), record: b"beat".to_vec() });
-            out.push(Output::Send { to: ReplicaId(2_u32), frame: vec![7_u8] });
+            out.push(Output::Persist { at: Lsn(self.op), record: b"beat".as_slice().into() });
+            out.push(Output::Send { to: ReplicaId(2_u32), frame: vec![7_u8].into() });
         }
     }
 }
@@ -372,7 +372,7 @@ fn a_crash_while_a_sync_flies_loses_no_commit() {
     volatile.crash().unwrap();
     let (reopened, _) = FileLog::open(lasting, dir, &[crc32c()], &[], FileLogOptions::default()).unwrap();
     let (_, recovered) = LogJournal::open(Arc::new(reopened)).unwrap();
-    let held = |r: &[u8]| recovered.records.iter().any(|kept| kept == r);
+    let held = |r: &[u8]| recovered.records.iter().any(|kept| **kept == *r);
     assert!(held(b"committed"), "the record committed is kept: {:?}", recovered.records);
     assert!(!held(b"flying"), "the record whose sync never returned is not");
     disk.hold(false);

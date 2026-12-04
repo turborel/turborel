@@ -37,7 +37,7 @@ fn holding_three() -> Group {
 
 /// A journal seeded with `texts` from position 1, each given its database.
 fn seeded(texts: &[&str]) -> Recovered {
-    let records: Vec<Vec<u8>> = texts.iter().map(|t| record(t)).collect();
+    let records: Vec<turborel_replication::Record> = texts.iter().map(|t| record(t)).collect();
     let delivered = Lsn(u64::try_from(records.len()).unwrap());
     Recovered { records, delivered, ..Recovered::default() }
 }

@@ -10,19 +10,49 @@
 //! A replica the window does not reach fetches a state transfer
 //! (`vr/transfer.rs`).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::frame::{DoViewChange, Marks, Message, StartView, StartViewChange};
-use super::{Change, Lead, Status, Vr};
-use crate::{Lsn, Output, ReplicaEvent};
+use super::{Lead, Status, Vr};
+use crate::{Lsn, Output, Record, ReplicaEvent, ReplicaId};
 
 /// A DOVIEWCHANGE's log, a window after `after`, its marks, and numbers.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Candidate {
     after: u64,
-    log: Vec<Vec<u8>>,
+    log: Vec<Record>,
     marks: Marks,
     normal_view: u64,
     op: u64,
     commit: u64,
+}
+
+/// What a view change has gathered, for the view-number it is in.
+#[derive(Debug, Default)]
+pub(super) struct Change {
+    /// Whether this replica started it, and so may take part in it. One
+    /// made again from its journal waits for the next (`Vr::restart`).
+    pub(super) open: bool,
+    /// The replicas STARTVIEWCHANGE came from.
+    pub(super) started: BTreeSet<ReplicaId>,
+    /// Whether this replica sent its DOVIEWCHANGE.
+    pub(super) done: bool,
+    /// The new primary's DOVIEWCHANGEs, by replica. Only those of the
+    /// best log held so far keep their logs (RULES.md D3302).
+    pub(super) candidates: BTreeMap<ReplicaId, Candidate>,
+    /// \[DESIGN\] The DOVIEWCHANGE this replica sent, encoded once in the
+    /// epoch it names, and sent again as the same bytes at each heartbeat
+    /// until the view starts (RULES.md D3302).
+    pub(super) sent: Option<(u64, Record)>,
+}
+
+impl Change {
+    /// \[DESIGN\] The bytes of the other members' logs it holds, which
+    /// the window of replica `me` does not share (RULES.md D3308).
+    pub(super) fn held_beyond(&self, me: ReplicaId) -> usize {
+        let held = self.candidates.iter().filter(|(from, _)| **from != me).flat_map(|(_, c)| c.log.iter());
+        held.fold(0_usize, |bytes, record| bytes.saturating_add(record.len()))
+    }
 }
 
 impl Vr {
@@ -60,7 +90,7 @@ impl Vr {
     /// confirms (`vr/lease.rs`, RULES.md D1417). Its own timer has it ask
     /// the others later (`vr/asking.rs`, D1620). It answers whether the
     /// message is of the view change it takes part in.
-    fn notice(&mut self, view: u64, starter: crate::ReplicaId, out: &mut Vec<Output>) -> bool {
+    fn notice(&mut self, view: u64, starter: ReplicaId, out: &mut Vec<Output>) -> bool {
         // \[DESIGN\] Behind its epoch, this replica's log does not reach the
         // mark the epoch began at. What it holds is the epoch before's,
         // which a view change of this epoch must not choose, so it takes
@@ -102,15 +132,33 @@ impl Vr {
             return;
         }
         self.change.done = true;
-        let (after, log, marks) = (self.log.first(), self.log.after(self.log.first()), self.log.marks_after(self.log.first()));
-        let mine = Candidate { after, log, marks, normal_view: self.normal_view, op: self.op(), commit: self.commit };
         let primary = self.primary_of(self.view);
         if primary == self.me {
+            let mine = self.candidate();
             return self.take_candidate(self.me, mine, out);
         }
-        let Candidate { after: begins, log: window, marks: marked, normal_view, op, commit } = mine;
-        let done = DoViewChange { view: self.view, after: begins, log: window, marks: marked, normal_view, op, commit, replica: self.me };
-        self.send(primary, &Message::DoViewChange(done), out);
+        let sent = self.change.sent.as_ref().filter(|(epoch, _)| *epoch == self.epoch).map(|(_, frame)| Record::clone(frame));
+        let frame = match sent {
+            Some(frame) => frame,
+            None => self.encode_done(),
+        };
+        out.push(Output::Send { to: primary, frame });
+    }
+
+    /// This replica's DOVIEWCHANGE, encoded and kept to be sent again.
+    fn encode_done(&mut self) -> Record {
+        let Candidate { after, log, marks, normal_view, op, commit } = self.candidate();
+        let done = DoViewChange { view: self.view, after, log, marks, normal_view, op, commit, replica: self.me };
+        let frame = Record::from(Message::DoViewChange(done).encode(self.epoch));
+        self.change.sent = Some((self.epoch, Record::clone(&frame)));
+        frame
+    }
+
+    /// This replica's own log as a candidate for the view, its window
+    /// shared, not copied (RULES.md D3301).
+    fn candidate(&self) -> Candidate {
+        let (after, log, marks) = (self.log.first(), self.log.after(self.log.first()), self.log.marks_after(self.log.first()));
+        Candidate { after, log, marks, normal_view: self.normal_view, op: self.op(), commit: self.commit }
     }
 
     /// A DOVIEWCHANGE, to the primary of its view.
@@ -138,8 +186,16 @@ impl Vr {
     /// received in the DOVIEWCHANGE messages, changes its status to normal,
     /// and informs the other replicas of the completion of the view change
     /// by sending ⟨STARTVIEW v, l, n, k⟩ messages to the other replicas".
-    fn take_candidate(&mut self, from: crate::ReplicaId, candidate: Candidate, out: &mut Vec<Output>) {
+    fn take_candidate(&mut self, from: ReplicaId, candidate: Candidate, out: &mut Vec<Output>) {
         self.change.candidates.insert(from, candidate);
+        // \[DESIGN\] Only a log of the largest v′ and n can be chosen, so
+        // the others' logs are let go as they come, and the new primary
+        // holds one other replica's window at most (RULES.md D3302).
+        let best = self.change.candidates.values().map(|c| (c.normal_view, c.op)).max().unwrap_or_default();
+        for held in self.change.candidates.values_mut().filter(|c| (c.normal_view, c.op) < best) {
+            held.log = Vec::new();
+            held.marks.clear();
+        }
         if self.change.candidates.len() < self.quorum() || !self.change.candidates.contains_key(&self.me) {
             return;
         }
@@ -209,7 +265,7 @@ impl Vr {
     /// `after` may be another view's, which no log can tell, so only a
     /// state transfer brings this replica past them. Or `log` may disagree
     /// with a record known committed here.
-    pub(super) fn install(&mut self, after: u64, (log, marks): (Vec<Vec<u8>>, Marks), out: &mut Vec<Output>) -> bool {
+    pub(super) fn install(&mut self, after: u64, (log, marks): (Vec<Record>, Marks), out: &mut Vec<Output>) -> bool {
         if self.op() < after || self.commit < after {
             return false;
         }
@@ -242,7 +298,7 @@ impl Vr {
 
     /// `log`, after `after`, from this window's first position on. If
     /// `after` is before it, the records through it are skipped.
-    fn within_window(&self, after: u64, log: Vec<Vec<u8>>) -> (u64, Vec<Vec<u8>>) {
+    fn within_window(&self, after: u64, log: Vec<Record>) -> (u64, Vec<Record>) {
         let first = self.log.first();
         if after >= first {
             return (after, log);

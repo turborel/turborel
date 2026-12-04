@@ -38,6 +38,17 @@ use crate::sync::lock_builtin;
 /// for the database's own (RULES.md D36).
 pub const LOG_PLUGIN: &str = "log_plugin";
 
+/// \[DESIGN\] The share of the memory budget, as its divisor, that the
+/// records of a log held in memory may take since the last checkpoint, and
+/// that its retention may keep before it (RULES.md D3306). Such a log, a
+/// group's, holds its window once (D3301), and a view change or a catch-up
+/// holds at most three more of its size at once, the frame sent, a frame
+/// taken from another member and that member's log decoded (D3302). So a
+/// window of an eighth of the budget, halved between the two, peaks at half
+/// the budget, and leaves the other half to the pools and work areas, as
+/// standing reservations leave half of the rest to work grants (D683).
+pub const HELD_LOG_SHARE: usize = 16;
+
 /// \[DESIGN\] A log position, which is where a record is. Positions only
 /// increase in the order records are appended. The database orders commits
 /// by them, and engines their row versions (RULES.md D25, D29).
@@ -287,6 +298,14 @@ pub trait Log: Send + Sync {
     /// SQLCODE -919 (SQLSTATE 08006) if the reads are not confirmed.
     fn confirm_reads(&self) -> Result<()> {
         Ok(())
+    }
+    /// \[DESIGN\] Whether it holds its records in memory, as a group's log
+    /// does (RULES.md D3306). A checkpoint of a database writing to such a
+    /// log then comes due once the records since the last take a share of
+    /// its memory budget (`HELD_LOG_SHARE`), so the log can let them go. By
+    /// default a log keeps its records in files.
+    fn holds_records(&self) -> bool {
+        false
     }
 }
 

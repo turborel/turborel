@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use turborel::error::SqlError;
 
-use crate::{Capabilities, Configuration, HandOver, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
+use crate::{Capabilities, Configuration, HandOver, Lsn, Mark, Record, ReplicaEvent, ReplicaId, Role};
 
 /// \[EXTENSION\] A consensus protocol, as a state machine.
 ///
@@ -94,13 +94,20 @@ pub trait Consensus: Send {
     /// changes (RULES.md D1682). A consensus asks nothing of a member that
     /// the capabilities it lacks would answer. By default it is not told.
     fn spoken(&mut self, _member: ReplicaId, _capabilities: Capabilities) {}
+    /// \[DESIGN\] The bytes of records it holds that its driver's window
+    /// does not share, such as the logs of other members a view change
+    /// weighs, which the driver counts against the memory budget (RULES.md
+    /// D3308). By default none, for a consensus that holds no other copy.
+    fn held_beyond(&self) -> usize {
+        0
+    }
 }
 
 /// \[EXTENSION\] What a driver tells a consensus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     /// The primary's database appended a record.
-    Append(Vec<u8>),
+    Append(Record),
     /// A frame arrived from another replica.
     Received {
         /// The replica the transport says sent it.
@@ -130,7 +137,7 @@ pub enum Input {
         holds: Lsn,
         /// The exporter's records after it, in order, with which its
         /// checkpoint is recovered.
-        records: Vec<Vec<u8>>,
+        records: Vec<Record>,
     },
     /// \[EXTENSION\] The database holds every record through this position
     /// in its files, and the driver keeps no more of the log before it than
@@ -167,7 +174,7 @@ pub enum Output {
         /// Its position.
         at: Lsn,
         /// The record, opaque.
-        record: Vec<u8>,
+        record: Record,
     },
     /// \[EXTENSION\] Remove the journal's records after `after`. It takes
     /// effect with the `PersistState` that follows it.
@@ -191,7 +198,7 @@ pub enum Output {
         /// The replica.
         to: ReplicaId,
         /// The frame, opaque to the transport.
-        frame: Vec<u8>,
+        frame: Record,
     },
     /// Every record through this position is committed. It wakes the log's
     /// `sync(p)` for every `p` up to it.
@@ -273,7 +280,7 @@ pub struct Recovered {
     /// let go (`Output::Retain`).
     pub first: Lsn,
     /// The records, from position `first + 1` on.
-    pub records: Vec<Vec<u8>>,
+    pub records: Vec<Record>,
     /// \[EXTENSION\] The reconfigurations among them, by position, each
     /// the epoch it begins and its members (`Output::Mark`).
     pub marks: BTreeMap<Lsn, Mark>,

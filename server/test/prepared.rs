@@ -463,9 +463,9 @@ fn a_parameter_cut_to_its_type_warns() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR5a xxi, §20.11 GR6c ii 2 B]
-/// RULES.md D3360, D3362. Over a connection, the statements of issue 112
-/// with the values 'b' sent as character strings give the rows the issue
-/// expects: none of `? = ''`, row 2 of `? = '' OR ORGANIZATION = ?`, and
+/// RULES.md D3360, D3362. Over a connection, the statements that compare
+/// a `?` with '', with the values 'b' sent as character strings, give the
+/// rows their filters select: none of `? = ''`, row 2 of `? = '' OR ORGANIZATION = ?`, and
 /// every row of '' given. Regression test (R-TEST-7). The first two gave
 /// every row.
 #[test]

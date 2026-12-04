@@ -52,9 +52,15 @@ pub const OFFERS: Capability = Capability { bit: 3, name: "offers" };
 /// staged in its directory (RULES.md D2913).
 pub const OWNER_RECOVERIES: Capability = Capability { bit: 4, name: "owner recoveries" };
 
+/// \[DESIGN\] A frame longer than a piece written as several pieces, which
+/// the reader takes whole, so a message of any size crosses (RULES.md
+/// D3304). A link without it withholds a frame longer than one piece, as
+/// a reader of a build before it refuses one.
+pub const FRAGMENTS: Capability = Capability { bit: 5, name: "fragments" };
+
 /// \[DESIGN\] Every capability this build has, each once, in the order of
 /// their bits.
-pub const KNOWN: [Capability; 5] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES];
+pub const KNOWN: [Capability; 6] = [ASKED_CHANGES, HEARTBEATS, WHOLE_RUNS, OFFERS, OWNER_RECOVERIES, FRAGMENTS];
 
 /// \[DESIGN\] The first bytes of the group link's frames. The consensus's
 /// messages take 1 up, in \[VRR\]'s order, and the driver's own frames
@@ -107,6 +113,64 @@ pub mod tags {
     /// staged in its directory, which its node answers and never hands the
     /// consensus (RULES.md D2913).
     pub const OWNER_RECOVERY: u8 = 0xF4;
+}
+
+/// \[DESIGN\] The tags of the group link's frames that a newer frame of the
+/// same tag, between the same two members, makes useless (RULES.md D3303).
+/// A link's queue and a driver's inbox hold the newest of each, the older
+/// removed as the newer is put at the end, so it keeps its order after
+/// what came before it. Each is here for a reason of its own.
+///
+/// * COMMIT. A primary's next is of the same or a later view, its
+///   commit-number no less and its beat later, and it is sent at every
+///   heartbeat [VRR §4.1 step 6].
+/// * STARTVIEWCHANGE, ASKCHANGE. A member's next is for the same or a
+///   later view [VRR §4.2 step 1], and one for an earlier view is
+///   ignored by a member past it.
+/// * DOVIEWCHANGE, STARTVIEW. To one member, the next is of the same or a
+///   later view, and carries the sender's log as it is then [VRR §4.2
+///   steps 2 and 3]. Each is sent again at every heartbeat while the view
+///   change waits, so these are the frames that piled up whole windows.
+/// * CHANGEANSWER. A member's next answer to the same asker tells its state
+///   as it is now.
+/// * GETSTATE, NEEDSTATE, NEWSTATE. The asker waits on its latest ask, and
+///   takes only the answer to it [VRR §5.2].
+/// * RECOVERY, RECOVERYRESPONSE. A recovering member takes only answers to
+///   its latest nonce [VRR §4.3].
+/// * EPOCHSTARTED. A member's next is of the same or a later epoch, its
+///   commit-number no less [VRR §7].
+/// * REQUEST, ANSWER. A fetcher asks one request at a time, and asks it
+///   again if late, so it waits on the answer to its latest only.
+/// * ROOM. A member's next report tells its room as it is now.
+///
+/// PREPARE is never replaced, as each carries another position. Nor is
+/// PREPAREOK, since one answering a PREPARE echoes no beat, and would
+/// replace one echoing a COMMIT's, which a primary's reads wait on
+/// (RULES.md D1417). Nor is WHOLEWANTED, as asks for different runs may
+/// wait at once, nor OWNERRECOVERY, nor OFFER, which no queue holds.
+pub const REPLACEABLE: [u8; 15] = [
+    tags::COMMIT,
+    tags::START_VIEW_CHANGE,
+    tags::DO_VIEW_CHANGE,
+    tags::START_VIEW,
+    tags::GET_STATE,
+    tags::NEW_STATE,
+    tags::NEED_STATE,
+    tags::RECOVERY,
+    tags::RECOVERY_RESPONSE,
+    tags::EPOCH_STARTED,
+    tags::ASK_CHANGE,
+    tags::CHANGE_ANSWER,
+    tags::REQUEST,
+    tags::ANSWER,
+    tags::ROOM,
+];
+
+/// \[DESIGN\] The tag of `frame` if a newer frame of it makes it useless
+/// (`REPLACEABLE`, RULES.md D3303), and none for any other frame, a
+/// heartbeat among them.
+pub fn replaceable(frame: &[u8]) -> Option<u8> {
+    frame.first().copied().filter(|tag| REPLACEABLE.contains(tag))
 }
 
 /// \[EXTENSION\] The first bytes of a service link's frames (TBSERV,

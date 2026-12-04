@@ -24,6 +24,7 @@ mod markers;
 mod mutate;
 mod threads;
 mod trace;
+mod tracker;
 mod unicode;
 
 use std::path::Path;
@@ -168,6 +169,8 @@ fn verify(root: &Path, with_coverage: bool) -> Result<()> {
     internals::check(root)?;
     step("merge markers (R-PROC-1)");
     markers::check(root)?;
+    step("tracker citations (R-DOC-11)");
+    tracker::check(root)?;
     step("threads (R-SAFE-5)");
     threads::check(root)?;
     step("claimed features (R-TRACE-3)");

@@ -78,7 +78,7 @@ impl State {
         if let Some(v) = &value {
             let given = settings::accepted(&canonical, &definition.kind, v)?;
             self.key_taken(key, &given)?;
-            self.room_taken(key, &given)?;
+            self.value_taken(key, &given)?;
             let missing = match (&definition.kind, &given) {
                 (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
                 (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),
@@ -335,17 +335,6 @@ impl Database {
     /// SQLCODE -910 if the database is closed.
     pub fn note_file(&self, path: &Path, open: bool) -> Result<crate::files::Noted> {
         Ok(self.snapshot()?.files.note(path, open))
-    }
-
-    /// \[DESIGN\] The bytes its memory budget allows, and those its buffer
-    /// pools hold of it (RULES.md D38).
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if the database is closed.
-    pub fn memory(&self) -> Result<(usize, usize)> {
-        let st = self.snapshot()?;
-        Ok((st.memory.limit(), st.memory.reserved()))
     }
 
     /// \[DESIGN\] Gives the setting `name` its default again, as

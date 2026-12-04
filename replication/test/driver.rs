@@ -64,7 +64,7 @@ impl Wait for Stepping {
 struct Told(Mutex<Vec<String>>);
 
 impl Watch for Told {
-    fn committed(&self, (_, through): (Lsn, Lsn), _log: &[Vec<u8>]) {
+    fn committed(&self, (_, through): (Lsn, Lsn), _log: &[turborel_replication::Record]) {
         self.0.lock().unwrap().push(format!("committed {}", through.0));
     }
     fn serving(&self, view: u64) {
@@ -176,7 +176,7 @@ fn a_promotion_syncs_on_the_drivers_own_thread() {
     for _ in 0_u32..1200_u32 {
         s.run("INSERT INTO U VALUES ('X')").unwrap();
     }
-    let records: Vec<Vec<u8>> = source.read_from(Lsn(0_u64)).map(|r| r.unwrap().1).collect();
+    let records: Vec<turborel_replication::Record> = source.read_from(Lsn(0_u64)).map(|r| r.unwrap().1.into()).collect();
     let (mut journal, _) = LogJournal::open(Arc::new(MemoryLog::new())).unwrap();
     for (i, record) in records.iter().enumerate() {
         journal.persist(Lsn(u64::try_from(i).unwrap() + 1_u64), record).unwrap();
@@ -293,15 +293,17 @@ fn a_driver_carries_out_its_consensus() {
     assert_eq!(standby.0.load(Ordering::SeqCst), 2_u64, "promoted, then opened again");
     assert_eq!(told.0.lock().unwrap().len(), 3_usize, "serving, stopped, and the event");
 
-    let dropped = scripted(vec![Output::Send { to: ReplicaId(2_u32), frame: Vec::new() }], &told);
+    let dropped = scripted(vec![Output::Send { to: ReplicaId(2_u32), frame: Vec::new().into() }], &told);
     dropped.turn(&standby).unwrap();
     assert!(dropped.failed().is_none(), "a frame to a replica the transport does not link is dropped");
     let failed = scripted(vec![Output::Outcome { at: Lsn(1_u64), kept: Some(true) }], &told);
     assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "an outcome of no record appended");
     assert!(failed.failed().is_some());
     assert_eq!(failed.turn(&standby).err().map(|e| e.code), Some(Code::Api), "it takes nothing after");
-    let behind =
-        scripted(vec![Output::Persist { at: Lsn(1_u64), record: b"r".to_vec() }, Output::Role(Role::Primary { view: 0_u64 })], &told);
+    let behind = scripted(
+        vec![Output::Persist { at: Lsn(1_u64), record: b"r".as_slice().into() }, Output::Role(Role::Primary { view: 0_u64 })],
+        &told,
+    );
     behind.turn(&standby).unwrap();
     assert_eq!(behind.turn(&standby).err().map(|e| e.code), Some(Code::Api), "its database lacks the log");
     let halted = scripted(Vec::new(), &told);
@@ -501,7 +503,10 @@ fn two_rows() -> (Vec<Vec<u8>>, Lsn) {
 
 /// Each of `records` persisted, the first at 1.
 fn persisted(records: &[Vec<u8>]) -> impl Iterator<Item = Output> + '_ {
-    records.iter().enumerate().map(|(i, record)| Output::Persist { at: Lsn(u64::try_from(i).unwrap() + 1_u64), record: record.clone() })
+    records
+        .iter()
+        .enumerate()
+        .map(|(i, record)| Output::Persist { at: Lsn(u64::try_from(i).unwrap() + 1_u64), record: record.clone().into() })
 }
 
 /// A replica made again from the journal `kept` has its database open

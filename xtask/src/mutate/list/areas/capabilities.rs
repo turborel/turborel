@@ -4,7 +4,10 @@
 //! through silence, and refuses a member of another group. The consensus
 //! is told what each link speaks, and asks no member without asked view
 //! changes, counting it willing, and never counts a silent member so. A
-//! member of a build before offers is spoken to without them.
+//! member of a build before offers is spoken to without them. A link's
+//! queue and the inbox replace an older frame of a kind by the newer, a
+//! link's queue holds what may not be replaced within its bound, and a
+//! message past a frame crosses in pieces (RULES.md D3303 to D3305).
 
 use super::super::{Mutation, Package};
 
@@ -38,7 +41,7 @@ const UNASKED: &str = "vr::asking::tests::a_member_without_asked_changes_is_neve
 
 /// Each rule of the capabilities and groups taken away, which its tests
 /// must then fail.
-pub const CAPABILITIES: [Mutation; 21] = [
+pub const CAPABILITIES: [Mutation; 25] = [
     Mutation {
         name: "capability-never-needed",
         package: Package::Replication,
@@ -90,8 +93,8 @@ pub const CAPABILITIES: [Mutation; 21] = [
         package: Package::Server,
         breaks: "a link this member made sends every frame queued, tags 13 and 14 to a member without them",
         file: ALIVE,
-        original: "        if !spoken.carries(&frame) {\n            continue;\n        }",
-        replacement: "",
+        original: "if !spoken.carries(&frame) || (!pieces && frame.len() > MAX_FRAME) {",
+        replacement: "if !pieces && frame.len() > MAX_FRAME {",
         integration: &[],
         unit: &[WITHHELD, UNBEATEN, OLDER],
     },
@@ -257,5 +260,48 @@ pub const CAPABILITIES: [Mutation; 21] = [
         replacement: "asked.is_empty() && asked.len() > 1);",
         integration: &[MIXED],
         unit: &[UNASKED],
+    },
+    Mutation {
+        name: "link-frame-never-replaced",
+        package: Package::Server,
+        breaks: "a link's queue keeps every DOVIEWCHANGE resent, each holding a window, as a view change waits",
+        file: "server/src/replication/net/queue.rs",
+        original: ".partition(|f| f.first() == Some(&tag));",
+        replacement: ".partition(|f| f.first() == Some(&tag) && f.is_empty());",
+        integration: &[],
+        unit: &["replication::net::queue::tests::a_newer_frame_of_a_kind_replaces_the_older_at_the_end"],
+    },
+    Mutation {
+        name: "link-queue-bounded-in-frames-alone",
+        package: Package::Server,
+        breaks: "a link's queue holds frames that may not be replaced past its bytes, bounded only by their count",
+        file: "server/src/replication/net/queue.rs",
+        original: "let over = after > bound || waiting.kept_frames >= QUEUE;",
+        replacement: "let over = waiting.kept_frames >= QUEUE;",
+        integration: &[],
+        unit: &["replication::net::queue::tests::a_frame_past_the_bound_is_dropped_and_the_first_drop_told"],
+    },
+    Mutation {
+        name: "pieces-never-joined",
+        package: Package::Server,
+        breaks: "a reader takes each piece of a message as a message, so one past MAX_FRAME never arrives whole",
+        file: "server/src/replication/net/frames.rs",
+        original: "    let more = word & MORE != 0;",
+        replacement: "    let more = word & MORE != 0 && word == 0;",
+        integration: &[],
+        unit: &[
+            "replication::net::frames::tests::a_message_past_max_frame_crosses_whole_in_pieces",
+            "replication::net::frames::tests::a_heartbeat_between_pieces_is_heard",
+        ],
+    },
+    Mutation {
+        name: "inbox-never-replaces",
+        package: Package::Replication,
+        breaks: "an inbox past its bound keeps every frame of a kind a newer one makes useless",
+        file: "replication/src/driver/seams/inbox.rs",
+        original: "        if arrivals.bytes.saturating_add(frame.len()) > arrivals.bound() {",
+        replacement: "        if arrivals.bytes.saturating_add(frame.len()) > arrivals.bound().saturating_mul(usize::MAX) {",
+        integration: &[],
+        unit: &["driver::seams::inbox::tests::past_its_bound_a_newer_frame_replaces_the_older_of_its_kind"],
     },
 ];

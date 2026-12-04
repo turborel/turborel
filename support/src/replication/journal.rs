@@ -7,13 +7,13 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use turborel::error::{Code, Result, SqlError};
-use turborel_replication::{Lsn, Mark, Recovered};
+use turborel_replication::{Lsn, Mark, Record, Recovered};
 
 /// A write given to the journal and not yet durable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Write {
     /// A record at a position.
-    Record(u64, Vec<u8>),
+    Record(u64, Record),
     /// The records after a position removed.
     Truncate(u64),
     /// The records through a position let go.
@@ -34,7 +34,7 @@ pub struct Journal {
     first: u64,
     /// The records as written, durable or not, after `first`. The driver
     /// reads them here to deliver them.
-    records: Vec<Vec<u8>>,
+    records: Vec<Record>,
     /// The marks, as written, durable or not.
     marks: BTreeMap<Lsn, Mark>,
     /// The position marked by the last write, if that was a mark. A mark
@@ -67,12 +67,12 @@ impl Journal {
     }
 
     /// The records as written.
-    pub fn records(&self) -> &[Vec<u8>] {
+    pub fn records(&self) -> &[Record] {
         &self.records
     }
 
     /// The record at `at`, as written.
-    pub fn record(&self, at: Lsn) -> Option<&Vec<u8>> {
+    pub fn record(&self, at: Lsn) -> Option<&Record> {
         let index = usize::try_from(at.0.checked_sub(self.first)?.checked_sub(1)?).ok()?;
         self.records.get(index)
     }
@@ -94,7 +94,7 @@ impl Journal {
     ///
     /// SQLCODE -910 if `at` is another position, as the consensus's log and
     /// its journal disagree.
-    pub fn persist(&mut self, at: Lsn, record: Vec<u8>) -> Result<()> {
+    pub fn persist(&mut self, at: Lsn, record: Record) -> Result<()> {
         let next = self.first + u64::try_from(self.records.len()).unwrap() + 1;
         if at.0 != next {
             return Err(SqlError::new(
@@ -237,7 +237,7 @@ impl Journal {
 }
 
 /// Lets the records of `records`, after `first`, through `through` go.
-fn retain(first: &mut u64, records: &mut Vec<Vec<u8>>, through: u64) {
+fn retain(first: &mut u64, records: &mut Vec<Record>, through: u64) {
     if through < *first {
         records.clear();
         *first = through;

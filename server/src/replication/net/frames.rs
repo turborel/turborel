@@ -1,23 +1,198 @@
-//! \[EXTENSION\] The frames of the links between nodes (RULES.md D57,
-//! D3103), each its length and then its bytes, and the time an attempt to
-//! connect is given. The group's link, a part's and a service link frame
-//! alike.
+//! \[DESIGN\] The frames of the links between nodes, the pieces a long
+//! message is written in, and the time an attempt to connect is given
+//! (RULES.md D57, D3103, D3304). The group's link, a part's and a service
+//! link frame alike.
+//!
+//! A frame is its length, a u32, and then its bytes. A reader takes no
+//! frame longer than `MAX_FRAME`, and drops the connection that sends one.
+//!
+//! A link whose both ends speak `FRAGMENTS` writes a message longer than
+//! `PIECE` as several pieces, each a frame of its own. The length word of
+//! every piece but the last has its top bit set (`MORE`), which no length
+//! within `MAX_FRAME` sets, so the protocol's version stays 1, and a reader
+//! of a build before fragments refuses such a word as a frame past
+//! `MAX_FRAME`, as it refused before. Each piece is within `MAX_FRAME` and
+//! one past it is refused as before. The reader joins the pieces and takes
+//! the message whole once its last arrives. Its bytes until then are
+//! counted in the database's memory budget (`TAKEN_RESERVATION`), and a
+//! message past `MAX_MESSAGE` drops the connection. A heartbeat, an empty
+//! frame, may come between pieces, and is heard as one. Every byte of a
+//! piece read counts as heard, so a long message keeps its link alive as it
+//! crosses (`net/alive.rs`).
+//!
+//! A service link (TBSERV, RULES.md D3102) is new in this release, so both
+//! its ends always speak pieces, with no capability asked. A request, as an
+//! Append of a whole transaction's records, and an answer, as an object's
+//! bytes, are each written as a message and read whole, the client's side
+//! blocking (`frames/blocking.rs`), the node's counted in its budget.
+
+mod blocking;
 
 use std::future::Future;
+use std::io;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
 use turborel::error::Result;
 
+pub(in crate::replication) use self::blocking::{read_message_blocking, write_message_blocking};
+use super::queue::Counter;
 use super::refused;
 
 /// \[DESIGN\] The longest frame taken. It is large, as a view change may
 /// carry a log.
-const MAX_FRAME: usize = 256 * 1024 * 1024;
+pub(in crate::replication) const MAX_FRAME: usize = 256 * 1024 * 1024;
+/// \[DESIGN\] The longest piece of a message written in pieces. It is
+/// `MAX_FRAME`, the longest frame a reader of every build takes, so a
+/// message within it is written as one frame, as before pieces were.
+pub(in crate::replication) const PIECE: usize = MAX_FRAME;
+/// \[DESIGN\] The bit of a piece's length word that says more pieces of its
+/// message follow (RULES.md D3304). It is the word's top bit, which no
+/// length within `MAX_FRAME` sets.
+pub(in crate::replication) const MORE: u32 = 0x8000_0000;
+/// \[DESIGN\] The longest message read in pieces (RULES.md D3304). It is
+/// the most bytes a frame's length word counted before pieces, the longest
+/// message a writer of any build could form, so no message the consensus
+/// sends is refused for its length alone. A reader past it drops the
+/// connection, as one past `MAX_FRAME` does.
+pub(in crate::replication) const MAX_MESSAGE: usize = 0xFFFF_FFFF;
 /// \[DESIGN\] The most of a frame's bytes reserved before they arrive.
 /// Past it, the buffer grows as they do, so a header alone holds little,
 /// whatever length it says.
 const RESERVED: usize = 64 * 1024;
+
+/// Writes `frame`, its length and then its bytes.
+pub(in crate::replication) async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> io::Result<()> {
+    write_piece(stream, frame, false).await
+}
+
+/// \[DESIGN\] Writes `message`, as one frame if it is within `PIECE`, and
+/// otherwise as pieces of `PIECE` bytes, each but the last marked `MORE`
+/// (RULES.md D3304).
+pub(in crate::replication) async fn write_message<S: AsyncWrite + Unpin>(stream: &mut S, message: &[u8]) -> io::Result<()> {
+    write_pieces(stream, message, PIECE).await
+}
+
+/// Writes `message` as `write_message` does, in pieces of `piece` bytes at
+/// most, which a test makes small.
+pub(in crate::replication) async fn write_pieces<S: AsyncWrite + Unpin>(stream: &mut S, message: &[u8], piece: usize) -> io::Result<()> {
+    if message.len() > MAX_MESSAGE {
+        return Err(io::Error::other(format!("a message of {} bytes, past {MAX_MESSAGE}", message.len())));
+    }
+    let mut rest = message;
+    while let Some((piece, after)) = rest.split_at_checked(piece.clamp(1, PIECE)).filter(|(_, after)| !after.is_empty()) {
+        write_piece(stream, piece, true).await?;
+        rest = after;
+    }
+    write_piece(stream, rest, false).await
+}
+
+/// Writes `piece`, its length, marked `MORE` if `more`, and then its bytes.
+async fn write_piece<S: AsyncWrite + Unpin>(stream: &mut S, piece: &[u8], more: bool) -> io::Result<()> {
+    let len = u32::try_from(piece.len()).map_err(|_| io::Error::other("a frame too long"))?;
+    let word = if more { len | MORE } else { len };
+    stream.write_all(&word.to_le_bytes()).await?;
+    stream.write_all(piece).await?;
+    stream.flush().await
+}
+
+/// Reads a frame, its length and then its bytes. They are read as they
+/// arrive, `RESERVED` of them reserved at first. A length marked `MORE`
+/// is past `MAX_FRAME`, and refused.
+pub(in crate::replication) async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<Vec<u8>> {
+    let word = read_word(stream).await?;
+    read_body(stream, word).await
+}
+
+/// \[DESIGN\] Reads a piece, and whether more of its message follow
+/// (RULES.md D3304).
+async fn read_piece<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<(Vec<u8>, bool)> {
+    let word = read_word(stream).await?;
+    let more = word & MORE != 0;
+    Ok((read_body(stream, word & !MORE).await?, more))
+}
+
+/// Reads a length word.
+async fn read_word<S: AsyncRead + Unpin>(stream: &mut S) -> io::Result<u32> {
+    let mut len = [0_u8; 4];
+    stream.read_exact(&mut len).await?;
+    Ok(u32::from_le_bytes(len))
+}
+
+/// Reads the `len` bytes of a frame, refused past `MAX_FRAME`.
+async fn read_body<S: AsyncRead + Unpin>(stream: &mut S, len: u32) -> io::Result<Vec<u8>> {
+    let len = usize::try_from(len).unwrap_or(usize::MAX);
+    if len > MAX_FRAME {
+        return Err(io::Error::other(format!("a frame of {len} bytes, past {MAX_FRAME}")));
+    }
+    let mut frame = Vec::with_capacity(len.min(RESERVED));
+    let wanted = u64::try_from(len).unwrap_or(u64::MAX);
+    (&mut *stream).take(wanted).read_to_end(&mut frame).await?;
+    if frame.len() < len {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(frame)
+}
+
+/// \[DESIGN\] What a reader holds of a message read in pieces, its bytes
+/// counted until it is whole or the connection ends (RULES.md D3304).
+pub(in crate::replication) struct Pieces<'a> {
+    partial: Vec<u8>,
+    counter: &'a Counter,
+}
+
+impl<'a> Pieces<'a> {
+    /// None held yet, what is held counted in `counter`.
+    pub(in crate::replication) fn new(counter: &'a Counter) -> Pieces<'a> {
+        Pieces { partial: Vec::new(), counter }
+    }
+
+    /// The next message or heartbeat read from `stream`, whole.
+    ///
+    /// # Errors
+    ///
+    /// A read's, or one for a message past `MAX_MESSAGE`.
+    pub(in crate::replication) async fn next<S: AsyncRead + Unpin>(&mut self, stream: &mut S) -> io::Result<Vec<u8>> {
+        loop {
+            let (piece, more) = read_piece(stream).await?;
+            if let Some(whole) = self.took(piece, more)? {
+                return Ok(whole);
+            }
+        }
+    }
+
+    /// Takes `piece`, giving the message it ends, if any. A heartbeat
+    /// between pieces is given as itself, what is held kept.
+    fn took(&mut self, piece: Vec<u8>, more: bool) -> io::Result<Option<Vec<u8>>> {
+        if !more && (piece.is_empty() || self.partial.is_empty()) {
+            return Ok(Some(piece));
+        }
+        let len = self.partial.len().saturating_add(piece.len());
+        if len > MAX_MESSAGE {
+            return Err(io::Error::other(format!("a message of more than {len} bytes, past {MAX_MESSAGE}")));
+        }
+        self.counter.add(piece.len());
+        if self.partial.is_empty() {
+            self.partial = piece;
+        } else {
+            self.partial.extend_from_slice(&piece);
+        }
+        if more {
+            return Ok(None);
+        }
+        self.counter.sub(self.partial.len());
+        Ok(Some(std::mem::take(&mut self.partial)))
+    }
+}
+
+impl Drop for Pieces<'_> {
+    /// What was held of a message no more counted, as its connection ended.
+    fn drop(&mut self) {
+        self.counter.sub(self.partial.len());
+    }
+}
+
 /// The host and port of `address`, as `host:port`.
 pub(in crate::replication) fn host_and_port(address: &str) -> Result<(String, u16)> {
     let (host, port) = address.rsplit_once(':').ok_or_else(|| refused(&format!("{address} is not host:port")))?;
@@ -25,38 +200,12 @@ pub(in crate::replication) fn host_and_port(address: &str) -> Result<(String, u1
     Ok((host.trim().to_owned(), port))
 }
 
-/// Writes `frame`, its length and then its bytes.
-pub(in crate::replication) async fn write_frame<S: AsyncWrite + Unpin>(stream: &mut S, frame: &[u8]) -> std::io::Result<()> {
-    let len = u32::try_from(frame.len()).map_err(|_| std::io::Error::other("a frame too long"))?;
-    stream.write_all(&len.to_le_bytes()).await?;
-    stream.write_all(frame).await?;
-    stream.flush().await
-}
-
-/// Reads a frame, its length and then its bytes. They are read as they
-/// arrive, `RESERVED` of them reserved at first.
-pub(in crate::replication) async fn read_frame<S: AsyncRead + Unpin>(stream: &mut S) -> std::io::Result<Vec<u8>> {
-    let mut len = [0_u8; 4];
-    stream.read_exact(&mut len).await?;
-    let len = usize::try_from(u32::from_le_bytes(len)).unwrap_or(usize::MAX);
-    if len > MAX_FRAME {
-        return Err(std::io::Error::other(format!("a frame of {len} bytes, past {MAX_FRAME}")));
-    }
-    let mut frame = Vec::with_capacity(len.min(RESERVED));
-    let wanted = u64::try_from(len).unwrap_or(u64::MAX);
-    (&mut *stream).take(wanted).read_to_end(&mut frame).await?;
-    if frame.len() < len {
-        return Err(std::io::ErrorKind::UnexpectedEof.into());
-    }
-    Ok(frame)
-}
-
 /// What `connecting` makes of a connection to `address`, given `attempt`
 /// to do so.
 pub(in crate::replication) async fn within<T>(
     attempt: Duration,
     address: &str,
-    connecting: impl Future<Output = std::io::Result<T>>,
+    connecting: impl Future<Output = io::Result<T>>,
 ) -> std::result::Result<T, String> {
     tokio::time::timeout(attempt, connecting)
         .await
@@ -65,33 +214,4 @@ pub(in crate::replication) async fn within<T>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::AsyncWriteExt;
-
-    /// Verifies: [DESIGN] RULES.md D57. A frame is read whole, its bytes
-    /// as they arrive, the next frame after it untouched. A header that
-    /// says more than then comes fails the read as cut short. One past
-    /// `MAX_FRAME` is refused before any of its bytes is read.
-    #[test]
-    fn a_frame_is_read_as_its_bytes_arrive() {
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        runtime.block_on(async {
-            let (mut near, mut far) = tokio::io::duplex(16);
-            let sending = tokio::spawn(async move {
-                write_frame(&mut far, &[7_u8; 100]).await.unwrap();
-                write_frame(&mut far, b"next").await.unwrap();
-                let most = u32::try_from(MAX_FRAME).unwrap();
-                far.write_all(&most.to_le_bytes()).await.unwrap();
-                far.write_all(b"cut").await.unwrap();
-            });
-            assert_eq!(read_frame(&mut near).await.unwrap(), [7_u8; 100]);
-            assert_eq!(read_frame(&mut near).await.unwrap(), b"next");
-            sending.await.unwrap();
-            let cut = read_frame(&mut near).await.unwrap_err();
-            assert_eq!(cut.kind(), std::io::ErrorKind::UnexpectedEof, "{cut}");
-            let past = u32::try_from(MAX_FRAME.saturating_add(1)).unwrap().to_le_bytes();
-            assert!(read_frame(&mut past.as_slice()).await.is_err(), "past MAX_FRAME");
-        });
-    }
-}
+mod tests;

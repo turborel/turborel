@@ -1227,6 +1227,7 @@ as the core of its verification approach (§8).
 | D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
 | D2938 | A change of members whose sync fails is answered as a connection lost, and an abort of no record refused between epochs stops nothing |
 | D2939 | A change naming exactly the members of the group's epoch is done and changes nothing, so a client asks again safely after an outcome unknown |
+| D2940 | A database held, following or deposed, refuses a session's change as it begins, before it touches storage, so a replay never meets a version of a transaction that cannot commit |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -1339,6 +1340,15 @@ as the core of its verification approach (§8).
 | D3256 | A statement on many schemas' future objects locks one name, which each CREATE of a table, view or sequence generator holds shared |
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
+| D3300 | A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds |
+| D3301 | A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it |
+| D3302 | A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best |
+| D3303 | A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped |
+| D3304 | A message longer than MAX_FRAME crosses a link between nodes as pieces, a group link's once both ends offer FRAGMENTS, so a log, a transaction or an object of any size crosses |
+| D3305 | The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox" |
+| D3306 | A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it |
+| D3307 | A driver started again and its replay read records as shared counts and copy each one only as it is applied |
+| D3308 | INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window |
 | D3320 | Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's |
 | D3321 | A database opened again in place keeps its node's values as they were, as no image or log holds them |
 | D3322 | A database's setting given at a backup's start waits until that node serves as primary, the group's committed value holding meanwhile |
@@ -1360,6 +1370,12 @@ as the core of its verification approach (§8).
 | D3363 | A `?` result of a CASE takes the type of the other results |
 | D3364 | A `?` compared with a number, a datetime or an interval keeps the other operand's type |
 | D3365 | A `?`'s string value longer than the longest string of its kind is 07006, never cut to the longest |
+| D3380 | The node pins users by USERS.PINNED, so the sign-in and protection of a service's account are out of every statement's reach, the owner's too |
+| D3381 | USERS.PINNED is the node's, given by `--set` or the configuration file and taken again on SIGHUP, never by SQL, read as names by commas as SQL writes them, holding at once |
+| D3382 | A pinned user's password, sign-in and certificate cutoff, its protection taken away and the user dropped are refused to every session, while its roles, privileges and limits change as before |
+| D3383 | Each refusal of a pinned user has a SQLSTATE of its own, 42T03 of its sign-in, 42T04 of its protection and 42T05 of DROP USER, SQLCODE -104 and a message naming the setting |
+| D3384 | A name USERS.PINNED gives that no user has pins nothing until a user of that name is made, which is pinned from then on |
+| D3385 | Turborel renames no user, so the name USERS.PINNED gives stays its user's until DROP USER, which is refused |
 | D3400 | From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with |
 | D3401 | An append whose journal write failed once the consensus gave its record a position is in doubt, SQLSTATE 08007, never failed |
 | D3402 | A primary whose append is in doubt steps down, halted and started again from its journal, and its database learns the record's fate from the log |
@@ -36472,8 +36488,8 @@ will name the group in its frames, behind a capability of its own.
 
 #### D1880. The simulator runs many groups on many nodes under one seed, each generator split from it in one order
 
-The writes that scale of issue 84 put many groups on many nodes, ranges
-with leaders of their own and a cluster of writers over shared storage.
+The cluster's writes that scale (D3100 to D3109) put many groups on many
+nodes, ranges with leaders of their own and a cluster of writers over shared storage.
 A fault there falls on a node, and so on every group with a replica on
 it at once, which a run of one group never shows. So the simulator also
 runs many groups at once (`support/src/replication/sim/cluster.rs`).
@@ -39616,6 +39632,42 @@ is named with it, so the same set of numbers and addresses is the same
 group. A client that cannot tell whether a change was made asks it
 again, or reads INFORMATION_SCHEMA.REPLICAS.
 
+#### D2940. A database held, following or deposed, refuses a session's change as it begins, before it touches storage, so a replay never meets a version of a transaction that cannot commit
+
+A database following its group's log, or deposed as primary, takes no
+change (D57). It refused a session's row change only as the change was
+logged, after the row was written to its table. The statement was then
+undone. Meanwhile the row was in the table, a version of a transaction
+that could never commit, at the row id the table gave next. A following
+database gives the same row id its primary gave its own next row, as
+replay moves the table's next id past each row it writes. So a replay
+running then met that version as the row's newest and refused it as
+malformed (SQLCODE -916), as replay writes only what committed. The
+member's replay thread failed, and it followed no more. A writer that
+goes on asking every member, as a client does while the primary moves,
+made this happen now and then as a group grew.
+
+So a change is refused as its statement begins, where the database
+admits it as DATABASE.READ_ONLY and STORAGE.MAX_BYTES allow (D1481,
+D1482), with the error the log gave (SQLCODE -917, or -915 or -919 for
+a database that stopped taking changes). Every statement a session runs
+is admitted there, those within a routine, a trigger, a prepared or
+dynamic statement and a load among them. That covers each write of a
+table's rows, an UPDATE, a DELETE, a MERGE, a TRUNCATE TABLE, an INSERT
+and its large objects, and each SQL-schema statement, index's statement
+and user's. A sequence's next value is refused before it is given, so a
+deposed database gives none of the values it reserved serving. A schema
+or an index the program makes by its call is refused before its tables
+or its structure are made. A change of a temporary table's rows, and
+the operator's statements, are admitted as before.
+
+A statement admitted before its database was deposed writes the tables
+of the service ending. Opened again in place, the database has tables of
+its own from its files (D57), so those writes reach nothing it then
+follows. The export a member installs is not at fault. It holds the
+clean image of its last checkpoint alone, and the member follows from
+there.
+
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 
 Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
@@ -40783,8 +40835,8 @@ reset after it as a failure.
 
 #### D3100. A cluster is log nodes, page nodes and compute nodes, the log service holding every range's log
 
-Issue 84's range design (`doc/internals`, the cluster's chapter) splits a
-database's work in three. A log node keeps the logs of the cluster's
+The cluster (`doc/internals`, the cluster's chapter) splits a database's
+work in three. A log node keeps the logs of the cluster's
 ranges, each a VR group (D57) of the log nodes, whose members keep only
 the log. A page node follows ranges and keeps their pages in a store
 (D1530). A compute node writes one range and keeps nothing of its own.
@@ -40957,8 +41009,8 @@ of each range, RANGES by default.
 
 #### D3109. A transaction over ranges takes a timestamp, prepares at its anchor and every range written, and commits by its anchor's record
 
-A transaction over ranges is the protocol of issue 84's design, section
-4, run by the client. It takes a timestamp from the client's hybrid
+A transaction over ranges is run by the client, by timestamps, intents
+and an anchor's record, as follows. It takes a timestamp from the client's hybrid
 clock, past every timestamp it has seen, its low bits naming the client.
 The clock counts microseconds from the start of 2026, so a timestamp
 with its ten client bits keeps within a BIGINT's eighteen digits for
@@ -41527,6 +41579,176 @@ USER is refused while any is granted, as it is of the database's owner,
 until they are revoked. A role dropped takes the grants to and by it
 (D3034), and those on the schemas it owns with them.
 
+#### D3300. A replica's log held in memory is counted against its database's memory budget and held to a share of it derived from what a view change holds
+
+A member's memory was found far past MEMORY.BUDGET_BYTES once it
+was stopped and started again under writes. The cause was the log a
+replica holds in memory. Its window ran from the record retention keeps
+to the last, which a checkpoint let go only after 1 GiB or four million
+changes, and retention kept 256 MiB before that. It was held twice, once
+by the consensus and once by the driver, and each message that carries a
+log, DOVIEWCHANGE above all, encoded another copy into a link's queue at
+each heartbeat. None of it was counted, so nothing refused the pools for
+it and nothing let it go sooner. A window past the frame limit was also
+refused by every receiver, so the view change never ended and the copies
+went on.
+
+Now the window is held once (D3301), each message of it is encoded once
+(D3302), the window is counted in a reservation (D3308), and checkpoints
+and retention hold it to its share (D3306). The share is derived, not
+guessed. A view change holds at most three more copies of a window
+beside the window itself, the frame its member sends, a frame taken from
+another and the log decoded from it. So a window of an eighth of the
+budget, half since the checkpoint and half retained, peaks at half the
+budget, which leaves the other half to the pools and work areas, as the
+planner leaves half of what standing reservations leave to work grants
+(D683). The test kills and restarts members of a group in turn, the
+primary among them, while rows of more than the budget are written, and
+checks each member's log and reservations within that peak throughout
+(`server/test/recovered_memory.rs`).
+
+#### D3301. A record is held once, shared by the consensus window, the driver's log, outputs and frames, and copied only as replay reads it
+
+A record is `Record`, an `Arc<[u8]>`. The driver makes it once as it is
+appended or decoded, and the VR window, the driver's records, PERSIST
+and SEND outputs and a member's journal share its bytes. The log's
+readers still take owned bytes, copied from a snapshot of shared counts
+one record at a time as each is read, so no read holds a second window.
+Reconfiguration and frames received keep their owned bytes, as each is
+used once.
+
+#### D3302. A DOVIEWCHANGE is encoded once in its view and sent again as the same bytes, and the new primary lets go every log it gathers but the best
+
+A backup sends its DOVIEWCHANGE again at each heartbeat until the view
+starts. It encodes it once, keeps the frame with the view change, and
+sends the same shared bytes each time, so a long view change holds one
+encoded window, not one for each heartbeat. A message sent to several
+members is encoded once and its frame shared. The new primary can only
+choose a log of the largest normal view and op, so as each DOVIEWCHANGE
+comes it lets go the log of every candidate below the best, and holds
+one other member's window at most beside its own. The tests send a
+DOVIEWCHANGE again and find the same frame, and gather a shorter log
+that the next primary lets go (`replication/test/view_change_memory.rs`).
+
+#### D3303. A link's queue holds frames as shared bytes, bounded by a share of the budget, a newer frame of a replaceable kind replacing the older and a frame past the bound told as dropped
+
+A frame waiting for a member's link is held as shared bytes, so a frame
+sent to several members or sent again is held once. The frames a newer
+one of the same tag makes useless are COMMIT, STARTVIEWCHANGE,
+DOVIEWCHANGE, STARTVIEW, GETSTATE, NEWSTATE, NEEDSTATE, RECOVERY,
+RECOVERYRESPONSE, EPOCHSTARTED, ASKCHANGE, CHANGEANSWER, REQUEST, ANSWER
+and ROOM (`capabilities::REPLACEABLE`, each justified there). For these a
+queue holds the newest only. It removes the older as the newer arrives
+and puts the newer at the end, so it keeps its order after the frames
+before it, and such a frame is queued whatever its size, as a view
+change waits on it. PREPARE is never replaced, as each carries another
+position. Nor is PREPAREOK, as one answering a PREPARE echoes no beat
+and would replace one echoing a COMMIT's beat, which the lease waits on
+(D1417). Nor are WHOLEWANTED, OWNERRECOVERY or OFFER.
+
+Every other frame counts against the link's bound and against QUEUE
+frames. The bound is one part in SENDS_PART (8) of the memory budget
+split among the links. No size can be derived, as a record has no bound
+but a message's and what a link drains in a heartbeat depends on its
+network. A frame past the bound is dropped unless the queue holds none,
+so any one frame crosses. Drops are counted, and told as
+`sends_dropped` with the count since the last telling at most once a
+minute for each link (`TOLD_EVERY`, as checkpoints overdue are told), so
+a slow link at its bound tells few events. A drop is never silent, and the protocol
+does not rely on the copy dropped. A primary sends again at every
+heartbeat the records past each backup's acknowledgement, and the backup
+acknowledges again at each COMMIT. A queue that blocked its sender
+instead would stall the consensus on the slowest link, and one that kept
+every PREPARE would collect them again for a member down, the growth
+found after a restart. The bytes waiting in all queues are counted in one
+reservation, "replication sends", each frame once, made when the
+transport serves. A plug-in consensus's frame whose first byte is in the
+set is replaced the same way, which the transport contract allows as a
+loss. The tests replace an older frame of a kind and drop and tell a
+frame past the bound (`server/src/replication/net/queue/tests.rs`).
+
+#### D3304. A message longer than MAX_FRAME crosses a link between nodes as pieces, a group link's once both ends offer FRAGMENTS, so a log, a transaction or an object of any size crosses
+
+A message carrying a window past MAX_FRAME was refused by every
+receiver, so a view change over it never ended. Now a link whose two
+ends both offer FRAGMENTS (capability bit 5) writes a message longer
+than PIECE, which is MAX_FRAME, as consecutive pieces. Each piece is a
+frame of at most MAX_FRAME, and every piece but the last has the top bit
+of its length word set (MORE). No length within MAX_FRAME sets that bit,
+so the protocol's version stays 1. A build without fragments refuses
+such a word as a frame past MAX_FRAME, as before, and a link without
+fragments withholds a message longer than MAX_FRAME. The reader joins
+the pieces and gives the message whole as its last arrives. A heartbeat
+between pieces is heard as one, and every byte read counts as heard, so
+keepalive and silence hold while a long message crosses. The bytes of a
+message not yet whole are counted in "replication frames taken" and
+released as it completes or the connection ends. A message past
+MAX_MESSAGE, the most a frame's length could count before pieces, drops
+the connection, as an oversized frame does. The tests send a message of
+MAX_FRAME and one byte and read it back whole
+(`server/src/replication/net/frames/tests.rs`).
+
+The other links between nodes carry long messages too, and write them in
+the same pieces. A service link (TBSERV, D3102) carries a whole
+transaction's records in one Append and an object's bytes in one
+answer, either past MAX_FRAME. It is new in this release, so its two
+ends always speak pieces, with no capability asked and its version 1.
+The client writes and reads them on its blocking side, and the node
+reads a request's pieces counted as "replication service pieces" in the
+budget of the database it serves through. A part's link (D1515) carries
+morsels of many rows. It writes pieces with no capability asked, since
+a reader of a build before them refuses the first piece as a frame too
+long, as it refused the whole message before, and reads them as the
+group link does, holding at most the one message not yet whole. A test
+sends an Append over a service link in pieces made small and its answer
+back the same way, each read whole.
+
+#### D3305. The inbox is bounded by an eighth of the budget, past which a replaceable frame replaces the older of its kind and any other is kept, and is counted as "replication inbox"
+
+The inbox is bounded in bytes by one part in INBOX_PART (8) of the
+memory budget, or of the default budget before the node counts it. It is
+a share, as what arrives between two turns depends on load and windows.
+Under the bound every frame is kept. A frame arriving past it removes
+the older frames of its tag from the same member if the tag is
+replaceable (D3303), and is appended. Any other frame, a PREPARE among
+them, is kept past the bound, as the driver drains the inbox at each
+turn, so the excess lasts one turn, while a PREPARE dropped would cost a
+resend. No frame is dropped unseen. The node counts the inbox's bytes in
+"replication inbox" as it starts the driver
+(`replication/src/driver/seams/inbox/tests.rs`).
+
+#### D3306. A checkpoint comes due once the records since the last take a sixteenth of the budget, and retention keeps no more than that before it
+
+`turborel::log::HELD_LOG_SHARE` is 16. A log that holds its records in
+memory says so (`Log::holds_records`), and on such a log a checkpoint
+comes due once the bytes logged since the last reach the budget's limit
+divided by the share, besides the change and byte settings. Retention
+keeps before the checkpoint REPLICATION.RETAIN_BYTES, held to the same
+sixteenth once the driver counts its memory. The two halves make the
+eighth of D3300. A member far behind is then given a state transfer
+sooner, which costs a transfer, not memory. The share follows the limit
+as it is set, so a database whose budget is raised keeps more. The
+reservation stands up to the window's share, so the planner leaves it
+that room. The operator manual's settings chapter gives the derivation.
+
+#### D3307. A driver started again and its replay read records as shared counts and copy each one only as it is applied
+
+Recovery handed the window to the driver and to the consensus as
+copies, and a read of the log from a position cloned the whole window
+from it. Now the recovered records are shared, and a read takes the
+shared counts and copies a record only as the database replays it. So a
+member started again holds its window once while it catches up.
+
+#### D3308. INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows a replica's log as "replication log", with the logs a view change holds beyond its window
+
+The driver reserves `LOG_HELD`, "replication log", in its database's
+budget as the node starts, and resizes it after each step to the bytes
+of its window, a few words of overhead for each record, and the logs of
+other members a view change holds. The reservation grows past the limit
+rather than refuse, as the log cannot let go a record the group needs,
+so the pools and work areas are refused first. The view shows it with
+the others, so what recovery holds is seen, and the test reads it there.
+
 #### D3320. Every member of a replica group sets the node's own settings its `--set` and configuration file give as it opens, a backup as the primary does, and defers only the database's
 
 A setting marked node (`Definition::node`) is the member's alone, never
@@ -41764,7 +41986,7 @@ xxiii]. Its value is then cast to that type [§20.11 GR6c ii 2 B]. Taken
 as it stands, that rule types the `?` of `? = ''` as CHARACTER(0), the
 type of '' [§5.3 SR17, NOTE 129]. Every value was cut to '', with only
 the warning 01004, and `? = ''` was true of any value, so a filter that
-should select some rows selected all of them (issue 112). A `?` compared
+should select some rows selected all of them. A `?` compared
 with 'ab' was cut to two characters, so 'abc' equalled 'ab', and one
 compared with a VARCHAR(20) column was cut to twenty.
 
@@ -41792,8 +42014,8 @@ comparing at the value's own length with the other operand's type kept.
 DESCRIBE would then tell a type the value need not fit, and a kept plan's
 slot (D45) would hold values of no one type.
 
-The tests run every statement of issue 112, `? = ''`, `'' = ?` and
-`? <> ''` alone and in CASE, IN, BETWEEN, DISTINCT, a quantified
+The tests run the statements that compare a `?` with '', `? = ''`,
+`'' = ?` and `? <> ''` alone and in CASE, IN, BETWEEN, DISTINCT, a quantified
 comparison, COALESCE, NULLIF, GREATEST, joins and VALUES, a value longer
 than a literal or a column, and binary strings, each executed three
 times so a kept plan runs them, prepared, by PREPARE and EXECUTE USING,
@@ -41822,7 +42044,7 @@ a CALL or a target of FETCH, cuts it with 01004 [§9.1 GR7b, GR7e, GR7g]
 (`db/assignment.rs`).
 
 Rejected was refusing a `?` too long for its type with 22001. It would
-depart from §20.11 for strings, and is not needed for issue 112. The
+depart from §20.11 for strings, and no wrong row needs it. The
 wrong rows came of a compared `?` typed so that every value was cut,
 which D3360 and D3362 end, so no comparison or join cuts a value. A cut
 remains only where the `?` is assigned, or past the longest string, and
@@ -41881,6 +42103,86 @@ slot (D45) would hold a value of no type of the implementation. The
 tests give a value one character past the longest whose prefix is a
 column's, and a LIKE pattern past it (`test/integration/prepared/compared.rs`,
 `test/integration/prepared.rs`, `params/dynamic/tests.rs`).
+
+#### D3380. The node pins users by USERS.PINNED, so the sign-in and protection of a service's account are out of every statement's reach, the owner's too
+
+A service that runs Turborel for others signs in as its own user, by
+certificate, holding MONITOR and BACKUP. Protection (D3062) keeps every
+holder of USER_ADMIN off it, but the owner can still change its sign-in,
+by a mistake or a script, and then the service signs in no more and only
+the owner can repair it. The offline commands of `turboreld user` give
+no certificate sign-in nor protection, so every repair needs the owner
+or a stopped database. So the node's operator names such users in
+USERS.PINNED, and what it pins no SQL statement changes, whoever runs
+it. The owner keeps the say over what the user may do, by its roles,
+privileges and limits, and loses the say over who it is. Offline
+commands that repair a user on a stopped database were the other way.
+They repair rather than prevent, cost a restart and are awkward for a
+replica group, so the setting was chosen (`src/db/users/pinned.rs`).
+
+#### D3381. USERS.PINNED is the node's, given by `--set` or the configuration file and taken again on SIGHUP, never by SQL, read as names by commas as SQL writes them, holding at once
+
+It follows BACKUP.TARGETS (D3054). It is a node's setting
+(`Definition::node`), listed in `HOST_ONLY`, so SET and SET DATABASE are
+refused it (SQLCODE -104) and the owner cannot lift it. The program
+sets it from `--set` or the file as the database opens, on every member
+of a replica group at once (D3320), keeps it over a reopen in place
+(D3321), and takes it again from the file on SIGHUP, a line taken out
+pinning no one (`turboreld/src/held.rs`). Each member's is its own, as
+each operator decides for its node. The list is of user names by
+commas, each an `<identifier>` as SQL reads one, a regular one upper
+case and a delimited one as written [ISO/IEC 9075:1992 §5.2 SR10, SR13,
+SR14], the reading `Kind::Columns` uses. A list malformed is refused as
+it is given (SQLCODE -910), the users pinned staying as they were. Each
+statement reads the setting as it is checked, so a change holds at
+once. The host program's API manages users unrestricted (D43), and is
+the repair an operator has. The tests are
+`test/integration/users/pinned.rs`, `turboreld/test/pinned.rs` and
+`turboreld/test/node_settings.rs`.
+
+#### D3382. A pinned user's password, sign-in and certificate cutoff, its protection taken away and the user dropped are refused to every session, while its roles, privileges and limits change as before
+
+ALTER USER ... PASSWORD, SIGN IN BY and REFUSE CERTIFICATES ISSUED
+BEFORE or REFUSE NO CERTIFICATES each change how the user signs in, so
+each is refused of a pinned user. ALTER USER ... NOT PROTECTED would
+open it to the holders again, and is refused, while PROTECTED, which
+keeps it out of their reach, goes on. DROP USER is refused. The check
+runs before every other of the statement, the owner's and a holder's
+alike, before any verifier is made, so a refused statement changes
+nothing. CONNECTION, STATEMENT and WORKER LIMIT, DEFAULT ROLE, CREATE
+ROLE, SET STATEMENT LOG and GRANT and REVOKE are what the user may do,
+and go on, so the owner revokes BACKUP and MONITOR from it as before.
+Pinning does not protect a user. A user pinned and not protected stays
+so, and a holder that reaches it changes its limits as before but none
+of what is pinned.
+
+#### D3383. Each refusal of a pinned user has a SQLSTATE of its own, 42T03 of its sign-in, 42T04 of its protection and 42T05 of DROP USER, SQLCODE -104 and a message naming the setting
+
+A class beginning with a digit from 0 to 4 is the standard's, and a
+subclass beginning with T is the implementation's [ISO/IEC 9075-2:2023
+§24.1]. Each refusal is of a privilege, so of class 42, access rule
+violation, and SQLCODE -104, as 42T01 and 42T02 are. Three states let a
+program tell which change it was refused, and each message names
+USERS.PINNED and the user, so the person reading it knows the node's
+operator holds it (`src/error/users.rs`, Appendix A).
+
+#### D3384. A name USERS.PINNED gives that no user has pins nothing until a user of that name is made, which is pinned from then on
+
+The operator may list the service's user before the database has it, as
+in a configuration file written ahead of the database. So a name no
+user has is not refused and pins nothing, and DROP USER of it is refused
+as of any name no user has. CREATE USER of that name goes on, and the
+user made is pinned from its first statement on, as the setting is read
+at each. A user dropped before it was pinned and made again is pinned as
+it is made.
+
+#### D3385. Turborel renames no user, so the name USERS.PINNED gives stays its user's until DROP USER, which is refused
+
+No statement and no call of the API renames a user, and ALTER USER
+... RENAME is no statement (SQLCODE -102). So a rename needs no
+refusal of its own, and a pinned user's name stays its own
+while DROP USER is refused. A rename added later is to be refused of a
+pinned user as DROP USER is.
 
 #### D3400. From 0.1.0 a release keeps what the releases before it made, and every format and protocol stays version 1, growing only in ways an older reader is safe with
 
@@ -42115,6 +42417,7 @@ file under a target's directory is a module of that target.
 | R-DOC-8 | A change visible to a user, operator or program **shall** update the manual, `doc/`, in the same commit. Every page stating what changed is updated in its format. A statement's page has the sections NAME, SYNOPSIS, DESCRIPTION, RULES, PRIVILEGES, ERRORS, EXAMPLES, STANDARD and SEE ALSO, and a chapter has sections. A new statement, setting, program option or event gets a page or an entry. Claims are checked against the code, and examples are run with the changed output pasted. A change to the lasting design follows R-DOC-10. | review |
 | R-DOC-9 | README.md's "What it has" **shall** name each area of capability a user would look for, in one short line that says what can be done and nothing of how it is built, in no more than 24 lines. A major feature of an area already named extends that line by a few words or leaves it alone, and a line is added only for a new area. How a feature works belongs to the manual, and CONFORMANCE.md lists every feature. | review |
 | R-DOC-10 | A change that makes anything Volume VI, Internals (`doc/internals/`), states untrue **shall** update the chapter that states it in the same commit. Each chapter is mapped in `doc/internals/map.tsv` to the decisions, rules, items, module trees and workspace members it rests on, and every decision or rule a chapter cites is mapped. When a mapped target changes, the chapter is brought true and resealed by `cargo xtask internals --seal`, or the change is declared to leave it true, with the reason, by `cargo xtask internals --seal --unaffected CHAPTER "REASON"`. The volume states no constant, layout or measurement that a decision or the code holds. Its running prose has no colon, dash, bold text, number with a unit or word of history. | `cargo xtask verify` (map, seals, citations, style); review (truth) |
+| R-DOC-11 | No comment, document, test or mutation list **shall** cite a tracker's issue or pull request by its number. An issue is the tracker's history, and the repository stands on its own, so a text says what it rests on in its own words or by a decision of this file. The standards' texts and vendored sources are others' words and are not searched. | `cargo xtask verify` (tracker citations) |
 
 ### R-CONST: no magic numbers or strings
 
@@ -42239,7 +42542,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, citations of the tracker, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |

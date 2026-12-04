@@ -43,10 +43,12 @@
 
 mod durable;
 mod effects;
+mod handed;
 mod held;
 mod job;
 mod lags;
 mod log;
+mod memory;
 mod reads;
 mod restart;
 mod room;
@@ -66,10 +68,12 @@ use turborel::error::{Result, SqlError};
 use turborel::log::marks::ByteMarks;
 
 use self::effects::Effect;
+use self::handed::Handed;
 use self::held::position;
 pub use self::job::{APPLY_LABEL, DriverJob, JOB_LABEL, SYNC_LABEL};
 pub use self::lags::Lag;
 pub use self::log::{GroupLog, GroupLogs, Joined, Make, OpenJournal, Retention};
+pub use self::memory::LOG_HELD;
 pub use self::reads::CONFIRM_TICKS;
 use self::reads::{Gate, Reads};
 pub use self::restart::Remake;
@@ -77,7 +81,7 @@ use self::room::{ROOM, Rooms};
 pub use self::seams::{Arrived, Blocking, Inbox, Ticker, Ticks, Unwatched, Wait, Watch};
 use self::transfer::Served;
 use crate::transfer::{ANSWER, Fetching, REQUEST, StateTransfer};
-use crate::{Consensus, HandOver, Input, Journal, Lsn, ReplicaId, Transport, misuse};
+use crate::{Consensus, Input, Journal, Lsn, Record, ReplicaId, Transport, misuse};
 
 /// \[EXTENSION\] What a driver is made of.
 pub struct Parts {
@@ -89,7 +93,7 @@ pub struct Parts {
     /// through it let go by retention (`Recovered::first`).
     pub first: Lsn,
     /// The records its journal holds, from the position after `first` on.
-    pub records: Vec<Vec<u8>>,
+    pub records: Vec<Record>,
     /// \[EXTENSION\] Through where its database was given the records
     /// committed, as its journal recorded it (`Recovered::delivered`,
     /// RULES.md D1413).
@@ -156,7 +160,7 @@ struct Core {
     /// it were let go by retention.
     first: Lsn,
     /// The log, the record at position n at index n − first − 1.
-    records: Vec<Vec<u8>>,
+    records: Vec<Record>,
     /// Their bytes, by the same index (RULES.md D1231).
     marks: ByteMarks,
     /// The bytes of records kept before a checkpoint at least.
@@ -173,9 +177,9 @@ struct Core {
     /// Whether the database serves, promoted in this service.
     promoted: bool,
     /// The records it appended in its service, not yet committed.
-    own: BTreeMap<u64, Vec<u8>>,
+    own: BTreeMap<u64, Record>,
     /// Those of a service ended, in doubt until an outcome.
-    doubted: BTreeMap<u64, Vec<u8>>,
+    doubted: BTreeMap<u64, Record>,
     pending: VecDeque<Effect>,
     /// Through where the database holds the log.
     holds: Lsn,
@@ -216,31 +220,9 @@ struct Core {
     spoken: spoken::Spoken,
     /// \[EXTENSION\] Its services, as `driver/services.rs` keeps them.
     services: services::Services,
-}
-
-/// \[EXTENSION\] What became of the hand-over last asked (RULES.md D1490).
-#[derive(Debug, Default)]
-enum Handed {
-    /// None waits, or its answer was taken.
-    #[default]
-    Idle,
-    /// \[DESIGN\] It waits for its answer in this service (RULES.md D1618).
-    Waiting,
-    /// Its answer, until taken.
-    Answered(HandOver),
-}
-
-impl Handed {
-    /// Its answer, taken, if it has one.
-    fn take(&mut self) -> Option<HandOver> {
-        match std::mem::take(self) {
-            Handed::Answered(answer) => Some(answer),
-            kept @ (Handed::Idle | Handed::Waiting) => {
-                *self = kept;
-                None
-            }
-        }
-    }
+    /// \[DESIGN\] The budget what it holds is counted in, once known
+    /// (`driver/memory.rs`, RULES.md D3308).
+    counted: Option<memory::Counted>,
 }
 
 impl Driver {
@@ -248,46 +230,14 @@ impl Driver {
     pub fn new(parts: Parts) -> Arc<Driver> {
         let durable = parts.journal.durable();
         let reads = Arc::new(Reads::new());
-        let core = Core {
-            consensus: parts.consensus,
-            journal: parts.journal,
-            transport: parts.transport,
-            watch: parts.watch,
-            first: parts.first,
-            marks: ByteMarks::of(parts.records.iter().map(Vec::as_slice)),
-            records: parts.records,
-            retain_bytes: parts.retain_bytes,
-            committed: Lsn(0),
-            serving: None,
-            members: Vec::new(),
-            service_start: Lsn(0),
-            promoted: false,
-            own: BTreeMap::new(),
-            doubted: BTreeMap::new(),
-            pending: VecDeque::new(),
-            services: services::Services::default(),
-            holds: Lsn(0),
-            delivered: parts.delivered,
-            assigned: None,
-            transfer: parts.transfer,
-            fetching: None,
-            source: None,
-            exports: 0,
-            failed: None,
-            retired: false,
-            removal_untold: false,
-            gate: Gate::new(Arc::clone(&reads)),
-            lags: lags::Lags::default(),
-            rooms: Rooms::new(crate::nonce()),
-            handed: Handed::Idle,
-            spoken: spoken::Spoken::default(),
-        };
+        let (inbox, ticker, wait) = (Arc::clone(&parts.inbox), Arc::clone(&parts.ticker), Arc::clone(&parts.wait));
+        let core = Core::of(parts, &reads);
         Arc::new(Driver {
             core: Mutex::new(core),
             changed: Condvar::new(),
-            inbox: parts.inbox,
-            ticker: parts.ticker,
-            wait: parts.wait,
+            inbox,
+            ticker,
+            wait,
             applying: Mutex::new(None),
             applied: Condvar::new(),
             syncing: Mutex::new(()),
@@ -475,6 +425,47 @@ impl Driver {
     fn core(&self) -> Result<MutexGuard<'_, Core>> {
         let core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
         core.failed.clone().map_or(Ok(core), Err)
+    }
+}
+
+impl Core {
+    /// A core of `parts`, its read gate on `reads`.
+    fn of(parts: Parts, reads: &Arc<Reads>) -> Core {
+        Core {
+            consensus: parts.consensus,
+            journal: parts.journal,
+            transport: parts.transport,
+            watch: parts.watch,
+            first: parts.first,
+            marks: ByteMarks::of(parts.records.iter().map(|r| &**r)),
+            records: parts.records,
+            retain_bytes: parts.retain_bytes,
+            committed: Lsn(0),
+            serving: None,
+            members: Vec::new(),
+            service_start: Lsn(0),
+            promoted: false,
+            own: BTreeMap::new(),
+            doubted: BTreeMap::new(),
+            pending: VecDeque::new(),
+            services: services::Services::default(),
+            counted: None,
+            holds: Lsn(0),
+            delivered: parts.delivered,
+            assigned: None,
+            transfer: parts.transfer,
+            fetching: None,
+            source: None,
+            exports: 0,
+            failed: None,
+            retired: false,
+            removal_untold: false,
+            gate: Gate::new(Arc::clone(reads)),
+            lags: lags::Lags::default(),
+            rooms: Rooms::new(crate::nonce()),
+            handed: Handed::Idle,
+            spoken: spoken::Spoken::default(),
+        }
     }
 }
 

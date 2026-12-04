@@ -22,7 +22,7 @@ fn a_sync_of_a_record_a_later_view_took_is_a_connection_lost() {
     let standby = Counted::default();
     let outputs = vec![
         Output::Role(Role::Primary { view: 1_u64 }),
-        Output::Persist { at: Lsn(1_u64), record: b"r".to_vec() },
+        Output::Persist { at: Lsn(1_u64), record: b"r".as_slice().into() },
         Output::Role(Role::Backup),
         Output::Truncate { after: Lsn(0_u64) },
         Output::PersistState(Vec::new()),

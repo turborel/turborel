@@ -28,7 +28,9 @@ use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
 use crate::storage::journal_dir;
-use crate::{Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
+use crate::{
+    Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Record, Recovered, ReplicaId, StateTransfer, Transport,
+};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
 /// documentation describes.
@@ -68,8 +70,11 @@ impl Driver {
         if core.serving.is_none() || service.is_some_and(|s| s != core.services.last()) {
             return Err(not_taken());
         }
-        let at = core.appending(Input::Append(record.to_vec()))?.ok_or_else(not_taken)?;
-        core.own.insert(at.0, record.to_vec());
+        // One copy, shared by the consensus's window and this log's
+        // (RULES.md D3301).
+        let record = Record::from(record);
+        let at = core.appending(Input::Append(Record::clone(&record)))?.ok_or_else(not_taken)?;
+        core.own.insert(at.0, record);
         Ok(at)
     }
 
@@ -89,7 +94,7 @@ impl Driver {
                 "f + 1 of the members named must be members now (RULES.md D2935)"
             ))
         })?;
-        core.own.insert(at.0, record.to_vec());
+        core.own.insert(at.0, Record::from(record));
         Ok(at)
     }
 
@@ -196,18 +201,26 @@ impl Log for GroupLog {
     }
 
     /// The records from `from`, or from the first held if `from` was let
-    /// go.
+    /// go, as they were held as the read began. \[DESIGN\] The read holds a
+    /// count of each, and copies each only as the reader takes it, so a
+    /// recovery replaying the window holds no second copy of it (RULES.md
+    /// D3307).
     fn read_from(&self, from: Lsn) -> Records<'_> {
         let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
         let (first, skip) = (core.first, core.index(from).unwrap_or(0));
-        let records: Vec<(Lsn, Vec<u8>)> =
-            core.records.iter().enumerate().skip(skip).map(|(i, r)| (position(first, i), r.clone())).collect();
-        Box::new(records.into_iter().map(Ok))
+        let records: Vec<(Lsn, Record)> =
+            core.records.iter().enumerate().skip(skip).map(|(i, r)| (position(first, i), Record::clone(r))).collect();
+        Box::new(records.into_iter().map(|(at, record)| Ok((at, record.to_vec()))))
     }
 
     fn read_at(&self, at: Lsn) -> Result<Option<Vec<u8>>> {
         let core = self.driver.core.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(core.index(at).and_then(|i| core.records.get(i)).cloned())
+        Ok(core.index(at).and_then(|i| core.records.get(i)).map(|r| r.to_vec()))
+    }
+
+    /// \[DESIGN\] Its records are held in memory (RULES.md D3306).
+    fn holds_records(&self) -> bool {
+        true
     }
 
     /// \[EXTENSION\] The database holds every record before `before` in its
@@ -528,13 +541,13 @@ impl Core {
         // go, so the next request takes a fresh one, which a fetcher behind
         // the window can take up the log from.
         self.source = None;
-        let end = self.index(before).unwrap_or(0).min(self.marks.len());
+        let (end, kept) = (self.index(before).unwrap_or(0).min(self.marks.len()), self.retained_bytes());
         // The last place from which the records to `end` hold the bytes
         // retained, found by halves, as their bytes fall as it moves on.
         let (mut low, mut high) = (0_usize, end);
         while low < high {
             let middle = low.saturating_add(1).midpoint(high);
-            if self.marks.between(middle, end) >= self.retain_bytes {
+            if self.marks.between(middle, end) >= kept {
                 low = middle;
             } else {
                 high = middle.saturating_sub(1);

@@ -45,7 +45,7 @@ impl World {
 pub(super) fn journal(records: &[Vec<u8>]) -> Journal {
     let mut journal = Journal::default();
     for (at, record) in (1_u64..).zip(records) {
-        journal.persist(Lsn(at), record.clone()).unwrap();
+        journal.persist(Lsn(at), turborel_replication::Record::from(record.as_slice())).unwrap();
     }
     journal.delivered(Lsn(u64::try_from(records.len()).unwrap()));
     journal.flush();

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use turborel::plugin::payload::replication::consensus::{Event, Input as WireInput, Output as WireOutput};
 use turborel::plugin::payload::replication::{Held, Member as WireMember};
 
-use crate::{Configuration, HandOver, Input, Lsn, Mark, Member, Output, Recovered, ReplicaEvent, ReplicaId, Role};
+use crate::{Configuration, HandOver, Input, Lsn, Mark, Member, Output, Record, Recovered, ReplicaEvent, ReplicaId, Role};
 
 /// A configuration, as payloads carry it.
 pub fn configuration_to(configuration: &[Member]) -> Vec<WireMember> {
@@ -26,7 +26,13 @@ pub fn configuration_from(members: Vec<WireMember>) -> Configuration {
 /// delivered position is not carried (RULES.md D1413).
 pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
     let marks = recovered.marks.iter().map(|(at, m)| (at.0, m.epoch, configuration_to(&m.configuration))).collect();
-    Held { durable, state: recovered.state.clone(), first: recovered.first.0, records: recovered.records.clone(), marks }
+    Held {
+        durable,
+        state: recovered.state.clone(),
+        first: recovered.first.0,
+        records: recovered.records.iter().map(|r| r.to_vec()).collect(),
+        marks,
+    }
 }
 
 /// What a journal's OPEN answered, as the crate recovers from it. A host
@@ -34,18 +40,19 @@ pub fn recovered_to(recovered: &Recovered, durable: bool) -> Held {
 pub fn recovered_from(held: Held) -> Recovered {
     let marks: BTreeMap<Lsn, Mark> =
         held.marks.into_iter().map(|(at, epoch, members)| (Lsn(at), Mark { epoch, configuration: configuration_from(members) })).collect();
-    Recovered { state: held.state, first: Lsn(held.first), records: held.records, marks, delivered: Lsn(0) }
+    let records = held.records.into_iter().map(Record::from).collect();
+    Recovered { state: held.state, first: Lsn(held.first), records, marks, delivered: Lsn(0) }
 }
 
 /// An input, as STEP carries it.
 pub fn input_to(input: Input) -> WireInput {
     match input {
-        Input::Append(record) => WireInput::Append(record),
+        Input::Append(record) => WireInput::Append(record.to_vec()),
         Input::Received { from, frame } => WireInput::Received(from.0, frame),
         Input::Tick | Input::LateTick => WireInput::Tick,
         Input::Persisted(at) => WireInput::Persisted(at.0),
         Input::Applied(at) => WireInput::Applied(at.0),
-        Input::Installed { holds, records } => WireInput::Installed(holds.0, records),
+        Input::Installed { holds, records } => WireInput::Installed(holds.0, records.iter().map(|r| r.to_vec()).collect()),
         Input::Retain(at) => WireInput::Retain(at.0),
         Input::Reconfigure { record, configuration } => WireInput::Reconfigure(record, configuration_to(&configuration)),
         Input::Opened(at) => WireInput::Opened(at.0),
@@ -56,12 +63,14 @@ pub fn input_to(input: Input) -> WireInput {
 /// An input STEP carried.
 pub fn input_from(input: WireInput) -> Input {
     match input {
-        WireInput::Append(record) => Input::Append(record),
+        WireInput::Append(record) => Input::Append(Record::from(record)),
         WireInput::Received(from, frame) => Input::Received { from: ReplicaId(from), frame },
         WireInput::Tick => Input::Tick,
         WireInput::Persisted(at) => Input::Persisted(Lsn(at)),
         WireInput::Applied(at) => Input::Applied(Lsn(at)),
-        WireInput::Installed(holds, records) => Input::Installed { holds: Lsn(holds), records },
+        WireInput::Installed(holds, records) => {
+            Input::Installed { holds: Lsn(holds), records: records.into_iter().map(Record::from).collect() }
+        }
         WireInput::Retain(at) => Input::Retain(Lsn(at)),
         WireInput::Reconfigure(record, members) => Input::Reconfigure { record, configuration: configuration_from(members) },
         WireInput::Opened(at) => Input::Opened(Lsn(at)),
@@ -73,11 +82,11 @@ pub fn input_from(input: WireInput) -> Input {
 pub fn output_to(output: Output) -> WireOutput {
     match output {
         Output::Assigned(at) => WireOutput::Assigned(at.0),
-        Output::Persist { at, record } => WireOutput::Persist(at.0, record),
+        Output::Persist { at, record } => WireOutput::Persist(at.0, record.to_vec()),
         Output::Truncate { after } => WireOutput::Truncate(after.0),
         Output::Retain { through } => WireOutput::Retain(through.0),
         Output::PersistState(state) => WireOutput::PersistState(state),
-        Output::Send { to, frame } => WireOutput::Send(to.0, frame),
+        Output::Send { to, frame } => WireOutput::Send(to.0, frame.to_vec()),
         Output::Committed(at) => WireOutput::Committed(at.0),
         Output::Deliver { through } => WireOutput::Deliver(through.0),
         Output::Outcome { at, kept } => WireOutput::Outcome(at.0, kept),
@@ -98,11 +107,11 @@ pub fn output_to(output: Output) -> WireOutput {
 pub fn output_from(output: WireOutput) -> Output {
     match output {
         WireOutput::Assigned(at) => Output::Assigned(Lsn(at)),
-        WireOutput::Persist(at, record) => Output::Persist { at: Lsn(at), record },
+        WireOutput::Persist(at, record) => Output::Persist { at: Lsn(at), record: Record::from(record) },
         WireOutput::Truncate(after) => Output::Truncate { after: Lsn(after) },
         WireOutput::Retain(through) => Output::Retain { through: Lsn(through) },
         WireOutput::PersistState(state) => Output::PersistState(state),
-        WireOutput::Send(to, frame) => Output::Send { to: ReplicaId(to), frame },
+        WireOutput::Send(to, frame) => Output::Send { to: ReplicaId(to), frame: Record::from(frame) },
         WireOutput::Committed(at) => Output::Committed(Lsn(at)),
         WireOutput::Deliver(through) => Output::Deliver { through: Lsn(through) },
         WireOutput::Outcome(at, kept) => Output::Outcome { at: Lsn(at), kept },

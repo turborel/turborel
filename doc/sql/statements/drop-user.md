@@ -29,6 +29,11 @@ dropped user's name again, since what the name owns stays with it, and
 the owner alone does ([Managing users without the
 owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
+No session drops a user the node's USERS.PINNED names *(extension)*,
+the owner's included ([Pinned
+users](../../operator/05-users.md#pinned-users)). Turborel renames no
+user either, so a pinned user keeps its name.
+
 It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
@@ -43,6 +48,7 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    itself, nor protected by the owner, and holds neither BACKUP nor
    MONITOR, nor a role, a schema, the right to create roles or a
    privilege the holder does not hold.
+5. The node's USERS.PINNED does not name the user.
 
 ## PRIVILEGES
 
@@ -59,6 +65,7 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR, itself, protected, or holds BACKUP, MONITOR or what rule 4 names |
 | 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
+| 42T05 | -104 | The node's USERS.PINNED pins the user |
 
 ## EXAMPLES
 
@@ -72,6 +79,16 @@ DROP USER ANN;
 ```
 OK
 turborel: SQLCODE -103 (SQLSTATE 42000): ANN owns the database, so the user is dropped only once the database has another owner (at character 10)
+```
+
+Run by ANN, the node's configuration file giving `USERS.PINNED = 'BOB'`:
+
+```sql
+DROP USER BOB;
+```
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42T05): the node's USERS.PINNED pins the user BOB, so it is not dropped (at character 10)
 ```
 
 ## STANDARD

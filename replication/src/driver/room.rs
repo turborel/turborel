@@ -109,6 +109,7 @@ impl Core {
     /// A tick's report of the room, sent to every member if it is due.
     pub(super) fn tell_room(&mut self) -> turborel::error::Result<()> {
         let Some(frame) = self.rooms.due() else { return Ok(()) };
+        let frame = crate::Record::from(frame);
         for to in self.transport.members() {
             self.send(to, &frame)?;
         }

@@ -120,6 +120,13 @@ ROLE only if it may create roles itself, and a default role only of a
 role granted to the user or to PUBLIC, never USER_ADMIN ([Managing users
 without the owner](../../operator/05-users.md#managing-users-without-the-owner)).
 
+Of a user the node's USERS.PINNED names *(extension)*, no session
+changes the password, the sign-in or the certificate cutoff, nor runs
+NOT PROTECTED, the owner's included. Its limits, default role, CREATE
+ROLE, PROTECTED and log of statements change as before ([Pinned
+users](../../operator/05-users.md#pinned-users)). Turborel renames no
+user, so ALTER USER has no RENAME.
+
 It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
@@ -139,12 +146,13 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    the holder itself. CREATE ROLE is given only by a holder that may
    create roles, and a `<default role>` names a role granted to the user
    or to PUBLIC and not USER_ADMIN.
-9. Of a holder of USER_ADMIN, the owner does not protect the user, and
-   the user holds neither BACKUP nor MONITOR, nor a role, a schema, the
-   right to create roles or a privilege the holder does not hold.
-10. PROTECTED and NOT PROTECTED are run by the database's owner.
-
-9. Of SET STATEMENT LOG, the switch is ON or OFF.
+10. Of a holder of USER_ADMIN, the owner does not protect the user, and
+    the user holds neither BACKUP nor MONITOR, nor a role, a schema, the
+    right to create roles or a privilege the holder does not hold.
+11. PROTECTED and NOT PROTECTED are run by the database's owner.
+12. Of SET STATEMENT LOG, the switch is ON or OFF.
+13. Of a password, SIGN IN BY, a `<certificate cutoff>` or NOT
+    PROTECTED, the node's USERS.PINNED does not name the user.
 
 ## PRIVILEGES
 
@@ -163,8 +171,10 @@ PROTECTED and NOT PROTECTED, the owner alone.
 | 42000 | -102 | PASSWORD, its literal, SIGN IN BY and a mechanism, CREATE ROLE, PROTECTED after NOT, a whole `<user property>`, a whole `<certificate cutoff>`, or STATEMENT LOG and ON or OFF after SET is not written |
 | 42000 | -103 | There is no such user, a `<user limit>` names a resource twice, a `<default role>` is written twice or names no role, a password is kept or given that rule 6 refuses, or of a holder a `<default role>` names a role granted neither to the user nor to PUBLIC |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, a holder gives CREATE ROLE it may not use or makes USER_ADMIN or OPERATOR a default role, or PROTECTED or NOT PROTECTED is run by other than the owner |
-| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR, itself, protected, or holds BACKUP, MONITOR or what rule 9 names |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR, itself, protected, or holds BACKUP, MONITOR or what rule 10 names |
 | 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
+| 42T03 | -104 | A password, SIGN IN BY or a `<certificate cutoff>` names a user the node's USERS.PINNED pins |
+| 42T04 | -104 | NOT PROTECTED names a user the node's USERS.PINNED pins |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES
@@ -328,6 +338,21 @@ OK
 OK
 turborel: SQLCODE -103 (SQLSTATE 42000): there is no user NOPE (at character 11)
 turborel: SQLCODE -102 (SQLSTATE 42000): expected ON or OFF, found end of statement (at character 32)
+```
+
+The node's configuration file giving `USERS.PINNED = 'BOB'`, BOB's
+password and protection kept and its limits changed:
+
+```sql
+ALTER USER BOB PASSWORD 'x';
+ALTER USER BOB NOT PROTECTED;
+ALTER USER BOB CONNECTION LIMIT 3;
+```
+
+```
+turborel: SQLCODE -104 (SQLSTATE 42T03): the node's USERS.PINNED pins the user BOB, so its password, its sign-in and its certificate cutoff are kept (at character 11)
+turborel: SQLCODE -104 (SQLSTATE 42T04): the node's USERS.PINNED pins the user BOB, so it stays protected (at character 11)
+OK
 ```
 
 ## STANDARD

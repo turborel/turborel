@@ -224,7 +224,12 @@ A replica's database stands as its replica stands (D57).
   then it follows.
 
 The changes a database that follows refuses are those it would log, as
-a failed sync refuses them (8.7). Reads and rollbacks go on.
+a failed sync refuses them (8.7). Reads and rollbacks go on. A
+session's change is refused as its statement begins, before it touches
+storage, and so is a sequence's next value. Written first and undone
+after, a row stood meanwhile at the row id its primary gave a row of
+its own, and a replay then met a version of a transaction that could
+never commit (D2940).
 
 A group commits its log a record at a time, so the records a following
 database is given may end in the middle of a transaction. The database
@@ -291,6 +296,28 @@ lets go of records its database already holds in its files (D57). A
 backup replica behind by less than the window catches up from the log. A
 backup replica behind by more takes the primary's state, by state
 transfer.
+
+The window is held in memory, and counted against the database's memory
+budget as one reservation, `replication log`, with the logs of other
+members a view change holds (D3300, D3308). Each record is held once, an
+`Arc<[u8]>` the consensus, the driver, its outputs and the frames share,
+and a reader copies a record only as it reads it, so a member started
+again holds its window once as it catches up (D3301, D3307). A message
+that carries a log is encoded once and its frame shared, a DOVIEWCHANGE
+sent again at each heartbeat is the same bytes, and the next primary
+lets go every log it gathers but the best (D3302). A link's queue holds
+its frames shared, the newest only of a kind a newer one makes useless,
+and drops a PREPARE past its share of the budget, told and counted, as
+the primary sends again what a backup has not acknowledged (D3303). A
+message longer than a frame crosses in pieces between nodes that offer
+them, so a view change ends at any window (D3304). The inbox keeps every
+frame, past its share only the newest of a replaceable kind (D3305). The window is held to
+an eighth of the budget, a checkpoint asked once the records since the
+last take a sixteenth and retention keeping no more than another before
+it. A view change holds at most three more copies beside it, so the log
+peaks at half the budget and leaves the rest to the pools and work
+areas (D3306). A member behind by more than that takes the state, as
+past the window.
 
 The state is an export of the primary's database. It holds the last
 checkpoint's image, its durable files as that checkpoint left them, and

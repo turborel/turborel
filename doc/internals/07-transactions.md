@@ -367,6 +367,11 @@ transaction made (D19). The table refuses statements, and no checkpoint
 runs, until it is repaired or recovered from the log. The memory budget
 never refuses an undo (D38).
 
+A database held by its replica, or one that stopped taking changes,
+refuses a change as its statement begins, before any lock is taken or
+row written. So nothing is undone, and no replay meets a version of a
+transaction that cannot commit (D2940).
+
 ## 7.12 Old versions and the horizon
 
 What a commit supersedes is filed as garbage as it commits. Once the

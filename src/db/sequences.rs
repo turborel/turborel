@@ -323,6 +323,11 @@ impl State {
     /// the log's.
     pub(crate) fn next_value(&self, seq: &SequenceDesc) -> Result<Value> {
         self.not_read_only()?;
+        // [DESIGN] RULES.md D2940. Refused before a value reserved earlier
+        // is given, as a database held takes no change.
+        if self.log.is_some() {
+            self.tx.taking_changes()?;
+        }
         let reserve = |resume: i128| -> Result<()> {
             let Some(log) = &self.log else { return Ok(()) };
             self.tx.taking_changes()?;

@@ -20,7 +20,7 @@ use crate::capabilities::tags::{
     RECOVERY_RESPONSE, START_VIEW, START_VIEW_CHANGE,
 };
 use crate::journal::{put_configuration, put_mark, read_configuration, read_mark};
-use crate::{Configuration, Mark, ReplicaId};
+use crate::{Configuration, Mark, Record, ReplicaId};
 
 /// What a frame is called in errors.
 const FRAME: &str = "replication frame";
@@ -38,7 +38,7 @@ pub(crate) type Marks = BTreeMap<u64, Mark>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Prepare {
     pub(crate) view: u64,
-    pub(crate) record: Vec<u8>,
+    pub(crate) record: Record,
     pub(crate) op: u64,
     pub(crate) commit: u64,
     pub(crate) mark: Option<Mark>,
@@ -79,7 +79,7 @@ pub(crate) struct StartViewChange {
 pub(crate) struct DoViewChange {
     pub(crate) view: u64,
     pub(crate) after: u64,
-    pub(crate) log: Vec<Vec<u8>>,
+    pub(crate) log: Vec<Record>,
     pub(crate) marks: Marks,
     pub(crate) normal_view: u64,
     pub(crate) op: u64,
@@ -94,7 +94,7 @@ pub(crate) struct DoViewChange {
 pub(crate) struct StartView {
     pub(crate) view: u64,
     pub(crate) after: u64,
-    pub(crate) log: Vec<Vec<u8>>,
+    pub(crate) log: Vec<Record>,
     pub(crate) marks: Marks,
     pub(crate) op: u64,
     pub(crate) commit: u64,
@@ -135,7 +135,7 @@ pub(crate) struct GetState {
 pub(crate) struct NewState {
     pub(crate) view: u64,
     pub(crate) after: u64,
-    pub(crate) log: Vec<Vec<u8>>,
+    pub(crate) log: Vec<Record>,
     pub(crate) marks: Marks,
     pub(crate) op: u64,
     pub(crate) commit: u64,
@@ -159,7 +159,7 @@ pub(crate) struct Recovery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PrimaryLog {
     pub(crate) after: u64,
-    pub(crate) log: Vec<Vec<u8>>,
+    pub(crate) log: Vec<Record>,
     pub(crate) marks: Marks,
     pub(crate) op: u64,
     pub(crate) commit: u64,
@@ -337,7 +337,7 @@ impl Message {
         let message = match tag {
             PREPARE => {
                 let (view, op, commit) = (r.u64()?, r.u64()?, r.u64()?);
-                let record = r.bytes()?.to_vec();
+                let record = Record::from(r.bytes()?);
                 Message::Prepare(Prepare { view, record, op, commit, mark: read_optional(&mut r)? })
             }
             PREPARE_OK => Message::PrepareOk(PrepareOk { view: r.u64()?, op: r.u64()?, replica: ReplicaId(r.u32()?), beat: r.u64()? }),
@@ -463,7 +463,7 @@ fn put_do_view_change(out: &mut Vec<u8>, epoch: u64, m: &DoViewChange) {
 
 /// A log, as its length, then each record, then how many marks, then each
 /// mark's position, the epoch it begins and its configuration.
-fn put_log(out: &mut Vec<u8>, log: &[Vec<u8>], marks: &Marks) {
+fn put_log(out: &mut Vec<u8>, log: &[Record], marks: &Marks) {
     out.put_u64(u64::try_from(log.len()).unwrap_or(u64::MAX));
     for record in log {
         out.put_bytes(record);
@@ -479,14 +479,14 @@ fn put_log(out: &mut Vec<u8>, log: &[Vec<u8>], marks: &Marks) {
 /// any other number, and its marks, refused if one is outside it. Each
 /// record is read before the next is kept, so a damaged length cannot take
 /// memory the frame does not hold.
-fn log_through(r: &mut Reader<'_>, after: u64, op: u64) -> Result<(Vec<Vec<u8>>, Marks)> {
+fn log_through(r: &mut Reader<'_>, after: u64, op: u64) -> Result<(Vec<Record>, Marks)> {
     let length = r.u64()?;
     if after.checked_add(length) != Some(op) {
         return Err(r.corrupt("its op-number is not its log's last position"));
     }
     let mut log = Vec::new();
     for _ in 0..length {
-        log.push(r.bytes()?.to_vec());
+        log.push(Record::from(r.bytes()?));
     }
     let count = r.u32()?;
     let mut marks = Marks::new();

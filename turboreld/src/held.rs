@@ -13,7 +13,8 @@
 //! read changes nothing, and a value refused leaves its setting as it was.
 //! Each failure is told on the database's sink.
 //! BACKUP.TARGETS, the node's bound on where backups go, is taken again
-//! alike, a line taken out allowing every target again (RULES.md D3054).
+//! alike, a line taken out allowing every target again (RULES.md D3054),
+//! and so is USERS.PINNED, a line taken out pinning no user (D3381).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -28,9 +29,10 @@ use turborel::value::Value;
 use crate::config_file;
 
 /// The settings SIGHUP takes again, the hold's, those an operator
-/// changes with no session and the targets backups may name (RULES.md
-/// D2488, D3007, D3054).
-const RETAKEN: [&str; 5] = ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS"];
+/// changes with no session, the targets backups may name and the users
+/// pinned (RULES.md D2488, D3007, D3054, D3381).
+const RETAKEN: [&str; 6] =
+    ["DATABASE.HOLD", "DATABASE.HOLD_MESSAGE", "STORAGE.MAX_BYTES", "SERVER.TLS_CLIENT_CA", "BACKUP.TARGETS", "USERS.PINNED"];
 
 /// The databases whose hold and settings SIGHUP takes again, by name, the
 /// default's named by nothing.

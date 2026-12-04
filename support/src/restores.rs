@@ -1,6 +1,6 @@
 //! Fixtures of restores to a target, through Turborel's public API alone
-//! (RULES.md R-TEST-10). They make GitHub issue 79's sequence of backups,
-//! rows and a restore point on a clock the test sets, and read what a
+//! (RULES.md R-TEST-10). They make one sequence of backups, rows and a
+//! restore point (`made`) on a clock the test sets, and read what a
 //! restored database holds. The program's tests use them, and so do the
 //! core's integration tests, which include this file (`#[path]`), so it is
 //! written once.
@@ -24,10 +24,10 @@ use turborel::value::{Decimal, Value};
 /// Microseconds in a second.
 pub const SECOND: i64 = 1_000_000;
 
-/// The time of issue 79's sequence between restore point P and row 2.
+/// The time of the backup sequence between restore point P and row 2.
 pub const BETWEEN: i64 = 5 * SECOND;
 
-/// What issue 79's sequence made.
+/// What the backup sequence made.
 #[derive(Debug, Clone)]
 pub struct Made {
     /// The location of the backups' target.
@@ -52,7 +52,7 @@ pub fn opened(dir: &Path, clock: &Arc<FixedClock>) -> Database {
     db
 }
 
-/// Makes issue 79's sequence under `root`, the clock `clock` at each step's
+/// Makes the backup sequence under `root`, the clock `clock` at each step's
 /// second. Table APP.T is made, then backup one taken at 2, row 1
 /// committed at 3, restore point P made at 4, row 2 committed at 6, backup
 /// two taken at 7 and row 3 committed at 8, the log archived. `BETWEEN`

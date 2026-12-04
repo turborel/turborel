@@ -91,8 +91,8 @@ pub fn committed(outputs: &[Output]) -> Vec<u64> {
 }
 
 /// A record of the tests, `text` as bytes.
-pub fn record(text: &str) -> Vec<u8> {
-    text.as_bytes().to_vec()
+pub fn record(text: &str) -> turborel_replication::Record {
+    turborel_replication::Record::from(text.as_bytes())
 }
 
 /// Ticks replicas `ids`, `times` times each, delivering frames between
