@@ -253,7 +253,7 @@ OK
  CAROL                                                        | 2026-12-01 00:00:00.000000+00:00
 (1 row)
 OK
-turborel: SQLCODE -301 (SQLSTATE 22007): 'tomorrow' is no timestamp string [ISO/IEC 9075:1992 §5.3 SR22] (at character 62)
+turborel: SQLCODE -301 (SQLSTATE 22007): 'tomorrow' is no timestamp string [ISO/IEC 9075:1992 §5.3 SR22] (at character 61)
 OK
 ```
 

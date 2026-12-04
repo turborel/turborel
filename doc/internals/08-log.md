@@ -81,7 +81,7 @@ A definition is logged as its statement's text, with what the text alone
 would not tell a replay. That is the engine a table went to, its
 storage's generation, the statement's current timestamp and the epochs
 of any sequence counters it made (D25, D62). A user's certificate
-cutoff is logged in the user's own record, its verifier as it was, as
+cutoff is logged in the user's own record, its verifier unchanged, as
 the record's flags say, so a replica and a replay alter the user as the
 primary did (D3022).
 

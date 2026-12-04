@@ -323,7 +323,7 @@ mod tests {
         match p.alter_or_drop_user(true) {
             Ok(SqlStatement::User(stmt)) => Ok(stmt),
             Ok(other) => panic!("{sql}: {other:?}"),
-            Err(e) => Err(e.code.sqlcode()),
+            Err(e) => Err(e.sqlcode()),
         }
     }
 
