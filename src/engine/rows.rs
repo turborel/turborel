@@ -70,7 +70,7 @@ use std::sync::{Arc, Mutex, RwLock};
 pub use files::TableFiles;
 use frozen::Frozen;
 pub use frozen::{SYSTEM_CACHE_BYTES, extents::SegmentPlace};
-use ids::{IdBlocks, key, no_row, row_id};
+use ids::{IdBlocks, corrupt, key, no_row, row_id};
 use lobs::LobSpace;
 pub use meta::TABLE_FORMAT;
 use meta::{locator_of, meta_content};
@@ -90,7 +90,7 @@ use super::tree::BLinkTree;
 use crate::catalog::TableDesc;
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 use crate::log::Lsn;
 use crate::stats::Statistics;
 use crate::storage::VettedBatches;
@@ -112,11 +112,6 @@ const OWNER: usize = 12;
 const KEY: usize = 8;
 /// The most bytes of a version before its record (`rows/version.rs`).
 const VERSION: usize = 17;
-
-#[cold]
-fn corrupt(why: &str) -> SqlError {
-    SqlError::new(Code::Corrupt, format!("[DESIGN] a row-store table is malformed: {why}"))
-}
 
 /// \[DESIGN\] A table of the row store.
 pub struct RowTable {
