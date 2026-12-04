@@ -46,9 +46,6 @@ pub enum CutoffChange {
 }
 
 impl CutoffChange {
-    /// The flags of a user's record that say what it does to the cutoff.
-    pub(crate) const FLAGS: u8 = CUTOFF_SET | CUTOFF_TAKEN;
-
     /// The flag of a user's record of it, none of `Kept`.
     pub(crate) fn flag(self) -> u8 {
         match self {
@@ -236,8 +233,8 @@ mod tests {
             change.put(&mut out);
             assert_eq!(CutoffChange::read(&mut Reader::new(&out, "user"), change.flag()).unwrap(), change);
         }
-        assert_eq!(CutoffChange::FLAGS & 63, 0, "apart from the bits of a user's record below bit 6");
-        let both = CutoffChange::read(&mut Reader::new(&[0; 8], "user"), CutoffChange::FLAGS);
+        assert_eq!((CUTOFF_SET | CUTOFF_TAKEN) & 63, 0, "apart from the bits of a user's record below bit 6");
+        let both = CutoffChange::read(&mut Reader::new(&[0; 8], "user"), CUTOFF_SET | CUTOFF_TAKEN);
         assert_eq!(both.unwrap_err().code, Code::Corrupt);
         assert_eq!(CutoffChange::read(&mut Reader::new(&[0; 7], "user"), CUTOFF_SET).unwrap_err().code, Code::Corrupt);
         let listed = vec![("ANN".to_owned(), 1_700_000_000_000_000), ("BOB".to_owned(), -1)];
