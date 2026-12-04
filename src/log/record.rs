@@ -74,7 +74,6 @@ use crate::catalog::QualifiedName;
 use crate::storage::{Row, RowId};
 use crate::txn::{Timestamp, TxId};
 use crate::value::Value;
-use crate::value::codec::put_row;
 use crate::value::datetime::Now;
 
 /// The version of the format this code writes and reads.
