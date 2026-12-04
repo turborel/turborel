@@ -1186,6 +1186,7 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 
 ### The project
 
@@ -38519,6 +38520,28 @@ on each platform, against a longer build.
 the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
+
+#### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
+
+The spread tests set up a replica group on its primary and then wait for
+a member to serve, and for each member to hold what the primary wrote,
+each wait thirty seconds at most (`PATIENCE`). A member chosen primary in
+a view change serves only once its database holds the whole log it took
+over (`Driver::serve`), and a backup applies the log in order. So either
+wait may first see a member apply every record the setup wrote, an index
+built on one thread among them. A slow host took longer than that bound
+to apply an HNSW index of long vectors, and a test failed with no member
+serving though nothing was wrong but the time.
+
+A member applies the records a primary wrote by the same work that wrote
+them, as its index is built as the primary's was, on as many threads. So
+the time every try of the setup took on a primary bounds what a member
+may need to apply them, on a host alike, and the waits give that time
+past their patience (`Group::applied`). The patience keeps its own share
+for the view change, the promotion and the reads after. The bound thus
+grows with the work and with the host's own speed, and no constant is
+widened for a slow host. A member that never serves still fails the
+test, once that time is spent.
 
 ## 2. Project layout
 
