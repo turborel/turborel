@@ -455,7 +455,7 @@ INSERT INTO ANN.PROJECTS VALUES (2, 'Borealis');
 ------------------------------------------
  Atlas
 (1 row)
-turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no INSERT privilege on ANN.PROJECTS [X3.135-1986 §8.7 SR1; X3.135-1986 §6.6 SR3] (at character 13)
+turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no INSERT(ID) privilege on ANN.PROJECTS [X3.135-1986 §8.7 SR1; X3.135-1986 §6.6 SR3] (at character 12)
 ```
 
 ## STANDARD
