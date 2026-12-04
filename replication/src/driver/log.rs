@@ -3,7 +3,9 @@
 //! driver. Its positions are the consensus's. `append` steps the
 //! consensus, and `sync(p)` waits (`Wait`) until the consensus commits
 //! `p`. A record appended in a service that ended before it was committed
-//! is in doubt (RULES.md D25), and its sync fails. Its records are the
+//! is in doubt (RULES.md D25), and its sync fails. An append whose journal
+//! write failed once the consensus gave its position is in doubt too
+//! (SQLSTATE 08007, RULES.md D3401). Its records are the
 //! journal's as written. The database, opened to follow, reads them
 //! through its last checkpoint, then follows them through the position
 //! the log knows committed (`Log::committed`, `Database::open_following`,
@@ -55,14 +57,15 @@ impl Driver {
     /// client connects again, to the primary of the view then (RULES.md
     /// D1490). The replica's service is ending, or it hands its view on,
     /// or the log is of a service that ended (`service`, RULES.md D3112).
+    /// One whose journal write failed may yet commit, so its append is in
+    /// doubt (SQLSTATE 08007), never failed (`appending`, RULES.md D3401).
     fn append(&self, record: &[u8], service: Option<u64>) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
         if core.serving.is_none() || service.is_some_and(|s| s != core.services.last()) {
             return Err(not_taken());
         }
-        core.step(Input::Append(record.to_vec()))?;
-        let at = core.assigned.take().ok_or_else(not_taken)?;
+        let at = core.appending(Input::Append(record.to_vec()))?.ok_or_else(not_taken)?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
     }
@@ -76,8 +79,7 @@ impl Driver {
         if core.serving.is_none() {
             return Err(misuse("the log's replica serves as no primary"));
         }
-        core.step(Input::Reconfigure { record: record.to_vec(), configuration })?;
-        let at = core.assigned.take().ok_or_else(|| {
+        let at = core.appending(Input::Reconfigure { record: record.to_vec(), configuration })?.ok_or_else(|| {
             misuse(concat!(
                 "the log's replica serves as no primary, or reconfigures already, or a member added is numbered no higher ",
                 "than every number the group gave (RULES.md D1421), or too few members are kept for the new to join: ",
@@ -238,6 +240,23 @@ fn stopped_before(through: Lsn) -> SqlError {
         through.0
     );
     SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
+}
+
+/// \[EXTENSION\] The failure of an append whose record took position `at`
+/// in the consensus's log before `e`, its journal's write or a step after
+/// it, failed. The record may stand in the journal and commit in a later
+/// view, so whether it was written is known only from the log once the
+/// replica is started again (RULES.md D3401, D3402).
+fn append_in_doubt(at: Lsn, e: &SqlError) -> SqlError {
+    let why = format!(
+        concat!(
+            "[EXTENSION] RULES.md D3401: the record at position {} may stand though its write failed, ",
+            "so whether it is written is known only from the log: {}"
+        ),
+        at.0,
+        e.described()
+    );
+    SqlError::new(Code::InDoubt, why).with_state(SqlState::TRANSACTION_RESOLUTION_UNKNOWN)
 }
 
 /// \[DESIGN\] The refusal of a record the replica takes none for now,
@@ -530,6 +549,20 @@ impl LogStorage for GroupLogs {
 }
 
 impl Core {
+    /// Steps the consensus with `input`, an append, and gives the position
+    /// it assigned the record, if one. A step that fails once a position
+    /// was assigned failed at or after the record's journal write, so the
+    /// append is in doubt (`append_in_doubt`, RULES.md D3401).
+    fn appending(&mut self, input: Input) -> Result<Option<Lsn>> {
+        let stepped = self.step(input);
+        let assigned = self.assigned.take();
+        match (stepped, assigned) {
+            (Ok(()), assigned) => Ok(assigned),
+            (Err(e), Some(at)) => Err(append_in_doubt(at, &e)),
+            (Err(e), None) => Err(e),
+        }
+    }
+
     /// \[EXTENSION\] The database holds every record before `before` in its
     /// files. The log may go through the last position past which the
     /// records before `before` hold at least `retain_bytes` (RULES.md D57).

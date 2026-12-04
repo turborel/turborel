@@ -103,7 +103,8 @@ an engine keeping its own durability may refuse for another reason, as
 it promises there that its commit will succeed. Inside the gate a checkpoint sees all of a commit or
 none of it. A commit whose sync fails is in doubt, never durable and
 counted by no snapshot, until reopening decides it from the log (D25,
-D441, 8.7). A transaction dropped with no end is rolled back by the drop
+D441, 8.7). So is one whose commit record the log answers in doubt,
+whose changes are undone in memory while the log decides it (D3401). A transaction dropped with no end is rolled back by the drop
 (D1259).
 
 ## 7.4 The durable timestamp

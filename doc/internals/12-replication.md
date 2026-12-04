@@ -200,6 +200,17 @@ service began (`driver/services.rs`, D3112). A record committed just
 before the service ended, as a reconfiguration's is, is still answered
 committed.
 
+An append whose journal write failed once the consensus gave the record
+its position may still stand in the journal, and the view after may
+commit it. So the driver answers that append in doubt, never failed,
+and the database takes the answer as it takes a failed sync. It refuses
+every change from then on and tells the commit in doubt, writing no
+abort record after it, so the log alone decides the transaction (D3401).
+The driver halts as on any failure of its journal, its backups change
+the view, and it is started again from its journal. Its database,
+opened again to follow, learns the record's fate from the log, so no
+fence is kept while the record's fate is unknown (D3402).
+
 ## 12.4 A database that follows
 
 A replica's database stands as its replica stands (D57).

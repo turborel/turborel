@@ -404,6 +404,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	decision	D296	687c2bd826532727	
 07-transactions	decision	D31	fa52b9a1fb8dadfe	
 07-transactions	decision	D33	6821cc69cec538d2	
+07-transactions	decision	D3401	0000000000000000	
 07-transactions	decision	D38	2274628ff1bacfe1	
 07-transactions	decision	D44	b9b90085ec7f7425	
 07-transactions	decision	D440	7a57da8141f71faa	
@@ -504,6 +505,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D3022	eafd229beca5b2ec	
 08-log	decision	D31	fa52b9a1fb8dadfe	
+08-log	decision	D3401	0000000000000000	
 08-log	decision	D38	2274628ff1bacfe1	
 08-log	decision	D441	3b308dd343859def	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D470	7d0c387cd246d57f	
@@ -833,6 +835,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
+12-replication	decision	D3401	0000000000000000	
+12-replication	decision	D3402	0000000000000000	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	decision	D56	450b654a7fedc868	

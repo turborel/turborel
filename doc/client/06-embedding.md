@@ -87,8 +87,10 @@ SQLSTATE.
 The first statement that reads or changes data begins a transaction, and
 `commit` and `rollback` end it, as COMMIT and ROLLBACK do. A `commit`
 that fails with SQLCODE -922 is in doubt. Its commit record could not be
-synced, so whether it committed is known only once the database is
-opened again. It is not to be run again before then, as it may have
+synced, or a log answered its write in doubt, as a replica's does when
+its journal write fails after it may have reached the disk. So whether
+it committed is known only once the database is opened again from its
+log. It is not to be run again before then, as it may have
 committed. A session dropped ends its transaction as the setting
 SESSION.COMMIT_AT_END says ([Appendix C](../appendix/c-settings.md)).
 
