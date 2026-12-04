@@ -185,6 +185,15 @@ overflow-checks = true
 lto = "fat"
 codegen-units = 1
 
+# The tests are built optimized a little, their checks kept, so the suite
+# runs in a fraction of the time it took unoptimized and every check of a
+# debug build still runs (RULES.md D2842). `cargo xtask verify` builds the
+# examples with this profile too, so the tree is built once.
+[profile.test]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
 # Lint levels are the rules of RULES.md. `cargo xtask verify` runs clippy with
 # `-D warnings`, so every "warn" here blocks a merge. Code that predates a rule
 # carries a file-level `#![expect(...)]` naming it (RULES.md R-DEV-2).

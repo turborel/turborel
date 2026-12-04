@@ -257,6 +257,8 @@ pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// SQLCODE -916 for a malformed delta.
+#[cold]
+#[inline(never)]
 pub fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] an index's logged change is malformed: {why}"))
 }

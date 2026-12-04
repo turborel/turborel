@@ -1,5 +1,5 @@
 //! The mutations of what each statement spent and when the statistics
-//! views' counts began (RULES.md D2540 to D2547, D2550, D2891): the thread's
+//! views' counts began (RULES.md D2540 to D2547, D2550): the thread's
 //! meter, the waits by kind, the CPU clock's sampling and estimate, the
 //! latency's buckets, the plan identifier, and the times the counts began.
 
@@ -21,7 +21,7 @@ const ESTIMATE: &str = "statement_metering::the_cpu_estimate_tracks_the_threads_
 const SINCE: &str = "statement_metering::the_views_tell_when_their_counts_began";
 
 /// The mutations of the statements' metering, in the order they run.
-pub const METERING: [Mutation; 15] = [
+pub const METERING: [Mutation; 14] = [
     Mutation {
         name: "metering-pool-hit-unmetered",
         package: Package::Core,
@@ -75,10 +75,10 @@ pub const METERING: [Mutation; 15] = [
     Mutation {
         name: "metering-cpu-read-eagerly",
         package: Package::Core,
-        breaks: "a run not sampled reads the CPU clock as each part of its work begins and pauses",
+        breaks: "a run not sampled reads the CPU clock as each part of its work pauses",
         file: "src/db/slow.rs",
-        original: "        if self.cpu.is_none() {\n            return;\n        }\n",
-        replacement: "",
+        original: "        self.cpu = self.cpu.and_then(|c| meter::cpu_nanos().map(|now| c.wrapping_add(now)));\n",
+        replacement: "        self.cpu = self.cpu.zip(meter::cpu_nanos()).map(|(c, now)| c.wrapping_add(now));\n",
         integration: &[],
         unit: &["db::slow::tests::a_run_not_sampled_reads_no_clock"],
     },
@@ -161,15 +161,5 @@ pub const METERING: [Mutation; 15] = [
         replacement: "                self.index_uses.insert(name.clone(), Arc::new(Uses::begun(0)));\n",
         integration: &[SINCE],
         unit: &[],
-    },
-    Mutation {
-        name: "metering-cpu-every-span",
-        package: Package::Core,
-        breaks: "a sampled run reads the CPU clock at every span, twice a row of a cursor fetched row by row",
-        file: "src/db/slow.rs",
-        original: "        u64::try_from(drawn).unwrap_or(u64::MAX) < SPANS_READ\n",
-        replacement: "        u64::try_from(drawn).is_ok()\n",
-        integration: &[],
-        unit: &["db::slow::tests::a_run_of_many_spans_reads_the_clock_a_few_times"],
     },
 ];

@@ -64,7 +64,10 @@ owner's. A monitor sees in FILES.PATH a file's name with no directory, in
 JOBS.LAST_ERROR the error's SQLCODE and SQLSTATE without its message,
 and REPLICAS.ADDRESS as NULL. `turboreld user add NAME --monitor` adds a
 user granted MONITOR with no session, creating the role as the owner if
-it is not there ([Users](05-users.md#managing-users-from-turboreld)).
+it is not there ([Users](05-users.md#managing-users-from-turboreld)). A
+holder of REPLICATION_ADMIN sees REPLICAS as the owner does, ADDRESS
+too, as it names the members' addresses
+([Users](05-users.md#managing-replication-without-the-owner)).
 
 A holder of MONITOR may also see the plan of any statement by
 [EXPLAIN](../sql/statements/explain.md), on tables it holds no privilege
@@ -182,13 +185,14 @@ fetch, not the time between, which is its client's. Its counts are of
 the threads that did its work, its parallel workers' among them, but
 for CPU_MICROS, which is of the thread that read its results. Each
 read of the CPU clock is a system call, so a session reads it for
-about one statement a second. The statement read is chosen by a random
+about one statement a second, and that statement reads it in the first
+three spans of its work alone. The CPU of a query's later fetches is
+scaled from theirs by their time, so a query fetched row by row reads
+the clock no more often than a query of one row. The statement read is chosen by a random
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
-spell does not change which. A query read whose rows are fetched one
-at a time reads the clock at its first fetches and then at a few chosen
-at random, each weighed by its chance. CPU_MICROS scales the time read
-to every call. It is an estimate, within a quarter of the CPU run over a mixed
+spell does not change which. CPU_MICROS scales the time read to every
+call. It is an estimate, within a quarter of the CPU run over a mixed
 workload of 400 calls read or more, and closer as CPU_CALLS grows. CPU_MICROS divided by CALLS is a call's
 mean. PLAN_ID of a statement whose plan is not kept is that of its
 last call read, and of a prepared statement that of its plan. A changed PLAN_ID

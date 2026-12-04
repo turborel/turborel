@@ -9,7 +9,8 @@
 //! argument, a scalar subquery of any number of rows taken as raising
 //! nothing, and a CASE bounded by its first result. Of D1064, a conjunct
 //! that can raise moved above a semi join. Of D1065, an uncorrelated NOT
-//! IN left nested.
+//! IN left nested. Of D2840, the domain of a subquery made of the joins
+//! of the subqueries unnested before it.
 
 use super::super::{Mutation, Package};
 
@@ -32,7 +33,7 @@ const GROUPED: &str = "logical::raises::totals::tests::a_grouping_s_columns_are_
 const HELD: &str = "decorrelation::totals::a_subquery_holding_a_sum_s_subquery_is_a_semi_join";
 
 /// The mutations of unnesting and inlining.
-pub const UNNESTING: [Mutation; 19] = [
+pub const UNNESTING: [Mutation; 20] = [
     Mutation {
         name: "unnest-two-rows-pass",
         package: Package::Core,
@@ -221,6 +222,16 @@ pub const UNNESTING: [Mutation; 19] = [
         original: "let taken = (not && quantifier != Quantifier::One) || quantifier == Quantifier::All;",
         replacement: "let taken = !not && quantifier == Quantifier::All;",
         integration: &["decorrelation::semi::semi_joins_match_the_subqueries"],
+        unit: &[],
+    },
+    Mutation {
+        name: "unnest-domain-of-left-join",
+        package: Package::Core,
+        breaks: "D of a subquery after the first of a node is made of the joins the earlier ones were unnested into, so each copies all of them (D2840)",
+        file: "src/optimizer/unnesting/domain.rs",
+        original: "        && read.iter().all(|&c| c < left.width())\n",
+        replacement: "        && read.is_empty() && read.iter().all(|&c| c < left.width())\n",
+        integration: &["decorrelation::domains::each_subquery_of_a_select_list_adds_one_domain_d2840"],
         unit: &[],
     },
 ];

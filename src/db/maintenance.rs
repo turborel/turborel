@@ -16,8 +16,10 @@
 //! of its work (`TableStorage::maintain`, `Index::maintain`). It goes round
 //! again at once while any did some. It looks again a second later at a
 //! table still due that did none, because a freeze may be waiting out
-//! COLUMNSTORE.FREEZE_DELAY. `Database::maintain` does every table's work
-//! now, until none does more. As the database opens, each table with
+//! COLUMNSTORE.FREEZE_DELAY. Until the job takes the tables noted, or
+//! while it waits out that second, no end asks for it again (RULES.md
+//! D2810). `Database::maintain` does every table's work now, until none
+//! does more. As the database opens, each table with
 //! maintenance due is noted (`State::note_due_maintenance`). The zones of
 //! a table opened are due to the job only once one is asked for, so a
 //! table nothing reads is not noted for them (RULES.md D1212).
@@ -68,8 +70,9 @@ impl Database {
         Ok(())
     }
 
-    /// Asks for the maintenance job if a table has maintenance due. It asks
-    /// for it a second from now if a table awaits collection and the job's
+    /// Asks for the maintenance job if a table has maintenance due and the
+    /// job was not asked for since it last took the tables noted (RULES.md
+    /// D2810). It asks for it a second from now if a table awaits collection and the job's
     /// pass has not been asked for since its last (RULES.md D920).
     pub(super) fn maintain_if_due(&self) {
         let Ok(st) = self.snapshot() else { return };
@@ -80,7 +83,7 @@ impl Database {
         }
         // [DESIGN] A batch due asks for the job at once (RULES.md D925).
         let soon = st.tx.take_pass_soon();
-        if soon || st.tx.maintenance_due() {
+        if soon || st.tx.ask_maintenance() {
             self.request_maintenance();
         }
     }
@@ -119,6 +122,11 @@ pub(super) fn maintained(db: &Database) -> Result<Option<Duration>> {
     // Looked at again once the pass's second is up, or a second later for
     // a table still due, whichever comes first.
     let again = st.tx.maintenance_due().then_some(AGAIN);
+    // [DESIGN] RULES.md D2810. No table noted could do work now, so the
+    // job looks again a second later, and the ends meanwhile do not ask.
+    if again.is_some() && db.job_policy() == JobPolicy::Automatic {
+        st.tx.maintenance_looks_again();
+    }
     Ok([pass.filter(|due| !due.is_zero()), again].into_iter().flatten().min())
 }
 
@@ -127,7 +135,7 @@ impl State {
     pub(super) fn note_due_maintenance(&self) {
         for table in self.catalog.tables() {
             let Ok(storage) = self.storage_of(&table.name) else { continue };
-            if storage.maintenance_due() || self.indexes_of(&table.name).any(|ix| ix.maintenance_due()) {
+            if storage.maintenance_due() || self.named_indexes_of(&table.name).iter().any(|(_, ix)| ix.maintenance_due()) {
                 self.tx.note_maintenance(&table.name);
             }
         }
@@ -140,27 +148,35 @@ impl State {
         let (mut worked, mut failed) = (false, None);
         for table in tables {
             let Ok(storage) = self.storage_of(table) else { continue };
-            match self.maintain_table(table, storage, now) {
+            // Its indexes, found once for the pass, as each step asks.
+            let indexes = self.named_indexes_of(table);
+            match self.maintain_table(table, storage, &indexes, now) {
                 Ok(did) => worked |= did,
                 Err(e) => failed = failed.or(Some(e)),
             }
-            if storage.maintenance_due() || self.indexes_of(table).any(|ix| ix.maintenance_due()) {
+            if storage.maintenance_due() || indexes.iter().any(|(_, ix)| ix.maintenance_due()) {
                 self.tx.note_maintenance(table);
             }
         }
         failed.map_or(Ok(worked), Err)
     }
 
-    /// Has `table`, of `storage`, and then each of its indexes, do some of
-    /// its maintenance, under the gate. It says whether one did some. An
+    /// Has `table`, of `storage`, and then each of its `indexes`, do some
+    /// of its maintenance, under the gate. It says whether one did some. An
     /// index's failure leaves the others' work done.
-    fn maintain_table(&self, table: &QualifiedName, storage: &Arc<dyn TableStorage>, now: bool) -> Result<bool> {
+    fn maintain_table(
+        &self,
+        table: &QualifiedName,
+        storage: &Arc<dyn TableStorage>,
+        indexes: &[(&str, &Arc<dyn Index>)],
+        now: bool,
+    ) -> Result<bool> {
         let _gate = self.tx.gate.enter();
         let lock = self.lock_of(table)?;
         if lock.collection_held() || lock.changed_after(self.generation) {
             return Ok(false);
         }
-        let logged = self.indexes_of(table).any(|index| index.logs_structure());
+        let logged = indexes.iter().any(|(_, index)| index.logs_structure());
         let from = self.log.as_ref().filter(|_| logged).map(|log| log.end());
         let passes = storage.statistics_passes();
         let mut worked = storage.maintain(self.tx.horizon(), now)?;
@@ -171,7 +187,7 @@ impl State {
         // The lock stamps when its statistics were last gathered (RULES.md D991).
         lock.gathered((storage.statistics_passes() != passes).then(|| self.clock.now()));
         let mut failed = None;
-        for index in self.indexes_of(table) {
+        for (_, index) in indexes {
             match index.maintain() {
                 Ok(did) => worked |= did,
                 Err(e) => failed = failed.or(Some(e)),
@@ -186,15 +202,9 @@ impl State {
         }
         // [DESIGN] RULES.md D1580. What an index trained, logged under the
         // gate, so no checkpoint holds it before the log does.
-        if let Err(e) = self.log_trained_of(table) {
+        if let Err(e) = self.log_trained_in(indexes) {
             failed = failed.or(Some(e));
         }
         failed.map_or(Ok(worked), Err)
-    }
-
-    /// The indexes of `table` the state has.
-    fn indexes_of<'a>(&'a self, table: &QualifiedName) -> impl Iterator<Item = &'a Arc<dyn Index>> + 'a {
-        let names: Vec<String> = self.catalog.indexes(table).into_iter().map(|ix| ix.name.clone()).collect();
-        names.into_iter().filter_map(|name| self.index_of(&name).ok())
     }
 }
