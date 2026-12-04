@@ -23,7 +23,7 @@ use crate::hash::xxhash::Xxh3Set;
 
 /// \[DESIGN\] The pages of a chain whose entries a split or merge holds in
 /// memory, read once. Past them, it reads them again a page at a time.
-const HELD_PAGES: usize = 8;
+pub(super) const HELD_PAGES: usize = 8;
 
 /// A chain being written. It holds its pages, the count written, and the
 /// entries of the next page with the bytes they take.

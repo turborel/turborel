@@ -12,7 +12,7 @@ use crate::error::Result;
 pub trait CallContext {
     /// Where the call's temporary large objects are kept, if anywhere.
     fn temp_lobs(&self) -> Option<&dyn crate::value::lob::TempLobs>;
-    /// The ranking statistics of index `index` (`Index::ranking_statistics`),
+    /// The ranking statistics of index `index` (`Ranked::ranking_statistics`),
     /// taken once in the statement, so every call of it reads the same; none
     /// if there is no such index or it ranks nothing.
     ///

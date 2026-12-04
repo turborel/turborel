@@ -208,6 +208,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// `corrupt`'s, if fewer are left.
+    #[inline]
     pub fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let end = self.at.checked_add(n).filter(|&end| end <= self.bytes.len()).ok_or_else(|| self.corrupt("it ends too soon"))?;
         let taken = self.bytes.get(self.at..end).ok_or_else(|| self.corrupt("it ends too soon"))?;
@@ -222,6 +223,7 @@ impl<'a> Reader<'a> {
         rest
     }
 
+    #[inline]
     fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
         let taken = self.take(N)?;
         <[u8; N]>::try_from(taken).map_err(|_| self.corrupt("it ends too soon"))
@@ -232,6 +234,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// `corrupt`'s, if none is left. So it is for each read below.
+    #[inline]
     pub fn u8(&mut self) -> Result<u8> {
         Ok(u8::from_le_bytes(self.array()?))
     }
@@ -240,6 +243,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// As `u8`.
+    #[inline]
     pub fn u32(&mut self) -> Result<u32> {
         Ok(u32::from_le_bytes(self.array()?))
     }
@@ -248,6 +252,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// As `u8`.
+    #[inline]
     pub fn u64(&mut self) -> Result<u64> {
         Ok(u64::from_le_bytes(self.array()?))
     }
@@ -256,6 +261,7 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// As `u8`.
+    #[inline]
     pub fn i128(&mut self) -> Result<i128> {
         Ok(i128::from_le_bytes(self.array()?))
     }
