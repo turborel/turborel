@@ -53,11 +53,14 @@ fn systemctl(args: &[&str]) {
 
 /// `turboreld` started as this user in the scope `unit` of `limit` bytes,
 /// serving a database kept in `scratch` on `port`, made with the owner
-/// OWNER, who sees SERVER, its events in `scratch`'s `log`.
+/// OWNER, who sees SERVER, its events in `scratch`'s `log` and what it
+/// says on standard error in its `said`.
 fn started(unit: &str, limit: u64, port: u16, scratch: &Scratch) -> Child {
     let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap();
     let password = scratch.path("password");
     std::fs::write(&password, "secret\n").unwrap();
+    std::fs::set_permissions(&password, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    let said = std::fs::File::create(scratch.path("said")).unwrap();
     let (dir, log, program) = (scratch.path("db"), scratch.path("log"), env!("CARGO_BIN_EXE_turboreld"));
     Command::new("sudo")
         .args(["-n", "systemd-run", "--scope", "--quiet", &format!("--unit={unit}"), &format!("--uid={}", uid.trim())])
@@ -67,20 +70,20 @@ fn started(unit: &str, limit: u64, port: u16, scratch: &Scratch) -> Child {
         .args(["--owner", "OWNER", "--password-file", &password.display().to_string()])
         .args(["--set", &format!("SERVER.PORT={port}"), "--set", "SERVER.TRUST_LOCAL=ON"])
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(said)
         .spawn()
         .unwrap()
 }
 
-/// A connection to the server on `port` as OWNER, once it listens. Its
-/// events in `log` are shown if it never does.
-fn connected(port: u16, log: &std::path::Path) -> Connection<std::net::TcpStream> {
+/// A connection to the server on `port` as OWNER, once it listens. What it
+/// said, `said`, is shown if it never does.
+fn connected(port: u16, said: &std::path::Path) -> Connection<std::net::TcpStream> {
     let at: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
     let began = Instant::now();
     loop {
         match connection::connect(at, "OWNER", &mut Trust) {
             Ok(c) => return c,
-            Err(e) => assert!(began.elapsed() < PATIENCE, "the server never listened: {e}; {:?}", std::fs::read_to_string(log)),
+            Err(e) => assert!(began.elapsed() < PATIENCE, "the server never listened: {e}; {:?}", std::fs::read_to_string(said)),
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -133,7 +136,7 @@ fn a_container_limit_is_followed_as_it_moves() {
     let (unit, port) = (format!("turborel-contained-{}", std::process::id()), free_port());
     let scratch = Scratch::new("turboreld-contained");
     let mut child = started(&unit, 512 * MIB, port, &scratch);
-    let mut c = connected(port, &scratch.path("log"));
+    let mut c = connected(port, &scratch.path("said"));
     c.set_autocommit(true);
     assert_eq!(shown(&mut c), of(512 * MIB), "the limit of its scope");
     assert_eq!(done(&c.query("CREATE SCHEMA AUTHORIZATION OWNER CREATE TABLE T (K INTEGER, F CHAR(200))").unwrap()), 0);
