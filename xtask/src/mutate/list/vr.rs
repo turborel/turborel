@@ -13,7 +13,7 @@ const LOST_JOURNAL: &str = "recovery::a_replica_losing_its_journal_recovers_from
 const RECONFIGURATION_SWEEP: &str = "reconfigure::groups_reconfigure_through_faults_and_converge";
 
 /// The mutations of replication, in the order they run.
-pub const VR: [Mutation; 21] = [
+pub const VR: [Mutation; 22] = [
     Mutation {
         name: "vr-ack-before-durable",
         package: Package::Replication,
@@ -207,7 +207,18 @@ pub const VR: [Mutation; 21] = [
         integration: &[
             "leaving::a_member_entering_an_epoch_without_it_is_told_removed_at_once",
             "leaving::a_member_leaving_brings_the_new_members_into_the_epoch",
+            RECONFIGURATION_SWEEP,
         ],
+        unit: &[],
+    },
+    Mutation {
+        name: "vr-leaving-given-records",
+        package: Package::Replication,
+        breaks: "a replica of VR leaving its group delivers a state transfer installed after its database was retired (D3332)",
+        file: "replication/src/vr/normal.rs",
+        original: "        let retired = matches!(self.status, Status::Leaving | Status::Removed);",
+        replacement: "        let retired = self.status == Status::Removed;",
+        integration: &["leaving::a_state_transfer_installed_once_leaving_delivers_nothing"],
         unit: &[],
     },
     Mutation {

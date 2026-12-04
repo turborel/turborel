@@ -1320,6 +1320,8 @@ as the core of its verification approach (§8).
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
 | D3330 | A member leaving the group is told `removed` and its database retired as it learns it leaves, and answers the new members until they are normal |
 | D3331 | A removed member refuses every statement with SQLSTATE TBR04, apart from a backup's 25000 |
+| D3332 | A state transfer installed after its replica began leaving delivers its database nothing |
+| D3333 | The simulator checks a replica leaving is told `removed`, and its database refuses statements, within its driver's turn |
 
 ### The project
 
@@ -41056,6 +41058,39 @@ so programs testing the SQLCODE see no change. The core's test retires a
 following database and reads TBR04 where a backup's change reads 25000,
 and imports the retired one's export into a new member's database
 (`test/integration/following_disk_full.rs`).
+
+#### D3332. A state transfer installed after its replica began leaving delivers its database nothing
+
+A replica behind its primary's window fetches a state transfer, and the
+driver takes it on the database's job once fetched. The replica may meanwhile
+learn of an epoch without it, from an answer to a GETSTATE it sent again,
+and begin leaving, its database retired (D3330). When the driver took the
+transfer before the retirement, the consensus is told the transfer is
+installed after it began leaving. The transfer's records are committed and
+durable then, and a replica delivers such records, but a retired database
+refuses them, which would stop the node. So a replica leaving or removed
+delivers nothing, however its log moved. The simulator's model database
+refuses records once retired, as a real one does, so a sweep catches a
+delivery after the retirement too. The consensus test reaches the case in
+order, and the mutation that lets a replica leaving deliver fails it
+(`replication/test/leaving.rs`).
+
+#### D3333. The simulator checks a replica leaving is told `removed`, and its database refuses statements, within its driver's turn
+
+A replica learns of an epoch without it within a turn of its driver,
+whether from the epoch it enters, from a member's answer, or as it starts
+again, and its database is retired in the same turn, before it is told
+`removed` (D1431). So at the end of each moment the simulator checks every
+replica whose driver carried out its database's work that turn. One that
+learned an epoch without it since it last started must have told it was
+removed, and once told, its database must refuse a statement as a removed
+member's, SQLSTATE TBR04 for a real database and retired for a model. No
+grace is given, faults or not, as none is needed. A replica within a sync's
+wait carried out nothing and is checked at its next whole turn. Before this
+the simulator checked a replica that left only at the end of the run, so a
+replica told late passed whenever it was told by then. The reconfiguration
+sweep now fails as the replica's turn ends when it is told only once a
+quorum of the new members is normal (`support/src/replication/sim/ground/leaving.rs`).
 
 ## 2. Project layout
 
