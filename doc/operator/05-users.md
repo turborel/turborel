@@ -333,6 +333,54 @@ OK
 OK
 ```
 
+## Certificates issued before a time
+
+A certificate whose key leaks, or that is lost, signs its user in until
+it expires, unless its authority is revoked for everyone. A user may
+instead keep a cutoff. [ALTER USER](../sql/statements/alter-user.md)
+... REFUSE CERTIFICATES ISSUED BEFORE sets it, to a timestamp or to
+CURRENT_TIMESTAMP, and REFUSE NO CERTIFICATES takes it away. As the user
+signs in by certificate, the server compares the certificate's notBefore,
+the first second it is valid, with the cutoff. One issued before the
+cutoff is refused, and one issued at it or after signs the user in. So
+the way out of a leaked key is to issue the user a new certificate and
+refuse those issued before it, at once.
+
+```
+turborel: SQLCODE -919 (SQLSTATE 28T01): the certificate was issued before CAROL's cutoff
+```
+
+The cutoff is checked only once the certificate is found to be the
+user's, verified by the authorities and naming a user that signs in by
+certificate, so the refusal tells nothing to a client without such a
+certificate. A certificate whose notBefore cannot be read is refused
+while the user keeps a cutoff. A timestamp string is read in UTC unless
+it writes its time zone, and INFORMATION_SCHEMA.USERS shows the cutoff
+in CERTIFICATE_CUTOFF, in UTC. The owner sets it, and so does a holder
+of USER_ADMIN of the users it manages (below). It is kept in the log and
+the checkpoint with the user, so every replica of a group refuses the
+same certificates as the primary, and a restart keeps it. A user dropped
+loses it. Sessions already signed in by a certificate refused go on, and
+the connection controls end them ([Ending a
+connection](06-network.md#ending-a-connection)).
+
+Run by BOB:
+
+```sql
+ALTER USER CAROL REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-03 09:30:00+01:00';
+SELECT USER_NAME, CERTIFICATE_CUTOFF FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
+COMMIT;
+```
+
+```
+OK
+ USER_NAME                                                    | CERTIFICATE_CUTOFF
+--------------------------------------------------------------+----------------------------------
+ CAROL                                                        | 2026-12-03 08:30:00.000000+00:00
+(1 row)
+OK
+```
+
 ## Managing users without the owner
 
 USER_ADMIN is a role of every database, made with it, which no one

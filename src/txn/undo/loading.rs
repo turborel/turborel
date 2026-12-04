@@ -168,6 +168,7 @@ fn of(index: &Arc<dyn Index>, entry: UndoEntry) -> Option<Vec<(Key, RowId)>> {
         | UndoEntry::Updated { .. }
         | UndoEntry::IndexInserted { .. }
         | UndoEntry::IndexRemoved { .. }
+        | UndoEntry::IndexRetired { .. }
         | UndoEntry::Escrowed { .. }
         | UndoEntry::Folded { .. } => None,
     }

@@ -167,7 +167,7 @@ pub use target::{ElementPosition, ParameterSpecification, TargetKind};
 pub use transaction::{AccessMode, IsolationLevel, SavepointStatement, TransactionModes};
 pub use triggers::{ActionTime, Referencing, TriggerDefinition, TriggerEvent, TriggerLevel};
 pub use user_types::{TypeDefinition, TypeOption};
-pub use users::{CopyPoint, DefaultRole, LimitedResource, SignInBy, UserLimit, UserStatement};
+pub use users::{CopyPoint, CutoffTime, DefaultRole, LimitedResource, SignInBy, UserLimit, UserStatement};
 pub use window::{
     Exclusion, Frame, FrameBound, FrameUnits, NestedWindow, OffsetFunction, RankKind, RowMarker, ValueFunction, Which, WindowDefinition,
     WindowFunction, WindowKind, WindowOver, WindowSpecification,

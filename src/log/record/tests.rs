@@ -41,6 +41,7 @@ fn everything() -> UserMade {
         limits: Some(UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) }),
         sign_in: Some(crate::db::SignIn::Certificate),
         role: RoleMade::To("R".into()),
+        cutoff: crate::db::CutoffChange::Set(-1),
     }
 }
 
@@ -74,6 +75,9 @@ fn every_kind() -> Vec<Record> {
         user(Some(vec![]), everything()),
         user(Some(vec![]), taken()),
         user(None, UserMade::default()),
+        user(Some(vec![9]), UserMade { cutoff: crate::db::CutoffChange::Taken, ..UserMade::default() }),
+        user(Some(vec![1]), UserMade { cutoff: crate::db::CutoffChange::Taken, ..taken() }),
+        user(Some(vec![]), UserMade { owns: true, cutoff: crate::db::CutoffChange::Set(7), ..UserMade::default() }),
         Change::Reconfiguration { members: "1=db1:7423,2=db2:7423".into() },
         Change::Sequence { name: table(), epoch: u64::MAX, resume: i128::MIN },
         Change::Sequence { name: table(), epoch: 1, resume: i128::MAX },
@@ -386,4 +390,49 @@ fn records_made_from_held_rows_are_their_changes() {
     assert_eq!(Record::decode(&made, &TypeRegistry::default()).unwrap().encode(), made, "read back as written");
     let delete = Change::Delete { table: table(), generation: 3, row: 9, before: before.clone() };
     assert_eq!(delete_record(4, (&table(), 3), 9, &before), Record { tx: 4, change: delete }.encode());
+}
+
+/// The record of a user `ANN` of the flags `flags` and the bytes `rest`
+/// after them, as one written by `put_user`.
+fn user_record(flags: u8, rest: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![RECORD_VERSION, USER];
+    bytes.extend_from_slice(&7_u64.to_le_bytes());
+    bytes.put_str("ANN");
+    bytes.push(flags);
+    bytes.extend_from_slice(rest);
+    bytes
+}
+
+/// Verifies: [EXTENSION] RULES.md D2791, D3022. A user's record of an
+/// earlier build, its verifier byte 1 or 0, reads as it was written,
+/// owning nothing and keeping the user's cutoff as it is. A record that
+/// keeps a verifier, owns the database, and sets or takes away a cutoff
+/// reads so, each flag apart from the others. An owner or a cutoff
+/// changed by a record of no verifier, and a record that both sets and
+/// takes away a cutoff, are refused as corrupt (SQLCODE -916). MC/DC pairs
+/// of the flags' refusal: a flag on a record of no verifier against one of
+/// a verifier (64 against 1 | 64, 2 against 1 | 2). A flag no record sets
+/// is the test of `db::users::made`, as the bits below 6 are its own.
+#[test]
+fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
+    use crate::db::CutoffChange;
+    let decoded = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).map(|r| r.change).map_err(|e| e.code);
+    let mut verifier = Vec::new();
+    verifier.put_bytes(b"v");
+    let read = |flags: u8, rest: &[u8]| match decoded(&user_record(flags, rest)) {
+        Ok(Change::User { verifier: kept, made, .. }) => Ok((kept, made.owns, made.cutoff)),
+        other => Err(other.err()),
+    };
+    let v = || Some(b"v".to_vec());
+    assert_eq!(read(1, &verifier), Ok((v(), false, CutoffChange::Kept)), "an earlier build's");
+    assert_eq!(read(0, &[]), Ok((None, false, CutoffChange::Kept)), "an earlier build's drop");
+    assert_eq!(read(1 | 2, &verifier), Ok((v(), true, CutoffChange::Kept)), "an owner's");
+    let set = [verifier.clone(), 5_u64.to_le_bytes().to_vec()].concat();
+    assert_eq!(read(1 | 64, &set), Ok((v(), false, CutoffChange::Set(5))));
+    assert_eq!(read(1 | 2 | 64, &set), Ok((v(), true, CutoffChange::Set(5))), "an owner's cutoff");
+    assert_eq!(read(1 | 128, &verifier), Ok((v(), false, CutoffChange::Taken)));
+    assert_eq!(read(1 | 2 | 128, &verifier), Ok((v(), true, CutoffChange::Taken)), "an owner's cutoff taken");
+    for (flags, rest) in [(2, &verifier), (64, &set), (128, &verifier), (1 | 64 | 128, &set)] {
+        assert_eq!(read(flags, rest), Err(Some(Code::Corrupt)), "flags {flags}");
+    }
 }

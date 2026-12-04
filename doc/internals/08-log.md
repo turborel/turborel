@@ -90,7 +90,15 @@ create roles (D2796 to D2798).
 A definition is logged as its statement's text, with what the text alone
 would not tell a replay. That is the engine a table went to, its
 storage's generation, the statement's current timestamp and the epochs
-of any sequence counters it made (D25, D62).
+of any sequence counters it made (D25, D62). A user's certificate
+cutoff is logged in the user's own record, its verifier unchanged, so a
+replica and a replay alter the user as the primary did (D3022). That
+record's byte of flags has bit 0 of a verifier kept, bit 1 of a user
+that owns the database (D2791), bits 2 to 4 of its limits, way and
+default role after the verifier (D2795), bit 5 of a default role taken
+away (D2797), bit 6 of a cutoff set, which follows all of them, and
+bit 7 of a cutoff taken away. One record may own and set a cutoff both,
+and replay restores all of it through `Users::replay_created`.
 
 The records are logical. They speak of tables, generations and row ids,
 and none names a page of the data file. An engine may lay out its pages
@@ -544,8 +552,8 @@ too (D1545).
 - Decisions D25, D30, D31, D38, D48, D57, D62, D160, D163, D164, D165,
   D441, D470, D475, D530, D533, D590, D740, D921, D1137, D1146,
   D1147, D1235, D1250, D1258, D1537 to D1545, D1590 to D1594, D1597
-  to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791 and
-  D2793 to D2798 in RULES.md.
+  to D1599, D1615, D1618, D1628, D1629, D1641, D1643, D1644, D2791,
+  D2793 to D2798 and D3022 in RULES.md.
 - The contracts `Log`, `LogStorage`, `TableStorage` and `Standby`.
 - The modules `src/log`, `src/txn`, `src/db/checkpoint`,
   `src/db/recovery`, `src/db/standby`, `src/db/backup`, `src/backup`,

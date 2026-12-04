@@ -33,15 +33,27 @@ fn target_of(point: &CopyPoint) -> Result<RecoveryTarget> {
         CopyPoint::End => RecoveryTarget::End,
         CopyPoint::Position(p) => RecoveryTarget::Position(crate::log::Lsn(*p)),
         CopyPoint::Point(name) => RecoveryTarget::Point(name.clone()),
-        CopyPoint::Timestamp(text, at) => {
-            let written = parse(Moment::Timestamp, text).ok_or_else(|| {
-                SqlError::at(Code::Data, *at, format!("[ISO/IEC 9075:1992 §5.3 SR22] '{text}' is no timestamp string"))
-                    .with_state(SqlState::INVALID_DATETIME_FORMAT)
-            })?;
-            let zone = i64::from(written.zone.unwrap_or(0)).saturating_mul(MICROS_PER_MINUTE);
-            RecoveryTarget::Time(written.local.saturating_sub(zone).saturating_sub(utc_of_unix(0)))
-        }
+        CopyPoint::Timestamp(text, at) => RecoveryTarget::Time(unix_micros_of(text, *at)?),
     })
+}
+
+/// \[EXTENSION\] The microseconds from the Unix epoch to the instant the
+/// timestamp string `text`, written at `at`, names. It is read as a
+/// TIMESTAMP literal's, in UTC unless it writes its `<time zone interval>`,
+/// as the log's commit times and a user's certificate cutoff are (RULES.md
+/// D1543, D3021).
+///
+/// # Errors
+///
+/// SQLCODE -301, SQLSTATE 22007, if the timestamp string writes no
+/// timestamp.
+pub(in crate::db) fn unix_micros_of(text: &str, at: usize) -> Result<i64> {
+    let written = parse(Moment::Timestamp, text).ok_or_else(|| {
+        SqlError::at(Code::Data, at, format!("[ISO/IEC 9075:1992 §5.3 SR22] '{text}' is no timestamp string"))
+            .with_state(SqlState::INVALID_DATETIME_FORMAT)
+    })?;
+    let zone = i64::from(written.zone.unwrap_or(0)).saturating_mul(MICROS_PER_MINUTE);
+    Ok(written.local.saturating_sub(zone).saturating_sub(utc_of_unix(0)))
 }
 
 impl Session {
@@ -90,6 +102,7 @@ impl Session {
             | UserStatement::Protected { .. }
             | UserStatement::StatementLog { .. }
             | UserStatement::Properties { .. }
+            | UserStatement::Cutoff { .. }
             | UserStatement::SignIn { .. }
             | UserStatement::Drop { .. }
             | UserStatement::Owner { .. }
