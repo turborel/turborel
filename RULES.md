@@ -1184,6 +1184,9 @@ as the core of its verification approach (§8).
 | D2793 | A user created takes its limits, its way of signing in and its default role in the record that makes it |
 | D2794 | A new verifier and the way of signing in that SIGN IN BY gives with it are one record |
 | D2795 | A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did |
+| D2796 | The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has |
+| D2797 | A user's record takes the user's default role away by a flag of its own, and sets limits taken away |
+| D2798 | A user dropped may create roles no more by the record that drops it |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 | D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
@@ -4290,7 +4293,10 @@ new password ends none, since they proved themselves at login.
 The owner is a user, the first one created or another made owner, so a
 database never has users but no owner. The first user owns it in the
 record that makes it (D2791), and a user created takes its limits, way
-of signing in and default role in that record too (D2793). Only the owner runs
+of signing in and default role in that record too (D2793). The limits
+and default role one ALTER USER changes are one record too (D2796), and
+a user dropped may create roles no more by its record (D2798). Only the
+owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -38496,6 +38502,44 @@ flag no record sets, is refused as corrupt (SQLCODE -916). A record an
 earlier build wrote sets bit 0 alone, or bits 0 and 1, and reads as it
 was written, its limits, way and role each a record of its own after
 it. So the log's format stays version 1.
+
+#### D2796. The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has
+
+ALTER USER may change a user's limits and its default role in one
+statement (D1485, D2601). The limits were a record of their own and the
+role a record after it, each committed alone, so a log cut between them
+held the limits changed and the old role. The statement was refused as
+a connection lost or in doubt, and run again it changed nothing more.
+
+Both now go in one user's record with the verifier the user has, which
+replay sets as it was (`Database::change_user_properties`). A statement
+of one of them logs that record too. A new verifier, and a new way of
+signing in with one, are that record as before (D2794), and a way alone
+is the one record it was. The API's calls that set limits or a default
+role alone log the records of their own kinds as before.
+
+#### D2797. A user's record takes the user's default role away by a flag of its own, and sets limits taken away
+
+A user created takes no limit and no role it is not given, so its
+record named only what it gave (D2795). A user changed may have its
+limits and its role taken away. So a record that changes a user writes
+its limits whenever the statement names one, none of each taken away,
+and bit 5 of its flags takes the user's default role away. A record
+that sets both bit 4 and bit 5 is refused as corrupt (SQLCODE -916). No
+record of an earlier build sets bit 5, so the log's format stays
+version 1.
+
+#### D2798. A user dropped may create roles no more by the record that drops it
+
+A user dropped lost its leave to create roles (IW141) by a record of
+its own after the user's. That record asked that the user be there, and
+it was dropped already, so DROP USER of a user with the leave was
+refused and changed nothing. Now replay of the record that drops a user
+takes the leave away with its limits, its way of signing in and its
+default role (`Users::replay_user`), and no record follows. A log of an
+earlier build holds no such record either, as no such drop was made.
+So a user of the name created later may create no role until it is
+given leave.
 
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
