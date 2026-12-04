@@ -51,14 +51,14 @@ fn systemctl(args: &[&str]) {
 }
 
 /// `turboreld` started as this user in the scope `unit` of `limit` bytes,
-/// serving a database in memory on `port`.
+/// serving a database in memory on `port`, owned by X, who sees SERVER.
 fn started(unit: &str, limit: u64, port: u16) -> Child {
     let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap();
     let program = env!("CARGO_BIN_EXE_turboreld");
     Command::new("sudo")
         .args(["-n", "systemd-run", "--scope", "--quiet", &format!("--unit={unit}"), &format!("--uid={}", uid.trim())])
         .arg(format!("--property=MemoryMax={limit}"))
-        .args([program, "--memory", "--set", &format!("SERVER.PORT={port}"), "--set", "SERVER.TRUST_LOCAL=ON"])
+        .args([program, "--memory", "--owner", "X", "--set", &format!("SERVER.PORT={port}"), "--set", "SERVER.TRUST_LOCAL=ON"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
