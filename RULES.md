@@ -38390,7 +38390,9 @@ and their clients connect again to the same address. It opens the
 database again from its files, so recovery undoes a transaction left
 open, and closes it by a checkpoint that holds every change
 (`close_in_place`, `checkpoint_closing`), letting go of its files and
-its lock but not the handle. The image's `through`, where its files hold
+its lock but not the handle. The file manager, shut by that close, is
+opened again on the handle (`Registry::open_again`), as the handle goes
+on and its next service opens the files. The image's `through`, where its files hold
 the log before, is what the directory's change is given
 (`Regrouping`). A database not closed cleanly, owing index entries, is
 opened again and serves on, refused.

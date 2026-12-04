@@ -2,14 +2,14 @@
 //! D2930 to D2933). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
-//! it was; one whose log a group keeps is refused; the node takes the
-//! member of the lowest number; and a node started again takes the member
-//! its directory names.
+//! it was, its files opened again; one whose log a group keeps is refused;
+//! the node takes the member of the lowest number; and a node started
+//! again takes the member its directory names.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 6] = [
+pub const IN_PLACE: [Mutation; 7] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -37,6 +37,16 @@ pub const IN_PLACE: [Mutation; 6] = [
         file: "src/db/standby/grouped.rs",
         original: "        if let Err(failed) = regrouping(&place, through) {\n            self.begin_again(opening)?;\n            self.service_opened();\n",
         replacement: "        if let Err(failed) = regrouping(&place, through) {\n",
+        integration: &["grouped::a_database_whose_directory_cannot_change_serves_as_it_was"],
+        unit: &[],
+    },
+    Mutation {
+        name: "closed-in-place-files-shut",
+        package: Package::Core,
+        breaks: "a database closed in place refuses every file after, so it is never opened again on its handle",
+        file: "src/db/checkpoint.rs",
+        original: "        current.files.open_again();\n",
+        replacement: "",
         integration: &["grouped::a_database_whose_directory_cannot_change_serves_as_it_was"],
         unit: &[],
     },
