@@ -6,6 +6,7 @@ use crate::common::{rows, serializable};
 use turborel::db::Database;
 use turborel::error::Code;
 use turborel::params::Params;
+use turborel::threads::JobPolicy;
 
 const JOIN: &str = "SELECT P.ID, Z.ID FROM ZONES Z JOIN SHAPES P ON ST_INTERSECTS(P.G, Z.G) = 1";
 
@@ -98,10 +99,13 @@ fn synchronized_spatial_joins_are_chosen_by_cost_and_order() {
 /// tables' statistics put the pairs at about one an outer row. Zones as
 /// many and as indexed keep their probes when they are broad enough to
 /// meet many shapes each, or have no statistics. For MC/DC, the grid's
-/// pairs and the statistics' presence each decide alone.
+/// pairs and the statistics' presence each decide alone. The maintenance
+/// runs only as the test asks, so a table it does not analyze has none
+/// (RULES.md D3200).
 #[test]
 fn synchronized_spatial_joins_need_few_pairs_by_the_statistics() {
     let db = zoned();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
     let a = db.session("A");
     for (name, side) in [("BROAD", 40), ("UNGATHERED", 1)] {
         a.run(&format!("CREATE TABLE {name} (ID INTEGER, G GEOMETRY(4326))")).unwrap();
@@ -113,7 +117,9 @@ fn synchronized_spatial_joins_need_few_pairs_by_the_statistics() {
     for name in ["BROAD", "UNGATHERED"] {
         db.create_index(&format!("{name}_G"), &format!("A.{name}"), &["G"], "rtree").unwrap();
     }
-    db.analyze("A.BROAD").unwrap();
+    for name in ["A.BROAD", "A.ZONES", "A.SHAPES"] {
+        db.analyze(name).unwrap();
+    }
     assert!(a.physical_plan(JOIN, &Params::new()).unwrap().contains("SynchronizedSpatialJoin"));
     for name in ["BROAD", "UNGATHERED"] {
         let query = JOIN.replace("ZONES", name);

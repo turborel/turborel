@@ -1194,6 +1194,7 @@ as the core of its verification approach (§8).
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
 | D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
 | D2890 | An R-tree reads the overflow rows of a generation in turns of a leaf's share, each a probe that shows the entries where they lie, so a row read costs no copy and no allocation |
+| D2892 | A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one |
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
@@ -1269,6 +1270,9 @@ as the core of its verification approach (§8).
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3082 | A full-text index stops counting a document at the write that retires its version, not when the version is collected |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3200 | While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
+| D3201 | Statistics whose pass found no row are not given of a table holding rows |
+| D3202 | While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread |
 | D3210 | A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP |
 | D3211 | The command-line client takes `--tls-mode` and TURBOREL_TLS_MODE, `verify-full` unless one names another |
 | D3212 | Channel binding is required by default where the TLS is verified and the mechanism binds, and preferred elsewhere |
@@ -22223,9 +22227,9 @@ gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread. A table made in this run, and every later pass, are
-gathered by the maintenance thread, so D473 keeps a table no plan reads
-from being gathered.
+maintenance thread. A table made in this run gathers its first once
+rows are committed to it (D3200). Every later pass is the maintenance
+thread's, so D473 keeps a table no plan reads from being gathered.
 
 For the bound to hold of the column store a sampled pass must cost its
 sample, not read the header of every group or list and hash every row
@@ -37124,8 +37128,9 @@ uniform from 1 to twice its mean less 1, by SplitMix64
 (`vector/random.rs`), seeded by the time of the session's first
 statement. Its mean is the statements the session runs in a CPU_EVERY
 by its rate averaged over the last 16 seconds, and at most twice the
-last mean and 1 more, so a new session's first reads come quickly and
-its rate is learnt in a few. The rate is computed as each countdown is
+last mean and 1 more, so its rate is learnt in a few reads. A new
+session's first countdown is drawn from the mean the database last
+learnt (D2892). The rate is computed as each countdown is
 drawn (`Sampling::averaged`), each span between reads weighing by its
 time and at most the whole window, so a burst of one second moves it by
 a sixteenth of its difference and a session that slows for good is
@@ -37136,8 +37141,8 @@ share of the window. Every statement is then as likely to be read as
 the one before it, whatever came before it, and a session reads about
 one a second. Each call that is tallied counts one in the countdown, in
 CALLS and, when read, in CPU_CALLS, in the same tally as it ends, so
-the shares are of the same calls. A session's first two statements are read, as its rate is
-not yet known. A library's test sets the interval shorter
+the shares are of the same calls. A session of a database that learnt
+no mean reads its first two statements, as its rate is not yet known. A library's test sets the interval shorter
 (`Database::set_cpu_every`, behind `test-hooks`), and no setting does,
 since the interval follows from the read's cost and not from a
 workload.
@@ -38153,6 +38158,14 @@ generation as a collapse does. Generations come from a counter kept in
 the overflow tree under a key no row has, so the two trees never repeat
 one.
 
+This is a trade, kept by decision. Rows that share one rectangle are
+read from the overflow tree, so their inserts, their joins and the
+nearest reads among them cost far less than when they filled leaf after
+leaf. A window that reads many such rows pays for it, as each row comes
+from a B-link entry decoded in turn, where an ordinary entry is read
+from its leaf as it lies (D2890). A window over rows of distinct
+rectangles reads them as before.
+
 The meta page names the overflow tree, made with the first rectangle
 that overflows. An open reads only the meta page, and the overflow tree
 is opened as an entry that names it is first read, so the open stays
@@ -38774,7 +38787,7 @@ tree. That scan copies each entry it takes into its own buffer, and its
 iterator gave each row as a new key and a new value, two allocations
 and two copies a row, beside the scan's first reads of one entry and
 then sixteen. A window over rows sharing one rectangle so gave each of
-them several times slower than a window over as many ordinary entries,
+them more slowly than a window over as many ordinary entries,
 which the R-tree reads as one copy of each leaf.
 
 The rows of a generation are now read in turns (`overflow.rs`, `Rows`).
@@ -38789,6 +38802,39 @@ ends (D2752), so a turn reads what a scan of the overflow tree would.
 The share is a leaf's, so the rows held are as many as the scan holds of
 its own leaf, however many rows share the rectangle. Dropping a
 generation reads all its rows in one turn, as it gathered them before.
+
+#### D2892. A new session draws its first countdown to a read of the CPU clock from the mean the database last learnt, so a short session reads it about as rarely as a long one
+
+A session learnt its rate from nothing (D2546). Its first two statements
+read the CPU clock, and each countdown after was at most twice the last
+and 1 more, so a session of a few dozen statements read it at several
+of them, each read a system call and the kernel's formatting at the
+first spans of the statement's work (D2901). A database of many short
+sessions, a pool's connections or the threads of an embedded caller,
+so read it at a share of its statements that no long session pays, and
+the cost was a session's count of statements and not its time, which
+D2542 bounds.
+
+So each mean a session learns of its rate is left to the database
+(`Statements::cpu_sampling`), and a new session's first statement draws
+its first countdown from the last one left (`Sampling::begun`). A
+session of a busy database is then read about as often as one of its
+long sessions is, a statement in each CPU_EVERY of its rate, and its
+growth from that mean is as D2546 says. Of a database that learnt none,
+or learnt 1, the first statement is read as before. A session slower
+than the one that left the mean would wait long for its first read, so
+one read at none for an interval draws its countdown again from its own
+rate since it began, the statements it ran over the time they took
+(`Sampling::unread`). It is read then within a countdown of about its
+statements in an interval. Every countdown is still drawn uniform, so
+every statement of a session is as likely to be read as the one before
+it, and CPU_MICROS scaled by CALLS over CPU_CALLS estimates as D2547
+says. The mean is one word stored and loaded relaxed, and a session
+that stores it as another loads it leaves one of two learnt means, so
+no lock is taken. A unit test runs a session for a second, holds that
+its mean is left, that a new session of a database that learnt a large
+mean reads none of its first statements, and that a slow one is read
+within a few statements and then at each.
 
 #### D2900. A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted
 
@@ -40144,6 +40190,84 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3200. While the maintenance runs on its own threads, a table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
+
+A table made in this run had no statistics until the maintenance thread
+made its first pass, which the end of the transaction committing its
+rows asks for (D31, D473, D2810). A plan made before that pass ended was
+made on the fixed selectivities, and one made after it on the table's
+statistics. Which a plan was made on turned on which thread came first.
+So the same statement could be planned two ways just after its tables
+were filled. Of a small table it was planned badly, as an equality was
+taken to keep a hundredth of its rows, none of a table of a few dozen.
+A graph's edge was then read by a scan of its adjacency index and a hash
+join, where the statistics have it walked from the vertex bound before.
+
+So while JOBS.POLICY is AUTOMATIC, the plan that first asks for the
+statistics of a table made, once rows are committed to it, gathers them
+itself, as the plan first asking of a table opened does (D1092). The
+engine is asked through `TableStorage::statistics_first`, whose default
+is `statistics`. Plans asking meanwhile wait for that pass, and a first
+pass of the maintenance thread holds the same lock, so a plan asking
+during it waits for it too (D1158). The pass is made once, and bounded
+as a table of more than twice the sample's rows is sampled. A table no
+row is committed to makes no pass, and a later pass is the maintenance
+thread's, so D473 still keeps a table no plan reads from being gathered.
+
+Under MANUAL or PAUSED no thread races the plan, as the maintenance runs
+only when the program asks. A plan there is made on the fixed
+selectivities until that run, as before, which is the same at each run
+and lets a test plan a table with no statistics. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`a_table_filled_is_planned_by_its_statistics_at_once` hold it, and the
+graph's test of Expand walked either way is planned the same at each
+run. The manual's examples run under AUTOMATIC, so an estimate one
+prints of a table just filled is the statistics', the same at each run.
+
+#### D3201. Statistics whose pass found no row are not given of a table holding rows
+
+A pass of a table that held no row finds no value of any column. Read
+after rows were committed, its statistics had every comparison keep
+none of them, as a column with no least value holds none. A table
+emptied and filled again was so planned as if each filter left nothing,
+until its next pass, which the rows written make due (D1464).
+
+So statistics whose pass found no row are not given while the table
+holds rows. The planner estimates on the fixed selectivities, as of a
+table it has no statistics of, and the maintenance thread gathers them
+again. Of a table still empty they are given as they are.
+
+#### D3202. While the maintenance runs on its own threads, the plan that finds a table's statistics outgrown gathers them on its own thread
+
+D3200 made a table's first pass the asking plan's. A table filled again
+after it raced as the first pass had. A table of a few rows, gathered at
+once, then given thousands by one commit, was planned by the few rows'
+statistics until the maintenance thread made its next pass, and by the
+thousands' after it. The manual's example of a full-text search planned
+in parts printed one estimate or the other as the threads came.
+
+Statistics are outgrown when the changes since their pass outnumber the
+rows it found and REFRESH_ROWS more. The maintenance made such a pass at
+once, without waiting out its spacing (D407). So while JOBS.POLICY is
+AUTOMATIC, the plan that finds them outgrown makes that pass itself,
+unless a thread is making one. It takes no lock, and no plan ever waits
+behind such a pass. A plan that finds one running plans by the
+statistics it has. While plans ask so, a round of the maintenance leaves
+an outgrown pass to the next plan, so one session's plans read the table
+as it is, the same at each run, and no other thread races them. A round
+asked to run now still makes it. Every other pass stays the maintenance
+thread's.
+
+Only a plan being made asks so. A plan learned asks whether it still
+fits its tables (D45, D839), and a query running asks of a graph's
+start, through `State::statistics_known`, which makes no such pass. So
+a statement run again from its plan never pays for a pass. A table that
+keeps growing is gathered by a plan each time it has more than doubled,
+each pass bounded by the sample. The tests
+`a_table_made_gathers_its_first_statistics_once_rows_are_committed` and
+`an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one` hold it, and the full-text example prints the same estimate at each
+run.
 
 #### D3210. A client that names no `tls_mode` verifies the server's certificate and its name, `verify-full`, over TCP
 
