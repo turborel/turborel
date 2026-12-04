@@ -16,9 +16,14 @@
 //! Its first statistics are those a checkpoint saved (`stats/saved.rs`,
 //! RULES.md D1093). If none were saved, the plan that first asks gathers
 //! them itself once recovery is done, and plans asking meanwhile wait for
-//! that one pass (RULES.md D1092, D1158). If that pass fails, the
-//! database's maintenance thread gathers them (`TableStorage::maintain`),
-//! and the planner estimates without them meanwhile.
+//! that one pass (RULES.md D1092, D1158). A table made gathers its first
+//! so too, once rows are committed to it, so no plan of a table holding
+//! rows is made without statistics while the maintenance thread is yet to
+//! make its pass (RULES.md D3200). If that pass fails, the database's
+//! maintenance thread gathers them (`TableStorage::maintain`), and the
+//! planner estimates without them meanwhile. Statistics whose pass found
+//! no row tell nothing of the rows committed since, so a table holding
+//! rows is planned as if it had none until its next pass (D3201).
 //!
 //! After that, the maintenance thread gathers them again once the table
 //! has changed past the share of its rows and the number more that its
@@ -295,7 +300,23 @@ impl Gathered {
             self.read.store(true, Ordering::Release);
         }
         let stats = self.asked_for()?;
+        // A pass that found no row knows no value of the rows held now,
+        // and would have every comparison keep none of them.
+        if stats.rows == 0 && live > 0 {
+            return None;
+        }
         Some(Changed::of(stats, self.changes.load(Ordering::Relaxed), live))
+    }
+
+    /// Whether no pass has gathered them, and a table opened is to gather
+    /// its first as asked, or rows were committed to a table made. The
+    /// plan that asks then makes the first pass (`RowTable::gather_first`).
+    /// The lock of the statistics is not taken once a pass was made, as
+    /// every plan asks this.
+    fn first_due(&self) -> bool {
+        let unseen = self.passes.load(Ordering::Acquire) == 0;
+        let asked = self.when_asked.load(Ordering::Relaxed) || self.changes.load(Ordering::Relaxed) > 0;
+        unseen && asked && self.get().is_none()
     }
 }
 
@@ -400,15 +421,16 @@ impl RowTable {
         self.gathered.due() && self.gathered.wanted()
     }
 
-    /// Gathers the first statistics of a table opened, on the thread of
-    /// the plan first asking for them. Those asking meanwhile wait until
-    /// they are gathered (RULES.md D1092, D1158). It is tried once, and a
-    /// failure leaves them due for the maintenance thread. A pass of the
+    /// Gathers the first statistics of a table opened, or of a table made
+    /// once rows are committed to it, on the thread of the plan first
+    /// asking for them. Those asking meanwhile wait until they are gathered
+    /// (RULES.md D1092, D1158, D3200). It is tried once, and a failure
+    /// leaves them due for the maintenance thread. A first pass of the
     /// maintenance thread holds the same lock (`gather_if_due`), so the
     /// asking plan waits for it too.
     fn gather_first(&self) {
         let gathered = &self.gathered;
-        if !gathered.when_asked.load(Ordering::Relaxed) || gathered.get().is_some() {
+        if !gathered.first_due() {
             return;
         }
         let mut tried = lock_builtin(&gathered.first);
@@ -425,7 +447,8 @@ impl RowTable {
     }
 
     /// Its statistics, as a plan asks for them (`TableStorage::statistics`).
-    /// A table opened's first are gathered by the asking.
+    /// A table opened's first, and a table made's once it holds committed
+    /// rows, are gathered by the asking.
     pub(super) fn statistics_asked(&self) -> Option<Arc<dyn Statistics>> {
         self.gather_first();
         self.gathered.answer(u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX))
@@ -440,10 +463,11 @@ impl RowTable {
         if !due {
             return false;
         }
-        // A pass of a table opened holds `first`, as the asking plan's
-        // does, so a plan asking for its first statistics meanwhile waits
-        // for them and is not planned without them.
-        let _first = gathered.when_asked.load(Ordering::Relaxed).then(|| lock_builtin(&gathered.first));
+        // A first pass, or any of a table opened, holds `first`, as the
+        // asking plan's does, so a plan asking for its first statistics
+        // meanwhile waits for them and is not planned without them.
+        let first = gathered.when_asked.load(Ordering::Relaxed) || gathered.get().is_none();
+        let _first = first.then(|| lock_builtin(&gathered.first));
         if gathered.gathering.swap(true, Ordering::Acquire) {
             return false;
         }

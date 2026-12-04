@@ -104,21 +104,29 @@ fn an_empty_tables_statistics_are_of_no_rows() {
     assert_eq!(figures(&db, "E"), [none("K"), none("V")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D990, D991. Statistics not gathered show
-/// NULL; reading the view makes them due, as a plan's reading them does,
-/// and the statistics job then gathers them and stamps when, its clock's
-/// instant; a table emptied by TRUNCATE has none again, and no stamp,
-/// its lock made anew with its storage.
+/// Verifies: [DESIGN] RULES.md D990, D991, D3200. Statistics not
+/// gathered show NULL, of a table no row is committed to. A table made
+/// of rows committed gathers them as first asked, and stamps when, its
+/// clock's instant. Once changed enough, reading the view makes them due,
+/// as a plan's reading them does, and the statistics job then gathers them
+/// again and stamps when. A table emptied by TRUNCATE has none again, and
+/// no stamp, its lock made anew with its storage.
 #[test]
 fn statistics_gathered_by_the_job_are_stamped_when() {
     let (db, clock) = owned();
     let none = |c: &str| format!("{c},NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL");
     assert_eq!(figures(&db, "E"), [none("K"), none("V")], "not gathered yet");
+    let gathered = "SELECT DISTINCT ROW_COUNT, GATHERED FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'S'";
+    let first = rows(&db.session("OWNER"), gathered).unwrap();
+    assert_eq!(first, ["100,2024-02-29 12:34:56.789012+00:00"], "gathered as first asked");
+    let x = db.session("X");
+    let more: Vec<String> = (100..200).map(|k| format!("({k}, 'a', DATE '2024-01-01', NULL)")).collect();
+    x.run(&format!("INSERT INTO S VALUES {}", more.join(", "))).unwrap();
+    x.commit().unwrap();
+    assert_eq!(rows(&db.session("OWNER"), gathered).unwrap(), first, "read, due for the job");
     clock.set(NOW + 60_000_000);
     db.maintain().unwrap();
-    let gathered = "SELECT DISTINCT ROW_COUNT, GATHERED FROM INFORMATION_SCHEMA.COLUMN_STATISTICS WHERE TABLE_NAME = 'S'";
-    assert_eq!(rows(&db.session("OWNER"), gathered).unwrap(), ["100,2024-02-29 12:35:56.789012+00:00"], "the job's pass");
-    let x = db.session("X");
+    assert_eq!(rows(&db.session("OWNER"), gathered).unwrap(), ["200,2024-02-29 12:35:56.789012+00:00"], "the job's pass");
     x.run("TRUNCATE TABLE S").unwrap();
     x.commit().unwrap();
     assert_eq!(rows(&db.session("OWNER"), gathered).unwrap(), ["NULL,NULL"], "a new storage, none gathered");

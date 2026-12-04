@@ -1183,6 +1183,8 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D3200 | A table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it |
+| D3201 | Statistics whose pass found no row are not given of a table holding rows |
 
 ### The project
 
@@ -22100,9 +22102,9 @@ gathers them itself, and plans asking meanwhile wait for that pass. So
 it is made once and no plan is made without them. The pass is bounded
 whatever the table holds, as a table of more than twice the sample's
 rows is sampled (D31). If it fails, the statistics are due for the
-maintenance thread. A table made in this run, and every later pass, are
-gathered by the maintenance thread, so D473 keeps a table no plan reads
-from being gathered.
+maintenance thread. A table made in this run gathers its first once
+rows are committed to it (D3200). Every later pass is the maintenance
+thread's, so D473 keeps a table no plan reads from being gathered.
 
 For the bound to hold of the column store a sampled pass must cost its
 sample, not read the header of every group or list and hash every row
@@ -38441,6 +38443,44 @@ on each platform, against a longer build.
 the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
+
+#### D3200. A table made gathers its first statistics on the thread of the plan that asks, once rows are committed to it
+
+A table made in this run had no statistics until the maintenance thread
+made its first pass, which the end of the transaction committing its
+rows asks for (D31, D473, D2810). A plan made before that pass ended was
+made on the fixed selectivities, and one made after it on the table's
+statistics. Which a plan was made on turned on which thread came first.
+So the same statement could be planned two ways just after its tables
+were filled. Of a small table it was planned badly, as an equality was
+taken to keep a hundredth of its rows, none of a table of a few dozen.
+A graph's edge was then read by a scan of its adjacency index and a hash
+join, where the statistics have it walked from the vertex bound before.
+
+So the plan that first asks for the statistics of a table made, once
+rows are committed to it, gathers them itself, as the plan first asking
+of a table opened does (D1092). Plans asking meanwhile wait for that
+pass, and a first pass of the maintenance thread holds the same lock, so
+a plan asking during it waits for it too (D1158). The pass is made once,
+and bounded as a table of more than twice the sample's rows is sampled.
+A table no row is committed to makes no pass, and a later pass is the
+maintenance thread's, so D473 still keeps a table no plan reads from
+being gathered. The test `a_table_made_gathers_its_first_statistics_once_rows_are_committed`
+holds it, and the graph's test of Expand walked either way is planned
+the same at each run.
+
+#### D3201. Statistics whose pass found no row are not given of a table holding rows
+
+A pass of a table that held no row finds no value of any column. Read
+after rows were committed, its statistics had every comparison keep
+none of them, as a column with no least value holds none. A table
+emptied and filled again was so planned as if each filter left nothing,
+until its next pass, which the rows written make due (D1464).
+
+So statistics whose pass found no row are not given while the table
+holds rows. The planner estimates on the fixed selectivities, as of a
+table it has no statistics of, and the maintenance thread gathers them
+again. Of a table still empty they are given as they are.
 
 ## 2. Project layout
 
