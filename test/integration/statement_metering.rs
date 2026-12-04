@@ -114,15 +114,18 @@ fn latency_buckets_sum_to_the_calls() {
     assert_eq!(one(&s, bounds), "0", "every bucket's bounds");
 }
 
-/// Verifies: [EXTENSION] RULES.md D2545, D2546. A query's plan identifier
-/// is the same from one run to the next, its literals changed, as a
-/// session's first two statements read the CPU clock and note their plans,
-/// and as a prepared statement runs it. Another plan, a search of the key's index, has
+/// Verifies: [EXTENSION] RULES.md D2545, D2546, D2892. A query's plan
+/// identifier is the same from one run to the next, its literals changed,
+/// as the first two statements of a session of a database opened anew,
+/// which has learnt no rate of reads yet, read the CPU clock and note their
+/// plans, and as a prepared statement runs it. Another plan, a search of the key's index, has
 /// another. A statement that read rows by no plan has none.
 #[test]
 fn the_same_plan_has_the_same_identifier() {
     let scratch = Scratch::new("statement-metering-plans");
-    let db = filed(&scratch);
+    drop(filed(&scratch));
+    let db = Database::new();
+    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
     let s = db.session("APP");
     rows(&s, "SELECT K FROM T WHERE V = 3").unwrap();
     rows(&s, "SELECT K FROM T WHERE V = 4").unwrap();
