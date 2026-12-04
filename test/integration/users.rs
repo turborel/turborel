@@ -13,6 +13,7 @@ mod cutoff;
 mod default_roles;
 mod logged;
 mod operator;
+mod pinned;
 mod protected;
 mod reach;
 mod replication_admin;

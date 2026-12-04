@@ -78,7 +78,7 @@ impl State {
         if let Some(v) = &value {
             let given = settings::accepted(&canonical, &definition.kind, v)?;
             self.key_taken(key, &given)?;
-            self.room_taken(key, &given)?;
+            self.value_taken(key, &given)?;
             let missing = match (&definition.kind, &given) {
                 (Kind::Engine, Value::Char(engine)) => !self.engines.contains_key(engine.as_str()),
                 (Kind::IndexMethod, Value::Char(method)) => !self.methods.contains_key(method.as_str()),

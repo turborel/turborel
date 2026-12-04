@@ -4,7 +4,8 @@
 //! INFORMATION_SCHEMA.SETTINGS as NODE, and tells the others its room under
 //! its own STORAGE.MAX_BYTES, so the primary refuses a change any member
 //! has no room for. That holds after a member restarts and after the
-//! primary fails over.
+//! primary fails over, and so does USERS.PINNED, so the primary after the
+//! failover refuses to drop the user pinned (RULES.md D3381).
 
 use turborel_test_support::Scratch;
 use turborel_test_support::tls::pki;
@@ -12,13 +13,18 @@ use turborel_test_support::tls::pki;
 use crate::program::{Running, config, running};
 use crate::replication::{connect, done_at, eventually, line, rows_at};
 
-/// The node's settings each file gives but STORAGE.MAX_BYTES, as SETTINGS
-/// shows them, in the order of their names.
+/// The node's settings each file gives before STORAGE.MAX_BYTES in the
+/// order of their names, as SETTINGS shows them.
 const OTHERS: [&str; 3] = ["BACKUP.TARGETS,dir:/backups,NODE", "MEMORY.LIMIT_BYTES,2147483648,NODE", "PLUGINS.REQUIRE_SIGNED,ON,NODE"];
 
 /// What a member shows of the node's settings its file gives.
 const SHOWN: &str = "SELECT SETTING_NAME, TRIM(SETTING_VALUE), TRIM(VALUE_SOURCE) FROM INFORMATION_SCHEMA.SETTINGS WHERE SETTING_NAME IN \
-                     ('STORAGE.MAX_BYTES', 'MEMORY.LIMIT_BYTES', 'BACKUP.TARGETS', 'PLUGINS.REQUIRE_SIGNED') ORDER BY SETTING_NAME";
+                     ('STORAGE.MAX_BYTES', 'MEMORY.LIMIT_BYTES', 'BACKUP.TARGETS', 'PLUGINS.REQUIRE_SIGNED', 'USERS.PINNED') \
+                     ORDER BY SETTING_NAME";
+
+/// USERS.PINNED as each file gives it and SETTINGS shows it, after
+/// STORAGE.MAX_BYTES in the order of their names.
+const PINNED: &str = "USERS.PINNED,SVC,NODE";
 
 /// A room no test fills.
 const ROOMY: u64 = 1_099_511_627_776;
@@ -29,7 +35,7 @@ fn file(scratch: &Scratch, me: usize, max: u64) -> String {
     let path = scratch.path(&format!("node{me}.toml"));
     let text = format!(
         "[STORAGE]\nMAX_BYTES = {max}\n\n[MEMORY]\nLIMIT_BYTES = 2_147_483_648\n\n[BACKUP]\nTARGETS = 'dir:/backups'\n\n\
-         [PLUGINS]\nREQUIRE_SIGNED = 'ON'\n"
+         [PLUGINS]\nREQUIRE_SIGNED = 'ON'\n\n[USERS]\nPINNED = 'SVC'\n"
     );
     std::fs::write(&path, text).unwrap();
     path.display().to_string()
@@ -39,7 +45,7 @@ fn file(scratch: &Scratch, me: usize, max: u64) -> String {
 /// STORAGE.MAX_BYTES at `max`: the rows of `SHOWN`, and those expected.
 fn shown(node: &Running, max: u64) -> (Vec<String>, Vec<String>) {
     let mut expected: Vec<String> = OTHERS.iter().map(|o| (*o).to_owned()).collect();
-    expected.push(format!("STORAGE.MAX_BYTES,{max},NODE"));
+    expected.extend([format!("STORAGE.MAX_BYTES,{max},NODE"), PINNED.to_owned()]);
     let mut seen = Vec::new();
     eventually(|| {
         seen = rows_at(node, "X", SHOWN);
@@ -55,6 +61,15 @@ fn refused(node: &Running, k: u32) -> Option<String> {
     let done = c.query(&format!("INSERT INTO T VALUES ({k})")).and_then(|_| c.query("COMMIT WORK"));
     let state = done.err().map(|e| e.sqlstate);
     drop(c.query("ROLLBACK WORK"));
+    drop(c.terminate());
+    state
+}
+
+/// The SQLSTATE `sql` run by the owner at `node` is refused with, none if
+/// it is committed.
+fn owners(node: &Running, sql: &str) -> Option<String> {
+    let mut c = connect(node, "OWNER");
+    let state = c.query(sql).and_then(|_| c.query("COMMIT WORK")).err().map(|e| e.sqlstate);
     drop(c.terminate());
     state
 }
@@ -76,13 +91,15 @@ fn stop(node: Running) {
     thread.join().unwrap().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D3320, D1483. Three members started from
+/// Verifies: [DESIGN] RULES.md D3320, D1483, D3381. Three members started from
 /// configuration files, each giving STORAGE.MAX_BYTES, MEMORY.LIMIT_BYTES,
-/// BACKUP.TARGETS and PLUGINS.REQUIRE_SIGNED, show each with its file's
-/// value and source NODE, the backups as the primary does. Member 3,
+/// BACKUP.TARGETS, PLUGINS.REQUIRE_SIGNED and USERS.PINNED, show each
+/// with its file's value and source NODE, the backups as the primary does.
+/// The owner makes SVC, pinned once made (RULES.md D3384). Member 3,
 /// restarted with a file whose limit leaves it no room, shows it as NODE
 /// and has the primary refuse a change with SQLSTATE 53100. The primary
-/// stopped, the next one, either backup, refuses as well, and both show
+/// stopped, the next one, either backup, refuses as well, refuses the
+/// owner's DROP USER of SVC with SQLSTATE 42T05, and both show
 /// their files' values. The first, started again as a backup, shows its
 /// own. Regression test (R-TEST-7). A backup deferred its file's settings
 /// until it served as primary, so it showed STORAGE.MAX_BYTES 0 DEFAULT
@@ -99,6 +116,7 @@ fn every_member_takes_its_nodes_settings_from_its_file() {
         assert_eq!(seen, expected, "member {}", me + 1);
     }
     assert_eq!(refused(&nodes[0], 1), None, "every member has room");
+    assert_eq!(owners(&nodes[0], "CREATE USER SVC CERTIFICATE"), None, "made after the start, so pinned once made");
 
     stop(nodes.remove(2));
     nodes.push(member(&scratch, (3, &ports), &pki, 1));
@@ -112,6 +130,7 @@ fn every_member_takes_its_nodes_settings_from_its_file() {
     assert!(eventually(|| nodes.iter().any(is_primary)), "a backup serves the next view");
     let primary = nodes.iter().find(|n| is_primary(n)).unwrap();
     assert!(eventually(|| refused(primary, 3).as_deref() == Some("53100")), "refused after the failover");
+    assert_eq!(owners(primary, "DROP USER SVC").as_deref(), Some("42T05"), "pinned after the failover");
     for (node, max) in nodes.iter().zip([ROOMY, 1]) {
         let (seen, expected) = shown(node, max);
         assert_eq!(seen, expected, "after the failover");

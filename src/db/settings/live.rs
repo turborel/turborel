@@ -9,15 +9,34 @@
 //!
 //! A growth is reserved of the memory budget. So a change the budget has
 //! no room for is refused before it is made (SQLCODE -918), and leaves the
-//! setting as it was, as a failed statement leaves no effect.
+//! setting as it was, as a failed statement leaves no effect. A list of
+//! USERS.PINNED is read as names before it is taken, so one malformed is
+//! refused and the users pinned stay as they were (RULES.md D3381).
 
 use super::super::{Database, State};
 use crate::error::{Code, Result, SqlError};
-use crate::settings::{self, STORAGE_CACHE_BYTES};
+use crate::settings::{self, STORAGE_CACHE_BYTES, USERS_PINNED, pinned_users};
 use crate::threads::Follower;
 use crate::value::{Decimal, Value};
 
 impl State {
+    /// Refuses `value` of the setting `key` as `room_taken` does, or if it
+    /// is USERS.PINNED and names no list of users (RULES.md D3381).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 of a list malformed; those of `room_taken`.
+    pub(super) fn value_taken(&self, key: settings::Key, value: &Value) -> Result<()> {
+        if let Value::Char(list) = value
+            && key == USERS_PINNED
+            && pinned_users(list).is_none()
+        {
+            let why = format!("[EXTENSION] RULES.md D3381: USERS.PINNED takes user names by commas, each as SQL writes it, not {list}");
+            return Err(SqlError::new(Code::Api, why));
+        }
+        self.room_taken(key, value)
+    }
+
     /// Refuses `value` of the setting `key` if it is STORAGE.POOL_BYTES or
     /// STORAGE.CACHE_BYTES, of a pool or cache made, and its growth would
     /// take what the budget reserves past its limit.
@@ -25,7 +44,7 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -918 if the budget has no room for the growth.
-    pub(super) fn room_taken(&self, key: settings::Key, value: &Value) -> Result<()> {
+    fn room_taken(&self, key: settings::Key, value: &Value) -> Result<()> {
         let made = if key == settings::POOL_BYTES {
             self.rekey.data().is_some() || self.pages.made_bytes().is_some()
         } else if key == STORAGE_CACHE_BYTES {

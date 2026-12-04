@@ -6,10 +6,14 @@
 //! holds it alike. STATEMENT_LOG.RETAIN_DAYS and STATEMENT_LOG.RETAIN_BYTES
 //! bound the log of statements (`db/users/statement_log.rs`, RULES.md
 //! D2986), and are the database's too, so every member removes the same
-//! entries.
+//! entries. USERS.PINNED, the node's, keeps the sign-in and protection of
+//! the users it names out of every statement's reach (`limits/pinned.rs`).
+
+mod pinned;
 
 use super::builtin::{DATABASE, at_least, defined, text, whole};
 use super::{Definition, Key, Kind, OFF, SWITCHES};
+pub use pinned::{USERS_PINNED, pinned_users};
 
 /// STORAGE.MAX_BYTES, at its key's place after the debugger's.
 pub const STORAGE_MAX_BYTES: Key = Key(98);
@@ -33,11 +37,11 @@ const RETAIN_DAYS: i128 = 30;
 const RETAIN_BYTES: i128 = 16 << 20;
 
 /// The settings of the storage, the spreading of parts, the hold, the
-/// memory and the log of statements, in the order of their keys, after
-/// `definitions`'.
+/// memory, the log of statements and the users pinned, in the order of
+/// their keys, after `definitions`'.
 pub(super) fn later() -> impl Iterator<Item = Definition> {
     let storage = super::storage::definitions().into_iter().chain(super::spread::definitions());
-    storage.chain(super::hold::definitions()).chain(super::memory::definitions()).chain(statement_log())
+    storage.chain(super::hold::definitions()).chain(super::memory::definitions()).chain(statement_log()).chain(pinned::definitions())
 }
 
 /// The bounds of the log of statements, the database's (RULES.md D2986).
