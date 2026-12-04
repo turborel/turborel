@@ -109,7 +109,8 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
         group.settle();
     }
     let primary = [TWO, THREE].into_iter().find(|&id| group.node(id).consensus.describe().contains("serving true"));
-    let primary = primary.unwrap_or_else(|| panic!("{} | {}", group.node(TWO).consensus.describe(), group.node(THREE).consensus.describe()));
+    let primary =
+        primary.unwrap_or_else(|| panic!("{} | {}", group.node(TWO).consensus.describe(), group.node(THREE).consensus.describe()));
     group.step(primary, Input::Append(record("c")));
     group.settle();
     group.tick();
