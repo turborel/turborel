@@ -18,7 +18,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// A link to `target` on loopback, listening at once.
+    /// A link to `target` at localhost, listening at once.
     pub fn to(target: u16) -> Link {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -31,7 +31,9 @@ impl Link {
                     drop(from);
                     continue;
                 }
-                let Ok(to) = TcpStream::connect(("127.0.0.1", target)) else { continue };
+                // The nodes listen at localhost, which may be either
+                // loopback, so each is tried as the nodes' own links do.
+                let Ok(to) = TcpStream::connect(("localhost", target)) else { continue };
                 held.lock().unwrap().extend([from.try_clone().unwrap(), to.try_clone().unwrap()]);
                 pass(from.try_clone().unwrap(), to.try_clone().unwrap());
                 pass(to, from);

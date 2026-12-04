@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use turborel::disk::io::FileSystem;
 use turborel::error::{Result, SqlError, SqlState};
@@ -50,7 +51,15 @@ pub struct LogMember {
     relay: Arc<Relay>,
     /// The member last seen serving as primary, 0 if none.
     primary: Arc<AtomicU32>,
+    /// The longest a sync is held before it is answered with the log as
+    /// it is, so the writer asks again (`waiting`).
+    sync_wait: Duration,
 }
+
+/// \[DESIGN\] The longest a member holds a sync unless told otherwise,
+/// for a member made without a node's tick, as a test's or a simulator's.
+/// A log node tells its own, below its writers' wait.
+const SYNC_WAIT: Duration = Duration::from_secs(10);
 
 /// A watch telling the server's, and noting the primary of each view.
 struct Seen {
@@ -147,14 +156,21 @@ impl LogMember {
         };
         let driver = Driver::new(parts);
         driver.join(relay.state().through)?;
-        Ok(LogMember { group, driver, relay, primary })
+        Ok(LogMember { group, driver, relay, primary, sync_wait: SYNC_WAIT })
+    }
+
+    /// \[EXTENSION\] It, holding a sync `most` at the longest before it
+    /// answers with the log as it is.
+    #[must_use]
+    pub fn waiting(self, most: Duration) -> LogMember {
+        LogMember { sync_wait: most, ..self }
     }
 
     /// \[EXTENSION\] The member of `group` over a driver and relay made
     /// elsewhere, as a simulator makes them. It names no primary it saw,
     /// as it watches none.
     pub fn over(group: u64, driver: Arc<Driver>, relay: Arc<Relay>) -> LogMember {
-        LogMember { group, driver, relay, primary: Arc::new(AtomicU32::new(0)) }
+        LogMember { group, driver, relay, primary: Arc::new(AtomicU32::new(0)), sync_wait: SYNC_WAIT }
     }
 
     /// \[EXTENSION\] Its group.
@@ -254,9 +270,11 @@ impl LogMember {
         if serving != view {
             return Err(in_doubt(through, view));
         }
-        let log = self.relay.log().ok_or_else(not_serving)?;
+        if self.relay.log().is_none() {
+            return Err(not_serving());
+        }
         if wait && self.committed() < through {
-            log.sync(through)?;
+            self.driver.synced_within(through, self.sync_wait)?;
         }
         Ok(Answer::Synced(self.committed()))
     }

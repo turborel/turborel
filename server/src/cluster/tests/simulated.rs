@@ -133,7 +133,7 @@ impl Ask for Pages {
         }
         Ok(self.node.answer(request))
     }
-    fn address(&self) -> &str {
+    fn address(&self) -> &'static str {
         "pages"
     }
 }
@@ -150,7 +150,7 @@ fn make_vr(members: &[Member], me: ReplicaId, recovered: Option<Recovered>) -> B
 /// A client of range 1 asking the simulator's members.
 fn client(sim: &Arc<Sim>) -> Arc<LogClient> {
     let member = |index: usize| -> Arc<dyn Ask> { Arc::new(SimMember { sim: Arc::clone(sim), index, address: format!("log{index}") }) };
-    let nodes: BTreeMap<u32, Arc<dyn Ask>> = (0..3_usize).map(|i| (u32::try_from(i).unwrap() + 1, member(i))).collect();
+    let nodes: BTreeMap<u32, Arc<dyn Ask>> = (1..=3_u32).zip(0..3_usize).map(|(id, i)| (id, member(i))).collect();
     Arc::new(LogClient::over(1, nodes, (TICK.saturating_mul(100), TICK)))
 }
 
@@ -167,7 +167,7 @@ fn write(db: &Database, sim: &Sim) -> Vec<u64> {
     let mut committed = Vec::new();
     let mut next = 0_u64;
     while !sim.calm() {
-        next += 1;
+        next = next.checked_add(1).unwrap();
         let s = db.session("APP");
         if s.run(&format!("INSERT INTO T VALUES ({next})")).and_then(|_| s.commit()).is_ok() {
             committed.push(next);
@@ -246,7 +246,7 @@ fn page_and_compute_nodes_converge_over_a_simulated_log() {
     db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE TABLE T (K BIGINT PRIMARY KEY)").unwrap();
     let committed = write(&db, &sim);
     assert!(committed.len() > 20, "{} rows committed", committed.len());
-    let holds_all = |db: &Database| held(db).is_some_and(|rows| committed.iter().all(|k| rows.contains(k)));
+    let holds_all = |node: &Database| held(node).is_some_and(|rows| committed.iter().all(|k| rows.contains(k)));
     assert!(eventually(|| holds_all(&db)), "the compute node holds every row committed");
     assert!(eventually(|| pages.database(1).is_some_and(|p| held(&p) == held(&db))), "the page node follows");
     let (second, again) = compute_node(&sim, &pages);

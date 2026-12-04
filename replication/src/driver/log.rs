@@ -15,6 +15,7 @@
 //! the directory's `log/`.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use turborel::db::{LogStorage, OpenedLog, StorePlace};
 use turborel::disk::io::Durability;
@@ -98,6 +99,28 @@ impl Driver {
                 return Err(not_taken());
             }
             drop(core);
+            self.wait.wait(self)?;
+        }
+    }
+
+    /// \[EXTENSION\] Waits up to `most` for `through` to be committed, as a
+    /// log's sync waits with no bound, and gives whether it is. A log
+    /// service's member answers a writer's sync so, its node stopping or
+    /// its group no longer able to commit holding no thread for longer
+    /// (RULES.md D3102).
+    ///
+    /// # Errors
+    ///
+    /// As a sync's.
+    pub fn synced_within(self: &Arc<Self>, through: Lsn, most: Duration) -> Result<bool> {
+        let began = Instant::now();
+        loop {
+            if let Some(synced) = self.synced(through) {
+                return synced.map(|()| true);
+            }
+            if began.elapsed() >= most {
+                return Ok(false);
+            }
             self.wait.wait(self)?;
         }
     }

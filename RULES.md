@@ -39134,7 +39134,11 @@ holds the commit in doubt as a replica's does (D25), resolving it by
 reading the log again after it claims again. Appends are asked once,
 since asked again they might be appended twice. Status, reads and syncs
 are asked again within the writer's wait, of each log node in turn,
-starting at the primary last named.
+starting at the primary last named. A member holds a sync half the
+writer's wait at most and then answers with the log as it is, and a
+writer told a position short of its own asks again within its wait. So
+a sync that a group no longer able to commit cannot answer holds no
+thread of the node for long, and the node stops at once.
 
 #### D3103. Log and page nodes take every link at one listener, routed by the offer's group and kind
 

@@ -193,22 +193,42 @@ impl LogClient {
     ///
     /// As `ask`; SQLCODE -919 if the view ended, so the record is in doubt.
     pub fn sync(&self, through: Lsn, view: u64) -> Result<Lsn> {
-        let answer = self.ask(&Request::Sync { group: self.group, through, view }, true)?;
-        match answer {
-            Answer::Synced(at) => (at >= through).then_some(at).ok_or_else(|| unexpected("a sync", &answer)),
-            Answer::Done
-            | Answer::Status(_)
-            | Answer::Claimed { .. }
-            | Answer::Appended { .. }
-            | Answer::Records { .. }
-            | Answer::Pinned(_)
-            | Answer::Bytes(_)
-            | Answer::Names(_)
-            | Answer::Size(_)
-            | Answer::Refused(_) => Err(unexpected("a sync", &answer)),
+        let deadline = Instant::now().checked_add(self.wait.0).unwrap_or_else(Instant::now);
+        loop {
+            let answer = self.ask(&Request::Sync { group: self.group, through, view }, true)?;
+            // A member holds a sync a while at most, and answers with the
+            // log as it is, so a sync not reached yet is asked again.
+            if let Answer::Synced(at) = answer
+                && at < through
+                && Instant::now() < deadline
+            {
+                thread::sleep(self.wait.1);
+                continue;
+            }
+            return synced(&answer, through);
         }
     }
+}
 
+/// The position `answer`, to a sync through `through`, says the log is
+/// committed through.
+fn synced(answer: &Answer, through: Lsn) -> Result<Lsn> {
+    match answer {
+        Answer::Synced(at) => (*at >= through).then_some(*at).ok_or_else(|| unexpected("a sync", answer)),
+        Answer::Done
+        | Answer::Status(_)
+        | Answer::Claimed { .. }
+        | Answer::Appended { .. }
+        | Answer::Records { .. }
+        | Answer::Pinned(_)
+        | Answer::Bytes(_)
+        | Answer::Names(_)
+        | Answer::Size(_)
+        | Answer::Refused(_) => Err(unexpected("a sync", answer)),
+    }
+}
+
+impl LogClient {
     /// \[EXTENSION\] The records committed from `from`, of about `most`
     /// bytes, and through where the log is committed.
     ///

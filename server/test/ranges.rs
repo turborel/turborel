@@ -120,25 +120,29 @@ fn concurrent_transfers_over_ranges_keep_the_total() {
         let workers: Vec<_> = (1..=4u64)
             .map(|me| {
                 let ranges = client(&servers, me, Duration::from_secs(30));
-                scope.spawn(move || {
-                    let mut done = 0u32;
-                    for i in 0..40usize {
-                        let (from, to) = (accounts[(i + usize::try_from(me).unwrap()) % 4], accounts[(i * 3 + 1) % 4]);
-                        if from != to && transfer(&ranges, from, to).is_ok() {
-                            done += 1;
-                        }
-                        if i % 10 == 0 {
-                            assert_eq!(total(&ranges, &accounts), 400, "an audit by client {me}");
-                        }
-                    }
-                    done
-                })
+                scope.spawn(move || transfers(&ranges, me, &accounts))
             })
             .collect();
         workers.into_iter().map(|w| w.join().unwrap()).sum()
     });
     assert!(committed > 20, "{committed} transfers committed");
     assert_eq!(total(&first, &accounts), 400);
+}
+
+/// Forty transfers among `accounts` by client `me`, auditing the total
+/// every tenth, giving how many committed.
+fn transfers(ranges: &Arc<Ranges>, me: u64, accounts: &[&str; 4]) -> u32 {
+    let mut done = 0u32;
+    for i in 0..40usize {
+        let (from, to) = (accounts[(i + usize::try_from(me).unwrap()) % 4], accounts[(i * 3 + 1) % 4]);
+        if from != to && transfer(ranges, from, to).is_ok() {
+            done += 1;
+        }
+        if i % 10 == 0 {
+            assert_eq!(total(ranges, accounts), 400, "an audit by client {me}");
+        }
+    }
+    done
 }
 
 /// Verifies: [EXTENSION] RULES.md D3109. A transaction whose coordinator

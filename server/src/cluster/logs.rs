@@ -164,7 +164,9 @@ impl Groups {
         };
         let configuration: Configuration = config.members.1.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
         let files = MemberFiles { fs, dir, members: (configuration, config.members.0), new, retain_bytes: config.retain_bytes };
-        let member = Arc::new(LogMember::open(group, &files, joined)?);
+        // A sync is held half a writer's wait at most, so it is answered
+        // before the writer gives up and asks again.
+        let member = Arc::new(LogMember::open(group, &files, joined)?.waiting(config.tick.saturating_mul(50)));
         let relay: Arc<dyn Standby> = Arc::<turborel_replication::service::Relay>::clone(member.relay());
         let jobs = Database::new();
         let job = DriverJob::add_over(&jobs, member.driver(), config.tick, relay)?;
