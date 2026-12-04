@@ -181,9 +181,15 @@ impl Serve for Groups {
                 Ok(_) => Answer::Done,
                 Err(e) => Answer::Refused(Refusal::Failed(e.to_string())),
             },
-            Request::Status { .. } => {
-                Answer::Status(Status { known: false, serving: false, committed: Lsn(0), epoch: 0, leader: String::new(), floor: Lsn(0) })
-            }
+            Request::Status { .. } => Answer::Status(Status {
+                known: false,
+                serving: false,
+                committed: Lsn(0),
+                epoch: 0,
+                leader: String::new(),
+                nonce: 0,
+                floor: Lsn(0),
+            }),
             Request::Claim { .. }
             | Request::Append { .. }
             | Request::Sync { .. }

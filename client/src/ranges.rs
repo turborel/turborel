@@ -311,7 +311,7 @@ impl Txn {
         let status = match decided {
             Ok(status) => status,
             Err(RangeError::Unknown(_) | RangeError::Failed(_)) => self.ask_again(anchor)?,
-            Err(e) => return Err(e),
+            Err(RangeError::Conflict(why)) => return Err(RangeError::Conflict(why)),
         };
         if status != Status::Committed {
             self.abandon(anchor);
@@ -363,6 +363,9 @@ impl Txn {
                     return Err(RangeError::Conflict(format!("range {range} holds a write after {}", self.at)));
                 }
                 steps::Prepared::ReadAt(read) => past = past.max(Some(read)),
+                steps::Prepared::Intent(key, ..) => {
+                    return Err(RangeError::Conflict(format!("{key} of range {range} holds an intent still pending")));
+                }
             }
         }
         Ok(past)
@@ -372,13 +375,10 @@ impl Txn {
     fn prepare_range(&self, range: u64, writes: &[(&str, &str)], anchor: u64) -> Result<steps::Prepared> {
         let ranges = &self.ranges;
         for _ in 0..RESOLVES {
-            match ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))? {
-                steps::Prepared::Intent(key, tx, theirs) => {
-                    if !ranges.resolve(range, &key, (&tx, theirs))? {
-                        std::thread::sleep(Duration::from_millis(2));
-                    }
-                }
-                done => return Ok(done),
+            let prepared = ranges.on(range, |c| steps::prepare(c, &ranges.schema, writes, (&self.name, self.at, anchor)))?;
+            let steps::Prepared::Intent(key, tx, theirs) = prepared else { return Ok(prepared) };
+            if !ranges.resolve(range, &key, (&tx, theirs))? {
+                std::thread::sleep(Duration::from_millis(2));
             }
         }
         Err(RangeError::Conflict(format!("range {range} holds another transaction's intent still pending")))

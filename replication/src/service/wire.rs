@@ -141,6 +141,9 @@ pub struct Status {
     pub epoch: u64,
     /// Where the writer of the claim takes clients.
     pub leader: String,
+    /// The nonce of the claim's writer, so a writer knows a claim of its
+    /// own whose answer it never had.
+    pub nonce: u64,
     /// The floor told it, below which records may go.
     pub floor: Lsn,
 }
@@ -425,13 +428,14 @@ fn put_status(out: &mut Vec<u8>, status: &Status) {
     out.put_u64(status.committed.0);
     out.put_u64(status.epoch);
     out.put_str(&status.leader);
+    out.put_u64(status.nonce);
     out.put_u64(status.floor.0);
 }
 
 /// The status `r` holds next.
 fn status(r: &mut Reader<'_>) -> Result<Status> {
     let (known, serving) = (r.u8()? != 0, r.u8()? != 0);
-    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, floor: Lsn(r.u64()?) })
+    Ok(Status { known, serving, committed: Lsn(r.u64()?), epoch: r.u64()?, leader: r.str()?, nonce: r.u64()?, floor: Lsn(r.u64()?) })
 }
 
 /// Writes the records read, through where the log is committed and each

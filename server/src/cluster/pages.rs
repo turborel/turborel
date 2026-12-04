@@ -95,7 +95,7 @@ struct Ranges {
 /// \[EXTENSION\] A page node started.
 pub struct PageNode {
     ranges: Arc<Ranges>,
-    hub: Arc<Hub>,
+    hub: Option<Arc<Hub>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -129,19 +129,33 @@ impl PageNode {
     pub fn start(db: &Database, runtime: &Handle, store: Arc<dyn BackupTarget>, config: PagesConfig) -> Result<PageNode> {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
-        let ranges = config
-            .ranges
-            .iter()
-            .map(|&range| {
-                let client = Arc::new(LogClient::new(range, &config.log_nodes, tls.as_ref(), (wait, config.tick)));
-                (range, Arc::new(Range { number: range, client, open: OnceLock::new() }))
-            })
-            .collect();
+        let client = |&range: &u64| (range, Arc::new(LogClient::new(range, &config.log_nodes, tls.as_ref(), (wait, config.tick))));
+        let clients = config.ranges.iter().map(client).collect();
         let (listen, tick) = (config.listen.clone(), config.tick);
-        let ranges = Arc::new(Ranges { kept: ranges, store, stopping: AtomicBool::new(false), config });
-        let serve: Arc<dyn Serve> = Arc::<Ranges>::clone(&ranges);
+        let mut node = PageNode::start_over(db, store, config, clients)?;
+        let serve: Arc<dyn Serve> = Arc::<Ranges>::clone(&node.ranges);
         let hub = Arc::new(Hub::new(db, (listen, tick), serve)?);
         hub.serve(runtime, db)?;
+        node.hub = Some(hub);
+        Ok(node)
+    }
+
+    /// \[EXTENSION\] Starts as `start` does with no listener, each range
+    /// followed through its client of `clients`, as a simulator gives them
+    /// and asks it through `answer`.
+    ///
+    /// # Errors
+    ///
+    /// As a thread cannot be made.
+    pub fn start_over(
+        db: &Database,
+        store: Arc<dyn BackupTarget>,
+        config: PagesConfig,
+        clients: BTreeMap<u64, Arc<LogClient>>,
+    ) -> Result<PageNode> {
+        let range = |(number, client): (u64, Arc<LogClient>)| (number, Arc::new(Range { number, client, open: OnceLock::new() }));
+        let kept = clients.into_iter().map(range).collect();
+        let ranges = Arc::new(Ranges { kept, store, stopping: AtomicBool::new(false), config });
         let mut threads = Vec::new();
         for range in ranges.kept.values() {
             let (keeping, of) = (Arc::clone(&ranges), Arc::clone(range));
@@ -152,7 +166,13 @@ impl PageNode {
                 .map_err(|e| SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D3106: no thread for a range: {e}")))?;
             threads.push(thread);
         }
-        Ok(PageNode { ranges, hub, threads: Mutex::new(threads) })
+        Ok(PageNode { ranges, hub: None, threads: Mutex::new(threads) })
+    }
+
+    /// \[EXTENSION\] Its answer to a compute node's `request`, as its
+    /// listener gives it.
+    pub fn answer(&self, request: &Request) -> Answer {
+        self.ranges.answer(request)
     }
 
     /// \[EXTENSION\] Through where it replayed `range`, if it opened it.
@@ -169,7 +189,9 @@ impl PageNode {
     /// \[EXTENSION\] Stops the node: its hub, then each range's thread,
     /// then each range's database, closed.
     pub fn stop(&self) {
-        self.hub.stop();
+        if let Some(hub) = &self.hub {
+            hub.stop();
+        }
         self.ranges.stopping.store(true, Ordering::Release);
         for thread in self.threads.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
             // A thread that panicked has nothing more to stop.

@@ -186,16 +186,27 @@ impl LogMember {
 
     /// \[EXTENSION\] What it holds of the group.
     pub fn status(&self) -> Status {
+        self.caught_up();
         let state = self.relay.state();
         let (epoch, leader) = self.relay.current();
         let serving = self.driver.serving().is_some();
-        Status { known: true, serving, committed: self.committed(), epoch, leader, floor: state.floor }
+        let nonce = self.relay.current_nonce();
+        Status { known: true, serving, committed: self.committed(), epoch, leader, nonce, floor: state.floor }
     }
 
     /// \[EXTENSION\] The answer to `request`, a sync waiting for its
     /// position if `wait` says, as the module's documentation tells.
     pub fn handle(&self, request: &Request, wait: bool) -> Answer {
         self.answer(request, wait).unwrap_or_else(|e| Answer::Refused(self.refusal(&e)))
+    }
+
+    /// Its relay given what its log committed, as a primary's is given
+    /// nothing by its driver. One that fails is tried again at the next
+    /// status or read, as the relay keeps what it had.
+    fn caught_up(&self) {
+        if self.driver.serving().is_some() {
+            let _again = self.relay.catch_up(self.driver.committed());
+        }
     }
 
     /// The refusal `e` is: a member serving as no primary names the one it
@@ -253,6 +264,7 @@ impl LogMember {
     /// the service's own left out. Records let go are refused, as the
     /// client must begin from a checkpoint past them.
     fn read(&self, from: Lsn, most: u32) -> Result<Answer> {
+        self.caught_up();
         let committed = self.committed();
         let from = from.max(Lsn(1));
         let (most, mut bytes, mut records) = (usize::try_from(most).unwrap_or(usize::MAX), 0_usize, Vec::new());

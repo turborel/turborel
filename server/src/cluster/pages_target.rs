@@ -11,18 +11,19 @@
 //! its own (RULES.md D1534). No object of the page nodes' is changed or
 //! removed by it, as a sweep's removal of one is let be.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use turborel::backup::{BackupTarget, MemoryTarget};
 use turborel::error::{Code, Result, SqlError};
 use turborel_replication::service::{Answer, Refusal, Request};
 
-use crate::replication::Asking;
+use crate::replication::Ask;
 
 /// \[EXTENSION\] A compute node's store over the page nodes.
 pub struct PagesTarget {
     range: u64,
-    pages: Vec<Asking>,
+    pages: Vec<Arc<dyn Ask>>,
     /// The page node it last had an answer from.
     at: AtomicUsize,
     /// The manifest of the checkpoint pinned.
@@ -51,7 +52,7 @@ fn after(name: &str, pinned: u64) -> bool {
 impl PagesTarget {
     /// \[EXTENSION\] The store of `range` over the page nodes `pages`, as
     /// of manifest `pinned`.
-    pub fn new(range: u64, pages: Vec<Asking>, pinned: u64) -> PagesTarget {
+    pub fn new(range: u64, pages: Vec<Arc<dyn Ask>>, pinned: u64) -> PagesTarget {
         PagesTarget { range, pages, at: AtomicUsize::new(0), pinned, own: MemoryTarget::new(&format!("pages:{range}")) }
     }
 
@@ -84,7 +85,7 @@ impl PagesTarget {
     /// # Errors
     ///
     /// SQLCODE -915 if no page node answers with one.
-    pub fn pin(range: u64, pages: &[Asking]) -> Result<(u64, u64)> {
+    pub fn pin(range: u64, pages: &[Arc<dyn Ask>]) -> Result<(u64, u64)> {
         let mut last = failed("CLUSTER.PAGE_NODES names no page node");
         for asking in pages {
             match asking.ask(&Request::Pin { group: range, holder: turborel_replication::nonce() }) {

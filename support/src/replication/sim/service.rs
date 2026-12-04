@@ -62,7 +62,7 @@ pub struct Relays(Arc<Mutex<Vec<Option<(Arc<dyn FileSystem>, Option<Arc<Relay>>)
 
 impl Relays {
     /// Replica `index`'s relay, while it is up.
-    fn relay(&self, index: usize) -> Option<Arc<Relay>> {
+    pub fn relay(&self, index: usize) -> Option<Arc<Relay>> {
         self.0.lock().unwrap().get(index).cloned().flatten().and_then(|(_, relay)| relay)
     }
 }

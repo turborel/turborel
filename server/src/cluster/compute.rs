@@ -35,7 +35,7 @@ use super::client::LogClient;
 use super::pages::range_path;
 use super::pages_target::PagesTarget;
 use super::service_log::{ServiceLog, ServiceLogs};
-use crate::replication::{Asking, client_tls};
+use crate::replication::{Ask, Asking, client_tls};
 
 /// \[DESIGN\] The bytes of records a compute node follows at once.
 const FOLLOW_BYTES: u32 = 4 << 20;
@@ -106,8 +106,19 @@ impl ComputeNode {
         let tls = client_tls(db)?;
         let wait = config.tick.saturating_mul(100);
         let client = Arc::new(LogClient::new(config.range, &config.log_nodes, tls.as_ref(), (wait, config.tick)));
+        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.clone(), wait)) };
+        let pages: Vec<Arc<dyn Ask>> = config.page_nodes.iter().map(asked).collect();
+        ComputeNode::start_over(db, config, (client, pages))
+    }
+
+    /// \[EXTENSION\] Starts as `start` does, over the log service's client
+    /// `client` and the page nodes `pages`, as a simulator gives them.
+    ///
+    /// # Errors
+    ///
+    /// As `start`'s.
+    pub fn start_over(db: &Database, config: &ComputeConfig, (client, pages): (Arc<LogClient>, Vec<Arc<dyn Ask>>)) -> Result<ComputeNode> {
         let log = Arc::new(ServiceLog::new(Arc::clone(&client)));
-        let pages: Vec<Asking> = config.page_nodes.iter().map(|a| Asking::new(a.clone(), tls.clone(), wait)).collect();
         let timing = (config.patience, config.tick);
         patiently(timing, || {
             client.status().and_then(|s| if s.known { Ok(()) } else { Err(refused("the range is made by no log node yet")) })
@@ -185,9 +196,9 @@ impl Writer {
     /// Serves again after the log failed, if the claim in force is still
     /// the node's.
     fn serve_again(&self) -> Result<()> {
-        let held = self.log.epoch();
         let status = self.log.client().status()?;
-        if status.epoch != held {
+        // A claim of its own whose answer was lost is its own still.
+        if status.nonce != self.nonce {
             return Err(refused(&format!(
                 "range {} was claimed by {} since, so it is that writer's",
                 self.log.client().group(),

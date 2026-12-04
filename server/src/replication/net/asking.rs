@@ -55,6 +55,29 @@ trait ReadWrite: Read + Write {}
 
 impl<S: Read + Write> ReadWrite for S {}
 
+/// \[EXTENSION\] What asks one node of the cluster, a link to it or, in a
+/// simulator, the node's handler behind the simulator's network.
+pub trait Ask: Send + Sync {
+    /// The node's answer to `request`.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -919, SQLSTATE 08006, if no answer came, when the request
+    /// may have been taken.
+    fn ask(&self, request: &Request) -> Result<Answer>;
+    /// The node's address, as errors name it.
+    fn address(&self) -> &str;
+}
+
+impl Ask for Asking {
+    fn ask(&self, request: &Request) -> Result<Answer> {
+        Asking::ask(self, request)
+    }
+    fn address(&self) -> &str {
+        Asking::address(self)
+    }
+}
+
 /// \[EXTENSION\] A link to one node.
 pub struct Asking {
     address: String,

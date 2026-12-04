@@ -18,6 +18,7 @@ use turborel_replication::{Lsn, ReplicaId};
 use turborel_test_support::Scratch;
 
 mod nodes;
+mod simulated;
 
 use super::client::LogClient;
 use super::logs::{LogConfig, LogNode};

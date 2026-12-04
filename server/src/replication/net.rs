@@ -54,7 +54,7 @@ use turborel_replication::capabilities::OFFERS;
 use turborel_replication::driver::Inbox;
 use turborel_replication::{Capabilities, Configuration, Member, ReplicaId, Transport};
 
-pub use self::asking::{Asking, client_tls};
+pub use self::asking::{Ask, Asking, client_tls};
 pub(super) use self::frames::{host_and_port, read_frame, within, write_frame};
 use self::hello::Offer;
 pub use self::hub::{Hub, SERVICE_HELLO, Serve};

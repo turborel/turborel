@@ -24,7 +24,7 @@ fn requests() -> Vec<Request> {
 
 /// One answer of each kind, and each refusal.
 fn answers() -> Vec<Answer> {
-    let status = Status { known: true, serving: true, committed: Lsn(9), epoch: 4, leader: "c1:7400".into(), floor: Lsn(2) };
+    let status = Status { known: true, serving: true, committed: Lsn(9), epoch: 4, leader: "c1:7400".into(), nonce: 7, floor: Lsn(2) };
     vec![
         Answer::Done,
         Answer::Status(status),

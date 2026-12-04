@@ -230,6 +230,12 @@ impl Relay {
         (kept.current.0, kept.current.2.clone())
     }
 
+    /// \[EXTENSION\] The nonce of the writer of the claim in force in the
+    /// log held here.
+    pub fn current_nonce(&self) -> u64 {
+        self.kept().current.1
+    }
+
     /// \[EXTENSION\] Appends `records`, a client's, to the log, if this
     /// member serves as primary and `epoch` is the claim in force. Claims
     /// and appends take turns, so none slips between the check and the
@@ -262,6 +268,24 @@ impl Relay {
         let at = log.append(&claim(nonce, address))?;
         kept.current = (at.0, nonce, address.to_owned());
         Ok(at)
+    }
+
+    /// \[EXTENSION\] Takes the records its log committed through
+    /// `committed` past those it was given, as a primary is given none, so
+    /// it knows the claims and floors committed and lets go the log below
+    /// a floor risen (RULES.md D3101).
+    ///
+    /// # Errors
+    ///
+    /// As the log's reads, or the state's write.
+    pub fn catch_up(&self, committed: Lsn) -> Result<()> {
+        let Some(log) = self.log() else { return Ok(()) };
+        let from = Lsn(self.state().through.0.saturating_add(1));
+        if from > committed {
+            return Ok(());
+        }
+        let mut records = log.read_from(from).take_while(|read| read.as_ref().map_or(true, |(at, _)| *at <= committed));
+        self.replay(&mut records).map(drop)
     }
 
     /// \[EXTENSION\] Appends a floor at `through`, and gives its position.

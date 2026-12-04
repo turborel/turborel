@@ -18,7 +18,7 @@ use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel_replication::service::{Answer, Refusal, Request, Status};
 use turborel_replication::{Lsn, ReplicaId};
 
-use crate::replication::Asking;
+use crate::replication::{Ask, Asking};
 
 /// An error of the client's, the service's answer `what` said.
 fn refused(what: &str) -> SqlError {
@@ -28,7 +28,7 @@ fn refused(what: &str) -> SqlError {
 /// \[EXTENSION\] A client of one group's log nodes.
 pub struct LogClient {
     group: u64,
-    nodes: BTreeMap<u32, Asking>,
+    nodes: BTreeMap<u32, Arc<dyn Ask>>,
     /// The node it last saw serve as primary.
     primary: AtomicU32,
     /// How long a request is asked again, and how long between.
@@ -45,10 +45,16 @@ impl LogClient {
         tls: Option<&Arc<ClientConfig>>,
         (wait, tick): (Duration, Duration),
     ) -> LogClient {
-        let nodes: BTreeMap<u32, Asking> =
-            nodes.iter().map(|(id, address)| (id.0, Asking::new(address.clone(), tls.map(Arc::clone), wait.max(tick)))).collect();
+        let asked = |address: &String| -> Arc<dyn Ask> { Arc::new(Asking::new(address.clone(), tls.map(Arc::clone), wait.max(tick))) };
+        let nodes: BTreeMap<u32, Arc<dyn Ask>> = nodes.iter().map(|(id, address)| (id.0, asked(address))).collect();
+        LogClient::over(group, nodes, (wait, tick))
+    }
+
+    /// \[EXTENSION\] A client of `group` asking the log nodes `nodes`, by
+    /// number, as `new` makes one, as a simulator gives it its members.
+    pub fn over(group: u64, nodes: BTreeMap<u32, Arc<dyn Ask>>, wait: (Duration, Duration)) -> LogClient {
         let first = nodes.keys().next().copied().unwrap_or(0);
-        LogClient { group, nodes, primary: AtomicU32::new(first), wait: (wait, tick) }
+        LogClient { group, nodes, primary: AtomicU32::new(first), wait }
     }
 
     /// \[EXTENSION\] Its group.
