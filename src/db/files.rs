@@ -89,8 +89,11 @@ const DATA: &str = "data";
 const TEMP: &str = "tmp";
 /// The directory of the log of older row versions.
 const UNDO: &str = "undo";
-/// The file locked while the database is open.
-pub(super) const LOCK: &str = "lock";
+/// The file locked while the database is open. An offline command that
+/// leaves a request in a replicated database's directory, which it does
+/// not open, takes it too, so no server holds the directory meanwhile
+/// (RULES.md D2911).
+pub const LOCK: &str = "lock";
 
 /// \[DESIGN\] The row changes after which a checkpoint is taken by default.
 /// It is as many as about 1 GiB of log holds, so `CHECKPOINT_BYTES` and

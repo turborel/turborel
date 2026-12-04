@@ -115,6 +115,10 @@ pub(super) struct Snapshot {
     /// \[EXTENSION\] The default role of each user with one, which its
     /// image keeps at its end (`db/image.rs`, RULES.md D2602).
     pub(super) default_roles: Vec<(String, String)>,
+    /// \[EXTENSION\] The privileges on schemas' future objects, in the
+    /// order granted, which its image keeps at its end (`db/image.rs`,
+    /// RULES.md D3037).
+    pub(super) future: Vec<crate::catalog::FutureGrant>,
     /// \[EXTENSION\] The users the owner protects, by name, which its image
     /// keeps at its end (`db/image.rs`, RULES.md D3063).
     pub(super) protected: Vec<String>,
@@ -166,10 +170,9 @@ impl Snapshot {
         let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let schemas = schemas_of(st);
         let (epochs, counters) = settled_counters(st)?;
         Ok(Snapshot {
-            schemas,
+            schemas: schemas_of(st),
             domains: st.catalog.domains().into_iter().cloned().collect(),
             collations: st.catalog.collations().into_iter().cloned().collect(),
             collation_versions: st.collation_versions(),
@@ -192,6 +195,7 @@ impl Snapshot {
             creators: st.users.creators().cloned().collect(),
             user_limits: st.users.all_limits().map(|(n, l)| (n.clone(), *l)).collect(),
             default_roles: st.users.all_default_roles().map(|(n, r)| (n.clone(), r.clone())).collect(),
+            future: st.catalog.future_grants().to_vec(),
             protected: st.users.all_protected().cloned().collect(),
             modules: st.catalog.modules().into_iter().cloned().collect(),
             structured_types: st.catalog.structured_types().into_iter().cloned().collect(),
@@ -370,6 +374,7 @@ impl Snapshot {
             // Read from the end of its image (`db/image.rs`).
             sign_ins: Vec::new(),
             default_roles: Vec::new(),
+            future: Vec::new(),
             protected: Vec::new(),
         })
     }
@@ -478,6 +483,7 @@ impl State {
         snapshot.default_roles.iter().for_each(|(n, r)| self.users.replay_default_role(n, Some(r)));
         snapshot.protected.iter().for_each(|n| self.users.replay_protected(n, true));
         catalog.set_roles(snapshot.roles.clone());
+        catalog.set_future_grants(snapshot.future.clone());
         self.catalog = Arc::from(catalog);
         Ok(())
     }

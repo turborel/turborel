@@ -57,7 +57,8 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -103 | There is no such user, or it is the database's owner |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
-| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, itself, protected, or holds BACKUP, MONITOR or what rule 4 names |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, a holder of OPERATOR, itself, protected, or holds BACKUP, MONITOR or what rule 4 names |
+| 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
 
 ## EXAMPLES
 

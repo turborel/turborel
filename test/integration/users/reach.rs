@@ -97,6 +97,25 @@ fn a_holder_reaches_no_user_that_holds_backup_or_monitor() {
     assert_eq!((db.verifier("DAN").unwrap(), db.user_limits("ERIN").unwrap().connections), (Some(b"DAN:p".to_vec()), Some(2)));
     committed(&db, "OWNER", &["REVOKE BACKUP FROM dan CASCADE"]);
     assert!(reached(&db, "DAN") && reached(&db, "FRED"), "BACKUP revoked, and neither held");
+    committed(&db, "OWNER", &["GRANT OPERATOR TO fred"]);
+    assert!(out_of_reach(&db, "FRED"), "OPERATOR's, as a holder of USER_ADMIN manages none");
+}
+
+/// Verifies: [EXTENSION] RULES.md D3001, D3067. A holder grants MONITOR and
+/// BACKUP to users it manages, which puts them out of its reach, and still
+/// revokes what it gave, so they are in reach again. It grants neither to a
+/// user the owner protects (-104, 42T01). MC/DC pairs of the grantee: MONITOR
+/// left out of reach for the revoke against counted for ALTER USER (both of
+/// DAN), and protected against not (FRED against ERIN).
+#[test]
+fn a_holder_takes_back_the_monitor_and_backup_it_gave() {
+    let db = reaching();
+    committed(&db, "ADM", &["GRANT MONITOR TO dan", "GRANT BACKUP TO erin"]);
+    assert!(out_of_reach(&db, "DAN") && out_of_reach(&db, "ERIN"), "granted by the holder");
+    committed(&db, "ADM", &["REVOKE MONITOR FROM dan CASCADE", "REVOKE BACKUP FROM erin CASCADE"]);
+    assert!(reached(&db, "DAN") && reached(&db, "ERIN"), "revoked by the holder");
+    db.set_protected("FRED", true).unwrap();
+    assert_eq!(refused(&db.session("ADM"), "GRANT MONITOR TO fred"), Some(not_managed()), "protected");
 }
 
 /// Verifies: [EXTENSION] RULES.md D3060, D3065; [ISO/IEC 9075-2:2023

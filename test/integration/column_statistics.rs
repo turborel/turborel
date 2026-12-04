@@ -126,7 +126,7 @@ fn statistics_gathered_by_the_job_are_stamped_when() {
 
 /// Verifies: [DESIGN] RULES.md D520, D990. The owner sees every column's
 /// row; another user those of the columns on which it holds a privilege,
-/// SELECT on the table being on each; one granted the owner's role
+/// SELECT on the table being on each; one granted the role
 /// MONITOR every one. The cases of (owner, privilege, role) are (yes, -, -), (no,
 /// none, none), (no, UPDATE of C, none), (no, SELECT, none), (no, none,
 /// MONITOR).
@@ -148,7 +148,6 @@ fn a_user_sees_the_columns_it_holds_a_privilege_on() {
     assert_eq!(rows(&y, sql).unwrap(), ["E,K", "E,V", "S,C"], "SELECT on E's columns, UPDATE on C alone");
     assert_eq!(rows(&db.session("Z"), sql).unwrap(), Vec::<String>::new(), "DELETE is on no column");
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE MONITOR").unwrap();
     owner.run("GRANT MONITOR TO Y").unwrap();
     owner.commit().unwrap();
     assert_eq!(rows(&y, sql).unwrap().len(), 6, "MONITOR shows them all");

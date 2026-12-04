@@ -101,6 +101,20 @@ pub enum ReplicaChange {
         /// The position.
         position: u64,
     },
+    /// \[DESIGN\] The owner recovery staged in the node's directory was
+    /// logged by the group, so every member holds the owner's new password,
+    /// and the request is removed (RULES.md D2913).
+    OwnerRecovered,
+    /// \[DESIGN\] The owner recovery staged in the node's directory was
+    /// dropped unasked, as the owner's password was changed past the one
+    /// the node noted (RULES.md D2912).
+    OwnerRecoverySuperseded,
+    /// \[DESIGN\] The node, taken out of its group, serves as a new group
+    /// of one, in `epoch` (RULES.md D2914).
+    TakenOut {
+        /// The epoch.
+        epoch: u64,
+    },
 }
 
 impl ReplicaChange {
@@ -114,13 +128,16 @@ impl ReplicaChange {
             | ReplicaChange::EpochEntered { .. }
             | ReplicaChange::Recovered { .. }
             | ReplicaChange::StateInstalled { .. }
-            | ReplicaChange::Seeded { .. } => Level::Info,
+            | ReplicaChange::Seeded { .. }
+            | ReplicaChange::OwnerRecovered
+            | ReplicaChange::TakenOut { .. } => Level::Info,
             ReplicaChange::FrameRefused { .. }
             | ReplicaChange::Recovering
             | ReplicaChange::Removed
             | ReplicaChange::AppendRefused
             | ReplicaChange::Disconnected { .. }
-            | ReplicaChange::ConnectionRefused { .. } => Level::Warning,
+            | ReplicaChange::ConnectionRefused { .. }
+            | ReplicaChange::OwnerRecoverySuperseded => Level::Warning,
             ReplicaChange::Foreign { .. } => Level::Error,
         }
     }

@@ -696,6 +696,7 @@ One more of ISO/IEC 9075-11 describes sequence generators.
 | PG_KEY_COLUMNS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, ELEMENT_TABLE_ALIAS, COLUMN_NAME, ORDINAL_POSITION | column of such an element table's key, in order |
 | PG_EDGE_ENDPOINTS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, EDGE_TABLE_ALIAS, EDGE_END, VERTEX_TABLE_ALIAS, ORDINAL_POSITION, EDGE_COLUMN_NAME, VERTEX_COLUMN_NAME | column of such an edge table that joins it, at its SOURCE or DESTINATION end, to a vertex table, with the vertex table's column it matches |
 | PROPERTY_GRAPH_PRIVILEGES | GRANTOR, GRANTEE, PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, PRIVILEGE_TYPE, IS_GRANTABLE | SELECT on a graph, the owner's of _SYSTEM among them, granted to or by the user, PUBLIC or an enabled role |
+| FUTURE_PRIVILEGES | GRANTOR, GRANTEE, OBJECT_CATALOG, OBJECT_SCHEMA, OBJECT_TYPE, PRIVILEGE_TYPE, IS_GRANTABLE | privilege on a schema's future objects, TABLE, VIEW or SEQUENCE, granted to or by the user, PUBLIC or an enabled role ([GRANT](statements/grant.md#privileges-on-a-schemas-future-objects)) |
 | GRAPH_STATISTICS | PROPERTY_GRAPH_CATALOG, PROPERTY_GRAPH_SCHEMA, PROPERTY_GRAPH_NAME, STATISTIC_KIND, ELEMENT_TABLE_ALIAS, PROPERTY_NAME, SOURCE_LABEL, EDGE_LABEL, DESTINATION_LABEL, ROW_COUNT, DISTINCT_VALUES, NULL_FRACTION, OUT_DEGREE_AVERAGE, OUT_DEGREE_MEDIAN, OUT_DEGREE_P90, OUT_DEGREE_P99, OUT_DEGREE_MAXIMUM, IN_DEGREE_AVERAGE, IN_DEGREE_MEDIAN, IN_DEGREE_P90, IN_DEGREE_P99, IN_DEGREE_MAXIMUM | statistic of such a graph the planner reads: VERTEX or EDGE, of an element table, its rows and an edge table's degrees; PROPERTY, of a property; TRANSITION, of a source, edge and destination label, its edges; NULL while not known ([Graph statistics](#graph-statistics)) |
 | GRAPH_TABLES | TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, GRAPH_TABLE_TYPE | node or edge table the user holds a privilege on: NODE or EDGE ([CREATE TABLE](statements/create-table.md)) |
 | CONNECTION_CONSTRAINTS | CONSTRAINT_CATALOG, CONSTRAINT_SCHEMA, CONSTRAINT_NAME, TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION, FROM_TABLE_CATALOG, FROM_TABLE_SCHEMA, FROM_TABLE_NAME, TO_TABLE_CATALOG, TO_TABLE_SCHEMA, TO_TABLE_NAME, DELETE_RULE | clause of a CONNECTION constraint of such an edge table, in order: the node tables its edges may join, and CASCADE or NO ACTION |
@@ -748,16 +749,18 @@ and index methods, and the pages its files hold of that pool, which grow
 as its tables do. One kept in a directory reserves the buffer pool of
 its data file.
 
-CONNECTION_ATTRIBUTES, DATABASES and DATABASE_COPIES show their rows to
-the database's owner alone, and any other user sees no rows.
-MEMORY_RESERVATIONS, FILES, JOBS, SERVER and REPLICAS show theirs to the
-owner and to a user granted the role MONITOR the owner created. A
-monitor sees FILES.PATH as the file's name with no directory,
+CONNECTION_ATTRIBUTES and DATABASES show their rows to the database's
+owner alone, and DATABASE_COPIES to the owner and a holder of OPERATOR
+([Running the database without the owner](../operator/05-users.md#running-the-database-without-the-owner)).
+Any other user sees no rows. MEMORY_RESERVATIONS, FILES, JOBS, SERVER
+and REPLICAS show theirs to the owner and to a user granted the role
+MONITOR, and REPLICAS to a holder of OPERATOR too. A monitor or an
+operator sees FILES.PATH as the file's name with no directory,
 JOBS.LAST_ERROR as the error's SQLCODE and SQLSTATE alone, and
 REPLICAS.ADDRESS as NULL. REPLICAS shows a holder of REPLICATION_ADMIN
 every row and column, as it shows the owner. BACKUPS, ARCHIVED_SEGMENTS, ARCHIVE_STATUS and
 RESTORE_POINTS show theirs to the owner and to a user granted the role
-BACKUP the owner created ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
+BACKUP ([Backups and Recovery](../operator/10-backups.md#the-role-backup)).
 RETAINED_HISTORY shows its row to the owner and to a holder of MONITOR.
 CONNECTIONS and STATEMENT_PROGRESS show the owner, and a holder of
 MONITOR, every connection, a holder of USER_ADMIN its own and those of

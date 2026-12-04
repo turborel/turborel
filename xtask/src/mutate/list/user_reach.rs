@@ -1,12 +1,13 @@
 //! The mutations of the users a holder of USER_ADMIN does not reach
-//! (RULES.md R-TEST-9, D3060 to D3066). Of reach, a protected user, BACKUP
+//! (RULES.md R-TEST-9, D3060 to D3067). Of reach, a protected user, BACKUP
 //! and MONITOR, a role the holder lacks, a role the holder holds, the right
 //! to create roles, a schema's owner, a privilege on a table, its grant
 //! option, USAGE, and the privileges of the holder's roles, each passed
 //! over, and reach left out of the statements and of the rows. Of the
 //! protection, a holder protecting a user, the protection not replayed,
 //! not taken from the image, kept by a user dropped, not shown, and NOT
-//! read the wrong way.
+//! read the wrong way. Of grants, MONITOR and BACKUP counted for the
+//! holder's grants and revokes of them.
 
 use super::{Mutation, Package};
 
@@ -28,11 +29,13 @@ const PROTECTS: &str = "users::protected::the_owner_protects_a_user_from_every_h
 const ONLY_OWNER: &str = "users::protected::only_the_owner_protects_a_user";
 /// The test of the protection kept.
 const KEPT: &str = "users::protected::protection_is_kept_through_a_crash_a_checkpoint_and_a_close";
+/// The test of the roles a holder gives and takes back.
+const TAKES_BACK: &str = "users::reach::a_holder_takes_back_the_monitor_and_backup_it_gave";
 /// The test of connections beyond reach.
 const CONNECTIONS: &str = "served::a_holder_ends_no_connection_of_a_user_beyond_its_reach";
 
 /// The mutations of reach and protection.
-pub const USER_REACH: [Mutation; 18] = [
+pub const USER_REACH: [Mutation; 19] = [
     Mutation {
         name: "reach-protected-passed-over",
         package: Package::Core,
@@ -131,6 +134,16 @@ pub const USER_REACH: [Mutation; 18] = [
         original: "cells.extend(mine.iter().map(|role| Who { auth: by, role: Some(*role), roles }));",
         replacement: "cells.extend(mine.iter().take(0).map(|role| Who { auth: by, role: Some(*role), roles }));",
         integration: &[PRIVILEGES],
+        unit: &[],
+    },
+    Mutation {
+        name: "reach-well-known-counted-for-grants",
+        package: Package::Core,
+        breaks: "a holder revokes no MONITOR or BACKUP it gave",
+        file: REACH,
+        original: "(holder && self.beyond(by, target, false).is_none())",
+        replacement: "(holder && self.beyond(by, target, true).is_none())",
+        integration: &[TAKES_BACK, "users::operator::a_holder_of_user_admin_makes_a_monitor_and_a_backup_user"],
         unit: &[],
     },
     Mutation {

@@ -52,6 +52,7 @@ users without the owner](../../operator/05-users.md#managing-users-without-the-o
 |---|---|---|
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the connection is of a user it does not manage or reach, or still logging in |
+| 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
 | 08003 | -919 | No connection of that ID is served, or, to a holder, the server tells no user of it |
 
 The connection running END CONNECTION is not lost by an 08003, as the

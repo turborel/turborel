@@ -6,13 +6,14 @@
 //! TEXT_MATCHES is cut by its rarest term, and every probe and Rank read
 //! its part's rows alone. A part ranking by an index carries the
 //! statistics its statement read, a member runs it by them, and bytes of
-//! statistics it cannot weigh by are refused.
+//! statistics it cannot weigh by are refused. A statement takes an index's
+//! statistics once for every part, and a part sent carries those (D3080).
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism of numbers by row and cuts by row taken away, which its
 /// test must then fail.
-pub const FULLTEXT_CUTS: [Mutation; 33] = [
+pub const FULLTEXT_CUTS: [Mutation; 35] = [
     Mutation {
         name: "fulltext-number-row",
         package: Package::Core,
@@ -351,5 +352,25 @@ pub const FULLTEXT_CUTS: [Mutation; 33] = [
         replacement: "if db.catalog.index(&index).is_none() && index.is_empty() {",
         integration: &[],
         unit: &["spread::fragment::tests::ranked::statistics_a_member_cannot_weigh_by_are_refused"],
+    },
+    Mutation {
+        name: "fulltext-statement-statistics-kept",
+        package: Package::Core,
+        breaks: "a statement keeps no statistics it took, so each of its parts takes a snapshot of its own and weighs a document otherwise once the index changed (D3080)",
+        file: "src/exec/db.rs",
+        original: "Ok(lock_builtin(&self.ranked).entry(index.to_owned()).or_insert(read).clone())",
+        replacement: "Ok(read)",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::every_part_of_a_statement_weighs_by_the_statistics_it_took_first"],
+    },
+    Mutation {
+        name: "fulltext-shipped-statement",
+        package: Package::Core,
+        breaks: "a part sent to a member carries a snapshot taken as its bytes are written, not the statement's, so the member weighs by statistics the parts here do not (D3080)",
+        file: "src/spread/fragment.rs",
+        original: ".shipped_statistics(&asked, &*statement)",
+        replacement: ".shipped_statistics(&asked, &*Arc::clone(db.index_of(&index).ok()?).ranked()?.ranking_statistics().ok()??)",
+        integration: &[],
+        unit: &["spread::fragment::tests::ranked::every_part_of_a_statement_weighs_by_the_statistics_it_took_first"],
     },
 ];

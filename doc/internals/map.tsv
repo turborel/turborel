@@ -15,7 +15,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D34	e90ba851fb2d7c6b	
 01-system	decision	D35	4f6e262f9659f0e5	
 01-system	decision	D39	3f7a3ce993de1b04	
-01-system	decision	D42	91ccf70d48cdc96f	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
+01-system	decision	D42	cc8e00fdc785667a	D42 now says a refused connection is closed as every connection is, its client read a bounded while first (D3090), which this outline of the server does not describe
 01-system	decision	D48	e7a7cb8ec8700bcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D57	dfa75bb7172cc318	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	item	src/disk/io.rs#FileSystem	809adfc3f32e7c74	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -34,8 +34,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	b64ef4d2dae26c02	the TLS of clients and of member links gained its least version, its key exchange groups and certificates of ML-DSA (D2755 to D2759), which this chapter does not describe
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
-01-system	tree	src/db	11afbbd864a98f9f	The merged changes to src/db, the hold and role BACKUP beside the spread reads of indexes, keep the system outline the chapter gives
-01-system	tree	turboreld/src	9fd314ddc782ac63	src/db, server/src, client/src and turboreld/src add the hold, the role BACKUP and a plan for a monitor, and the outline this chapter gives stays as it is
+01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
+01-system	tree	turboreld/src	b5f379f659f3c80c	the server tree gained the modules of owner recovery and of a member taken out, which chapter 12 describes, and no part chapter 1 names moved
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -169,7 +169,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/logical	c2b9e330bc8fd55e	
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
 03-statements	tree	src/params	9cf579aca9c052d5	
-03-statements	tree	src/parser	ff094d548acb5293	the parser adds the statements of copies, which the chapter does not describe, so it stays true
+03-statements	tree	src/parser	7b2fe6f9d20c0934	src/parser reads GRANT and REVOKE on a schema object set as one more schema statement, parsed and logged as the others are
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
 04-execution	chapter	-	a97682b63c625a10	
@@ -282,11 +282,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	item	src/settings/configurable.rs#Configurable	abc2ee202c341e10	
 05-catalog	item	src/system.rs#SystemTable	19cf8399b4d4807d	
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-05-catalog	tree	src/catalog	2054b0993ffeb9cd	a view derives its owner's privileges on what it reads once, the chapter tells no cost of that, and a test counter is no design
+05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
 05-catalog	tree	src/settings	569ee94f051233da	src/settings and src/system add the hold and widen who sees some views, and what the catalog keeps stays as this chapter says
 05-catalog	tree	src/system	d51cc6eecb467ea9	
-06-tables	chapter	-	93a2caddd11d5107	
+06-tables	chapter	-	ccacd07ae8b19add	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	60116d3f94bcd923	D106 records the margin of the evaluation within its test stack, and XML values and their lookups are kept as the chapter says
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -343,9 +343,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D2752	7d1af319681616bc	
 06-tables	decision	D2753	ba70904192bb087e	
 06-tables	decision	D2754	526fabcc986816e6	
+06-tables	decision	D2890	c3ae051c4afe8277	
 06-tables	decision	D29	aba464feceebeae1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D3080	18b632262879e250	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	decision	D31	fa52b9a1fb8dadfe	
 06-tables	decision	D34	e90ba851fb2d7c6b	
 06-tables	decision	D35	4f6e262f9659f0e5	
@@ -378,7 +380,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	tree	src/engine/columns	e386e3f5d60b46f4	
 06-tables	tree	src/engine/rows	a17331f1017b7b98	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 06-tables	tree	src/engine/tree	21035bcdb0d80eb8	a B-link tree may now hold back the taking out of leaves its deletes leave sparse until one thread takes them out, which the tables chapter does not describe, so it stays true
-06-tables	tree	src/index	bf8468a3615adb63	
+06-tables	tree	src/index	edebb08417905864	Rank's statistics moved to a capability an index hands out, in a module of its own, and what the chapter says of indexes and Rank stays true
 06-tables	tree	src/storage	ad2f3702b76011d5	A table storage now gives its history through a trait of its own, which chapter 12 covers, and no table layout changed
 07-transactions	chapter	-	c601ee330167826d	
 07-transactions	decision	D1236	7604e29620c090f5	
@@ -439,7 +441,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	tree	src/engine/rows/mvcc	aa2d1df3f054f5e7	
 07-transactions	tree	src/engine/rows/undo	38842e0956cf88c9	
 07-transactions	tree	src/txn	d0ef202e320ce93a	the decision's recovery now reads the commits past the image as its replay reads the log, and the chapter says only that the life begins past the highest commit an image names or recovery writes, still true; the tree's change moves the maintenance asks' unit tests to their own file
-08-log	chapter	-	d407390429127f62	
+08-log	chapter	-	086cd0d24d41f5ec	
 08-log	decision	D1137	a24736f2cc70fa58	
 08-log	decision	D1143	fb3e3d771304ee86	
 08-log	decision	D1146	84d1268ade12aa87	
@@ -487,6 +489,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D2750	bf376f25a095579b	
 08-log	decision	D2753	ba70904192bb087e	
 08-log	decision	D2791	42137cfd1ae7733c	
+08-log	decision	D2793	51ef698f13a4f19c	
+08-log	decision	D2794	08f9ef197eeccd00	
+08-log	decision	D2795	9aaf110d3eced136	
 08-log	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D31	fa52b9a1fb8dadfe	
 08-log	decision	D38	2274628ff1bacfe1	
@@ -504,7 +509,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/db/standby.rs#Standby	fe80f14617028d5c	
 08-log	item	src/db/stores.rs#LogStorage	6d7b16bf3e069bff	
 08-log	item	src/log.rs#Log	c4c0f054503450a3	
-08-log	item	src/log/record.rs#Change	7b71d3c106bc228c	
+08-log	item	src/log/record.rs#Change	7520348bd3842144	
 08-log	item	src/storage/table.rs#TableStorage::apply	80f5658502b11b5d	
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
@@ -580,7 +585,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
 09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
-10-runtime	chapter	-	22e485e9070d7992	
+10-runtime	chapter	-	aff1a4dba6e72611	
 10-runtime	decision	D1159	f300b252b1473303	
 10-runtime	decision	D1246	5c90a414a00969e1	
 10-runtime	decision	D1472	1dd0b5bd2666755a	D1472 now runs each stack case in a process of its own; one builder still gives every thread one measured stack
@@ -602,6 +607,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	decision	D2547	24937730db972d46	D2547 changed only in how its test sets the rate of reads
 10-runtime	decision	D29	aba464feceebeae1	
 10-runtime	decision	D290	2fb0af2eee26e4f5	
+10-runtime	decision	D2901	51a0194fd0a8bca4	
 10-runtime	decision	D298	8cb84ed07db9a6fb	
 10-runtime	decision	D3	06e7d5342c5a3bd3	D3 now names the icon crate, Turborel's own on the standard library alone, which this chapter neither describes nor depends on
 10-runtime	decision	D38	2274628ff1bacfe1	
@@ -630,7 +636,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	d15e1d45e5de728a	
-11-server	chapter	-	c7e893d9f5cb7c68	
+11-server	chapter	-	950798b83da5ded9	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -683,15 +689,18 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D2758	52458743c2b9b5cc	
 11-server	decision	D2759	b8ff75ad2ac21036	
 11-server	decision	D3	06e7d5342c5a3bd3	the workspace gains the icon crate, which the programs' build scripts alone use, and D3 names it, neither of which the server's chapter describes
+11-server	decision	D3006	83d0428c535757f8	
+11-server	decision	D3007	268f51771a407590	
 11-server	decision	D3060	82b97713a65b91ff	
 11-server	decision	D3061	3526b7d9b2abd7be	
 11-server	decision	D3062	cd158d27708cfbe6	
+11-server	decision	D3090	6c2135362cc360af	D3090 is the decision the passage on the server closing its own side cites, mapped as written
 11-server	decision	D335	f4b4ae963a31380d	
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
-11-server	decision	D42	91ccf70d48cdc96f	
-11-server	decision	D43	8f41db3696fd2ef0	D43 now says the first user owns the database in the record that makes it, a fact of the log chapter, and what this chapter says of users and the owner stays true
+11-server	decision	D42	cc8e00fdc785667a	
+11-server	decision	D43	ecd7a00b4d88b386	D43 now says a user created takes its limits, way of signing in and default role in its record, a fact of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	
 11-server	decision	D450	59e6b499c3d1ec9c	
@@ -709,7 +718,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	a583b0d1db073920	
+12-replication	chapter	-	a7aaf95d8679db7d	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -761,8 +770,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1636	5344d0b197bf1ab5	
 12-replication	decision	D1637	bbc542cba4ff1e39	
 12-replication	decision	D168	dda62adfd07c032d	
-12-replication	decision	D1680	87007d9cc5145e17	
-12-replication	decision	D1681	10bae9b226e570dc	
+12-replication	decision	D1680	ecd72eb135d29fb3	
+12-replication	decision	D1681	73aa56e47ec2057e	
 12-replication	decision	D1682	cc455bb168068ba7	
 12-replication	decision	D1683	eb1592cbf12e0bc9	
 12-replication	decision	D1880	84f42b6ec5993e37	
@@ -781,6 +790,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2755	85f7d999c1fa1a4a	
 12-replication	decision	D2757	6118d200b0a6627a	
 12-replication	decision	D2792	a30f78bf1b37a651	
+12-replication	decision	D2910	2f67186ca6542f19	
+12-replication	decision	D2911	46a968ae0f6d915e	
+12-replication	decision	D2912	0d70a7d3437ab58e	
+12-replication	decision	D2913	80ea8f9b7832b7fe	
+12-replication	decision	D2914	e12134f1197637a9	
+12-replication	decision	D2915	c0c5c5a73922191d	
+12-replication	decision	D2916	53762bd458a7d60d	
 12-replication	decision	D2952	0e5a3f0adac06222	
 12-replication	decision	D38	2274628ff1bacfe1	
 12-replication	decision	D55	1f02fdd3cdc4d082	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -797,7 +813,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	110ff5004dbf06cd	
 12-replication	tree	replication/src/driver	3b4c6102551be379	
-12-replication	tree	replication/src/vr	a3bafb32f2338d00	
+12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 12-replication	tree	src/parts	c941f5511cb2cc35	
 12-replication	tree	src/spread	18603e9d526c8590	

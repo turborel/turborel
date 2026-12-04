@@ -33,16 +33,32 @@ impl State {
     /// (RULES.md D3060). A name no user's is reached, as the rules of a new
     /// user's name are another's (RULES.md D2744).
     pub(super) fn beyond_reach(&self, by: &str, target: &str) -> Option<String> {
+        self.beyond(by, target, true)
+    }
+
+    /// \[EXTENSION\] Whether the holder `by` grants and revokes MONITOR and
+    /// BACKUP for the user `target` (RULES.md D3001, D3067). It must manage
+    /// the user and reach it as `beyond_reach` says, but with MONITOR and
+    /// BACKUP left out, so it takes back a role it gave. The owner does.
+    pub(crate) fn grants_well_known_to(&self, by: &str, target: &str) -> bool {
+        let holder = self.user_admin(by) && self.unmanaged(by, target).is_none();
+        self.users.owner() == Some(by) || (holder && self.beyond(by, target, false).is_none())
+    }
+
+    /// Why `by` does not reach `target`, as `beyond_reach` says, with MONITOR
+    /// and BACKUP counted only if `well_known`.
+    fn beyond(&self, by: &str, target: &str, well_known: bool) -> Option<String> {
         if !self.users.exists(target) {
             return None;
         }
         if self.users.protected(target) {
             return Some(format!("RULES.md D3062: the database's owner protects {target} from every holder of USER_ADMIN"));
         }
-        if let Some(role) = BEYOND_EVERY_HOLDER.into_iter().find(|r| granted_well_known(self, target, r)) {
+        let counted = BEYOND_EVERY_HOLDER.into_iter().filter(|_| well_known);
+        if let Some(role) = counted.find(|r| granted_well_known(self, target, r)) {
             return Some(format!("RULES.md D3061: {target} holds {role}, which puts it out of the reach of every holder of USER_ADMIN"));
         }
-        let held = self.held_beyond(by, target)?;
+        let held = self.held_beyond(by, target, well_known)?;
         Some(format!("RULES.md D3060: {target} holds {held} and {by} does not, so as a holder of USER_ADMIN {by} does not reach it"))
     }
 
@@ -52,11 +68,13 @@ impl State {
     /// which no grant gives, or a privilege granted to it that `by` holds
     /// by none of its identifiers, or holds but not grantably where it
     /// holds it grantably. A role or privilege granted to PUBLIC both hold.
-    fn held_beyond(&self, by: &str, target: &str) -> Option<String> {
+    /// MONITOR and BACKUP are compared only if `well_known`.
+    fn held_beyond(&self, by: &str, target: &str, well_known: bool) -> Option<String> {
         let cat = &*self.catalog;
         let roles = cat.roles();
         let mine = roles.applicable(&[by]);
-        if let Some(role) = roles.applicable(&[target]).into_iter().find(|r| !mine.contains(r)) {
+        let compared = |r: &&str| well_known || !BEYOND_EVERY_HOLDER.contains(r);
+        if let Some(role) = roles.applicable(&[target]).into_iter().filter(compared).find(|r| !mine.contains(r)) {
             return Some(format!("the role {role}"));
         }
         if self.users.creates_roles(target) && !self.users.creates_roles(by) {

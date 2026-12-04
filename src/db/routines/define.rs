@@ -489,6 +489,7 @@ impl State {
             | SchemaStatement::XmlSchema(_)
             | SchemaStatement::XQueryModule(_)
             | SchemaStatement::AlterXQueryModule(_)
+            | SchemaStatement::SchemaPrivileges(_)
             | SchemaStatement::Vector(_)
             | SchemaStatement::Extension(_) => {
                 Err(rule("[DESIGN] a schema element defined for a type is a method, cast, ordering or transform"))

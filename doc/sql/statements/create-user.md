@@ -120,8 +120,9 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -102 | Neither PASSWORD nor CERTIFICATE is written, PASSWORD's literal is not, OR is not followed by CERTIFICATE, or a `<user limit>` or `<default role>` is not whole |
 | 42000 | -103 | A user, or a role, has the identifier, a `<user limit>` names a resource twice, a `<default role>` is written twice, or it names no role, or of a holder a role not granted to PUBLIC |
-| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder makes USER_ADMIN the default role |
+| 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN, or a holder makes USER_ADMIN or OPERATOR the default role |
 | 42T01 | -104 | Its user is a holder of USER_ADMIN, and the identifier is one the database knows already |
+| 42T01 | -104 | Its user holds OPERATOR and not USER_ADMIN |
 | TB910 | -910 | An embedded database has no credentials plug-in |
 
 ## EXAMPLES

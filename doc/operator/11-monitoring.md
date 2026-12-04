@@ -34,21 +34,20 @@ Each view an operator reads is told in a chapter of its own.
 
 Statement texts carry the values written in them, so who sees them is
 narrowed. The database's owner sees everything. So does a user granted
-the role MONITOR, if the owner created that role. The right is given and
-taken back by the standard's own statements.
+the role MONITOR, a role of every database. The right is given and taken
+back by the standard's own statements, by the owner, and by a holder of
+USER_ADMIN for the users it manages
+([Monitoring and backup users](05-users.md#monitoring-and-backup-users)).
 
 ```sql
-CREATE ROLE MONITOR;
 GRANT MONITOR TO BOB;
 ```
 
 ```
 OK
-OK
 ```
 
-REVOKE MONITOR FROM BOB RESTRICT takes it back. A role named MONITOR that another
-user created gives nothing. A holder of USER_ADMIN sees in CONNECTIONS
+REVOKE MONITOR FROM BOB RESTRICT takes it back. A holder of USER_ADMIN sees in CONNECTIONS
 and STATEMENT_PROGRESS its own connections and those of the users it
 manages ([Managing users without the
 owner](05-users.md#managing-users-without-the-owner)). Any other user
@@ -185,7 +184,10 @@ fetch, not the time between, which is its client's. Its counts are of
 the threads that did its work, its parallel workers' among them, but
 for CPU_MICROS, which is of the thread that read its results. Each
 read of the CPU clock is a system call, so a session reads it for
-about one statement a second. The statement read is chosen by a random
+about one statement a second, and that statement reads it in the first
+three spans of its work alone. The CPU of a query's later fetches is
+scaled from theirs by their time, so a query fetched row by row reads
+the clock no more often than a query of one row. The statement read is chosen by a random
 count of statements, its mean from the session's rate over the last
 16 seconds, so every statement is as likely to be read and an idle
 spell does not change which. CPU_MICROS scales the time read to every

@@ -18,7 +18,7 @@ use crate::ast::{
 use crate::binder::{Context, SearchedTarget, WriteKind, bind_member_write, bind_searched_write, bind_write};
 use crate::catalog::proper_subtables;
 use crate::error::{At, Code, Result, SqlError, SqlState, fail};
-use crate::lexer::{Lexed, lexed};
+use crate::lexer::Lexed;
 use crate::params::{Load, Params};
 use crate::settings::FUNCTION_CALLS;
 use crate::system::Text;
@@ -27,10 +27,16 @@ mod command;
 mod targeted;
 
 pub(in crate::db) use command::command_of;
-use command::{diagnostics_statement, prepared_command};
+use command::{commands_of, diagnostics_statement};
 
 /// A positioned DELETE or UPDATE run through a cursor (`Session::positioned`).
 type Positioned = fn(&Session, StatementContext<'_>, (&Name, usize), &Written) -> Result<Completion>;
+
+/// A statement's text lexed whole, if its caller lexed it (`Session::direct`).
+type Lexing = Option<Result<Lexed>>;
+
+/// The command a prepared statement runs as and its plans, if it is one.
+type Prepared<'p> = Option<(Command, &'p Plans)>;
 
 /// How a searched UPDATE or DELETE writes the rows of one table, its
 /// statement not yet ended (`write::update_rows`, `write::delete_rows`).
@@ -46,16 +52,7 @@ impl Session {
     /// Any error of the statement, which is then undone [X3.135-1986 §7.3
     /// GR3b i]; SQLCODE -914 if undoing it failed too.
     pub fn execute(&self, sql: &str, params: &mut Params) -> Result<Completion> {
-        self.execute_as(sql, params, None)
-    }
-
-    /// Runs an `<SQL statement>` with no parameters.
-    ///
-    /// # Errors
-    ///
-    /// As for `execute`.
-    pub fn run(&self, sql: &str) -> Result<Completion> {
-        self.execute(sql, &mut Params::new())
+        self.execute_as(sql, params, None, None)
     }
 
     /// `call`'s work timed as that of `sql`, whose text `plans` keeps if
@@ -74,11 +71,11 @@ impl Session {
     /// plans it keeps. The diagnostics area then names that command, and
     /// the statement as its DYNAMIC_FUNCTION [ISO/IEC 9075:1992 §18.1 GR1c,
     /// GR1d].
-    pub(super) fn execute_as(&self, sql: &str, params: &mut Params, prepared: Option<(Command, &Plans)>) -> Result<Completion> {
+    pub(super) fn execute_as(&self, sql: &str, params: &mut Params, prepared: Prepared<'_>, lexed: Lexing) -> Result<Completion> {
         self.wait_if_hinted(sql)?;
         let mut call = self.enter()?;
         // Run directly, lexed once, for its text and its parser alike.
-        let lexed = prepared.is_none().then(|| lexed(sql));
+        let lexed = lexed.or_else(|| prepared.is_none().then(|| crate::lexer::lexed(sql)));
         self.time_call(&mut call, sql, (prepared.map(|(_, plans)| plans), lexed.as_ref()));
         let keeping = prepared.map(|(_, plans)| self.keeping(call.state(), plans));
         let parsed = Self::parsed(&call, (sql, lexed), params, keeping.as_ref()).and_then(|s| super::embedding::blob_given(s, params));
@@ -93,8 +90,7 @@ impl Session {
         if parsed.is_err() && diagnostics_statement(sql) {
             return parsed.map(|_| Completion::Success);
         }
-        let (command, function) =
-            parsed.as_deref().map_or((commands::UNRECOGNIZED, commands::UNRECOGNIZED), |stmt| (command_of(stmt), prepared_command(stmt)));
+        let (command, function) = parsed.as_deref().map_or((commands::UNRECOGNIZED, commands::UNRECOGNIZED), commands_of);
         // [ISO/IEC 9075:1992 §17.10, §17.11] EXECUTE runs the statement
         // prepared as a statement of its own.
         if let Ok(SqlStatement::Execute(e)) = parsed.as_deref() {
@@ -592,6 +588,7 @@ fn schema_target(s: &SchemaStatement) -> Option<&TableName> {
         | SchemaStatement::XmlSchema(_)
         | SchemaStatement::XQueryModule(_)
         | SchemaStatement::AlterXQueryModule(_)
+        | SchemaStatement::SchemaPrivileges(_)
         | SchemaStatement::Role(_) => None,
     }
 }
