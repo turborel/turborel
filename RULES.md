@@ -41042,16 +41042,22 @@ and that the set told it (`test/integration/memory_limit.rs`).
 The limit followed is swapped first and the budgets sized after, so a
 reread or an apply of the settings on another thread that found the limit
 already swapped returned while the budget was still the old limit's. A
-test read the old budget after a reread now and then. Each thread that
+test read the old budget after a reread now and then. Worse, an apply that
+lost the race took its snapshot before the claimer set the defaults that
+follow the limit, and could size the budget of no limit after the claimer
+had sized the new one, so a later fall kept 1 GiB as its grace, as a test
+of a transaction under way saw once. Each thread that
 finds a change now claims it before it swaps the limit
 (`Follow::claim`), and holds the claim until the settings are applied and
 the change told. A thread that finds the change followed already waits
 for every claim of another thread to end (`Follow::wait_for_claims`). It
 waits on a condition variable, so no lock is held while the claimer's
 settings reach plug-ins (R-ERR-4), and a claim of its own thread is not
-waited for, so a plug-in told the settings may set one again. The test
-holds a claimer through a hook after its claim and checks that a reread
-on another thread shows the new limit's budget
+waited for, so a plug-in told the settings may set one again. Two tests
+hold a claimer through a hook after its claim. One checks that a reread
+on another thread shows the new limit's budget, the other that a setting
+set on another thread does not return while the claim is held and leaves
+the new limit's budget, which a fall then keeps as its grace
 (`test/integration/memory_limit.rs`).
 
 #### D3325. A job's run is counted once it ends, so a test that sees what a run did waits for the count

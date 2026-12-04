@@ -326,6 +326,45 @@ fn a_reread_waits_for_a_change_another_thread_claimed() {
     assert_eq!(claimer.join().unwrap().budget, 24 * MIB);
 }
 
+/// Verifies: [DESIGN] RULES.md D3324. A program's source is followed on
+/// one thread, held through a hook once it has claimed the change. A
+/// setting set on another thread applies the settings, finds the limit
+/// followed, and waits until the change is applied rather than sizing the
+/// budget of the settings before it. Once both return, the budget is the
+/// new limit's, and a fall keeps it as the grace. Regression test
+/// (R-TEST-7). The set returned at once, and could put back the budget of
+/// no limit after the claimer had sized it, so a later fall kept 1 GiB as
+/// its grace.
+#[test]
+fn a_set_waits_for_a_change_another_thread_claimed() {
+    let db = Database::new();
+    db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    let given = Arc::new(GivenLimit::new(Some(64 * MIB)));
+    let (paused, held) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let (tell, go, source, job) = (paused.0, held.1, given.clone(), db.clone());
+    let claimer = std::thread::spawn(move || {
+        turborel::db::memory_hook::once_claimed(Box::new(move || {
+            tell.send(()).unwrap();
+            go.recv().unwrap();
+        }));
+        job.follow_memory(source).unwrap();
+    });
+    paused.1.recv_timeout(PATIENCE).expect("the change claimed");
+    let setter = db.clone();
+    let set = std::thread::spawn(move || setter.set_setting("MEMORY.WORK_BYTES", &bytes(65536)).unwrap());
+    // Time for a set that does not wait to return while the claim is held.
+    std::thread::sleep(Duration::from_millis(50));
+    let early = set.is_finished();
+    held.0.send(()).unwrap();
+    set.join().unwrap();
+    claimer.join().unwrap();
+    assert!(!early, "the set waited for the claim");
+    assert_eq!(db.memory_followed().unwrap().budget, 48 * MIB);
+    given.set(Some(32 * MIB));
+    let shown = db.reread_memory().unwrap();
+    assert_eq!((shown.budget, shown.grace), (24 * MIB, 48 * MIB));
+}
+
 /// The memory limits `kept` was told, each with its level, its limit, and
 /// whether it says why it could not be read.
 fn told(kept: &Kept) -> Vec<(Level, Option<u64>, bool)> {
