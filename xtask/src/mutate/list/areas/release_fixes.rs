@@ -7,12 +7,14 @@
 //! program lets go of its database and its log as it returns. The first
 //! user owns the database in the record that makes it, and a log that
 //! holds it apart from its ownership replays it as the owner. A sync of a
-//! record a later view took from the log is a connection lost.
+//! record a later view took from the log is a connection lost. A user
+//! created and what its statement gave it are one record, as are a new
+//! verifier and its way of signing in, and a user's flags are checked.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const RELEASE_FIXES: [Mutation; 12] = [
+pub const RELEASE_FIXES: [Mutation; 16] = [
     Mutation {
         name: "owner-made-twice",
         package: Package::Turboreld,
@@ -111,8 +113,8 @@ pub const RELEASE_FIXES: [Mutation; 12] = [
         package: Package::Core,
         breaks: "the first user's ownership is a record of its own after the user's, so a log cut between them holds users and no owner",
         file: "src/db/users.rs",
-        original: "            st.define_user(name, verifier, (act, first))?;",
-        replacement: "            st.define_user(name, verifier, (act, false))?;\n            if first {\n                st.define_owner(name)?;\n            }",
+        original: "            st.define_user(name, verifier, (act, made))?;",
+        replacement: "            st.define_user(name, verifier, (act, UserMade { owns: false, ..made }))?;\n            if first {\n                st.define_owner(name)?;\n            }",
         integration: &["logged::the_first_user_owns_the_database_in_its_own_record"],
         unit: &[],
     },
@@ -135,5 +137,45 @@ pub const RELEASE_FIXES: [Mutation; 12] = [
         replacement: "        if through > core.op() {\n            return Some(Err(misuse(\"no such position\")));\n        }\n        if core.committed >= through {",
         integration: &["driver::ended::a_sync_of_a_record_a_later_view_took_is_a_connection_lost"],
         unit: &[],
+    },
+    Mutation {
+        name: "user-made-apart",
+        package: Package::Core,
+        breaks: "a user created is logged without its limits, way of signing in and default role, so a log cut after its record holds it without them",
+        file: "src/db/users.rs",
+        original: "            let made = UserMade { owns: first, limits, sign_in, role: role.map(str::to_owned) };",
+        replacement: "            let made = UserMade { owns: first, ..UserMade::default() };\n            let _ = (limits, sign_in, role);",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "new-verifier-way-apart",
+        package: Package::Core,
+        breaks: "SIGN IN BY with a new verifier logs the verifier without the way, so the user keeps signing in by certificate alone",
+        file: "src/db/users/sign_in.rs",
+        original: "            Some(new) => self.define_user(name, Some(new), (Act::Change, UserMade { sign_in: Some(sign_in), ..UserMade::default() })),",
+        replacement: "            Some(new) => self.define_user(name, Some(new), (Act::Change, UserMade::default())),",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-way-not-replayed",
+        package: Package::Core,
+        breaks: "replay takes no way of signing in from a user's record, so a user of password or certificate signs in by password alone",
+        file: "src/db/users/made.rs",
+        original: "        if made.sign_in.is_some() {",
+        replacement: "        if false {",
+        integration: &["logged::a_user_and_what_its_statement_gave_it_are_one_record"],
+        unit: &[],
+    },
+    Mutation {
+        name: "user-flags-unchecked",
+        package: Package::Core,
+        breaks: "a user's record of an unknown flag, or of no verifier that gives something, is read and not refused as corrupt",
+        file: "src/db/users/made.rs",
+        original: "    if flags & !(VERIFIER | OWNS | LIMITS | SIGN_IN | ROLE) != 0 || (flags & VERIFIER == 0 && flags != 0) {",
+        replacement: "    if false {",
+        integration: &[],
+        unit: &["db::users::made::tests::a_users_flags_say_what_its_record_gives"],
     },
 ];

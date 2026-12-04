@@ -182,8 +182,8 @@ pub use served::{ConnectionUser, ServedConnections, ServedDatabases};
 pub use state::State;
 use stream::Stream;
 pub use stream::{Cursor, Direct};
-pub use users::{Credentials, SignIn, UserLimits};
-pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, sign_in_change, user_limits};
+pub use users::{Credentials, SignIn, UserLimits, UserMade};
+pub(crate) use users::{default_role_change, put_default_role, put_limits, put_sign_in, put_user, sign_in_change, user_change, user_limits};
 
 /// \[DESIGN\] The default of STORAGE.REKEY_BYTES_PER_SECOND, 8 MiB a second,
 /// a pace a disk bears beside the database's own work (RULES.md D48).
