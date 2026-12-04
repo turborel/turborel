@@ -144,8 +144,9 @@ impl Opening {
 
     /// Opens `db`, the database `name`, from `dir`, as the replica its
     /// settings name if they name one (RULES.md D57), its node started on
-    /// the runtime, then sets `late`. A replica gives its node and `late`
-    /// instead, set once the server serves it (`served`).
+    /// the runtime, then sets `late`. A replica sets the node's own of
+    /// `late` at once, whatever its role (D3320), and gives its node and
+    /// the others instead, set once the server serves it (`served`).
     fn opened(&self, name: &str, db: &Database, dir: &str, late: Vec<Given>) -> Result<Option<(Replication, Vec<Given>)>> {
         let dir = PathBuf::from(dir);
         let fs = db.file_system()?;
@@ -156,6 +157,8 @@ impl Opening {
             return Ok(None);
         };
         let holds = db.open_following(&fs, &dir, &OpenOptions::default())?;
+        let (own, late): (Vec<_>, Vec<_>) = late.into_iter().partition(|g| crate::of_the_node(db, &g.name));
+        own.iter().try_for_each(|g| g.set(db)).map_err(refused(name))?;
         let node = prepared.start(db, &self.runtime, holds)?;
         Ok(Some((node, late)))
     }

@@ -34,7 +34,9 @@ A setting marked *node* is the node's alone
 ([Replication](../operator/09-replication.md)). Its value is never logged
 or kept with the database, which other nodes may share. It is given as
 the node starts, by `--set`, a configuration file, or the program before
-it opens the database, and it lasts while the node runs. SET DATABASE
+it opens the database, and it lasts while the node runs. A member of a
+replica group sets it so whether it is the primary or a backup, and keeps
+it as its role changes and as it fetches the primary's database. SET DATABASE
 changes such a setting for the running database alone, and
 INFORMATION_SCHEMA.SETTINGS shows its value with VALUE_SOURCE NODE. A
 plug-in may declare a setting of its own to be a node's.
@@ -216,7 +218,7 @@ Each is described in a sentence.
 - COLUMNSTORE.HEADER_CACHE_BYTES. The bytes of the headers of frozen row groups the column store holds in memory at most, of its tables together, reserved of MEMORY.BUDGET_BYTES as they are held. Zero means none, each read as it is needed, and -1 means a 64th of MEMORY.BUDGET_BYTES.
 - DATABASE.HOLD. The node operator's hold on the database. READ_ONLY refuses every change with SQLSTATE 25006 whatever DATABASE.READ_ONLY says. REFUSED does that too, and refuses each client's login and ends each session at its next request with SQLSTATE 08T01, not to be retried, but a user's granted BACKUP. OFF holds nothing. It is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.
 - DATABASE.HOLD_MESSAGE. What a client refused by DATABASE.HOLD REFUSED is told, as the operator wrote it, as why and what to do. Empty tells that the database is held. It is set before DATABASE.HOLD, as the program starts and on SIGHUP, and a program setting both sets it first too, so no client is refused without it.
-- DATABASE.READ_ONLY. Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.
+- DATABASE.READ_ONLY. Whether the database refuses every change of its data, its definitions, its users and its sequences, with SQLSTATE 25006, ON, while it serves reads, its settings are set and its checkpoints and maintenance go on; or takes them, OFF. The owner sets it, and a holder of OPERATOR. It is logged and kept, so it holds across a restart and on every member of a group of replicas, and each session sees SERVER_READ_ONLY YES while it is ON.
 - DEBUGGER.PAUSE_TIMEOUT_MS. The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once. It counts only a pause, so a breakpoint whose condition is not true, which pauses nothing, is never timed.
 - DIAGNOSTICS.LEVEL. The least level of the events told to the diagnostics. ERROR tells those alone, WARNING warnings too, and INFO every event.
 - DIAGNOSTICS.SLOW_STATEMENT_MS. The milliseconds of work after which a statement is told to the diagnostics as slow. Zero means none.

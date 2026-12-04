@@ -97,7 +97,7 @@ impl Binder<'_> {
         ordering_operand(self.db, &key_type, name)?;
         // [EXTENSION] A `?` takes its sort key's type, where [ISO/IEC
         // 9075-2:2023 §20.7 GR5a] gives it none.
-        let taken = || ParameterType::Of(key_type.clone());
+        let taken = || ParameterType::compared(key_type.clone());
         self.typed(v, taken(), scope)?;
         let (value, value_type) = self.typed(v, taken(), rows)?;
         let common = set_type(&[value_type.clone(), key_type.clone()], "§10.9 SR10c").map_err(|_| {

@@ -172,7 +172,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	tree	src/lexer	4dbfa4f21dcbf937	
 03-statements	tree	src/logical	c2b9e330bc8fd55e	
 03-statements	tree	src/optimizer	1b8bbb1b88d10637	
-03-statements	tree	src/params	9cf579aca9c052d5	
+03-statements	tree	src/params	5161f15e5488996c	the binder gives a compared dynamic parameter the longest string type and the parameters refuse a string past it (D3360 to D3365), and the chapter does not describe the types parameters take
 03-statements	tree	src/parser	7b2fe6f9d20c0934	src/parser reads GRANT and REVOKE on a schema object set as one more schema statement, parsed and logged as the others are
 03-statements	tree	src/physical	8234aff63e52ef71	What it rests on changed in wording or by a merge alone, and nothing the chapter says changed
 03-statements	tree	src/stats	f80cd331506849b1	
@@ -262,7 +262,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	tree	src/spill	e9014e051e39935d	
 04-execution	tree	src/storage	ad2f3702b76011d5	
 04-execution	tree	src/threads	d15e1d45e5de728a	the thread manager's count of processors and its threads' meters are told in 10-runtime under D2520 and D2541, and execution is as it was
-05-catalog	chapter	-	a4ca48070b4e9913	
+05-catalog	chapter	-	cf21de148f63d32e	
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
@@ -288,7 +288,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	2bdbf4c777660ba7	src/catalog keeps the privileges on schemas future objects as one more kind of description, which a checkpoint images as it does the others
 05-catalog	tree	src/db/database	83055653f3f914a6	Operator counters are kept where their work is, a test's seed and the database's slots are in files of their own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	09c073652550526b	src/settings adds BACKUP.TARGETS, a node setting the host gives as it gives the hold, and the memory limit setting in a module of its own, and what the catalog keeps stays as this chapter says
+05-catalog	tree	src/settings	c01de6c9f06fdf1d	
 05-catalog	tree	src/system	5b04d1877af7d990	the tree gained INFORMATION_SCHEMA.STATEMENT_LOG and a USERS column, system tables made from state as the chapter describes
 06-tables	chapter	-	94ee44d134ed4490	
 06-tables	decision	D100	843615caa252f0ff	
@@ -741,7 +741,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	b64ef4d2dae26c02	
 11-server	tree	server/src	c97e6f14ff74e559	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	564adc2758af1dc0	
+12-replication	chapter	-	cd1ec1f4941411d3	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	171884719527f36f	the refusal of a login during a reopen moved from SQLSTATE 08004 to 08T02 and the client connects again on it, which the chapter does not describe
@@ -830,6 +830,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D2938	4d05e0192a69277b	
 12-replication	decision	D2939	b61884b07735c6ea	
 12-replication	decision	D2952	0e5a3f0adac06222	
+12-replication	decision	D3112	98fe4fb943c6ae05	
 12-replication	decision	D3272	43b05cd7bf9ddfb5	
 12-replication	decision	D3276	5b929d8fbd193377	
 12-replication	decision	D3330	56c57461f31f5b36	
@@ -849,7 +850,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	a1d070a068c9fe75	
-12-replication	tree	replication/src/driver	3b4c6102551be379	
+12-replication	tree	replication/src/driver	5f8c88dcaa8e8b96	
 12-replication	tree	replication/src/vr	9ee12ada87b24d2b	
 12-replication	tree	src/db/standby	0cd0f7dbd8a49cbb	
 12-replication	tree	src/parts	c941f5511cb2cc35	

@@ -1,6 +1,7 @@
 //! The mutations of replication (RULES.md R-TEST-9, D57) cover
 //! Viewstamped Replication's commit, acknowledgement, view change,
-//! windows, state transfer, recovery and a member's leaving, in the crate
+//! windows, state transfer, recovery and a member's leaving, and the
+//! driver's answer to a sync of a service that ended, in the crate
 //! `turborel-replication`, whose tests, the simulator's sweeps among
 //! them, must catch each, and a removed member's refusal in the core.
 
@@ -195,6 +196,16 @@ pub const VR: [Mutation; 22] = [
         original: "            if self.follows(starter) {",
         replacement: "            if self.follows(starter) && false {",
         integration: &["lease::a_backup_hearing_its_primary_takes_no_part_in_a_view_change"],
+        unit: &[],
+    },
+    Mutation {
+        name: "driver-stale-sync",
+        package: Package::Replication,
+        breaks: "a sync of a service that ended is answered by a later service's start (RULES.md D3112)",
+        file: "replication/src/driver/services.rs",
+        original: "            return Some(committed >= through);",
+        replacement: "            return Some(true);",
+        integration: &["stale::a_sync_of_an_ended_service_is_never_answered_by_a_later_one"],
         unit: &[],
     },
     Mutation {

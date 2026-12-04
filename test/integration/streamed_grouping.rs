@@ -90,7 +90,7 @@ const ORDERED: &[&str] = &[
     "SELECT X, G, COUNT(*) FROM {t} GROUP BY G, X ORDER BY X NULLS FIRST, G DESC",
     "SELECT DISTINCT G FROM {t} ORDER BY G",
     "SELECT DISTINCT S FROM {t} ORDER BY S",
-    "SELECT DISTINCT K / 2, X FROM {t} ORDER BY 1, 2",
+    "SELECT DISTINCT FLOOR(K / 2), X FROM {t} ORDER BY 1, 2",
     "SELECT G, COUNT(*) FROM {t} WHERE K < 0 GROUP BY G ORDER BY G",
     "SELECT S COLLATE CASE_INSENSITIVE, COUNT(*) FROM {t} GROUP BY S COLLATE CASE_INSENSITIVE ORDER BY 1",
     "SELECT G, COUNT(DISTINCT X), SUM(DISTINCT X) FROM {t} GROUP BY G ORDER BY G",
@@ -152,7 +152,7 @@ fn explain_shows_streamed_groupings() {
     assert!(kept.contains("Aggregate streamed group by") && kept.contains("in order of 1"), "{kept}");
     let covered = plan(&a, "SELECT K, COUNT(*) FROM T GROUP BY K");
     assert!(covered.contains("Aggregate streamed") && covered.contains("IndexOnlyScan"), "{covered}");
-    let sorted = plan(&a, "SELECT DISTINCT K / 2, X FROM T ORDER BY 1, 2");
+    let sorted = plan(&a, "SELECT DISTINCT FLOOR(K / 2), X FROM T ORDER BY 1, 2");
     let (distinct, sort) = (sorted.find("Distinct streamed").unwrap(), sorted.find("Sort").unwrap());
     assert!(distinct < sort, "a sort below a streamed DISTINCT: {sorted}");
     let few = plan(&a, "SELECT DISTINCT S FROM T ORDER BY S");
@@ -275,7 +275,7 @@ fn wide() -> (Database, Session) {
 #[test]
 fn a_grouping_whose_order_is_asked_is_weighed_as_it_would_run() {
     let (_db, a) = wide();
-    let halves = "SELECT M, COUNT(*) FROM (SELECT K / 2 AS M FROM B) AS H GROUP BY M ORDER BY M";
+    let halves = "SELECT M, COUNT(*) FROM (SELECT FLOOR(K / 2) AS M FROM B) AS H GROUP BY M ORDER BY M";
     for tail in ["", " OFFSET 1000 ROWS FETCH FIRST 10 ROWS ONLY"] {
         let shown = plan(&a, &format!("{halves}{tail}"));
         let (sort, part, grouping) = (shown.find("Sort").unwrap(), shown.find("Parallel").unwrap(), shown.find("Aggregate").unwrap());

@@ -43,6 +43,7 @@ mod restart;
 mod retention;
 mod seeded;
 mod simulation;
+mod stale;
 mod stalls;
 mod statement_log;
 mod stuck;
