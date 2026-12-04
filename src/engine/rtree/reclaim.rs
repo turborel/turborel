@@ -220,7 +220,7 @@ impl RTree {
         }
         for page in self.inner.epochs.freeable() {
             self.inner.retired.fetch_sub(1, Ordering::Relaxed);
-            self.inner.pool.free_when_released(self.inner.file, page)?;
+            self.inner.pool.free(self.inner.file, page)?;
         }
         Ok(())
     }

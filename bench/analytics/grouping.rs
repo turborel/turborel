@@ -15,6 +15,10 @@ use turborel::db::{Database, Session};
 const ROWS: u64 = 1_000_000;
 /// Rows each INSERT of the setup writes.
 const PER_INSERT: u64 = 1_000;
+/// What each case's name ends in before its table's label, the rows it
+/// reads. So no case is named as one of `parallel.rs` is, of other rows
+/// at degree 1, whose results are matched by the same name.
+const READ: &str = ", 1,000,000 rows";
 
 /// Queries of `{t}`, each with the name it is reported by.
 const QUERIES: [(&str, &str); 11] = [
@@ -91,7 +95,7 @@ pub fn workloads(bench: &Bench) {
             if name.ends_with("4 MiB") {
                 s.run("SET MEMORY.WORK_BYTES = 4194304").unwrap();
             }
-            bench.measure(Case::new(format!("{name}{label}"), "rows"), || {
+            bench.measure(Case::new(format!("{name}{READ}{label}"), "rows"), || {
                 fetched(&s, &sql);
                 ROWS
             });

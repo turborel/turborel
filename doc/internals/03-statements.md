@@ -197,6 +197,10 @@ equality and nothing in the subquery can raise, the equalities are
 pulled up (D314). Otherwise the distinct bindings of the outer rows, the
 domain, are joined into the subquery and pushed down it operator by
 operator until they meet a part that reads no outer reference (D312).
+A node's subqueries are unnested one at a time, and the domain of each
+after the first is made of the node's own rows, read through the joins
+the earlier ones became, so each adds one copy of those rows to the
+plan (D2840).
 
 ```text
 Filter S.PAY > (AVG of T where T.DEPT = S.DEPT)
@@ -399,7 +403,8 @@ few executions and then not at all.
   to D314, D316, D318, D340, D351, D358, D370, D371, D373 to D375, D377,
   D381, D382, D384, D385, D386, D404, D473, D540 to D542, D550, D580,
   D640, D641, D651, D665, D666, D675, D752, D790, D1086, D1089, D1092,
-  D1093, D1112, D1158, D1181, D1201, D1241, D1305, D1306 and D1473, and
+  D1093, D1112, D1158, D1181, D1201, D1241, D1305, D1306, D1473 and
+  D2840, and
   the rules R-CF-6 and R-ERR-4.
 - The contracts `Rule`, `TableStorage`, `Statistics`, `Index`,
   `IndexMethod` and `Catalog`.

@@ -115,6 +115,20 @@ impl Users {
         }
     }
 
+    /// Sets `name`'s verifier as `replay_user` does, and makes it the
+    /// owner if it `owns` the database (RULES.md D2791). A user created
+    /// with no owner yet owns it too. That is a log written before the
+    /// first user's record named its ownership, cut between that record
+    /// and the owner's that followed it, so it holds no users and no
+    /// owner either.
+    pub(crate) fn replay_created(&mut self, name: &str, verifier: Option<Vec<u8>>, owns: bool) {
+        let created = verifier.is_some();
+        self.replay_user(name, verifier);
+        if owns || (created && self.owner.is_none()) {
+            self.replay_owner(name);
+        }
+    }
+
     /// Sets the owner, as a log record says. The record was checked when it
     /// was made.
     pub(crate) fn replay_owner(&mut self, name: &str) {
@@ -165,8 +179,10 @@ pub(in crate::db) enum Act {
 type Properties<'a> = (UserLimits, Option<SignIn>, Option<&'a str>);
 
 impl State {
-    /// Does `act` to the user `name`, of `verifier`, and logs it.
-    fn define_user(&mut self, name: &str, verifier: Option<&[u8]>, act: Act) -> Result<()> {
+    /// Does `act` to the user `name`, of `verifier`, and logs it. A user
+    /// created that `owns` the database is made its owner in the same
+    /// record (RULES.md D2791).
+    fn define_user(&mut self, name: &str, verifier: Option<&[u8]>, (act, owns): (Act, bool)) -> Result<()> {
         let length = name.chars().count();
         if length == 0 || length > MAX_IDENTIFIER_LENGTH {
             return Err(refused(&format!("a user's name is from 1 to {MAX_IDENTIFIER_LENGTH} characters")));
@@ -187,8 +203,9 @@ impl State {
             return Err(refused(&format!("{name} is a role's name, which no user takes")));
         }
         let kept = verifier.map(<[u8]>::to_vec);
-        self.users.replay_user(name, kept.clone());
-        self.log_definition(None, Change::User { name: name.to_owned(), verifier: kept })?;
+        let owns = owns && act == Act::Create;
+        self.users.replay_created(name, kept.clone(), owns);
+        self.log_definition(None, Change::User { name: name.to_owned(), verifier: kept, owns })?;
         // A user dropped may create roles no more.
         if act == Act::Drop && self.users.creators.contains(name) {
             self.define_creator(name, false)?;
@@ -218,8 +235,9 @@ impl State {
 
 impl Database {
     /// Does `act` to the user `name`, and tells the diagnostics. The first
-    /// user created, of a database with no owner, owns it, in the same
-    /// change. So a database never has users and no owner. A user created
+    /// user created, of a database with no owner, owns it, in the record
+    /// that makes it. So a database never has users and no owner, and nor
+    /// does its log (RULES.md D2791). A user created
     /// takes `limits`, how it signs in, `sign_in`, and the default role
     /// `role` in the same change too, the role checked before anything is
     /// logged. A new verifier is refused a user that signs in by
@@ -241,7 +259,12 @@ impl Database {
                 st.known_role(name, role)?;
             }
             st.may_give(asker, name, Given { creator: None, role })?;
-            st.define_user(name, verifier, act)?;
+            // The first user created, of a database with no owner, owns it
+            // in the record that makes it, so a log cut after it, by a
+            // crash or a view change, never holds users and no owner
+            // (RULES.md D2791).
+            let first = act == Act::Create && st.users.owner().is_none();
+            st.define_user(name, verifier, (act, first))?;
             if act == Act::Create && !limits.is_none() {
                 st.define_limits(name, limits)?;
             }
@@ -250,10 +273,6 @@ impl Database {
             }
             if act == Act::Create && role.is_some() {
                 st.define_default_role(name, role)?;
-            }
-            let first = act == Act::Create && st.users.owner().is_none();
-            if first {
-                st.define_owner(name)?;
             }
             Ok(first)
         })?;
