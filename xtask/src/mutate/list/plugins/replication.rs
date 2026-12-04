@@ -55,7 +55,7 @@ pub const REPLICATION_PLUGINS: [Mutation; 10] = [
         breaks: "the driver goes on after a plug-in consensus failed mid-step",
         file: "replication/src/driver/steps.rs",
         original: "if let Some(e) = self.consensus.failed() {",
-        replacement: "if let Some(e) = None::<SqlError> {",
+        replacement: "if let Some(e) = None::<turborel::error::SqlError> {",
         integration: &["plugged::a_plugin_consensus_killed_mid_view_change_is_remade_and_agrees"],
         unit: &[],
     },
