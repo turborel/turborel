@@ -1180,6 +1180,13 @@ as the core of its verification approach (§8).
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D3060 | A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745 |
+| D3061 | A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds |
+| D3062 | The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone |
+| D3063 | A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it |
+| D3064 | INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO |
+| D3065 | A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement |
+| D3066 | Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules |
 
 ### The project
 
@@ -38372,6 +38379,128 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D3060. A holder of USER_ADMIN reaches no user that holds a role, the right to create roles, a schema or a privilege it does not hold, the reverse of D2745
+
+A holder sets the password and the way of signing in of each user it
+manages, so it may sign in as that user and use what it holds (D2749).
+D2745 keeps a holder from giving a user more than it has. Without the
+reverse, a holder took over a user that has more, and with it what that
+user holds. A program that kept one account to manage users and another
+to take backups, so one leaked credential reaches less, lost that
+separation.
+
+So a holder runs ALTER USER, DROP USER, END CONNECTION and CANCEL
+CONNECTION of no user that holds what the holder does not
+(`State::beyond_reach`, `users/reach.rs`). That is a role applicable to
+the user and not to the holder [ISO/IEC 9075-2:2023 §4.42.4], so one
+granted it directly or through another role; the right to create roles
+(D43, IW141) where the holder lacks it; a schema it owns, whose powers
+no grant gives; and a privilege granted to the user itself, on a table,
+a view or any object a privilege is granted on, that the holder holds by
+none of its identifiers, or holds without the grant option where the
+user holds it with. The holder's identifiers are itself and each role
+applicable to it, as a session of it may set any of them. A role or
+privilege granted to PUBLIC both hold, and one the user holds through a
+role the holder holds too is the holder's as well, so only what is
+granted the user directly is compared.
+
+The check reads the definitions of the statement's change, as D2743's
+does. A user that holds more today and loses it tomorrow is reached
+again from then on, and a holder granted what the user holds reaches
+it. CREATE USER is not checked so, as a new user holds nothing and D2744
+keeps a holder from naming one that would.
+
+#### D3061. A user that holds BACKUP or MONITOR is out of every holder's reach, whatever the holder holds
+
+BACKUP gives a full copy of the data (D2481), and MONITOR the text of
+every session's statements (D520). Each is a power over the whole
+database, kept on an account of its own by the program that uses it.
+So a user for whom either role, as the owner holds it, is applicable
+(`granted_well_known`) is out of every holder's reach, though the holder
+holds the role too. A holder that also holds BACKUP gains nothing by
+taking over a backup account, but the account stays the backup
+program's, whose credential the holder never needs. A role of either
+name another user created gives nothing (D2486), and is compared as any
+role is (D3060).
+
+#### D3062. The owner protects a user from every holder by ALTER USER ... PROTECTED, and NOT PROTECTED undoes it, the owner's statements alone
+
+D3060 follows the roles and privileges as they change, so a user given
+nothing more than the holder by a mistake is in reach. The owner may
+want an account out of reach whatever it holds, as the holders and the
+owner are (D2743). So ALTER USER `<authorization identifier>` [NOT]
+PROTECTED protects the user, or protects it no more. Its BNF, in the
+standard's notation, follows.
+
+```text
+<alter user statement> ::=
+    ...
+  | ALTER USER <authorization identifier> [ NOT ] PROTECTED
+```
+
+PROTECTED is a `<non-reserved word>`, and NOT a `<key word>`. Only the
+owner runs it, and the host program's API by `Database::set_protected`,
+which manages users unrestricted (D43). A holder asking it of a user
+out of its reach is refused as each of its statements of that user is
+(D3065), and of a user it manages, as is any other user but the owner,
+SQLCODE -104 and SQLSTATE 42000, since protecting is the owner's power
+over the holders and no holder's over another. A protected user is out
+of every holder's reach, refused and hidden as D3065 says. The owner's
+own statements of it are as they were.
+
+#### D3063. A user's protection is a definition logged as a record of kind 33 and kept at a checkpoint image's end, so a replica, a restart and a backup keep it
+
+The protection is kept with the users (`Users::protected`), made
+outside any transaction in one change of the definitions with its
+check. It is logged as a record of its own kind, USER_PROTECTED, tag 33,
+of the user's name and a byte, 1 protected and 0 not, laid out as the
+record of a role creator (21) is. The log's format stays version 1: a
+log written before holds no record of the kind, and a reader of it
+reads as before. Recovery and each replica replay it. A checkpoint's
+image keeps the users protected after the default roles, at its end,
+their count and each name, so an image written before there were any
+ends before them and reads whole, protecting none, and the image's
+format stays version 1. A backup and its restore carry it as the log
+and the image do. A user dropped loses its protection with its other
+definitions, in the drop's own record, so a user made again of its name
+is not protected.
+
+#### D3064. INFORMATION_SCHEMA.USERS shows PROTECTED, YES or NO
+
+USERS gains PROTECTED, CHARACTER(3), YES of a user the owner protects
+and NO of any other, after DEFAULT_ROLE. The owner sees it of every
+user and a user of itself. A holder sees it of the users it manages,
+which no protected user is (D3065), so a tool keeping users in step is
+told a protected user only by its refusal, 42T01, as it is the owner.
+
+#### D3065. A user beyond a holder's reach is refused and hidden as the owner is, SQLSTATE 42T01, checked in the change that makes the statement
+
+A holder refused a user out of its reach, by D3060, D3061 or D3062,
+fails with SQLCODE -104 and SQLSTATE 42T01, as D2748 refuses it the
+owner, so a tool tells a user the owner keeps from a power it lacks.
+The message says which rule and, of D3060, what the user holds that the
+holder does not. ALTER USER of every form, DROP USER, END CONNECTION
+and CANCEL CONNECTION are refused, as is NOT PROTECTED. The holder does
+not see the user's rows of USERS, CONNECTIONS and STATEMENT_PROGRESS,
+as `State::manages`, which D2746 and D2747 read, now asks that it reach
+the user too.
+
+`State::may_manage` checks reach in the same change of the definitions
+that makes the statement, after the check against a snapshot, as D2743
+checks the holders. So a grant to the user, or a protection, committed
+before a holder's statement refuses it, and one after finds it made.
+
+#### D3066. Every role a user holds is read from the role authorizations alike, so a role the database gains later needs no change to these rules
+
+D3060 compares the roles applicable to the user and to the holder, each
+found from the role authorizations (`Roles::applicable`). A role the
+database predefines, as USER_ADMIN (D2740), is granted as any role is,
+so it is compared as one. A predefined role added later, as one a node's
+operators or a replication's administrators hold, is held by its users
+through the same authorizations, and a holder lacking it reaches none
+of them with no change to these rules. Only BACKUP and MONITOR are
+named, as D3061 puts them beyond every holder whatever it holds.
 
 ## 2. Project layout
 

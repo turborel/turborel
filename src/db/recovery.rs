@@ -404,18 +404,7 @@ impl Database {
                     let _typed = crate::binder::making_typed(*typed);
                     st.reschema((sql, owner, *now), engines, None, epochs)?.discard();
                 }
-                Change::CreateIndex { name, table, columns, method, options, expressions } => {
-                    let spec = IndexSpec {
-                        name: name.clone(),
-                        table: table.clone(),
-                        columns: columns.clone(),
-                        method: method.clone(),
-                        options: options.clone(),
-                        nulls: false,
-                        expressions: expressions.clone(),
-                    };
-                    st.replay_index(&spec)?;
-                }
+                Change::CreateIndex { .. } => replayed_index(change).map_or(Ok(()), |spec| st.replay_index(&spec))?,
                 Change::AlterIndex { name, options } => st.replay_index_options(name, options.clone())?,
                 Change::DropIndex { name } => st.drop_index(name)?,
                 // Set as it was. An engine registered later is found as the
@@ -517,6 +506,20 @@ impl State {
         use crate::settings::{MEMORY_WORK_BYTES, SPILL_BATCH_BYTES, batch_bytes, held_bytes};
         Area::new(held_bytes(self.settings.get(MEMORY_WORK_BYTES)), batch_bytes(self.settings.get(SPILL_BATCH_BYTES)))
     }
+}
+
+/// The index `change` makes, if it is a record of an index made.
+fn replayed_index(change: &Change) -> Option<IndexSpec> {
+    let Change::CreateIndex { name, table, columns, method, options, expressions } = change else { return None };
+    Some(IndexSpec {
+        name: name.clone(),
+        table: table.clone(),
+        columns: columns.clone(),
+        method: method.clone(),
+        options: options.clone(),
+        nulls: false,
+        expressions: expressions.clone(),
+    })
 }
 
 #[cfg(test)]

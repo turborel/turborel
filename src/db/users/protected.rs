@@ -23,7 +23,9 @@ use crate::log::record::Change;
 /// end. That is their count, then each user's name.
 pub(crate) fn put_protected_users(out: &mut Vec<u8>, users: &[String]) {
     out.put_u32(count_of(users.len()));
-    users.iter().for_each(|u| out.put_str(u));
+    for user in users {
+        out.put_str(user);
+    }
 }
 
 /// The users `put_protected_users` wrote, or none of an older image that

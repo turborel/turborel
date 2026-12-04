@@ -211,8 +211,9 @@ OK
 
 USER_ADMIN is a role every database has, which no one makes or drops.
 Its holders, the users the owner grants it to, manage the users other
-than the owner and the holders, and it gives them no right to make a
-role ([Managing users without the
+than the owner, the holders, the users the owner protects and those that
+hold a role or privilege a holder lacks, and it gives them no right to
+make a role ([Managing users without the
 owner](../operator/05-users.md#managing-users-without-the-owner)).
 
 A role may own a schema too. A session that sets the role then uses

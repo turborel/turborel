@@ -58,8 +58,8 @@ it says it is ([Users and Authentication](../../operator/05-users.md)).
 The authorization identifier is an identifier. A regular one, such as
 `carol`, is folded to upper case, CAROL. A delimited one, such as
 `"carol"`, is taken as written. INFORMATION_SCHEMA.USERS lists the users
-to the owner, to a holder of USER_ADMIN itself and the users it manages,
-and to any other user itself alone.
+to the owner, to a holder of USER_ADMIN itself and the users it manages
+and reaches, and to any other user itself alone.
 
 A `<user limit>` gives the user a limit *(extension)*. CONNECTION LIMIT
 is the most connections of a server it may hold at once, STATEMENT LIMIT

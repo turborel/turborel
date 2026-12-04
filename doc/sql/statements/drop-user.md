@@ -22,7 +22,9 @@ it ends at its next statement, refused (SQLSTATE 28000), its transaction
 rolled back and its connection closed.
 
 A holder of USER_ADMIN, a role the owner grants *(extension)*, drops
-any user but the owner, the holders and itself. It makes no user of the
+any user but the owner, the holders, itself, a user the owner protects,
+and a user that holds BACKUP, MONITOR or a role, a schema, the right to
+create roles or a privilege the holder does not hold. It makes no user of the
 dropped user's name again, since what the name owns stays with it, and
 the owner alone does ([Managing users without the
 owner](../../operator/05-users.md#managing-users-without-the-owner)).
@@ -38,7 +40,9 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
    operator with `turboreld user owner`
    ([Users and Authentication](../../operator/05-users.md)).
 4. Of a holder of USER_ADMIN, the user is not a holder, nor the holder
-   itself.
+   itself, nor protected by the owner, and holds neither BACKUP nor
+   MONITOR, nor a role, a schema, the right to create roles or a
+   privilege the holder does not hold.
 
 ## PRIVILEGES
 
@@ -53,7 +57,7 @@ owner](../../operator/05-users.md#managing-users-without-the-owner)).
 | 25000 | -917 | The session has a transaction open |
 | 42000 | -103 | There is no such user, or it is the database's owner |
 | 42000 | -104 | Its user is neither the database's owner nor a holder of USER_ADMIN |
-| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder or itself |
+| 42T01 | -104 | Its user is a holder of USER_ADMIN, and the user is the owner, a holder, itself, protected, or holds BACKUP, MONITOR or what rule 4 names |
 
 ## EXAMPLES
 

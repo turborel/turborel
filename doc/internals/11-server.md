@@ -270,10 +270,11 @@ and told as a warning before Ready, its diagnostics sent as any later
 Notice's are (D2604).
 
 A user the owner grants USER_ADMIN manages the other users but the
-holders and itself, and sees their connections. Its power is read from
-the grants as each statement runs, never from the role a session set,
-so a revoke takes it at the holder's next statement on every member
-(D2742).
+holders, itself, the users the owner protects and those that hold more
+than it does, and sees their connections (D3060 to D3062). Its power is
+read from the grants as each statement runs, never from the role a
+session set, so a revoke takes it at the holder's next statement on
+every member (D2742).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement
