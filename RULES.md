@@ -1179,6 +1179,8 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
+| D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 
 ### The project
@@ -4235,7 +4237,8 @@ A dropped user's sessions end at their next request (SQLSTATE 28000). A
 new password ends none, since they proved themselves at login.
 
 The owner is a user, the first one created or another made owner, so a
-database never has users but no owner. Only the owner runs
+database never has users but no owner. The first user owns it in the
+record that makes it (D2791). Only the owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -38349,6 +38352,47 @@ settles its pool alike, each part of a list keeping its pool by Hamming
 distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
+
+#### D2791. The first user owns the database in the record that makes it, so no log holds users and no owner
+
+The first user created, of a database with no owner, owns it (D43). Its
+ownership was logged as a record of its own after the user's, and each
+record was committed alone. A view change after the user's record and
+before the owner's left the next primary a user and no owner, and a crash
+there left the database opened again so too. A program that then saw no
+owner and made the user again was refused, as the user was there.
+
+The user's record now says whether the user owns the database
+(`Change::User`, its flags byte's second bit), and the first user's says
+it does. There is no owner's record after it. So any log a crash or a
+view change cuts holds the owner with its first user, and replay and
+recovery make it the owner from that one record (`Users::replay_created`).
+The log's format stays version 1, as a record of a user that owns
+nothing reads as before.
+
+A log written before this, and cut between the first user's record and
+the owner's, still holds a user that owns nothing and no owner. Replay
+makes a user created while there is no owner the owner, as the first user
+created owns the database. A log not cut so holds an owner by then, so
+the rule changes nothing in it.
+
+#### D2792. A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log
+
+A primary's change appends its record to the group's log and syncs it,
+waiting for the group to commit it. When the primary's service ends
+first, the sync fails as a connection lost (SQLSTATE 08006, D1618), so
+its client connects again and tries the change once more. But a primary
+cut off from the others, which rejoins the group as a backup, takes the
+log of the view that followed, and that log may end before the record.
+The sync then failed as a misuse, the log having no such position yet
+(SQLCODE -910). A client takes that for a fault of its own and does not
+try again, so a setup cut short there stopped.
+
+Now a sync fails as a connection lost whenever the replica serves no
+primary or the position was appended before its service began, whether
+or not the log still reaches it (`Driver::synced`). Only a sync while
+it serves of a position past the log's end is a misuse. A sync of a
+committed position the log still holds succeeds as before.
 
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
