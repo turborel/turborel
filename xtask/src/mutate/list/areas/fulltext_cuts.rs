@@ -384,7 +384,7 @@ pub const FULLTEXT_CUTS: [Mutation; 39] = [
         replacement: "Ok(totals)",
         integration: &[],
         unit: &[
-            "index::fulltext::tests::retired::a_retired_count_is_left_out_until_it_is_taken",
+            "index::fulltext::tests::retired::a_retired_count_is_left_out_and_put_back",
             "index::fulltext::tests::retired::a_document_stops_counting_at_the_write_that_retires_it",
         ],
     },

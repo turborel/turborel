@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{Totals, doc, index};
+use super::{FullTextIndex, Key, Totals, doc, index};
 use crate::db::{Database, OpenOptions, Session};
 use crate::disk::io::FileSystem;
 use crate::disk::memory::MemoryFileSystem;
@@ -82,28 +82,44 @@ fn a_document_stops_counting_at_the_write_that_retires_it() {
     assert_eq!(committed(&a), deleted, "the versions of the writes rolled back collected");
 }
 
+/// Kiwi's document and lemon's in row 1 of an index, its old version's
+/// and its new one's, and the totals of both and of the new alone.
+fn two_versions() -> (Arc<FullTextIndex>, Key, (Totals, Totals)) {
+    let index = index();
+    let old = doc("kiwi mango");
+    index.insert(old.clone(), 1).unwrap();
+    index.insert(doc("lemon mango"), 1).unwrap();
+    (index, old, (Totals { documents: 2, length: 4 }, Totals { documents: 1, length: 2 }))
+}
+
+/// The documents holding kiwi and mango, as `index`'s statistics count them.
+fn held(index: &FullTextIndex) -> (u64, u64) {
+    (index.statistics("kiwi").unwrap().documents, index.statistics("mango").unwrap().documents)
+}
+
 /// Verifies: [DESIGN] RULES.md D3082. Of an index alone, a count retired
 /// leaves its document out of the totals and its terms' statistics once
-/// every count is, and put back counts it again. One added to a document
-/// wholly retired counts it again, a remove takes a retired count first,
-/// and the last count of a document wholly retired leaves the statistics
-/// as they were. None is retired of a document not held, nor past its
-/// counts, nor put back past them.
+/// every count is, and put back counts it again. None is retired of a
+/// document not held, nor past its counts, nor put back past them.
 #[test]
-fn a_retired_count_is_left_out_until_it_is_taken() {
-    let index = index();
-    let (old, new) = (doc("kiwi mango"), doc("lemon mango"));
-    index.insert(old.clone(), 1).unwrap();
-    index.insert(new, 1).unwrap();
-    let (both, one) = (Totals { documents: 2, length: 4 }, Totals { documents: 1, length: 2 });
+fn a_retired_count_is_left_out_and_put_back() {
+    let (index, old, (both, one)) = two_versions();
     assert!(index.retire(&old, 1, true).unwrap());
     assert!(!index.retire(&old, 1, true).unwrap(), "every count retired");
     assert!(!index.retire(&doc("pear"), 1, true).unwrap(), "none held");
-    assert_eq!(index.totals().unwrap(), one);
-    assert_eq!((index.statistics("kiwi").unwrap().documents, index.statistics("mango").unwrap().documents), (0, 1));
+    assert_eq!((index.totals().unwrap(), held(&index)), (one, (0, 1)));
     assert!(index.retire(&old, 1, false).unwrap());
     assert!(!index.retire(&old, 1, false).unwrap(), "none retired");
-    assert_eq!(index.totals().unwrap(), both, "put back");
+    assert_eq!((index.totals().unwrap(), held(&index)), (both, (1, 2)), "put back");
+}
+
+/// Verifies: [DESIGN] RULES.md D3082. A count added to a document wholly
+/// retired counts it again, a remove takes a retired count first, and the
+/// last count of a document wholly retired leaves the statistics as they
+/// were, with none left to put back.
+#[test]
+fn a_retired_count_is_taken_first() {
+    let (index, old, (both, one)) = two_versions();
     assert!(index.retire(&old, 1, true).unwrap());
     index.insert(old.clone(), 1).unwrap();
     assert_eq!(index.totals().unwrap(), both, "counted again");
@@ -111,8 +127,7 @@ fn a_retired_count_is_left_out_until_it_is_taken() {
     assert_eq!(index.totals().unwrap(), both, "the retired count taken first");
     assert!(index.retire(&old, 1, true).unwrap());
     index.remove(&old, 1).unwrap();
-    assert_eq!(index.totals().unwrap(), one, "taken as it was left out");
-    assert_eq!((index.statistics("kiwi").unwrap().documents, index.statistics("mango").unwrap().documents), (0, 1));
+    assert_eq!((index.totals().unwrap(), held(&index)), (one, (0, 1)), "taken as it was left out");
     assert!(!index.retire(&old, 1, false).unwrap(), "none left to put back");
 }
 
@@ -138,8 +153,8 @@ fn a_crash_leaves_the_ranks_the_committed_writes_left() {
     assert_ne!(ranks(&a), updated, "the writes under way changed the ranks");
     drop((a, crashed));
     let db = open();
-    let a = db.session("A");
-    assert_eq!(committed(&a), updated, "opened again");
+    let again = db.session("A");
+    assert_eq!(committed(&again), updated, "opened again");
     db.maintain().unwrap();
-    assert_eq!(committed(&a), updated, "collected after");
+    assert_eq!(committed(&again), updated, "collected after");
 }
