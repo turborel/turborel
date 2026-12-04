@@ -444,8 +444,8 @@ pub mod config_file;
 #[cfg(any(unix, test))]
 mod held;
 mod hosted;
-mod memory;
 mod member;
+mod memory;
 mod opening;
 mod password_file;
 mod rekey;
