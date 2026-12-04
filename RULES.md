@@ -1186,6 +1186,14 @@ as the core of its verification approach (§8).
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
 | D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
 | D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
+| D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
+| D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
+| D2953 | The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before |
+| D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
+| D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
+| D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
 | D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 
 ### The project
@@ -38520,6 +38528,152 @@ on each platform, against a longer build.
 the plug-in tests find them in the same build directory and the tree is
 not built twice, once for each profile. A plain `cargo build` stays
 unoptimized, so a program built for debugging keeps its variables.
+
+#### D2880. An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it
+
+Each read of a stored field, a stored XML value's or a geometry's,
+returns a `Result` and builds its error in a branch the read never takes
+on a sound value. The compiler weighs a read by the code of both its
+branches when it decides whether to inline it into the loop that calls
+it. Once an error became smaller (D1585), the builder of a malformed
+field's error (`Reader::corrupt` in `bytes.rs`) was small enough to
+inline into `Reader::take`. That made `take` too large to inline into the
+reads of a byte, a word or a string, so each field of an XML value's
+events, of its decoding and of an XML index's lookups was a call, and so
+was each number of a geometry read (`geometry/model/decode.rs`). Nothing
+in the code read had changed, and its decoding took far longer.
+
+So the error is marked as the path not taken. `SqlError::new` and
+`SqlError::at` are `#[cold]`, which marks every branch that builds an
+error as unlikely and keeps the builder from being inlined into it. Each
+builder of a malformed form's error, each `corrupt` or `wrong` that gives
+a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
+the room, so its formatting stays out of the read. A read's sound path is
+then its whole weight, and it inlines whatever its error costs.
+
+A stored line's or ring's points were read one at a time, each through
+a `Result` that the loop over them stored to memory and loaded back, and
+a value of many points decoded far slower than when the read was inlined
+whole. The reader now takes a line's ordinates in one pass, which cannot
+fail once its count is checked against the bytes left, and checks that
+each is finite in a second pass over them all (`shape::coordinates`), so
+the loop that reads them holds no `Result` (`geometry/wkb.rs`). A value
+refused before is refused still, by the same error.
+
+A test reads the source and fails if `new`, `at` or such a builder is not
+cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`. A test
+refuses each coordinate of a stored line and ring that is not finite and
+reads a finite one back
+(`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
+and the mutation `wkb-points-order` reads the points in the other byte
+order.
+
+#### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
+
+Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
+(D43, D57, D1490). An operator who runs a group for its owner, or whose
+owner's password changed since, could then neither replace a failed
+member, nor grow or shrink the group, nor move its primary before a
+machine is taken down, without the owner signing in. So the owner grants
+that power as a role, by the standard's own GRANT and REVOKE of roles,
+as it grants the power to manage users (D2740).
+
+The role is REPLICATION_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format, as
+USER_ADMIN is. `catalog::predefined` names both, and `Roles::is_role`
+knows them, so CREATE ROLE REPLICATION_ADMIN and CREATE USER
+REPLICATION_ADMIN are refused as any role's name is (§12.4 SR1), and
+DROP ROLE REPLICATION_ADMIN is refused (SQLCODE -103). The Definition
+Schema's USERS lists it among the authorization identifiers. Nothing is
+added to a format, and each stays 1.
+
+#### D2951. Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization
+
+D2741's rules hold for each predefined role alike, checked by the same
+code (`Session::predefined_access`, `predefined_granted`). A GRANT or
+REVOKE naming REPLICATION_ADMIN is checked as the statement runs to have
+the owner's user identifier as its grantor. A GRANT by another, a holder
+of either role among them, is refused SQLCODE -104 with SQLSTATE 0P000
+(§12.5 GR1), and a REVOKE by another SQLCODE -104 (§12.7 AR1b). WITH
+ADMIN OPTION, PUBLIC and a role as the grantee are refused (SQLCODE
+-103), so a holder is exactly a user the role is granted to, and no
+holder passes the role on. A REVOKE takes the grants to the grantees
+named whichever owner made them, so a new owner revokes its
+predecessor's.
+
+Each grant is a role authorization descriptor, logged with its
+statement's text and replayed as every statement of roles is. So it
+needs no record kind of its own, a checkpoint's image keeps it, and
+every replica, standby, backup and restore has it. It is shown in the
+Information Schema as any role's grant is, in APPLICABLE_ROLES to its
+holder and in the views of role authorizations.
+
+#### D2952. The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement
+
+ALTER DATABASE REPLICATION MEMBERS and ALTER DATABASE REPLICATION
+PRIMARY TO are the statements that change the group's membership or its
+primary, and a holder runs both, to add, remove or replace a member and
+to move the primary. The owner runs them with no grant, as before.
+`State::replication_admin` is whether a name is a user and has an
+authorization of REPLICATION_ADMIN to it, and
+`State::administers_replication` whether it is the owner or such a user.
+`Session::as_replication_admin` reads it from a snapshot of the
+definitions as the statement begins, as `as_owner` read the owner.
+`Database::holds_replication_admin` tells it to the host program.
+
+A revoke committed takes the power from the holder's next statement,
+even where its session set REPLICATION_ADMIN as its role, as D2742 says
+of USER_ADMIN. A change of the members is no change of the definitions,
+so no revoke can be ordered inside it. A revoke committed after the
+check finds the statement begun, and the statement after it refused.
+The grant reaches the backups as any role's does, so a holder is
+checked alike on every member, and a revoke reaches each as it applies
+the revoke's record. The owner's own password changes nothing of a
+holder, which signs in by its own.
+
+#### D2953. The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before
+
+The check is made in `Session::user_statement`, where `as_owner` checked
+these statements before, and before anything of the statement itself.
+So a user that is neither the owner nor a holder is refused with SQLCODE
+-104 and SQLSTATE 42000 as before, in a transaction with SQLCODE -917 as
+before, and nothing of the statement is read before. Its message names
+the owner and the holders. A holder's statement then meets each check
+the owner's meets, a malformed list (-103), a backup (-917), a member
+numbered too low or a member not caught up (-910), unchanged.
+
+#### D2954. A change of the members and a hand over of the primacy tell who asked, for an audit
+
+A change of the members is told as `reconfigured` (D57), and now tells
+who asked, `by`, the session user whose statement asked it, or none of
+the host program's API (`Event::Reconfigured`). A hand over of the
+primacy, told before by the replica's own events alone, is told as
+`handed_over` once the primary has given its view up, with the member
+and `by` (`Event::HandedOver`). So an operator reads from the event log
+which holder changed the group, as each grant and revoke of the role is
+in the log with its statement. A refusal tells nothing, as a refused
+statement of any other user does not.
+
+#### D2955. A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included
+
+INFORMATION_SCHEMA.REPLICAS shows the owner every member and its
+address, and a holder of MONITOR every row with ADDRESS null, as the
+addresses are the owner's to know (D2482). A holder of
+REPLICATION_ADMIN names the members' addresses in each change it makes,
+and needs the members, their epoch and their lag to choose one. So it
+sees REPLICAS as the owner does (`Seen::administers_replication`).
+
+#### D2956. REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other
+
+A holder of REPLICATION_ADMIN runs no ALTER DATABASE OWNER TO, no user
+statement, no SET DATABASE and nothing else of the owner's, and a holder
+of USER_ADMIN runs no statement of the group. A holder of USER_ADMIN
+grants neither role, and makes no user a holder by making it. So the
+owner grants each power apart, to whom it trusts with it. A holder can
+remove members until the group's majority is lost, or move the primary
+to a slow member, as the owner can, so the manual tells the owner to
+grant the role as it would its own power over the group.
 
 #### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
 

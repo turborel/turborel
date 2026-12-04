@@ -19,6 +19,7 @@
 mod admin;
 mod default_role;
 mod limits;
+mod replication_admin;
 mod sign_in;
 mod statement;
 
@@ -403,6 +404,13 @@ impl Database {
     /// -919 if a session's call makes it and its database was or is being
     /// opened again since the call began (RULES.md D1413).
     pub fn reconfigure(&self, members: &str) -> Result<()> {
+        self.reconfigure_as(members, None)
+    }
+
+    /// `reconfigure`, asked by the session user `by`, told with the change
+    /// for an audit of who changed the members (RULES.md D2954), or by the
+    /// host program's API if none.
+    fn reconfigure_as(&self, members: &str, by: Option<&str>) -> Result<()> {
         let parsed = parse_members(members)?;
         let st = self.admitted_snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
@@ -412,7 +420,7 @@ impl Database {
         // Committed, the record ends the epoch and the database is deposed,
         // maybe before this sync begins (RULES.md D57).
         st.tx.sync_appended(&*log, lsn)?;
-        self.emit(&Event::Reconfigured { members: members.to_owned() });
+        self.emit(&Event::Reconfigured { members: members.to_owned(), by: by.map(str::to_owned) });
         Ok(())
     }
 
@@ -429,11 +437,20 @@ impl Database {
     /// -910 (SQLSTATE TBR03) if `member` is no member, the primary already,
     /// or not caught up.
     pub fn hand_over(&self, member: u32) -> Result<()> {
+        self.hand_over_as(member, None)
+    }
+
+    /// `hand_over`, asked by the session user `by`, told once the primary
+    /// has given its view up for an audit of who moved it (RULES.md D2954),
+    /// or by the host program's API if none.
+    fn hand_over_as(&self, member: u32, by: Option<&str>) -> Result<()> {
         let st = self.snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[DESIGN] RULES.md D57: a database with no log is kept by no group"))?;
         st.tx.taking_changes()?;
         drop(st);
-        log.hand_over(member)
+        log.hand_over(member)?;
+        self.emit(&Event::HandedOver { member, by: by.map(str::to_owned) });
+        Ok(())
     }
 
     /// \[EXTENSION\] The database's owner, if it has one.
@@ -517,7 +534,8 @@ impl Session {
     }
 
     /// ALTER DATABASE REPLICATION PRIMARY TO, which hands the group's
-    /// primacy on outside a transaction (`Database::hand_over`).
+    /// primacy on outside a transaction (`Database::hand_over`), told as
+    /// the session user's (RULES.md D2954).
     fn hand_over(&self, member: u32) -> Result<()> {
         if self.inner.borrow().tx.is_some() {
             return fail(
@@ -525,16 +543,19 @@ impl Session {
                 "[EXTENSION] the group's primacy is handed on outside a transaction: commit or roll back first",
             );
         }
-        self.db.hand_over(member)
+        let me = self.auth().clone();
+        self.db.hand_over_as(member, Some(&me))
     }
 
     /// ALTER DATABASE REPLICATION MEMBERS, which reconfigures the group
-    /// outside a transaction (`Database::reconfigure`).
+    /// outside a transaction (`Database::reconfigure`), told as the session
+    /// user's (RULES.md D2954).
     fn reconfigure(&self, members: &str) -> Result<()> {
         if self.inner.borrow().tx.is_some() {
             return fail(Code::TransactionState, "[EXTENSION] the group is reconfigured outside a transaction: commit or roll back first");
         }
-        self.db.reconfigure(members)
+        let me = self.auth().clone();
+        self.db.reconfigure_as(members, Some(&me))
     }
 }
 
