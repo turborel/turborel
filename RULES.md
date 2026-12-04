@@ -1209,6 +1209,14 @@ as the core of its verification approach (§8).
 | D2915 | A take-out is done once, as the consensus is first made, and its request removed once the node serves, so a consensus made again later is made from what the journal holds |
 | D2916 | A member taken out keeps the highest number its group gave, so the group it grows to gives no old member's number again |
 | D2917 | A login refused as its database is opened again is connected again by the program's tests within their patience, and by no client of its own accord |
+| D2930 | ALTER DATABASE REPLICATION MEMBERS of a database kept by no group asks the grouping its server set to make it a group of one in place, and is refused where none was set |
+| D2931 | `Database::regroup` recovers the database and closes it cleanly in place, has its directory changed, and opens it over the group's log, or serves again as it was |
+| D2932 | The journal of a group made in place begins where the database's log ended, and the member file written last is the change's commit point, settled as the node starts |
+| D2933 | The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts |
+| D2934 | A group shrunk to one member stays a group of one, not a database alone |
+| D2935 | A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time |
+| D2936 | A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before |
+| D2937 | A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it |
 | D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
 | D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
 | D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
@@ -39019,6 +39027,182 @@ a client is not to read, and an application may prefer another member
 of its target list (D201), which the client already tries next. The
 manual tells the operator that such a login is refused with 08004 and
 that the client connects again.
+
+#### D2930. ALTER DATABASE REPLICATION MEMBERS of a database kept by no group asks the grouping its server set to make it a group of one in place, and is refused where none was set
+
+A database served alone was made a group only by a backup restored as a
+new group's first member, at a new address, its clients told to move.
+The statement refused a database kept by no group (TB910). Now a server
+that opens a database from its directory as itself, its settings naming
+no replica, sets the database's grouping (`Grouping`, an extension point
+listed atop `src/db.rs`, `Database::set_grouping`). The statement asks
+it, once the statement's one check of its user passed, the owner or a
+holder of REPLICATION_ADMIN (D2952, D2953). The grouping makes the database the one
+member and primary of a group of one, keeping its data, its directory
+and its clients' address (D2931, D2933). The statement then adds the
+other members named by the reconfiguration it runs on any group (D1451),
+and they join by recovery, fetching the primary's state (D57). A group
+of one adds one member at a time (D2935), so the statement names the
+node's member and at most one more. Named alone, the member is the
+group, and the statement returns once it serves, told as
+`reconfigured`.
+
+A program that embeds the database sets no grouping, so the statement
+is refused there as before, and so is one whose log a group keeps
+already (`grouping_of_none`). The grouping is called with no lock held,
+on the statement's thread, and clears the thread's admission binding
+for the database's own work (`Database::unadmitted`). The binding
+belongs to the service the statement began in, which the grouping ends,
+and the work done in its place is the database's, not the session's.
+
+#### D2931. `Database::regroup` recovers the database and closes it cleanly in place, has its directory changed, and opens it over the group's log, or serves again as it was
+
+`regroup` keeps the handle, as a replica's database opened again in
+place does (D1413). It ends the service, so the sessions of the service
+before are refused (SQLSTATE 08006) and logins meanwhile too (08004),
+and their clients connect again to the same address. It opens the
+database again from its files, so recovery undoes a transaction left
+open, and closes it by a checkpoint that holds every change
+(`close_in_place`, `checkpoint_closing`), letting go of its files and
+its lock but not the handle. The file manager, shut by that close, is
+opened again on the handle (`Registry::open_again`), as the handle goes
+on and its next service opens the files. The image's `through`, where its files hold
+the log before, is what the directory's change is given
+(`Regrouping`). A database not closed cleanly, owing index entries, is
+opened again and serves on, refused.
+
+The change done, the database is set the group's log storage and opened
+over it as a follower, and its replica promotes it as it serves. A
+change that fails is undone by what made it, and the database is opened
+again over its own log and serves as it was, the failure told. A
+database opened in memory, never from files, is refused, as is one whose
+log a group keeps. Formats are unchanged at version 1. The checkpoint,
+the image and the log are those of any clean close.
+
+#### D2932. The journal of a group made in place begins where the database's log ended, and the member file written last is the change's commit point, settled as the node starts
+
+The database's files hold every record before `through`, so the group's
+journal holds none. It is begun with every position before `through`
+let go (`begin_alone`), and a state of view 0 naming the node alone,
+committed through the last of them. The replica made from it is the
+primary of view 0, as the only member and the first by number, and
+serves alone after one view change, its view timeout. Its first record
+takes `through`, so the positions of the database's log rise on, past
+those its files, its archive and its backups hold. A position 0 is
+refused, as a clean image holds the log past it.
+
+The directory is changed so that a crash leaves it alone or a group of
+one, never a state between (`group_directory`). The journal is written
+in `log.group/`. The log is moved aside to `log.alone/`, the journal
+moved to `log/`, and the file `member`, one line `number=host:port`,
+written and synced with the directory. That write is the commit point,
+and `log.alone/` is removed after. As the node starts, `settle` reads
+the member file. Without it, a log moved aside is put back, so the
+database opens alone as it was. With it, what was left aside or staged
+is removed and the member is named, which the server takes as
+REPLICATION.REPLICA and MEMBERS where its settings name no replica
+(`adopt`). The journal's log then names the members since. The member
+file is a new file, read only by this, so no format changes. It names
+the node, not the state, so an export leaves it out (`MEMBER_FILE`), as
+it leaves the lock, and a member installing one never takes the first
+member's number.
+`turborel_replication::grouped` serves any change that makes a
+directory a group of one, as of a member taken out as a group of its
+own.
+
+#### D2933. The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts
+
+The node takes the member of the lowest number named, as the first by
+number is the next epoch's primary, so the epoch the statement begins is
+led by the node whose data the group holds. The others take higher
+numbers, as any member added does (D1451). Before the database is
+touched, the node is assembled as its settings would make it a member
+(`assemble`), so a link's TLS not named refuses the statement (-910),
+and a listener is bound where it would listen and let go, so an address
+taken refuses it (-915). So does a list of more than two members, which
+could not join a group of one (D2935), before the database is touched
+rather than by the reconfiguration after. A node whose replication
+plug-ins serve is made a member only as it starts, by its settings, and
+is refused.
+
+The node started is given to what the server keeps its nodes by
+(`Keep`), so it is stopped before the database closes, as a node started
+by its settings is. The statement waits for the group of one to serve,
+four view timeouts at most (`SERVE_TICKS`), and fails, saying so, if it
+does not. The database is a group of one by then, and the statement run
+again adds the members. A database served beside the default is offered
+a grouping as the default is, its node kept with the others.
+
+#### D2934. A group shrunk to one member stays a group of one, not a database alone
+
+ALTER DATABASE REPLICATION MEMBERS naming one member is the
+reconfiguration it is of any group (D1451). The members removed are told
+so and stop. Undoing the group, setting the journal aside for a log of
+the database's own, would be D2932's change run backwards, with a crash
+point of its own, and would gain nothing. A group of one commits each
+change once its journal holds it durably, as a database alone commits
+once its log does, so it serves writes as one would. It keeps its
+journal, so members are added to it again by the same statement, its
+directory unchanged, and started again it serves alone, whatever its
+settings name.
+
+#### D2935. A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time
+
+A new member joins by VR's recovery, which waits for the answers of
+f + 1 of the members its node's settings name, f being the faults the
+quorum of those members bears [VRR §4.3]. A member answers only while it
+is normal, so one still recovering answers none. A change that kept
+fewer than f + 1 of the members it names left its new members waiting
+on one another for good. A group of one changed to three kept one
+member, and its two new members each waited for a second answer, while
+the group's commits waited for one of them. So did a group of three
+whose change replaced two members.
+
+The primary now refuses such a change as it refuses a member numbered
+again (`Vr::reconfigure`, D1421). The change keeps at least f + 1 of
+the members it names, half of them rounded up, from the group's members
+(`grouped::joinable`). A group of one or two so grows by one member at a
+time, the next added once the last has joined, and a group of three or
+more by as many as the rule allows. The database is told as of any
+refused change (SQLCODE -910). No frame or record changes, as the
+refusal is the primary's alone.
+
+#### D2936. A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before
+
+The driver serves one export to the members fetching its state, and lets
+it go once no request has come for a while (`SOURCE_IDLE_TICKS`). The
+export holds the database's checkpoints off while it lives (D57). A node
+stopped then settled its driver (`Driver::settle`), which halted it, so
+no tick came again to let the export go. Its database's close then
+waited for the checkpoints' turn for good. A node stopped within a
+second of a member's fetch, as a member joined a group just made in
+place and the group was stopped, hung there.
+
+So settling the driver lets the export go, as deposing the database
+does, and the close goes on. A member fetching then fails its request
+and begins its fetch again from whichever member serves, as when the
+export is let go for being idle.
+
+#### D2937. A command on a stopped node's directory, as `alone` and `user recover`, takes the member a directory made a group in place names, reading and not settling it
+
+A directory made a group of one in place names its member in its file
+`member`, and its node, started with settings that name no replica,
+takes that member (D2932). The commands on a stopped member's directory
+(D2910, D2914) asked the settings alone whether the database was a
+replica. Given the command line the node runs with, which names no
+replica, they refused it as of no group, so a group made in place could
+not be taken out or have its owner's password recovered.
+
+So each command takes the member the file names first, as the node
+would (`replication::adopt_named`), where its settings name no replica.
+It reads the file and does not settle the directory, since it holds the
+directory only after, and a server running would be settling it itself.
+A crash part way through a grouping leaves no member file, so the
+command then sees a database alone, as the node starting would.
+
+Taken out, the node is a group of one of its member, and grows back by
+ALTER DATABASE REPLICATION MEMBERS one member at a time (D2935), each
+new member numbered above every number the old group gave (D2916).
 
 #### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
 

@@ -51,8 +51,9 @@ pub(crate) struct Opening {
     config: Config,
     /// The runtime its replicas' nodes run on.
     runtime: Handle,
-    /// The node of each database opened as a replica.
-    nodes: Mutex<BTreeMap<String, Replication>>,
+    /// The node of each database opened as a replica, or made a group of
+    /// one in place since (RULES.md D2930).
+    nodes: Arc<Mutex<BTreeMap<String, Replication>>>,
     /// The settings of its file each replica opened sets once it serves,
     /// kept until the server serves it (RULES.md D1619).
     settling: Mutex<BTreeMap<String, Vec<Given>>>,
@@ -85,7 +86,7 @@ impl Opening {
         Opening {
             config,
             runtime,
-            nodes: Mutex::default(),
+            nodes: Arc::default(),
             settling: Mutex::default(),
             reopeners,
             members,
@@ -132,7 +133,9 @@ impl Opening {
         early.iter().try_for_each(|g| g.set(db))?;
         hosted::start(db, &config, &host_keys, false)?;
         // The files a replica presents are read before it opens, and set
-        // again after with the others.
+        // again after with the others. A directory made a group in place
+        // names its member (RULES.md D2932).
+        replication::adopt(db, Path::new(dir)).map_err(|e| e.to_string())?;
         if replication::replicated(db) {
             late.iter().filter(|g| crate::before_open(&g.name)).try_for_each(|g| g.set(db))?;
         }
@@ -149,11 +152,26 @@ impl Opening {
         let Some(prepared) = replication::prepare(db, &dir, self.owner.is_some())? else {
             db.open_files(&fs, &dir, &OpenOptions::default())?;
             late.iter().try_for_each(|g| g.set(db)).map_err(refused(name))?;
+            self.offer_grouping(name, db, &dir)?;
             return Ok(None);
         };
         let holds = db.open_following(&fs, &dir, &OpenOptions::default())?;
         let node = prepared.start(db, &self.runtime, holds)?;
         Ok(Some((node, late)))
+    }
+}
+
+impl Opening {
+    /// Has ALTER DATABASE REPLICATION MEMBERS make `db`, the database
+    /// `name` opened from `dir` as itself, a group of one in place, its
+    /// node then kept as a replica's opened is (RULES.md D2930).
+    fn offer_grouping(&self, name: &str, db: &Database, dir: &Path) -> Result<()> {
+        let (nodes, members, named) = (Arc::clone(&self.nodes), Arc::clone(&self.members), name.to_owned());
+        let keep: replication::Keep = Arc::new(move |node: Replication| {
+            members.lock().unwrap_or_else(PoisonError::into_inner).insert(named.clone(), Arc::clone(node.transport()));
+            nodes.lock().unwrap_or_else(PoisonError::into_inner).insert(named.clone(), node);
+        });
+        replication::offer_grouping(db, dir, &self.runtime, keep)
     }
 }
 

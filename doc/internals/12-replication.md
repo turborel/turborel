@@ -303,6 +303,32 @@ end of the primary's log, is retired,
 and one whose records the primary's log does not reach, or reaches only
 at the last, takes the state (D1493).
 
+A database served alone is made a group's first member in place, with
+no state taken at all (D2930, D2931). ALTER DATABASE REPLICATION MEMBERS
+on it asks the grouping its server set, and the database is recovered
+and closed cleanly in place, its handle kept and its sessions ended. Its
+files then hold every record of its log, so the group's journal starts
+with none. The journal is begun with every position before the clean
+image's let go and a state of view 0 naming the node alone, so the
+group's log goes on where the database's ended and its positions keep
+rising (D2932). The directory is changed by renames, the journal staged
+beside the log, the log set aside and the journal put in its place, and
+the member file written last. That write is the commit point, and the
+node starting settles a directory a crash left between. The database is
+opened over the group's log as a follower, and its replica, the only
+member, serves after one view change alone. The node takes the member of
+the lower number named, the next epoch's primary, and the other is
+added by the change of members any group makes, so it joins as above
+(D2933). A new member's recovery waits for the answers of f + 1 of the
+members it is told of, and one recovering answers none, so every change
+keeps f + 1 of the members it names and a group of one grows by one
+member at a time (D2935). A group shrunk to one member stays a group of one, its journal
+kept, as undoing it would be the same change run backwards with nothing
+gained (D2934). The commands on a stopped member's directory read the
+member file without settling the directory, which they hold only after,
+so a group made in place is taken out or has its owner's password
+recovered as any member (D2937).
+
 ## 12.6 Reads
 
 A backup replica serves stale reads. Its snapshot is of what it has

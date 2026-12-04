@@ -4482,10 +4482,13 @@ ALTER DATABASE REPLICATION PRIMARY TO member
 ```
 
 A member added is numbered above every number the group has given
-(D1421). The primary is handed to a member caught up by one view change
-(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's. Each
-change is told as `reconfigured` or `handed_over` with the user who ran
-it (D2954). Rust has `Database::holds_replication_admin`.
+(D1421), and a change keeps at least half the members it names, rounded
+up, so its new members can join (D2935). A database a server serves
+alone is made a group of one in place by the same statement, and its
+second member added (D2930). The primary is handed to a member caught up
+by one view change (D1490). The view is INFORMATION_SCHEMA.REPLICAS, a
+server's. Each change is told as `reconfigured` or `handed_over` with
+the user who ran it (D2954). Rust has `Database::holds_replication_admin`.
 
 ### Backups and recovery to a point in time
 

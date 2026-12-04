@@ -47,6 +47,8 @@ fn on_member(
     turborel_server::settings::declare(&db).map_err(|e| e.to_string())?;
     turborel_server::databases::declare(&db).map_err(|e| e.to_string())?;
     config_file::given(&db, config, entries)?.iter().try_for_each(|g| g.set(&db))?;
+    // A directory made a group in place names its member (RULES.md D2937).
+    replication::adopt_named(&db, dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     if !replication::replicated(&db) {
         return Ok(None);
     }

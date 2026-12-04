@@ -130,10 +130,16 @@ impl Driver {
     /// replay, a promotion or an opening again in flight cannot undo what
     /// the caller then does to the database, deposing it before it
     /// closes. Called from within such a turn it does not wait for
-    /// itself.
+    /// itself. The export it serves is let go, so the database's close
+    /// waits on it no more, as it holds the checkpoints off (RULES.md
+    /// D2936).
     pub fn settle(&self, why: SqlError) {
         self.halt(why);
-        self.core.lock().unwrap_or_else(PoisonError::into_inner).pending.clear();
+        {
+            let mut core = self.core.lock().unwrap_or_else(PoisonError::into_inner);
+            core.pending.clear();
+            core.source = None;
+        }
         let me = thread::current().id();
         let mut applying = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
         while applying.is_some_and(|by| by != me) {

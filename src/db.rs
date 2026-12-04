@@ -25,6 +25,7 @@
 //! | `Credentials`       | none, no password kept | CREATE and ALTER USER (RULES.md D43) |
 //! | `ServedConnections` | none, no connection served | END and CANCEL CONNECTION (RULES.md D42) |
 //! | `ServedDatabases`   | none, no other database served | OPEN and CLOSE DATABASE (RULES.md D1552) |
+//! | `Grouping`          | none, kept by no group stays so | REPLICATION MEMBERS of a database kept by no group (RULES.md D2930) |
 //! | `SqlType`           | SQL's standard types  | data types (RULES.md D53)        |
 //! | `Collation`         | UCS_BASIC, UNICODE and others | comparison of strings (RULES.md D60) |
 //! | `XQueryFunction`    | the core of fn:       | XQuery's function calls (RULES.md D106) |
@@ -200,9 +201,9 @@ pub use files::{CHECKPOINT_AFTER, CHECKPOINT_BYTES, LOCK, OpenOptions, Opened, P
 use integrity::Deferral;
 pub use log_sync::SYNC_AFTER_MS;
 pub use session::TransactionMode;
-pub use standby::Standby;
+pub use standby::{Grouping, Regrouping, Standby};
 pub(crate) use stores::owned;
-pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, OpenedLog, StorePlace};
+pub use stores::{CatalogStorage, CatalogStore, FileLogs, LOG_DIR, LogStorage, MEMBER_FILE, OpenedLog, StorePlace};
 pub(crate) use {
     assignment::{assign_targets, assignment_type, check_targets},
     database::WeakDatabase,

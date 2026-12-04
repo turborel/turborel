@@ -99,6 +99,8 @@ pub enum Extension {
     ServedConnections,
     /// \[EXTENSION\] A `ServedDatabases` (`Database::set_served_databases`).
     ServedDatabases,
+    /// \[EXTENSION\] A `Grouping` (`Database::set_grouping`, RULES.md D2930).
+    Grouping,
     /// \[EXTENSION\] A ranking of full-text search (`Database::register_ranking`).
     Ranking,
     /// \[EXTENSION\] A metric of VECTOR (`Database::register_metric`).

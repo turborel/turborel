@@ -80,7 +80,7 @@ impl Database {
     /// through where its group knows them committed (`Log::committed`),
     /// followed as `Standby::replay` follows them (RULES.md D1413). Returns
     /// through where it then holds the log.
-    fn follow_committed(&self) -> Result<Lsn> {
+    pub(super) fn follow_committed(&self) -> Result<Lsn> {
         let holds = self.holds_through()?;
         let Some(log) = self.snapshot()?.log.clone() else { return Ok(holds) };
         let through = log.committed();
