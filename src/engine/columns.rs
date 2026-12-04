@@ -67,6 +67,8 @@ const HEADER: usize = 1 + WORD;
 /// Bits of a byte of the null bitmap.
 const BITS: usize = 8;
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a column chunk is malformed: {why}"))
 }

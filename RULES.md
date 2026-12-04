@@ -1179,7 +1179,21 @@ as the core of its verification approach (§8).
 | D2765 | A debugger whose target's end detached it detaches all the same, once, as it cannot know which came first |
 | D2766 | The program takes its server's databases out of what SIGHUP takes again once the server stops, so its database and its log go as it returns |
 | D2790 | A coded index's search measures codes by the codec's measure of its query's codes where that ranks as the metric does, and decodes them into its own buffers elsewhere |
+| D2791 | The first user owns the database in the record that makes it, so no log holds users and no owner |
+| D2792 | A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
+| D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
+| D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
+| D2841 | A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it |
+| D2842 | The tests are built optimized a little, with every check of a debug build kept |
+| D2880 | An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it |
+| D2950 | REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named |
+| D2951 | Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization |
+| D2952 | The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement |
+| D2953 | The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before |
+| D2954 | A change of the members and a hand over of the primacy tell who asked, for an audit |
+| D2955 | A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included |
+| D2956 | REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other |
 | D2960 | A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it |
 | D2961 | Under a limit, the budget's default is three quarters of it and the pool's and the cache's an eighth of that, and a value set is held to them |
 | D2962 | A limit that falls keeps the budget before as a grace until the transactions open then end, and the pools let go and memory is given back |
@@ -4241,7 +4255,8 @@ A dropped user's sessions end at their next request (SQLSTATE 28000). A
 new password ends none, since they proved themselves at login.
 
 The owner is a user, the first one created or another made owner, so a
-database never has users but no owner. Only the owner runs
+database never has users but no owner. The first user owns it in the
+record that makes it (D2791). Only the owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -37034,12 +37049,16 @@ scales them as it is read, so two tallies merged scale as one. Since
 each call is as likely to be read, the estimate is unbiased, and its
 error falls as the calls read grow. A test runs a workload alternating
 a query of one row with a query of every row of a table for 4 seconds,
-reading the clock about once each 5 milliseconds, and checks that at
-least 400 calls were read and fewer than half, about 800 as a rule,
-half of them long, and that the sum of the estimates is within 25% of
-the CPU the thread ran (`statement_metering`). The bound rests on those
-400 calls at the least. The run is timed, so the calls read follow from
-its time and not from the speed of the build.
+and checks that at least 400 calls were read and fewer than half, and
+that the sum of the estimates is within 25% of the CPU the thread ran
+(`statement_metering`). The scheduler adds a thread's time at its
+ticks, so a call far shorter than a tick reads its time whole or none,
+and the estimate is only as close as the ticks the calls read span are
+many. So the test first runs the workload on a database of its own for
+half a second, to learn how long a statement takes on that build and
+machine, and reads the clock about once in four statements by that time.
+The calls read then span about a quarter of the run however fast the
+build is, hundreds of ticks.
 The documentation of the column says that it is an estimate and how it
 is sampled.
 
@@ -37966,6 +37985,12 @@ entries.
 A spill area's table (D38) is not one of rows. Its values are any bytes
 up to a page, which a tree could not hold, and a hash join reads a key's
 values in the order added, so it keeps a key's entries in its chain.
+Having no tree to find and no count of a key's entries to keep, its
+remove holds each page of the chain once, for writing, and stops at the
+entry, as before this decision. Reading each page first, as a table of
+rows does, held the page of the entry twice and compared its entries
+twice for each remove, and a unit test holds that a remove holds one
+page of a bucket of one.
 Formats stay 1. A chain of a key written before this moves to its tree
 at the next page added to its bucket. Unit tests move a key to its tree
 and back, scan it, count its keys, split and merge around it, reopen
@@ -38356,6 +38381,47 @@ distance and giving its decoded distances, so its rows are the serial
 search's (D1580). The tests hold each method's recall with each
 quantizer, re-ranked and not, at least that of decoding every code.
 
+#### D2791. The first user owns the database in the record that makes it, so no log holds users and no owner
+
+The first user created, of a database with no owner, owns it (D43). Its
+ownership was logged as a record of its own after the user's, and each
+record was committed alone. A view change after the user's record and
+before the owner's left the next primary a user and no owner, and a crash
+there left the database opened again so too. A program that then saw no
+owner and made the user again was refused, as the user was there.
+
+The user's record now says whether the user owns the database
+(`Change::User`, its flags byte's second bit), and the first user's says
+it does. There is no owner's record after it. So any log a crash or a
+view change cuts holds the owner with its first user, and replay and
+recovery make it the owner from that one record (`Users::replay_created`).
+The log's format stays version 1, as a record of a user that owns
+nothing reads as before.
+
+A log written before this, and cut between the first user's record and
+the owner's, still holds a user that owns nothing and no owner. Replay
+makes a user created while there is no owner the owner, as the first user
+created owns the database. A log not cut so holds an owner by then, so
+the rule changes nothing in it.
+
+#### D2792. A sync of a record its service left in doubt is a connection lost, even once a later view took the record from the log
+
+A primary's change appends its record to the group's log and syncs it,
+waiting for the group to commit it. When the primary's service ends
+first, the sync fails as a connection lost (SQLSTATE 08006, D1618), so
+its client connects again and tries the change once more. But a primary
+cut off from the others, which rejoins the group as a backup, takes the
+log of the view that followed, and that log may end before the record.
+The sync then failed as a misuse, the log having no such position yet
+(SQLCODE -910). A client takes that for a fault of its own and does not
+try again, so a setup cut short there stopped.
+
+Now a sync fails as a connection lost whenever the replica serves no
+primary or the position was appended before its service began, whether
+or not the log still reaches it (`Driver::synced`). Only a sync while
+it serves of a position past the log's end is a misuse. A sync of a
+committed position the log still holds succeeds as before.
+
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
 The end of a transaction that leaves a table with maintenance due notes
@@ -38378,6 +38444,241 @@ ask. Work an end notes meanwhile waits for that second at most, which no
 transaction waits on. The pass collecting garbage is asked for as before
 (D920, D925). Under JOBS.POLICY MANUAL the round does not count as asked,
 as no thread looks again by itself.
+
+#### D2831. A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment
+
+A frame's latch and its pins are not only its page's reader's. A read
+whose hint has gone stale latches the frame the hint names before it sees
+the frame holds another page (`disk/buffer/hits.rs`), and an eviction
+latches a frame it weighs before it looks at its pins
+(`disk/buffer/pool/claim.rs`). A read of a page written back from a frame
+that is filled meanwhile for another pins that frame, as the page is
+still mapped to it, and lets go once it sees the frame holds another page
+(`BufferPool::settled_holding`). Each holds the frame for a moment, on
+any thread, whatever page it holds. `BufferPool::free` refused a page
+whose frame it found latched or pinned, as though the page were held, so
+a free in a pool other threads read failed now and then. A grouping run
+in parallel that spilled freed each page of its runs as it read it back,
+on several threads of one area, and its statement failed with SQLCODE
+-910 now and then.
+
+A free now waits for a latch a bounded while (`claim::FREE_ROUNDS`) and
+for a pin a longer one (`claim::FREE_PIN_ROUNDS`), and frees the page
+once it is let go. The waits are bounded because the hold may be the
+caller's own, a programming error refused as before once the wait is
+over. A structure whose readers lock nothing had a free of its own that
+waited so, and it is that free now. The tests hold a free waiting out a
+latch and a pin another thread holds and freeing the page once each is
+let go (`disk/buffer/pool/tests.rs`), and a caller's own hold refused in
+the end (`test/integration/buffer.rs`).
+
+#### D2840. The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into
+
+A node's correlated subqueries are unnested one at a time (D311). Each
+that takes the general case (D312) is joined with the node's rows by a
+LEFT outer join, after a projection that adds its keys, and the next
+subquery's domain D is made of the node's rows as they then stand. It
+was made of the whole plan, so each subquery's D held a copy of every
+earlier subquery's plan, and of its D. A select list of k subqueries of
+a window over the outer row's group made a plan of about 3 to the k
+nodes, and twelve took minutes to plan.
+
+D's rows are now found by `narrowed` in
+`optimizer/unnesting/domain.rs`. Through a LEFT outer join whose left
+side alone the keys read, they are the left side's rows, as the join
+keeps each of those at least once and so has the same bindings. Through
+a projection whose columns the keys read are columns of its input, they
+are the input's rows, the keys read through it. So each subquery adds
+one copy of the node's own rows, and the plan grows with the number of
+subqueries. A product whose one side the keys read is narrowed as
+before.
+
+The test plans a select list of 2, 4 and 8 such subqueries and holds
+that each adds as many lines to the optimized plan as the one before
+it, and that the rows are those of the subqueries run nested.
+
+#### D2841. A layer's search of HNSW stops and passes nodes over by distance alone, so ties end it
+
+SEARCH-LAYER (Malkov and Yashunin, Algorithm 2) stops when its nearest
+candidate is farther than its farthest result, and passes over a node no
+nearer than that result once it holds ef. The search compared nodes by
+their distance and then their id (`Scored`), so a node exactly as near
+as the farthest result but of a lower id was taken and expanded. Among
+many equal vectors, all of one distance, a search walked on until it
+held the lowest ids of the whole layer. Each insertion of an index of
+equal vectors, or of vectors COSINE finds equal, as multiples of one
+another, read every node, and a build of a few thousand took minutes.
+
+Both tests now compare distances alone (`engine/hnsw/search.rs`). A
+node as near as the farthest result is not taken once the search holds
+ef, and a candidate as near is still expanded, as the algorithm has it.
+Results of one distance still order by id, so a search gives the same
+nodes on every run. Of vectors of distinct distances nothing changes.
+The test searches a ring of nodes all at one distance from the query,
+of 200 and of 20,000, and holds that each search reaches the same few.
+
+#### D2842. The tests are built optimized a little, with every check of a debug build kept
+
+The suite grew past what the smallest hosted runner ran in the time
+`verify` allows, built unoptimized. Most of its time went to building
+indexes of a few thousand vectors, which an unoptimized build runs many
+times slower than an optimized one, though nothing in the work was more
+than the methods ask. So the test profile is built at the first level of
+optimization (`Cargo.toml`). Debug assertions and overflow checks stay
+on, so every check a test reached before it still reaches, and the
+tests and their data are the same. The tests run several times faster
+on each platform, against a longer build.
+
+`cargo xtask verify` builds the examples with the test profile too, so
+the plug-in tests find them in the same build directory and the tree is
+not built twice, once for each profile. A plain `cargo build` stays
+unoptimized, so a program built for debugging keeps its variables.
+
+#### D2880. An error is built out of line and on a cold branch, so each read that may fail stays small enough to inline into the loop that calls it
+
+Each read of a stored field, a stored XML value's or a geometry's,
+returns a `Result` and builds its error in a branch the read never takes
+on a sound value. The compiler weighs a read by the code of both its
+branches when it decides whether to inline it into the loop that calls
+it. Once an error became smaller (D1585), the builder of a malformed
+field's error (`Reader::corrupt` in `bytes.rs`) was small enough to
+inline into `Reader::take`. That made `take` too large to inline into the
+reads of a byte, a word or a string, so each field of an XML value's
+events, of its decoding and of an XML index's lookups was a call, and so
+was each number of a geometry read (`geometry/model/decode.rs`). Nothing
+in the code read had changed, and its decoding took far longer.
+
+So the error is marked as the path not taken. `SqlError::new` and
+`SqlError::at` are `#[cold]`, which marks every branch that builds an
+error as unlikely and keeps the builder from being inlined into it. Each
+builder of a malformed form's error, each `corrupt` or `wrong` that gives
+a `SqlError`, is `#[cold]` too, and `#[inline(never)]` where its file has
+the room, so its formatting stays out of the read. A read's sound path is
+then its whole weight, and it inlines whatever its error costs.
+
+A stored line's or ring's points were read one at a time, each through
+a `Result` that the loop over them stored to memory and loaded back, and
+a value of many points decoded far slower than when the read was inlined
+whole. The reader now takes a line's ordinates in one pass, which cannot
+fail once its count is checked against the bytes left, and checks that
+each is finite in a second pass over them all (`shape::coordinates`), so
+the loop that reads them holds no `Result` (`geometry/wkb.rs`). A value
+refused before is refused still, by the same error.
+
+A test reads the source and fails if `new`, `at` or such a builder is not
+cold (`bytes::tests::every_builder_of_an_error_is_cold`), and the
+mutation `corrupt-not-cold` takes the mark off `Reader::corrupt`. A test
+refuses each coordinate of a stored line and ring that is not finite and
+reads a finite one back
+(`geometry::tests::canonical::stored_points_read_in_one_pass_refuse_every_coordinate_not_finite`),
+and the mutation `wkb-points-order` reads the points in the other byte
+order.
+
+#### D2950. REPLICATION_ADMIN is a predefined role of every database beside USER_ADMIN, which no one creates or drops and no user is named
+
+Only the owner ran ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO
+(D43, D57, D1490). An operator who runs a group for its owner, or whose
+owner's password changed since, could then neither replace a failed
+member, nor grow or shrink the group, nor move its primary before a
+machine is taken down, without the owner signing in. So the owner grants
+that power as a role, by the standard's own GRANT and REVOKE of roles,
+as it grants the power to manage users (D2740).
+
+The role is REPLICATION_ADMIN, and every database has it, with no role
+descriptor stored and nothing added to the catalog's format, as
+USER_ADMIN is. `catalog::predefined` names both, and `Roles::is_role`
+knows them, so CREATE ROLE REPLICATION_ADMIN and CREATE USER
+REPLICATION_ADMIN are refused as any role's name is (§12.4 SR1), and
+DROP ROLE REPLICATION_ADMIN is refused (SQLCODE -103). The Definition
+Schema's USERS lists it among the authorization identifiers. Nothing is
+added to a format, and each stays 1.
+
+#### D2951. Only the owner grants and revokes REPLICATION_ADMIN, to users alone and without the admin option, kept and replicated as every role authorization
+
+D2741's rules hold for each predefined role alike, checked by the same
+code (`Session::predefined_access`, `predefined_granted`). A GRANT or
+REVOKE naming REPLICATION_ADMIN is checked as the statement runs to have
+the owner's user identifier as its grantor. A GRANT by another, a holder
+of either role among them, is refused SQLCODE -104 with SQLSTATE 0P000
+(§12.5 GR1), and a REVOKE by another SQLCODE -104 (§12.7 AR1b). WITH
+ADMIN OPTION, PUBLIC and a role as the grantee are refused (SQLCODE
+-103), so a holder is exactly a user the role is granted to, and no
+holder passes the role on. A REVOKE takes the grants to the grantees
+named whichever owner made them, so a new owner revokes its
+predecessor's.
+
+Each grant is a role authorization descriptor, logged with its
+statement's text and replayed as every statement of roles is. So it
+needs no record kind of its own, a checkpoint's image keeps it, and
+every replica, standby, backup and restore has it. It is shown in the
+Information Schema as any role's grant is, in APPLICABLE_ROLES to its
+holder and in the views of role authorizations.
+
+#### D2952. The owner and a holder of REPLICATION_ADMIN run ALTER DATABASE REPLICATION, the holder read from the grants as each statement begins, so a revoke refuses its next statement
+
+ALTER DATABASE REPLICATION MEMBERS and ALTER DATABASE REPLICATION
+PRIMARY TO are the statements that change the group's membership or its
+primary, and a holder runs both, to add, remove or replace a member and
+to move the primary. The owner runs them with no grant, as before.
+`State::replication_admin` is whether a name is a user and has an
+authorization of REPLICATION_ADMIN to it, and
+`State::administers_replication` whether it is the owner or such a user.
+`Session::as_replication_admin` reads it from a snapshot of the
+definitions as the statement begins, as `as_owner` read the owner.
+`Database::holds_replication_admin` tells it to the host program.
+
+A revoke committed takes the power from the holder's next statement,
+even where its session set REPLICATION_ADMIN as its role, as D2742 says
+of USER_ADMIN. A change of the members is no change of the definitions,
+so no revoke can be ordered inside it. A revoke committed after the
+check finds the statement begun, and the statement after it refused.
+The grant reaches the backups as any role's does, so a holder is
+checked alike on every member, and a revoke reaches each as it applies
+the revoke's record. The owner's own password changes nothing of a
+holder, which signs in by its own.
+
+#### D2953. The check of REPLICATION_ADMIN stands where the owner's stood and comes first, so a user holding nothing is refused as before
+
+The check is made in `Session::user_statement`, where `as_owner` checked
+these statements before, and before anything of the statement itself.
+So a user that is neither the owner nor a holder is refused with SQLCODE
+-104 and SQLSTATE 42000 as before, in a transaction with SQLCODE -917 as
+before, and nothing of the statement is read before. Its message names
+the owner and the holders. A holder's statement then meets each check
+the owner's meets, a malformed list (-103), a backup (-917), a member
+numbered too low or a member not caught up (-910), unchanged.
+
+#### D2954. A change of the members and a hand over of the primacy tell who asked, for an audit
+
+A change of the members is told as `reconfigured` (D57), and now tells
+who asked, `by`, the session user whose statement asked it, or none of
+the host program's API (`Event::Reconfigured`). A hand over of the
+primacy, told before by the replica's own events alone, is told as
+`handed_over` once the primary has given its view up, with the member
+and `by` (`Event::HandedOver`). So an operator reads from the event log
+which holder changed the group, as each grant and revoke of the role is
+in the log with its statement. A refusal tells nothing, as a refused
+statement of any other user does not.
+
+#### D2955. A holder of REPLICATION_ADMIN sees REPLICAS as the owner does, the members' addresses included
+
+INFORMATION_SCHEMA.REPLICAS shows the owner every member and its
+address, and a holder of MONITOR every row with ADDRESS null, as the
+addresses are the owner's to know (D2482). A holder of
+REPLICATION_ADMIN names the members' addresses in each change it makes,
+and needs the members, their epoch and their lag to choose one. So it
+sees REPLICAS as the owner does (`Seen::administers_replication`).
+
+#### D2956. REPLICATION_ADMIN permits the statements of the group alone, and neither predefined role gives the other
+
+A holder of REPLICATION_ADMIN runs no ALTER DATABASE OWNER TO, no user
+statement, no SET DATABASE and nothing else of the owner's, and a holder
+of USER_ADMIN runs no statement of the group. A holder of USER_ADMIN
+grants neither role, and makes no user a holder by making it. So the
+owner grants each power apart, to whom it trusts with it. A holder can
+remove members until the group's majority is lost, or move the primary
+to a slow member, as the owner can, so the manual tells the owner to
+grant the role as it would its own power over the group.
 
 #### D2960. A database follows the memory limit a program gives it, a container's on Linux, read each second, with MEMORY.LIMIT_BYTES set standing over it
 

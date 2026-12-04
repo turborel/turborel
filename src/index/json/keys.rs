@@ -43,6 +43,8 @@ pub(super) type DocHash = [u8; HASH_BYTES];
 pub(super) type Doc = [u8; DOC_BYTES];
 
 /// The error of a key or value not of this layout.
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a json index's entry is not of its layout")
 }

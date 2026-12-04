@@ -44,8 +44,6 @@
 
 use std::borrow::Cow;
 
-use listed::fetched;
-
 use super::fixed_width;
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
@@ -131,6 +129,8 @@ enum Field<'a> {
     Outside(Reference),
 }
 
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a stored row is malformed: {why}"))
 }
@@ -463,7 +463,7 @@ impl RecordFormat {
         match self.field(bytes, i)? {
             Field::Null => Ok(None),
             Field::Inline(field) => Ok(Some(Cow::Borrowed(field))),
-            Field::Outside(reference) => Ok(Some(Cow::Owned(fetched(reference, fetch)?))),
+            Field::Outside(reference) => Ok(Some(Cow::Owned(listed::fetched(reference, fetch)?))),
         }
     }
 

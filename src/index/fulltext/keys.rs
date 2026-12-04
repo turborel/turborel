@@ -91,6 +91,8 @@ pub(super) struct Doc {
 }
 
 /// The error of an entry not as this layout writes it.
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a full-text index entry is malformed")
 }

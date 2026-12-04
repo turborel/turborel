@@ -58,7 +58,9 @@ impl<T> Grown<T> {
         self.beyond(i)
     }
 
-    /// Place `i`, past the first segment, if it is made.
+    /// Place `i`, past the first segment, if it is made. It is kept out of
+    /// line so `get`, read on every hit, stays small enough to be inlined.
+    #[inline(never)]
     fn beyond(&self, i: usize) -> Option<&T> {
         let (segment, at) = place(self.first.len(), i)?;
         self.more.get(segment)?.get()?.get(at)

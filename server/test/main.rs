@@ -72,6 +72,7 @@ mod progress;
 mod reopened;
 mod replicated_roles;
 mod replication;
+mod replication_admin;
 mod savepoints;
 mod scram;
 mod settings;

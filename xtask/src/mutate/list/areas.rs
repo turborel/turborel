@@ -57,6 +57,7 @@ mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
+mod held_frees;
 // The estimator's, beside the areas as `list.rs` holds no more modules.
 mod client_memory;
 #[path = "estimates.rs"]
@@ -487,7 +488,7 @@ fn grouping() -> [&'static [Mutation]; 42] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-fn newest() -> [&'static [Mutation]; 12] {
+fn newest() -> [&'static [Mutation]; 14] {
     [
         &member_tls::MEMBER_TLS,
         &live_sizes::LIVE_SIZES,
@@ -501,6 +502,8 @@ fn newest() -> [&'static [Mutation]; 12] {
         &single_spread::SINGLE_SPREAD,
         &tls_offer::TLS_OFFER,
         &super::rtree_overflow::RTREE_OVERFLOW,
+        &held_frees::HELD_FREES,
+        &super::replication_admin::REPLICATION_ADMIN,
     ]
 }
 

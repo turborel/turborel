@@ -100,8 +100,8 @@ fn events_are_lines_of_json() {
         (Event::UserChanged { name: "ANN".into(), dropped: false }, r#""level":"info","event":"user_changed","name":"ANN","dropped":false}"#.to_owned()),
         (Event::OwnerChanged { name: "ANN".into() }, r#""level":"info","event":"owner_changed","name":"ANN"}"#.to_owned()),
         (
-            Event::Reconfigured { members: "1=a:1,4=d:4".into() },
-            r#""level":"info","event":"reconfigured","members":"1=a:1,4=d:4"}"#.to_owned(),
+            Event::Reconfigured { members: "1=a:1,4=d:4".into(), by: Some("OPS".into()) },
+            r#""level":"info","event":"reconfigured","members":"1=a:1,4=d:4","by":"OPS"}"#.to_owned(),
         ),
         (
             Event::Registered { kind: Extension::Encoding, name: "LZ4".into() },
@@ -117,6 +117,22 @@ fn events_are_lines_of_json() {
         "{failed}"
     );
     assert!(failed.ends_with(r#"the disk is full\t"}"#), "{failed}");
+}
+
+/// Verifies: [EXTENSION] RULES.md D40, D2954. A change of the group's
+/// members and a hand over of its primacy tell who asked, a session user,
+/// or null of the host program's API.
+#[test]
+fn changes_of_the_group_tell_who_asked() {
+    let head = r#"{"time":"1970-01-01T00:00:00.000Z","level":"info","#;
+    let cases = [
+        (Event::Reconfigured { members: "1=a:1".into(), by: None }, r#""event":"reconfigured","members":"1=a:1","by":null}"#),
+        (Event::HandedOver { member: 2, by: Some("OPS".into()) }, r#""event":"handed_over","member":2,"by":"OPS"}"#),
+        (Event::HandedOver { member: 3, by: None }, r#""event":"handed_over","member":3,"by":null}"#),
+    ];
+    for (event, rest) in cases {
+        assert_eq!(line(at(0, 0), &event), format!("{head}{rest}"));
+    }
 }
 
 /// Verifies: [EXTENSION] RULES.md D40, D57. A replica's events are lines
