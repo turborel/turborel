@@ -15,6 +15,7 @@ use crate::error::Result;
 use crate::fulltext::Language;
 use crate::fulltext::rank::{Corpus, Statistics, TermStats};
 use crate::fulltext::text::StopWords;
+use crate::index::Ranked;
 use crate::stats::parts::count;
 
 /// The statistics of several indexes together, with the first's options
@@ -31,7 +32,7 @@ impl State {
     ///
     /// # Errors
     ///
-    /// As `Index::ranking_statistics`. SQLCODE -910 if an index made of the
+    /// As `Ranked::ranking_statistics`. SQLCODE -910 if an index made of the
     /// template does not load.
     pub(crate) fn template_statistics(&self, name: &str) -> Result<Option<Arc<dyn Statistics>>> {
         let Some((table, _)) = self.template(name) else { return Ok(None) };
@@ -39,7 +40,7 @@ impl State {
         for made in self.made_of_template(&table, name) {
             // An index that does not load fails the read, because its
             // partition's documents would else drop out of every score.
-            if let Some(stats) = Arc::clone(self.index_of(&made)?).ranking_statistics()? {
+            if let Some(stats) = Arc::clone(self.index_of(&made)?).ranked().map(Ranked::ranking_statistics).transpose()?.flatten() {
                 each.push(stats);
             }
         }

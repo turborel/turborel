@@ -111,6 +111,8 @@ impl Quantization {
     }
 }
 
+#[cold]
+#[inline(never)]
 pub(super) fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a sparse index posting block is malformed: {why}"))
 }

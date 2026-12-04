@@ -145,6 +145,8 @@ pub fn validate(bytes: &[u8]) -> Result<()> {
 }
 
 /// The error of a document that is not one of this format, `why`.
+#[cold]
+#[inline(never)]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a JSON value's octets are damaged: {why}"))
 }

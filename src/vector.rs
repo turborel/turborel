@@ -423,6 +423,8 @@ pub(crate) fn bad_type(detail: &str) -> SqlError {
 }
 
 /// A stored image that is not one, SQLCODE -916.
+#[cold]
+#[inline(never)]
 fn corrupt(detail: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] invalid VECTOR image: {detail}"))
 }

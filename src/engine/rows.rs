@@ -70,8 +70,7 @@ use std::sync::{Arc, Mutex, RwLock};
 pub use files::TableFiles;
 use frozen::Frozen;
 pub use frozen::{SYSTEM_CACHE_BYTES, extents::SegmentPlace};
-use ids::IdBlocks;
-use ids::{key, no_row, row_id};
+use ids::{IdBlocks, key, no_row, row_id};
 use lobs::LobSpace;
 pub use meta::TABLE_FORMAT;
 use meta::{locator_of, meta_content};
@@ -114,6 +113,7 @@ const KEY: usize = 8;
 /// The most bytes of a version before its record (`rows/version.rs`).
 const VERSION: usize = 17;
 
+#[cold]
 fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a row-store table is malformed: {why}"))
 }

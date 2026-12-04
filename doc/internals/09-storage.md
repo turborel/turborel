@@ -334,7 +334,11 @@ is grow with the frames (`Eviction::resized`). A store's cache moves its
 bound with STORAGE.CACHE_BYTES the same way (D1535). A page wanted while every frame is held is refused,
 after a bounded wait for frames busy only for a moment. It cannot wait
 longer, because the latch it waits for may be its own thread's (D30). An
-undo waits longer, but also only for a bounded while (D19).
+undo waits longer, but also only for a bounded while (D19). A page is
+freed only when nothing holds its frame. A latch or a pin on the frame
+may be another thread's for a moment, a read whose hint has gone stale,
+an eviction weighing the frame, or a read of a page the frame held
+before, so a free waits either out for a bounded while (D2831).
 
 A scan may name the pages it will want next. The read-ahead job reads
 them while the scan goes on, at most a share of the frames, so one scan

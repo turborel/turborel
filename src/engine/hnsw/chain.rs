@@ -450,6 +450,8 @@ fn link(pool: &BufferPool, file: FileId, id: PageId, next: u64) -> Result<()> {
 }
 
 /// A malformed chain.
+#[cold]
+#[inline(never)]
 pub fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a vector index's pages are malformed: {why}"))
 }

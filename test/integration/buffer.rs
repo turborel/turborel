@@ -156,7 +156,7 @@ fn a_page_read_by_its_hint_holds_its_frame() {
     assert_eq!(get(&pool, file, a).unwrap(), b"a", "released, the frame is taken");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free_when_released` of a
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free` of a
 /// page the calling thread holds read by its hint, latched and unpinned,
 /// waits a bounded while, then is refused (SQLCODE -910), not waiting for
 /// itself for ever. Released, the page is freed.
@@ -175,17 +175,17 @@ fn freeing_a_page_its_caller_holds_by_hint_is_refused() {
         thread::spawn(move || {
             let held = pool.read(file, a.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"a"[..], 0_u64), "a hit: by its hint");
-            sender.send(pool.free_when_released(file, a).err().map(|e| e.code)).unwrap();
+            sender.send(pool.free(file, a).err().map(|e| e.code)).unwrap();
         })
     };
     let refused = receiver.recv_timeout(REFUSAL_LIMIT).expect("refused in the end, not waiting for ever");
     assert_eq!(refused, Some(Code::Api), "held by the caller");
     freer.join().unwrap();
-    pool.free_when_released(file, a).unwrap();
+    pool.free(file, a).unwrap();
     assert_eq!(pool.read(file, a.0).err().map(|e| e.code), Some(Code::Api), "freed");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free_when_released` of a
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. `free` of a
 /// page the calling thread holds pinned, read on a miss, waits a bounded
 /// while, then is refused (SQLCODE -910) naming the page, not waiting for
 /// itself for ever. A page another thread pins until the free waits is
@@ -208,7 +208,7 @@ fn freeing_a_page_its_caller_pins_is_refused() {
             let misses = pool.counts().misses;
             let held = pool.read(file, a.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"a"[..], misses + 1), "a miss: pinned");
-            sender.send(pool.free_when_released(file, a).err().map(|e| (e.code, e.msg))).unwrap();
+            sender.send(pool.free(file, a).err().map(|e| (e.code, e.msg))).unwrap();
         })
     };
     let refused = receiver.recv_timeout(REFUSAL_LIMIT).expect("refused in the end, not waiting for ever");
@@ -230,7 +230,7 @@ fn freeing_a_page_its_caller_pins_is_refused() {
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
-    pool.free_when_released(file, b).unwrap();
+    pool.free(file, b).unwrap();
     holder.join().unwrap();
     assert_eq!(pool.read(file, b.0).err().map(|e| e.code), Some(Code::Api), "freed");
     assert_eq!(get(&pool, file, c).unwrap(), b"c");

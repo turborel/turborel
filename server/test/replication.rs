@@ -402,7 +402,7 @@ fn nodes_are_added_and_removed_by_reconfiguration() {
 
 /// Whether the rows of REPLICAS name `named` alone, all at one epoch of
 /// `least` or more.
-fn at_one_epoch(rows: &[String], named: &[&str], least: u64) -> bool {
+pub(crate) fn at_one_epoch(rows: &[String], named: &[&str], least: u64) -> bool {
     let parts: Vec<(&str, u64)> = rows.iter().filter_map(|r| r.split_once(',')).map(|(m, e)| (m, e.parse().unwrap_or(0))).collect();
     let members: Vec<&str> = parts.iter().map(|p| p.0).collect();
     let epoch = parts.first().map_or(0, |p| p.1);

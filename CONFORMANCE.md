@@ -2055,6 +2055,8 @@ roles [§12.8], and a role as the owner of a schema (RULES.md D75).
 | Default role | §4.45.2, §19.3 GR3 | [EXTENSION] A session of the standard begins with no role. A user may have a default role, set by DEFAULT ROLE and taken away by NO DEFAULT ROLE in CREATE and ALTER USER, which must be a role as it is set (-103). A session begins with it, as if SET ROLE of it ran first, where it is granted to the user or to PUBLIC then. Else it is passed over, the session begins with no role, and the diagnostics and a server's client are told, warning 01T03. It is logged and checkpointed with the user, and USERS shows it (RULES.md D2600 to D2604). A role revoked from the user stays the current role of its open sessions, and enabled [§4.42.4, §4.42.1.2, §12.7 GR], while a role dropped takes its privileges from them (RULES.md D2607). |
 | Role at sign-in | §19.3 GR2, GR3 | [EXTENSION] A connection may name a role, in Hello's or ChangeUser's tail 22, set before Ready by the rules of SET ROLE. One that is no role, or granted neither to the user nor to PUBLIC, refuses the login with 0P000 (RULES.md D2605, D2606). |
 | USER_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database, which no `<role definition>` creates and DROP ROLE does not drop (-103), and whose name no role or user takes (-103). Only the owner grants and revokes it, a GRANT by another refused as §12.5 GR1 refuses a grantor without the admin option (0P000) and a REVOKE as §12.7 AR1b does (-104). It is granted to users alone, not to PUBLIC or a role and not WITH ADMIN OPTION (-103). A REVOKE of it takes the authorizations to the grantees named whichever owner granted them. A user it is granted to runs CREATE, ALTER and DROP USER, END CONNECTION and CANCEL CONNECTION of each user but the owner, the holders and itself, and sees their rows of USERS and CONNECTIONS, else -104 and 42T01. It creates no user of an authorization identifier known [§12.4 SR1's list], gives the right to create roles only if it has it, and a default role only of a role granted to the user or to PUBLIC. A revoke takes the power at the next statement (RULES.md D2740 to D2749). |
+| REPLICATION_ADMIN | §4.42.3, §12.4 SR1, §12.5 GR1, §12.6, §12.7 AR1b, GR1b | [EXTENSION] A predefined role of every database beside USER_ADMIN, created, dropped, named, granted and revoked by the same rules: by the owner alone (0P000, -104), to users alone, not WITH ADMIN OPTION (-103), a REVOKE taking the grants whichever owner made them. A user it is granted to runs ALTER DATABASE REPLICATION MEMBERS and PRIMARY TO, and sees REPLICAS as the owner does, else -104 and 42000 as before. A revoke takes the power at the next statement. Each change is told with who ran it (RULES.md D2950 to D2956). |
+| Privileges on a schema's objects | §12.2, §12.3, §12.7; ISO/IEC 9075:1992 §11.36, §11.37 | \[EXTENSION\] GRANT and REVOKE ON ALL or FUTURE TABLES, VIEWS or SEQUENCES IN SCHEMA, a statement SQL:2023 lacks, whose BNF is Turborel's. ON ALL grants or revokes on each object of the kind the schema holds, as a statement naming it does, passing over one the grantor holds nothing on with 01007 or 01006. ON FUTURE keeps a descriptor of each privilege, which each object created in the schema takes in the statement that creates it, granted by its grantor where that holds it grantably. The schema's owner grants them, and so does a grantee WITH GRANT OPTION (-104 for one holding none). Tables and views take the six table privileges and sequence generators USAGE, with no column list (-103), a missing schema 3F000. REVOKE ON FUTURE takes the descriptors and what that abandons (2B000 with RESTRICT), and leaves the privileges objects took. They are logged as statements, kept in a checkpoint's image, and shown by INFORMATION_SCHEMA.FUTURE_PRIVILEGES (RULES.md D3030 to D3038). |
 | Grantor | §12.8, §12.2, §12.3 | GRANTED BY CURRENT_USER is the current user and CURRENT_ROLE the current role, each one that is there (-103). Omitted, the grantor is the current user, else the current role. A privilege a role granted stands while the role holds it grantably, through its applicable roles too [§12.7 GR2b i 2]. |
 | Schemas | §11.1 SR2b, §4.42.4 | CREATE SCHEMA AUTHORIZATION names a role the session has enabled. A `<schema definition>`'s CREATE ROLE and GRANT of roles run as its owner, before its other elements. |
 | Kept | §4.42.3 | Roles and role authorizations are logged with their statements, each definition's cell beside it, and kept in a checkpoint's snapshot. DEFINITION_SCHEMA.USERS lists each role. A server signs in no session as a role (28000). |
@@ -4452,7 +4454,8 @@ reaches them through a `ServedDatabases` it registers
 ### Replication
 
 No standard defines this (RULES.md D57). It runs outside a
-transaction, by the database's owner.
+transaction, by the database's owner, and by a holder of
+REPLICATION_ADMIN, a role the owner grants (RULES.md D2952).
 
 ```
 ALTER DATABASE REPLICATION MEMBERS 'members'
@@ -4461,7 +4464,9 @@ ALTER DATABASE REPLICATION PRIMARY TO member
 
 A member added is numbered above every number the group has given
 (D1421). The primary is handed to a member caught up by one view change
-(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
+(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's. Each
+change is told as `reconfigured` or `handed_over` with the user who ran
+it (D2954). Rust has `Database::holds_replication_admin`.
 
 ### Backups and recovery to a point in time
 
