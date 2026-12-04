@@ -36,7 +36,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	replication/src	110ff5004dbf06cd	the batch merges branches that each declared the system chapter unaffected: capabilities, client certificates, sign-in and simulator changes leave its overview true
 01-system	tree	server/src	c97e6f14ff74e559	the trees moved by the users' limits, the counters, the storage limit and several databases served, which the chapter already describes
 01-system	tree	src/db	a688074de06a0296	src/db and turboreld/src gain owner recovery, a member taken out, schema object set grants and the grants a new object takes, which the overview of the system does not describe
-01-system	tree	turboreld/src	b5f379f659f3c80c	the server tree gained the modules of owner recovery and of a member taken out, which chapter 12 describes, and no part chapter 1 names moved
+01-system	tree	turboreld/src	02e488e29534f319	turboreld/src gains the certificates of tls init beside the modules main merged, which the chapter names already (D3215), and the outline stands
 02-invariants	chapter	-	e81a54352c8e5d14	
 02-invariants	decision	D15	8de599b9a4a0325a	
 02-invariants	decision	D185	41f14794fa562d92	D185 gains the capability database among the others, and the protocol stays version 1 growing by capabilities as the chapter says
@@ -695,7 +695,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D36	78f4edb9a89e19f3	
 11-server	decision	D39	3f7a3ce993de1b04	
 11-server	decision	D393	10ca12141daa4bbe	
-11-server	decision	D42	91ccf70d48cdc96f	
+11-server	decision	D42	cc8e00fdc785667a	D42 now says a refused connection is read a bounded while before its close (D3090), which this chapter tells already in its passage on the server closing its own side
 11-server	decision	D43	ecd7a00b4d88b386	D43 now says a user created takes its limits, way of signing in and default role in its record, a fact of the log chapter, and what this chapter says of users and the owner stays true
 11-server	decision	D44	b9b90085ec7f7425	
 11-server	decision	D45	a546b280b14cfe83	
