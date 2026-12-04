@@ -348,7 +348,7 @@ fn records_made_from_held_rows_are_their_changes() {
 /// The record of a user `ANN` of the flags `flags` and the bytes `rest`
 /// after them, as one written by `put_user`.
 fn user_record(flags: u8, rest: &[u8]) -> Vec<u8> {
-    let mut bytes = vec![RECORD_VERSION, kinds::USER];
+    let mut bytes = vec![RECORD_VERSION, USER];
     bytes.extend_from_slice(&7_u64.to_le_bytes());
     bytes.put_str("ANN");
     bytes.push(flags);
@@ -372,7 +372,7 @@ fn a_users_record_says_in_its_flags_what_it_does_to_the_cutoff() {
     let mut verifier = Vec::new();
     verifier.put_bytes(b"v");
     let read = |flags: u8, rest: &[u8]| match decoded(&user_record(flags, rest)) {
-        Ok(Change::User { verifier, cutoff, .. }) => Ok((verifier, cutoff)),
+        Ok(Change::User { verifier: kept, cutoff, .. }) => Ok((kept, cutoff)),
         other => Err(other.err()),
     };
     assert_eq!(read(1, &verifier), Ok((Some(b"v".to_vec()), CutoffChange::Kept)), "an earlier build's");

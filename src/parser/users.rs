@@ -315,27 +315,27 @@ impl Parser {
 mod tests {
     use super::*;
 
-    /// What the statement `sql` parses as, or the SQLCODE of its refusal.
-    fn parsed(sql: &str) -> std::result::Result<UserStatement, i32> {
+    /// What a statement of a certificate cutoff reads as.
+    #[derive(Debug, PartialEq)]
+    enum Read {
+        /// The cutoff it sets, or none where it takes the cutoff away.
+        Cutoff(Option<CutoffTime>),
+        /// The SQLCODE of its refusal.
+        Refused(i32),
+    }
+
+    /// What the statement `sql`, of the user `ANN`, reads as.
+    fn cutoff(sql: &str) -> Read {
         let mut p = Parser::new(sql).unwrap();
         p.expect_kw(kw::ALTER).unwrap();
         p.expect_kw(kw::USER).unwrap();
-        match p.alter_or_drop_user(true) {
-            Ok(SqlStatement::User(stmt)) => Ok(stmt),
-            Ok(other) => panic!("{sql}: {other:?}"),
-            Err(e) => Err(e.sqlcode()),
-        }
-    }
-
-    /// The cutoff the statement `sql` sets, or the SQLCODE of its refusal.
-    fn cutoff(sql: &str) -> std::result::Result<Option<CutoffTime>, i32> {
-        match parsed(sql)? {
-            UserStatement::Cutoff { name, cutoff } => {
-                assert_eq!(name.0, "ANN", "{sql}");
-                Ok(cutoff)
-            }
-            other => panic!("{sql}: {other:?}"),
-        }
+        let stmt = match p.alter_or_drop_user(true) {
+            Ok(stmt) => stmt,
+            Err(e) => return Read::Refused(e.sqlcode()),
+        };
+        let SqlStatement::User(UserStatement::Cutoff { name, cutoff }) = stmt else { panic!("{sql}: {stmt:?}") };
+        assert_eq!(name.0, "ANN", "{sql}");
+        Read::Cutoff(cutoff)
     }
 
     /// Verifies: [EXTENSION] RULES.md D3020. A `<certificate cutoff>` is
@@ -348,9 +348,9 @@ mod tests {
     fn a_certificate_cutoff_is_a_timestamp_now_or_none() {
         let at = "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP ".len();
         let written = CutoffTime::Timestamp("2026-12-01 00:00:00".into(), at);
-        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-01 00:00:00'"), Ok(Some(written)));
-        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE CURRENT_TIMESTAMP"), Ok(Some(CutoffTime::Now)));
-        assert_eq!(cutoff("ALTER USER ann REFUSE NO CERTIFICATES"), Ok(None));
+        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP '2026-12-01 00:00:00'"), Read::Cutoff(Some(written)));
+        assert_eq!(cutoff("ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE CURRENT_TIMESTAMP"), Read::Cutoff(Some(CutoffTime::Now)));
+        assert_eq!(cutoff("ALTER USER ann REFUSE NO CERTIFICATES"), Read::Cutoff(None));
         for wrong in [
             "ALTER USER ann REFUSE",
             "ALTER USER ann REFUSE NO",
@@ -361,7 +361,7 @@ mod tests {
             "ALTER USER ann REFUSE CERTIFICATES ISSUED BEFORE TIMESTAMP 7",
             "ALTER USER ann REFUSE CERTIFICATES BEFORE CURRENT_TIMESTAMP",
         ] {
-            assert_eq!(parsed(wrong).err(), Some(-102), "{wrong}");
+            assert_eq!(cutoff(wrong), Read::Refused(-102), "{wrong}");
         }
     }
 }
