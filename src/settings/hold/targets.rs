@@ -26,7 +26,7 @@ pub(super) fn definition() -> Definition {
         ..defined(
             ("BACKUP.TARGETS", Kind::Text { max: TARGETS_LENGTH }, text("")),
             DATABASE,
-            "The locations, or prefixes of locations, separated by ';', that BACKUP DATABASE and RESCAN BACKUP TARGET may name, of a directory as a path or dir:PATH, or of a scheme as scheme:rest. Any other is refused with SQLSTATE 42T02 before anything is written, and so is SET DATABASE of an ARCHIVE.TARGET it does not list. ARCHIVE.TARGET is always allowed. Empty allows every location. It holds the owner too, is given by --set or the configuration file, never by SQL, holds at once, and SIGHUP takes it again from the file.",
+            "The locations, or prefixes of locations, separated by ';', that BACKUP DATABASE and RESCAN BACKUP TARGET may name, a directory's path or dir:PATH, or scheme:rest. Any other is refused with SQLSTATE 42T02 before anything is written, as is SET DATABASE of an ARCHIVE.TARGET not listed. ARCHIVE.TARGET is always allowed, and empty allows every location. It holds the owner too, is given by --set or the configuration file, never by SQL, and SIGHUP takes it again from the file.",
         )
     }
 }
