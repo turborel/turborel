@@ -161,9 +161,10 @@ fn table(db: &Database) -> Result<(), Code> {
 /// at the primary, and every member follows through the log while the
 /// primary refuses a change with 25006. MON, holding MONITOR and not
 /// OPERATOR, is refused the switch (-104, 42000). The primary stopped, the
-/// backup promoted is still read only. OPS turns the switch OFF there,
-/// every member left follows, and the change is taken. The member stopped,
-/// started again from its files, follows the switch OFF too.
+/// backup promoted is still read only. OPS turns the switch OFF there
+/// while it holds, every member left follows, and the change is taken and
+/// reaches each of them. The member stopped, started again from its files,
+/// follows the switch OFF and holds the change too.
 #[test]
 fn a_holder_turns_a_group_read_only_and_back() {
     let scratch = Scratch::new("operator-read-only-group");
@@ -190,6 +191,9 @@ fn a_holder_turns_a_group_read_only_and_back() {
         assert!(eventually(|| switched(&node.db, "OFF")), "{:?}", node.kept.all());
     }
     assert!(eventually(|| nodes.iter().any(|n| n.serves() && insert(&n.db, 1).is_none())), "the change taken");
+    for node in &nodes {
+        assert!(eventually(|| node.rows("SELECT K FROM T") == Ok(vec!["1".into()])), "{:?}", node.kept.all());
+    }
     let again = start(&scratch, (first, &ports), None, &runtime, false);
     assert!(eventually(|| switched(&again.db, "OFF") && again.rows("SELECT K FROM T") == Ok(vec!["1".into()])), "{:?}", again.kept.all());
     again.stop();
