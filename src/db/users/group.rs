@@ -115,7 +115,6 @@ impl Session {
     }
 }
 
-
 /// `members`, as ALTER DATABASE REPLICATION MEMBERS names them. Each is
 /// `number=host:port`, and they are parted by commas. A number 0 or twice,
 /// or an address not `host:port`, is refused (SQLCODE -103).
