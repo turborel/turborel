@@ -1,0 +1,230 @@
+//! The program as the nodes of a cluster, each a process of its own
+//! (RULES.md D3100 to D3109). Three log nodes, a page node keeping ranges
+//! 1 and 2, and a compute node writing each range link over mutual TLS.
+//! Clients run transactions over both ranges while nodes are killed
+//! outright and started again: a compute node, which another replaces with
+//! no data moved, a log node, and the page node. The history checker
+//! finds nothing SERIALIZABLE excludes, and the bank's total holds.
+
+use std::net::TcpListener;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use turborel_client::connection::{self, Trust};
+use turborel_client::ranges::{Connect, Ranges, Route, SCHEMA_DEFAULT};
+use turborel_test_support::Scratch;
+use turborel_test_support::history::workloads::{Spec, Workload};
+use turborel_test_support::history::{Level, check, run};
+use turborel_test_support::ranges::RangesStore;
+use turborel_test_support::tls::{Pki, pki};
+
+/// How long a node is given to start and serve.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Ports the system has free.
+fn free_ports(count: usize) -> Vec<u16> {
+    let held: Vec<TcpListener> = (0..count).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
+    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+}
+
+/// The cluster's ports: log nodes', the page node's, compute nodes' SQL.
+struct Ports {
+    logs: Vec<u16>,
+    pages: u16,
+    compute: [u16; 2],
+}
+
+/// The command line of node `name` of the cluster at `ports`, of role
+/// `role`, with `more` settings.
+fn line(scratch: &Scratch, pki: &Pki, (name, role): (&str, &str), ports: &Ports, more: &[(&str, String)]) -> Vec<String> {
+    let logs: Vec<String> = ports.logs.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    let mut settings: Vec<(&str, String)> = vec![
+        ("SERVER.TRUST_LOCAL", "ON".into()),
+        ("SERVER.WORKERS", "2".into()),
+        ("SERVER.TLS_CERTIFICATE", pki.chain.display().to_string()),
+        ("SERVER.TLS_KEY", pki.key.display().to_string()),
+        ("REPLICATION.CA", pki.authority.display().to_string()),
+        ("REPLICATION.TICK_MS", "50".into()),
+        ("CLUSTER.ROLE", role.into()),
+        ("CLUSTER.LOG_NODES", logs.join(",")),
+        ("CLUSTER.PAGE_NODES", format!("localhost:{}", ports.pages)),
+    ];
+    settings.extend(more.iter().cloned());
+    let mut line = vec!["--dir".to_owned(), scratch.path(name).display().to_string()];
+    for (setting, value) in settings {
+        line.extend(["--set".to_owned(), format!("{setting}={value}")]);
+    }
+    line.extend(["--log".to_owned(), scratch.path(&format!("{name}.log")).display().to_string()]);
+    line
+}
+
+/// Where a cluster's nodes keep their files, and how they link.
+struct Nodes {
+    scratch: Scratch,
+    pki: Pki,
+    ports: Ports,
+}
+
+/// The nodes of a cluster, each a process.
+struct Cluster {
+    nodes: Nodes,
+    logs: Vec<Child>,
+    pages: Child,
+    compute: Vec<Child>,
+}
+
+/// The program run with `line`, as a process.
+fn spawn(line: &[String]) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_turboreld")).args(line).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+}
+
+impl Cluster {
+    /// Starts every node.
+    fn start() -> Cluster {
+        let (scratch, pki) = (Scratch::new("turboreld-cluster"), pki("turboreld-cluster-pki"));
+        let free = free_ports(6);
+        let ports = Ports { logs: free[..3].to_vec(), pages: free[3], compute: [free[4], free[5]] };
+        let nodes = Nodes { scratch, pki, ports };
+        let logs = (1..=3).map(|n| spawn(&nodes.log_line(n))).collect();
+        let pages = spawn(&nodes.pages_line());
+        let compute = (1..=2).map(|range| spawn(&nodes.compute_line(range))).collect();
+        Cluster { nodes, logs, pages, compute }
+    }
+
+    /// A client of the cluster's ranges, `me` its number.
+    fn client(&self, me: u64) -> Arc<Ranges> {
+        let ports = self.nodes.ports.compute;
+        let connect: Connect = Arc::new(move |range| {
+            let port = ports[usize::try_from(range - 1).unwrap()];
+            connection::connect(("127.0.0.1", port), "X", &mut Trust)
+        });
+        let route: Route = Arc::new(|key: &str| if key.bytes().last().unwrap_or(b'0') % 2 == 0 { 1 } else { 2 });
+        Arc::new(Ranges::new(connect, route, SCHEMA_DEFAULT, (me, Duration::from_secs(2))))
+    }
+
+    /// Kills `child` outright, and waits for it.
+    fn kill(child: &mut Child) {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+
+    /// Every node's diagnostics, for a test that fails.
+    fn told(&self) -> String {
+        let names = ["log1", "log2", "log3", "pages", "compute1", "compute2"];
+        let read = |n: &str| std::fs::read_to_string(self.nodes.scratch.path(&format!("{n}.log"))).unwrap_or_default();
+        names.iter().map(|n| format!("{n}:\n{}", read(n))).collect()
+    }
+}
+
+impl Nodes {
+    /// Log node `n`'s command line.
+    fn log_line(&self, n: u64) -> Vec<String> {
+        let more = [("CLUSTER.NODE", n.to_string()), ("SERVER.PORT", "0".into())];
+        line(&self.scratch, &self.pki, (&format!("log{n}"), "LOG"), &self.ports, &more)
+    }
+
+    /// The page node's command line.
+    fn pages_line(&self) -> Vec<String> {
+        let more =
+            [("CLUSTER.LISTEN", format!("localhost:{}", self.ports.pages)), ("CLUSTER.RANGES", "1,2".into()), ("SERVER.PORT", "0".into())];
+        line(&self.scratch, &self.pki, ("pages", "PAGES"), &self.ports, &more)
+    }
+
+    /// The command line of range `range`'s compute node.
+    fn compute_line(&self, range: u64) -> Vec<String> {
+        let port = self.ports.compute[usize::try_from(range - 1).unwrap()];
+        let more =
+            [("CLUSTER.RANGES", range.to_string()), ("CLUSTER.ADDRESS", format!("localhost:{port}")), ("SERVER.PORT", port.to_string())];
+        line(&self.scratch, &self.pki, (&format!("compute{range}"), "COMPUTE"), &self.ports, &more)
+    }
+}
+
+impl Drop for Cluster {
+    fn drop(&mut self) {
+        for child in self.logs.iter_mut().chain(self.compute.iter_mut()).chain([&mut self.pages]) {
+            // A node killed already has nothing to kill.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Whether `done` comes true within `PATIENCE`.
+fn eventually(mut done: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < PATIENCE {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// Faults, in turn, until `stop`: range 1's compute node killed and
+/// another started in its place, log node 3 killed and started again,
+/// the page node killed and started again.
+fn faults(cluster: &mut Cluster, stop: &AtomicBool, round: &mut u32) {
+    let pause = Duration::from_millis(800);
+    while !stop.load(Ordering::Acquire) {
+        std::thread::sleep(pause);
+        match *round % 3 {
+            0 => {
+                Cluster::kill(&mut cluster.compute[0]);
+                cluster.compute[0] = spawn(&cluster.nodes.compute_line(1));
+            }
+            1 => {
+                Cluster::kill(&mut cluster.logs[2]);
+                std::thread::sleep(pause);
+                cluster.logs[2] = spawn(&cluster.nodes.log_line(3));
+            }
+            _ => {
+                Cluster::kill(&mut cluster.pages);
+                std::thread::sleep(pause);
+                cluster.pages = spawn(&cluster.nodes.pages_line());
+            }
+        }
+        *round += 1;
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D3100 to D3109. Six processes make a
+/// cluster over mutual TLS: three log nodes, a page node keeping ranges 1
+/// and 2, and a compute node writing each. Bank and list-append histories
+/// of transactions over both ranges run while range 1's compute node is
+/// killed and replaced, a log node is killed and started again, and the
+/// page node is killed and started again from its store. Outcomes a kill
+/// left unknown are allowed; the checker finds nothing SERIALIZABLE
+/// excludes, the bank's total holds, and transactions commit throughout.
+#[test]
+fn a_cluster_of_processes_stays_serializable_through_kills() {
+    let mut cluster = Cluster::start();
+    let mut round = 0u32;
+    let first = cluster.client(0);
+    assert!(eventually(|| first.prepare_ranges(&[1, 2]).is_ok()), "the cluster serves:\n{}", cluster.told());
+    for (n, workload) in [Workload::Bank { accounts: 6, each: 100 }, Workload::ListAppend { keys: 6 }].into_iter().enumerate() {
+        let ranges = cluster.client(u64::try_from(n).unwrap() + 1);
+        let mut store = RangesStore::new(Arc::clone(&ranges), &workload, false);
+        let spec = Spec {
+            workload: workload.clone(),
+            sessions: 3,
+            txns: 500,
+            writers: Level::Serializable,
+            readers: Level::Serializable,
+            rollbacks: 30,
+        };
+        let stop = AtomicBool::new(false);
+        let history = std::thread::scope(|scope| {
+            let faulting = scope.spawn(|| faults(&mut cluster, &stop, &mut round));
+            let history = run(&mut store, &spec, 7);
+            stop.store(true, Ordering::Release);
+            faulting.join().unwrap();
+            history
+        });
+        let checked = check(&history);
+        assert_eq!(checked.forbidden.len(), 0, "{workload:?}:\n{}", checked.report());
+        assert!(checked.committed > 20, "{workload:?}: {} committed", checked.committed);
+    }
+}

@@ -34,6 +34,7 @@ mod backup;
 // The files a process holds open are listed in Linux's /proc alone.
 #[cfg(target_os = "linux")]
 mod closed;
+mod cluster;
 mod config_file;
 mod databases;
 mod geometry;

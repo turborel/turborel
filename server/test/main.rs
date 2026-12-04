@@ -68,6 +68,7 @@ mod offered;
 mod passwords;
 mod prepared;
 mod progress;
+mod ranges;
 mod reopened;
 mod replicated_roles;
 mod replication;

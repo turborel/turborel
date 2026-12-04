@@ -131,11 +131,11 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     drop(stopped);
     let more = vec![b"after".to_vec()];
     assert!(
-        eventually(|| client.append(epoch, &more).and_then(|(view, at)| client.sync(at[0], view)).is_ok()),
+        eventually(|| client.append(epoch, &more).and_then(|(then, at)| client.sync(at[0], then)).is_ok()),
         "another serves the writer"
     );
-    let (_, read) = client.read(Lsn(0), 1 << 20).unwrap();
-    assert_eq!(read.len(), 11, "every record synced survives");
+    let (_, survived) = client.read(Lsn(0), 1 << 20).unwrap();
+    assert_eq!(survived.len(), 11, "every record synced survives");
 
     let second = client.claim(8, "c2:7400").unwrap();
     assert!(second > epoch);
