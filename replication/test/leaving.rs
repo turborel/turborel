@@ -112,8 +112,11 @@ fn a_member_leaving_brings_the_new_members_into_the_epoch() {
     let primary =
         primary.unwrap_or_else(|| panic!("{} | {}", group.node(TWO).consensus.describe(), group.node(THREE).consensus.describe()));
     group.step(primary, Input::Append(record("c")));
-    group.settle();
-    group.tick();
+    // The backup learns the commit at the primary's next heartbeats.
+    for _ in 0_u32..4_u32 {
+        group.settle();
+        group.tick();
+    }
     group.settle();
     // The primary's database wrote the record itself, so only the backup's
     // is given it.
