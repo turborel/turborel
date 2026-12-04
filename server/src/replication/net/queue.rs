@@ -225,7 +225,9 @@ impl Queue {
         if let Some(tag) = replaceable(&frame) {
             let (older, kept): (VecDeque<_>, VecDeque<_>) = waiting.frames.drain(..).partition(|f| f.first() == Some(&tag));
             waiting.frames = kept;
-            older.iter().for_each(|f| self.sends.let_go(f));
+            for f in &older {
+                self.sends.let_go(f);
+            }
         } else {
             let after = waiting.kept.saturating_add(frame.len());
             let over = after > bound || waiting.kept_frames >= QUEUE;
@@ -283,7 +285,9 @@ impl Drop for Queue {
     /// A queue let go, as its member left, no more holds its frames.
     fn drop(&mut self) {
         let frames = std::mem::take(&mut self.locked().frames);
-        frames.iter().for_each(|f| self.sends.let_go(f));
+        for f in &frames {
+            self.sends.let_go(f);
+        }
     }
 }
 
