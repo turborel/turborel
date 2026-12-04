@@ -72,7 +72,7 @@ jobs:
         timeout-minutes: 60
         env:
           TURBOREL_CGROUP_TEST: "1"
-        run: cargo test -p turboreld --test turboreld -- contained:: --nocapture
+        run: "cargo test -p turboreld --test turboreld -- contained:: --nocapture"
 
   coverage:
     runs-on: ubuntu-latest
