@@ -55,7 +55,7 @@ fn a_journal_begun_alone_serves_where_the_log_ended() {
     let mut vr = Vr::restart(&[me()], me().id, options(), recovered, 1).unwrap();
     let mut out = Vec::new();
     vr.step(Input::Opened(Lsn(4999)), &mut out);
-    for _ in 0..100 {
+    for _ in 0..100_u32 {
         if out.iter().any(|o| matches!(o, Output::Role(Role::Primary { .. }))) {
             break;
         }

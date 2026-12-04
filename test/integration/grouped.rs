@@ -46,11 +46,11 @@ fn a_database_whose_directory_cannot_change_serves_as_it_was() {
     let failed = db.regroup(storage(), &failing).unwrap_err();
     assert_eq!(failed.code, Code::Io);
     assert!(asked.lock().unwrap().is_some_and(|through| through > Lsn(0)));
-    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K"), ["1", "2"]);
+    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2"]);
     let again = db.session("APP");
     again.run("INSERT INTO T VALUES (3)").unwrap();
     again.commit().unwrap();
-    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K"), ["1", "2", "3"]);
+    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T ORDER BY K").unwrap(), ["1", "2", "3"]);
     assert_eq!(s.run("INSERT INTO T VALUES (4)").err().map(|e| e.code), Some(Code::Connection));
     assert_eq!(open.commit().err().map(|e| e.code), Some(Code::Connection));
     db.close().unwrap();
