@@ -1190,6 +1190,7 @@ as the core of its verification approach (§8).
 | D2933 | The server's grouping takes the member of the lowest number, refuses before the database is touched what would fail, and keeps the node it starts |
 | D2934 | A group shrunk to one member stays a group of one, not a database alone |
 | D2935 | A change of members keeps half the members it names, rounded up, so its new members can recover, and a group of one grows by one member at a time |
+| D2936 | A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before |
 
 ### The project
 
@@ -38589,6 +38590,22 @@ time, the next added once the last has joined, and a group of three or
 more by as many as the rule allows. The database is told as of any
 refused change (SQLCODE -910). No frame or record changes, as the
 refusal is the primary's alone.
+
+#### D2936. A node stopped lets go of the export it serves, so its database closes though a member fetched from it a moment before
+
+The driver serves one export to the members fetching its state, and lets
+it go once no request has come for a while (`SOURCE_IDLE_TICKS`). The
+export holds the database's checkpoints off while it lives (D57). A node
+stopped then settled its driver (`Driver::settle`), which halted it, so
+no tick came again to let the export go. Its database's close then
+waited for the checkpoints' turn for good. A node stopped within a
+second of a member's fetch, as a member joined a group just made in
+place and the group was stopped, hung there.
+
+So settling the driver lets the export go, as deposing the database
+does, and the close goes on. A member fetching then fails its request
+and begins its fetch again from whichever member serves, as when the
+export is let go for being idle.
 
 ## 2. Project layout
 

@@ -1,16 +1,17 @@
 //! The mutations of a database made a group in place (RULES.md R-TEST-9,
-//! D2930 to D2935). The journal begun alone lets go of the positions the
+//! D2930 to D2936). The journal begun alone lets go of the positions the
 //! database's files hold; a crash before the member file is written puts
 //! the log back; a database whose directory cannot change serves again as
 //! it was, its files opened again; one whose log a group keeps is refused;
 //! an export leaves the member file out; the node takes the member of the
-//! lowest number; a change of members keeps f + 1 of them; and a node
-//! started again takes the member its directory names.
+//! lowest number; a change of members keeps f + 1 of them; a node
+//! stopped lets its export go; and a node started again takes the member
+//! its directory names.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const IN_PLACE: [Mutation; 9] = [
+pub const IN_PLACE: [Mutation; 10] = [
     Mutation {
         name: "begun-alone-keeps-every-position",
         package: Package::Replication,
@@ -29,6 +30,16 @@ pub const IN_PLACE: [Mutation; 9] = [
         original: "    kept > f\n",
         replacement: "    kept >= f\n",
         integration: &["grouped::a_change_its_new_members_could_not_join_is_refused"],
+        unit: &[],
+    },
+    Mutation {
+        name: "settled-export-kept",
+        package: Package::Server,
+        breaks: "a node stopped keeps the export it served, so its database's close waits on the checkpoints for good",
+        file: "replication/src/driver/effects.rs",
+        original: "            core.source = None;\n        }\n",
+        replacement: "        }\n",
+        integration: &["grouped::a_member_failing_as_it_joins_holds_nothing_back"],
         unit: &[],
     },
     Mutation {
