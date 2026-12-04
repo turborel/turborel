@@ -153,7 +153,7 @@ fn table(db: &Database) -> Result<(), Code> {
     if rows(&db.session("Y"), "SELECT COUNT(*) FROM T").is_ok() {
         return Ok(());
     }
-    db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map_err(|e| e.code)
+    db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE T (K INTEGER)").map(drop).map_err(|e| e.code)
 }
 
 /// Verifies: [EXTENSION] RULES.md D3350, D3353, D1483. On a group of three,
@@ -176,15 +176,15 @@ fn a_holder_turns_a_group_read_only_and_back() {
     for node in &nodes {
         assert!(eventually(|| switched(&node.db, "ON")), "{:?}", node.kept.all());
     }
-    let refuses = |n: &Node| n.serves() && insert(&n.db, 1).as_deref() == Some("25006");
-    assert!(eventually(|| nodes.iter().any(refuses)), "the primary refuses a change");
+    let read_only = |n: &Node| n.serves() && insert(&n.db, 1).as_deref() == Some("25006");
+    assert!(eventually(|| nodes.iter().any(read_only)), "the primary refuses a change");
     let at = nodes.iter().position(Node::serves).unwrap();
     let first = me(&nodes[at]);
     let refused = nodes[at].db.session("MON").run(&format!("SET DATABASE {SWITCH} = 'OFF'")).unwrap_err();
     assert_eq!((refused.code, refused.sqlstate().to_string()), (Code::Privilege, "42000".to_owned()));
     nodes.remove(at).stop();
     assert!(eventually(|| nodes.iter().any(Node::serves)), "a backup serves the next view");
-    assert!(eventually(|| nodes.iter().any(refuses)), "the backup promoted refuses a change");
+    assert!(eventually(|| nodes.iter().any(read_only)), "the backup promoted refuses a change");
     on_primary(&nodes, |db| switch_by_ops(db, "OFF"));
     for node in &nodes {
         assert!(eventually(|| switched(&node.db, "OFF")), "{:?}", node.kept.all());
