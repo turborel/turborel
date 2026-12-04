@@ -112,7 +112,7 @@ impl Database {
         let (read, followed) = (self.limit_read(&st), st.memory.followed());
         if read == followed {
             self.memory_settled(&st);
-        } else {
+        } else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {
             self.apply_settings()?;
         }
         let now = self.snapshot()?;
