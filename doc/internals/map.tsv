@@ -575,7 +575,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D3	5b745a14e38fb413	D3 and D26 now name rcgen in turboreld for tls init (D3215), which this chapter does not describe
 09-storage	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 09-storage	decision	D31	fa52b9a1fb8dadfe	
-09-storage	decision	D3420	11d6d3f86b906e67	
+09-storage	decision	D3420	a548a2aea353454e	D3420 reworded to state its finding without a tracker number, the decision unchanged
 09-storage	decision	D3422	575b0ddbc6192d31	
 09-storage	decision	D3423	7134da737dbb17f6	
 09-storage	decision	D3424	28b67fdf76b2ea32	
