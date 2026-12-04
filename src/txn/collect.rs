@@ -5,6 +5,7 @@
 //! job's pass, a checkpoint and a close collect every table awaiting, as
 //! far as the horizon lets.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -260,7 +261,7 @@ impl State {
         // A version whose every entry its successor shares is not read
         // (RULES.md D750). This never holds in a partition with global
         // indexes, whose entries are each version's own.
-        let sharing = || found.get_or_init(of_table).iter().map(|(_, index, ix)| (&**index, *ix, Sharing::of(ix, lock))).collect();
+        let sharing = || found.get_or_init(of_table).iter().map(|(_, index, ix)| (&***index, *ix, Sharing::of(ix, lock))).collect();
         let needs = |kept: Kept| {
             needs_row(!globals.get_or_init(over).is_empty(), indexes.get_or_init(sharing).iter().map(|&(_, _, shared)| shared), kept)
         };
@@ -308,8 +309,10 @@ pub(crate) fn remove_entries(indexes: &[(&dyn Index, &IndexDesc, Sharing)], id: 
 /// once for its collection.
 type Resolved<'a> = (Option<&'a Arc<TableLock>>, Option<&'a Arc<dyn TableStorage>>);
 
-/// An index of a table collected, with its name and its description.
-type Found<'a> = (&'a str, Arc<dyn Index>, &'a IndexDesc);
+/// An index of a table collected, with its name and its description. It
+/// is borrowed from the state unless a database following finds only a
+/// part of it (`State::collected_part`).
+type Found<'a> = (&'a str, Cow<'a, Arc<dyn Index>>, &'a IndexDesc);
 
 /// \[EXTENSION\] A global index over a partition's rows (RULES.md D157),
 /// its description, and the partition's id its entries carry.
@@ -332,7 +335,7 @@ fn unchanged(left: Option<bool>, noted: Option<bool>) -> bool {
 /// of its index in `found` and its key.
 fn owed_entries(found: &[Found<'_>], failed: Vec<(usize, Key)>) -> Vec<Entry> {
     let owed =
-        |(at, key)| found.get(at).map(|(name, index, _): &Found<'_>| Entry { name: (*name).to_owned(), index: Arc::clone(index), key });
+        |(at, key)| found.get(at).map(|(name, index, _): &Found<'_>| Entry { name: (*name).to_owned(), index: Arc::clone(&**index), key });
     failed.into_iter().filter_map(owed).collect()
 }
 

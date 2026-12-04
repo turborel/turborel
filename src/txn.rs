@@ -288,6 +288,9 @@ pub(crate) struct Transactions {
     maintenance: Mutex<BTreeSet<QualifiedName>>,
     /// Whether `maintenance` names any table.
     noted: AtomicBool,
+    /// Whether the maintenance job was asked for since it last took the
+    /// tables noted, or looks again itself (RULES.md D2810).
+    maintenance_asked: AtomicBool,
     /// The tables of assertions' kept totals with rows to fold
     /// (`db/assertions/fold.rs`).
     folds: Mutex<BTreeSet<QualifiedName>>,
@@ -360,6 +363,7 @@ impl Default for Transactions {
             pass_told: AtomicBool::new(false),
             maintenance: Mutex::new(BTreeSet::new()),
             noted: AtomicBool::new(false),
+            maintenance_asked: AtomicBool::new(false),
             folds: Mutex::new(BTreeSet::new()),
             stops: Stops::default(),
             ends: row_waits::Ends::default(),
