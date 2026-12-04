@@ -13,6 +13,10 @@ use crate::error::Result;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
 
+pub mod ranked;
+
+use ranked::Ranked;
+
 /// Methods take `&self`, and `search` the index held. An index guards its
 /// own state (see `storage.rs`). Changes are recorded in the coordinator's
 /// undo log, so an index needs no transaction support of its own. A change
@@ -129,30 +133,10 @@ pub trait Index: Send + Sync {
     fn reside(&self, _resident: bool) -> Result<()> {
         Ok(())
     }
-    /// \[EXTENSION\] A snapshot, taken now, of the statistics a rank of its
-    /// column reads (RULES.md D87); none by default. It may retain the index.
-    ///
-    /// # Errors
-    ///
-    /// As reading what it fixes.
-    fn ranking_statistics(self: Arc<Self>) -> Result<Option<Arc<dyn crate::fulltext::rank::Statistics>>> {
-        Ok(None)
-    }
-    /// \[DESIGN\] (RULES.md D1578, D3080) The statistics a part sent to
-    /// another member carries for Rank of `patterns` by its column, those
-    /// `statistics`, the statement's, give of the terms they expand to.
-    /// None by default, as it ranks nothing, and none if it cannot send
-    /// them, which keeps the part home.
-    ///
-    /// # Errors
-    ///
-    /// As reading them.
-    fn shipped_statistics(
-        self: Arc<Self>,
-        _patterns: &[crate::value::Value],
-        _statistics: &dyn crate::fulltext::rank::Statistics,
-    ) -> Result<Option<crate::fulltext::shipped::Shipped>> {
-        Ok(None)
+    /// \[EXTENSION\] Its statistics Rank of its column weighs by, if it
+    /// keeps any (`ranked.rs`); none by default. It may retain the index.
+    fn ranked(self: Arc<Self>) -> Option<Arc<dyn Ranked>> {
+        None
     }
     /// A fixed projection of original keys, or none for exact keys.
     /// See [`KeyProjection`] for counts, candidate and recheck contracts.

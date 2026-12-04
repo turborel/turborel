@@ -369,7 +369,7 @@ pub const FULLTEXT_CUTS: [Mutation; 35] = [
         breaks: "a part sent to a member carries a snapshot taken as its bytes are written, not the statement's, so the member weighs by statistics the parts here do not (D3080)",
         file: "src/spread/fragment.rs",
         original: ".shipped_statistics(&asked, &*statement)",
-        replacement: ".shipped_statistics(&asked, &*Arc::clone(db.index_of(&index).ok()?).ranking_statistics().ok()??)",
+        replacement: ".shipped_statistics(&asked, &*Arc::clone(db.index_of(&index).ok()?).ranked()?.ranking_statistics().ok()??)",
         integration: &[],
         unit: &["spread::fragment::tests::ranked::every_part_of_a_statement_weighs_by_the_statistics_it_took_first"],
     },

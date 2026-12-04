@@ -17,7 +17,7 @@ use crate::error::Result;
 use crate::exec::KeptSubqueries;
 use crate::fulltext::rank::Statistics;
 use crate::fulltext::shipped::{Frozen, Shipped};
-use crate::index::Probe;
+use crate::index::{Probe, Ranked};
 use crate::physical::{ProbeSlot, Spread, placed};
 use crate::sync::lock_builtin;
 use crate::value::Value;
@@ -130,7 +130,7 @@ impl Db {
             self.template_statistics(template)?
         } else {
             match self.index_of(index) {
-                Ok(ix) => Arc::clone(ix).ranking_statistics()?,
+                Ok(ix) => Arc::clone(ix).ranked().map(Ranked::ranking_statistics).transpose()?.flatten(),
                 Err(_) => None,
             }
         };

@@ -165,7 +165,7 @@ fn put_shipped(out: &mut Vec<u8>, db: &Db, ranked: Vec<(String, Value)>) -> Opti
     for (index, asked) in patterns {
         // The statement's own, as its parts here weigh by (D3080).
         let statement = db.ranking_statistics(&index).ok()??;
-        let shipped = Arc::clone(db.index_of(&index).ok()?).shipped_statistics(&asked, &*statement).ok()??;
+        let shipped = Arc::clone(db.index_of(&index).ok()?).ranked()?.shipped_statistics(&asked, &*statement).ok()??;
         out.put_str(&index);
         shipped.put(out);
     }

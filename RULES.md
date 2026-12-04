@@ -38397,7 +38397,9 @@ every other part here, on whatever thread, weighs by that one. Where two
 ask at once each takes one and both keep the first stored. The bytes of
 a part sent to a member hold what that snapshot gives of the totals and
 of each term the part's patterns expand to (`FullTextIndex::shipped`),
-never a snapshot taken then. A snapshot reads each term once, when first
+never a snapshot taken then. An index whose column Rank weighs by hands
+out that capability apart from `Index`, as it hands out its adjacency
+(`Index::ranked`, `index/structure/ranked.rs`). A snapshot reads each term once, when first
 asked, and keeps it, so a term read by one part is read alike by all,
 and the part a member runs weighs by the same totals and terms as the
 parts read here. Each part therefore ranks each row as the statement does
