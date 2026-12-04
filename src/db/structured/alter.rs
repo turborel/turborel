@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use super::super::definitions::Defined;
+use super::super::sequences::Epochs;
 use super::super::{State, rule};
 use super::methods::Family;
 use super::{all_compatible, is_subtype, names_type};
@@ -26,11 +27,12 @@ impl State {
     /// SQLCODE -103 if it names no user-defined type \[SR2\], an action of a
     /// structured type alone of a distinct one \[SR4\], or for each
     /// Syntax Rule its action breaks; -104 if the owner of its schema holds
-    /// no UNDER on a proper supertype \[AR2\].
-    pub(in crate::db) fn alter_user_type(&mut self, schema: &str, a: &AlterType) -> Result<Defined> {
+    /// no UNDER on a proper supertype \[AR2\]. A method specification
+    /// added takes its order of creation from `epochs` (RULES.md D3410).
+    pub(in crate::db) fn alter_user_type(&mut self, schema: &str, a: &AlterType, epochs: &mut Epochs) -> Result<Defined> {
         let qn = qualify(&a.name, schema);
         if let Some(d) = self.catalog.user_type(&qn).cloned() {
-            self.alter_distinct_type(d, &a.action)?;
+            self.alter_distinct_type(d, &a.action, epochs)?;
             return Ok(Defined {
                 locks: vec![(qn.clone(), LockMode::Exclusive), (QualifiedName::of_schema(&qn.auth), LockMode::Shared)],
                 ..Defined::default()
@@ -53,7 +55,7 @@ impl State {
                 let made = self.method_described(
                     &Family { desc: MethodHost::Structured(&desc), supers: &supers, subs: &subs },
                     ms,
-                    self.next_created(),
+                    self.next_created(epochs, State::counted_created)?,
                 )?;
                 if let Some(original) = &made.overrides {
                     self.methods_overridden(&qn, (original, &made.specific));
@@ -197,7 +199,7 @@ impl State {
     /// distinct type `d`. An original method specification is added or one
     /// dropped. An attribute added or dropped, or an overriding method
     /// specification added, is of a structured type alone \[SR4\].
-    fn alter_distinct_type(&mut self, mut d: crate::catalog::UserTypeDesc, action: &AlterTypeAction) -> Result<()> {
+    fn alter_distinct_type(&mut self, mut d: crate::catalog::UserTypeDesc, action: &AlterTypeAction, epochs: &mut Epochs) -> Result<()> {
         let refused = |desc: &crate::catalog::UserTypeDesc| {
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §11.53 SR4] {} is a distinct type, so it is given or loses no attribute nor overriding method",
@@ -210,8 +212,8 @@ impl State {
                 if ms.overriding {
                     return refused(&d);
                 }
-                let made =
-                    self.method_described(&Family { desc: MethodHost::Distinct(&d), supers: &[], subs: &[] }, ms, self.next_created())?;
+                let created = self.next_created(epochs, State::counted_created)?;
+                let made = self.method_described(&Family { desc: MethodHost::Distinct(&d), supers: &[], subs: &[] }, ms, created)?;
                 d.methods.push(made);
             }
             AlterTypeAction::DropMethod(m) => {

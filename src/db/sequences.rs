@@ -33,12 +33,21 @@ use crate::value::{BIGINT_PRECISION, DataType, Decimal, MAX_EXACT_PRECISION, Spe
 pub(crate) const DEFAULT_TYPE: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
 /// \[DESIGN\] The epochs of the counters of the sequence generators a
-/// statement defines, or restarts, in order (RULES.md D62). Each is given
-/// anew as a session's statement makes it, else as its record logged them.
-#[derive(Debug, Default)]
+/// statement defines, or restarts, in order (RULES.md D62), and the orders
+/// of creation of the routines and method specifications it makes, drawn
+/// from the same counter (RULES.md D3410). Each is given anew as a
+/// session's statement makes it, else as its record logged them.
+#[derive(Debug)]
 pub(super) struct Epochs {
     /// Those its record logged, still to be taken; none of a statement.
     logged: Option<VecDeque<u64>>,
+    /// Whether the orders of creation are among them. A record logged
+    /// before they were holds only the generators' epochs, and its routines
+    /// are numbered after the catalog as then (RULES.md D3412).
+    numbering: bool,
+    /// Of a statement made again, those it gave the time before, taken
+    /// again before any is given anew, so none is skipped (RULES.md D3411).
+    retaken: VecDeque<u64>,
     /// Those it took.
     given: Vec<u64>,
 }
@@ -46,12 +55,26 @@ pub(super) struct Epochs {
 impl Epochs {
     /// The epochs of a session's statement, each given anew.
     pub(super) fn fresh() -> Epochs {
-        Epochs::default()
+        Epochs { logged: None, numbering: true, retaken: VecDeque::new(), given: Vec::new() }
     }
 
-    /// The epochs `logged`, as a record of the statement holds them.
-    pub(super) fn logged(logged: &[u64]) -> Epochs {
-        Epochs { logged: Some(logged.iter().copied().collect()), given: Vec::new() }
+    /// The epochs of a session's statement made again, as it found it needs
+    /// locks it did not hold when it was made with these, which it never
+    /// published. The epochs these gave are given again in order.
+    pub(super) fn again(self) -> Epochs {
+        Epochs { logged: None, numbering: true, retaken: self.given.into(), given: Vec::new() }
+    }
+
+    /// The epochs `logged`, as a record of the statement holds them, the
+    /// orders of creation among them if `numbering`.
+    pub(super) fn logged(logged: &[u64], numbering: bool) -> Epochs {
+        Epochs { logged: Some(logged.iter().copied().collect()), numbering, retaken: VecDeque::new(), given: Vec::new() }
+    }
+
+    /// Whether the orders of creation of its routines and method
+    /// specifications are drawn among them (RULES.md D3410, D3412).
+    pub(super) fn numbering(&self) -> bool {
+        self.numbering
     }
 
     /// Whether they are given anew, as a session's statement is made.
@@ -62,7 +85,10 @@ impl Epochs {
     /// The next epoch, noted given in `counters`.
     pub(super) fn next(&mut self, counters: &Counters) -> Result<u64> {
         let epoch = match &mut self.logged {
-            None => counters.epoch()?,
+            None => match self.retaken.pop_front() {
+                Some(epoch) => epoch,
+                None => counters.epoch()?,
+            },
             Some(logged) => {
                 let epoch = logged.pop_front();
                 epoch.ok_or_else(|| api("[DESIGN] RULES.md D62: a definition logged holds fewer epochs than it gives"))?

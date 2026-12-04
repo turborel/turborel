@@ -78,7 +78,7 @@ impl State {
             built.tables.push((name.clone(), table));
             desc.temporaries.push(name);
         }
-        let (mut locks, grantable) = self.module_routines(&desc, &m.routines)?;
+        let (mut locks, grantable) = self.module_routines(&desc, &m.routines, epochs)?;
         if let Some(system) = desc.execute.first_mut() {
             system.grantable = grantable;
         }
@@ -103,13 +103,19 @@ impl State {
     /// The routines `routines` of the module `desc`, each read again in it,
     /// so MODULE.T names its declared tables [§12.8 GR2b]. It gives the
     /// locks they take, and whether the privileges their bodies need are
-    /// all held grantably [§9.21 GR2].
+    /// all held grantably [§9.21 GR2]. Their orders of creation are drawn
+    /// from `epochs`.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if one is named in another schema than the module's
     /// [§9.24 SR3]. A routine's errors, placed in the statement.
-    fn module_routines(&mut self, desc: &ModuleDesc, routines: &[RoutineDefinition]) -> Result<(Vec<(QualifiedName, LockMode)>, bool)> {
+    fn module_routines(
+        &mut self,
+        desc: &ModuleDesc,
+        routines: &[RoutineDefinition],
+        epochs: &mut Epochs,
+    ) -> Result<(Vec<(QualifiedName, LockMode)>, bool)> {
         let (mut locks, mut grantable) = (Vec::new(), true);
         let home = Home { schema: &desc.name.auth, names: &desc.schema, module: Some(&desc.name.ident) };
         for written in routines {
@@ -123,7 +129,7 @@ impl State {
             let r = routine_definition(&written.text, Some(desc.own_schema()))?;
             // Where the text read again begins in the statement.
             let by = written.name.at.saturating_sub(r.name.at);
-            let (defined, held) = self.routine_in(home, &r).map_err(|e| e.shifted(by))?;
+            let (defined, held) = self.routine_in(home, &r, epochs).map_err(|e| e.shifted(by))?;
             locks.extend(defined.locks);
             grantable &= held;
         }

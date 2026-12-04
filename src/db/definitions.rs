@@ -136,10 +136,12 @@ impl Session {
         // timestamps of what it makes, are logged with it.
         let now = self.now.get();
         let mut held = vec![(object, LockMode::Exclusive)];
+        let mut epochs = Epochs::fresh();
         loop {
             let fresh = self.definitions(self.db.snapshot()?)?;
             let mut next = State::clone(&fresh);
-            let mut epochs = Epochs::fresh();
+            // Made again, it takes the epochs it took before (RULES.md D3411).
+            epochs = epochs.again();
             let (auth, role) = (self.auth(), self.role.borrow().clone());
             let defined = next.define(((&auth, role.as_deref()), &schema, now), statement, (None, None, &mut epochs))?;
             let wanted: Vec<(QualifiedName, LockMode)> = defined.locks.iter().filter(|l| !held.contains(l)).cloned().collect();
@@ -156,7 +158,8 @@ impl Session {
                 };
                 let (sql, placed, epochs) = (text.to_owned(), defined.placed, epochs.given());
                 let typed = making_typed_now();
-                let change = Change::Defined { auth: auth.clone(), role: role.clone(), schema, now, sql, placed, epochs, typed };
+                let change =
+                    Change::Defined { auth: auth.clone(), role: role.clone(), schema, now, sql, placed, epochs, typed, numbered: true };
                 self.stage(&fresh, tx, Changed { next, change, made: defined.made })?;
                 // [§14.11 GR3] No row inserted is no data.
                 let completion = if filled == Some(0) { Completion::NoData } else { defined.completion };
@@ -301,7 +304,8 @@ impl State {
     /// makes is stamped with `now` \[§11.60 GR5\]. A table it creates is
     /// given `placed`'s engine and generation and `made`'s storage, if
     /// given. A sequence generator it defines or restarts takes its epoch
-    /// from `epochs`.
+    /// from `epochs`, and a routine or method specification it makes its
+    /// order of creation (RULES.md D3410).
     pub(super) fn define(
         &mut self,
         ((auth, role), schema, now): ((&str, Option<&str>), &str, Now),
@@ -338,12 +342,12 @@ impl State {
                 self.with_future(SchemaObjects::Sequences, &qualify(&d.name, schema), defined)
             }
             SchemaStatement::AlterSequence(a) => self.alter_sequence(schema, a, epochs),
-            SchemaStatement::Type(d) => self.create_user_type(schema, d),
+            SchemaStatement::Type(d) => self.create_user_type(schema, d, epochs),
             SchemaStatement::Trigger(t) => self.create_trigger(schema, t),
-            SchemaStatement::Routine(r) => self.create_routine(schema, r),
+            SchemaStatement::Routine(r) => self.create_routine(schema, r, epochs),
             SchemaStatement::Module(m) => self.create_module((schema, zone), m, (made, epochs)),
-            SchemaStatement::AlterType(a) => self.alter_user_type(schema, a),
-            SchemaStatement::Method(m) => self.create_method(schema, m),
+            SchemaStatement::AlterType(a) => self.alter_user_type(schema, a, epochs),
+            SchemaStatement::Method(m) => self.create_method(schema, m, epochs),
             SchemaStatement::Cast(c) => self.create_cast(schema, c),
             SchemaStatement::Ordering(o) => self.create_ordering(schema, o),
             SchemaStatement::Transform(t) => self.create_transform(schema, t),
@@ -395,12 +399,12 @@ impl State {
         &mut self,
         (cell, schema, now): ((&str, Option<&str>), &str, Now),
         sql: &str,
-        (placed, made, epochs): (Option<&(String, u32)>, Option<&Made>, &[u64]),
+        (placed, made, epochs): (Option<&(String, u32)>, Option<&Made>, &mut Epochs),
     ) -> Result<Dropped> {
         let SqlStatement::Schema { statement, .. } = Parser::for_stored(sql)?.sql_statement()? else {
             return Err(api(format!("[DESIGN] {sql} is not a schema statement")));
         };
-        Ok(self.define((cell, schema, now), &statement, (placed, made, &mut Epochs::logged(epochs)))?.dropped)
+        Ok(self.define((cell, schema, now), &statement, (placed, made, epochs))?.dropped)
     }
 
     /// [ISO/IEC 9075:1992 §11.3] Creates base table `t` in schema `schema`,

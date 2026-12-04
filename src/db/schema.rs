@@ -223,7 +223,7 @@ impl State {
         self.check_new_objects(&descs)?;
         let mut built = self.apply_schema(&*with_views, &descs, granted.concat(), made)?;
         let asserted = self.schema_histories(&s, made, &mut built).and_then(|()| self.schema_assertions(&s, (made, &mut built)))?;
-        let routines_warned = self.schema_routines(&s, &owner)?;
+        let routines_warned = self.schema_routines(&s, &owner, epochs)?;
         let modules_warned = self.schema_modules(&s, zone, (made, epochs), &mut built)?;
         self.schema_triggers(&s)?;
         // [EXTENSION] Its node and edge tables' SYS_GRAPH (RULES.md D143), and

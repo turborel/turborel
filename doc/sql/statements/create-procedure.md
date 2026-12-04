@@ -82,7 +82,11 @@ procedure that does not change SQL-data.
 The owner holds EXECUTE on the procedure from the system, grantable if
 each privilege the body needs is held grantable. A procedure has a
 specific name, given by SPECIFIC, else its name, an underscore and a
-number.
+number. The number is drawn as the statement runs, apart from its
+transaction, so no other transaction is given it and the name never
+changes once given. A CALL prepared in the transaction names the
+procedure by it before the transaction commits and after. A number a
+statement or transaction that failed or rolled back took is skipped.
 
 A procedure of NEW SAVEPOINT LEVEL runs at a savepoint level of its own.
 Its body names none of its caller's savepoints, and its own are
@@ -211,7 +215,7 @@ CREATE PROCEDURE ENDED () MODIFIES SQL DATA COMMIT;
 
 ```
 turborel: SQLCODE -103 (SQLSTATE 42000): the body of ANN.SNEAKY possibly modifies SQL-data, and it is READS SQL DATA (IA075) [ISO/IEC 9075-2:2023 §11.60 SR23c]
-turborel: SQLCODE -103 (SQLSTATE 42000): schema ANN has procedure PLACE of 2 parameters already, of specific name ANN.PLACE_11 [ISO/IEC 9075-2:2023 §11.60 SR20a] (at character 17)
+turborel: SQLCODE -103 (SQLSTATE 42000): schema ANN has procedure PLACE of 2 parameters already, of specific name ANN.PLACE_14 [ISO/IEC 9075-2:2023 §11.60 SR20a] (at character 17)
 turborel: SQLCODE -103 (SQLSTATE 42000): an SQL routine body is an INSERT, UPDATE, DELETE, MERGE, SELECT INTO, CALL, GET DIAGNOSTICS, SQL control statement, SIGNAL, RESIGNAL, savepoint's statement, a statement of a PTF data area or a function's RETURN (IA078) [ISO/IEC 9075-2:2023 §11.60 SR23f, SR23g; ISO/IEC 9075-4:2006 draft §11.60 SR23]
 ```
 

@@ -9,6 +9,7 @@
 //! METHOD as written, which the binder reads again to bind its body.
 
 use super::super::definitions::Defined;
+use super::super::sequences::Epochs;
 use super::super::{State, rule};
 use super::methods::SELF_NAME;
 use super::{Named, parameters_compatible};
@@ -36,8 +37,9 @@ impl State {
     ///
     /// SQLCODE -103 if it designates no method specification, the
     /// specification has a body already, or it breaks another Syntax Rule
-    /// [SR8, SR20b]; its body's, bound.
-    pub(in crate::db) fn create_method(&mut self, schema: &str, m: &MethodDefinition) -> Result<Defined> {
+    /// [SR8, SR20b]; its body's, bound. SQLCODE -910 if `epochs`, whence
+    /// its order of creation is drawn (RULES.md D3410), holds too few.
+    pub(in crate::db) fn create_method(&mut self, schema: &str, m: &MethodDefinition, epochs: &mut Epochs) -> Result<Defined> {
         let (udt, subject, spec) = self.method_spec_of(schema, &m.signature).or_at(m.at)?;
         if let Some(body) = self.catalog.routine(&spec.specific) {
             let msg = format!(
@@ -74,7 +76,7 @@ impl State {
             sequences: Vec::new(),
             execute: Vec::new(),
             debug: Vec::new(),
-            created: self.next_created(),
+            created: self.next_created(epochs, State::counted_created)?,
             // [§11.60 GR5] its own, not its specification's [GR4].
             stamps: Stamps::at(self.stamp),
             module: None,

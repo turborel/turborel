@@ -15,7 +15,10 @@ use std::sync::Arc;
 use std::thread;
 
 use turborel::db::{Database, OpenOptions, Session, Standby};
+use turborel::log::record::{Change, Record};
 use turborel::log::{Log, Lsn, MemoryLog};
+use turborel::txn::NO_TRANSACTION;
+use turborel::value::datetime::Now;
 use turborel::value::{Decimal, Value};
 
 use crate::common::texts::texts;
@@ -334,4 +337,47 @@ fn a_standby_shows_its_primarys_names() {
     assert_eq!(names(&standby.session("ANN")), made.seen);
     standby.promote(Arc::new(MemoryLog::new())).unwrap();
     assert!(later(&standby, "FAILED_OVER") > highest(&made.seen));
+}
+
+/// A record of `sql`, a schema statement of transaction `tx` by ANN, its
+/// epochs `epochs`, numbering its routines if `numbered`.
+fn defined(tx: u64, sql: &str, (epochs, numbered): (&[u64], bool)) -> Vec<u8> {
+    let (auth, schema, now) = ("ANN".to_owned(), "ANN".to_owned(), Now::default());
+    let epochs = epochs.to_vec();
+    Record { tx, change: Change::Defined { auth, role: None, schema, now, sql: sql.into(), placed: None, epochs, typed: false, numbered } }
+        .encode()
+}
+
+/// Verifies: [DESIGN] RULES.md D3412. A schema statement's record logged
+/// before the orders of creation were drawn, its flags clearing the bit,
+/// numbers its routine one past the catalog's routines, as it was numbered
+/// then, and the counter moves past it. One of the bit set takes the order
+/// it logged.
+#[test]
+fn an_older_record_numbers_its_routine_as_then() {
+    let log = MemoryLog::new();
+    let schema = Change::Schema {
+        sql: "CREATE SCHEMA AUTHORIZATION ANN".into(),
+        owner: "ANN".into(),
+        engines: Vec::new(),
+        now: Now::default(),
+        epochs: Vec::new(),
+        typed: false,
+        numbered: false,
+    };
+    log.append(&Record { tx: NO_TRANSACTION, change: schema }.encode()).unwrap();
+    let function = |name: &str| format!("CREATE FUNCTION {name} () RETURNS INTEGER CONTAINS SQL RETURN 1");
+    let records = [(function("OLD"), (&[][..], false)), (function("KEPT"), (&[9_u64][..], true)), (function("OLDER"), (&[][..], false))];
+    for (i, (sql, epochs)) in records.into_iter().enumerate() {
+        let tx = u64::try_from(i).unwrap() + 2;
+        log.append(&defined(tx, &sql, epochs)).unwrap();
+        log.append(&Record { tx, change: Change::Commit { at: tx, wall: 0, floor: 0 } }.encode()).unwrap();
+    }
+    let standby = Database::new();
+    standby.set_log(Arc::new(MemoryLog::new())).unwrap();
+    Standby::replay(&standby, &mut log.read_from(Lsn(0))).unwrap();
+    let s = standby.session("ANN");
+    assert_eq!([specific_of(&s, "OLD"), specific_of(&s, "KEPT"), specific_of(&s, "OLDER")], ["OLD_1", "KEPT_9", "OLDER_10"]);
+    standby.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(later(&standby, "NEW"), 11, "past the order of the older record");
 }

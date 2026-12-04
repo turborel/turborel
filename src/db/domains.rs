@@ -539,7 +539,7 @@ impl State {
             self.schema_sequence(&s.name, d, epochs)?;
         }
         for d in &s.types {
-            self.schema_user_type(&s.name, d)?;
+            self.schema_user_type(&s.name, d, epochs)?;
         }
         for d in &s.domains {
             self.make_domain((&s.name, zone), d, false)?;

@@ -129,6 +129,17 @@ transaction's own logged changes replayed by the code recovery uses. A
 change that cannot be made on the newer copy fails the statement, and
 the transaction can only roll back.
 
+What a change draws from outside its transaction is logged with it, so
+making it again gives the same. A sequence generator's epoch and the
+order of creation that ends a routine's generated specific name come
+from one counter that every snapshot shares and no transaction controls
+(D62, D3410). So a transaction's routine keeps the name it was given
+when its changes are made again on a newer copy, at commit, in recovery
+and on every replica, and no two transactions are given one number. A
+statement made again for the locks it found it needs takes the numbers
+it took before, and a number that a failed statement or a rolled back
+transaction took is skipped (D3411).
+
 A schema statement takes the lock of the name it defines first. It then
 makes its change on the definitions as they are. If the change shows it
 needs further locks, of names it reads or tables whose definitions it
@@ -242,12 +253,13 @@ changing what a file means, and keeps a tunable from hiding in code.
 ## See also
 
 - Decisions D25, D27, D33, D34, D36, D37, D39, D41, D47, D48, D57,
-  D64, D88 and D780 in RULES.md, and rule R-ERR-4.
+  D62, D64, D88, D780, D3410 and D3411 in RULES.md, and rule R-ERR-4.
 - The contracts `Catalog`, `CatalogStorage`, `CatalogStore`,
   `SystemTable` and `Configurable`.
 - The modules `src/catalog`, `src/db/state.rs`,
   `src/db/database/published.rs` and `src/db/ddl.rs` for the published
   snapshot, `src/db/snapshot.rs` for the checkpoint's image,
+  `src/db/sequences.rs` for the counter of epochs,
   `src/db/catalog_file.rs`, `src/system` and `src/settings`.
 - The Information Schema and the schema statements' pages in the SQL
   Reference Manual, and Settings in the Operator's Guide.

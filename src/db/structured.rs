@@ -30,6 +30,7 @@ pub(in crate::db) use objects::type_named;
 
 use std::sync::Arc;
 
+use super::sequences::Epochs;
 use super::{State, rule};
 use crate::ast::{MethodKind, PrivilegeObject, RoutineDesignator};
 use crate::catalog::{
@@ -158,9 +159,34 @@ impl State {
         self.catalog = Arc::from(catalog);
     }
 
-    /// The timestamp of creation of a routine or a method specification
-    /// made now, as an order. It is one more than any there is.
-    pub(in crate::db) fn next_created(&self) -> u64 {
+    /// \[DESIGN\] (RULES.md D3410) The order of creation of a routine or a
+    /// method specification made now, which names one of no SPECIFIC. It
+    /// is drawn from the database's counter of epochs apart from any
+    /// transaction, as a sequence generator's epoch is, so no two
+    /// transactions are given one and none waits for another to commit. A
+    /// statement made again, as its transaction's definitions are made on
+    /// newer ones or its record is replayed, takes the one it logged, so
+    /// the name never changes once given. A record logged before these
+    /// were holds none, and the order is `counted` of the definitions then,
+    /// as it was numbered, the counter moved past it (RULES.md D3412).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its record holds fewer than it takes, or a thread
+    /// panicked holding the counter.
+    pub(in crate::db) fn next_created(&self, epochs: &mut Epochs, counted: impl FnOnce(&State) -> u64) -> Result<u64> {
+        if epochs.numbering() {
+            return epochs.next(&self.sequences);
+        }
+        let created = counted(self);
+        self.sequences.advance_past(created)?;
+        Ok(created)
+    }
+
+    /// The order of creation a record logged before RULES.md D3410 gave a
+    /// method specification, or a method's body, it made. It is one more
+    /// than any routine's or structured type's method specification's.
+    pub(in crate::db) fn counted_created(&self) -> u64 {
         let routines = self.catalog.routines().into_iter().map(|r| r.created).max().unwrap_or(0);
         let methods = self.catalog.structured_types().into_iter().flat_map(|t| t.methods.iter().map(|m| m.created)).max().unwrap_or(0);
         routines.max(methods).saturating_add(1)

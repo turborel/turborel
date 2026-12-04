@@ -9,13 +9,18 @@
 //! is none of them.
 //!
 //! \[DESIGN\] A routine's implicit specific name is its name, an
-//! underscore, and its order of creation [SR9s] (UV102). If a routine has
-//! that specific name already, another underscore and a count follow.
+//! underscore, and its order of creation [SR9s] (UV102). That is drawn
+//! from the database's counter of epochs as the statement runs, apart from
+//! its transaction, and logged with it, so it never changes once given and
+//! no other transaction is given it (RULES.md D3410). If a routine has
+//! that specific name already, as one written by SPECIFIC may, another
+//! underscore and a count follow.
 
 use std::sync::Arc;
 
 use super::super::ddl::Dropped;
 use super::super::definitions::Defined;
+use super::super::sequences::Epochs;
 use super::super::{Completion, Session, State, rule};
 use crate::ast::{
     ParameterDeclaration, PrivilegeDefinition, PrivilegeObject, RoutineBody, RoutineDefinition, RoutineDesignator, RoutineType, Schema,
@@ -57,19 +62,20 @@ impl State {
     /// SQLCODE -103 for a Syntax Rule it breaks [SR9q, SR9t, SR9u, SR16,
     /// SR23], or if it is not told apart from a routine of its name in its
     /// schema (`told_apart`). A parameter's type's, or its body's, bound.
-    pub(in crate::db) fn create_routine(&mut self, schema: &str, r: &RoutineDefinition) -> Result<Defined> {
-        self.routine_in(Home { schema, names: schema, module: None }, r).map(|(defined, _)| defined)
+    pub(in crate::db) fn create_routine(&mut self, schema: &str, r: &RoutineDefinition, epochs: &mut Epochs) -> Result<Defined> {
+        self.routine_in(Home { schema, names: schema, module: None }, r, epochs).map(|(defined, _)| defined)
     }
 
     /// The routine `r` defined in `home`, as `create_routine` defines it. A
     /// routine of a module is of that module and has no privilege of its
     /// own [§11.60 GR1]. Also gives whether the privileges its body needs
-    /// are held grantably.
+    /// are held grantably. Its order of creation is drawn from `epochs`
+    /// (RULES.md D3410).
     ///
     /// # Errors
     ///
     /// As `create_routine`'s.
-    pub(in crate::db) fn routine_in(&mut self, home: Home<'_>, r: &RoutineDefinition) -> Result<(Defined, bool)> {
+    pub(in crate::db) fn routine_in(&mut self, home: Home<'_>, r: &RoutineDefinition, epochs: &mut Epochs) -> Result<(Defined, bool)> {
         let Home { schema, names, module } = home;
         let name = qualify(&r.name, schema);
         if !self.catalog.schema_exists(&name.auth) {
@@ -82,7 +88,9 @@ impl State {
             let types: Vec<DataType> = parameters.iter().map(|p| p.data_type.clone()).collect();
             self.told_apart_from_methods(&name, &types).or_at(r.name.at)?;
         }
-        let created = self.catalog.routines().iter().map(|d| d.created).max().unwrap_or(0).saturating_add(1);
+        // An older record numbers it after the routines alone (RULES.md D3412).
+        let created =
+            self.next_created(epochs, |st| st.catalog.routines().iter().map(|d| d.created).max().unwrap_or(0).saturating_add(1))?;
         let mut desc = SqlRoutineDesc {
             method: None,
             distance: r.distance.clone(),
@@ -239,16 +247,16 @@ impl State {
     ///
     /// SQLCODE -103 if one is named in another schema [SR9q]. As
     /// `create_routine` and GRANT say.
-    pub(in crate::db) fn schema_routines(&mut self, s: &Schema, owner: &str) -> Result<bool> {
+    pub(in crate::db) fn schema_routines(&mut self, s: &Schema, owner: &str, epochs: &mut Epochs) -> Result<bool> {
         for (at, r) in s.routines.iter().enumerate() {
-            self.schema_defined((s, owner), at)?;
+            self.schema_defined((s, owner), at, epochs)?;
             if let Some(other) = r.name.auth.as_ref().filter(|o| **o != s.name) {
                 let msg = format!("[ISO/IEC 9075-2:2023 §11.60 SR9q] routine {} is in schema {other}, not {}", r.name.ident, s.name);
                 return Err(rule(msg).or_at(r.name.at));
             }
-            self.create_routine(&s.name, r)?;
+            self.create_routine(&s.name, r, epochs)?;
         }
-        self.schema_defined((s, owner), s.routines.len())?;
+        self.schema_defined((s, owner), s.routines.len(), epochs)?;
         let mut warned = false;
         for p in s.privileges.iter().filter(|p| of_schema_routine(s, p)) {
             warned |= self.grant_on_type(owner, &s.name, p).or_at(p.table.at)?.completion != Completion::Success;
@@ -440,7 +448,7 @@ impl State {
     /// SR9q]. -104 if `owner` does not own the schema of the type of a
     /// cast, ordering or transform [§11.63 AR2, §11.65 AR1, §11.67 AR1].
     /// As each one's.
-    fn schema_defined(&mut self, (s, owner): (&Schema, &str), at: usize) -> Result<()> {
+    fn schema_defined(&mut self, (s, owner): (&Schema, &str), at: usize, epochs: &mut Epochs) -> Result<()> {
         for (_, d) in s.defined.iter().filter(|(before, _)| *before == at) {
             if let (Some(n), cited) = super::super::structured::type_named(d) {
                 let qn = qualify(n, &s.name);
@@ -453,15 +461,16 @@ impl State {
                     return Err(SqlError::new(Code::Privilege, msg).or_at(n.at));
                 }
             }
-            self.schema_element_for_type(&s.name, d)?;
+            self.schema_element_for_type(&s.name, d, epochs)?;
         }
         Ok(())
     }
 
-    /// The method, cast, ordering or transform `d` of schema `schema` made.
-    fn schema_element_for_type(&mut self, schema: &str, d: &SchemaStatement) -> Result<()> {
+    /// The method, cast, ordering or transform `d` of schema `schema` made,
+    /// a method's order of creation drawn from `epochs`.
+    fn schema_element_for_type(&mut self, schema: &str, d: &SchemaStatement, epochs: &mut Epochs) -> Result<()> {
         match d {
-            SchemaStatement::Method(m) => self.create_method(schema, m).map(drop),
+            SchemaStatement::Method(m) => self.create_method(schema, m, epochs).map(drop),
             SchemaStatement::Cast(c) => self.create_cast(schema, c).map(drop),
             SchemaStatement::Ordering(o) => self.create_ordering(schema, o).map(drop),
             SchemaStatement::Transform(t) => self.create_transform(schema, t).map(drop),

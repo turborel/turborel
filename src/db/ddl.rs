@@ -150,15 +150,16 @@ impl State {
             Change::AlterTable { table, action, schema, zone, epochs, typed } => {
                 let _typed = making_typed(*typed);
                 let action = Parser::for_stored(action)?.alter_table_action()?;
-                Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs)))?.0)
+                // An ALTER TABLE makes no routine, so its record numbers none.
+                Ok(self.alter_table((table, schema, *zone), &action, (made, None, &mut Epochs::logged(epochs, false)))?.0)
             }
-            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed } => {
+            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
                 let _typed = making_typed(*typed);
-                self.redefine(((auth, role.as_deref()), schema, *now), sql, (placed.as_ref(), made, epochs))
+                self.redefine(((auth, role.as_deref()), schema, *now), sql, (placed.as_ref(), made, &mut Epochs::logged(epochs, *numbered)))
             }
-            Change::Schema { sql, owner, engines, now, epochs, typed } => {
+            Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
                 let _typed = making_typed(*typed);
-                self.reschema((sql, owner, *now), engines, made, epochs)
+                self.reschema((sql, owner, *now), engines, made, &mut Epochs::logged(epochs, *numbered))
             }
             Change::Spatial(c) => self.respatial(c),
             Change::Insert { .. }

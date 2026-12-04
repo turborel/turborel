@@ -197,6 +197,7 @@ fn definitions() -> Vec<Change> {
             now: Now { utc: i64::MIN, zone: -330 },
             epochs: vec![1, u64::MAX],
             typed: true,
+            numbered: true,
         },
         Change::Defined {
             auth: "A".into(),
@@ -207,6 +208,7 @@ fn definitions() -> Vec<Change> {
             placed: Some(("rowstore".into(), u32::MAX)),
             epochs: vec![7],
             typed: true,
+            numbered: false,
         },
         Change::Defined {
             auth: String::new(),
@@ -217,6 +219,7 @@ fn definitions() -> Vec<Change> {
             placed: None,
             epochs: vec![],
             typed: false,
+            numbered: true,
         },
     ]
 }
@@ -270,6 +273,34 @@ fn the_format_is_fixed() {
     );
 }
 
+/// Verifies: [DESIGN] RULES.md D3412. A schema statement's record ends in
+/// its flags byte, bit 0 typed statically and bit 1 its epochs numbering
+/// its routines. An older record, whose byte is 1 or 0, reads as typed as
+/// it says and numbering none.
+#[test]
+fn a_definitions_flags_byte_keeps_older_records() {
+    let defined = |typed, numbered| Change::Defined {
+        auth: "A".into(),
+        role: None,
+        schema: "A".into(),
+        now: Now::default(),
+        sql: "CREATE FUNCTION F () RETURNS INTEGER RETURN 1".into(),
+        placed: None,
+        epochs: vec![4],
+        typed,
+        numbered,
+    };
+    for (typed, numbered, byte) in [(false, false, 0_u8), (true, false, 1), (false, true, 2), (true, true, 3)] {
+        let bytes = Record { tx: 1, change: defined(typed, numbered) }.encode();
+        assert_eq!(bytes.last(), Some(&byte), "typed {typed}, numbered {numbered}");
+    }
+    let mut older = Record { tx: 1, change: defined(true, true) }.encode();
+    let last = older.len() - 1;
+    older[last] = 1;
+    let read = Record::decode(&older, &TypeRegistry::default()).unwrap();
+    assert_eq!(format!("{:?}", read.change), format!("{:?}", defined(true, false)));
+}
+
 /// Verifies: [DESIGN] RULES.md D25, log records. Bytes that are not a whole
 /// record are refused with SQLCODE -916, never misread. They are a record
 /// cut at any byte, one with a byte after its end, and an unknown version,
@@ -309,12 +340,13 @@ fn what_is_not_a_record_is_refused() {
             now: Now::default(),
             epochs: vec![],
             typed: false,
+            numbered: false,
         },
     }
     .encode();
     let refused = |bytes: &[u8]| Record::decode(bytes, &TypeRegistry::default()).unwrap_err();
     // After "ab" come its engines' count u32, its displacement and instant,
-    // each an i128, its epochs' count u32, and whether typed, a u8.
+    // each an i128, its epochs' count u32, and its flags, a u8.
     let tail = 4 + 16 + 16 + 4 + 1;
     let mut not_utf8 = schema.clone();
     let last = not_utf8.len() - tail - 1;

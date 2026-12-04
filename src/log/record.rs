@@ -16,7 +16,8 @@
 //! abort (5):   commit timestamp u64 it took and committed nothing at, 0
 //!              for none
 //! schema (6):  owner | the `<schema>` text | tables (count u32, each:
-//!              identifier, engine) | now | epochs | typed u8
+//!              identifier, engine) | now | epochs | flags u8, bit 0
+//!              typed statically, bit 1 its epochs numbering its routines
 //! create index (7): name | table | columns (count u32, names) | method |
 //!              options | expressions (count u32, each: place u32, text)
 //! undone (8):  position u64 of the statement's first change
@@ -37,7 +38,7 @@
 //!              name | default schema | the
 //!              statement's text | placed u8, 1 for a table created, then
 //!              its engine and its storage's generation u32 | now | epochs |
-//!              typed u8
+//!              flags u8, as a schema's
 //! reconfiguration (19): members
 //! sequence (20): sequence generator, as a table | epoch u64 | resume i128
 //! role creator (21): authorization identifier | allowed u8
@@ -252,12 +253,17 @@ pub enum Change {
         /// session's, or for the operator's, the database's.
         now: Now,
         /// \[DESIGN\] The epochs of the counters of the sequence generators
-        /// it defined, in order (RULES.md D62).
+        /// it defined, in order (RULES.md D62), with the orders of creation
+        /// of its routines and method specifications if `numbered`.
         epochs: Vec<u64>,
         /// [XQuery §5.2.3] Whether the XQuery expressions it defines were
         /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
+        /// \[DESIGN\] Whether `epochs` holds the orders of creation, which
+        /// name its routines of no SPECIFIC. An older record's does not
+        /// (RULES.md D3410, D3412).
+        numbered: bool,
     },
     /// \[EXTENSION\] An index created.
     CreateIndex {
@@ -346,12 +352,18 @@ pub enum Change {
         /// not know (RULES.md D25).
         placed: Option<(String, u32)>,
         /// \[DESIGN\] The epochs of the counters of the sequence generators
-        /// it defined or restarted, in order (RULES.md D62).
+        /// it defined or restarted, in order (RULES.md D62), with the
+        /// orders of creation of its routines and method specifications if
+        /// `numbered`.
         epochs: Vec<u64>,
         /// [XQuery §5.2.3] Whether the XQuery expressions it defines were
         /// typed statically, as XQUERY.STATIC_TYPING was for it, which
         /// replaying the text alone would not know (RULES.md D106).
         typed: bool,
+        /// \[DESIGN\] Whether `epochs` holds the orders of creation, which
+        /// name its routines of no SPECIFIC. An older record's does not
+        /// (RULES.md D3410, D3412).
+        numbered: bool,
     },
     /// \[DESIGN\] (RULES.md D62) Where the counter of a sequence generator
     /// goes on after a crash. It is logged before the values it reserves
@@ -509,11 +521,11 @@ impl Record {
             Change::StatementUndone { from } => out.put_u64(from.0),
             Change::Stale { through, index, row, key } => definitions::put_stale(out, *through, index, *row, key),
             Change::LobPut { .. } | Change::LobStale { .. } => put_lob_change(out, &self.change),
-            Change::Schema { sql, owner, engines, now, epochs, typed } => {
-                put_schema(out, (owner, sql, *now), (engines, epochs), *typed);
+            Change::Schema { sql, owner, engines, now, epochs, typed, numbered } => {
+                put_schema(out, (owner, sql, *now), (engines, epochs), (*typed, *numbered));
             }
-            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed } => {
-                put_defined(out, ((auth, role.as_deref()), schema, sql, *now), placed.as_ref(), epochs, *typed);
+            Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered } => {
+                put_defined(out, ((auth, role.as_deref()), schema, sql, *now), placed.as_ref(), epochs, (*typed, *numbered));
             }
             Change::Sequence { name, epoch, resume } => put_sequence(out, name, *epoch, *resume),
             Change::CreateIndex { .. } => put_create_index(out, &self.change),

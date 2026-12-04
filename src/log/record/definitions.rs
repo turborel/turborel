@@ -28,6 +28,27 @@ const DROPPED_MODULE: u8 = 11;
 const DROPPED_CAST: u8 = 12;
 /// The tag of a user-defined ordering's drop.
 const DROPPED_ORDERING: u8 = 13;
+
+// \[DESIGN\] The bits of the flags byte that ends a `<schema>`'s record and
+// a schema statement's (RULES.md D3412). An older record wrote the byte as
+// 1 or 0, whether it was typed statically, and left the others clear.
+/// Typed statically, as XQUERY.STATIC_TYPING was for it (RULES.md D106).
+const TYPED: u8 = 1;
+/// Its epochs hold the orders of creation of the routines and method
+/// specifications it made, which name those of no SPECIFIC (RULES.md D3410).
+const NUMBERED: u8 = 2;
+
+/// The flags byte of a record typed statically if `typed`, its epochs
+/// holding the orders of creation if `numbered`.
+fn put_flags(out: &mut Vec<u8>, (typed, numbered): (bool, bool)) {
+    out.put_u8((if typed { TYPED } else { 0 }) | (if numbered { NUMBERED } else { 0 }));
+}
+
+/// What `put_flags` wrote, whether typed statically and whether numbered.
+fn flags(r: &mut Reader<'_>) -> Result<(bool, bool)> {
+    let flags = r.u8()?;
+    Ok((flags & TYPED != 0, flags & NUMBERED != 0))
+}
 /// The tag of a transform group's drop, or of all a type's.
 const DROPPED_TRANSFORM: u8 = 14;
 /// The tag of an embedding model's drop.
@@ -101,13 +122,13 @@ pub enum DropTarget {
 }
 
 /// Writes a schema's text, the engine of each table it created, its
-/// CURRENT_TIMESTAMP, the epochs of the sequence generators it defined,
-/// and whether it was typed statically (u8 1, or 0).
+/// CURRENT_TIMESTAMP, the epochs it gave, and its flags, whether it was
+/// typed statically and whether its epochs number its routines.
 pub(super) fn put_schema(
     out: &mut Vec<u8>,
     (owner, sql, now): (&str, &str, Now),
     (engines, epochs): (&[(String, String)], &[u64]),
-    typed: bool,
+    typed: (bool, bool),
 ) {
     out.put_str(owner);
     out.put_str(sql);
@@ -118,7 +139,7 @@ pub(super) fn put_schema(
     }
     put_now(out, now);
     put_epochs(out, epochs);
-    out.put_u8(u8::from(typed));
+    put_flags(out, typed);
 }
 
 /// What `put_schema` wrote, as a change.
@@ -129,19 +150,21 @@ pub(super) fn schema(r: &mut Reader<'_>) -> Result<Change> {
     for _ in 0..count {
         engines.push((r.str()?, r.str()?));
     }
-    Ok(Change::Schema { sql, owner, engines, now: now(r)?, epochs: epochs(r)?, typed: r.u8()? != 0 })
+    let (now, epochs) = (now(r)?, epochs(r)?);
+    let (typed, numbered) = flags(r)?;
+    Ok(Change::Schema { sql, owner, engines, now, epochs, typed, numbered })
 }
 
 /// Writes a schema statement's authorizer and its role (u8 1 and str, or u8 0 for
 /// none), default schema, text, created table's engine and generation,
-/// CURRENT_TIMESTAMP, the epochs it gave, and whether it was typed
-/// statically.
+/// CURRENT_TIMESTAMP, the epochs it gave, and its flags, whether it was
+/// typed statically and whether its epochs number its routines.
 pub(super) fn put_defined(
     out: &mut Vec<u8>,
     ((auth, role), schema, sql, now): ((&str, Option<&str>), &str, &str, Now),
     placed: Option<&(String, u32)>,
     epochs: &[u64],
-    typed: bool,
+    typed: (bool, bool),
 ) {
     out.put_str(auth);
     out.put_u8(u8::from(role.is_some()));
@@ -157,7 +180,7 @@ pub(super) fn put_defined(
     }
     put_now(out, now);
     put_epochs(out, epochs);
-    out.put_u8(u8::from(typed));
+    put_flags(out, typed);
 }
 
 /// Writes an ALTER TABLE's table, action as written, default schema,
@@ -188,7 +211,9 @@ pub(super) fn defined(r: &mut Reader<'_>) -> Result<Change> {
     let role = if r.u8()? == 0 { None } else { Some(r.str()?) };
     let (schema, sql) = (r.str()?, r.str()?);
     let placed = if r.u8()? == 0 { None } else { Some((r.str()?, r.u32()?)) };
-    Ok(Change::Defined { auth, role, schema, now: now(r)?, sql, placed, epochs: epochs(r)?, typed: r.u8()? != 0 })
+    let (now, epochs) = (now(r)?, epochs(r)?);
+    let (typed, numbered) = flags(r)?;
+    Ok(Change::Defined { auth, role, schema, now, sql, placed, epochs, typed, numbered })
 }
 
 /// Writes the epochs of sequence generators' counters, a count u32 and then each.

@@ -7,6 +7,7 @@ use std::iter;
 use std::sync::Arc;
 
 use super::super::definitions::Defined;
+use super::super::sequences::Epochs;
 use super::super::user_types::{options_once, type_name_of};
 use super::super::{State, rule};
 use super::methods::Family;
@@ -84,8 +85,9 @@ impl State {
     ///
     /// SQLCODE -103 for each Syntax Rule it breaks; -104 if the owner of
     /// its schema holds no UNDER on its supertype \[AR2\], or no USAGE on a
-    /// type it names.
-    pub(in crate::db) fn create_structured_type(&mut self, qn: &QualifiedName, d: &TypeDefinition) -> Result<Defined> {
+    /// type it names. SQLCODE -910 if `epochs` holds too few of its method
+    /// specifications' orders of creation.
+    pub(in crate::db) fn create_structured_type(&mut self, qn: &QualifiedName, d: &TypeDefinition, epochs: &mut Epochs) -> Result<Defined> {
         let options = options_of(d)?;
         let owner = owner_of(&*self.catalog, &qn.auth).to_owned();
         let supertype = self.supertype_of(qn, d, (&owner, &options))?;
@@ -116,7 +118,7 @@ impl State {
         // not if one is refused.
         let before = Arc::clone(&self.catalog);
         self.put_structured(desc.clone());
-        let methods = self.methods_described(&desc, d);
+        let methods = self.methods_described(&desc, d, epochs);
         self.catalog = before;
         desc.methods = methods?;
         if desc.instantiable {
@@ -131,15 +133,23 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b] The descriptors of the method
-    /// specifications of `d`, of the type `desc`.
-    fn methods_described(&self, desc: &StructuredDesc, d: &TypeDefinition) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
+    /// specifications of `d`, of the type `desc`, each of an order of
+    /// creation drawn from `epochs` (RULES.md D3410).
+    fn methods_described(
+        &self,
+        desc: &StructuredDesc,
+        d: &TypeDefinition,
+        epochs: &mut Epochs,
+    ) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
         let supers = self.proper_supertypes(desc);
-        let created = self.next_created();
+        // An older record numbers them on from the catalog's greatest (RULES.md D3412).
+        let counted = self.counted_created();
         // Each specification is checked against those before it [SR9b xii].
         let mut so_far = desc.clone();
         for (ms, n) in d.methods.iter().zip(0_u64..) {
             let family = Family { desc: MethodHost::Structured(&so_far), supers: &supers, subs: &[] };
-            let described = self.method_described(&family, ms, created.saturating_add(n))?;
+            let created = self.next_created(epochs, |_| counted.saturating_add(n))?;
+            let described = self.method_described(&family, ms, created)?;
             so_far.methods.push(described);
         }
         Ok(so_far.methods)
@@ -147,13 +157,15 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.51 SR9b, GR1g] The descriptors of the
     /// method specifications of `d`, of the distinct type `desc`, each
-    /// checked against those before it [SR9b xii]. The type is there, of no
-    /// methods, while they are described, so one may name it, and is not
-    /// if one is refused.
+    /// checked against those before it [SR9b xii], each of an order of
+    /// creation drawn from `epochs`. The type is there, of no methods,
+    /// while they are described, so one may name it, and is not if one is
+    /// refused.
     pub(in crate::db) fn distinct_methods_described(
         &mut self,
         desc: &crate::catalog::UserTypeDesc,
         d: &TypeDefinition,
+        epochs: &mut Epochs,
     ) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
         if d.methods.is_empty() {
             return Ok(Vec::new());
@@ -162,19 +174,25 @@ impl State {
         let mut catalog = self.catalog.duplicate();
         catalog.put_user_type(desc.clone());
         self.catalog = Arc::from(catalog);
-        let described = self.distinct_specs(desc, d);
+        let described = self.distinct_specs(desc, d, epochs);
         self.catalog = before;
         described
     }
 
     /// The descriptors of the method specifications of `d`, of the distinct
     /// type `desc`, each checked against those before it [SR9b xii].
-    fn distinct_specs(&self, desc: &crate::catalog::UserTypeDesc, d: &TypeDefinition) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
-        let created = self.next_created();
+    fn distinct_specs(
+        &self,
+        desc: &crate::catalog::UserTypeDesc,
+        d: &TypeDefinition,
+        epochs: &mut Epochs,
+    ) -> Result<Vec<crate::catalog::MethodSpecDesc>> {
+        let counted = self.counted_created();
         let mut so_far = desc.clone();
         for (ms, n) in d.methods.iter().zip(0_u64..) {
             let family = Family { desc: MethodHost::Distinct(&so_far), supers: &[], subs: &[] };
-            let described = self.method_described(&family, ms, created.saturating_add(n))?;
+            let created = self.next_created(epochs, |_| counted.saturating_add(n))?;
+            let described = self.method_described(&family, ms, created)?;
             so_far.methods.push(described);
         }
         Ok(so_far.methods)
