@@ -4,7 +4,7 @@
 use super::Mutation;
 
 /// The first half of the areas, in order.
-pub(super) fn first() -> [&'static [Mutation]; 36] {
+pub(super) fn first() -> [&'static [Mutation]; 37] {
     [
         &super::super::predicates::PREDICATES,
         &super::super::psm::PSM,
@@ -42,6 +42,7 @@ pub(super) fn first() -> [&'static [Mutation]; 36] {
         &super::super::operator::OPERATOR,
         &super::super::cutoff::CUTOFFS,
         &super::super::user_reach::USER_REACH,
+        &super::super::statement_log::STATEMENT_LOG,
     ]
 }
 
@@ -99,7 +100,7 @@ pub(super) fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `grouping`
 /// holds no more.
-pub(super) fn newest() -> [&'static [Mutation]; 20] {
+pub(super) fn newest() -> [&'static [Mutation]; 21] {
     [
         &super::member_tls::MEMBER_TLS,
         &super::live_sizes::LIVE_SIZES,
@@ -121,5 +122,6 @@ pub(super) fn newest() -> [&'static [Mutation]; 20] {
         &super::owner_recovery::OWNER_RECOVERY,
         &super::super::future_privileges::FUTURE_PRIVILEGES,
         &super::super::member_ports::MEMBER_PORTS,
+        &super::super::wide_future::WIDE_FUTURE,
     ]
 }

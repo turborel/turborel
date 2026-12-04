@@ -151,20 +151,44 @@ pub enum SchemaObjects {
     Sequences,
 }
 
+/// \[EXTENSION\] RULES.md D3030, D3250 The schemas whose objects a
+/// `<schema object set>` names, `<schema scope>` ::= SCHEMA `<schema name>`
+/// | ALL SCHEMAS | SCHEMAS OWNED BY `<authorization identifier>`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SchemaScope {
+    /// SCHEMA `<schema name>`, the `<unqualified schema name>`.
+    Schema(String),
+    /// ALL SCHEMAS, every schema, those created later too.
+    All,
+    /// SCHEMAS OWNED BY the `<authorization identifier>`, every schema it
+    /// owns, those created later too.
+    OwnedBy(String),
+}
+
+impl SchemaScope {
+    /// The schema it names, if it names one.
+    pub fn schema(&self) -> Option<&str> {
+        match self {
+            SchemaScope::Schema(s) => Some(s),
+            SchemaScope::All | SchemaScope::OwnedBy(_) => None,
+        }
+    }
+}
+
 /// \[EXTENSION\] RULES.md D3030 `<schema object set>` ::= { ALL | FUTURE }
-/// `<schema object kind>` IN SCHEMA `<schema name>`.
+/// `<schema object kind>` IN `<schema scope>`.
 #[derive(Debug, Clone)]
 pub struct ObjectSet {
-    /// FUTURE was written, the objects created in the schema from now on;
-    /// else ALL, those it holds now.
+    /// FUTURE was written, the objects created in the schemas from now on;
+    /// else ALL, those they hold now.
     pub future: bool,
     /// The `<schema object kind>`.
     pub kind: SchemaObjects,
     /// The `<catalog name>` of the `<schema name>`, if written.
     pub catalog: Option<String>,
-    /// The `<unqualified schema name>`.
-    pub schema: String,
-    /// Where the `<schema name>` begins.
+    /// The schemas whose objects it names.
+    pub scope: SchemaScope,
+    /// Where the `<schema scope>` begins.
     pub at: usize,
 }
 

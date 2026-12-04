@@ -53,7 +53,7 @@ impl<'a> Binder<'a> {
         }
         if let Some((family, from)) = family_of(&t) {
             let (target_type, _) = self.db.resolve_type(target, (self.schema, self.who()))?;
-            let to = family_of(&target_type).filter(|(f, to)| std::ptr::addr_eq(*f, family) && family.is_subtype(*to, from));
+            let to = family_of(&target_type).filter(|(f, to)| f.identity() == family.identity() && family.is_subtype(*to, from));
             let Some((_, to)) = to else {
                 return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.17 SR3] {target_type} is no subtype of {t}")));
             };
@@ -117,7 +117,7 @@ impl<'a> Binder<'a> {
         let mut set = Vec::new();
         for (only, named) in &types.0 {
             let (named_type, _) = self.db.resolve_type(named, (self.schema, self.who()))?;
-            let of = family_of(&named_type).filter(|(f, k)| std::ptr::addr_eq(*f, family) && family.is_subtype(*k, declared));
+            let of = family_of(&named_type).filter(|(f, k)| f.identity() == family.identity() && family.is_subtype(*k, declared));
             let Some((_, kind)) = of else {
                 return Err(rule(format!("[ISO/IEC 9075-2:2023 §8.19 SR5] {named_type} is no subtype of {t}")));
             };

@@ -18,6 +18,7 @@ use std::sync::Arc;
 use super::{FT_MAX_PATTERN_LENGTH, fits, mismatch, payload, put_key, read_payload, take_key, too_long, type_of};
 use crate::bytes::{Put, Reader};
 use crate::error::{Code, Result, SqlError};
+use crate::value::types::{Builtin, Identity};
 use crate::value::types::{Descriptor, ExtensionValue};
 use crate::value::{Bucket, DataType, SqlType, Value};
 
@@ -84,6 +85,10 @@ fn of_payload(bytes: &[u8]) -> Option<Value> {
 impl SqlType for FtPatternType {
     fn name(&self) -> &'static str {
         FT_PATTERN
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::FtPattern)
     }
 
     fn written(&self, _: &DataType) -> String {

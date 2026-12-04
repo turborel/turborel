@@ -67,6 +67,7 @@ impl Database {
     /// keeps.
     pub(in crate::db) fn publish(&self, state: State) -> Result<()> {
         let state = Arc::new(state);
+        self.0.statement_logs.store(state.users.any_statement_log(), Ordering::Release);
         let before = {
             let mut current = write(&self.0.current)?;
             let before = std::mem::replace(&mut *current, Arc::clone(&state));
@@ -75,6 +76,13 @@ impl Database {
         };
         before.retire_dropped(&state);
         Ok(())
+    }
+
+    /// \[EXTENSION\] Whether any user's log of statements is on, as the
+    /// snapshot published last says: the one word a statement reads of it
+    /// while none is (RULES.md D2983).
+    pub(in crate::db) fn logs_any_statements(&self) -> bool {
+        self.0.statement_logs.load(Ordering::Acquire)
     }
 
     /// SQLCODE -910 if it is closed.

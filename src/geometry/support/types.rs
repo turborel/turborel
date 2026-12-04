@@ -23,6 +23,7 @@ use crate::spatial::srs::direction::Direction;
 use crate::value::cast::uncastable;
 use crate::value::lob::LobKind;
 use crate::value::types::family::Family;
+use crate::value::types::{Builtin, FamilyIdentity, Identity};
 use crate::value::types::{Descriptor, Kind as TypeKind};
 use crate::value::{Binary, Bucket, DataType, SqlType, Value};
 
@@ -191,6 +192,10 @@ fn unkeyed(t: &DataType) -> SqlError {
 impl SqlType for SupportType {
     fn name(&self) -> &str {
         self.which.name()
+    }
+
+    fn identity(&self) -> Identity<'_> {
+        Identity::Builtin(Builtin::Support(self.which))
     }
 
     fn family(&self) -> Option<&'static dyn Family> {
@@ -374,5 +379,9 @@ impl Family for OneType {
     fn kinds(&self) -> &'static [TypeKind] {
         let (all, at) = (super::kinds(), self.0.at());
         all.get(at..=at).unwrap_or(all)
+    }
+
+    fn identity(&self) -> FamilyIdentity {
+        FamilyIdentity::Support(self.0)
     }
 }

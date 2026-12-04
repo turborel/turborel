@@ -176,6 +176,12 @@ pub(super) fn put_altered(
     out.put_u8(u8::from(typed));
 }
 
+/// What `put_altered` wrote, as a change.
+pub(super) fn altered(r: &mut Reader<'_>) -> Result<Change> {
+    let (table, action, schema, zone) = (table(r)?, r.str()?, r.str()?, super::zone(r)?);
+    Ok(Change::AlterTable { table, action, schema, zone, epochs: epochs(r)?, typed: r.u8()? != 0 })
+}
+
 /// What `put_defined` wrote, as a change.
 pub(super) fn defined(r: &mut Reader<'_>) -> Result<Change> {
     let auth = r.str()?;

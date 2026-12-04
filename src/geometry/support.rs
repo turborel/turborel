@@ -49,11 +49,11 @@ pub use types::SupportType;
 pub(crate) use values::ordering_equals;
 
 use crate::functions::ScalarFunction;
-use crate::value::types::{ExtensionType, ExtensionValue, Kind as TypeKind, TypeParams};
+use crate::value::types::{Builtin, ExtensionType, ExtensionValue, Identity, Kind as TypeKind, TypeParams};
 use crate::value::{DataType, SqlType, Value};
 
 /// One of the types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Support {
     /// [§14.1] ST_SpatialRefSys.
     SpatialRefSys,
@@ -250,7 +250,7 @@ pub fn data_type(s: Support) -> DataType {
 
 /// The type of the kind of type `t`, if it is one of these.
 pub fn support_kind(t: &dyn SqlType) -> Option<Support> {
-    SUPPORTS.into_iter().find(|s| REFS.get(s.at()).is_some_and(|r| std::ptr::addr_eq(*r, t)))
+    if let Identity::Builtin(Builtin::Support(s)) = t.identity() { Some(s) } else { None }
 }
 
 /// The type of the data type `t`, if it is one of these.
