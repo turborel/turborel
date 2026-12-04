@@ -79,7 +79,7 @@ pub const TLS_DEFAULT: [Mutation; 8] = [
         file: "cli/src/args.rs",
         original: "        if of_tls.contains(&true) {",
         replacement: "        if of_tls.is_empty() {",
-        integration: &[CLI_MODE],
+        integration: &["args::a_wrong_command_line_is_refused"],
         unit: &[],
     },
     Mutation {
