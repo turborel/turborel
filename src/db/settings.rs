@@ -250,7 +250,7 @@ impl Database {
     ///
     /// SQLCODE -910 if the database is closed.
     pub(super) fn apply_settings(&self) -> Result<()> {
-        let moved = self.follow_limit()?;
+        let (moved, _claim) = self.follow_limit()?;
         let st = self.snapshot()?;
         let sizes = st.memory_sizes();
         st.memory.set_limit(sizes.budget);

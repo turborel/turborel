@@ -24,7 +24,7 @@ use super::super::background::WATCH;
 use super::super::{Database, State};
 use crate::diagnostics::Event;
 use crate::error::Result;
-use crate::memory::{Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
+use crate::memory::{Claim, Followed, LimitSource, MemoryShown, SOURCE_NONE, SOURCE_SETTING, Sizes, applied, defaults_of};
 use crate::settings::{self, MEMORY_BUDGET_BYTES, MEMORY_LIMIT_BYTES, POOL_BYTES, STORAGE_CACHE_BYTES};
 use crate::sync::lock_builtin;
 use crate::value::{Decimal, Value};
@@ -111,6 +111,7 @@ impl Database {
         let st = self.snapshot()?;
         let (read, followed) = (self.limit_read(&st), st.memory.followed());
         if read == followed {
+            self.background().follow.wait_for_claims();
             self.memory_settled(&st);
         } else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {
             self.apply_settings()?;
@@ -138,20 +139,29 @@ impl Database {
     /// Follows the limit read now, as the settings are applied. If it
     /// changed, the defaults that follow it are set, and if it fell, the
     /// budget's limit before is held as a grace for the transactions open
-    /// now. It gives whether it changed, and if so whether it fell.
+    /// now. It gives whether it changed, and if so whether it fell, with
+    /// its claim to the change, held until the change is told. Finding the
+    /// change followed already, it waits until whoever claimed it has told
+    /// it (RULES.md D3324).
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the database is closed.
-    pub(super) fn follow_limit(&self) -> Result<Option<bool>> {
+    pub(super) fn follow_limit(&self) -> Result<(Option<bool>, Option<Claim<'_>>)> {
         #[cfg(feature = "test-hooks")]
-        hook::run();
+        hook::before();
         let st = self.snapshot()?;
         let now = self.limit_read(&st);
+        let follow = &self.background().follow;
+        let claim = follow.claim();
         let was = st.memory.follow(now.clone());
         if now == was {
-            return Ok(None);
+            drop(claim);
+            follow.wait_for_claims();
+            return Ok((None, None));
         }
+        #[cfg(feature = "test-hooks")]
+        hook::claimed();
         let fell = now.fell_from(&was);
         if fell {
             st.memory.hold_grace(st.memory.limit());
@@ -165,7 +175,7 @@ impl Database {
                 state.settings.set_default(STORAGE_CACHE_BYTES, &whole(pool))
             })?;
         }
-        Ok(Some(fell))
+        Ok((Some(fell), Some(claim)))
     }
 
     /// What follows a change of the limit once the settings are applied.
@@ -220,30 +230,52 @@ impl Database {
     }
 }
 
-/// \[DESIGN\] A test's hook run once as this thread next follows the
-/// limit, after a setting changed and before the settings are applied, so
-/// a test does there what the job would (RULES.md D3323).
+/// \[DESIGN\] A test's hooks, each run once by this thread as it next
+/// follows the limit (RULES.md D3323, D3324). One runs after a setting
+/// changed and before the limit is read, so a test does there what the job
+/// would. The other runs once a change is claimed and before it is
+/// applied, so a test reads the limit meanwhile on another thread.
 #[cfg(feature = "test-hooks")]
 pub mod hook {
     use std::cell::RefCell;
 
+    /// A hook a thread runs once.
+    type Hook = RefCell<Option<Box<dyn FnOnce()>>>;
+
     thread_local! {
         /// The hook this thread runs as it next follows the limit.
-        static NEXT: RefCell<Option<Box<dyn FnOnce()>>> = RefCell::new(None);
+        static BEFORE: Hook = RefCell::new(None);
+        /// The hook this thread runs as it next claims a change.
+        static CLAIMED: Hook = RefCell::new(None);
     }
 
     /// Runs `hook` once as this thread next follows the limit.
     pub fn before_following(hook: Box<dyn FnOnce()>) {
-        NEXT.with(|next| *next.borrow_mut() = Some(hook));
+        BEFORE.with(|next| *next.borrow_mut() = Some(hook));
     }
 
-    /// Runs the hook this thread was given, if any, taken first so the
-    /// hook may follow the limit itself.
-    pub(super) fn run() {
-        let hook = NEXT.with(|next| next.borrow_mut().take());
+    /// Runs `hook` once as this thread next claims a change of the limit.
+    pub fn once_claimed(hook: Box<dyn FnOnce()>) {
+        CLAIMED.with(|next| *next.borrow_mut() = Some(hook));
+    }
+
+    /// Runs the hook of `which` this thread was given, if any, taken first
+    /// so the hook may follow the limit itself.
+    fn run(which: &'static std::thread::LocalKey<Hook>) {
+        let hook = which.with(|next| next.borrow_mut().take());
         if let Some(hook) = hook {
             hook();
         }
+    }
+
+    /// Runs the hook given to run before following.
+    pub(super) fn before() {
+        run(&BEFORE);
+    }
+
+    /// Runs the hook given to run once a change is claimed.
+    pub(super) fn claimed() {
+        run(&CLAIMED);
     }
 }
 

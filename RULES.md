@@ -1318,6 +1318,8 @@ as the core of its verification approach (§8).
 | D3257 | A checkpoint's image keeps the privileges of many schemas last, and an image without them reads with none |
 | D3258 | A user whose schemas' future objects are granted on is dropped only once those are revoked, and a role dropped takes them |
 | D3323 | The memory job leaves a change MEMORY.LIMIT_BYTES makes to what changed the setting, which follows it and tells it before it returns |
+| D3324 | A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it |
+| D3325 | A job's run is counted once it ends, so a test that sees what a run did waits for the count |
 
 ### The project
 
@@ -41003,6 +41005,33 @@ other change of the setting goes through that same apply. The test runs
 the job's work through a hook placed after the setting changed and
 before the limit is followed, and checks that the job left the change
 and that the set told it (`test/integration/memory_limit.rs`).
+
+#### D3324. A thread that finds the memory limit followed already waits until the thread that claimed the change has applied and told it
+
+The limit followed is swapped first and the budgets sized after, so a
+reread or an apply of the settings on another thread that found the limit
+already swapped returned while the budget was still the old limit's. A
+test read the old budget after a reread now and then. Each thread that
+finds a change now claims it before it swaps the limit
+(`Follow::claim`), and holds the claim until the settings are applied and
+the change told. A thread that finds the change followed already waits
+for every claim of another thread to end (`Follow::wait_for_claims`). It
+waits on a condition variable, so no lock is held while the claimer's
+settings reach plug-ins (R-ERR-4), and a claim of its own thread is not
+waited for, so a plug-in told the settings may set one again. The test
+holds a claimer through a hook after its claim and checks that a reread
+on another thread shows the new limit's budget
+(`test/integration/memory_limit.rs`).
+
+#### D3325. A job's run is counted once it ends, so a test that sees what a run did waits for the count
+
+INFORMATION_SCHEMA.JOBS counts a job's runs as they end, with the error
+of the last, and its STATE says RUNNING while one is under way. What a run does
+shows while it runs, as a pool grown in place shows before the run that
+grew it returns. Counting a run as it begins would count one whose
+outcome is not known yet, so the count stays where it is, and a test that
+saw the run's effect waits within its patience for the count, as the test
+of a raised limit now does (`test/integration/memory_limit.rs`).
 
 ## 2. Project layout
 

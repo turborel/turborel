@@ -4,8 +4,9 @@
 //! limit, the defaults that follow it, the job asked as it changes, the
 //! grace a fall keeps, held and ended, memory given back, why a limit was
 //! not read, a server's share of it, a database served counted in it, the
-//! budget SERVER shows, the purge's answer, and a change the setting made
-//! taken by the job from what set it (D3323).
+//! budget SERVER shows, the purge's answer, a change the setting made
+//! taken by the job from what set it (D3323), and a reread that does not
+//! wait for a change another thread claimed (D3324).
 
 use super::super::{Mutation, Package};
 
@@ -26,7 +27,7 @@ const SHARED: &str = "memory_limit::served_databases_share_the_limit_and_show_it
 
 /// Each mechanism of the memory limit followed broken alone, and the
 /// tests that fail.
-pub const MEMORY_LIMIT: [Mutation; 15] = [
+pub const MEMORY_LIMIT: [Mutation; 16] = [
     Mutation {
         name: "memory-limit-parents-unwalked",
         package: Package::Core,
@@ -175,6 +176,16 @@ pub const MEMORY_LIMIT: [Mutation; 15] = [
         original: "} else if read.source != SOURCE_SETTING && followed.source != SOURCE_SETTING {",
         replacement: "} else if read.source.is_empty() || !followed.source.is_empty() {",
         integration: &["memory_limit::a_change_of_the_limit_setting_is_followed_by_what_set_it"],
+        unit: &[],
+    },
+    Mutation {
+        name: "memory-reread-unwaited",
+        package: Package::Core,
+        breaks: "a reread finding the limit followed returns before the thread that claimed the change applies it (RULES.md D3324)",
+        file: FOLLOW,
+        original: "            self.background().follow.wait_for_claims();\n            self.memory_settled(&st);",
+        replacement: "            self.memory_settled(&st);",
+        integration: &["memory_limit::a_reread_waits_for_a_change_another_thread_claimed"],
         unit: &[],
     },
 ];
