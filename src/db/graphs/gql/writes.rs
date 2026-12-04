@@ -165,7 +165,7 @@ impl Session {
     /// columns' types.
     pub(super) fn read_all(&self, sql: &str, params: &Params) -> Result<(Vec<DataType>, Vec<Row>)> {
         let commands = (crate::db::area::commands::SELECT_ROWS, crate::db::area::commands::UNRECOGNIZED);
-        let mut cursor = self.open_with(commands, |call| self.open_in(call, sql, params))?;
+        let mut cursor = self.open_with(commands, |call| self.open_in(call, (sql, None), params))?;
         let types = cursor.columns.iter().map(|c| c.data_type.clone()).collect();
         let mut rows = Vec::new();
         while let Some(row) = cursor.fetch()? {
