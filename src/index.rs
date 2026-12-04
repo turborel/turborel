@@ -84,6 +84,7 @@ pub use sorted_load::{Cut, LoadKind, RangeJob, SortedLoad, bounds_of, load_by_on
 pub use sparse::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, SPARSE_METHOD, SparseIndex, SparseMethod, VECTOR_TYPE};
 pub use spread_load::SpreadLoad;
 pub use structure::Index;
+pub use structure::ranked::Ranked;
 pub use temporary::{InstancePages, TemporaryIndexes};
 pub use uses::{IndexSizes, Used, Uses, Using, part_of, used};
 pub use vector::hybrid::{HYBRID_METHOD, HybridMethod};

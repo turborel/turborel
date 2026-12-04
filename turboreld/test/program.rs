@@ -24,6 +24,7 @@ pub(crate) fn config(line: &[String]) -> Config {
         | Command::User(..)
         | Command::Reseal(..)
         | Command::Rekey(..)
+        | Command::Alone(..)
         | Command::Backup(..)
         | Command::Tls(..) => {
             panic!("not a server")

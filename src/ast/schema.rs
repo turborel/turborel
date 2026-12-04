@@ -59,8 +59,7 @@ pub struct Schema {
     /// The `<SQL-server module definition>`s, in order [ISO/IEC
     /// 9075-4:2006 draft §9.21].
     pub modules: Vec<ModuleDefinition>,
-    /// \[EXTENSION\] The `<create property graph statement>`s, in order
-    /// (RULES.md D140).
+    /// \[EXTENSION\] The `<create property graph statement>`s, in order (RULES.md D140).
     pub graphs: Vec<super::GraphDefinition>,
     /// [ISO/IEC 9075-2:2023 §11.1] The `<SQL-invoked routine>`s of a
     /// method, the `<user-defined cast definition>`s, `<user-defined
@@ -144,6 +143,8 @@ pub enum SchemaStatement {
     /// \[EXTENSION\] An `<alter XQuery module statement>` (RULES.md D106).
     /// Its LOCATION, if written, and its text replace the module's.
     AlterXQueryModule(Box<super::XQueryModuleDefinition>),
+    /// \[EXTENSION\] GRANT or REVOKE on all or future objects of a schema (RULES.md D3030).
+    SchemaPrivileges(Box<super::SchemaPrivileges>),
 }
 
 /// [ISO/IEC 9075-2:2023 §11.43] `<collation definition>` ::= CREATE COLLATION

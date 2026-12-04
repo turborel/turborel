@@ -24,6 +24,7 @@ mod composites;
 mod conformance;
 mod constraints;
 mod extensions;
+mod future;
 mod graph_types;
 mod graphs;
 mod modules;
@@ -99,7 +100,8 @@ fn by_name() -> &'static Xxh3Map<QualifiedName, &'static SystemView> {
 /// Schemas. Then come the short name views (`short_names.rs`). Last come
 /// those of property graphs (`graphs.rs`), node and edge tables
 /// (`native.rs`), graph types (`graph_types.rs`), extensions
-/// (`extensions.rs`), SQL/MM Spatial and Simple feature access
+/// (`extensions.rs`), the privileges on schemas' future objects
+/// (`future.rs`), SQL/MM Spatial and Simple feature access
 /// (`spatial/sfa.rs`).
 pub(crate) fn views() -> &'static [SystemView] {
     static ALL: OnceLock<Vec<SystemView>> = OnceLock::new();
@@ -115,7 +117,14 @@ pub(crate) fn views() -> &'static [SystemView] {
     ];
     let short = short_names::PARTS.as_slice();
     let standard = [objects::VIEWS, constraints::VIEWS];
-    let ours =
-        [graphs::VIEWS, native::VIEWS, graph_types::VIEWS, extensions::VIEWS, super::spatial::SPATIAL_VIEWS, super::spatial::SF_VIEWS];
+    let ours = [
+        graphs::VIEWS,
+        native::VIEWS,
+        graph_types::VIEWS,
+        extensions::VIEWS,
+        future::VIEWS,
+        super::spatial::SPATIAL_VIEWS,
+        super::spatial::SF_VIEWS,
+    ];
     ALL.get_or_init(|| [standard.as_slice(), parts.as_slice(), &[xml_schemas::VIEWS], short, ours.as_slice()].concat().concat())
 }

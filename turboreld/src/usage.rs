@@ -1,9 +1,9 @@
-//! \[DESIGN\] The usage text of `turboreld` (RULES.md D42), what `--help`
-//! prints.
+//! The usage text of `turboreld`, which `--help` prints.
 
 /// The usage text.
 pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
+       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
        turboreld --dir PATH tls init [--name NAME]...
@@ -16,8 +16,8 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
   --owner NAME           make NAME the first user and owner of a database that has
                          none, as one this run creates, the password typed or read
                          from standard input; a database that has one keeps it
-  --password-file FILE   read the password of --owner, user add or user password from
-                         FILE: all of it, but one line end at its close
+  --password-file FILE   read the password of --owner, user add, user password or user
+                         recover from FILE: all of it, but one line end at its close
   --set NAME=VALUE       set the database's setting NAME as the server starts, kept
                          with the database; more than once for more
   --config FILE          set the database's settings FILE gives, in a subset of TOML, as
@@ -39,6 +39,14 @@ standard input or --password-file:
   user owner NAME           make a user the database's owner
   user grant NAME ROLE      grant a user MONITOR or BACKUP, the owner making the role if missing
   user list                 every user, the owner marked
+  user recover              the owner's new password, its old one lost; on a member of a
+                            replica group, stopped, staged for the group's primary to log
+                            once the member runs again
+
+A member of a replica group, stopped, taken out of it as a new group of one that keeps
+its data, as it next starts with REPLICATION.MEMBERS naming it alone; the group may then
+grow again by ALTER DATABASE REPLICATION MEMBERS:
+  alone
 
 The database made a certificate authority of its own, on a database no server holds:
 a certificate it signs for this machine's loopback and each --name, SERVER.TLS ON with

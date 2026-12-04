@@ -76,6 +76,9 @@ pub enum Command {
     /// The database's files written again in the formats its settings
     /// name now (`rekey.rs`).
     Rekey(Config),
+    /// \[DESIGN\] A stopped member taken out of its group as a new group
+    /// of one (`member.rs`, RULES.md D2914).
+    Alone(Config),
     /// A backup restored or verified (`backup.rs`).
     Backup(Config, BackupCommand),
     /// The database made a certificate authority of its own, and its
@@ -130,7 +133,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--owner" => owner = Some(Owner { name: value()?.clone(), password: None }),
             "--password-file" => password_file = Some(PathBuf::from(value()?)),
             "--checksum-key" => checksum_key = Some(value()?.clone()),
-            "user" | "reseal" | "rekey" | TLS_COMMAND | "--restore" | "--verify-backup" => {
+            "user" | "reseal" | "rekey" | "alone" | TLS_COMMAND | "--restore" | "--verify-backup" => {
                 action = Some(parse_action(arg, rest.as_slice())?);
                 break;
             }
@@ -145,7 +148,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         return Err("--owner makes the owner as the server starts: a command on the directory makes one by user add NAME --owner".into());
     }
     if password_file.is_some() && !(owner.is_some() || action.as_ref().is_some_and(Action::takes_password)) {
-        return Err("--password-file gives the password of --owner, user add or user password".into());
+        return Err("--password-file gives the password of --owner, user add, user password or user recover".into());
     }
     let config = Config { store, settings, file, log, keys, owner, password_file, checksum_key };
     Ok(match action {
@@ -153,6 +156,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         Some(Action::User(command)) => Command::User(config, command),
         Some(Action::Reseal(table)) => Command::Reseal(config, table),
         Some(Action::Rekey) => Command::Rekey(config),
+        Some(Action::Alone) => Command::Alone(config),
         Some(Action::Backup(command)) => Command::Backup(config, command),
         Some(Action::Tls(init)) => Command::Tls(config, init),
     })
@@ -163,6 +167,7 @@ enum Action {
     User(UserCommand),
     Reseal(String),
     Rekey,
+    Alone,
     Backup(BackupCommand),
     Tls(TlsInit),
 }
@@ -172,7 +177,7 @@ impl Action {
     fn takes_password(&self) -> bool {
         match self {
             Action::User(command) => command.takes_password(),
-            Action::Reseal(_) | Action::Rekey | Action::Backup(_) | Action::Tls(_) => false,
+            Action::Reseal(_) | Action::Rekey | Action::Alone | Action::Backup(_) | Action::Tls(_) => false,
         }
     }
 }
@@ -183,6 +188,7 @@ fn parse_action(word: &str, rest: &[String]) -> Result<Action, String> {
         "user" => Action::User(parse_user(rest)?),
         "reseal" => Action::Reseal(parse_reseal(rest)?),
         "rekey" => rest.first().map_or(Ok(Action::Rekey), |extra| Err(format!("rekey takes nothing, not {extra}")))?,
+        "alone" => rest.first().map_or(Ok(Action::Alone), |extra| Err(format!("alone takes nothing, not {extra}")))?,
         TLS_COMMAND => Action::Tls(parse_tls(rest)?),
         _ => Action::Backup(parse_backup(word, rest)?),
     })
@@ -452,6 +458,7 @@ pub mod config_file;
 #[cfg(any(unix, test))]
 mod held;
 mod hosted;
+mod member;
 mod opening;
 mod password_file;
 mod rekey;
@@ -464,6 +471,7 @@ mod users;
 pub use self::backup::{BackupCommand, instant, parse_backup, run_backup};
 pub use certificates::{AUTHORITY_FILE, CHAIN_FILE, KEY_FILE, TLS_COMMAND, TLS_DIRECTORY, TlsInit, files, parse_tls, run_tls_init};
 use hosted::noted;
+pub use member::run_alone;
 use opening::{opened, settled};
 pub use rekey::run_rekey;
 pub use reseal::{parse_reseal, run_reseal};

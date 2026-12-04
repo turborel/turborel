@@ -10,6 +10,7 @@ REVOKE: take privileges, or roles, away
 
 ```
 <revoke statement> ::= <revoke privilege statement> | <revoke role statement>
+    | <revoke schema privilege statement>
 
 <revoke privilege statement> ::=
     REVOKE [ GRANT OPTION FOR ] <privileges> ON <object name>
@@ -21,11 +22,16 @@ REVOKE: take privileges, or roles, away
     FROM <grantee> [ { , <grantee> }... ]
     [ GRANTED BY <grantor> ] <drop behavior>
 
+<revoke schema privilege statement> ::=
+    REVOKE [ GRANT OPTION FOR ] <privileges> ON <schema object set>
+    FROM <grantee> [ { , <grantee> }... ]
+    [ GRANTED BY <grantor> ] <drop behavior>
+
 <drop behavior> ::= CASCADE | RESTRICT
 ```
 
-The `<privileges>`, `<object name>`, `<grantee>` and `<grantor>` are
-those of [GRANT](grant.md).
+The `<privileges>`, `<object name>`, `<schema object set>`, `<grantee>`
+and `<grantor>` are those of [GRANT](grant.md).
 
 ## DESCRIPTION
 
@@ -120,6 +126,16 @@ REPLICATION_ADMIN *(extension)* is revoked so too, and its holder's next
 change of the replica group is refused ([Managing replication without
 the owner](../../operator/05-users.md#managing-replication-without-the-owner)).
 
+REVOKE on a schema object set *(extension)* names the tables, views or
+sequence generators of a schema. ON ALL revokes on each the schema
+holds now, as a REVOKE naming it does. ON FUTURE takes the grants on
+the schema's future objects the revoker made, or their grant option
+alone, so objects created after it take those privileges no more. It
+leaves the privileges objects already took, which REVOKE ON ALL or a
+REVOKE naming the object takes. A grant on future objects made by the
+grant option lost is abandoned, so RESTRICT refuses and CASCADE takes
+it too.
+
 REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 
 ## RULES
@@ -129,6 +145,8 @@ REVOKE runs within the session's transaction, so ROLLBACK undoes it.
 3. Of GRANTED BY CURRENT_USER, the session has a current user. Of
    GRANTED BY CURRENT_ROLE, it has set a role.
 4. The transaction is not READ ONLY.
+5. Of a schema object set, the schema exists and the privileges are
+   those GRANT takes of one.
 
 ## PRIVILEGES
 
@@ -146,6 +164,8 @@ REPLICATION_ADMIN it is the database's owner.
 | 2B000 | -103 | RESTRICT, and a privilege, view, constraint, assertion, trigger or routine would be abandoned, a column or domain of a schema left without USAGE is of the collation, a grant of USAGE on the sequence generator, the registered XML Schema or the registered XQuery module, or a registered XML Schema or XQuery module using it, would be abandoned, or a column, view, constraint, generated column or grant would be lost or abandoned with a privilege on a distinct type or its function |
 | 23000 | -201 | A constraint no longer holds of the rows of a table reverted |
 | 25000 | -917 | The transaction is READ ONLY |
+| 3F000 | -103 | The schema of a schema object set does not exist |
+| 2B000 | -103 | RESTRICT, and a grant on a schema's future objects would be abandoned |
 | 01006 | 0 | Not an error: a privilege named was not granted, and is not taken |
 
 ## EXAMPLES
@@ -270,6 +290,49 @@ OK
 
 PUBLIC's USAGE stays, so every user still uses SQL_TEXT.
 
+### Privileges on a schema's future objects
+
+The examples go on from those of GRANT on ANN's future tables. ANN
+granted BOB SELECT on them WITH GRANT OPTION, and BOB granted CAROL
+SELECT by it. PROJECTS took both. Run by ANN *(extension)*:
+
+```sql
+REVOKE SELECT ON FUTURE TABLES IN SCHEMA ANN FROM BOB RESTRICT;
+REVOKE SELECT ON FUTURE TABLES IN SCHEMA ANN FROM BOB CASCADE;
+CREATE TABLE MILESTONES (ID INTEGER);
+COMMIT;
+SELECT COUNT(*) FROM INFORMATION_SCHEMA.FUTURE_PRIVILEGES;
+```
+
+```
+turborel: SQLCODE -103 (SQLSTATE 2B000): it abandons a privilege BOB granted CAROL on schema ANN's future tables: revoke it with CASCADE (at character 41)
+OK
+OK
+OK
+
+----------------------
+                    0
+(1 row)
+```
+
+Then by CAROL:
+
+```sql
+SELECT TITLE FROM ANN.PROJECTS;
+SELECT ID FROM ANN.MILESTONES;
+```
+
+```
+ TITLE
+------------------------------------------
+ Atlas
+(1 row)
+turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no SELECT privilege on ANN.MILESTONES [X3.135-1986 §5.25 SR1; X3.135-1986 §6.6 SR3] (at character 15)
+```
+
+PROJECTS keeps the privileges it took. MILESTONES came after the revoke,
+so it took none.
+
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.37. Of a collation or a character set it is
@@ -284,7 +347,8 @@ EXECUTE on a routine. Losing it over USAGE on a domain or collation is
 Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
 (T332). The roles USER_ADMIN and REPLICATION_ADMIN, and their revoke by
-the owner whoever granted them, are an extension.
+the owner whoever granted them, are an extension, and so is REVOKE on a
+schema object set (RULES.md D3030).
 
 ## SEE ALSO
 

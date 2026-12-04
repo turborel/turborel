@@ -106,6 +106,7 @@ impl Session {
             | SchemaStatement::XmlSchema(_)
             | SchemaStatement::XQueryModule(_)
             | SchemaStatement::AlterXQueryModule(_)
+            | SchemaStatement::SchemaPrivileges(_)
             | SchemaStatement::Grant(_)
             | SchemaStatement::Revoke(_)
             | SchemaStatement::Role(_) => Ok(()),

@@ -27,17 +27,24 @@
 //! group (`Vr::restart`), and a reconfiguration changes the members linked
 //! (`Links::reconfigured`). A new member may be seeded from a backup and
 //! the archive first (`seed`, RULES.md D1492).
+//!
+//! A request an offline command left in the directory is taken up as the
+//! node starts (`replication/staged.rs`). An owner recovery is asked of the
+//! primary (`replication/owner.rs`, RULES.md D2910), and a member taken out
+//! starts as a new group of one (`Vr::taken_out`, RULES.md D2914).
 
 mod member_tls;
 mod net;
+mod owner;
 mod parts;
 mod shown;
+pub mod staged;
 #[cfg(test)]
 mod tests;
 mod wholes;
 
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::runtime::Handle;
@@ -60,6 +67,7 @@ pub use self::net::{TcpTransport, members_of};
 pub use self::shown::{Links, Replicas};
 use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LISTEN, MEMBERS, REPLICA, RETAIN_BYTES, TICK_MS};
+pub use turborel_replication::JOURNAL;
 
 /// An error of the node's own (SQLCODE -910).
 fn refused(why: &str) -> SqlError {
@@ -76,15 +84,25 @@ pub struct Prepared {
     /// \[EXTENSION\] The parts its host plug-ins serve (RULES.md D270),
     /// and where its frames arrive.
     plugged: (Plugged, Arc<Inbox>),
+    /// \[DESIGN\] Its directory, and, if it was asked to start as a new
+    /// group of one, the epoch it entered so, once its consensus is made
+    /// (RULES.md D2914).
+    dir: (PathBuf, Option<Entered>),
 }
+
+/// \[DESIGN\] The epoch a node taken out entered, once its consensus is
+/// made, if it entered one (RULES.md D2914).
+type Entered = Arc<Mutex<Option<u64>>>;
 
 /// \[EXTENSION\] A node started, its driver running as its database's
 /// jobs and its transport serving.
 pub struct Replication {
     driver: Arc<Driver>,
     transport: Arc<TcpTransport>,
-    /// \[DESIGN\] Its asks for runs of whole graphs (RULES.md D1584).
-    asks: tokio::task::JoinHandle<()>,
+    /// \[DESIGN\] Its asks for runs of whole graphs (RULES.md D1584), and
+    /// what takes up the requests staged in its directory (RULES.md D2910,
+    /// D2914).
+    asks: Vec<tokio::task::JoinHandle<()>>,
 }
 
 /// The group's log storage, shared with the node that made it.
@@ -197,25 +215,20 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     let members = members_of(&settings::text(db, MEMBERS))?;
     let own =
         members.get(&me).cloned().ok_or_else(|| refused(&format!("REPLICATION.REPLICA {} is no member of REPLICATION.MEMBERS", me.0)))?;
-    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).unwrap_or(own);
+    let listen = Some(settings::text(db, LISTEN)).filter(|l| !l.is_empty()).unwrap_or_else(|| own.clone());
     let tick = Duration::from_millis(u64::try_from(settings::count(db, TICK_MS)).unwrap_or(u64::MAX));
     let inbox = Arc::new(Inbox::default());
     let links = Arc::new(Links::new(me, &members));
     let transport =
         Arc::new(TcpTransport::new((me, members.clone()), (listen, tick), Security::of(db)?, (Arc::clone(&inbox), Arc::clone(&links)))?);
     transport.remember();
-    // A new group's replica is made normal in view 0 (`Vr::new`) as its
-    // database is created. Any other is made from its journal, and recovers
-    // from the group if that holds nothing.
-    let make: Make = Arc::new(|of, replica, recovered| {
-        let consensus: Box<dyn turborel_replication::Consensus> = match recovered {
-            None => Box::new(Vr::new(of, replica, VrOptions::default())?),
-            Some(held) => Box::new(Vr::restart(of, replica, VrOptions::default(), held, nonce())?),
-        };
-        Ok(consensus)
-    });
+    let alone = staged::asked_alone(&db.file_system()?, dir)?.then(|| Member { id: me, address: own.clone() });
+    let (make, entered) = made(alone);
     let configuration: Vec<Member> = members.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
     let plugs = plugged(db, dir, (&configuration, me))?;
+    if entered.is_some() && plugs.any() {
+        return Err(refused("a member whose replication plug-ins serve is not taken out as a group of one"));
+    }
     seed(db, dir, (new_group, plugs.journal.is_some()))?;
     let (sending, transfer) = parts_of(&plugs, &transport, dir);
     let joined = Joined {
@@ -234,7 +247,36 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
         None => logs,
     });
     db.set_log_storage(Box::new(Shared(Arc::clone(&logs))))?;
-    Ok(Some(Prepared { logs, transport, links, tick, plugged: (plugs, inbox) }))
+    Ok(Some(Prepared { logs, transport, links, tick, plugged: (plugs, inbox), dir: (dir.to_path_buf(), entered) }))
+}
+
+/// What makes the node's consensus, and, for a node asked to start as a
+/// new group of one, `alone`, the epoch it enters so. A new group's
+/// replica is made normal in view 0 (`Vr::new`) as its database is
+/// created. Any other is made from its journal, and recovers from the
+/// group if that holds nothing. \[DESIGN\] A node taken out has its
+/// journal's state made a group of it alone first (`Vr::taken_out`). That
+/// is done once, at the first making, so a consensus made again from the
+/// journal later, as after a full disk, is made from what it holds then
+/// (RULES.md D2915).
+fn made(alone: Option<Member>) -> (Make, Option<Entered>) {
+    let entered = alone.as_ref().map(|_| Entered::default());
+    let (taking, told) = (Mutex::new(alone), entered.clone());
+    let make: Make = Arc::new(move |of, replica, recovered| {
+        let consensus: Box<dyn turborel_replication::Consensus> = match recovered {
+            None => Box::new(Vr::new(of, replica, VrOptions::default())?),
+            Some(mut held) => {
+                let me = taking.lock().unwrap_or_else(PoisonError::into_inner).take();
+                if let (Some(me), Some(told)) = (me, &told) {
+                    let epoch = Vr::taken_out(&mut held, &me)?;
+                    *told.lock().unwrap_or_else(PoisonError::into_inner) = epoch;
+                }
+                Box::new(Vr::restart(of, replica, VrOptions::default(), held, nonce())?)
+            }
+        };
+        Ok(consensus)
+    });
+    (make, entered)
 }
 
 /// \[EXTENSION\] Seeds a new member's directory `dir` from the backup and
@@ -313,7 +355,12 @@ impl Prepared {
         db.register_system_table(Box::new(Replicas(Arc::clone(&self.links), Arc::clone(&driver))))?;
         db.request_job(job, Duration::ZERO);
         let timing = parts::Timing::of(self.tick);
-        let asks = wholes::ask(runtime, db.clone(), (Arc::clone(&self.transport), Arc::clone(&self.links)), (self.tick, timing.lost()));
+        let mut asks =
+            vec![wholes::ask(runtime, db.clone(), (Arc::clone(&self.transport), Arc::clone(&self.links)), (self.tick, timing.lost()))];
+        let (dir, entered) = self.dir;
+        let linked = (Arc::clone(&self.transport), Arc::clone(&self.links), Arc::clone(&driver));
+        asks.extend(owner::ask(runtime, (db.clone(), dir.clone()), linked, (self.tick, timing.lost()))?);
+        asks.extend(entered.map(|entered| taken_out(runtime, (db.clone(), dir), &driver, entered)));
         Ok(Replication { driver, transport: self.transport, asks })
     }
 }
@@ -344,13 +391,43 @@ impl Replication {
     /// `Standby::depose`'s.
     pub fn stop(&self, db: &Database) -> Result<()> {
         self.transport.stop();
-        self.asks.abort();
+        self.asks.iter().for_each(tokio::task::JoinHandle::abort);
         self.driver.settle(refused("the node stopped"));
         // Its queries' parts spread no more.
         db.set_spreader(None)?;
         db.depose()
     }
 }
+
+/// \[DESIGN\] Once the node taken out serves, as a group of one, removes
+/// the request in `dir` that asked it, and tells the epoch it `entered`, if
+/// it entered one (RULES.md D2914, D2915). Its state of the new epoch was
+/// written before it served, as a view change writes it, so a crash after
+/// leaves it a group of one.
+fn taken_out(runtime: &Handle, (db, dir): (Database, PathBuf), driver: &Arc<Driver>, entered: Entered) -> tokio::task::JoinHandle<()> {
+    let driver = Arc::clone(driver);
+    runtime.spawn(async move {
+        while driver.serving().is_none() {
+            if driver.failed().is_some() {
+                return;
+            }
+            tokio::time::sleep(SERVING_POLL).await;
+        }
+        let removed = db.file_system().and_then(|fs| staged::remove(&fs, &dir, staged::ALONE_REQUEST));
+        if let Err(e) = removed {
+            db.tell(&Event::Failed(e));
+            return;
+        }
+        let epoch = *entered.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(epoch) = epoch {
+            db.tell(&Event::Replica { change: ReplicaChange::TakenOut { epoch } });
+        }
+    })
+}
+
+/// \[DESIGN\] How often a node taken out looks whether it serves. A view
+/// change takes many ticks, so a look each tenth of a second adds little.
+const SERVING_POLL: Duration = Duration::from_millis(100);
 
 /// `configuration` as REPLICATION.MEMBERS names it, `number=host:port`
 /// separated by commas.

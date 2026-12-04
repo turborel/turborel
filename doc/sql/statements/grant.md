@@ -10,6 +10,7 @@ GRANT: give privileges, or roles
 
 ```
 <grant statement> ::= <grant privilege statement> | <grant role statement>
+    | <grant schema privilege statement>
 
 <grant privilege statement> ::=
     GRANT <privileges> ON <object name>
@@ -23,6 +24,14 @@ GRANT: give privileges, or roles
     TO <grantee> [ { , <grantee> }... ]
     [ WITH ADMIN OPTION ]
     [ GRANTED BY <grantor> ]
+
+<grant schema privilege statement> ::=
+    GRANT <privileges> ON <schema object set>
+    TO <grantee> [ { , <grantee> }... ]
+    [ WITH GRANT OPTION ]
+    [ GRANTED BY <grantor> ]
+
+<schema object set> ::= { ALL | FUTURE } { TABLES | VIEWS | SEQUENCES } IN SCHEMA <schema name>
 
 <grantor> ::= CURRENT_USER | CURRENT_ROLE
 
@@ -156,6 +165,18 @@ primary ([Managing replication without the
 owner](../../operator/05-users.md#managing-replication-without-the-owner)).
 It is granted as USER_ADMIN is, by the owner alone.
 
+GRANT on a schema object set *(extension)* names the tables, views or
+sequence generators of a schema. ON ALL grants on each the schema holds
+now, as a GRANT naming it does, and passes over one on which the grantor
+holds nothing. ON FUTURE grants on each created in the schema from then
+on, by whoever creates it. The object is granted the privileges in the
+statement that creates it, by the grantor of the GRANT ON FUTURE, so
+REVOKE takes them as any it granted. The schema's owner, and a grantee
+of the privilege on its future objects WITH GRANT OPTION, may grant
+them. A grant on future objects is logged as other definitions are, so
+it holds on every member of a replica group and after recovery.
+INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows those grants.
+
 GRANT runs within the session's transaction, so ROLLBACK undoes it.
 INFORMATION_SCHEMA.TABLE_PRIVILEGES, COLUMN_PRIVILEGES,
 USAGE_PRIVILEGES, UDT_PRIVILEGES, ROUTINE_PRIVILEGES and
@@ -182,6 +203,13 @@ MODULE_PRIVILEGES show the privileges.
 8. The transaction is not READ ONLY.
 9. USER_ADMIN and REPLICATION_ADMIN are granted to no role and not to
    PUBLIC, and not WITH ADMIN OPTION.
+10. Of a schema object set, the schema exists. The privileges are
+    SELECT, INSERT, UPDATE, DELETE, REFERENCES and TRIGGER of tables and
+    views, and USAGE of sequence generators, with no column list. ALL
+    PRIVILEGES names each of the kind. A GRANT on one is a statement of
+    its own, not an element of CREATE SCHEMA.
+11. A temporary table takes ALL PRIVILEGES alone, so ON ALL and ON
+    FUTURE pass one over unless every privilege of a table is granted.
 
 ## PRIVILEGES
 
@@ -189,7 +217,11 @@ Each privilege granted is held by its grantor with grant option, or it
 is not granted (SQLSTATE 01007). Each role granted is held by its
 grantor WITH ADMIN OPTION (SQLSTATE 0P000). USER_ADMIN and
 REPLICATION_ADMIN are granted by the database's owner alone, its grantor
-its user identifier (SQLSTATE 0P000).
+its user identifier (SQLSTATE 0P000). A privilege on a schema's future
+objects is granted by the schema's owner, or by a grantee of it WITH
+GRANT OPTION (SQLSTATE 42000, SQLCODE -104, if the grantor holds no
+privilege on them). A future object takes a privilege only if its
+grantor then holds it on the object with grant option.
 
 ## ERRORS
 
@@ -197,6 +229,8 @@ its user identifier (SQLSTATE 0P000).
 |---|---|---|
 | 42000 | -102 | The statement is not written as the synopsis shows: a column list of SELECT, among others |
 | 42000 | -103 | A rule above is broken |
+| 3F000 | -103 | The schema of a schema object set does not exist |
+| 42000 | -104 | The grantor neither owns the schema of an ON FUTURE grant nor holds a privilege on its future objects |
 | 0A000 | -900 | The object is a character set other than SQL_TEXT, or a translation |
 | 0P000 | -104 | The grantor holds a role granted not WITH ADMIN OPTION, or grants USER_ADMIN or REPLICATION_ADMIN and is not the database's owner |
 | 25000 | -917 | The transaction is READ ONLY |
@@ -353,6 +387,82 @@ OK
 (1 row)
 ```
 
+### Privileges on a schema's future objects
+
+Run by ANN, who owns schema ANN *(extension)*:
+
+```sql
+GRANT SELECT ON FUTURE TABLES IN SCHEMA ANN TO BOB WITH GRANT OPTION;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA ANN TO CAROL;
+COMMIT;
+```
+
+```
+OK
+OK
+OK
+```
+
+Then by BOB, who holds SELECT on ANN's future tables to grant, but no
+DELETE:
+
+```sql
+GRANT SELECT ON FUTURE TABLES IN SCHEMA ANN TO CAROL;
+GRANT DELETE ON FUTURE TABLES IN SCHEMA ANN TO CAROL;
+COMMIT;
+SELECT GRANTOR, GRANTEE, OBJECT_TYPE, PRIVILEGE_TYPE, IS_GRANTABLE FROM INFORMATION_SCHEMA.FUTURE_PRIVILEGES
+    ORDER BY 1;
+```
+
+```
+OK
+OK, with a warning: SQLSTATE 01007
+OK
+ GRANTOR                                                      | GRANTEE                                                      | OBJECT_TYPE                                                  | PRIVILEGE_TYPE                                               | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | BOB                                                          | TABLE                                                        | SELECT                                                       | YES
+ BOB                                                          | CAROL                                                        | TABLE                                                        | SELECT                                                       | NO
+(2 rows)
+```
+
+Then by ANN, a table made after the grants:
+
+```sql
+CREATE TABLE PROJECTS (ID INTEGER PRIMARY KEY, TITLE VARCHAR(40));
+INSERT INTO PROJECTS VALUES (1, 'Atlas');
+COMMIT;
+SELECT GRANTOR, GRANTEE, PRIVILEGE_TYPE, IS_GRANTABLE FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES
+    WHERE TABLE_NAME = 'PROJECTS' AND GRANTEE <> 'ANN' ORDER BY 2;
+```
+
+```
+OK
+OK
+OK
+ GRANTOR                                                      | GRANTEE                                                      | PRIVILEGE_TYPE                                               | IS_GRANTABLE
+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------
+ ANN                                                          | BOB                                                          | SELECT                                                       | YES
+(1 row)
+```
+
+PROJECTS took SELECT for BOB from ANN, and then for CAROL from BOB, with
+no further statement. ANN sees the grant it made, and BOB's to CAROL is
+BOB's to see. CAROL's INSERT was granted ON ALL, so it is on STAFF
+alone. Then by CAROL:
+
+```sql
+SELECT TITLE FROM ANN.PROJECTS;
+INSERT INTO ANN.PROJECTS VALUES (2, 'Borealis');
+```
+
+```
+ TITLE
+------------------------------------------
+ Atlas
+(1 row)
+turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no INSERT(ID) privilege on ANN.PROJECTS [X3.135-1986 §8.7 SR1; X3.135-1986 §6.6 SR3] (at character 12)
+```
+
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.36, and X3.135-1986 §6.6 (the `<privilege
@@ -369,7 +479,9 @@ sequence generator, and so is XQUERY MODULE, of the XQuery modules
 Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
 DEBUG is an extension ([GRANT DEBUG](grant-debug.md)), and so are the
-roles USER_ADMIN and REPLICATION_ADMIN.
+roles USER_ADMIN and REPLICATION_ADMIN. SQL:2023 grants on one object at
+a time, so GRANT on a schema object set, ALL or FUTURE, is an extension
+(RULES.md D3030), and so is INFORMATION_SCHEMA.FUTURE_PRIVILEGES.
 
 ## SEE ALSO
 

@@ -68,6 +68,9 @@ impl Parser {
     fn schema_element(&mut self, s: &mut Schema) -> Result<bool> {
         if self.is_kw(kw::GRANT) && self.at_role_grant() {
             s.roles.push(self.grant_role()?);
+        } else if self.is_kw(kw::GRANT) && self.at_schema_privileges() {
+            let msg = "[EXTENSION] RULES.md D3030: GRANT ON ALL or FUTURE objects is a statement of its own, not a <schema element>";
+            return Err(self.syntax(msg));
         } else if self.is_kw(kw::GRANT) {
             s.privileges.push(self.privilege_definition()?);
         } else if self.is_kw(kw::CREATE) && self.at_role_definition() {
@@ -187,6 +190,8 @@ impl Parser {
         let start = self.here();
         let statement = if let Some(r) = self.role_statement()? {
             SchemaStatement::Role(r)
+        } else if self.at_schema_privileges() {
+            SchemaStatement::SchemaPrivileges(Box::new(self.schema_privileges()?))
         } else if self.is_kw(kw::GRANT) {
             SchemaStatement::Grant(self.privilege_definition()?)
         } else if self.is_kw(kw::REVOKE) {
