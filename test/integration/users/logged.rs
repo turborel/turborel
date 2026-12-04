@@ -27,7 +27,13 @@ fn following(records: &[(Lsn, Record)]) -> Database {
 
 /// A user's record, as a log holds it.
 fn user(at: u64, name: &str, owns: bool) -> (Lsn, Record) {
-    (Lsn(at), Record { tx: NO_TRANSACTION, change: Change::User { name: name.into(), verifier: Some(b"v".to_vec()), owns, cutoff: CutoffChange::Kept } })
+    (
+        Lsn(at),
+        Record {
+            tx: NO_TRANSACTION,
+            change: Change::User { name: name.into(), verifier: Some(b"v".to_vec()), owns, cutoff: CutoffChange::Kept },
+        },
+    )
 }
 
 /// Verifies: [DESIGN] RULES.md D43, D2791. The first user created logs
