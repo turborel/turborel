@@ -642,6 +642,16 @@ the disk, and it is removed once the node serves (D2915). The highest
 member number the group gave is kept, so the group grows again by the
 usual reconfiguration with numbers no old member had (D2916).
 
+The request is removed once decided, so the member keeps the
+recovery's outcome apart from it, in a file of its own written whole as
+the request is (D3272). The command writes it after the request, and the
+node writes each step before the request's removal, so a crash between
+leaves a request to decide again and never an outcome of none. The node
+learns the change by its own database holding the new verifier, so the
+position it keeps is the one its database had applied then, at or after
+the record. Only the member that staged the recovery noted the verifier
+it replaces, so only it decides and shows the outcome (D3276).
+
 ## See also
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,

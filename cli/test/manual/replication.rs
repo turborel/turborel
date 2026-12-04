@@ -109,7 +109,7 @@ pub(super) fn eventually(done: impl Fn() -> bool) -> bool {
     false
 }
 
-/// Verifies: [EXTENSION] RULES.md R-DOC-8, D57. The examples of the
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D57, D3274. The examples of the
 /// chapter of replication run as printed, by OWNER, the database's owner,
 /// on member 1 as it serves view 0, its links to the others up. The
 /// members the pages name `dbN.example.com:7423` are reached at their own
@@ -145,10 +145,24 @@ fn the_replication_examples_run_as_printed() {
             // again.
             owner = Client::of(&first.db, "OWNER");
         }
+        if run.contains("OWNER_RECOVERY") {
+            // The primary was handed to member 2, which serves the read
+            // once it confirms its view; member 1 staged no recovery, nor
+            // did member 2, so it shows no row (RULES.md D3276).
+            let mut second = Client::of(&group[1].db, "OWNER");
+            let began = Instant::now();
+            let mut shown = second.shown(&run);
+            while shown.contains("SQLCODE -919") && began.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(20));
+                shown = second.shown(&run);
+            }
+            assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
+            continue;
+        }
         let shown = owner.shown(&run);
         assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
     }
-    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 3, "it shows its examples' output");
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 4, "it shows its examples' output");
     drop(owner);
     for m in group {
         m.replica.stop(&m.db).unwrap();

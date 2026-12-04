@@ -639,6 +639,39 @@ until its own database holds the new password. The request is the
 member's own, so a member started again from another directory knows
 nothing of it.
 
+### Where a recovery stands
+
+The member keeps the outcome of its latest recovery after it removes the
+request, in the file `owner-recovery-outcome` of its directory, and
+shows it in INFORMATION_SCHEMA.OWNER_RECOVERY. It survives a restart of
+the member, and the next `user recover` replaces it. STATE is STAGED as
+the command writes it, ASKED once the member noted the owner's password
+and asks, RECOVERED once its database holds the new one, and SUPERSEDED
+if the owner's password changed first. STAGED_AT is when the command
+staged it, and ENDED_AT when it was recovered or superseded.
+RECOVERED_LSN is the position of the group's log the member had applied
+as it first held the new password, the record that set it at or before.
+No password or verifier is shown.
+
+Only the member that staged the recovery decides it, so only it shows a
+row. Every other member, and a member that staged none, shows none, as
+here.
+
+```sql
+SELECT STATE, STAGED_AT, ENDED_AT, RECOVERED_LSN FROM INFORMATION_SCHEMA.OWNER_RECOVERY;
+```
+
+```
+ STATE      | STAGED_AT                        | ENDED_AT                         |        RECOVERED_LSN
+------------+----------------------------------+----------------------------------+----------------------
+(0 rows)
+```
+
+A superseded recovery's password does not sign in, so the owner may not
+be able to read the view. A holder of MONITOR or of REPLICATION_ADMIN
+reads it as the owner does, and any other user sees no row
+([Monitoring](11-monitoring.md#who-sees-what)).
+
 The recovery material is the member's directory, which the command takes
 only while no server holds it and only if it holds the member's journal,
 and the member's own place in the group, as its node presents its
