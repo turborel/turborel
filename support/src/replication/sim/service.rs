@@ -9,6 +9,10 @@
 //!
 //! Two writers claim the group in turn, each claim with a nonce of its
 //! own, and append records naming the nonce they hold, then sync them.
+//! One waits to know its claim committed before it appends, as the
+//! cluster's client does. The other appends as soon as its claim is
+//! answered, as a client of another build might, and the service refuses
+//! it until the claim is committed.
 //! Every record a writer was told synced must be in the committed log
 //! once, and no record is in it twice. Every record follows the claim of
 //! its writer's nonce with no other claim between: a writer fenced
@@ -52,6 +56,8 @@ pub struct ServiceReport {
     pub fenced: u64,
     /// Syncs refused as in doubt.
     pub doubted: u64,
+    /// Appends refused as their claim was not committed yet.
+    pub unsettled: u64,
     /// Client records in the committed log.
     pub committed: u64,
 }
@@ -103,10 +109,13 @@ struct Writer {
     /// The nonce and epoch of the claim it holds, if any.
     claim: Option<(u64, u64)>,
     /// A claim appended and not yet known committed: its nonce, its
-    /// position and the view that appended it. A writer appends under a
-    /// claim only once it is committed, as the cluster's client does, since
-    /// a claim a later view replaced may leave its position to another.
+    /// position and the view that appended it. A careful writer appends
+    /// under a claim only once it knows it committed, as the cluster's
+    /// client does.
     claiming: Option<(u64, Lsn, u64)>,
+    /// Whether it appends as soon as its claim is answered, not knowing it
+    /// committed, so the service must refuse it until it is.
+    hasty: bool,
     /// Records appended, not yet told synced: the last position and the
     /// view they were appended in.
     pending: Option<(Lsn, u64, Vec<Vec<u8>>)>,
@@ -193,18 +202,30 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
         let address = format!("writer{}:{nonce}", writer.me);
         if let Some(Answer::Claimed { at, view }) = ask(runner, rng, index, &Request::Claim { group: GROUP, nonce, address }) {
             (writer.claim, writer.claiming) = (None, Some((nonce, at, view)));
+            if writer.hasty {
+                (writer.claim, writer.claiming) = (Some((nonce, at.0)), None);
+                told.report.claims = told.report.claims.saturating_add(1);
+            }
         }
         return;
     };
+    append(runner, rng, (index, writer), (epoch, nonce), told);
+}
+
+/// Writer `writer` appends two records to replica `index` under its claim
+/// `epoch` of `nonce`.
+fn append(runner: &Runner<Relays>, rng: &mut Rng, (index, writer): (usize, &mut Writer), (epoch, nonce): (u64, u64), told: &mut Told) {
     let records: Vec<Vec<u8>> =
         (0..2_u64).map(|n| format!("{nonce}:{}:{}", writer.me, writer.count.saturating_add(n)).into_bytes()).collect();
     writer.count = writer.count.saturating_add(2);
-    let answer = ask(runner, rng, index, &Request::Append { group: GROUP, epoch, records: records.clone() });
+    let answer = ask(runner, rng, index, &Request::Append { group: GROUP, epoch, nonce, records: records.clone() });
     if let Some(Answer::Appended { view, positions }) = answer {
         writer.pending = positions.last().map(|&last| (last, view, records));
     } else if let Some(Answer::Refused(Refusal::Fenced(_))) = answer {
         told.report.fenced = told.report.fenced.saturating_add(1);
         writer.claim = None;
+    } else if let Some(Answer::Refused(Refusal::Unsettled(_))) = answer {
+        told.report.unsettled = told.report.unsettled.saturating_add(1);
     }
 }
 
@@ -218,7 +239,7 @@ fn act(runner: &Runner<Relays>, rng: &mut Rng, writer: &mut Writer, told: &mut T
 pub fn simulate_service(seed: u64, plan: &Plan, make: &Make) -> Result<ServiceReport, Violation> {
     let mut runner = Runner::plugged(seed, *plan, (make, Relays::default()), None)?;
     let mut rng = Rng::new(seed ^ 0x5e41_11ce);
-    let mut writers = [Writer { me: 1, ..Writer::default() }, Writer { me: 2, ..Writer::default() }];
+    let mut writers = [Writer { me: 1, ..Writer::default() }, Writer { me: 2, hasty: true, ..Writer::default() }];
     let mut told = Told::default();
     while !runner.world().over() {
         runner.moment()?;

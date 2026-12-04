@@ -84,23 +84,28 @@ fn a_relay_keeps_the_claim_and_the_floor() {
 /// Verifies: [EXTENSION] RULES.md D3101. A relay takes a client's records
 /// only while it serves, and only from the writer of the claim in force.
 /// A claim it appends is in force at once, by its position, and a writer of
-/// an earlier claim is fenced, told the epoch in force. Promoted over a log
+/// an earlier claim is fenced, told the epoch in force, as is a writer of
+/// another nonce, whose claim the position named once. A claim not yet
+/// committed takes no append. Promoted over a log
 /// holding a claim not yet given, it knows that claim, so a writer fenced
 /// before a view change stays fenced after.
 #[test]
 fn only_the_writer_of_the_claim_in_force_appends() {
     let (relay, _) = relay();
-    assert_eq!(relay.append(0, &[b"x".to_vec()]).unwrap_err().state, Some(turborel::error::SqlState::CONNECTION_FAILURE));
+    let all = Lsn(u64::MAX);
+    assert_eq!(relay.append((0, 3, all), &[b"x".to_vec()]).unwrap_err().state, Some(turborel::error::SqlState::CONNECTION_FAILURE));
     let log: Arc<dyn Log> = Arc::new(MemoryLog::new());
     log.append(&data(b"before")).unwrap();
     log.append(&claim(3, "c3:9")).unwrap();
     relay.promote(Arc::clone(&log)).unwrap();
     assert_eq!(relay.current(), (2, "c3:9".to_owned()), "the claim held, not yet given, is in force");
-    assert_eq!(relay.append(0, &[b"x".to_vec()]).unwrap(), Taken::Fenced(2));
-    assert_eq!(relay.append(2, &[b"y".to_vec(), b"z".to_vec()]).unwrap(), Taken::At(vec![Lsn(3), Lsn(4)]));
+    assert_eq!(relay.append((0, 3, all), &[b"x".to_vec()]).unwrap(), Taken::Fenced(2));
+    assert_eq!(relay.append((2, 9, all), &[b"x".to_vec()]).unwrap(), Taken::Fenced(2), "a claim at its position is another's");
+    assert_eq!(relay.append((2, 3, Lsn(1)), &[b"x".to_vec()]).unwrap(), Taken::Unsettled(2), "its claim is not committed");
+    assert_eq!(relay.append((2, 3, all), &[b"y".to_vec(), b"z".to_vec()]).unwrap(), Taken::At(vec![Lsn(3), Lsn(4)]));
     let at = relay.claim(4, "c4:9").unwrap();
     assert_eq!(at, Lsn(5));
-    assert_eq!(relay.append(2, &[b"late".to_vec()]).unwrap(), Taken::Fenced(5));
+    assert_eq!(relay.append((2, 3, all), &[b"late".to_vec()]).unwrap(), Taken::Fenced(5));
     assert_eq!(relay.set_floor(Lsn(3)).unwrap(), Lsn(6));
     let held: Vec<Vec<u8>> = log.read_from(Lsn(3)).map(|r| r.unwrap().1).collect();
     assert_eq!(held, [data(b"y"), data(b"z"), claim(4, "c4:9"), floor(Lsn(3))]);

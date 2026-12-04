@@ -10,7 +10,7 @@ fn requests() -> Vec<Request> {
         Request::Status { group: 1 },
         Request::Create { group: 2 },
         Request::Claim { group: 3, nonce: 99, address: "c1:7400".into() },
-        Request::Append { group: 4, epoch: 7, records: vec![b"one".to_vec(), Vec::new(), vec![0_u8; 300]] },
+        Request::Append { group: 4, epoch: 7, nonce: 99, records: vec![b"one".to_vec(), Vec::new(), vec![0_u8; 300]] },
         Request::Sync { group: 5, through: Lsn(12), view: 3 },
         Request::Read { group: 6, from: Lsn(3), most: 65_536 },
         Request::Floor { group: 7, through: Lsn(40) },
@@ -39,6 +39,7 @@ fn answers() -> Vec<Answer> {
         Answer::Refused(Refusal::NotPrimary(Some(2))),
         Answer::Refused(Refusal::NotPrimary(None)),
         Answer::Refused(Refusal::Fenced(11)),
+        Answer::Refused(Refusal::Unsettled(12)),
         Answer::Refused(Refusal::NoGroup),
         Answer::Refused(Refusal::Failed("the disk is full".into())),
     ]
@@ -59,7 +60,7 @@ fn every_message_is_read_back_as_written() {
         assert!(crate::capabilities::SERVICE_KINDS.iter().any(|k| Some(&k.tag) == frame.first()));
         assert_eq!(Answer::decode(&frame).unwrap(), answer);
     }
-    assert_eq!(Request::Append { group: 4, epoch: 1, records: Vec::new() }.group(), 4);
+    assert_eq!(Request::Append { group: 4, epoch: 1, nonce: 2, records: Vec::new() }.group(), 4);
 }
 
 /// Verifies: [EXTENSION] RULES.md D3102. A message cut short at any byte,

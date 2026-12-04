@@ -170,14 +170,15 @@ impl LogClient {
         Ok(at.0)
     }
 
-    /// \[EXTENSION\] Appends `records` as the writer of claim `epoch`,
-    /// giving their positions and the view that took them.
+    /// \[EXTENSION\] Appends `records` as the writer `nonce` of claim
+    /// `epoch`, giving their positions and the view that took them.
     ///
     /// # Errors
     ///
-    /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim.
-    pub fn append(&self, epoch: u64, records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
-        let answer = self.ask(&Request::Append { group: self.group, epoch, records: records.to_vec() }, false)?;
+    /// As `ask`; SQLCODE -919 if the writer was fenced by a later claim,
+    /// or its claim is not committed yet.
+    pub fn append(&self, (epoch, nonce): (u64, u64), records: &[Vec<u8>]) -> Result<(u64, Vec<Lsn>)> {
+        let answer = self.ask(&Request::Append { group: self.group, epoch, nonce, records: records.to_vec() }, false)?;
         if let Answer::Refused(Refusal::Fenced(now)) = answer {
             return Err(refused(&format!("the writer of claim {epoch} of range {} was fenced by claim {now}", self.group)));
         }
@@ -239,7 +240,7 @@ fn unexpected(what: &str, answer: &Answer) -> SqlError {
     let why = match answer {
         Answer::Refused(Refusal::Failed(why)) => why.clone(),
         Answer::Refused(Refusal::NoGroup) => "no node holds such a range".to_owned(),
-        Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_))
+        Answer::Refused(Refusal::NotPrimary(_) | Refusal::Fenced(_) | Refusal::Unsettled(_))
         | Answer::Done
         | Answer::Status(_)
         | Answer::Claimed { .. }

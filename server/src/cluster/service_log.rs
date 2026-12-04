@@ -37,6 +37,8 @@ pub struct ServiceLog {
     client: Arc<LogClient>,
     /// The claim its writer holds, 0 if none.
     epoch: AtomicU64,
+    /// The nonce of its writer, as its claim names it.
+    nonce: AtomicU64,
     /// The position after the last record it knows.
     end: AtomicU64,
     /// Through where it knows the group committed.
@@ -61,6 +63,7 @@ impl ServiceLog {
         ServiceLog {
             client,
             epoch: AtomicU64::new(0),
+            nonce: AtomicU64::new(0),
             end: AtomicU64::new(1),
             committed: AtomicU64::new(0),
             held: Mutex::default(),
@@ -82,6 +85,7 @@ impl ServiceLog {
     /// As `LogClient::claim`.
     pub fn claim(&self, nonce: u64, address: &str) -> Result<u64> {
         let epoch = self.client.claim(nonce, address)?;
+        self.nonce.store(nonce, Ordering::Release);
         self.epoch.store(epoch, Ordering::Release);
         self.end.fetch_max(epoch.saturating_add(1), Ordering::AcqRel);
         self.committed.fetch_max(epoch, Ordering::AcqRel);
@@ -149,7 +153,7 @@ impl Log for ServiceLog {
         if epoch == 0 {
             return Err(read_only());
         }
-        let (view, positions) = self.client.append(epoch, records)?;
+        let (view, positions) = self.client.append((epoch, self.nonce.load(Ordering::Acquire)), records)?;
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         for (at, record) in positions.iter().zip(records) {
             held.insert(*at, (view, record.clone()));

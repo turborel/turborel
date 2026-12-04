@@ -121,7 +121,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     assert!(eventually(|| client.create().unwrap_or(false)), "the group is made");
     let epoch = client.claim(7, "c1:7400").unwrap();
     let records: Vec<Vec<u8>> = (0_u8..10).map(|n| vec![n; 100]).collect();
-    let (view, positions) = client.append(epoch, &records).unwrap();
+    let (view, positions) = client.append((epoch, 7), &records).unwrap();
     client.sync(*positions.last().unwrap(), view).unwrap();
     let (_, read) = client.read(Lsn(0), 1 << 20).unwrap();
     assert_eq!(read.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(), records);
@@ -133,7 +133,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
     drop(stopped);
     let more = vec![b"after".to_vec()];
     assert!(
-        eventually(|| client.append(epoch, &more).and_then(|(then, at)| client.sync(at[0], then)).is_ok()),
+        eventually(|| client.append((epoch, 7), &more).and_then(|(then, at)| client.sync(at[0], then)).is_ok()),
         "another serves the writer"
     );
     let (_, survived) = client.read(Lsn(0), 1 << 20).unwrap();
@@ -141,7 +141,7 @@ fn three_log_nodes_serve_a_writer_through_a_failure() {
 
     let second = client.claim(8, "c2:7400").unwrap();
     assert!(second > epoch);
-    let fenced = client.append(epoch, &more).unwrap_err();
+    let fenced = client.append((epoch, 7), &more).unwrap_err();
     assert!(fenced.msg.contains("fenced"), "{fenced}");
 
     let me = u32::try_from(primary + 1).unwrap();

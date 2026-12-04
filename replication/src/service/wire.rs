@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! STATUS  group                    CREATE  group
-//! CLAIM   group nonce address      APPEND  group epoch count (record)*
+//! CLAIM   group nonce address      APPEND  group epoch nonce count (record)*
 //! SYNC    group through            READ    group from most
 //! FLOOR   group through            PIN     group holder
 //! UNPIN   group holder             GET     group name offset most
@@ -48,12 +48,16 @@ pub enum Request {
         /// Where the writer takes clients, for the others to find it.
         address: String,
     },
-    /// Append `records` to `group`'s log, as the writer holding `epoch`.
+    /// Append `records` to `group`'s log, as the writer `nonce` holding
+    /// the claim `epoch`.
     Append {
         /// The group.
         group: u64,
         /// The claim the writer holds.
         epoch: u64,
+        /// The writer's nonce, as its claim names it, so a claim at the
+        /// same position of another writer is not taken for its own.
+        nonce: u64,
         /// The records, in order.
         records: Vec<Vec<u8>>,
     },
@@ -167,6 +171,9 @@ pub enum Refusal {
     NotPrimary(Option<u32>),
     /// The writer's claim was taken by a later one, of this epoch.
     Fenced(u64),
+    /// The writer's claim of this epoch is not committed yet, so it
+    /// appends nothing until it is (RULES.md D3101).
+    Unsettled(u64),
     /// The node holds no such group.
     NoGroup,
     /// It failed, saying why.
@@ -249,8 +256,9 @@ impl Request {
                 out.put_u64(*nonce);
                 out.put_str(address);
             }
-            Request::Append { epoch, records, .. } => {
+            Request::Append { epoch, nonce, records, .. } => {
                 out.put_u64(*epoch);
+                out.put_u64(*nonce);
                 out.put_u32(turborel::bytes::count_of(records.len()));
                 for record in records {
                     out.put_counted(record)?;
@@ -307,7 +315,7 @@ impl Request {
             kinds::STATUS => Request::Status { group },
             kinds::CREATE => Request::Create { group },
             kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()? },
-            kinds::APPEND => Request::Append { group, epoch: r.u64()?, records: records(&mut r)? },
+            kinds::APPEND => Request::Append { group, epoch: r.u64()?, nonce: r.u64()?, records: records(&mut r)? },
             kinds::SYNC => Request::Sync { group, through: Lsn(r.u64()?), view: r.u64()? },
             kinds::READ => Request::Read { group, from: Lsn(r.u64()?), most: r.u32()? },
             kinds::FLOOR => Request::Floor { group, through: Lsn(r.u64()?) },
@@ -466,6 +474,8 @@ const FENCED: u8 = 2;
 const NO_GROUP: u8 = 3;
 /// A failure.
 const FAILED: u8 = 4;
+/// A claim not committed yet.
+const UNSETTLED: u8 = 5;
 
 /// Writes `refusal`.
 fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
@@ -476,6 +486,10 @@ fn put_refusal(out: &mut Vec<u8>, refusal: &Refusal) {
         }
         Refusal::Fenced(epoch) => {
             out.put_u8(FENCED);
+            out.put_u64(*epoch);
+        }
+        Refusal::Unsettled(epoch) => {
+            out.put_u8(UNSETTLED);
             out.put_u64(*epoch);
         }
         Refusal::NoGroup => out.put_u8(NO_GROUP),
@@ -491,6 +505,7 @@ fn refusal(r: &mut Reader<'_>) -> Result<Refusal> {
     Ok(match r.u8()? {
         NOT_PRIMARY => Refusal::NotPrimary(Some(r.u32()?).filter(|&p| p > 0)),
         FENCED => Refusal::Fenced(r.u64()?),
+        UNSETTLED => Refusal::Unsettled(r.u64()?),
         NO_GROUP => Refusal::NoGroup,
         FAILED => Refusal::Failed(r.str()?),
         other => return Err(r.corrupt(&format!("no refusal is of kind {other}"))),

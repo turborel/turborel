@@ -237,18 +237,25 @@ impl Relay {
     }
 
     /// \[EXTENSION\] Appends `records`, a client's, to the log, if this
-    /// member serves as primary and `epoch` is the claim in force. Claims
-    /// and appends take turns, so none slips between the check and the
-    /// append.
+    /// member serves as primary, the claim in force is the writer
+    /// `nonce`'s of `epoch`, and that claim is committed, the log being
+    /// committed through `committed` (RULES.md D3101).
+    /// Claims and appends take turns, so none slips between the check and
+    /// the append.
     ///
     /// # Errors
     ///
     /// SQLCODE -919 if it serves as no primary; the log's.
-    pub fn append(&self, epoch: u64, records: &[Vec<u8>]) -> Result<Taken> {
+    pub fn append(&self, (epoch, nonce, committed): (u64, u64, Lsn), records: &[Vec<u8>]) -> Result<Taken> {
         let kept = self.kept();
         let log = kept.log.clone().ok_or_else(not_serving)?;
-        if kept.current.0 != epoch {
+        if kept.current.0 != epoch || kept.current.1 != nonce {
             return Ok(Taken::Fenced(kept.current.0));
+        }
+        // A claim not committed may be replaced by a later view, and its
+        // position given to another writer's claim.
+        if committed < Lsn(epoch) {
+            return Ok(Taken::Unsettled(epoch));
         }
         let wrapped: Vec<Vec<u8>> = records.iter().map(|r| data(r)).collect();
         let appended = log.append_all(&wrapped);
@@ -355,6 +362,8 @@ pub enum Taken {
     At(Vec<Lsn>),
     /// Refused, as a later writer claimed the log, at this epoch.
     Fenced(u64),
+    /// Refused, as the writer's claim of this epoch is not committed yet.
+    Unsettled(u64),
 }
 
 /// An export of a relay, its state as the image, with no files.

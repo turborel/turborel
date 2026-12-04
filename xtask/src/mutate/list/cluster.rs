@@ -1,22 +1,22 @@
-//! Mutations of the cluster cover the relay's fence, a sync of another
+//! Mutations of the cluster cover the relay's fence, by position and by
+//! nonce, its refusal of a claim not committed, a sync of another
 //! view refused as in doubt, a read giving a client's records as written, a
 //! following database's kept checkpoints, and the steps of a transaction
 //! over ranges, its reads past a later write, its prepares past a later
-//! read, the deadline of a record left PENDING and each step's isolation,
-//! and a promoted relay's claim (RULES.md R-TEST-9, D3101, D3102, D3106,
-//! D3109).
+//! read, the deadline of a record left PENDING and each step's isolation
+//! (RULES.md R-TEST-9, D3101, D3102, D3106, D3109).
 
 use super::{Mutation, Package};
 
 /// Each mechanism of the cluster broken alone, and the tests that fail.
-pub const CLUSTER: [Mutation; 9] = [
+pub const CLUSTER: [Mutation; 10] = [
     Mutation {
         name: "cluster-relay-fence",
         package: Package::Replication,
         breaks: "a writer of a claim no longer in force appends",
         file: "replication/src/service/relay.rs",
-        original: "        if kept.current.0 != epoch {\n            return Ok(Taken::Fenced(kept.current.0));",
-        replacement: "        if false {\n            return Ok(Taken::Fenced(kept.current.0));",
+        original: "        if kept.current.0 != epoch || kept.current.1 != nonce {",
+        replacement: "        if kept.current.1 != nonce {",
         integration: &["service::a_member_serves_the_writer_of_its_claim"],
         unit: &[],
     },
@@ -91,13 +91,23 @@ pub const CLUSTER: [Mutation; 9] = [
         unit: &[],
     },
     Mutation {
-        name: "cluster-relay-promote-stale",
+        name: "cluster-claim-nonce",
         package: Package::Replication,
-        breaks: "a member promoted keeps a claim a later view replaced, so a fenced writer appends again",
+        breaks: "a writer whose claim's position another writer's claim took appends under it",
         file: "replication/src/service/relay.rs",
-        original: "        kept.current = Relay::scan(&*log, from)?.unwrap_or(given);",
-        replacement: "        kept.current = Relay::scan(&*log, from)?.unwrap_or(kept.current.clone());",
+        original: "        if kept.current.0 != epoch || kept.current.1 != nonce {",
+        replacement: "        if kept.current.0 != epoch {",
+        integration: &[],
+        unit: &["service::relay::tests::only_the_writer_of_the_claim_in_force_appends"],
+    },
+    Mutation {
+        name: "cluster-claim-unsettled",
+        package: Package::Replication,
+        breaks: "the service takes appends under a claim not committed, which a later view may replace",
+        file: "replication/src/service/relay.rs",
+        original: "        if committed < Lsn(epoch) {",
+        replacement: "        if false {",
         integration: &["service::the_log_service_stays_safe_under_faults"],
-        unit: &[],
+        unit: &["service::relay::tests::only_the_writer_of_the_claim_in_force_appends"],
     },
 ];

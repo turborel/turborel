@@ -228,11 +228,12 @@ impl LogMember {
                 let at = self.relay.claim(*nonce, address)?;
                 Ok(Answer::Claimed { view, at })
             }
-            Request::Append { epoch, records, .. } => {
+            Request::Append { epoch, nonce, records, .. } => {
                 let view = self.driver.serving().ok_or_else(not_serving)?;
-                Ok(match self.relay.append(*epoch, records)? {
+                Ok(match self.relay.append((*epoch, *nonce, self.committed()), records)? {
                     Taken::At(positions) => Answer::Appended { view, positions },
                     Taken::Fenced(epoch) => Answer::Refused(Refusal::Fenced(epoch)),
+                    Taken::Unsettled(epoch) => Answer::Refused(Refusal::Unsettled(epoch)),
                 })
             }
             Request::Sync { through, view, .. } => self.sync((*through, *view), wait),

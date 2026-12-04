@@ -115,9 +115,9 @@ fn a_member_serves_the_writer_of_its_claim() {
     let Answer::Refused(Refusal::Failed(why)) = ended else { panic!("{ended:?}") };
     assert!(why.contains("in doubt"), "{why}");
     let records = vec![b"one".to_vec(), b"two".to_vec()];
-    let appended = member.handle(&Request::Append { group: 1, epoch, records: records.clone() }, false);
+    let appended = member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false);
     assert_eq!(appended, Answer::Appended { view, positions: vec![Lsn(epoch + 1), Lsn(epoch + 2)] });
-    let stale = member.handle(&Request::Append { group: 1, epoch: epoch + 9, records }, false);
+    let stale = member.handle(&Request::Append { group: 1, epoch: epoch + 9, nonce: 7, records }, false);
     assert_eq!(stale, Answer::Refused(Refusal::Fenced(epoch)));
     turns(&member, 3);
     let read = member.handle(&Request::Read { group: 1, from: Lsn(0), most: 1_u32 << 20_u32 }, false);
@@ -140,7 +140,7 @@ fn a_member_keeps_its_claim_and_floor() {
     let member = member(&fs, true);
     let (_, epoch) = claimed(&member);
     let records = vec![b"one".to_vec(), b"two".to_vec()];
-    assert!(matches!(member.handle(&Request::Append { group: 1, epoch, records: records.clone() }, false), Answer::Appended { .. }));
+    assert!(matches!(member.handle(&Request::Append { group: 1, epoch, nonce: 7, records: records.clone() }, false), Answer::Appended { .. }));
     let floor = Lsn(epoch + 2);
     assert_eq!(member.handle(&Request::Floor { group: 1, through: floor }, false), Answer::Done);
     turns(&member, 3);
@@ -156,7 +156,7 @@ fn a_member_keeps_its_claim_and_floor() {
     let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
     let Answer::Claimed { at: later, .. } = next else { panic!("{next:?}") };
     assert!(later.0 > epoch);
-    let fenced = again.handle(&Request::Append { group: 1, epoch, records }, false);
+    let fenced = again.handle(&Request::Append { group: 1, epoch, nonce: 7, records }, false);
     assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later.0)));
 }
 
@@ -179,7 +179,9 @@ fn sweep(plan: &turborel_test_support::replication::sim::Plan, seeds: std::ops::
 /// members, each the real driver over the real relay, meet lost, doubled
 /// and late frames, partitions, crashes and failing disks, in calm runs
 /// and in storms. Two writers claim the group in turn and append and sync
-/// through the real wire and handler, requests and answers lost. Every
+/// through the real wire and handler, requests and answers lost, one of
+/// them appending before it knows its claim committed, which the service
+/// refuses until it is. Every
 /// record told synced is committed once, none twice, each after its
 /// writer's claim with no other between, and a read gives them all in
 /// order. Across the seeds, writers are fenced and syncs held in doubt.
@@ -191,4 +193,5 @@ fn the_log_service_stays_safe_under_faults() {
     assert!(reports.iter().map(|r| r.synced).sum::<u64>() > 1000, "{reports:?}");
     assert!(reports.iter().any(|r| r.fenced > 0), "a writer is fenced");
     assert!(reports.iter().any(|r| r.doubted > 0), "a sync is held in doubt");
+    assert!(reports.iter().any(|r| r.unsettled > 0), "an append under a claim not committed is refused");
 }

@@ -44,7 +44,11 @@ The relay appends a writer's records only under the epoch in force and
 refuses the others as fenced. Since the claim and the append are ordered
 by the one log, a writer once claimed past appends nothing more, which
 is the fencing a range needs and the reason the claim is a record and
-not a message. The relay keeps the claim in force, the floor and the
+not a message. An append names the writer's nonce beside its epoch, and
+the relay refuses it as unsettled while the claim is not committed,
+whatever the client does. A position names one record only once it is
+committed, and a claim a later view replaced leaves its position to
+another writer's. The relay keeps the claim in force, the floor and the
 position it holds the log through in a file of its own, so a member
 opened again knows them without reading its journal through. As a
 backup it is given the committed records and takes the claims and floors
