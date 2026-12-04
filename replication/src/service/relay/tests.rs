@@ -72,7 +72,7 @@ fn a_relay_keeps_the_claim_and_the_floor() {
     assert_eq!(again.reopen().unwrap(), Lsn(6));
     assert_eq!(relay.replay(&mut std::iter::empty::<Result<(Lsn, Vec<u8>)>>()).unwrap(), Lsn(0), "nothing given");
     let export = relay.export().unwrap();
-    assert!(export.files().first().is_none());
+    assert_eq!(export.files().len(), 0);
     let (other, other_fs) = self::relay();
     assert_eq!(other.import(export).unwrap(), Lsn(6));
     assert_eq!(other.state(), kept);

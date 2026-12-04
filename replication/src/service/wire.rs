@@ -57,12 +57,16 @@ pub enum Request {
         /// The records, in order.
         records: Vec<Vec<u8>>,
     },
-    /// Answer once `group`'s log is committed through `through`.
+    /// Answer once `group`'s log is committed through `through`, appended
+    /// in view `view`. A primary of another view refuses it, as the record
+    /// may have been replaced (RULES.md D3102).
     Sync {
         /// The group.
         group: u64,
         /// The position.
         through: Lsn,
+        /// The view the record was appended in.
+        view: u64,
     },
     /// The records of `group`'s log committed from `from`, of about `most`
     /// bytes.
@@ -173,15 +177,20 @@ pub enum Answer {
     Done,
     /// What the node holds of the group.
     Status(Status),
-    /// The claim taken, its epoch and the position of its record.
+    /// The claim taken, the position of its record its epoch.
     Claimed {
-        /// The epoch.
-        epoch: u64,
-        /// Its record's position, before which every record is final.
+        /// The view of the primary that appended it, as a sync names.
+        view: u64,
+        /// Its record's position, the claim's epoch.
         at: Lsn,
     },
-    /// The positions the records appended took, in order.
-    Appended(Vec<Lsn>),
+    /// The positions the records appended took, in order, in a view.
+    Appended {
+        /// The view of the primary that appended them.
+        view: u64,
+        /// Their positions.
+        positions: Vec<Lsn>,
+    },
     /// Through where the log is committed now, at least the position asked.
     Synced(Lsn),
     /// The records read, each its position and bytes, and through where
@@ -244,7 +253,11 @@ impl Request {
                     out.put_counted(record)?;
                 }
             }
-            Request::Sync { through: at, .. } | Request::Floor { through: at, .. } => out.put_u64(at.0),
+            Request::Sync { through, view, .. } => {
+                out.put_u64(through.0);
+                out.put_u64(*view);
+            }
+            Request::Floor { through: at, .. } => out.put_u64(at.0),
             Request::Read { from, most, .. } => {
                 out.put_u64(from.0);
                 out.put_u32(*most);
@@ -292,7 +305,7 @@ impl Request {
             kinds::CREATE => Request::Create { group },
             kinds::CLAIM => Request::Claim { group, nonce: r.u64()?, address: r.str()? },
             kinds::APPEND => Request::Append { group, epoch: r.u64()?, records: records(&mut r)? },
-            kinds::SYNC => Request::Sync { group, through: Lsn(r.u64()?) },
+            kinds::SYNC => Request::Sync { group, through: Lsn(r.u64()?), view: r.u64()? },
             kinds::READ => Request::Read { group, from: Lsn(r.u64()?), most: r.u32()? },
             kinds::FLOOR => Request::Floor { group, through: Lsn(r.u64()?) },
             kinds::PIN => Request::Pin { group, holder: r.u64()? },
@@ -324,11 +337,12 @@ impl Answer {
         match self {
             Answer::Done => {}
             Answer::Status(status) => put_status(&mut out, status),
-            Answer::Claimed { epoch, at } => {
-                out.put_u64(*epoch);
+            Answer::Claimed { view, at } => {
+                out.put_u64(*view);
                 out.put_u64(at.0);
             }
-            Answer::Appended(positions) => {
+            Answer::Appended { view, positions } => {
+                out.put_u64(*view);
                 out.put_u32(turborel::bytes::count_of(positions.len()));
                 for at in positions {
                     out.put_u64(at.0);
@@ -360,7 +374,7 @@ impl Answer {
             Answer::Done => kinds::DONE,
             Answer::Status(_) => kinds::STATUS_IS,
             Answer::Claimed { .. } => kinds::CLAIMED,
-            Answer::Appended(_) => kinds::APPENDED,
+            Answer::Appended { .. } => kinds::APPENDED,
             Answer::Synced(_) => kinds::SYNCED,
             Answer::Records { .. } => kinds::RECORDS,
             Answer::Pinned(_) => kinds::PINNED,
@@ -381,10 +395,11 @@ impl Answer {
         let answer = match r.u8()? {
             kinds::DONE => Answer::Done,
             kinds::STATUS_IS => Answer::Status(status(&mut r)?),
-            kinds::CLAIMED => Answer::Claimed { epoch: r.u64()?, at: Lsn(r.u64()?) },
+            kinds::CLAIMED => Answer::Claimed { view: r.u64()?, at: Lsn(r.u64()?) },
             kinds::APPENDED => {
+                let view = r.u64()?;
                 let count = r.u32()?;
-                Answer::Appended((0..count).map(|_| r.u64().map(Lsn)).collect::<Result<_>>()?)
+                Answer::Appended { view, positions: (0..count).map(|_| r.u64().map(Lsn)).collect::<Result<_>>()? }
             }
             kinds::SYNCED => Answer::Synced(Lsn(r.u64()?)),
             kinds::RECORDS => read_records(&mut r)?,

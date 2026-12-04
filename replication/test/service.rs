@@ -71,7 +71,7 @@ fn member(fs: &Arc<dyn FileSystem>, new: bool) -> LogMember {
         retain_bytes: 0,
     };
     let member = LogMember::open(1, &files, joined(fs)).unwrap();
-    for _ in 0..500 {
+    for _ in 0_u32..500_u32 {
         if member.status().serving {
             break;
         }
@@ -89,52 +89,72 @@ fn turns(member: &LogMember, count: u32) {
     }
 }
 
+/// The claim of writer 7 on `member`, synced: its view and epoch.
+fn claimed(member: &LogMember) -> (u64, u64) {
+    let claimed = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
+    let Answer::Claimed { view, at } = claimed else { panic!("{claimed:?}") };
+    assert_eq!(member.driver().serving(), Some(view));
+    turns(member, 3);
+    assert_eq!(member.handle(&Request::Sync { group: 1, through: at, view }, true), Answer::Synced(at));
+    (view, at.0)
+}
+
 /// Verifies: [EXTENSION] RULES.md D3100, D3101, D3102. A member alone,
 /// new, serves. A writer's claim takes the position of its record as its
-/// epoch, and synced, is committed. The writer appends at that epoch, and a
-/// writer of no claim in force is fenced. The committed records are read
-/// without the claim, each at its position, and a sync answers once its
-/// position is committed. A floor lets the records below it go, and a
-/// read from before it is refused. Opened again from its files, the member
-/// knows the claim and the floor, and fences the writer before a new claim.
+/// epoch, and synced, is committed. A sync naming another view is refused
+/// as in doubt. The writer appends at that epoch, and a writer of no claim
+/// in force is fenced. The committed records are read without the claim,
+/// each at its position. A request of a page node's is refused.
 #[test]
-fn a_member_serves_a_writer_and_keeps_its_claim() {
+fn a_member_serves_the_writer_of_its_claim() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let member = member(&fs, true);
-    let claimed = member.handle(&Request::Claim { group: 1, nonce: 7, address: "c1:7400".into() }, false);
-    let Answer::Claimed { epoch, at } = claimed else { panic!("{claimed:?}") };
-    assert_eq!(Lsn(epoch), at);
-    turns(&member, 3);
-    assert_eq!(member.handle(&Request::Sync { group: 1, through: at }, true), Answer::Synced(at));
+    let (view, epoch) = claimed(&member);
+    let ended = member.handle(&Request::Sync { group: 1, through: Lsn(epoch), view: view + 1 }, true);
+    let Answer::Refused(Refusal::Failed(why)) = ended else { panic!("{ended:?}") };
+    assert!(why.contains("in doubt"), "{why}");
     let records = vec![b"one".to_vec(), b"two".to_vec()];
     let appended = member.handle(&Request::Append { group: 1, epoch, records: records.clone() }, false);
-    assert_eq!(appended, Answer::Appended(vec![Lsn(at.0 + 1), Lsn(at.0 + 2)]));
-    let stale = member.handle(&Request::Append { group: 1, epoch: epoch + 9, records: records.clone() }, false);
+    assert_eq!(appended, Answer::Appended { view, positions: vec![Lsn(epoch + 1), Lsn(epoch + 2)] });
+    let stale = member.handle(&Request::Append { group: 1, epoch: epoch + 9, records }, false);
     assert_eq!(stale, Answer::Refused(Refusal::Fenced(epoch)));
     turns(&member, 3);
-    let read = member.handle(&Request::Read { group: 1, from: Lsn(0), most: 1 << 20 }, false);
+    let read = member.handle(&Request::Read { group: 1, from: Lsn(0), most: 1_u32 << 20_u32 }, false);
     let Answer::Records { committed, records: held } = read else { panic!("{read:?}") };
-    assert!(committed >= Lsn(at.0 + 2), "{committed:?}");
-    assert_eq!(held, [(Lsn(at.0 + 1), b"one".to_vec()), (Lsn(at.0 + 2), b"two".to_vec())]);
+    assert!(committed >= Lsn(epoch + 2), "{committed:?}");
+    assert_eq!(held, [(Lsn(epoch + 1), b"one".to_vec()), (Lsn(epoch + 2), b"two".to_vec())]);
     let status = member.status();
     assert_eq!((status.epoch, status.leader.as_str()), (epoch, "c1:7400"));
-
-    assert_eq!(member.handle(&Request::Floor { group: 1, through: Lsn(at.0 + 2) }, false), Answer::Done);
-    turns(&member, 3);
-    assert_eq!(member.status().floor, Lsn(at.0 + 2));
-    let gone = member.handle(&Request::Read { group: 1, from: Lsn(1), most: 1 << 20 }, false);
-    let Answer::Refused(Refusal::Failed(why)) = gone else { panic!("{gone:?}") };
-    assert!(why.contains("let go"), "{why}");
     let store = member.handle(&Request::List { group: 1, prefix: String::new() }, false);
     assert!(matches!(store, Answer::Refused(Refusal::Failed(_))));
+}
+
+/// Verifies: [EXTENSION] RULES.md D3101. A floor lets the records below it
+/// go, and a read from before it is refused. Opened again from its files,
+/// the member knows the claim and the floor, and a new claim fences the
+/// writer of the one before.
+#[test]
+fn a_member_keeps_its_claim_and_floor() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let member = member(&fs, true);
+    let (_, epoch) = claimed(&member);
+    let records = vec![b"one".to_vec(), b"two".to_vec()];
+    assert!(matches!(member.handle(&Request::Append { group: 1, epoch, records: records.clone() }, false), Answer::Appended { .. }));
+    let floor = Lsn(epoch + 2);
+    assert_eq!(member.handle(&Request::Floor { group: 1, through: floor }, false), Answer::Done);
+    turns(&member, 3);
+    assert_eq!(member.status().floor, floor);
+    let gone = member.handle(&Request::Read { group: 1, from: Lsn(1), most: 1_u32 << 20_u32 }, false);
+    let Answer::Refused(Refusal::Failed(why)) = gone else { panic!("{gone:?}") };
+    assert!(why.contains("let go"), "{why}");
     drop(member);
 
     let again = self::member(&fs, false);
-    let status = again.status();
-    assert_eq!((status.epoch, status.floor), (epoch, Lsn(at.0 + 2)));
+    let kept = again.status();
+    assert_eq!((kept.epoch, kept.floor), (epoch, floor));
     let next = again.handle(&Request::Claim { group: 1, nonce: 8, address: "c2:7400".into() }, false);
-    let Answer::Claimed { epoch: later, .. } = next else { panic!("{next:?}") };
-    assert!(later > epoch);
+    let Answer::Claimed { at: later, .. } = next else { panic!("{next:?}") };
+    assert!(later.0 > epoch);
     let fenced = again.handle(&Request::Append { group: 1, epoch, records }, false);
-    assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later)));
+    assert_eq!(fenced, Answer::Refused(Refusal::Fenced(later.0)));
 }

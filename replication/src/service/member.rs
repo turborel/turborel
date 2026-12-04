@@ -206,14 +206,18 @@ impl LogMember {
             Request::Status { .. } => Ok(Answer::Status(self.status())),
             Request::Create { .. } => Ok(Answer::Done),
             Request::Claim { nonce, address, .. } => {
+                let view = self.driver.serving().ok_or_else(not_serving)?;
                 let at = self.relay.claim(*nonce, address)?;
-                Ok(Answer::Claimed { epoch: at.0, at })
+                Ok(Answer::Claimed { view, at })
             }
-            Request::Append { epoch, records, .. } => Ok(match self.relay.append(*epoch, records)? {
-                Taken::At(positions) => Answer::Appended(positions),
-                Taken::Fenced(epoch) => Answer::Refused(Refusal::Fenced(epoch)),
-            }),
-            Request::Sync { through, .. } => self.sync(*through, wait),
+            Request::Append { epoch, records, .. } => {
+                let view = self.driver.serving().ok_or_else(not_serving)?;
+                Ok(match self.relay.append(*epoch, records)? {
+                    Taken::At(positions) => Answer::Appended { view, positions },
+                    Taken::Fenced(epoch) => Answer::Refused(Refusal::Fenced(epoch)),
+                })
+            }
+            Request::Sync { through, view, .. } => self.sync((*through, *view), wait),
             Request::Read { from, most, .. } => self.read(*from, *most),
             Request::Floor { through, .. } => self.relay.set_floor(*through).map(|_| Answer::Done),
             Request::Pin { .. } | Request::Unpin { .. } | Request::Get { .. } | Request::List { .. } | Request::Size { .. } => {
@@ -222,16 +226,17 @@ impl LogMember {
         }
     }
 
-    /// Answers once `through` is committed, at once if it is or `wait`
-    /// says not to wait. A member serving as no primary answers only what
-    /// it was given.
-    fn sync(&self, through: Lsn, wait: bool) -> Result<Answer> {
-        let committed = self.committed();
-        if committed >= through {
-            return Ok(Answer::Synced(committed));
+    /// Answers once `through`, appended in `view`, is committed, at once
+    /// if `wait` says not to wait. Only the primary of that view answers:
+    /// of another, the record at `through` may be another's, so its writer
+    /// holds its commit in doubt (RULES.md D3102).
+    fn sync(&self, (through, view): (Lsn, u64), wait: bool) -> Result<Answer> {
+        let serving = self.driver.serving().ok_or_else(not_serving)?;
+        if serving != view {
+            return Err(in_doubt(through, view));
         }
         let log = self.relay.log().ok_or_else(not_serving)?;
-        if wait {
+        if wait && self.committed() < through {
             log.sync(through)?;
         }
         Ok(Answer::Synced(self.committed()))
@@ -260,6 +265,14 @@ impl LogMember {
         }
         Ok(Answer::Records { committed, records })
     }
+}
+
+/// The error of a sync of a record a primary of an earlier view appended.
+fn in_doubt(through: Lsn, view: u64) -> SqlError {
+    SqlError::new(
+        turborel::error::Code::Connection,
+        format!("[EXTENSION] RULES.md D3102: the record at {} was appended in view {view}, which ended, so it is in doubt", through.0),
+    )
 }
 
 /// \[EXTENSION\] The directory of group `group`'s member within a node's
