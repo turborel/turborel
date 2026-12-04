@@ -35,7 +35,11 @@ impl Database {
         };
         self.change(|st| {
             st.reopening = Some(reopening);
-            st.install(&image.snapshot)
+            st.install(&image.snapshot)?;
+            // [EXTENSION] RULES.md D2985. A record of the log is taken from
+            // the image's position on, as the image holds those before.
+            st.ran.statement_log.install(&image.snapshot.statement_logs.1, image.through.0);
+            Ok(())
         })?;
         let snapshot = self.snapshot()?;
         let logged = |s: &&Arc<dyn TableStorage>| s.capabilities().persistence == Persistence::Logged;

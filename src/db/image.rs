@@ -174,7 +174,7 @@ impl Image {
         }
         crate::db::users::put_sign_ins(&mut out, &self.snapshot.sign_ins);
         crate::db::users::put_default_roles(&mut out, &self.snapshot.default_roles);
-        let (logs, entries, _) = &self.snapshot.statement_logs;
+        let (logs, entries) = &self.snapshot.statement_logs;
         crate::db::users::put_kept(&mut out, logs, entries);
         Ok(out)
     }
@@ -256,8 +256,7 @@ impl Image {
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         snapshot.sign_ins = crate::db::users::sign_ins(&mut r)?;
         snapshot.default_roles = crate::db::users::default_roles(&mut r)?;
-        let (logs, entries) = crate::db::users::statement_logs(&mut r)?;
-        snapshot.statement_logs = (logs, entries, through.0);
+        snapshot.statement_logs = crate::db::users::statement_logs(&mut r)?;
         r.finish()?;
         Ok(Image {
             features,
@@ -324,25 +323,37 @@ mod tests {
         assert_eq!(Image::clean_through(&image(false).encode().unwrap()), None);
     }
 
-    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731. How each user
-    /// signs in, and then each user's default role, are kept at an image's
-    /// end and read back. An image that ends before the default roles, or
-    /// before both, as one written before there were any, reads whole
-    /// with none kept, so its users sign in as their verifiers say and
-    /// have no default role.
+    /// Verifies: [EXTENSION] RULES.md D2602, D2730, D2731, D2981, D2985. How
+    /// each user signs in, then each user's default role, then whose log of
+    /// statements is on and the log's entries, are kept at an image's end
+    /// and read back. An image that ends before the logs, before the
+    /// default roles too, or before all three, as one written before there
+    /// were any, reads whole with none kept, so its users sign in as their
+    /// verifiers say, have no default role and no log.
     #[test]
     fn an_image_keeps_how_users_sign_in_and_their_default_roles_at_its_end() {
         let mut kept = image(true);
         kept.snapshot.sign_ins = vec![("ANN".into(), crate::db::SignIn::Certificate)];
         kept.snapshot.default_roles = vec![("ANN".into(), "CLERK".into())];
+        let entry = crate::db::LoggedStatement {
+            user: "BOB".into(),
+            text: "COMMIT".into(),
+            began: 1,
+            ended: 2,
+            state: crate::error::SqlState::SUCCESSFUL_COMPLETION,
+            rows: 0,
+        };
+        kept.snapshot.statement_logs = (vec!["BOB".into()], vec![(70, std::sync::Arc::new(entry))]);
         let bytes = kept.encode().unwrap();
         let read = Image::decode(&bytes, &TypeRegistry::default()).unwrap();
         assert_eq!((&read.snapshot.sign_ins, &read.snapshot.default_roles), (&kept.snapshot.sign_ins, &kept.snapshot.default_roles));
+        assert_eq!(read.snapshot.statement_logs, kept.snapshot.statement_logs);
         let none = image(true).encode().unwrap();
-        for cut in [4, 8] {
+        for cut in [8, 12, 16] {
             let older = &none[..none.len() - cut];
             let old = Image::decode(older, &TypeRegistry::default()).unwrap();
-            let empty = old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
+            let logs = old.snapshot.statement_logs.0.is_empty() && old.snapshot.statement_logs.1.is_empty();
+            let empty = logs && old.snapshot.sign_ins.is_empty() && old.snapshot.default_roles.is_empty();
             assert!(empty && old.indexes == image(true).indexes, "an older image reads whole, cut by {cut}");
         }
     }
