@@ -23,8 +23,9 @@ their encoding with no I/O, so the server and the client share one codec
 and tests check it byte by byte. The server never depends on the client,
 nor the client on the server. The core depends on nothing (D3).
 Cryptography comes from vetted crates in the server, in the client and
-the protocol crate under their features, and in plug-ins, and never in
-the core (D26).
+the protocol crate under their features, in the program for the
+certificates its `tls init` makes, and in plug-ins, and never in the
+core (D26, D3215).
 
 The core knows nothing of a server. It has one contract a server fills,
 `ServedConnections`, which lets an owner end or cancel a connection by
@@ -237,7 +238,11 @@ watch looks at a copy of the connection's socket while a worker has the
 stream, and a client gone has its statement canceled and its session
 rolled back (D335). TCP keepalive finds a machine that is gone without
 closing anything (D42). A client that closes its side after its requests
-still hears every reply (D234).
+still hears every reply (D234). The server ends its own side the same
+way. Every connection it closes is shut down first and then read a
+bounded while, until its client closes, so the close resets nothing and
+the client reads the last reply, a refusal among them, on every platform
+(D3090).
 
 An operator ends or cancels a connection by its id (D42). A cancel from
 the client comes on a second connection that carries only the key Ready
@@ -273,7 +278,12 @@ A user the owner grants USER_ADMIN manages the other users but the
 holders and itself, and sees their connections. Its power is read from
 the grants as each statement runs, never from the role a session set,
 so a revoke takes it at the holder's next statement on every member
-(D2742).
+(D2742). OPERATOR, MONITOR and BACKUP are read the same way, so the
+owner's revoke of OPERATOR refuses the holder's next SET DATABASE or
+move of the primary on whichever member serves it (D3006). The node's
+operator also changes the storage limit and the client authorities with
+no session, as SIGHUP takes them again from the configuration file
+beside the hold (D3007).
 
 A commit's completion carries the log position of its commit record.
 A session on a replica may name that position and have each statement
@@ -425,7 +435,7 @@ the shared listener for nothing a database needs.
 - Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
-  D1415, D1417, D1427, D1550, D1551, D1552, D1619 and D2755 to D2759
+  D1415, D1417, D1427, D1550, D1551, D1552, D1619, D2755 to D2759 and D3215
   in RULES.md.
 - The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
   `Protocol`, `Listener` and `Authenticator`.

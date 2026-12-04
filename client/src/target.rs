@@ -240,6 +240,27 @@ pub fn connect_offering(
     log_in(target, opened, (user, mechanism), (timeouts, offer))
 }
 
+/// Connects to the server at `target` as `connect_offering` does, but as
+/// `TlsMode::Prefer` asks (RULES.md D204). Of a `Target::Tls` whose
+/// server is reached and whose handshake fails, it connects again to the
+/// same address over plain TCP, where a secret mechanism is refused
+/// before anything is sent.
+///
+/// # Errors
+///
+/// As `connect_offering`'s.
+pub fn connect_preferring(
+    target: &Target,
+    (user, mechanism): (&str, &mut dyn Mechanism),
+    (timeouts, offer): (Timeouts, Offer),
+) -> Result<Connection<Box<dyn Duplex>>> {
+    let (reached, opened) = target.opened_preferring(timeouts.connect)?;
+    if reached.is_plain_tcp() {
+        in_the_clear(mechanism)?;
+    }
+    log_in(&reached, opened, (user, mechanism), (timeouts, offer))
+}
+
 /// Logs in over `opened`, a stream to the server at `target`, as `user`,
 /// authenticated by `mechanism`, bound to its TLS channel if it has one,
 /// asking for what `offer` asks.

@@ -22,7 +22,6 @@ fn a_user_sees_the_counts_of_the_tables_it_holds_a_privilege_on() {
     x.commit().unwrap();
     assert_eq!(rows(&y, tables).unwrap(), ["U"], "the table granted");
     let owner = db.session("OWNER");
-    owner.run("CREATE ROLE MONITOR").unwrap();
     owner.run("GRANT MONITOR TO Y").unwrap();
     owner.commit().unwrap();
     assert_eq!(rows(&y, tables).unwrap(), ["T", "U"], "MONITOR shows them all");

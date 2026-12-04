@@ -6,6 +6,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
        turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... alone
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
+       turboreld --dir PATH tls init [--name NAME]...
        turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
                  [--until-time 'YYYY-MM-DD HH:MM:SS' | --until-lsn N | --until-point NAME]
        turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
@@ -36,7 +37,7 @@ standard input or --password-file:
   user password NAME        a user's new password
   user drop NAME            drop a user
   user owner NAME           make a user the database's owner
-  user grant NAME ROLE      grant a user MONITOR or BACKUP, the owner making the role if missing
+  user grant NAME ROLE      grant a user MONITOR or BACKUP, as the owner
   user list                 every user, the owner marked
   user recover              the owner's new password, its old one lost; on a member of a
                             replica group, stopped, staged for the group's primary to log
@@ -46,6 +47,11 @@ A member of a replica group, stopped, taken out of it as a new group of one that
 its data, as it next starts with REPLICATION.MEMBERS naming it alone; the group may then
 grow again by ALTER DATABASE REPLICATION MEMBERS:
   alone
+
+The database made a certificate authority of its own, on a database no server holds:
+a certificate it signs for this machine's loopback and each --name, SERVER.TLS ON with
+it, and the authority's file, PATH/tls/ca.pem, for clients to trust (--tls, tls_roots):
+  tls init [--name NAME]...
 
 A table's rows sealed again, through the encodings it names now, on a database no
 server holds: then a key it named before may be retired:

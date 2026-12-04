@@ -11,7 +11,6 @@ use turborel::db::Database;
 use turborel_cli::{Credentials, Dialer, Importing, Input, Io, Server, Terminal, Tls};
 use turborel_client::agent::Agent;
 use turborel_client::import::{Dialect, Import};
-use turborel_client::settings::TlsOffer;
 
 use crate::common::{Closed, Running, Scratch, command, options, pki, ran, start};
 use crate::sessions::with_passwords;
@@ -198,13 +197,7 @@ fn a_password_typed_proves_each_job() {
     let mut given = options(&server, vec![Input::Import(rows), command("SELECT COUNT(*) FROM T")]);
     given.user = "ann".into();
     given.credentials = Credentials::Ask;
-    let tls = Tls {
-        roots: Some(pki.authority.clone()),
-        system: false,
-        name: Some("localhost".into()),
-        identity: None,
-        offer: TlsOffer::default(),
-    };
+    let tls = Tls { roots: Some(pki.authority.clone()), name: Some("localhost".into()), ..Tls::default() };
     given.server = Server::Tcp { host: "127.0.0.1".into(), port: server.address.port(), tls: Some(tls) };
     given.import = Some(Importing { jobs: 3, ..into_t(false) });
     let connection = turborel_cli::connect(&given, || Ok("ann's".into())).unwrap();

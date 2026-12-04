@@ -2,7 +2,6 @@
 //! default as a replica (RULES.md R-TEST-1, R-TEST-2). They reach the
 //! opener's private state, the node of each database it opened.
 
-use std::net::TcpListener;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -60,10 +59,10 @@ fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     let scratch = Scratch::new("turboreld-served-settling");
     let dir = scratch.path("sales");
-    let held: Vec<TcpListener> = (0_u8..3).map(|_| TcpListener::bind("127.0.0.1:0").unwrap()).collect();
-    let ports: Vec<u16> = held.iter().map(|l| l.local_addr().unwrap().port()).collect();
-    // Member 1 listens at its own; the others' are held, never answering.
-    let others: Vec<TcpListener> = held.into_iter().skip(1).collect();
+    let ports = turborel_test_support::ports::ports(3);
+    // Member 1 listens at its own, and the others' stay held, never
+    // answering, until the end (RULES.md D3230).
+    turborel_test_support::ports::release(ports[0]);
     own_file(&dir, &ports);
     let runtime = turborel_server::runtime::runtime(None).unwrap();
     let Command::Serve(mut config) = parse(&["--memory".to_owned()]).unwrap() else { panic!("not a server") };
@@ -90,5 +89,5 @@ fn a_replica_served_begins_its_work_once_the_server_serves_it() {
     assert!(changed.is_some_and(|c| c.is_ok()), "the definitions are free until the server serves it");
     assert!(closed.is_some_and(|c| c.is_ok()), "a close ends the work waiting for the group");
     assert!(waiting.recv_timeout(PATIENCE).is_ok(), "a change behind the work ends with it");
-    drop(others);
+    ports.iter().skip(1).for_each(|p| turborel_test_support::ports::release(*p));
 }

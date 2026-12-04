@@ -23,7 +23,8 @@ fn config(line: &str) -> Config {
         | Command::Reseal(config, _)
         | Command::Rekey(config)
         | Command::Alone(config)
-        | Command::Backup(config, _) => config,
+        | Command::Backup(config, _)
+        | Command::Tls(config, _) => config,
         Command::Help | Command::Version => panic!("help"),
     }
 }
@@ -67,10 +68,9 @@ fn an_operator_manages_users() {
     assert!(refused.contains("--dir"), "{refused}");
 }
 
-/// Verifies: [DESIGN] RULES.md D520, D2481, D2484. With no session, an
-/// operator adds a user granted MONITOR, and grants BACKUP to another, the
-/// owner creating each role as it is missing and the second grant of a
-/// role finding it there. Each user then holds its role as the owner gives
+/// Verifies: [DESIGN] RULES.md D520, D2481, D2484, D3000. With no session,
+/// an operator adds a user granted MONITOR, and grants BACKUP and MONITOR
+/// to another, as the owner, each a role of every database. Each user then holds its role as the owner gives
 /// it, BACKUP's holder taking a restore point and MONITOR's not. A role
 /// other than the two and a database with no owner are refused, saying
 /// why.
@@ -85,14 +85,13 @@ fn an_operator_grants_monitor_and_backup_offline() {
     assert_eq!(user(&dir, &grant("ann", "MONITOR", true), "ann's").unwrap(), "user ANN added and granted MONITOR\n");
     user(&dir, &UserCommand::Add { name: "bob".into(), owner: false }, "bob's").unwrap();
     assert_eq!(user(&dir, &grant("bob", "backup", false), "").unwrap(), "user BOB granted BACKUP\n");
-    assert_eq!(user(&dir, &grant("bob", "monitor", false), "").unwrap(), "user BOB granted MONITOR\n", "MONITOR made already");
+    assert_eq!(user(&dir, &grant("bob", "monitor", false), "").unwrap(), "user BOB granted MONITOR\n");
     assert!(user(&dir, &grant("bob", "ADMIN", false), "").unwrap_err().contains("MONITOR or BACKUP"));
     let db = turborel::db::Database::new();
     let fs: std::sync::Arc<dyn turborel::disk::io::FileSystem> = std::sync::Arc::new(turborel::disk::io::OsFileSystem);
     db.open_files(&fs, &dir, &turborel::db::OpenOptions::default()).unwrap();
     let (ann, bob) = (db.session("ANN"), db.session("BOB"));
     assert!(ann.may_monitor() && bob.may_monitor());
-    assert!(ann.owner_made_role("BACKUP") && db.session("OWN").owner_made_role("MONITOR"));
     let mut backups = bob.open_cursor("SELECT COUNT(*) FROM INFORMATION_SCHEMA.BACKUPS").unwrap();
     assert_eq!(backups.fetch().unwrap().unwrap()[0].to_string(), "0");
     drop(backups);

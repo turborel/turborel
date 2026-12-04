@@ -115,8 +115,20 @@ impl ServerCertVerifier for AnyName {
     }
 }
 
-/// The verifier of the authorities `files` trust.
-fn trusted(files: &TlsFiles) -> Result<Arc<WebPkiServerVerifier>> {
+/// The verifier of the authorities `files` trust, for `mode`, which
+/// verifies. None trusted is refused, saying how to trust one or to
+/// choose a weaker mode knowingly, as `verify-full` is the default and a
+/// first connection meets this (RULES.md D3213).
+fn trusted(files: &TlsFiles, mode: TlsMode) -> Result<Arc<WebPkiServerVerifier>> {
+    if files.roots.is_none() && !files.system_roots {
+        return Err(failed(&format!(
+            "[DESIGN] no certificate authority is trusted, and tls_mode {} verifies the server's certificate: name the PEM file of \
+             the authority that signed it by tls_roots (the turborel command's --tls FILE), or trust the platform's by \
+             tls_system_roots (--tls-system-roots), or choose a weaker tls_mode knowingly (--tls-mode), as require, which encrypts \
+             without verifying, or disable, which is plain TCP",
+            mode.word()
+        )));
+    }
     let store = roots(files.roots.as_deref(), files.system_roots)?;
     let built = WebPkiServerVerifier::builder_with_provider(Arc::new(store), provider()).build();
     built.map_err(|e| failed(&format!("[DESIGN] cannot make TLS: {e}")))
@@ -145,15 +157,16 @@ fn identity(files: &TlsFiles) -> Result<Option<CertifiedKey>> {
 /// # Errors
 ///
 /// A connection failure if a file cannot be read, `verify-ca` or
-/// `verify-full` is asked for with no authority trusted, or rustls
+/// `verify-full` is asked for with no authority trusted, saying how to
+/// trust one or to choose a weaker mode, or rustls
 /// cannot make it, as of no group offered. SQLSTATE 08001 if the
 /// certificate held in memory has expired. SQLCODE -910 if the credentials' lock is poisoned.
 pub fn config(mode: TlsMode, files: &TlsFiles) -> Result<Option<Arc<ClientConfig>>> {
     let verifier: Arc<dyn ServerCertVerifier> = match mode {
         TlsMode::Disable => return Ok(None),
         TlsMode::Prefer | TlsMode::Require => Arc::new(Unchecked(provider())),
-        TlsMode::VerifyCa => Arc::new(AnyName(trusted(files)?)),
-        TlsMode::VerifyFull => trusted(files)?,
+        TlsMode::VerifyCa => Arc::new(AnyName(trusted(files, mode)?)),
+        TlsMode::VerifyFull => trusted(files, mode)?,
     };
     let wants = offer::builder(&files.offer)?.dangerous().with_custom_certificate_verifier(verifier);
     let config = match identity(files)? {

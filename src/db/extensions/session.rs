@@ -72,10 +72,15 @@ impl Session {
     }
 
     /// Checks that the session may load an extension. Its user must own
-    /// the database, or none does.
+    /// the database, or none does. A holder of OPERATOR is refused with
+    /// SQLSTATE 42T01 (RULES.md D3004).
     pub(in crate::db) fn loading_allowed(&self) -> Result<()> {
-        let Some(owner) = self.db.owner()?.filter(|o| *o != *self.auth()) else { return Ok(()) };
-        let msg = format!("[EXTENSION] only the database's owner {owner} loads an extension, and {} is not it", self.auth());
+        let (st, me) = (self.db.snapshot()?, self.auth());
+        let Some(owner) = st.users.owner().filter(|o| *o != me.as_str()) else { return Ok(()) };
+        if let Some(refused) = st.operator_refused(&me, "extension statement") {
+            return Err(refused);
+        }
+        let msg = format!("[EXTENSION] only the database's owner {owner} loads an extension, and {me} is not it");
         Err(SqlError::new(Code::Privilege, msg))
     }
 
