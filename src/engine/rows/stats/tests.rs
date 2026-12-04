@@ -86,6 +86,98 @@ fn a_table_opened_gathers_its_first_statistics_as_a_plan_asks() {
     assert_eq!(table.gathered.passes(), 1, "made once");
 }
 
+/// Verifies: [DESIGN] RULES.md D3200. Asked as the maintenance on threads
+/// of its own asks (`statistics_first`), a table made gathers its first
+/// statistics on the thread of the plan that first asks once rows are
+/// committed to it, and they count its rows. No pass is made again. A
+/// regression test (R-TEST-7). Planned before the maintenance thread made
+/// its pass, a table of rows had none, and an equality on it was taken to
+/// keep a hundredth of its rows, none of a small table. MC/DC of the first
+/// pass takes rows committed (made) against none, and asked so (made)
+/// against asked as a plan under a policy run by the program. Once its
+/// changes outnumber the rows of its last pass and REFRESH_ROWS more, the
+/// asking plan makes the next pass too, and not before (D3202).
+#[test]
+fn a_table_made_gathers_its_first_statistics_once_rows_are_committed() {
+    let empty = table_of(0);
+    assert!(empty.statistics_first().is_none(), "no row committed");
+    assert_eq!(empty.gathered.passes(), 0);
+    let table = table_of(35);
+    assert!(table.statistics().is_none(), "not asked so");
+    let stats = table.statistics_first().expect("gathered by the asking");
+    assert!(stats.rows().is_some_and(|rows| (rows - 35.0_f64).abs() < 0.5_f64));
+    let value = Value::Exact(Decimal::new(7, 0));
+    let equal = stats.selectivity(1, crate::value::CompOp::Eq, &value).unwrap();
+    assert!((equal * 35.0_f64 - 3.5_f64).abs() < 0.6_f64, "about a tenth of the rows: {equal}");
+    assert_eq!(table.gathered.passes(), 1);
+    assert!(table.statistics_first().is_some());
+    assert_eq!(table.gathered.passes(), 1, "made once");
+    let number = |v: u64| Value::Exact(Decimal::new(i128::from(v), 0));
+    let more = |rows: u64| {
+        for n in 0..rows {
+            table.insert(NO_TRANSACTION, vec![number(n), number(n % 10), number(0)]).unwrap();
+        }
+    };
+    more(40);
+    assert!(table.statistics_first().is_some());
+    assert_eq!(table.gathered.passes(), 1, "40 changes of 35 rows: not past REFRESH_ROWS more");
+    more(60);
+    assert!(table.statistics().and_then(|s| s.rows()).is_some_and(|rows| rows < 36.0_f64), "not asked so");
+    let rows = table.statistics_first().and_then(|s| s.rows());
+    assert!(rows.is_some_and(|rows| (rows - 135.0_f64).abs() < 0.5_f64), "outgrown, gathered by the asking: {rows:?}");
+    assert_eq!(table.gathered.passes(), 2);
+}
+
+/// Verifies: [DESIGN] RULES.md D3202. A plan finding statistics outgrown
+/// while another thread makes a pass makes none itself, waits on nothing
+/// and takes no lock, planning by the statistics it has. While plans ask
+/// so, a round of the maintenance leaves an outgrown pass to them, and
+/// one asked to run now makes it. MC/DC of the round takes plans asking so
+/// (left) against a plan asking as under a program's policy (made), and
+/// `now` (made) against not.
+#[test]
+fn an_outgrown_pass_is_the_next_plans_and_no_plan_waits_for_one() {
+    use std::sync::atomic::Ordering;
+    let table = table_of(35);
+    assert!(table.statistics_first().is_some());
+    table.gathered.changed(1_000);
+    table.gathered.earliest.store(0, Ordering::Relaxed);
+    table.gathered.gathering.store(true, Ordering::Release);
+    let stats = table.statistics_first().expect("the statistics it has");
+    assert!(stats.rows().is_some_and(|rows| rows < 36.0_f64));
+    assert_eq!(table.gathered.passes(), 1, "made none itself");
+    assert!(table.gathered.first.try_lock().is_ok(), "took no lock");
+    table.gathered.gathering.store(false, Ordering::Release);
+    assert!(!table.gather_if_due(false), "left to the next plan");
+    assert!(table.statistics().is_some(), "asked as under a program's policy");
+    assert!(table.gather_if_due(false), "a round makes it");
+    table.gathered.changed(1_000);
+    assert!(table.statistics_first().is_some());
+    assert_eq!(table.gathered.passes(), 3, "the plan made it");
+    table.gathered.changed(10_000);
+    assert!(table.gather_if_due(true), "asked to now");
+}
+
+/// Verifies: [DESIGN] RULES.md D3201. Statistics whose pass found no row
+/// are not given while the table holds rows, as they would have every
+/// comparison keep none. Once the table holds none again they are. A
+/// regression test (R-TEST-7). An equality on a table of rows committed
+/// after such a pass was estimated to keep none. MC/DC of the condition
+/// takes no row found (the pass's) against some, and rows held against
+/// none.
+#[test]
+fn statistics_of_no_row_are_not_given_of_a_table_holding_rows() {
+    use std::sync::atomic::Ordering;
+    let table = table_of(0);
+    table.gather().unwrap();
+    assert!(table.statistics().is_some(), "an empty table's");
+    table.counted.live.store(5, Ordering::Release);
+    assert!(table.statistics().is_none(), "holding rows the pass did not see");
+    let full = table_of(5);
+    full.gather().unwrap();
+    assert!(full.statistics().is_some(), "a pass that found rows");
+}
+
 /// Verifies: [DESIGN] RULES.md D1158, D1092. A plan asking for a table
 /// opened's first statistics while the maintenance thread makes that
 /// pass waits for it and is given them, not planned without them.
