@@ -205,9 +205,9 @@ fn grown_while_written(
     // opened again in place, so its client connects again.
     assert_eq!(rows(&owner, "SELECT K FROM Y.T").err(), Some(Code::Connection));
     let mut nodes = vec![start(scratch, (2, &ports[..2]), None, runtime, false)];
+    writer.also(&nodes[0].db);
     assert!(eventually(|| joined(&nodes[0])), "member 2 joins: {:?}", nodes[0].kept.all());
     assert!(eventually(|| keys(db).len() > 10), "writes go on once member 2 joins: {:?}", nodes[0].kept.all());
-    writer.also(&nodes[0].db);
     let third = format!("ALTER DATABASE REPLICATION MEMBERS '{}'", members(ports, &[1, 2, 3]));
     assert!(asked(&[db, &nodes[0].db], &third), "member 3 is added");
     assert!(eventually(|| shown(db) == ["1", "2", "3"]), "member 3 is added: {:?}", shown(db));
@@ -216,8 +216,8 @@ fn grown_while_written(
     // begins no epoch (RULES.md D2939).
     assert!(asked(&[db, &nodes[0].db], &third), "the change asked again once done");
     nodes.push(start(scratch, (3, ports), None, runtime, false));
-    assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     writer.also(&nodes[1].db);
+    assert!(eventually(|| joined(&nodes[1])), "member 3 joins: {:?}", nodes[1].kept.all());
     let before = keys(db).len();
     assert!(eventually(|| keys(db).len() > before + 10), "writes go on once member 3 joins: {:?}", nodes[1].kept.all());
     assert_eq!(epoch(db), entered, "the change asked again began no epoch");
