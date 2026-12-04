@@ -6,8 +6,8 @@
 use super::builtin::{DATABASE, at_least, defined, whole};
 use super::{Definition, Key};
 
-/// MEMORY.LIMIT_BYTES, after the operator's hold.
-pub const MEMORY_LIMIT_BYTES: Key = Key(108);
+/// MEMORY.LIMIT_BYTES, after the targets of backups.
+pub const MEMORY_LIMIT_BYTES: Key = Key(109);
 
 /// The settings of the memory limit, in the order of their keys.
 pub(super) fn definitions() -> [Definition; 1] {

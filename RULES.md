@@ -1184,6 +1184,9 @@ as the core of its verification approach (§8).
 | D2793 | A user created takes its limits, its way of signing in and its default role in the record that makes it |
 | D2794 | A new verifier and the way of signing in that SIGN IN BY gives with it are one record |
 | D2795 | A user's record names in its flags what follows its verifier, and one of an earlier build reads as it did |
+| D2796 | The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has |
+| D2797 | A user's record takes the user's default role away by a flag of its own, and sets limits taken away |
+| D2798 | A user dropped may create roles no more by the record that drops it |
 | D2810 | The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second |
 | D2831 | A free waits out a latch or a pin on its page's frame a bounded while, as another thread may hold either for a moment |
 | D2840 | The domain of each subquery of a node is made of the node's own rows, through the left joins and projections earlier subqueries were unnested into |
@@ -1194,6 +1197,10 @@ as the core of its verification approach (§8).
 | D2900 | A page added to a hash table's chain is told from its pages' slots whether a key of it may pass a page, and only then are its entries read and counted |
 | D2901 | A statement that reads the CPU clock reads it in the first three spans of its work, and scales the CPU of the spans after from theirs by their time |
 | D2902 | A posting put in or taken from a full-text block rewrites it from its bytes read in place, encoded once when it fits |
+| D2903 | An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place |
+| D2904 | A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone |
+| D2905 | A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call |
+| D2906 | A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated |
 | D2910 | A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary |
 | D2911 | The recovery material is the member's directory, held under its lock and holding the group's journal, and the member's place in the group, and nothing more is asked |
 | D2912 | A staged recovery replaces only the owner's verifier its member noted as it first ran, so one asked again never undoes a later change |
@@ -1234,8 +1241,17 @@ as the core of its verification approach (§8).
 | D3036 | A statement on a set locks its schema, which a CREATE in it holds shared, and is logged as its text |
 | D3037 | A checkpoint's image keeps the future privileges at its end, and an image without them reads with none |
 | D3038 | INFORMATION_SCHEMA.FUTURE_PRIVILEGES shows them as USAGE_PRIVILEGES shows its rows |
+| D3050 | The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed |
+| D3051 | A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused |
+| D3052 | A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened |
+| D3053 | SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too |
+| D3054 | The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP |
+| D3055 | INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds |
 | D3080 | A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those |
+| D3081 | A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience |
 | D3090 | A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close |
+| D3230 | The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen |
+| D3231 | A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT |
 
 ### The project
 
@@ -4295,7 +4311,10 @@ new password ends none, since they proved themselves at login.
 The owner is a user, the first one created or another made owner, so a
 database never has users but no owner. The first user owns it in the
 record that makes it (D2791), and a user created takes its limits, way
-of signing in and default role in that record too (D2793). Only the owner runs
+of signing in and default role in that record too (D2793). The limits
+and default role one ALTER USER changes are one record too (D2796), and
+a user dropped may create roles no more by its record (D2798). Only the
+owner runs
 `CREATE USER`, `ALTER USER`, `DROP USER` and `ALTER DATABASE OWNER TO`
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
@@ -38502,6 +38521,44 @@ earlier build wrote sets bit 0 alone, or bits 0 and 1, and reads as it
 was written, its limits, way and role each a record of its own after
 it. So the log's format stays version 1.
 
+#### D2796. The limits and the default role one ALTER USER changes are one record, of the user with the verifier it has
+
+ALTER USER may change a user's limits and its default role in one
+statement (D1485, D2601). The limits were a record of their own and the
+role a record after it, each committed alone, so a log cut between them
+held the limits changed and the old role. The statement was refused as
+a connection lost or in doubt, and run again it changed nothing more.
+
+Both now go in one user's record with the verifier the user has, which
+replay sets as it was (`Database::change_user_properties`). A statement
+of one of them logs that record too. A new verifier, and a new way of
+signing in with one, are that record as before (D2794), and a way alone
+is the one record it was. The API's calls that set limits or a default
+role alone log the records of their own kinds as before.
+
+#### D2797. A user's record takes the user's default role away by a flag of its own, and sets limits taken away
+
+A user created takes no limit and no role it is not given, so its
+record named only what it gave (D2795). A user changed may have its
+limits and its role taken away. So a record that changes a user writes
+its limits whenever the statement names one, none of each taken away,
+and bit 5 of its flags takes the user's default role away. A record
+that sets both bit 4 and bit 5 is refused as corrupt (SQLCODE -916). No
+record of an earlier build sets bit 5, so the log's format stays
+version 1.
+
+#### D2798. A user dropped may create roles no more by the record that drops it
+
+A user dropped lost its leave to create roles (IW141) by a record of
+its own after the user's. That record asked that the user be there, and
+it was dropped already, so DROP USER of a user with the leave was
+refused and changed nothing. Now replay of the record that drops a user
+takes the leave away with its limits, its way of signing in and its
+default role (`Users::replay_user`), and no record follows. A log of an
+earlier build holds no such record either, as no such drop was made.
+So a user of the name created later may create no role until it is
+given leave.
+
 #### D2810. The ends of transactions ask for the maintenance job once until it takes the tables noted, and not while it waits out its second
 
 The end of a transaction that leaves a table with maintenance due notes
@@ -38736,6 +38793,72 @@ its count and its room that value is written, and only a block split
 encodes its two halves. The bytes written are those the owned postings
 gave, so the format is as it was. Decoding into owned postings stays for
 readers that keep them.
+
+#### D2903. An HNSW node's full vector is kept whole in a cell set once as it is appended, and a search measures it in place
+
+D1567 keeps an HNSW graph's nodes in arrays of atomics, so nodes are
+appended and lists written beside readers with no lock. A node's floats
+were words of those arrays, and a search copied a node's vector into a
+buffer one relaxed load at a time before measuring it. A relaxed load
+is never merged with its neighbours, so the copy of a vector of 64
+floats was 64 loads and stores where a plain slice is one copy or none,
+and a search of a wide beam spent a share of its time on them.
+
+A node's full vector is written once, as it is appended, and never
+changed after. So each node has a cell set once, holding its vector as
+a shared slice (`engine/hnsw/nodes.rs`). The append sets the cell before
+it publishes the node's count with release, so a reader that sees the
+node sees its vector, as before. A search reads the slice in place and
+the kernel measures it there, with no copy. A widened copy of the arrays
+shares each vector rather than copying it. A code stays in its atomic
+bytes, as codes are written again when a quantizer is trained. The
+memory a node is charged grows by its cell and its slice's counts
+(`VECTOR_CELL_BYTES`). Two other ways were weighed. A seqlock around a
+bulk copy still reads the words through atomics in safe code, so it
+buys nothing. A bulk load in the SIMD kernel crate would read memory
+that other threads write through atomics, which Rust's model makes a
+data race, so it is not taken. No unsafe code is added.
+
+#### D2904. A B-link index's search gives its entries from an iterator of its own whose step is inlined, boxed alone
+
+A search of a B-link index read each entry through a closure of
+`std::iter::from_fn`, mapped again to unwrap its key, and boxed. The
+compiler placed the closure's body in the map's call or out of it as
+the code around them changed, so a range read cost several percent more
+or less with no change of its own. The entries are now given by a
+struct of their own, `Within`, whose step is inlined, and a search
+boxes it in `Keys`, which unwraps the key in the same call
+(`index/blink/entries.rs`). Each entry is one call through the box,
+with the scan's step and the key's decoding in it. What is read and
+given is as before, so no test tells the two apart, and the benchmark
+of ranges is its check.
+
+#### D2905. A hash table finds a bucket's first page by inlined steps, and reads a segment's pages from its directory in a cold call
+
+D1497 reads a segment of a hash table's first pages from its directory
+the first time a bucket of it is used, so `slots` holds that read beside
+its lookup. With it in the same body, `slots`, `head` and `placed` grew
+past what the compiler inlines, and every probe of the table made three
+calls before it read a page. A key absent from the table, which a
+UNIQUE check looks for, costs little else, so the calls showed. The read
+of the directory is now a call of its own, cold and out of line
+(`slots_read` in `engine/hash/heads.rs`), and the three steps are
+inlined. What is read is as before, so no test tells the two apart, and
+the benchmark of absent keys is its check.
+
+#### D2906. A full-text search reads each document's number entry where it lies in its leaf, with nothing allocated
+
+A search of a full-text index gives each document it finds by its
+number's entry, a look up in the index's tree. Each look up built its
+key in a new vector, copied the entry's value out into another, and
+decoded the copy, so a search of a common word made two allocations and
+two frees for each of the thousands of documents it gave, and they were
+a tenth of its time. The tree now has `get_with`, which hands a reader
+the value where it lies in its leaf, under the leaf's latch, and gives
+what the reader makes of it (`engine/tree/write.rs`). A search builds
+the key on the stack and decodes the entry in place
+(`index/fulltext/search.rs`), and allocates nothing for it. What is
+given is as before.
 
 #### D2910. A replicated group's owner whose password is lost is given a new one by `turboreld user recover` on a stopped member's directory, staged there and logged by the group's primary
 
@@ -39304,6 +39427,108 @@ grantor is the user or an enabled role, as USAGE_PRIVILEGES does
 [ISO/IEC 9075:1992 §21.2.12]. There is no object name, as the objects
 are still to come.
 
+#### D3050. The node's BACKUP.TARGETS lists where BACKUP DATABASE and RESCAN BACKUP TARGET may go, empty allowing every target and ARCHIVE.TARGET always allowed
+
+A holder of BACKUP could send every byte of the database to any
+directory of the node, made if missing, or to any scheme a provider or an
+extension serves (D166, D2481). So a credential meant for scheduled
+backups could copy the database where the operator never chose, or fill
+a disk the database needs. The node's setting BACKUP.TARGETS bounds it
+(`settings/hold/targets.rs`). It lists locations, or prefixes of
+locations, parted by `;` as PLUGINS.DIRECTORIES is, a separator no
+location needs.
+
+BACKUP DATABASE and RESCAN BACKUP TARGET name a target, and each is held
+to the list before it opens the target (`db/backup/allowed.rs`). CREATE
+RESTORE POINT names none, its record going to the log and so to the
+archive, so it has nothing to hold. CREATE DATABASE COPY writes a store's
+copy for the owner, not a backup, and is left to its own privileges.
+
+Empty, as it is by default, allows every target, so a program that embeds
+the database and an existing node behave as before. ARCHIVE.TARGET is
+always allowed, as though listed, below it too, so a backup may go beside
+the archive the operator set without listing it twice. A program's own
+calls, `Database::backup` and the others, are the host's, as the list is,
+and are not held.
+
+#### D3051. A target is compared as its provider opens it, a directory resolved through its links and a scheme whole, and a `..` step is refused
+
+The list must hold what the provider will open, not what the text looks
+like (`backup/allowed.rs`). A location's scheme is the one `scheme_of`
+finds, or `dir` if it names none, so a bare path and `dir:PATH` are one
+location, and a drive's letter is a path's. The scheme is compared whole,
+in lower case as `Targets` keys its providers, so a listed scheme allows
+no scheme it begins and a listed directory allows no other scheme.
+
+A directory's path is made absolute against the process's directory, as
+the directory target takes it. The deepest part of it that is there is
+canonicalized, its links followed, and the rest, not there yet and so no
+link, is kept as written. A listed directory is resolved the same way,
+and holds the paths at or below it, a whole step at a time, so a sibling
+whose name it begins is not held. A link inside a listed directory to one
+outside resolves outside and is refused, and a link to nothing cannot be
+resolved and is refused. Another scheme's rest is compared as text, at or
+below the listed rest, a step being parted by `/` or `\`, as a provider's
+own paths are.
+
+A location with a `..` step is refused whatever it lands on, by either
+separator and of any scheme. A directory that is not there cannot be
+canonicalized, and another scheme's provider may take the step anywhere,
+so refusing the step is the one rule that holds for all. Comparing makes
+nothing and writes nothing, so a refusal leaves no trace. A link made
+between the comparison and the backup is outside what a statement can do,
+as SQL makes no link.
+
+#### D3052. A target the node does not allow is refused with SQLCODE -104 and SQLSTATE 42T02, before it is opened
+
+A refusal by the operator's bound is an access rule violation, as every
+refusal of a privilege is, so it is SQLCODE -104 of class 42. A subclass
+beginning with T is the implementation's [ISO/IEC 9075-2:2023 §24.1], and
+42T01 is taken (D2748), so it is 42T02 (`error/targets.rs`). A client
+tells it from the plain -104 of a user who may not back up at all. The
+check runs after the user's privilege is checked and before the target
+is opened, so a directory target is never made and no history entry is
+written.
+
+#### D3053. SET DATABASE of an ARCHIVE.TARGET the list does not hold is refused too
+
+ARCHIVE.TARGET is always allowed (D3050), and the owner sets it by SQL.
+Unbounded, the owner could set it anywhere, then archive the log there or
+back up to it, and the list would bound nothing. So SET DATABASE of
+ARCHIVE.TARGET is held to BACKUP.TARGETS alike, with SQLSTATE 42T02. The
+ARCHIVE.TARGET it replaces counts for nothing in that check, and an empty
+one, which archives nowhere, is taken. An ARCHIVE.TARGET the operator
+gives by `--set` or the configuration file is the host's and is taken as
+given.
+
+#### D3054. The owner is held to BACKUP.TARGETS with no exception, and the operator alone sets it, by `--set` or the configuration file, again on SIGHUP
+
+The list is the operator's bound on the node, as the hold is (D2485), so
+it is a node's setting that SQL never sets (`HOST_ONLY`). The owner is
+held to it as any holder of BACKUP is. An exception for the owner was
+weighed and declined. The owner is a user like any other at the node's
+edge, a credential that can leak, and its reach to other places is the
+same risk the list exists to bound. An operator who wants a target
+anywhere lists it.
+
+It is set by `--set` or the configuration file as the program starts.
+SIGHUP takes it again from the file with the hold (D2488,
+`turboreld/src/held.rs`), a value `--set` gave staying, and a line taken
+out putting it back to empty, as for each node's setting retaken
+(D3007). Windows has no SIGHUP, and there it changes with
+a restart.
+
+#### D3055. INFORMATION_SCHEMA.SERVER shows the node's BACKUP.TARGETS as it holds
+
+The operator needs to see what the node holds now, after a reload, from
+a client. INFORMATION_SCHEMA.SETTINGS shows it as every setting, with
+VALUE_SOURCE NODE once given, and SERVER, the view of the node's own
+state, shows it too, in its last column BACKUP_TARGETS
+(`server/src/shown/server.rs`). It is read as the row is, from the
+database's settings, so a SIGHUP's list shows at the next read. SERVER is
+for the owner and the holders of MONITOR, who see where backups may go and
+nothing they could change.
+
 #### D3080. A statement takes an index's ranking statistics once for all its parts, and a part sent to a member carries those
 
 Rank weighs by a snapshot of its index's statistics that its statement
@@ -39344,6 +39569,28 @@ statistics as one part does, adds documents to the index, and then reads
 them again as another part does and writes the part a member is sent.
 Before this change the second part and the bytes counted the documents
 added, and now both count those the first part read.
+
+#### D3081. A replica group's tests wait for a member to serve or to hold the log as long as the work on a primary took, past their patience
+
+The spread tests set up a replica group on its primary and then wait for
+a member to serve, and for each member to hold what the primary wrote,
+each wait thirty seconds at most (`PATIENCE`). A member chosen primary in
+a view change serves only once its database holds the whole log it took
+over (`Driver::serve`), and a backup applies the log in order. So either
+wait may first see a member apply every record the setup wrote, an index
+built on one thread among them. A slow host took longer than that bound
+to apply an HNSW index of long vectors, and a test failed with no member
+serving though nothing was wrong but the time.
+
+A member applies the records a primary wrote by the same work that wrote
+them, as its index is built as the primary's was, on as many threads. So
+the time every try of the setup took on a primary bounds what a member
+may need to apply them, on a host alike, and the waits give that time
+past their patience (`Group::applied`). The patience keeps its own share
+for the view change, the promotion and the reads after. The bound thus
+grows with the work and with the host's own speed, and no constant is
+widened for a slow host. A member that never serves still fails the
+test, once that time is spent.
 
 #### D3090. A connection the server closes is shut down on its side, and what its client still sends is read a bounded while before the close
 
@@ -39399,6 +39646,45 @@ and one that sends a byte at a time, each never closing, have their
 writes fail, cut off by the bytes and by the time
 (`server/test/closing.rs`). The tests' reader of a refusal now takes a
 reset after it as a failure.
+
+#### D3230. The tests give a replica group's members ports from below the system's range, held on both loopback addresses until each member is about to listen
+
+A member is named by `localhost` and a port fixed before it starts, as
+each member must know the others' addresses, so its port cannot be the
+one the system chooses as it listens. The tests of `turboreld` chose one
+by listening on port 0 at 127.0.0.1, let it go, and started the member
+there later. The system gives its connections their own ports from that
+same range, so a client of any test running meanwhile could take the
+port, and so could a listener on ::1, which `localhost` may name and
+127.0.0.1 never held. A member's start then failed with "Address
+already in use", as `held::a_backup_promoted_while_held_is_held_by_its_own_node`
+did at [::1].
+
+So every test that starts members takes their ports from one place,
+`turborel_test_support::ports`. The ports come from 20000 up to 32000,
+below the range the system gives on Linux (32768), macOS and Windows
+(49152), where no choice of the system lands. Each is held by listeners
+on 127.0.0.1 and on ::1, or on 127.0.0.1 alone on a machine without an
+IPv6 loopback, until its member is about to listen there, which lets it
+go (`release`). A process tries them from a place of its own, its number
+spreading 97 places 120 ports apart, and never gives a port twice, so no
+other test of the process nor another test process takes it meanwhile.
+The server's, the command-line client's and `turboreld`'s tests share
+it, where the first two had copies of their own that held 127.0.0.1
+alone. Handing each member the listener the test holds would need a way
+into the server that only tests use, and a retry would hide the race,
+so neither is taken.
+
+#### D3231. A member started again binds its own port with SO_REUSEADDR where the system means by it a port left in TIME_WAIT, and never SO_REUSEPORT
+
+A member stopped and started again listens on the port its group knows
+it by, which may still have connections in TIME_WAIT from before. The
+links' listener and the clients' are bound by the runtime's TCP
+listener, which sets SO_REUSEADDR on Unix, so such a port is taken
+again at once. On Windows the option would let a second listener take
+a port already listened on, so it is not set there, and a port left in
+TIME_WAIT does not refuse a listener. SO_REUSEPORT is never set, as it
+would let two members share a port and split its connections.
 
 ## 2. Project layout
 

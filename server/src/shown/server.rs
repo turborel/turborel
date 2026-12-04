@@ -17,6 +17,9 @@
 //! goes on as they do when it is opened again in place.
 //! SERVER_COUNTING_SINCE is when the server's own began, as it started
 //! (RULES.md D2551). A reader sees a reset by either moving.
+//! BACKUP_TARGETS shows the node's BACKUP.TARGETS as it holds now, so a
+//! reader sees where backups may go and that a SIGHUP took the file's list
+//! (RULES.md D3055).
 //!
 //! It shows the memory limit the database follows, null for none, and
 //! where it is read from, with the budget and the buffer pool held to it,
@@ -28,6 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use turborel::catalog::ColumnDesc;
 use turborel::db::{Counting, EndedCounts};
 use turborel::error::Result;
+use turborel::settings::BACKUP_TARGETS;
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
@@ -43,6 +47,8 @@ const OWN: [&str; 7] = ["WORKERS_BUSY", "STATEMENTS_WAITING", "CONNECTIONS", "RE
 /// work, never null, in order.
 const WORK: [&str; 9] =
     ["ROWS_READ", "ROWS_WRITTEN", "BYTES_RECEIVED", "BYTES_SENT", "POOL_HITS", "POOL_MISSES", "PAGES_READ", "PAGES_WRITTEN", "LOG_BYTES"];
+/// The characters of BACKUP_TARGETS, as many as BACKUP.TARGETS holds.
+const TARGETS_LENGTH: u32 = 65_536;
 /// The columns of the budget and pool held to the memory limit, after the
 /// limit and its source, never null, in order (RULES.md D2963).
 const MEMORY: [&str; 3] = ["MEMORY_BUDGET", "MEMORY_RESERVED", "POOL_BYTES"];
@@ -76,6 +82,8 @@ impl SystemTable for Server {
         columns.extend([counted_or_null("ARCHIVE_PENDING_BYTES"), counted_or_null("BYTES_ON_DISK"), time_column("LAST_STATEMENT_ENDED")]);
         // [EXTENSION] When the counts began, the database's and the server's own (RULES.md D2551).
         columns.extend([time_column("COUNTING_SINCE"), time_column("SERVER_COUNTING_SINCE")]);
+        // [DESIGN] The node's targets of backups (RULES.md D3055).
+        columns.push(text("BACKUP_TARGETS", TARGETS_LENGTH, true));
         columns.extend([counted_or_null("MEMORY_LIMIT"), text("MEMORY_LIMIT_SOURCE", SOURCE_LENGTH, true)]);
         columns.extend(MEMORY.map(counted));
         columns
@@ -116,6 +124,7 @@ impl SystemTable for Server {
             sessions.last_ended.map_or(Value::Null, time),
             work.since.map_or(Value::Null, |at| time(utc_of_unix(at))),
             time(utc_of_unix(shown.started.get())),
+            Value::Char(seen.state.settings().word(BACKUP_TARGETS).into()),
             memory.followed.limit.map_or(Value::Null, bytes),
             Value::Char(memory.followed.source.into()),
             bytes(memory.budget),

@@ -44,7 +44,9 @@ PLUGINS.REQUIRE_SIGNED and PLUGINS.HOST are the node's. They bound what
 the node runs, so only its operator sets them, and SQL never does. So
 are DATABASE.HOLD and DATABASE.HOLD_MESSAGE, the operator's hold on the
 database, which its owner cannot lift
-([Databases](../operator/03-databases.md#a-hold-on-a-database)). Of the
+([Databases](../operator/03-databases.md#a-hold-on-a-database)), and
+BACKUP.TARGETS, the targets backups may name, which its owner cannot
+widen ([Backups](../operator/10-backups.md#where-backups-may-go)). Of the
 server's settings, those of REPLICATION marked *node* are the node's.
 
 ## The database's settings
@@ -58,6 +60,7 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | ARCHIVE.TIMELINE | 1 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | ARCHIVE.TIMEOUT_MS | 60000 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | BACKUP.COMPRESSION | OFF | ONE OF ON, OFF | at once |  |
+| BACKUP.TARGETS | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once | *node* |
 | CATALOG.COMPACT_AFTER_IMAGES | 64 | INTEGER FROM 1 TO 1000000 | at once |  |
 | CATALOG.NAME | TURBOREL | AN IDENTIFIER | at once |  |
 | CHECKPOINT.AFTER_BYTES | 1073741824 | INTEGER FROM 1 TO 9223372036854775807 | at once |  |
@@ -202,6 +205,7 @@ Each is described in a sentence.
 - ARCHIVE.TIMELINE. The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore or copy, set by the restore or copy so it never writes over the archive of the database it was made from. SET DATABASE may not set it.
 - ARCHIVE.TIMEOUT_MS. The most milliseconds a durable record waits to be archived, whatever ARCHIVE.SEGMENT_BYTES says. Zero archives every record as soon as the archiver runs.
 - BACKUP.COMPRESSION. Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.
+- BACKUP.TARGETS. The locations, or prefixes of locations, separated by ';', that BACKUP DATABASE and RESCAN BACKUP TARGET may name, a directory's path or dir:PATH, or scheme:rest. Any other is refused with SQLSTATE 42T02 before anything is written, as is SET DATABASE of an ARCHIVE.TARGET not listed. ARCHIVE.TARGET is always allowed, and empty allows every location. It holds the owner too, is given by --set or the configuration file, never by SQL, and SIGHUP takes it again from the file.
 - CATALOG.COMPACT_AFTER_IMAGES. The images the catalog file holds after which the next is written, alone, to the other file.
 - CATALOG.NAME. The name of the catalog the schemata are in, as the Information Schema gives it [ISO/IEC 9075:1992 §21.2.2].
 - CHECKPOINT.AFTER_BYTES. The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.
